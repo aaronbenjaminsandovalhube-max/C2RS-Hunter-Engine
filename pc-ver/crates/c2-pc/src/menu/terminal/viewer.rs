@@ -151,6 +151,20 @@ impl Viewer {
         rect: (f32, f32, f32, f32),
         screen: (u32, u32),
     ) {
+        self.draw_clipped(gpu, pass, rect, (rect.0, rect.0 + rect.2), 1.0, screen);
+    }
+
+    /// As `draw`, but only the columns `clip` (window x range) show, and
+    /// lit by `light` (1: as is); the picture is not squeezed by the cut.
+    pub(in crate::menu) fn draw_clipped(
+        &mut self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass<'_>,
+        rect: (f32, f32, f32, f32),
+        clip: (f32, f32),
+        light: f32,
+        screen: (u32, u32),
+    ) {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
         let x0 = rect.0.clamp(0.0, sw);
         let y0 = rect.1.clamp(0.0, sh);
@@ -158,6 +172,10 @@ impl Viewer {
         let y1 = (rect.1 + rect.3).clamp(0.0, sh);
         let (w, h) = (x1 - x0, y1 - y0);
         if w < 2.0 || h < 2.0 {
+            return;
+        }
+        let (cx0, cx1) = (x0.max(clip.0), x1.min(clip.1));
+        if cx1 - cx0 < 1.0 {
             return;
         }
         self.globals.write(
@@ -183,12 +201,18 @@ impl Viewer {
             },
         );
         pass.set_viewport(x0, y0, w, h, 0.0, 1.0);
-        pass.set_scissor_rect(x0 as u32, y0 as u32, w as u32, h as u32);
+        let sx = cx0.floor();
+        pass.set_scissor_rect(
+            sx as u32,
+            y0 as u32,
+            (cx1.ceil() - sx).max(1.0) as u32,
+            h as u32,
+        );
         let inst = [Instance {
             dither: 0.0,
             offset: [0.0; 3],
             turns: 0.0,
-            light: 1.0,
+            light,
             layer: 0,
         }];
         self.renderer

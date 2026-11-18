@@ -90,10 +90,12 @@ hunt menu and the DHC OS terminal are unchanged while the option is off.
   No V shortcut here: inspection stays in the field manual.
 - **Previews are built on first use and kept for the session** (the spec's default; `previews.rs`).
   The centred area is the field manual's relief (`relief.rs`: heights every 8 cells, no objects, never
-  the full map geometry), built on a worker thread once the carousel rests on it, then its two
-  neighbours, one at a time; up to 8 reliefs are kept while the game runs. Only the centred one is
-  drawn in 3D, turning slowly with no input; neighbours are their menu pictures, cut at the panel's
-  edges so only their inner 30% shows, and dimmed. A map whose relief can't be read keeps its picture.
+  the full map geometry), built on a worker thread as the carousel reaches it (the highlight first), then its two
+  neighbours, one at a time; up to 12 reliefs are kept while the game runs. Every area the carousel shows is
+  drawn in 3D, turning slowly with no input, also while it is browsed quickly; neighbours are cut at the
+  panel's edges so only their inner 30% shows, and dimmed. The highlighted area is built first, then the
+  visible ones from the centre out. An area still building shows a dark box (the menu picture is already
+  in the survey panel); only a map whose relief can't be read keeps its picture in the carousel.
   The previews are always 3D in this UI ("DHC OS 3D specimens" stays the field manual's switch), as
   the UI is itself the opt-in to the heavier look. Nothing is baked by `c2-cook`; nothing is written
   to disk.
@@ -7277,6 +7279,24 @@ unless the instance offers it.
 - **Look:** instance boxes have a yellow border and a yellow Play button in
   both looks (`theme::yellow`); folder and file paths are white
   (`theme::path`) so they stand apart from the green text.
+
+## 2026-11-18 — SIZE-VELO: JPHL Velociraptor size is correct
+- **Report:** the JPHL Velociraptor spawned too large; the suspected cause
+  was the interim mapping of 28 (Titan) and 29 (Micro).
+- **Finding:** not related. JPHL uses neither number (its Velociraptor is
+  AI/clone 16, Titanoceratops 16, Microceratus 5), and spawn size does not
+  depend on the AI: `(Scale0 + rRand(ScaleA)) / 1000` (MEE
+  `Characters.cpp`, our `dino/character.rs`), with `Scale0` defaulting to
+  800 (`InitGameInfo`). The JPHL block (`scaleA = 400`, no `scale0`) spawns
+  at 0.8-1.2 in both engines. Its `raptor.car` is shorter than the stock
+  `VELO2.CAR` (about 100 vs 153 units), which the `jphl` recipe also
+  includes, so a large raptor there is likely the stock one.
+- **Upstream 28/29, corrected:** MEE 1.2 does call `AnimateTitan` (dead:
+  `AnimateIcthDead`); only the modernized fork comments it out. Micro is
+  commented out in both. The interim mapping (Ceratosaurus, Velociraptor)
+  stays; no `_RES.TXT` we have uses either number.
+- Checked: the reported size looked correct in a playtest after the
+  2026-11-17 changes.
 
 ## Survival routes round objects only while the spawn box stays reachable
 

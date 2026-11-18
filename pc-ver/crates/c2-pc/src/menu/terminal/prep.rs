@@ -103,8 +103,9 @@ impl Menu {
         }
         v.prep.step(t, dt);
         let outcome = t.take_outcome();
-        // The highlighted area's relief once the carousel rests on it; the
-        // neighbours are built ahead.
+        // Every area the carousel shows is previewed in 3D, the one it is
+        // heading for first, then the visible ones from the centre out,
+        // then that one's neighbours, built ahead.
         let n = t.cat.areas.len();
         let path = |i: usize| {
             let item = *v.map[0].get(i)?;
@@ -112,18 +113,25 @@ impl Menu {
         };
         let on_map = t.screen == TScreen::Setup && v.prep.stage == Stage::Map;
         let h = v.prep.highlight(t, Stage::Map);
-        let want = (on_map && v.prep.settled(t, Stage::Map))
-            .then(|| path(h))
-            .flatten();
-        let next: Vec<_> = if want.is_some() && n > 1 {
-            [(h + 1) % n, (h + n - 1) % n]
-                .into_iter()
-                .filter_map(path)
-                .collect()
-        } else {
-            Vec::new()
-        };
-        v.previews.update(gpu, dt, want, &next);
+        let mut order: Vec<usize> = Vec::new();
+        if on_map && n > 0 {
+            let mut seen: Vec<(usize, f32)> = (0..n)
+                .map(|i| (i, v.prep.offset(Stage::Map, n, i)))
+                .filter(|(_, o)| o.abs() < 2.0)
+                .collect();
+            seen.sort_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+            order.push(h);
+            order.extend(seen.into_iter().map(|(i, _)| i));
+            order.extend([(h + 1) % n, (h + n - 1) % n]);
+            let mut done = Vec::new();
+            order.retain(|i| {
+                let fresh = !done.contains(i);
+                done.push(*i);
+                fresh
+            });
+        }
+        let want: Vec<_> = order.into_iter().filter_map(path).collect();
+        v.previews.update(gpu, dt, &want);
         if let Some(o) = outcome {
             self.terminal_outcome(o);
         }

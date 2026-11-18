@@ -13,6 +13,11 @@ use super::draw::{PX, SMALL};
 use super::geom::Geom;
 use super::palette::*;
 use super::prep::PrepHit;
+use super::previews::State;
+
+/// A 3D preview to draw: column item, window rectangle, the window x range
+/// it is cut to, and its light.
+pub(in crate::menu) type PrepView = (usize, (f32, f32, f32, f32), (f32, f32), f32);
 use super::*;
 
 /// The colour language (spec §8); outlines stay the terminal's green.
@@ -152,15 +157,38 @@ impl Menu {
         out
     }
 
-    /// The 3D preview's window rectangle, while it shows.
-    pub(in crate::menu) fn prep_view_rect(&self) -> Option<(f32, f32, f32, f32)> {
-        let v = self.term.as_ref()?;
-        if !self.prep_shown() || !v.prep.settled(&v.term, Stage::Map) {
-            return None;
-        }
+    /// The 3D previews to draw, farthest from the centre first: each
+    /// built area the carousel shows, as its column item, window
+    /// rectangle, window x range of the panel it is cut to, and light.
+    pub(in crate::menu) fn prep_view_rects(&self) -> Vec<PrepView> {
+        let Some(v) = self.term.as_ref().filter(|_| self.prep_shown()) else {
+            return Vec::new();
+        };
         let (s, ox, oy) = self.canvas();
-        let r = self.prep_geom().centre();
-        Some((ox + r.0 * s, oy + r.1 * s, r.2 * s, r.3 * s))
+        let pg = self.prep_geom();
+        let c = pg.carousel;
+        let clip = (ox + (c.0 + 1.0) * s, ox + (c.0 + c.2 - 1.0) * s);
+        let n = v.term.cat.areas.len();
+        let mut order: Vec<(usize, f32)> = (0..n)
+            .map(|i| (i, v.prep.offset(Stage::Map, n, i)))
+            .collect();
+        order.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+        order
+            .into_iter()
+            .filter_map(|(i, off)| {
+                let item = *v.map[0].get(i)?;
+                if v.previews.state(item) != State::Ready {
+                    return None;
+                }
+                let (r, lit) = pg.item(off)?;
+                Some((
+                    item,
+                    (ox + r.0 * s, oy + r.1 * s, r.2 * s, r.3 * s),
+                    clip,
+                    lit,
+                ))
+            })
+            .collect()
     }
 
     /// Picture `id` fitted into `r` (aspect kept, centred), cut to the
@@ -295,12 +323,16 @@ impl Menu {
             let pic = v.map[0]
                 .get(i)
                 .and_then(|&k| pics.get(k).copied().flatten());
-            let centred = i == h && settled;
-            if centred && v.previews_ready() {
-                // The relief turns here; a dark stage behind it.
-                self.fill(out, r, [0.0, 0.0, 0.0, 0.55]);
-            } else {
+            let state = v.map[0]
+                .get(i)
+                .map_or(State::Failed, |&k| v.previews.state(k));
+            if state == State::Failed {
                 self.prep_picture(out, pic, r, clip, lit);
+            } else {
+                // The relief turns here (drawn after the sprites,
+                // `scene.rs`) on a dark stage, which also holds its
+                // place while it builds.
+                self.prep_clipped_fill(out, r, clip, [0.0, 0.0, 0.0, 0.55]);
             }
             if i == h && off.abs() < 0.5 {
                 self.term_box(
@@ -557,11 +589,6 @@ impl Menu {
 }
 
 impl TermView {
-    /// The centred map's relief is ready to draw.
-    pub(super) fn previews_ready(&self) -> bool {
-        self.previews.ready()
-    }
-
     pub(super) fn previews_building(&self, h: usize) -> bool {
         self.map[0]
             .get(h)

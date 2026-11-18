@@ -137,10 +137,10 @@ impl Scene for Menu {
                 w.draw(gpu, pass, r, screen);
             }
         }
-        // The Advanced DHC OS UI's map preview, in the carousel's centre.
-        if let Some(r) = self.prep_view_rect() {
-            if let Some(w) = self.term.as_mut().and_then(|v| v.previews.viewer()) {
-                w.draw(gpu, pass, r, screen);
+        // The Advanced DHC OS UI's map previews, the carousel's items.
+        for (item, r, clip, light) in self.prep_view_rects() {
+            if let Some(w) = self.term.as_mut().and_then(|v| v.previews.viewer(item)) {
+                w.draw_clipped(gpu, pass, r, clip, light, screen);
             }
         }
         if self.crt_frame.get() && self.pc.dhc_crt != 0 {

@@ -343,7 +343,7 @@ impl Menu {
         let advanced = self.advanced_ui();
         if let Some(v) = &mut self.term {
             // Off the map stage, nothing is previewed.
-            v.previews.update(gpu, dt, None, &[]);
+            v.previews.update(gpu, dt, &[]);
         }
         let tranq = self.tranq();
         let hits = self.terminal_hits();

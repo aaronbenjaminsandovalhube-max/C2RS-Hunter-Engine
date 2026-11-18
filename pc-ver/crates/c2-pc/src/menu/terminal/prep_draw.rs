@@ -1,13 +1,12 @@
-//! Drawing the Advanced DHC OS UI's map stage (spec §2, §3, §8; ref1):
-//! the loadout record at the left, the carousel of areas in the middle and
-//! the highlighted area's survey at the right, under a title with the
+//! Drawing the Advanced DHC OS UI's carousel stages, maps and dinosaurs
+//! (spec §2–§4, §8; ref1): the loadout record at the left, the carousel in
+//! the middle and the highlighted item's survey at the right, under a title with the
 //! account and over the points remaining. Pointer targets come from the
 //! same layout ([`Menu::prep_hits`]).
 
 use c2_core::dhc::prep::{Prep, Stage};
-use c2_core::dhc::specimen::issued_on;
 use c2_core::dhc::terminal::Terminal;
-use c2_core::dhc::{survey, Tab};
+use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
 use super::geom::Geom;
@@ -15,18 +14,18 @@ use super::palette::*;
 use super::prep::PrepHit;
 use super::previews::State;
 
-/// A 3D preview to draw: column item, window rectangle, the window x range
-/// it is cut to, and its light.
-pub(in crate::menu) type PrepView = (usize, (f32, f32, f32, f32), (f32, f32), f32);
+/// A 3D preview to draw: its list, column item, window rectangle, the
+/// window x range it is cut to, and its light.
+pub(in crate::menu) type PrepView = (Tab, usize, (f32, f32, f32, f32), (f32, f32), f32);
 use super::*;
 
 /// The colour language (spec §8); outlines stay the terminal's green.
-const BLUE: [f32; 4] = [0.45, 0.72, 1.0, 1.0];
-const WHITE: [f32; 4] = [0.93, 0.96, 0.94, 1.0];
+pub(super) const BLUE: [f32; 4] = [0.45, 0.72, 1.0, 1.0];
+pub(super) const WHITE: [f32; 4] = [0.93, 0.96, 0.94, 1.0];
 const YELLOW: [f32; 4] = [1.0, 0.86, 0.3, 1.0];
 const ORANGE: [f32; 4] = [1.0, 0.62, 0.2, 1.0];
-const BUTTON: [f32; 4] = [0.62, 0.13, 0.13, 1.0];
-const BUTTON_HI: [f32; 4] = [0.78, 0.2, 0.2, 1.0];
+pub(super) const BUTTON: [f32; 4] = [0.62, 0.13, 0.13, 1.0];
+pub(super) const BUTTON_HI: [f32; 4] = [0.78, 0.2, 0.2, 1.0];
 
 const TOP: f32 = 72.0;
 const PANEL_H: f32 = 404.0;
@@ -38,6 +37,8 @@ const GAP: f32 = 10.0;
 const ITEM_W: f32 = 0.62;
 const SIDE_SCALE: f32 = 0.6;
 const PEEK: f32 = 0.3;
+/// The dinosaur stage's NEXT button's width.
+const NEXT_W: f32 = 74.0;
 
 /// The points remaining's colour: orange with the whole balance left,
 /// reaching red as the share left falls (spec §8, linear between them).
@@ -113,35 +114,52 @@ impl PrepGeom {
         (c.0 + c.2 - 28.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
     }
 
-    pub(super) fn button(self) -> Rect {
+    /// The red action button (USE THIS MAP; on the dinosaur stage, ADD TO
+    /// HUNT, leaving room for [`PrepGeom::next_button`]).
+    pub(super) fn button(self, stage: Stage) -> Rect {
         let p = self.info;
-        (p.0 + 10.0, p.1 + p.3 - 44.0, p.2 - 20.0, 34.0)
+        let w = p.2 - 20.0;
+        let w = if stage == Stage::Map {
+            w
+        } else {
+            w - NEXT_W - 6.0
+        };
+        (p.0 + 10.0, p.1 + p.3 - 44.0, w, 34.0)
+    }
+
+    /// The dinosaur stage's NEXT button, on to the guns.
+    pub(super) fn next_button(self) -> Rect {
+        let p = self.info;
+        (p.0 + p.2 - 10.0 - NEXT_W, p.1 + p.3 - 44.0, NEXT_W, 34.0)
     }
 }
 
 impl Menu {
-    fn prep_geom(&self) -> PrepGeom {
+    pub(super) fn prep_geom(&self) -> PrepGeom {
         PrepGeom::new(self.geom())
     }
 
-    /// The map stage's pointer targets: the centred map and the button
-    /// commit, a neighbour is highlighted, the chevrons browse.
+    /// A carousel stage's pointer targets: the centred item and the
+    /// button use it, a neighbour is highlighted, the chevrons browse.
     pub(super) fn prep_hits(&self) -> Vec<(Rect, PrepHit)> {
         let Some(v) = &self.term else {
             return Vec::new();
         };
-        let (pg, t) = (self.prep_geom(), &v.term);
+        let (pg, t, stage) = (self.prep_geom(), &v.term, v.prep.stage);
         let mut out = vec![
             (self.geom().back(), PrepHit::Back),
-            (pg.button(), PrepHit::Use),
+            (pg.button(stage), PrepHit::Use),
             (pg.prev(), PrepHit::Prev),
             (pg.next(), PrepHit::Next),
         ];
-        let n = t.cat.areas.len();
-        let h = v.prep.highlight(t, Stage::Map);
+        if stage != Stage::Map {
+            out.push((pg.next_button(), PrepHit::Continue));
+        }
+        let n = t.cat.list(stage.tab()).len();
+        let h = v.prep.highlight(t, stage);
         let c = pg.carousel;
         for i in 0..n {
-            let Some((r, _)) = pg.item(v.prep.offset(Stage::Map, n, i)) else {
+            let Some((r, _)) = pg.item(v.prep.offset(stage, n, i)) else {
                 continue;
             };
             let (x0, x1) = (r.0.max(c.0), (r.0 + r.2).min(c.0 + c.2));
@@ -158,30 +176,32 @@ impl Menu {
     }
 
     /// The 3D previews to draw, farthest from the centre first: each
-    /// built area the carousel shows, as its column item, window
+    /// built item the carousel shows, as its list, column item, window
     /// rectangle, window x range of the panel it is cut to, and light.
     pub(in crate::menu) fn prep_view_rects(&self) -> Vec<PrepView> {
         let Some(v) = self.term.as_ref().filter(|_| self.prep_shown()) else {
             return Vec::new();
         };
+        let stage = v.prep.stage;
+        let tab = stage.tab();
         let (s, ox, oy) = self.canvas();
         let pg = self.prep_geom();
         let c = pg.carousel;
         let clip = (ox + (c.0 + 1.0) * s, ox + (c.0 + c.2 - 1.0) * s);
-        let n = v.term.cat.areas.len();
-        let mut order: Vec<(usize, f32)> = (0..n)
-            .map(|i| (i, v.prep.offset(Stage::Map, n, i)))
-            .collect();
+        let n = v.term.cat.list(tab).len();
+        let mut order: Vec<(usize, f32)> =
+            (0..n).map(|i| (i, v.prep.offset(stage, n, i))).collect();
         order.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
         order
             .into_iter()
             .filter_map(|(i, off)| {
-                let item = *v.map[0].get(i)?;
-                if v.previews.state(item) != State::Ready {
+                let item = *v.map[tab.index()].get(i)?;
+                if v.previews.state(tab, item) != State::Ready {
                     return None;
                 }
                 let (r, lit) = pg.item(off)?;
                 Some((
+                    tab,
                     item,
                     (ox + r.0 * s, oy + r.1 * s, r.2 * s, r.3 * s),
                     clip,
@@ -233,10 +253,11 @@ impl Menu {
         }
     }
 
-    /// The map stage.
+    /// A carousel stage.
     pub(super) fn draw_prep(&self, out: &mut Vec<Sprite>) {
         let Some(v) = &self.term else { return };
         let (t, prep) = (&v.term, &v.prep);
+        let dinos = prep.stage == Stage::Dinos;
         let (g, pg) = (self.geom(), self.prep_geom());
         self.term_frame(out);
         self.prep_title(out, t, prep, g);
@@ -244,10 +265,11 @@ impl Menu {
         self.prep_record(out, t, pg.record);
         self.prep_info(out, v, pg);
         self.prep_bottom(out, t, pg);
-        let hints = if self.pad_used {
-            "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS MAP"
-        } else {
-            "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP"
+        let hints = match (dinos, self.pad_used) {
+            (false, true) => "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS MAP",
+            (false, false) => "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP",
+            (true, true) => "[B] BACK   D-PAD BROWSE   [A] ADD TO HUNT   [R] NEXT",
+            (true, false) => "[ESC] BACK   LEFT/RIGHT BROWSE   SPACE ADD TO HUNT   ENTER NEXT",
         };
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
     }
@@ -279,16 +301,22 @@ impl Menu {
     }
 
     /// The carousel: neighbours first (farthest first), cut to the panel
-    /// so only their inner edges show; then the centred map, as its relief
-    /// when it is ready (drawn after the sprites, `scene.rs`) or its
-    /// picture.
+    /// so only their inner edges show; then the centred item, as its 3D
+    /// preview when it is ready (drawn after the sprites, `scene.rs`) or
+    /// its picture.
     fn prep_carousel(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let (t, prep) = (&v.term, &v.prep);
-        let c = pg.carousel;
+        let (stage, c) = (prep.stage, pg.carousel);
+        let tab = stage.tab();
         self.term_box(out, c, PANEL, LINE);
-        let n = t.cat.areas.len();
+        let n = t.cat.list(tab).len();
         let x = c.0 + c.2 / 2.0;
-        let head = format!("AREA SURVEYS  {}/{}", prep.highlight(t, Stage::Map) + 1, n);
+        let title = if stage == Stage::Map {
+            "AREA SURVEYS"
+        } else {
+            "SPECIMEN ROSTER"
+        };
+        let head = format!("{title}  {}/{}", prep.highlight(t, stage) + 1, n);
         self.text(
             out,
             x - self.text_width(SMALL, &head) / 2.0,
@@ -310,22 +338,21 @@ impl Menu {
             return;
         }
         let clip = (c.0 + 1.0, c.0 + c.2 - 1.0);
-        let mut order: Vec<(usize, f32)> =
-            (0..n).map(|i| (i, prep.offset(Stage::Map, n, i))).collect();
+        let mut order: Vec<(usize, f32)> = (0..n).map(|i| (i, prep.offset(stage, n, i))).collect();
         order.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
-        let h = prep.highlight(t, Stage::Map);
-        let settled = prep.settled(t, Stage::Map);
-        let pics = &self.columns[0].pics;
+        let h = prep.highlight(t, stage);
+        let settled = prep.settled(t, stage);
+        let pics = &self.columns[tab.index()].pics;
         for (i, off) in order {
             let Some((r, lit)) = pg.item(off) else {
                 continue;
             };
-            let pic = v.map[0]
+            let pic = v.map[tab.index()]
                 .get(i)
                 .and_then(|&k| pics.get(k).copied().flatten());
-            let state = v.map[0]
+            let state = v.map[tab.index()]
                 .get(i)
-                .map_or(State::Failed, |&k| v.previews.state(k));
+                .map_or(State::Failed, |&k| v.previews.state(tab, k));
             if state == State::Failed {
                 self.prep_picture(out, pic, r, clip, lit);
             } else {
@@ -343,23 +370,31 @@ impl Menu {
                 );
             }
         }
-        // Under the centred map: its name, and whether it is the one in
-        // the record.
+        // Under the centred item: its name (a dinosaur's in blue), and
+        // whether it is in the record.
         let mid = pg.centre();
-        let name = t.cat.areas[h.min(n - 1)].name.to_uppercase();
+        let name = t.cat.list(tab)[h.min(n - 1)].name.trim().to_uppercase();
+        let name_colour = if stage == Stage::Map { WHITE } else { BLUE };
         let y = mid.1 + mid.3 + 12.0;
         self.term_text(
             out,
             x - self.text_width(PX, &name).min(c.2 - 20.0) / 2.0,
             y,
             PX,
-            WHITE,
+            name_colour,
             &name,
             c.2 - 20.0,
         );
-        let tag = if h == t.area {
-            ("IN YOUR LOADOUT", HI)
-        } else if v.previews_building(h) {
+        let tag = if t.picked(tab, h) {
+            (
+                if stage == Stage::Map {
+                    "IN YOUR LOADOUT"
+                } else {
+                    "ADDED TO YOUR HUNT"
+                },
+                HI,
+            )
+        } else if v.previews_building(stage, h) {
             ("RENDERING SURVEY...", LO)
         } else {
             ("", LO)
@@ -447,109 +482,6 @@ impl Menu {
         }
     }
 
-    /// The highlighted area's survey: the menu's picture, its name and
-    /// permit, description, the dinosaurs (and how many are undiscovered),
-    /// the weapons, and the USE THIS MAP button.
-    fn prep_info(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
-        let t = &v.term;
-        let p = pg.info;
-        self.fill(out, p, BG);
-        self.term_box(out, p, PANEL, LINE);
-        let (x, w) = (p.0 + 10.0, p.2 - 20.0);
-        self.text(out, x, p.1 + 8.0, SMALL, LO, "AREA SURVEY");
-        let h = v.prep.highlight(t, Stage::Map);
-        let (Some(it), Some(&k)) = (t.cat.areas.get(h), v.map[0].get(h)) else {
-            return;
-        };
-        let col = &self.columns[0];
-        let mut y = p.1 + 26.0;
-        y += self.term_picture(out, col.pics.get(k).copied().flatten(), (x, y, w, 104.0)) + 8.0;
-        self.term_text(out, x, y, PX, WHITE, &it.name.to_uppercase(), w);
-        y += 18.0;
-        self.text(out, x, y, SMALL, MD, &format!("PERMIT {} PTS", it.price));
-        y += 16.0;
-        let (allowed, afford) = (t.allowed(Tab::Area, h), t.affordable(Tab::Area, h));
-        let status = if !allowed {
-            ("RESTRICTED", AMBER)
-        } else if h == t.area {
-            ("IN YOUR LOADOUT", HI)
-        } else if !afford {
-            ("INSUFFICIENT FUNDS", RED)
-        } else {
-            ("AVAILABLE", MD)
-        };
-        self.text(out, x, y, SMALL, status.1, status.0);
-        y += 18.0;
-        let us = self.me().is_some_and(|s| s.options.sys != 0);
-        let texts = if us { &col.texts_us } else { &col.texts };
-        let desc = texts.get(k).map_or(&[][..], |d| &d[..]);
-        let limit = pg.button().1 - 8.0;
-        for l in wrap(&self.hud, SMALL, w, desc).iter().take(4) {
-            self.text(out, x, y, SMALL, LO, l);
-            y += 14.0;
-        }
-        y += 6.0;
-        // The dinosaurs issued here, and the species with no permit that
-        // may turn up: counted, never named (spec §3).
-        let names = |tab: Tab| -> Option<Vec<String>> {
-            issued_on(&t.cat, &t.rules, h, tab).map(|l| {
-                l.iter()
-                    .map(|&i| t.cat.list(tab)[i].name.trim().to_string())
-                    .collect()
-            })
-        };
-        let appear = self.specimens.appear.get(k).map_or(&[][..], |a| &a[..]);
-        let unknown = survey::unknown(&t.cat, appear);
-        for (head, tab, colour, all) in [
-            ("DINOSAURS", Tab::Targets, BLUE, "ALL REGULAR SPECIES"),
-            ("WEAPONS", Tab::Arms, WHITE, "ALL WEAPONS"),
-        ] {
-            if y + 30.0 > limit {
-                break;
-            }
-            self.text(out, x, y, SMALL, LO, head);
-            y += 15.0;
-            let line = match names(tab) {
-                None => vec![all.to_string()],
-                Some(l) if l.is_empty() => vec!["NONE AUTHORISED".to_string()],
-                Some(l) => wrap(&self.hud, SMALL, w, &[l.join(", ")]),
-            };
-            let room = if tab == Tab::Targets { 3 } else { 2 };
-            for (i, l) in line.iter().enumerate().take(room) {
-                let cut = i + 1 == room && line.len() > room;
-                let l = if cut { format!("{l}...") } else { l.clone() };
-                self.term_text(out, x, y, SMALL, colour, &l, w);
-                y += 14.0;
-            }
-            if tab == Tab::Targets {
-                let note = format!("Undiscovered dinosaurs on this map: {unknown}");
-                for l in wrap(&self.hud, SMALL, w, &[note]) {
-                    self.text(out, x, y, SMALL, MD, &l);
-                    y += 14.0;
-                }
-            }
-            y += 6.0;
-        }
-        let b = pg.button();
-        let ok = allowed && afford;
-        let fill = match (ok, inside(self.cursor, b)) {
-            (false, _) => PANEL,
-            (true, true) => BUTTON_HI,
-            (true, false) => BUTTON,
-        };
-        self.term_box(out, b, fill, if ok { RED } else { LINE });
-        let label = "USE THIS MAP";
-        let tc = if ok { WHITE } else { FAINT };
-        self.text(
-            out,
-            b.0 + (b.2 - self.text_width(PX, label)) / 2.0,
-            b.1 + 11.0,
-            PX,
-            tc,
-            label,
-        );
-    }
-
     /// The points remaining (orange towards red as the balance is spent),
     /// the permits and earnings, and the last refusal.
     fn prep_bottom(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
@@ -578,10 +510,11 @@ impl Menu {
                 &format!("! {}", n.text()),
             );
         }
-        let hint = if self.pad_used {
-            "[A] / [R]  USE THIS MAP"
-        } else {
-            "ENTER / R  USE THIS MAP"
+        let hint = match (t.tab == Tab::Targets, self.pad_used) {
+            (false, true) => "[A] / [R]  USE THIS MAP",
+            (false, false) => "ENTER / R  USE THIS MAP",
+            (true, true) => "[A] ADD   [R] NEXT",
+            (true, false) => "SPACE ADD   ENTER NEXT",
         };
         let w = self.text_width(SMALL, hint);
         self.text(out, b.0 + b.2 - w - 12.0, b.1 + 32.0, SMALL, MD, hint);
@@ -589,10 +522,11 @@ impl Menu {
 }
 
 impl TermView {
-    pub(super) fn previews_building(&self, h: usize) -> bool {
-        self.map[0]
+    pub(super) fn previews_building(&self, stage: Stage, h: usize) -> bool {
+        let tab = stage.tab();
+        self.map[tab.index()]
             .get(h)
-            .is_some_and(|&k| self.previews.building(k))
+            .is_some_and(|&k| self.previews.building(tab, k))
     }
 }
 
@@ -620,7 +554,7 @@ mod tests {
             assert!(c.1 + c.3 < b.1 && b.1 + b.3 <= 568.0);
             let mid = pg.centre();
             assert!(mid.0 > c.0 && mid.0 + mid.2 < c.0 + c.2 && mid.1 + mid.3 + 40.0 < c.1 + c.3);
-            let btn = pg.button();
+            let btn = pg.button(Stage::Map);
             assert!(btn.1 + btn.3 <= i.1 + i.3);
         }
     }

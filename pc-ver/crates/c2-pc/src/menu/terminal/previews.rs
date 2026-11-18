@@ -1,19 +1,20 @@
-//! The Advanced DHC OS UI's map previews: an area's low-resolution relief
-//! (`relief.rs`: its heights every 8 cells, no objects) turning slowly in
-//! the carousel. Every area the carousel shows is drawn in 3D, the
-//! neighbours too, however fast it is browsed; a relief is built on first
-//! use, on a worker thread so browsing never waits for a map to be read,
-//! and kept for the pack's session, so coming back to a map shows it at
-//! once. The menu picture stands in only for a map that can't be built;
-//! while one builds, its box is dark.
+//! The Advanced DHC OS UI's 3D previews, one per item of a carousel: an
+//! area's low-resolution relief (`relief.rs`: its heights every 8 cells,
+//! no objects) turning slowly, or a dinosaur's own model with its first
+//! animation playing. Every item the carousel shows is drawn in 3D, the
+//! neighbours too, however fast it is browsed; a preview is built on
+//! first use, on a worker thread so browsing never waits for a file to be
+//! read, and kept for the pack's session, so coming back to an item shows
+//! it at once. The menu picture stands in only for an item that can't be
+//! built; while one builds, its box is dark.
 //!
-//! Previews are built from the map files alone: nothing here touches a
+//! Previews are built from the game's files alone: nothing here touches a
 //! hunt, its state or its random numbers.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use c2_core::model::PreparedModel;
+use c2_core::dhc::Tab;
 
 use super::viewer::{Subject, Viewer};
 use crate::gpu::Gpu;
@@ -22,10 +23,13 @@ use crate::gpu::Gpu;
 /// More than the carousel and its look-ahead ask for at once.
 const KEEP: usize = 12;
 
-/// A relief being built: the area (its column item) and the worker's answer.
+/// A preview's place: its list and its column item.
+type Key = (Tab, usize);
+
+/// A preview being built: whose, and the worker's answer.
 struct Build {
-    item: usize,
-    rx: Receiver<Option<PreparedModel>>,
+    key: Key,
+    rx: Receiver<Option<Subject>>,
 }
 
 /// Where an area's preview stands.
@@ -41,76 +45,93 @@ pub(in crate::menu) enum State {
 
 #[derive(Default)]
 pub(in crate::menu) struct Previews {
-    /// Built reliefs by column item, the latest used last.
-    cache: Vec<(usize, Viewer)>,
+    /// Built previews, the latest used last.
+    cache: Vec<(Key, Viewer)>,
     build: Option<Build>,
-    /// Areas whose relief can't be built (their picture stands in).
-    failed: Vec<usize>,
+    /// Items whose preview can't be built (their picture stands in).
+    failed: Vec<Key>,
     /// Build on the calling thread (a screenshot takes one frame).
     pub(in crate::menu) inline: bool,
 }
 
 impl Previews {
-    /// Keeps the previews of `want` (column items with their map files,
-    /// most urgent first) coming: built ones are used, the rest are asked
-    /// of the worker, one at a time. The carousel's visible areas and the
+    /// Keeps the previews of `want` (list, column item and file, most
+    /// urgent first) coming: built ones are used, the rest are asked of
+    /// the worker, one at a time. The carousel's visible items and the
     /// ones it is heading for are wanted; empty: nothing is previewed.
-    pub(in crate::menu) fn update(&mut self, gpu: &Gpu, dt: f32, want: &[(usize, PathBuf)]) {
+    /// Reliefs all turn; of the animals only `live` does, with its
+    /// animation playing, and the others hold still.
+    pub(in crate::menu) fn update(
+        &mut self,
+        gpu: &Gpu,
+        dt: f32,
+        want: &[(Tab, usize, PathBuf)],
+        live: Option<usize>,
+    ) {
         self.poll(gpu);
-        for (item, _) in want.iter().rev() {
-            self.touch(*item);
+        for (tab, item, _) in want.iter().rev() {
+            self.touch((*tab, *item));
         }
-        for (item, map) in want {
-            self.ask(gpu, *item, map.clone());
+        for (tab, item, path) in want {
+            self.ask(gpu, (*tab, *item), path.clone());
         }
-        for (_, w) in &mut self.cache {
-            w.spin(dt);
+        for ((tab, item), w) in &mut self.cache {
+            if *tab == Tab::Area {
+                w.spin(dt);
+            } else if live == Some(*item) {
+                w.spin(dt);
+                w.animate(gpu, dt);
+            } else {
+                w.animate(gpu, 0.0);
+            }
         }
     }
 
-    /// The relief of area `item`, if it is built.
-    pub(in crate::menu) fn viewer(&mut self, item: usize) -> Option<&mut Viewer> {
+    /// The preview of item `item` of list `tab`, if it is built.
+    pub(in crate::menu) fn viewer(&mut self, tab: Tab, item: usize) -> Option<&mut Viewer> {
         self.cache
             .iter_mut()
-            .find(|(i, _)| *i == item)
+            .find(|(k, _)| *k == (tab, item))
             .map(|(_, w)| w)
     }
 
-    /// Where area `item`'s preview stands.
-    pub(in crate::menu) fn state(&self, item: usize) -> State {
-        if self.cache.iter().any(|(i, _)| *i == item) {
+    /// Where an item's preview stands.
+    pub(in crate::menu) fn state(&self, tab: Tab, item: usize) -> State {
+        let key = (tab, item);
+        if self.cache.iter().any(|(k, _)| *k == key) {
             State::Ready
-        } else if self.failed.contains(&item) {
+        } else if self.failed.contains(&key) {
             State::Failed
         } else {
             State::Pending
         }
     }
 
-    /// Whether area `item`'s preview is still being built.
-    pub(in crate::menu) fn building(&self, item: usize) -> bool {
-        self.build.as_ref().is_some_and(|b| b.item == item)
+    /// Whether an item's preview is still being built.
+    pub(in crate::menu) fn building(&self, tab: Tab, item: usize) -> bool {
+        self.build.as_ref().is_some_and(|b| b.key == (tab, item))
     }
 
-    /// Marks `item` as used now, so it is the last to be dropped.
-    fn touch(&mut self, item: usize) {
-        if let Some(k) = self.cache.iter().position(|(i, _)| *i == item) {
+    /// Marks `key` as used now, so it is the last to be dropped.
+    fn touch(&mut self, key: Key) {
+        if let Some(k) = self.cache.iter().position(|(i, _)| *i == key) {
             let entry = self.cache.remove(k);
             self.cache.push(entry);
         }
     }
 
-    /// Starts building area `item`'s relief, unless it is built, failed,
-    /// or another build runs (one at a time).
-    fn ask(&mut self, gpu: &Gpu, item: usize, map: PathBuf) {
-        let known = self.state(item) != State::Pending;
+    /// Starts building `key`'s preview from `path`, unless it is built,
+    /// failed, or another build runs (one at a time).
+    fn ask(&mut self, gpu: &Gpu, key: Key, path: PathBuf) {
+        let known = self.state(key.0, key.1) != State::Pending;
         if known || self.build.is_some() {
             return;
         }
+        let tab = key.0;
         if self.inline {
-            match crate::menu::specimens::relief(&map) {
-                Some(m) => self.keep(gpu, item, m),
-                None => self.failed.push(item),
+            match subject(tab, &path) {
+                Some(s) => self.keep(gpu, key, s),
+                None => self.failed.push(key),
             }
             return;
         }
@@ -118,13 +139,13 @@ impl Previews {
         let spawned = std::thread::Builder::new()
             .name("dhc-preview".into())
             .spawn(move || {
-                let _ = tx.send(crate::menu::specimens::relief(&map));
+                let _ = tx.send(subject(tab, &path));
             });
         match spawned {
-            Ok(_) => self.build = Some(Build { item, rx }),
+            Ok(_) => self.build = Some(Build { key, rx }),
             Err(e) => {
-                tracing::warn!("map preview worker: {e}");
-                self.failed.push(item);
+                tracing::warn!("preview worker: {e}");
+                self.failed.push(key);
             }
         }
     }
@@ -137,22 +158,31 @@ impl Previews {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => None,
         };
-        let item = b.item;
+        let key = b.key;
         self.build = None;
         match got {
-            Some(model) => self.keep(gpu, item, model),
-            None => self.failed.push(item),
+            Some(s) => self.keep(gpu, key, s),
+            None => self.failed.push(key),
         }
     }
 
-    /// Keeps a built relief, dropping the least recently used past KEEP.
-    fn keep(&mut self, gpu: &Gpu, item: usize, model: PreparedModel) {
-        let mut viewer = Viewer::new(gpu, Subject::Terrain(model));
-        // The whole island in the carousel's box, corners and all.
-        viewer.back_off(1.45);
+    /// Keeps a built preview, dropping the least recently used past KEEP.
+    fn keep(&mut self, gpu: &Gpu, key: Key, subject: Subject) {
+        let mut viewer = Viewer::new(gpu, subject);
+        // The whole island, or the whole animal, in the carousel's box.
+        viewer.back_off(if key.0 == Tab::Area { 1.45 } else { 1.25 });
         if self.cache.len() >= KEEP {
             self.cache.remove(0);
         }
-        self.cache.push((item, viewer));
+        self.cache.push((key, viewer));
+    }
+}
+
+/// What list `tab`'s item shows, read from `path` (an area's map file, an
+/// animal's model file).
+fn subject(tab: Tab, path: &std::path::Path) -> Option<Subject> {
+    match tab {
+        Tab::Area => crate::menu::specimens::relief(path).map(Subject::Terrain),
+        _ => crate::menu::specimens::read_car_file(path).map(Subject::Animal),
     }
 }

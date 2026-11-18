@@ -137,9 +137,13 @@ impl Scene for Menu {
                 w.draw(gpu, pass, r, screen);
             }
         }
-        // The Advanced DHC OS UI's map previews, the carousel's items.
-        for (item, r, clip, light) in self.prep_view_rects() {
-            if let Some(w) = self.term.as_mut().and_then(|v| v.previews.viewer(item)) {
+        // The Advanced DHC OS UI's 3D previews, the carousel's items.
+        for (tab, item, r, clip, light) in self.prep_view_rects() {
+            if let Some(w) = self
+                .term
+                .as_mut()
+                .and_then(|v| v.previews.viewer(tab, item))
+            {
                 w.draw_clipped(gpu, pass, r, clip, light, screen);
             }
         }

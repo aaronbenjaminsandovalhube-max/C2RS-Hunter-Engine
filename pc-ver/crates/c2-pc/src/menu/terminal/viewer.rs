@@ -46,6 +46,8 @@ pub(in crate::menu) struct Viewer {
     time_ms: f32,
     /// Seconds since the player last turned it.
     idle: f32,
+    /// Whether the pose on the card is the animation's current frame.
+    posed: bool,
 }
 
 impl Viewer {
@@ -99,6 +101,7 @@ impl Viewer {
             home: dist,
             time_ms: 0.0,
             idle: REST_S,
+            posed: false,
         }
     }
 
@@ -118,7 +121,18 @@ impl Viewer {
                 self.cam.yaw += TURN * dt;
             }
         }
+        self.animate(gpu, dt);
+    }
+
+    /// Plays its animation on by `dt` seconds (animals only). With none
+    /// (`0.0`) it holds its frame: a paused one is posed once, at its
+    /// first frame, and costs nothing after.
+    pub(in crate::menu) fn animate(&mut self, gpu: &Gpu, dt: f32) {
         let Some(car) = &self.anim else { return };
+        if dt <= 0.0 && self.posed {
+            return;
+        }
+        self.posed = true;
         self.time_ms += dt * 1000.0;
         let pose = car.animations.first().and_then(|a| {
             let d = car_anim_duration_ms(a).max(1) as f32;

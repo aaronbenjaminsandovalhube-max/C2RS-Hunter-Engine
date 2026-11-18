@@ -250,6 +250,11 @@ impl Specimens {
         Some(car)
     }
 
+    /// Where huntable `k`'s model file is (none: it has no model).
+    pub(super) fn model_path(&self, huntdat: &Path, k: usize) -> Option<PathBuf> {
+        find_file(huntdat, self.models.get(k)?.as_deref()?)
+    }
+
     /// Huntable `k`'s model, read from the game (none: no model, or a
     /// broken one).
     pub(super) fn model(&self, huntdat: &Path, k: usize) -> Option<c2_formats::car::Car> {
@@ -282,7 +287,7 @@ impl Specimens {
 }
 
 /// A `.CAR` file, or none (unreadable: logged).
-fn read_car_file(path: &Path) -> Option<c2_formats::car::Car> {
+pub(super) fn read_car_file(path: &Path) -> Option<c2_formats::car::Car> {
     parse_car(path, &std::fs::read(path).ok()?)
 }
 

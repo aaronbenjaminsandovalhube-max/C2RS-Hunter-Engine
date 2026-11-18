@@ -28,6 +28,7 @@ mod login;
 mod options;
 mod prep;
 mod prep_draw;
+mod prep_info;
 mod previews;
 pub(super) mod relief;
 pub(super) mod viewer;
@@ -342,8 +343,8 @@ impl Menu {
         }
         let advanced = self.advanced_ui();
         if let Some(v) = &mut self.term {
-            // Off the map stage, nothing is previewed.
-            v.previews.update(gpu, dt, &[]);
+            // Off the carousel stages, nothing is previewed.
+            v.previews.update(gpu, dt, &[], None);
         }
         let tranq = self.tranq();
         let hits = self.terminal_hits();

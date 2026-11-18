@@ -99,10 +99,27 @@ hunt menu and the DHC OS terminal are unchanged while the option is off.
   The previews are always 3D in this UI ("DHC OS 3D specimens" stays the field manual's switch), as
   the UI is itself the opt-in to the heavier look. Nothing is baked by `c2-cook`; nothing is written
   to disk.
-- **Stages not built yet.** Until phases C to E, the dinosaur, gun and equipment stages are the
-  terminal's own setup tabs. Using a map opens TARGETS; Esc there returns to the map carousel (not the
-  main menu); picking the AREA tab returns to it too; F still deploys from the tabs.
-- `c2-pc play --screen terminal-prep` opens the map stage for screenshots.
+- **Stages not built yet.** Until phases D and E, the gun and equipment stages are the terminal's own
+  setup tabs. Using a map opens the dinosaur stage; Enter there opens ARMS; Esc from the tabs returns
+  to the carousel before (not the main menu); F still deploys from the tabs.
+- **Dinosaur stage (phase C) reuses the map carousel** (`prep.rs`, `prep_draw.rs`, `prep_info.rs`): the
+  same ring, easing, neighbours and chevrons, over `Stage::Dinos`. `previews.rs` is keyed by list and
+  item, so an animal's model is built on first use on the worker thread like a relief (the model file
+  read, `specimens::model_path`) and kept (12 in all). The highlighted animal plays its first animation
+  and turns; its neighbours are posed once at the first frame and neither move nor cost per frame
+  (`Viewer::animate(0)`). The model is the one the pack loads, with its own skin; there is no skin
+  choice and no V viewer. Space, the pad's A, a click on the centred animal or the red ADD TO HUNT
+  button toggle the pick through the terminal (refusals as on its tab; the button reads REMOVE once
+  picked); Enter, R or NEXT go on to the guns. Names are blue, in the carousel, the sheet and the
+  record. The sheet shows the menu picture, permit, status and the game's own description (`DINOn.TXM`,
+  which already carries the hunt menu's size, weight and diet lines); a species without one gets the
+  field manual's classification lines. An animal with no model file keeps its menu picture.
+- **Secret species** are not in the terminal's catalog (only animals with a menu entry are), so they
+  cannot appear in this carousel until DHC OS phase 4 (discovery) adds them as identified; nothing
+  here reads the map data for names. Removing a pick by clicking the record, with its confirmation
+  dialog, stays with ADV-F.
+- `c2-pc play --screen terminal-prep` opens the map stage for screenshots (`--script enter` shows the
+  dinosaur stage).
 
 Tests: `c2-core` `dhc::tests::prep` (9: browsing, refusal, back restores highlight and scroll, easing
 the short way, add and remove through the terminal, same hunt as the terminal, entering and following,

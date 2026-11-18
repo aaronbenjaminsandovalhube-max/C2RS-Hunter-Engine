@@ -5,24 +5,27 @@
 //! rules and refusals are the terminal's, so it starts the same hunts.
 //!
 //! Built so far: the map stage (phase B), a carousel of the areas with a
-//! low-resolution relief of the highlighted one turning in the centre
-//! (`previews.rs`), the loadout record and the area's survey beside it
-//! (`prep_draw.rs`). Until their phases are built, the dinosaur, gun and
-//! gear stages are the terminal's own setup tabs; Back from them returns
-//! to the stage before.
+//! low-resolution relief of each turning in it (`previews.rs`), and the
+//! dinosaur stage (phase C), the same carousel with each species' own
+//! model, the centred one walking; the loadout record and the item's
+//! survey beside them (`prep_draw.rs`). Until their phases are built, the
+//! gun and gear stages are the terminal's own setup tabs; Back from them
+//! returns to the stage before.
 
 use c2_core::dhc::prep::{PrepAction, Stage};
 use c2_core::dhc::terminal::Screen as TScreen;
 
 use super::*;
 
-/// What a spot of the map stage does when clicked.
+/// What a spot of a carousel stage does when clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PrepHit {
     /// A neighbour in the carousel: highlight it.
     Item(usize),
-    /// The highlighted map, or the USE THIS MAP button: commit it.
+    /// The highlighted item, or the button: use the map, add the animal.
     Use,
+    /// The dinosaur stage's NEXT button: on to the guns.
+    Continue,
     Prev,
     Next,
     Back,
@@ -38,20 +41,28 @@ impl Menu {
         advanced_ui_look(&self.pc)
     }
 
-    /// Whether the map stage's carousel shows now.
-    pub(super) fn prep_shown(&self) -> bool {
-        self.screen == Screen::Terminal
+    /// The stage whose carousel shows now, if one does.
+    pub(super) fn prep_stage(&self) -> Option<Stage> {
+        let v = self.term.as_ref()?;
+        (self.screen == Screen::Terminal
             && self.advanced_ui()
-            && self
-                .term
-                .as_ref()
-                .is_some_and(|v| v.term.screen == TScreen::Setup && v.prep.stage == Stage::Map)
+            && v.term.screen == TScreen::Setup
+            && matches!(v.prep.stage, Stage::Map | Stage::Dinos))
+        .then_some(v.prep.stage)
     }
 
-    /// The map stage: browse with the arrows, the wheel or the chevrons;
-    /// use the map with Enter, Space, the pad's A or R, or a click.
+    /// Whether a stage's carousel shows now.
+    pub(super) fn prep_shown(&self) -> bool {
+        self.prep_stage().is_some()
+    }
+
+    /// A carousel stage: browse with the arrows, the wheel or the
+    /// chevrons. On the map stage use the map with Enter, Space, the pad's
+    /// A or R, or a click; on the dinosaur stage add the animal with
+    /// Space, A or a click, and go on with Enter or R.
     pub(super) fn update_prep(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         let hits = self.prep_hits();
+        let stage = self.prep_stage().unwrap_or(Stage::Map);
         let Some(v) = &mut self.term else { return };
         v.last_cursor = self.cursor;
         let t = &mut v.term;
@@ -90,7 +101,9 @@ impl Menu {
             if let Some((_, hit)) = hits.iter().find(|(r, _)| inside(self.cursor, *r)) {
                 acts.push(match *hit {
                     PrepHit::Item(i) => PrepAction::Highlight(i),
-                    PrepHit::Use => PrepAction::Commit,
+                    PrepHit::Use if stage == Stage::Map => PrepAction::Commit,
+                    PrepHit::Use => PrepAction::Add,
+                    PrepHit::Continue => PrepAction::Commit,
                     PrepHit::Prev => PrepAction::Prev,
                     PrepHit::Next => PrepAction::Next,
                     PrepHit::Back => PrepAction::Back,
@@ -103,20 +116,27 @@ impl Menu {
         }
         v.prep.step(t, dt);
         let outcome = t.take_outcome();
-        // Every area the carousel shows is previewed in 3D, the one it is
+        // Every item the carousel shows is previewed in 3D, the one it is
         // heading for first, then the visible ones from the centre out,
         // then that one's neighbours, built ahead.
-        let n = t.cat.areas.len();
+        let tab = v.prep.stage.tab();
+        let n = t.cat.list(tab).len();
+        let files = &self.areas;
+        let (specimens, huntdat) = (&self.specimens, &self.huntdat);
         let path = |i: usize| {
-            let item = *v.map[0].get(i)?;
-            Some((item, self.areas.get(item)?.clone()))
+            let item = *v.map[tab.index()].get(i)?;
+            let file = match tab {
+                Tab::Area => files.get(item).cloned(),
+                _ => specimens.model_path(huntdat, item),
+            }?;
+            Some((tab, item, file))
         };
-        let on_map = t.screen == TScreen::Setup && v.prep.stage == Stage::Map;
-        let h = v.prep.highlight(t, Stage::Map);
+        let shown = t.screen == TScreen::Setup && matches!(v.prep.stage, Stage::Map | Stage::Dinos);
+        let h = v.prep.highlight(t, v.prep.stage);
         let mut order: Vec<usize> = Vec::new();
-        if on_map && n > 0 {
+        if shown && n > 0 {
             let mut seen: Vec<(usize, f32)> = (0..n)
-                .map(|i| (i, v.prep.offset(Stage::Map, n, i)))
+                .map(|i| (i, v.prep.offset(v.prep.stage, n, i)))
                 .filter(|(_, o)| o.abs() < 2.0)
                 .collect();
             seen.sort_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
@@ -131,7 +151,11 @@ impl Menu {
             });
         }
         let want: Vec<_> = order.into_iter().filter_map(path).collect();
-        v.previews.update(gpu, dt, &want);
+        // The highlighted animal walks; its neighbours hold still.
+        let live = (v.prep.stage == Stage::Dinos)
+            .then(|| v.map[tab.index()].get(h).copied())
+            .flatten();
+        v.previews.update(gpu, dt, &want, live);
         if let Some(o) = outcome {
             self.terminal_outcome(o);
         }

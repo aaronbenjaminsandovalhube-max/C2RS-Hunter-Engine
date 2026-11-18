@@ -56,8 +56,19 @@ impl Hunt {
         self.player = crate::player::Player::new(area, at);
         self.player.alpha = m.hunter_alpha;
         let mut s = Survival::new(opts);
-        s.fence =
-            Some(Fence::new(area, (i32::from(at.0), i32::from(at.1)), m.spawn).with_objects(area));
+        let at = (i32::from(at.0), i32::from(at.1));
+        let fence = Fence::new(area, at, m.spawn);
+        // Routes go round trees and rocks only while that leaves the box
+        // reachable: a forested ravine (AREA5) can be walled off by them,
+        // and then waves would never place. Terrain alone routes it.
+        let with_objects = fence.clone().with_objects(area);
+        s.fence = Some(if m.reached_from(area, at, &with_objects) {
+            with_objects
+        } else {
+            #[cfg(feature = "std")]
+            tracing::warn!("survival: objects wall off the spawn box; routing by terrain only");
+            fence
+        });
         self.survival = Some(s);
     }
 

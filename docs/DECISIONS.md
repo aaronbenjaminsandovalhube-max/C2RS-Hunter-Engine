@@ -7277,3 +7277,21 @@ unless the instance offers it.
 - **Look:** instance boxes have a yellow border and a yellow Play button in
   both looks (`theme::yellow`); folder and file paths are white
   (`theme::path`) so they stand apart from the green text.
+
+## Survival routes round objects only while the spawn box stays reachable
+
+Since 2026-11-16 the survival fence marks cells under trees and rocks as
+solid so wave routes go round them. On AREA5 (Mount Ravan) the forested
+ravine is walled off that way: 985 of the fence's 2795 cells are solid, the
+hunter reaches 745 cells instead of 2088, none in the spawn box, and every
+spawn spot was refused as unreachable. The message "Survival spawn blocked;
+retrying" repeated forever, on PC and Android alike.
+
+`start_survival` now keeps the object-aware fence only if the spawn box is
+still reachable from the hunter (`Arena::reached_from`, the check
+`Arena::fits` uses). Otherwise it routes by terrain alone, as before
+2026-11-16, and logs a warning. Wave animals with no route head straight for
+the hunter (`Flow::lure` returns nothing). `spawn_in_box` also logs the
+counts of spots refused (water, fence, unreachable, height, collision) when
+it places nothing. Regression test:
+`survival_wave_spawns_on_every_original_map` (needs `C2_ORIGINAL_HUNTDAT`).

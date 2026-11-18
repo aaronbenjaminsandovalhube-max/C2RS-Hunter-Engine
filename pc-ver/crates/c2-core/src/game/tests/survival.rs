@@ -435,3 +435,39 @@ fn survival_hunts_with_the_shotgun_or_the_third_weapon() {
     assert_eq!(survival_weapon(&other[..2]), Some(1), "fewer: the last");
     assert_eq!(survival_weapon(&[]), None);
 }
+
+/// Wave 1 comes on each of the original game's maps, objects and all
+/// (`C2_ORIGINAL_HUNTDAT`; skipped without it).
+#[cfg(feature = "std")]
+#[test]
+fn survival_wave_spawns_on_every_original_map() {
+    use crate::area::{Area, TimeOfDay};
+    let Ok(root) = std::env::var("C2_ORIGINAL_HUNTDAT") else {
+        return;
+    };
+    for n in 1..=6 {
+        let path = |ext: &str| std::path::Path::new(&root).join(format!("AREAS/AREA{n}.{ext}"));
+        let (Ok(m), Ok(r)) = (std::fs::read(path("MAP")), std::fs::read(path("RSC"))) else {
+            continue;
+        };
+        let area = Area::new(
+            c2_formats::map::parse(&m).unwrap(),
+            c2_formats::rsc::parse(&r).unwrap(),
+            TimeOfDay::Day,
+        );
+        let (_, mut hunt, car) = setup(false);
+        let mut i = info(ai::CHASM);
+        i.name = "Chasmosaurus".into();
+        hunt.herd.species.push(Species::new(i, &car));
+        hunt.start_survival(&area, priced(3, Arena::ravine()));
+        let cars = [None, Some(&car), Some(&car)];
+        let mut out = Vec::new();
+        for _ in 0..60 {
+            hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+        }
+        assert!(
+            hunt.herd.chars.iter().any(|c| c.wave == 1),
+            "AREA{n}: no wave animal placed"
+        );
+    }
+}

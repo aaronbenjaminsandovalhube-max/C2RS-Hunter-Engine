@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Survival: "Survival spawn blocked; retrying" on Mount Ravan (AREA5). Routing
+  round trees and rocks walled off the spawn box, so no wave animal could
+  be placed. The box now falls back to terrain-only routing when objects
+  would close it off. Details in `docs/DECISIONS.md`.
+
 ## 0.7.1 — 2026-11-17
 
 Fixes for the 0.7.0 build: the Wii U hunt setup's shared structure, the

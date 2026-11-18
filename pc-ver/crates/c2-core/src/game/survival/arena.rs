@@ -86,11 +86,13 @@ impl Arena {
     /// is dry, free ground with a way to him inside the survival's fence.
     pub fn fits(&self, area: &Area) -> bool {
         let at = cell_of(self.hunter);
-        if !standable(area, at) {
-            return false;
-        }
-        let fence = Fence::new(area, at, self.spawn);
-        let flow = Flow::new(area, at, Some(&fence));
+        standable(area, at) && self.reached_from(area, at, &Fence::new(area, at, self.spawn))
+    }
+
+    /// Whether enough of the spawn box has a way to the hunter at `at`
+    /// inside `fence` (a fence with objects marked can wall it off).
+    pub(super) fn reached_from(&self, area: &Area, at: (i32, i32), fence: &Fence) -> bool {
+        let flow = Flow::new(area, at, Some(fence));
         let b = self.spawn;
         let (x0, x1) = (
             ((b[0] - b[2]) / 256.0) as i32,

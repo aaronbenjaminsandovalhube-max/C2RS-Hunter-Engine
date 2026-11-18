@@ -224,7 +224,7 @@ impl Stat {
             Stat::JumpSpeed => &["jmpspd"],
             Stat::Aggression => &["aggress"],
             Stat::KillDistance => &["killdist"],
-            Stat::Smell => &["smell"],
+            Stat::Smell => &["smell", "smellk"],
             Stat::Hearing => &["hear", "heark"],
             Stat::Sight => &["look", "lookk"],
         }

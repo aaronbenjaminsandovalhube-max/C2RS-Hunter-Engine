@@ -640,9 +640,11 @@ under `pc-ver/(testing)/species-registry/`).
   another source.
 - **Determinism (D12):** the same seeds give identical placement with and without `SPECIES.TOML`
   (Anachronous, area 1, seeds 3 and 11).
-- **Engine reads (not changed):** `CharacterDef` reads `smell`, not `smellK`, which Anachronous
-  and other dialect games write (`hearK` and `lookK` are read). The original's `strstr` read both.
-  The comparison therefore lists `smellK` under "effect not verified".
+- **Engine reads (fixed separately, D28):** `CharacterDef` read `smell` but not `smellK`, which the
+  Modder's Edition reads (`ReadCharacterLine`, default 0) and our Ice Age, Triassic and standalone
+  conversions write. Every dialect animal therefore had smell 0 and never smelled the hunter. It
+  now reads both spellings, last one wins, as the original's `strstr(line, "smell")` did; the
+  comparison treats `smellK` as the smell stat.
 - **Tooling (fixed separately):** `c2-parity spawns` and `mee-sim` passed menu slot + 10 as
   `Hunt::picked`, which takes plain slot bits, so `--picked 0` picked slot 10 and `--picked all`
   left slots 0-9 unpicked. Now plain slots, out-of-range slots refused, and the placement loop is a
@@ -654,5 +656,4 @@ under `pc-ver/(testing)/species-registry/`).
 
 - The `DECISIONS.md` entry for P1-P4 and D18-D29, once that file has no other uncommitted work.
 - D29: add-on discovery and P0b (Saurophaganax), before any gameplay activation.
-- D28: the `smellK` parity fix, separately.
 - P5 needs the Field Guide files with uncommitted work (`skin_box.rs`, `guide.rs`, `specimens.rs`).

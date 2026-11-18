@@ -157,17 +157,17 @@ fn r28_identical_morphs_are_appearance_only() {
 
 #[test]
 fn r29_keys_the_engine_does_not_read_are_never_difficulty() {
-    // `smellK` is not the engine's key (`CharacterDef` reads `smell`), and a
-    // herbivore family has no swim speed.
+    // `dogSmell` reaches no listed stat, and a herbivore family has no swim
+    // speed.
     // `nativeAI`: a dialect game's original-engine entry, run as its family
     // with the dialect's tuning.
     let herb = |extra: &str| mee(10, &format!(" nativeAI = TRUE\n health = 10\n{extra}"));
-    let d = facts(&herb(" smellK = 0.5\n swmspd = 0.3\n"), true);
-    let o = facts(&herb(" smellK = 2.0\n swmspd = 0.9\n"), true);
+    let d = facts(&herb(" dogSmell = FALSE\n swmspd = 0.3\n"), true);
+    let o = facts(&herb(" dogSmell = TRUE\n swmspd = 0.9\n"), true);
     assert_eq!(d.family, Family::Herbivore);
     let c = compare(&d, &o, Context::Unpicked, None);
     assert!(c.difficulty.is_empty(), "{c:?}");
-    assert_eq!(c.other, ["smellk", "swmspd"]);
+    assert_eq!(c.other, ["dogsmell", "swmspd"]);
     assert!(c
         .summary("S")
         .ends_with("other source differences (effect not verified)"));
@@ -262,4 +262,20 @@ fn score_line_shows_both_contexts_only_when_they_differ() {
         reward_text(Context::Unpicked, 0.0, 5.0),
         "scores 5 vs 0 when not picked"
     );
+}
+
+/// The dialect's `smellK` is the engine's smell (`CharacterDef` reads both
+/// spellings, as both engines do).
+#[test]
+fn smellk_is_the_smell_stat() {
+    let d = facts(&aerosteon(false), true);
+    assert_eq!(d.smell, 0.8);
+    let keen = facts(&mee(10, " smellK = 1.6\n"), true);
+    let dull = facts(&mee(10, " smellK = 0.8\n"), true);
+    let c = compare(&dull, &keen, Context::Unpicked, None);
+    assert_eq!(
+        c.difficulty.iter().map(|d| d.stat).collect::<Vec<_>>(),
+        [Stat::Smell]
+    );
+    assert!(c.other.is_empty());
 }

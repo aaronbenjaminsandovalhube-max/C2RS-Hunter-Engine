@@ -517,6 +517,7 @@ const CHARACTER_KEYS: &[&str] = &[
     "radius",
     "basescore",
     "smell",
+    "smellK",
     "hear",
     "hearK",
     "look",
@@ -539,7 +540,10 @@ impl CharacterDef {
             length: b.get(&["length"]).map(c_atof),
             radius: b.get(&["radius"]).map(c_atof),
             basescore: b.get(&["basescore"]).map(c_atoi),
-            smell: b.get(&["smell"]).map(c_atof),
+            // The original reads `strstr(line, "smell")` (`Resources.cpp`
+            // ReadCharacters), which `smellK` also matches; the Modder's
+            // Edition reads `smellK` (`Resources.cpp` ReadCharacterLine).
+            smell: b.get(&["smell", "smellK"]).map(c_atof),
             hear: b.get(&["hear", "hearK"]).map(c_atof),
             look: b.get(&["look", "lookK"]).map(c_atof),
             shipdelta: b.get(&["shipdelta"]).map(c_atof),
@@ -702,5 +706,36 @@ mod recovery_tests {
         assert_eq!(parsed.sections[0].entries[0].key, "a");
         assert_eq!(parsed.sections[0].subs[0].name, "subname");
         assert_eq!(parsed.sections[0].subs[0].block.get(&["b"]), Some("2"));
+    }
+}
+
+#[cfg(test)]
+mod sense_key_tests {
+    use super::*;
+
+    fn character(lines: &str) -> CharacterDef {
+        let res = ResTxt::parse(&alloc::format!("characters {{\n{{\n{lines}\n}}\n}}\n"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        res.to_data()
+            .characters
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no character"))
+    }
+
+    /// The dialect writes `smellK` (and our Ice Age / Triassic / standalone
+    /// conversions rename `smell` to it); both engines read it.
+    #[test]
+    fn smell_reads_both_spellings_and_the_last_wins() {
+        assert_eq!(character(" smellK = 0.8").smell, Some(0.8));
+        assert_eq!(character(" smell = 0.4").smell, Some(0.4));
+        assert_eq!(character(" smell = 0.4\n smellK = 0.9").smell, Some(0.9));
+        assert_eq!(character(" smellK = 0.9\n smell = 0.4").smell, Some(0.4));
+        assert_eq!(character(" name = 'X'").smell, None);
+        // Read, so not kept again as an unknown key.
+        assert!(character(" smellK = 0.8").extra.is_empty());
+        // The other senses already took both spellings.
+        let c = character(" hearK = 0.3\n lookK = 0.7");
+        assert_eq!((c.hear, c.look), (Some(0.3), Some(0.7)));
     }
 }

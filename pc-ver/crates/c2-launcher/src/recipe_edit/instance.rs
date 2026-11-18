@@ -135,8 +135,9 @@ impl Extras {
         }
     }
 
+    /// The instance's values or the map editor's picture are being read.
     pub(super) fn reading(&self) -> bool {
-        self.reading
+        self.reading || self.world.reading()
     }
 
     /// Reads the instance's values and parts again on the next frame.

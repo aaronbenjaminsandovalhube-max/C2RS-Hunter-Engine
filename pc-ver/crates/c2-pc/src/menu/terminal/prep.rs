@@ -8,27 +8,48 @@
 //! low-resolution relief of each turning in it (`previews.rs`), and the
 //! dinosaur stage (phase C), the same carousel with each species' own
 //! model, the centred one walking; the loadout record and the item's
-//! survey beside them (`prep_draw.rs`). Until their phases are built, the
-//! gun and gear stages are the terminal's own setup tabs; Back from them
-//! returns to the stage before.
+//! survey beside them (`prep_draw.rs`, `prep_info.rs`); the gun stage
+//! (phase D), the same carousel with each weapon's model less the hunter's
+//! hands; and the equipment stage (phase E), a list with the score
+//! multiplier and the launch buttons (`prep_gear.rs`, `prep_bar.rs`).
 
-use c2_core::dhc::prep::{PrepAction, Stage};
-use c2_core::dhc::terminal::Screen as TScreen;
+use c2_core::dhc::prep::{launch, PrepAction, Stage};
+use c2_core::dhc::terminal::{Action, Screen as TScreen};
+
+use super::previews::Source;
 
 use super::*;
 
-/// What a spot of a carousel stage does when clicked.
+/// What a spot of a stage does when clicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PrepHit {
     /// A neighbour in the carousel: highlight it.
     Item(usize),
-    /// The highlighted item, or the button: use the map, add the animal.
+    /// The highlighted item, or the button: use the map, add the animal
+    /// or gun.
     Use,
-    /// The dinosaur stage's NEXT button: on to the guns.
+    /// The NEXT button: on to the next stage.
     Continue,
+    /// A row of the equipment list: pick it.
+    Row(usize),
+    /// BEGIN HUNT, and the observation probe.
+    Hunt,
+    Probe,
+    /// The time of day and the tranquilizer.
+    Time,
+    Tranq,
     Prev,
     Next,
     Back,
+}
+
+/// What the equipment stage asks of the terminal beyond picking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Extra {
+    Hunt,
+    Probe,
+    Time,
+    Tranq,
 }
 
 /// A wheel notch (the pad's right stick scrolls a little every frame and
@@ -43,40 +64,44 @@ impl Menu {
         advanced_ui_look(&self.pc)
     }
 
-    /// The stage whose carousel shows now, if one does.
+    /// The stage that shows now, if the preparation does.
     pub(super) fn prep_stage(&self) -> Option<Stage> {
         let v = self.term.as_ref()?;
-        (self.screen == Screen::Terminal
-            && self.advanced_ui()
-            && v.term.screen == TScreen::Setup
-            && matches!(v.prep.stage, Stage::Map | Stage::Dinos))
-        .then_some(v.prep.stage)
+        (self.screen == Screen::Terminal && self.advanced_ui() && v.term.screen == TScreen::Setup)
+            .then_some(v.prep.stage)
     }
 
-    /// Whether a stage's carousel shows now.
+    /// Whether a stage of the preparation shows now.
     pub(super) fn prep_shown(&self) -> bool {
         self.prep_stage().is_some()
     }
 
-    /// A carousel stage: browse with the arrows, the wheel or the
-    /// chevrons. On the map stage use the map with Enter, Space, the pad's
-    /// A or R, or a click; on the dinosaur stage add the animal with
-    /// Space, A or a click, and go on with Enter or R.
+    /// A stage. Browse with the arrows, the wheel or the chevrons (a
+    /// finger swipes). On the map stage use the map with Enter, Space, the
+    /// pad's A or R, or a click; on the dinosaur and gun stages add with
+    /// Space, A or a click, and go on with Enter or R. On the equipment
+    /// stage Enter, Space, A or a click pick the row, T / Y the time, Q /
+    /// Select the tranquilizer, F / Start begin the hunt and O / X the
+    /// observer's.
     pub(super) fn update_prep(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         let hits = self.prep_hits();
         let stage = self.prep_stage().unwrap_or(Stage::Map);
         let pg = self.prep_geom();
         let (s, ox, oy) = self.canvas();
+        let tranq = self.tranq();
         let Some(v) = &mut self.term else { return };
         v.last_cursor = self.cursor;
         let t = &mut v.term;
+        t.tranq = tranq;
         t.step(dt);
         let key = |k| input.pressed(k);
         let shift = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);
         let mut acts = Vec::new();
+        let mut extras = Vec::new();
         // The pad's A is Enter to the terminal (`pad_cursor.rs`); on the
-        // dinosaur stage it adds, and R goes on (spec §4).
-        let pad_a = stage == Stage::Dinos && input.pad.pressed(c2_pad::Action::Jump);
+        // dinosaur and gun stages it adds, and R goes on (spec §4).
+        let adds = matches!(stage, Stage::Dinos | Stage::Guns);
+        let pad_a = adds && input.pad.pressed(c2_pad::Action::Jump);
         if pad_a {
             acts.push(PrepAction::Add);
         }
@@ -95,6 +120,19 @@ impl Menu {
                 acts.push(a);
             }
         }
+        if stage == Stage::Gear {
+            for (k, e) in [
+                (KeyCode::KeyF, Extra::Hunt),
+                (KeyCode::F5, Extra::Hunt),
+                (KeyCode::KeyO, Extra::Probe),
+                (KeyCode::KeyT, Extra::Time),
+                (KeyCode::KeyQ, Extra::Tranq),
+            ] {
+                if key(k) {
+                    extras.push(e);
+                }
+            }
+        }
         // The pad's R is Tab, its L Shift+Tab (`pad_cursor.rs`).
         if key(KeyCode::Tab) {
             acts.push(if shift {
@@ -110,11 +148,12 @@ impl Menu {
         }
         // A finger swipes the carousel and taps its items on lifting, so a
         // swipe that starts on the centred item does not use it; a press
-        // on a button or a chevron acts at once.
+        // on a button, a chevron or a list row acts at once.
         let at = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
         let (c, bar) = (pg.carousel, pg.bottom.1);
+        let carousel = stage != Stage::Gear;
         let mut taps: Vec<Option<(f32, f32)>> = Vec::new();
-        if input.touch_mode {
+        if input.touch_mode && carousel {
             for f in &input.lifted {
                 let (start, end) = (at(f.start), at(f.at));
                 if !start.is_some_and(|p| inside(Some(p), c)) {
@@ -139,7 +178,7 @@ impl Menu {
         let pressed = press.iter().map(|p| (*p, false));
         for (p, lifted) in pressed.chain(taps.iter().map(|p| (*p, true))) {
             let found = hits.iter().find(|(r, h)| {
-                let item = matches!(h, PrepHit::Item(_) | PrepHit::Use) && r.1 < bar;
+                let item = carousel && matches!(h, PrepHit::Item(_) | PrepHit::Use) && r.1 < bar;
                 inside(p, *r)
                     && if lifted {
                         item
@@ -147,21 +186,34 @@ impl Menu {
                         !(input.touch_mode && item)
                     }
             });
-            if let Some((_, hit)) = found {
-                acts.push(match *hit {
-                    PrepHit::Item(i) => PrepAction::Highlight(i),
-                    PrepHit::Use if stage == Stage::Map => PrepAction::Commit,
-                    PrepHit::Use => PrepAction::Add,
-                    PrepHit::Continue => PrepAction::Commit,
-                    PrepHit::Prev => PrepAction::Prev,
-                    PrepHit::Next => PrepAction::Next,
-                    PrepHit::Back => PrepAction::Back,
-                });
+            let Some((_, hit)) = found else { continue };
+            match *hit {
+                PrepHit::Item(i) => acts.push(PrepAction::Highlight(i)),
+                PrepHit::Use if stage == Stage::Map => acts.push(PrepAction::Commit),
+                PrepHit::Use => acts.push(PrepAction::Add),
+                PrepHit::Continue => acts.push(PrepAction::Commit),
+                PrepHit::Row(i) => acts.extend([PrepAction::Highlight(i), PrepAction::Add]),
+                PrepHit::Hunt => extras.push(Extra::Hunt),
+                PrepHit::Probe => extras.push(Extra::Probe),
+                PrepHit::Time => extras.push(Extra::Time),
+                PrepHit::Tranq => extras.push(Extra::Tranq),
+                PrepHit::Prev => acts.push(PrepAction::Prev),
+                PrepHit::Next => acts.push(PrepAction::Next),
+                PrepHit::Back => acts.push(PrepAction::Back),
             }
         }
         let mut beep = None;
         for a in acts {
             beep = v.prep.act(t, a).or(beep);
+        }
+        for e in extras {
+            beep = match e {
+                Extra::Hunt => launch(t, false),
+                Extra::Probe => launch(t, true),
+                Extra::Time => t.act_beep(Action::CycleTime),
+                Extra::Tranq => t.act_beep(Action::ToggleTranq),
+            }
+            .or(beep);
         }
         v.prep.step(t, dt);
         let outcome = t.take_outcome();
@@ -174,13 +226,17 @@ impl Menu {
         let (specimens, huntdat) = (&self.specimens, &self.huntdat);
         let path = |i: usize| {
             let item = *v.map[tab.index()].get(i)?;
-            let file = match tab {
-                Tab::Area => files.get(item).cloned(),
-                _ => specimens.model_path(huntdat, item),
-            }?;
-            Some((tab, item, file))
+            let source = match tab {
+                Tab::Area => Source::Area(files.get(item)?.clone()),
+                Tab::Targets => Source::Animal(specimens.model_path(huntdat, item)?),
+                _ => {
+                    let (p, hands) = specimens.arm_file(huntdat, item)?;
+                    Source::Weapon(p, hands)
+                }
+            };
+            Some((tab, item, source))
         };
-        let shown = t.screen == TScreen::Setup && matches!(v.prep.stage, Stage::Map | Stage::Dinos);
+        let shown = t.screen == TScreen::Setup && v.prep.stage != Stage::Gear;
         let h = v.prep.highlight(t, v.prep.stage);
         let mut order: Vec<usize> = Vec::new();
         if shown && n > 0 {

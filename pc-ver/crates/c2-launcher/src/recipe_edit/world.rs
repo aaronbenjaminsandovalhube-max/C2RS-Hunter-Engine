@@ -90,6 +90,12 @@ pub(super) struct State {
 }
 
 impl State {
+    /// The picture is being read off the UI thread. The launcher keeps
+    /// the page enabled meanwhile, as it does for the instance's read.
+    pub(super) fn reading(&self) -> bool {
+        self.wanted.is_some()
+    }
+
     pub(super) fn failed(&mut self, error: &str) {
         if let (Some(w), None) = (self.wanted.take(), &self.arrived) {
             self.error = Some((w, error.into()));
@@ -527,6 +533,29 @@ mod tests {
             frame(ctx, s, w, vec![egui::Event::PointerMoved(at)]);
         }
         frame(ctx, s, w, vec![button(to, false)]);
+    }
+
+    /// The Advanced page stays enabled while the picture is read: the
+    /// launcher disables it for any busy job except the editor's own reads.
+    #[test]
+    fn reading_the_picture_counts_as_the_editors_own_read() {
+        let instance = Instance {
+            bases: Vec::new(),
+            base_skip: Default::default(),
+            standalones: Vec::new(),
+            standalone_ids: Vec::new(),
+            unlisted: Vec::new(),
+            mods: Vec::new(),
+            mod_ids: Vec::new(),
+            random_ambients: false,
+            scratch: PathBuf::new(),
+        };
+        let mut extras = Extras::default();
+        assert!(!extras.reading());
+        extras.world.wanted = Some((instance, AREA.into()));
+        assert!(extras.reading());
+        extras.world.failed("no area");
+        assert!(!extras.reading());
     }
 
     fn state(tool: Tool) -> State {

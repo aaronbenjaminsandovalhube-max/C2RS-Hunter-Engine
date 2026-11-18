@@ -156,11 +156,9 @@ fn the_preparation_starts_what_the_terminal_starts() {
         plain.act(a);
     }
     assert_eq!(t.loadout(), plain.loadout());
-    assert_eq!(
-        p.act(&mut t, P::Commit),
-        None,
-        "gear is the last stage for now"
-    );
+    p.act(&mut t, P::Commit); // the equipment stage: picks the first row
+    p.act(&mut t, P::Commit); // and drops it again
+    assert_eq!(t.loadout(), plain.loadout());
     t.act(Action::Deploy);
     t.step(10.0);
     assert_eq!(t.take_outcome(), Some(Outcome::Deploy(plain.loadout())));
@@ -194,4 +192,43 @@ fn points_left_is_the_share_of_the_starting_balance() {
     assert_eq!((points_left(0, 0), points_left(0, -1)), (1.0, 0.0));
     // 20,000 down to 2,000 warns harder than 100 down to 80 (spec §8).
     assert!(points_left(20_000, 2_000) < points_left(100, 80));
+}
+
+#[test]
+fn on_the_equipment_stage_enter_picks_the_row() {
+    let (mut p, mut t) = prep(1000, Rules::default());
+    for _ in 0..3 {
+        p.act(&mut t, P::Commit);
+    }
+    assert_eq!(p.stage, Stage::Gear);
+    assert!(!t.picked(Tab::Gear, 0));
+    assert_eq!(p.act(&mut t, P::Commit), Some(Beep::Select));
+    assert!(t.picked(Tab::Gear, 0));
+    assert_eq!(p.stage, Stage::Gear, "no stage after it");
+    p.act(&mut t, P::Add);
+    assert!(!t.picked(Tab::Gear, 0), "Space takes it out again");
+}
+
+#[test]
+fn the_launch_buttons_deploy_a_hunt_or_an_observer() {
+    use crate::dhc::prep::launch;
+    let (_, mut t) = prep(1000, Rules::default());
+    // A hunt needs animals and guns; a refusal keeps the setting.
+    assert_eq!(launch(&mut t, false), Some(Beep::Refuse));
+    assert_eq!(t.screen, Screen::Setup);
+    assert!(!t.observer);
+    // The probe needs neither, and is an observer's hunt.
+    launch(&mut t, true);
+    assert_eq!(t.screen, Screen::Deploy);
+    assert!(t.observer);
+    t.step(10.0);
+    match t.take_outcome() {
+        Some(Outcome::Deploy(l)) => assert!(l.observer),
+        o => panic!("{o:?}"),
+    }
+    // A hunt after an observer's switches it off again.
+    let (_, mut t) = prep(1000, Rules::default());
+    t.act(Action::ToggleObserver);
+    assert_eq!(launch(&mut t, false), Some(Beep::Refuse));
+    assert!(t.observer, "a refusal leaves it as it was");
 }

@@ -75,8 +75,8 @@ pub enum PrepAction {
     /// Highlight item `i` (a click on a neighbour).
     Highlight(usize),
     /// Enter, the pad's R, a click on the centre or the action button: on
-    /// the map stage, use the highlighted map; on the others, go on to the
-    /// next stage.
+    /// the map stage, use the highlighted map; on the equipment stage,
+    /// pick the row; on the others, go on to the next stage.
     Commit,
     /// Space, the pad's A: add the highlighted item to the hunt, or take
     /// it out again. On the map stage it commits.
@@ -132,6 +132,21 @@ pub fn points_left(score: i32, remaining: i32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// Deploys as a hunt (`observer` false) or as an observer, the two launch
+/// buttons of the equipment stage; the terminal's checks decide, and a
+/// refusal leaves its observer setting as it was. The beep it makes.
+pub fn launch(term: &mut Terminal, observer: bool) -> Option<Beep> {
+    let was = term.observer;
+    if was != observer {
+        term.act(Action::ToggleObserver);
+    }
+    let beep = term.act_beep(Action::Deploy);
+    if term.screen == Screen::Setup && was != observer {
+        term.act(Action::ToggleObserver);
+    }
+    beep
 }
 
 impl Prep {
@@ -232,6 +247,9 @@ impl Prep {
                     })
                 })
             }
+            // The equipment stage is a list with no stage after it: Enter
+            // picks the highlighted row, as Space does.
+            PrepAction::Commit if self.stage == Stage::Gear => self.act(term, PrepAction::Add),
             PrepAction::Commit => {
                 let next = self.stage.next()?;
                 self.go(term, next);

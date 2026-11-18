@@ -128,6 +128,23 @@ hunt menu and the DHC OS terminal are unchanged while the option is off.
   itself (adds) and ignores that Enter; R (Tab) continues. Touch: a swipe across the carousel browses
   and a tap on an item acts on lifting, so a swipe that starts on the centred item does not use it;
   buttons and chevrons act on touch-down. `--screen terminal-prep-hints` shows the hinted buttons.
+- **Gun stage (phase D)** is the dinosaur carousel over `Stage::Guns`: each weapon's model, hands
+  removed by the shared mask (`specimens::arm_car`, run on the preview worker with a copy of the
+  `_HANDS.TXT` overrides, so an uncertain modded weapon keeps its whole model), turning slowly at
+  rest; names white, red ADD TO LOADOUT (REMOVE once picked), NEXT. The sheet shows the menu picture,
+  price, status and the weapon's own description, else the armoury file's specification lines.
+- **Equipment stage (phase E)** has no 3D, so the middle panel is a list of 32-unit rows (a
+  press picks the row; Enter, Space or A too), then two buttons for the time of day and the
+  tranquilizer (T / Y, Q / Select; the spec leaves them out, but the terminal's tabs had them and
+  nothing else in this UI sets them), then the total score multiplier box (ref3): `Terminal::earnings`,
+  labelled NORMAL, BONUS or REDUCED SCORE, so it is the multiplier the hunt really applies, not an
+  illustration. The right panel is the picture and description. The bar holds BEGIN HUNT (red) and
+  the yellow observation probe, which reads "BEGIN OBSERVER MODE" while advanced observer mode is
+  off (`pc.advanced_observer`, so a launcher lock follows). `prep::launch` runs the terminal's own
+  Deploy with the observer switch set for it, so the terminal's checks decide (a hunt needs animals
+  and guns, an observer's needs neither), and a refusal leaves the switch as it was; Enter on this
+  stage picks, there being no stage after it. F / F5 / Start and O / X are the buttons' keys.
+  The stage's rise from below, like the other slides, is ADV-F.
 - `c2-pc play --screen terminal-prep` opens the map stage for screenshots (`--script enter` shows the
   dinosaur stage).
 

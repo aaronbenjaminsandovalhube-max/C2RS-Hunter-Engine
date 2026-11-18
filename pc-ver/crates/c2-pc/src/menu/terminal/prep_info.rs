@@ -16,7 +16,7 @@ impl Menu {
     pub(super) fn prep_info(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         match v.prep.stage.tab() {
             Tab::Area => self.prep_info_map(out, v, pg),
-            _ => self.prep_info_dino(out, v, pg),
+            _ => self.prep_info_item(out, v, pg),
         }
     }
 
@@ -105,33 +105,40 @@ impl Menu {
         }
     }
 
-    /// The highlighted dinosaur's sheet: the menu's picture, its name
-    /// (blue) and permit, its status, the description and the hunt menu's
-    /// facts (diet, length, weight), (its buttons are in the bottom bar).
-    fn prep_info_dino(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
+    /// The highlighted dinosaur's, gun's or equipment's sheet: the
+    /// menu's picture, its name (a dinosaur's blue, the others white) and
+    /// price, its status, the description (which carries the hunt menu's
+    /// own statistics) and, without one, the field manual's specification
+    /// lines. The buttons are in the bottom bar.
+    pub(super) fn prep_info_item(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let t = &v.term;
-        let p = pg.info;
+        let (stage, p) = (v.prep.stage, pg.info);
+        let tab = stage.tab();
         self.fill(out, p, BG);
         self.term_box(out, p, PANEL, LINE);
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
-        self.text(out, x, p.1 + 8.0, SMALL, LO, "SPECIMEN SHEET");
-        let h = v.prep.highlight(t, Stage::Dinos);
-        let (Some(it), Some(&k)) = (t.cat.animals.get(h), v.map[1].get(h)) else {
+        let (title, colour) = match stage {
+            Stage::Dinos => ("SPECIMEN SHEET", BLUE),
+            Stage::Guns => ("ARMOURY FILE", WHITE),
+            _ => ("EQUIPMENT FILE", WHITE),
+        };
+        self.text(out, x, p.1 + 8.0, SMALL, LO, title);
+        let h = v.prep.highlight(t, stage);
+        let (Some(it), Some(&k)) = (t.cat.list(tab).get(h), v.map[tab.index()].get(h)) else {
             return;
         };
-        let col = &self.columns[1];
+        let col = &self.columns[tab.index()];
         let mut y = p.1 + 26.0;
         y += self.term_picture(out, col.pics.get(k).copied().flatten(), (x, y, w, 104.0)) + 8.0;
-        self.term_text(out, x, y, PX, BLUE, &it.name.trim().to_uppercase(), w);
+        self.term_text(out, x, y, PX, colour, &it.name.trim().to_uppercase(), w);
         y += 18.0;
-        self.text(out, x, y, SMALL, MD, &format!("PERMIT {} PTS", it.price));
+        self.text(out, x, y, SMALL, MD, &format!("PRICE {} PTS", it.price));
         y += 16.0;
-        let (allowed, afford) = (t.allowed(Tab::Targets, h), t.affordable(Tab::Targets, h));
-        let picked = t.picked(Tab::Targets, h);
+        let (allowed, afford, picked) = (t.allowed(tab, h), t.affordable(tab, h), t.picked(tab, h));
         let status = if !allowed {
             ("RESTRICTED", AMBER)
         } else if picked {
-            ("ADDED TO YOUR HUNT", HI)
+            ("ADDED TO YOUR LOADOUT", HI)
         } else if !afford {
             ("INSUFFICIENT FUNDS", RED)
         } else {
@@ -143,30 +150,40 @@ impl Menu {
         let texts = if us { &col.texts_us } else { &col.texts };
         let desc = texts.get(k).map_or(&[][..], |d| &d[..]);
         let limit = p.1 + p.3 - 8.0;
-        for l in wrap(&self.hud, SMALL, w, desc).iter().take(5) {
-            self.text(out, x, y, SMALL, LO, l);
+        for l in wrap(&self.hud, SMALL, w, desc) {
+            if y + 14.0 > limit {
+                break;
+            }
+            self.text(out, x, y, SMALL, LO, &l);
             y += 14.0;
         }
         y += 6.0;
-        // The description is the hunt menu's own statistics; a species
-        // without one gets the classification of its field manual file.
-        if desc.is_empty() {
-            let facts = self
+        if !desc.is_empty() {
+            return;
+        }
+        let lines = match tab {
+            Tab::Targets => self
                 .specimens
                 .facts
                 .get(k)
-                .map(|f| f.lines(&[], None, None, us));
-            for line in facts.iter().flatten().skip(1) {
-                let Line::Fact(label, value) = line else {
-                    break;
-                };
-                if y + 14.0 > limit {
-                    break;
-                }
-                self.text(out, x, y, SMALL, LO, label);
-                self.term_text(out, x + 84.0, y, SMALL, WHITE, value, w - 84.0);
-                y += 14.0;
+                .map(|f| f.lines(&[], None, None, us)),
+            Tab::Arms => self
+                .specimens
+                .arms
+                .get(k)
+                .map(|a| a.lines(&t.cat, &t.rules, h, None, us)),
+            _ => None,
+        };
+        for line in lines.iter().flatten().skip(1) {
+            let Line::Fact(label, value) = line else {
+                break;
+            };
+            if y + 14.0 > limit {
+                break;
             }
+            self.text(out, x, y, SMALL, LO, label);
+            self.term_text(out, x + 84.0, y, SMALL, WHITE, value, w - 84.0);
+            y += 14.0;
         }
     }
 }

@@ -22,7 +22,7 @@ use super::*;
 /// The colour language (spec §8); outlines stay the terminal's green.
 pub(super) const BLUE: [f32; 4] = [0.45, 0.72, 1.0, 1.0];
 pub(super) const WHITE: [f32; 4] = [0.93, 0.96, 0.94, 1.0];
-const YELLOW: [f32; 4] = [1.0, 0.86, 0.3, 1.0];
+pub(super) const YELLOW: [f32; 4] = [1.0, 0.86, 0.3, 1.0];
 const ORANGE: [f32; 4] = [1.0, 0.62, 0.2, 1.0];
 pub(super) const BUTTON: [f32; 4] = [0.62, 0.13, 0.13, 1.0];
 pub(super) const BUTTON_HI: [f32; 4] = [0.78, 0.2, 0.2, 1.0];
@@ -40,6 +40,8 @@ const PEEK: f32 = 0.3;
 /// The bottom bar's buttons' widths (NEXT is the dinosaur stage's).
 const BUTTON_W: f32 = 190.0;
 const NEXT_W: f32 = 100.0;
+const HUNT_W: f32 = 140.0;
+const PROBE_W: f32 = 330.0;
 
 /// The points remaining's colour: orange with the whole balance left,
 /// reaching red as the share left falls (spec §8, linear between them).
@@ -115,22 +117,33 @@ impl PrepGeom {
         (c.0 + c.2 - 28.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
     }
 
-    /// The red action button, at the right of the bottom bar (USE THIS
-    /// MAP; on the dinosaur stage ADD TO HUNT, left of NEXT). Tall enough
-    /// for a finger.
+    /// The main button, at the right of the bottom bar (USE THIS MAP; ADD
+    /// TO HUNT or ADD TO LOADOUT, left of NEXT; BEGIN HUNT, left of the
+    /// probe). Tall enough for a finger.
     pub(super) fn button(self, stage: Stage) -> Rect {
         let b = self.bottom;
         let (w, right) = match stage {
             Stage::Map => (BUTTON_W, 0.0),
-            _ => (BUTTON_W, NEXT_W + 8.0),
+            Stage::Dinos | Stage::Guns => (BUTTON_W, NEXT_W + 8.0),
+            Stage::Gear => (HUNT_W, PROBE_W + 8.0),
         };
         (b.0 + b.2 - 10.0 - right - w, b.1 + 10.0, w, b.3 - 20.0)
     }
 
-    /// The dinosaur stage's NEXT button, on to the guns.
-    pub(super) fn next_button(self) -> Rect {
+    /// The button right of the main one: NEXT, or the observation probe.
+    pub(super) fn side_button(self, stage: Stage) -> Option<Rect> {
         let b = self.bottom;
-        (b.0 + b.2 - 10.0 - NEXT_W, b.1 + 10.0, NEXT_W, b.3 - 20.0)
+        let w = match stage {
+            Stage::Map => return None,
+            Stage::Dinos | Stage::Guns => NEXT_W,
+            Stage::Gear => PROBE_W,
+        };
+        Some((b.0 + b.2 - 10.0 - w, b.1 + 10.0, w, b.3 - 20.0))
+    }
+
+    /// The x where the bar's buttons begin.
+    pub(super) fn buttons_left(self, stage: Stage) -> f32 {
+        self.button(stage).0
     }
 }
 
@@ -152,8 +165,20 @@ impl Menu {
             (pg.prev(), PrepHit::Prev),
             (pg.next(), PrepHit::Next),
         ];
-        if stage != Stage::Map {
-            out.push((pg.next_button(), PrepHit::Continue));
+        if let Some(r) = pg.side_button(stage) {
+            out.push((
+                r,
+                if stage == Stage::Gear {
+                    PrepHit::Probe
+                } else {
+                    PrepHit::Continue
+                },
+            ));
+        }
+        if stage == Stage::Gear {
+            out[1].1 = PrepHit::Hunt;
+            out.extend(self.gear_hits(v, pg));
+            return out;
         }
         let n = t.cat.list(stage.tab()).len();
         let h = v.prep.highlight(t, stage);
@@ -257,25 +282,33 @@ impl Menu {
     pub(super) fn draw_prep(&self, out: &mut Vec<Sprite>) {
         let Some(v) = &self.term else { return };
         let (t, prep) = (&v.term, &v.prep);
-        let dinos = prep.stage == Stage::Dinos;
         let (g, pg) = (self.geom(), self.prep_geom());
         self.term_frame(out);
         self.prep_title(out, t, prep, g);
-        self.prep_carousel(out, v, pg);
+        if prep.stage == Stage::Gear {
+            self.prep_gear(out, v, pg);
+        } else {
+            self.prep_carousel(out, v, pg);
+        }
         self.prep_record(out, t, pg.record);
         self.prep_info(out, v, pg);
         self.prep_bottom(out, t, pg);
         // With the button hints on (Options), each button carries its
         // key and the status bar keeps only Back.
-        let hints = match (self.pc.hints != 0, dinos, self.pad_used) {
+        let pad = self.pad_used;
+        let hints = match (self.pc.hints != 0, prep.stage, pad) {
             (true, _, true) => "[B] BACK",
             (true, _, false) => "[ESC] BACK",
-            (false, false, true) => "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS MAP",
-            (false, false, false) => "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP",
-            (false, true, true) => "[B] BACK   D-PAD BROWSE   [A] ADD TO HUNT   [R] NEXT",
-            (false, true, false) => {
-                "[ESC] BACK   LEFT/RIGHT BROWSE   SPACE ADD TO HUNT   ENTER NEXT"
+            (false, Stage::Map, true) => "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS MAP",
+            (false, Stage::Map, false) => {
+                "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP"
             }
+            (false, Stage::Gear, true) => "[B] BACK  [A] PICK  [Y] TIME  [START] HUNT  [X] OBSERVE",
+            (false, Stage::Gear, false) => {
+                "[ESC] BACK  UP/DOWN  ENTER PICK  T TIME  Q TRANQ  F HUNT  O OBSERVE"
+            }
+            (false, _, true) => "[B] BACK   D-PAD BROWSE   [A] ADD   [R] NEXT",
+            (false, _, false) => "[ESC] BACK   LEFT/RIGHT BROWSE   SPACE ADD   ENTER NEXT",
         };
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
     }
@@ -316,10 +349,10 @@ impl Menu {
         self.term_box(out, c, PANEL, LINE);
         let n = t.cat.list(tab).len();
         let x = c.0 + c.2 / 2.0;
-        let title = if stage == Stage::Map {
-            "AREA SURVEYS"
-        } else {
-            "SPECIMEN ROSTER"
+        let title = match stage {
+            Stage::Map => "AREA SURVEYS",
+            Stage::Dinos => "SPECIMEN ROSTER",
+            _ => "ARMOURY",
         };
         let head = format!("{title}  {}/{}", prep.highlight(t, stage) + 1, n);
         self.text(
@@ -379,7 +412,7 @@ impl Menu {
         // whether it is in the record.
         let mid = pg.centre();
         let name = t.cat.list(tab)[h.min(n - 1)].name.trim().to_uppercase();
-        let name_colour = if stage == Stage::Map { WHITE } else { BLUE };
+        let name_colour = if stage == Stage::Dinos { BLUE } else { WHITE };
         let y = mid.1 + mid.3 + 12.0;
         self.term_text(
             out,
@@ -392,10 +425,10 @@ impl Menu {
         );
         let tag = if t.picked(tab, h) {
             (
-                if stage == Stage::Map {
-                    "IN YOUR LOADOUT"
-                } else {
-                    "ADDED TO YOUR HUNT"
+                match stage {
+                    Stage::Map => "IN YOUR LOADOUT",
+                    Stage::Dinos => "ADDED TO YOUR HUNT",
+                    _ => "ADDED TO YOUR LOADOUT",
                 },
                 HI,
             )
@@ -486,115 +519,6 @@ impl Menu {
             y += 4.0;
         }
     }
-
-    /// The points remaining (orange towards red as the balance is spent),
-    /// the permits and earnings, and the last refusal.
-    fn prep_bottom(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
-        let b = pg.bottom;
-        self.term_box(out, b, PANEL, LINE);
-        let left = t.remaining();
-        let pts = format!("POINTS REMAINING: {left}");
-        self.text(
-            out,
-            b.0 + 12.0,
-            b.1 + 10.0,
-            PX,
-            points_colour(t.score, left),
-            &pts,
-        );
-        let k = t.earnings();
-        let line = format!("PERMITS -{}   EARNINGS x{k:.2}", t.spent());
-        self.text(out, b.0 + 12.0, b.1 + 32.0, SMALL, WHITE, &line);
-        if let Some(n) = t.notice {
-            let room = pg.button(Stage::Dinos).0 - b.0 - 24.0;
-            self.term_text(
-                out,
-                b.0 + 12.0,
-                b.1 + 52.0,
-                SMALL,
-                AMBER,
-                &format!("! {}", n.text()),
-                room,
-            );
-        }
-        self.prep_actions(out, t, pg);
-    }
-
-    /// The bottom bar's buttons: the red one (USE THIS MAP, ADD TO HUNT or
-    /// REMOVE) and, on the dinosaur stage, NEXT. With the button hints on,
-    /// each shows its key (the pad's button while a pad is in use) in
-    /// parentheses under its label.
-    fn prep_actions(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
-        let stage = Stage::of(t.tab);
-        let h = t.rows[t.tab.index()];
-        let (allowed, afford, picked) = (
-            t.allowed(t.tab, h),
-            t.affordable(t.tab, h),
-            t.picked(t.tab, h),
-        );
-        let pad = self.pad_used;
-        if stage == Stage::Map {
-            let hint = if pad { "(A)" } else { "(ENTER)" };
-            self.prep_button(
-                out,
-                pg.button(stage),
-                allowed && afford,
-                "USE THIS MAP",
-                hint,
-            );
-            return;
-        }
-        let (label, hint) = if picked {
-            ("REMOVE", if pad { "(A)" } else { "(SPACE)" })
-        } else {
-            ("ADD TO HUNT", if pad { "(A)" } else { "(SPACE)" })
-        };
-        self.prep_button(
-            out,
-            pg.button(stage),
-            allowed && (afford || picked),
-            label,
-            hint,
-        );
-        let n = pg.next_button();
-        let tc = if inside(self.cursor, n) { HI } else { WHITE };
-        self.term_box(out, n, if inside(self.cursor, n) { PANEL } else { BG }, MD);
-        self.button_label(out, n, "NEXT", if pad { "(R)" } else { "(ENTER)" }, tc);
-    }
-
-    /// A red action button, greyed when it can't be used.
-    fn prep_button(&self, out: &mut Vec<Sprite>, b: Rect, ok: bool, label: &str, hint: &str) {
-        let fill = match (ok, inside(self.cursor, b)) {
-            (false, _) => PANEL,
-            (true, true) => BUTTON_HI,
-            (true, false) => BUTTON,
-        };
-        self.term_box(out, b, fill, if ok { RED } else { LINE });
-        self.button_label(out, b, label, hint, if ok { WHITE } else { FAINT });
-    }
-
-    /// A button's label, centred; its key under it in parentheses when
-    /// the button hints are on.
-    fn button_label(&self, out: &mut Vec<Sprite>, b: Rect, label: &str, hint: &str, c: [f32; 4]) {
-        let hinted = self.pc.hints != 0;
-        let y = if hinted {
-            b.1 + 10.0
-        } else {
-            b.1 + (b.3 - 14.0) / 2.0
-        };
-        self.text(
-            out,
-            b.0 + (b.2 - self.text_width(PX, label)) / 2.0,
-            y,
-            PX,
-            c,
-            label,
-        );
-        if hinted {
-            let w = self.text_width(SMALL, hint);
-            self.text(out, b.0 + (b.2 - w) / 2.0, y + 22.0, SMALL, c, hint);
-        }
-    }
 }
 
 impl TermView {
@@ -630,13 +554,16 @@ mod tests {
             assert!(c.1 + c.3 < b.1 && b.1 + b.3 <= 568.0);
             let mid = pg.centre();
             assert!(mid.0 > c.0 && mid.0 + mid.2 < c.0 + c.2 && mid.1 + mid.3 + 40.0 < c.1 + c.3);
-            for stage in [Stage::Map, Stage::Dinos] {
+            for stage in Stage::ALL {
                 let btn = pg.button(stage);
                 assert!(btn.0 > b.0 && btn.0 + btn.2 <= b.0 + b.2);
                 assert!(btn.1 >= b.1 && btn.1 + btn.3 <= b.1 + b.3);
                 assert!(btn.3 >= 44.0, "a finger's height");
             }
-            let (btn, next) = (pg.button(Stage::Dinos), pg.next_button());
+            let (btn, next) = (
+                pg.button(Stage::Dinos),
+                pg.side_button(Stage::Dinos).unwrap_or_default(),
+            );
             assert!(btn.0 + btn.2 < next.0 && next.0 + next.2 <= b.0 + b.2);
             let _ = i;
         }

@@ -233,21 +233,20 @@ impl Specimens {
     /// hunter's hands where they are recognised or an override names them,
     /// else the whole model (none: no model, or a broken one).
     pub(super) fn arm_model(&self, huntdat: &Path, k: usize) -> Option<c2_formats::car::Car> {
+        let (path, hands) = self.arm_file(huntdat, k)?;
+        arm_car(&path, &hands)
+    }
+
+    /// Where weapon `k`'s model file is, and the hand overrides to read it
+    /// with (a preview's worker thread reads it with [`arm_car`]).
+    pub(super) fn arm_file(
+        &self,
+        huntdat: &Path,
+        k: usize,
+    ) -> Option<(PathBuf, c2_formats::hands::Hands)> {
         let file = self.arm_models.get(k)?.as_deref()?;
         let dir = find_file(huntdat, "WEAPONS")?;
-        let path = find_file(&dir, file)?;
-        let bytes = std::fs::read(&path).ok()?;
-        let mut car = parse_car(&path, &bytes)?;
-        let id = c2_mods::recipe::sha256(&bytes);
-        let mask = c2_core::hands::HandMask::new(&car.mesh, &id, &self.hands);
-        tracing::info!(
-            "{}: hands {:?}, {} faces hidden ({id})",
-            path.display(),
-            mask.source,
-            mask.hidden_faces()
-        );
-        car.mesh = mask.apply(&car.mesh);
-        Some(car)
+        Some((find_file(&dir, file)?, self.hands.clone()))
     }
 
     /// Where huntable `k`'s model file is (none: it has no model).
@@ -284,6 +283,26 @@ impl Specimens {
     pub(super) fn unmeasured(&self, k: usize) -> bool {
         self.measured.get(k).is_some_and(|m| !m)
     }
+}
+
+/// The weapon model at `path` without the hunter's hands (see
+/// [`Specimens::arm_model`]).
+pub(super) fn arm_car(
+    path: &Path,
+    hands: &c2_formats::hands::Hands,
+) -> Option<c2_formats::car::Car> {
+    let bytes = std::fs::read(path).ok()?;
+    let mut car = parse_car(path, &bytes)?;
+    let id = c2_mods::recipe::sha256(&bytes);
+    let mask = c2_core::hands::HandMask::new(&car.mesh, &id, hands);
+    tracing::info!(
+        "{}: hands {:?}, {} faces hidden ({id})",
+        path.display(),
+        mask.source,
+        mask.hidden_faces()
+    );
+    car.mesh = mask.apply(&car.mesh);
+    Some(car)
 }
 
 /// A `.CAR` file, or none (unreadable: logged).

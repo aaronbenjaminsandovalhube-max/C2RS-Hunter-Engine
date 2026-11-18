@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use c2_core::dhc::Tab;
+use c2_formats::hands::Hands;
 
 use super::viewer::{Subject, Viewer};
 use crate::gpu::Gpu;
@@ -25,6 +26,18 @@ const KEEP: usize = 12;
 
 /// A preview's place: its list and its column item.
 type Key = (Tab, usize);
+
+/// What a preview is built from: a file, and for a weapon the hand
+/// overrides that decide what is left of the model.
+#[derive(Clone)]
+pub(in crate::menu) enum Source {
+    /// An area's map file.
+    Area(PathBuf),
+    /// An animal's model file.
+    Animal(PathBuf),
+    /// A weapon's model file, and the hands to hide.
+    Weapon(PathBuf, Hands),
+}
 
 /// A preview being built: whose, and the worker's answer.
 struct Build {
@@ -65,18 +78,18 @@ impl Previews {
         &mut self,
         gpu: &Gpu,
         dt: f32,
-        want: &[(Tab, usize, PathBuf)],
+        want: &[(Tab, usize, Source)],
         live: Option<usize>,
     ) {
         self.poll(gpu);
         for (tab, item, _) in want.iter().rev() {
             self.touch((*tab, *item));
         }
-        for (tab, item, path) in want {
-            self.ask(gpu, (*tab, *item), path.clone());
+        for (tab, item, source) in want {
+            self.ask(gpu, (*tab, *item), source.clone());
         }
         for ((tab, item), w) in &mut self.cache {
-            if *tab == Tab::Area {
+            if matches!(tab, Tab::Area | Tab::Arms) {
                 w.spin(dt);
             } else if live == Some(*item) {
                 w.spin(dt);
@@ -122,14 +135,13 @@ impl Previews {
 
     /// Starts building `key`'s preview from `path`, unless it is built,
     /// failed, or another build runs (one at a time).
-    fn ask(&mut self, gpu: &Gpu, key: Key, path: PathBuf) {
+    fn ask(&mut self, gpu: &Gpu, key: Key, source: Source) {
         let known = self.state(key.0, key.1) != State::Pending;
         if known || self.build.is_some() {
             return;
         }
-        let tab = key.0;
         if self.inline {
-            match subject(tab, &path) {
+            match subject(&source) {
                 Some(s) => self.keep(gpu, key, s),
                 None => self.failed.push(key),
             }
@@ -139,7 +151,7 @@ impl Previews {
         let spawned = std::thread::Builder::new()
             .name("dhc-preview".into())
             .spawn(move || {
-                let _ = tx.send(subject(tab, &path));
+                let _ = tx.send(subject(&source));
             });
         match spawned {
             Ok(_) => self.build = Some(Build { key, rx }),
@@ -178,11 +190,12 @@ impl Previews {
     }
 }
 
-/// What list `tab`'s item shows, read from `path` (an area's map file, an
-/// animal's model file).
-fn subject(tab: Tab, path: &std::path::Path) -> Option<Subject> {
-    match tab {
-        Tab::Area => crate::menu::specimens::relief(path).map(Subject::Terrain),
-        _ => crate::menu::specimens::read_car_file(path).map(Subject::Animal),
+/// What a preview shows, read from its source.
+fn subject(source: &Source) -> Option<Subject> {
+    use crate::menu::specimens;
+    match source {
+        Source::Area(p) => specimens::relief(p).map(Subject::Terrain),
+        Source::Animal(p) => specimens::read_car_file(p).map(Subject::Animal),
+        Source::Weapon(p, hands) => specimens::arm_car(p, hands).map(Subject::Weapon),
     }
 }

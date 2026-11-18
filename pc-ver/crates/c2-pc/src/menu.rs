@@ -339,9 +339,18 @@ impl Menu {
             "loading" => Screen::Loading,
             "quit" => Screen::Quit,
             // The terminal, on for this run only (not stored).
-            "terminal" | "terminal-hunt" | "terminal-prep" | "terminal-prep-hints" | "terminal-boot" | "terminal-login"
-            | "terminal-waiver" | "terminal-delete" | "terminal-options" | "terminal-quit"
-            | "terminal-manual" | "terminal-manual-3d" => {
+            "terminal"
+            | "terminal-hunt"
+            | "terminal-prep"
+            | "terminal-prep-hints"
+            | "terminal-boot"
+            | "terminal-login"
+            | "terminal-waiver"
+            | "terminal-delete"
+            | "terminal-options"
+            | "terminal-quit"
+            | "terminal-manual"
+            | "terminal-manual-3d" => {
                 self.show_terminal(screen);
                 return Ok(());
             }

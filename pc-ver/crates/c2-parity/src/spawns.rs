@@ -50,16 +50,26 @@ pub fn species(
         .collect()
 }
 
-/// Menu slots as hunt bits (slot + 10), as `mee-sim` takes them.
+/// Menu slots as `Hunt::picked` takes them: bit `i` = slot `i` (`char<i>`),
+/// as the game's hunt does (`hunt_view::load::mee_hunt` shifts its target
+/// bits down by 10). `all` picks every slot; `none` or empty, none.
 pub fn picked_bits(picked: &str) -> Result<Bits> {
     let mut b = Bits::NONE;
-    for p in picked.split(',').filter(|p| !p.is_empty() && *p != "none") {
+    for p in picked
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && *p != "none")
+    {
         if p == "all" {
-            for i in 10..Bits::LEN {
-                b.set(i);
-            }
+            b = Bits::ALL;
         } else {
-            b.set(10 + p.parse::<usize>().context("picked: menu slots")?);
+            let slot = p.parse::<usize>().context("picked: menu slots")?;
+            anyhow::ensure!(
+                slot < Bits::LEN,
+                "picked: slot {slot} is past the last ({})",
+                Bits::LEN - 1
+            );
+            b.set(slot);
         }
     }
     Ok(b)
@@ -86,10 +96,59 @@ fn areas_present(areas_dir: &Path) -> Vec<u32> {
 }
 
 /// One column: in how many hunts each character appeared, and how many in all.
-struct Column {
-    label: String,
-    present: Vec<u32>,
-    total: Vec<u32>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column {
+    pub label: String,
+    pub present: Vec<u32>,
+    pub total: Vec<u32>,
+}
+
+/// `hunts` placements of `res` for hunt `h` on `area`, seeds 1..=hunts:
+/// per character, the hunts it appeared in and its total count. `species`
+/// loads the resolved characters (models read from the game, or test
+/// stand-ins). Deterministic for the same inputs.
+pub fn simulate(
+    area: &Area,
+    res: &ResTxt,
+    h: &Hunt,
+    hunts: u32,
+    species: impl FnOnce(&c2_formats::res_txt::ResData) -> Vec<Species>,
+) -> (Vec<String>, Column) {
+    let m = c2_core::mee::read_picked_anywhere(res, h, &[]);
+    let mut sp = species(&m.res);
+    c2_core::mee::tune(&mut sp, &m.tables);
+    let names = sp.iter().map(|s| s.info.name.clone()).collect();
+    let hunter = area
+        .landings
+        .first()
+        .map_or((512.0 * 256.0, 512.0 * 256.0), |l| {
+            (
+                f32::from(l.0) * 256.0 + 128.0,
+                f32::from(l.1) * 256.0 + 128.0,
+            )
+        });
+    let mut herd = Herd {
+        species: sp,
+        ..Default::default()
+    };
+    let n = herd.species.len();
+    let mut col = Column {
+        label: format!("a{}t{}", h.area.unwrap_or(0), h.time),
+        present: vec![0; n],
+        total: vec![0; n],
+    };
+    for seed in 0..hunts {
+        herd.place_mee(area, hunter, &mut MsRand::new(seed + 1), &m.tables, 128);
+        let mut seen = vec![false; n];
+        for c in &herd.chars {
+            col.total[c.ctype] += 1;
+            seen[c.ctype] = true;
+        }
+        for (p, s) in col.present.iter_mut().zip(seen) {
+            *p += u32::from(s);
+        }
+    }
+    (names, col)
 }
 
 pub fn run(args: &[String]) -> Result<()> {
@@ -128,41 +187,9 @@ pub fn run(args: &[String]) -> Result<()> {
                 time: t as u8,
                 picked,
             };
-            let m = c2_core::mee::read_picked_anywhere(&res, &h, &[]);
-            let mut sp = species(&huntdat, &m.res, &mut cache);
-            c2_core::mee::tune(&mut sp, &m.tables);
-            if names.len() < sp.len() {
-                names = sp.iter().map(|s| s.info.name.clone()).collect();
-            }
-            let hunter = area
-                .landings
-                .first()
-                .map_or((512.0 * 256.0, 512.0 * 256.0), |l| {
-                    (
-                        f32::from(l.0) * 256.0 + 128.0,
-                        f32::from(l.1) * 256.0 + 128.0,
-                    )
-                });
-            let mut herd = Herd {
-                species: sp,
-                ..Default::default()
-            };
-            let n = herd.species.len();
-            let mut col = Column {
-                label: format!("a{a}t{t}"),
-                present: vec![0; n],
-                total: vec![0; n],
-            };
-            for seed in 0..hunts {
-                herd.place_mee(&area, hunter, &mut MsRand::new(seed + 1), &m.tables, 128);
-                let mut seen = vec![false; n];
-                for c in &herd.chars {
-                    col.total[c.ctype] += 1;
-                    seen[c.ctype] = true;
-                }
-                for (p, s) in col.present.iter_mut().zip(seen) {
-                    *p += u32::from(s);
-                }
+            let (n, col) = simulate(&area, &res, &h, hunts, |r| species(&huntdat, r, &mut cache));
+            if names.len() < n.len() {
+                names = n;
             }
             cols.push(col);
         }
@@ -204,3 +231,6 @@ fn print(names: &[String], cols: &[Column], hunts: u32) {
         println!();
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -129,9 +129,11 @@ the game.
 - **F5. `callNo` is not species identity (code).**
   - **Cause.** Genesis Troodon (16 entries, night only on areas 1/4/5/6/8, measured with
     `c2-parity spawns`) has `callNo = 0`, which is Stegosaurus's slot. `menu_slot()` puts it in slot 0.
-  - **Effect.** `spawn_picked_anywhere` (`c2-core/src/mee.rs:135-143`) may bring Troodon to any map
-    when Stegosaurus is picked.
-  - **Not yet confirmed.** `c2-parity spawns` skips that step.
+  - **Effect (confirmed 2026-11-18).** `spawn_picked_anywhere` brings Troodon to any map when
+    Stegosaurus is picked: with slot 0 picked, every Troodon entry appears in 100% of hunts on every
+    area and time (about 2 each); with nothing picked, at night on areas 1, 4, 5, 6 and 8 only.
+    The earlier "not confirmed" came from `c2-parity spawns --picked all`, which before the fix in
+    §8.3 left slots 0-9 unpicked.
 - **F6. Recipe groups remove source rarity (code).** Non-owner links are dropped, and members are
   substituted at each spawn. That fits cross-mod links. It would destroy source-native rarity:
   - **Anachronous albinos** are in their own group 10 (rate 0.05, randomised, every map, picked or
@@ -641,9 +643,12 @@ under `pc-ver/(testing)/species-registry/`).
 - **Engine reads (not changed):** `CharacterDef` reads `smell`, not `smellK`, which Anachronous
   and other dialect games write (`hearK` and `lookK` are read). The original's `strstr` read both.
   The comparison therefore lists `smellK` under "effect not verified".
-- **Tooling (not changed):** `c2-parity spawns` and `mee-sim` pass menu slot + 10 as
-  `Hunt::picked`, which takes plain slot bits, so `--picked 0` picks slot 10 and `--picked all`
-  leaves slots 0-9 unpicked. Fix it before D20 reuses that code.
+- **Tooling (fixed separately):** `c2-parity spawns` and `mee-sim` passed menu slot + 10 as
+  `Hunt::picked`, which takes plain slot bits, so `--picked 0` picked slot 10 and `--picked all`
+  left slots 0-9 unpicked. Now plain slots, out-of-range slots refused, and the placement loop is a
+  tested function (`spawns::simulate`). Revalidated: F8 (nothing picked) is unchanged, 43% and 19%;
+  F5 is now confirmed (above). The `mee-sim` checks cited in `DECISIONS.md` ran with nothing picked
+  and are unaffected.
 
 ### 8.4 Pending
 

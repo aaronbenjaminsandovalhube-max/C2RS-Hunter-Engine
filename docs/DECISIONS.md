@@ -118,6 +118,16 @@ hunt menu and the DHC OS terminal are unchanged while the option is off.
   cannot appear in this carousel until DHC OS phase 4 (discovery) adds them as identified; nothing
   here reads the map data for names. Removing a pick by clicking the record, with its confirmation
   dialog, stays with ADV-F.
+- **Buttons, header and input for the carousel stages.** The red action button (USE THIS MAP, ADD TO
+  HUNT / REMOVE) and the dinosaur stage's NEXT sit at the right of the bottom bar, at least 44 units
+  tall, replacing the hint text there. With "Button hints" on (Options), each button shows its key in
+  parentheses under its label (the pad's button while a pad is in use) and the status bar keeps only
+  Back; with it off, the status bar lists the keys as before. The stage trail (MAP > DINOSAURS > GUNS >
+  EQUIPMENT) sits beside "DINOHUNT CORP // DHC-OS"; the "HUNT PREPARATION" title is gone. Pad: the
+  terminal reads the pad as keys, where A is Enter, so on the dinosaur stage `update_prep` reads A
+  itself (adds) and ignores that Enter; R (Tab) continues. Touch: a swipe across the carousel browses
+  and a tap on an item acts on lifting, so a swipe that starts on the centred item does not use it;
+  buttons and chevrons act on touch-down. `--screen terminal-prep-hints` shows the hinted buttons.
 - `c2-pc play --screen terminal-prep` opens the map stage for screenshots (`--script enter` shows the
   dinosaur stage).
 

@@ -273,8 +273,11 @@ impl Menu {
     /// change the list), `terminal-manual-3d` (with 3D models).
     pub(super) fn show_terminal(&mut self, which: &str) {
         self.pc.dhc_terminal = 1;
-        if which == "terminal-prep" {
+        if which.starts_with("terminal-prep") {
             self.pc.dhc_advanced = 1;
+        }
+        if which == "terminal-prep-hints" {
+            self.pc.hints = 1;
         }
         if which == "terminal-manual-3d" {
             self.pc.dhc_models = 1;
@@ -311,7 +314,7 @@ impl Menu {
                 self.record = save::load_record(reg);
             }
         }
-        if which == "terminal-prep" {
+        if which.starts_with("terminal-prep") {
             if let Some(v) = &mut self.term {
                 v.term.step(1.0);
                 v.term.act(Action::Pick(0));

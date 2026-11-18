@@ -34,6 +34,8 @@ pub(super) enum PrepHit {
 /// A wheel notch (the pad's right stick scrolls a little every frame and
 /// would spin the carousel).
 const NOTCH: f32 = 0.5;
+/// How far a finger drags (canvas units) to swipe the carousel.
+const SWIPE: f32 = 40.0;
 
 impl Menu {
     /// Whether the Advanced DHC OS UI presents the hunt setup.
@@ -63,6 +65,8 @@ impl Menu {
     pub(super) fn update_prep(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         let hits = self.prep_hits();
         let stage = self.prep_stage().unwrap_or(Stage::Map);
+        let pg = self.prep_geom();
+        let (s, ox, oy) = self.canvas();
         let Some(v) = &mut self.term else { return };
         v.last_cursor = self.cursor;
         let t = &mut v.term;
@@ -70,6 +74,12 @@ impl Menu {
         let key = |k| input.pressed(k);
         let shift = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);
         let mut acts = Vec::new();
+        // The pad's A is Enter to the terminal (`pad_cursor.rs`); on the
+        // dinosaur stage it adds, and R goes on (spec §4).
+        let pad_a = stage == Stage::Dinos && input.pad.pressed(c2_pad::Action::Jump);
+        if pad_a {
+            acts.push(PrepAction::Add);
+        }
         for (k, a) in [
             (KeyCode::ArrowLeft, PrepAction::Prev),
             (KeyCode::ArrowUp, PrepAction::Prev),
@@ -80,7 +90,8 @@ impl Menu {
             (KeyCode::Space, PrepAction::Add),
             (KeyCode::Escape, PrepAction::Back),
         ] {
-            if key(k) {
+            let from_pad = pad_a && matches!(k, KeyCode::Enter | KeyCode::NumpadEnter);
+            if key(k) && !from_pad {
                 acts.push(a);
             }
         }
@@ -97,8 +108,46 @@ impl Menu {
         } else if input.scroll <= -NOTCH {
             acts.push(PrepAction::Next);
         }
+        // A finger swipes the carousel and taps its items on lifting, so a
+        // swipe that starts on the centred item does not use it; a press
+        // on a button or a chevron acts at once.
+        let at = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
+        let (c, bar) = (pg.carousel, pg.bottom.1);
+        let mut taps: Vec<Option<(f32, f32)>> = Vec::new();
+        if input.touch_mode {
+            for f in &input.lifted {
+                let (start, end) = (at(f.start), at(f.at));
+                if !start.is_some_and(|p| inside(Some(p), c)) {
+                    continue;
+                }
+                let dx = f.at.0 - f.start.0;
+                if dx.abs() > SWIPE * s {
+                    acts.push(if dx < 0.0 {
+                        PrepAction::Next
+                    } else {
+                        PrepAction::Prev
+                    });
+                } else {
+                    taps.push(end);
+                }
+            }
+        }
+        let mut press = Vec::new();
         if input.clicked {
-            if let Some((_, hit)) = hits.iter().find(|(r, _)| inside(self.cursor, *r)) {
+            press.push(self.cursor);
+        }
+        let pressed = press.iter().map(|p| (*p, false));
+        for (p, lifted) in pressed.chain(taps.iter().map(|p| (*p, true))) {
+            let found = hits.iter().find(|(r, h)| {
+                let item = matches!(h, PrepHit::Item(_) | PrepHit::Use) && r.1 < bar;
+                inside(p, *r)
+                    && if lifted {
+                        item
+                    } else {
+                        !(input.touch_mode && item)
+                    }
+            });
+            if let Some((_, hit)) = found {
                 acts.push(match *hit {
                     PrepHit::Item(i) => PrepAction::Highlight(i),
                     PrepHit::Use if stage == Stage::Map => PrepAction::Commit,

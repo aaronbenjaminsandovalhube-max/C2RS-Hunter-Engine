@@ -1,6 +1,6 @@
 //! The Advanced DHC OS UI's right-hand panel (spec §3, §4; ref1): the
 //! highlighted item's survey, its picture, name, permit, status,
-//! description and facts, and the red action button under them.
+//! description and facts.
 
 use c2_core::dhc::prep::Stage;
 use c2_core::dhc::specimen::{issued_on, Line};
@@ -8,7 +8,7 @@ use c2_core::dhc::{survey, Tab};
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
-use super::prep_draw::{PrepGeom, BLUE, BUTTON, BUTTON_HI, WHITE};
+use super::prep_draw::{PrepGeom, BLUE, WHITE};
 use super::*;
 
 impl Menu {
@@ -20,28 +20,9 @@ impl Menu {
         }
     }
 
-    /// A red action button, greyed when it can't be used.
-    fn prep_button(&self, out: &mut Vec<Sprite>, b: Rect, ok: bool, label: &str) {
-        let fill = match (ok, inside(self.cursor, b)) {
-            (false, _) => PANEL,
-            (true, true) => BUTTON_HI,
-            (true, false) => BUTTON,
-        };
-        self.term_box(out, b, fill, if ok { RED } else { LINE });
-        let tc = if ok { WHITE } else { FAINT };
-        self.text(
-            out,
-            b.0 + (b.2 - self.text_width(PX, label)) / 2.0,
-            b.1 + 11.0,
-            PX,
-            tc,
-            label,
-        );
-    }
-
     /// The highlighted area's survey: the menu's picture, its name and
-    /// permit, description, the dinosaurs (and how many are undiscovered),
-    /// the weapons, and the USE THIS MAP button.
+    /// permit, description, the dinosaurs (and how many are undiscovered)
+    /// and the weapons.
     pub(super) fn prep_info_map(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let t = &v.term;
         let p = pg.info;
@@ -75,7 +56,7 @@ impl Menu {
         let us = self.me().is_some_and(|s| s.options.sys != 0);
         let texts = if us { &col.texts_us } else { &col.texts };
         let desc = texts.get(k).map_or(&[][..], |d| &d[..]);
-        let limit = pg.button(Stage::Map).1 - 8.0;
+        let limit = p.1 + p.3 - 8.0;
         for l in wrap(&self.hud, SMALL, w, desc).iter().take(4) {
             self.text(out, x, y, SMALL, LO, l);
             y += 14.0;
@@ -122,17 +103,11 @@ impl Menu {
             }
             y += 6.0;
         }
-        self.prep_button(
-            out,
-            pg.button(Stage::Map),
-            allowed && afford,
-            "USE THIS MAP",
-        );
     }
 
     /// The highlighted dinosaur's sheet: the menu's picture, its name
     /// (blue) and permit, its status, the description and the hunt menu's
-    /// facts (diet, length, weight), the ADD TO HUNT and NEXT buttons.
+    /// facts (diet, length, weight), (its buttons are in the bottom bar).
     fn prep_info_dino(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let t = &v.term;
         let p = pg.info;
@@ -167,7 +142,7 @@ impl Menu {
         let us = self.me().is_some_and(|s| s.options.sys != 0);
         let texts = if us { &col.texts_us } else { &col.texts };
         let desc = texts.get(k).map_or(&[][..], |d| &d[..]);
-        let limit = pg.button(Stage::Dinos).1 - 8.0;
+        let limit = p.1 + p.3 - 8.0;
         for l in wrap(&self.hud, SMALL, w, desc).iter().take(5) {
             self.text(out, x, y, SMALL, LO, l);
             y += 14.0;
@@ -193,21 +168,5 @@ impl Menu {
                 y += 14.0;
             }
         }
-        self.prep_button(
-            out,
-            pg.button(Stage::Dinos),
-            allowed && (afford || picked),
-            if picked { "REMOVE" } else { "ADD TO HUNT" },
-        );
-        let n = pg.next_button();
-        self.term_box(out, n, if inside(self.cursor, n) { PANEL } else { BG }, MD);
-        self.text(
-            out,
-            n.0 + (n.2 - self.text_width(PX, "NEXT")) / 2.0,
-            n.1 + 11.0,
-            PX,
-            WHITE,
-            "NEXT",
-        );
     }
 }

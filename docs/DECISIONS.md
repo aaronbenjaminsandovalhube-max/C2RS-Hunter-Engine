@@ -133,6 +133,8 @@ hunt menu and the DHC OS terminal are unchanged while the option is off.
   `_HANDS.TXT` overrides, so an uncertain modded weapon keeps its whole model), turning slowly at
   rest; names white, red ADD TO LOADOUT (REMOVE once picked), NEXT. The sheet shows the menu picture,
   price, status and the weapon's own description, else the armoury file's specification lines.
+  A scoped weapon (`optic`) has no model worth showing, as its scope is a picture over the screen, so
+  the carousel shows its menu picture in its place (the same fallback as a model that can't be read).
 - **Equipment stage (phase E)** has no 3D, so the middle panel is a list of 32-unit rows (a
   press picks the row; Enter, Space or A too), then two buttons for the time of day and the
   tranquilizer (T / Y, Q / Select; the spec leaves them out, but the terminal's tabs had them and

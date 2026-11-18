@@ -388,9 +388,13 @@ impl Menu {
             let pic = v.map[tab.index()]
                 .get(i)
                 .and_then(|&k| pics.get(k).copied().flatten());
-            let state = v.map[tab.index()]
-                .get(i)
-                .map_or(State::Failed, |&k| v.previews.state(tab, k));
+            let state = v.map[tab.index()].get(i).map_or(State::Failed, |&k| {
+                if self.flat_weapon(tab, k) {
+                    State::Failed
+                } else {
+                    v.previews.state(tab, k)
+                }
+            });
             if state == State::Failed {
                 self.prep_picture(out, pic, r, clip, lit);
             } else {
@@ -518,6 +522,15 @@ impl Menu {
             }
             y += 4.0;
         }
+    }
+}
+
+impl Menu {
+    /// Whether weapon `k` of list `tab` is a scoped one: it has no model
+    /// of its own to show (the scope is a picture over the screen), so
+    /// its menu picture stands in.
+    pub(super) fn flat_weapon(&self, tab: Tab, k: usize) -> bool {
+        tab == Tab::Arms && self.specimens.arms.get(k).is_some_and(|a| a.scope)
     }
 }
 

@@ -83,7 +83,7 @@ pub(super) fn load(huntdat: &Path, map: &Path, species: &mut [Species]) -> Resul
             .map(|(m, p)| (m.index, p))
             .collect();
         let score = species[group.owner].info.base_score;
-        for member in group.members {
+        for (member, rule) in group.members.into_iter().zip(&group.rule.members) {
             let sp = &mut species[member.index];
             sp.info.name = member.name;
             sp.info.base_score = score;
@@ -94,6 +94,7 @@ pub(super) fn load(huntdat: &Path, map: &Path, species: &mut [Species]) -> Resul
             sp.variant = Some(Variant {
                 owner: group.owner,
                 token: member.token,
+                skin: rule.id.clone(),
                 choices: if member.index == group.owner {
                     choices.clone()
                 } else {

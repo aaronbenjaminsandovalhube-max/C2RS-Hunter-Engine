@@ -12,6 +12,7 @@ pub mod flee;
 pub mod hunt;
 pub mod hunter;
 pub mod ice_age;
+pub mod item_keys;
 pub mod legacy;
 pub mod loose;
 pub mod manifest;

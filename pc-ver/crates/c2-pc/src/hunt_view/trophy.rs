@@ -50,59 +50,32 @@ impl HuntView {
         }
     }
 
-    /// This hunt's kills into the hunter's record (`trophy0N.rec`), and
-    /// for `completed` (left alive) the hunt itself, by its map: a regular
-    /// or hardcore hunt, not survival, an observer's or the trophy room.
+    /// This hunt into the hunter's record (`trophy0N.rec`;
+    /// `c2_core::game::Hunt::take_record` says what counts): its kills, the
+    /// hunt for `completed` (left alive), the deploy, rounds and hits, and
+    /// the animals identified through the binoculars.
     pub(super) fn record_kills(&mut self, completed: bool) {
-        use c2_core::record::{HuntDone, Kill, Mode};
-        let kills = std::mem::take(&mut self.hunt.kills);
-        let wave = self.hunt.wave();
-        let o = &self.hunt.opts;
-        let hunted = completed && self.hunt.survival.is_none() && !o.trophy && !o.observer;
-        if kills.is_empty() && wave == 0 && !hunted {
+        let area = crate::save::area_title(&self.setup.game_dir, self.hunt.area_no);
+        let map = self
+            .setup
+            .map
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let infos = &self.weapon_infos;
+        let weapon = |i: usize| infos.get(i).map_or_else(String::new, |w| w.name.clone());
+        let end = c2_core::game::HuntEnd {
+            completed,
+            map: &map,
+            area: &area,
+            weapon: &weapon,
+        };
+        let Some(lines) = self.hunt.take_record(&end) else {
             return;
-        }
-        let mode = if self.hunt.survival.is_some() {
-            Mode::Survival
-        } else {
-            Mode::Hunt
         };
         let reg = self.setup.reg;
         let mut r = crate::save::load_record(reg);
-        let area = crate::save::area_title(&self.setup.game_dir, self.hunt.area_no);
-        let (y, mo, d, _, _) = self.hunt.clock;
-        if hunted {
-            r.hunts.push(HuntDone {
-                map: self
-                    .setup
-                    .map
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                date: (y << 20) + (mo << 10) + d,
-            });
-        }
-        for k in kills {
-            r.kills.push(Kill {
-                mode,
-                animal: self
-                    .hunt
-                    .herd
-                    .species
-                    .get(k.ctype)
-                    .map_or_else(String::new, |s| s.info.name.clone()),
-                score: k.score,
-                range: k.range,
-                weapon: self
-                    .weapon_infos
-                    .get(k.weapon)
-                    .map_or_else(String::new, |w| w.name.clone()),
-                area: area.clone(),
-                date: (y << 20) + (mo << 10) + d,
-                scale: k.scale,
-            });
-        }
-        r.best_wave = r.best_wave.max(wave);
+        lines.apply(&mut r);
         if let Err(e) = crate::save::store_record(reg, &r) {
             tracing::error!("{e:#}");
         }

@@ -79,6 +79,7 @@ impl Hunt {
             return;
         }
         self.health = 0;
+        self.tally.killed_by = by.and_then(|i| self.herd.chars.get(i)).map(|c| c.ctype);
         self.bin_mode = false;
         self.weapons.optic_mode = false;
         let (cam, alpha, beta) = self.camera();

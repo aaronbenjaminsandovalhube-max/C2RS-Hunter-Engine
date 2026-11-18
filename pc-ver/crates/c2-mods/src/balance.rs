@@ -232,22 +232,14 @@ fn parse(vfs: &Vfs, path: &str) -> Result<Option<ResTxt>, ModError> {
     ))?))
 }
 
-/// Unique keys: the second "Raptor" is "Raptor #2".
+/// Unique keys: the second "Raptor" is "Raptor #2" (see [`crate::item_keys`]).
 fn unique(names: Vec<(String, i32, At)>) -> Vec<Found> {
-    let mut seen: Vec<String> = Vec::new();
+    let keys =
+        crate::item_keys::unique_keys(&names.iter().map(|n| n.0.as_str()).collect::<Vec<_>>());
     names
         .into_iter()
-        .map(|(name, price, at)| {
-            let n = seen
-                .iter()
-                .filter(|s| s.eq_ignore_ascii_case(&name))
-                .count();
-            seen.push(name.clone());
-            let key = if n == 0 {
-                name
-            } else {
-                format!("{name} #{}", n + 1)
-            };
+        .zip(keys)
+        .map(|((_, price, at), key)| {
             let price = (!matches!(at, At::Nowhere)).then_some(price);
             Found { key, price, at }
         })
@@ -387,27 +379,12 @@ impl Game {
 
     /// The entry named `key` in `_RES.TXT`'s `section`.
     fn res_block_in(&self, section: &str, key: &str) -> Option<usize> {
-        let (name, n) = split_number(key);
-        self.res
-            .section(section)?
-            .blocks
+        let blocks = &self.res.section(section)?.blocks;
+        let names: Vec<String> = blocks
             .iter()
-            .enumerate()
-            .filter(|(_, b)| {
-                b.get(&["name"])
-                    .map(unquote)
-                    .is_some_and(|x| x.eq_ignore_ascii_case(name))
-            })
-            .nth(n - 1)
-            .map(|(i, _)| i)
-    }
-}
-
-/// "Raptor #2" -> ("Raptor", 2); "Raptor" -> ("Raptor", 1).
-fn split_number(key: &str) -> (&str, usize) {
-    match key.rsplit_once(" #").map(|(a, k)| (a, k.parse::<usize>())) {
-        Some((a, Ok(k))) if k >= 1 => (a, k),
-        _ => (key, 1),
+            .map(|b| b.get(&["name"]).map(unquote).unwrap_or_default())
+            .collect();
+        crate::item_keys::resolve(&names, key)
     }
 }
 

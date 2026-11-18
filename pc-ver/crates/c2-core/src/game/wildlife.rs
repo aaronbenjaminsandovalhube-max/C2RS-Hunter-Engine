@@ -4,6 +4,9 @@
 #[allow(unused_imports)]
 use crate::portable_math::FloatMath;
 
+#[cfg(not(feature = "std"))]
+use alloc::vec::Vec;
+
 use super::Hunt;
 use crate::area::Area;
 use crate::dino::eco::{Deferred, Spawn};
@@ -369,6 +372,26 @@ impl Hunt {
             .get(c.ctype)
             .and_then(|s| s.mee.as_ref())
             .is_some_and(|m| crate::dino::mee::is_fish(m.ai))
+    }
+
+    /// The menu's animals picked for this hunt (species indices; a skin
+    /// variant counts as its parent, so it is left out).
+    pub fn picked_species(&self) -> Vec<usize> {
+        (0..self.herd.species.len())
+            .filter(|&i| {
+                let sp = &self.herd.species[i];
+                let c = Character {
+                    ctype: i,
+                    ai: sp.info.ai,
+                    ..Default::default()
+                };
+                sp.variant.is_none()
+                    && self.is_huntable(&c)
+                    && self
+                        .call_bit(&c)
+                        .is_some_and(|b| self.opts.targets.has(b as usize))
+            })
+            .collect()
     }
 
     pub fn is_huntable(&self, c: &crate::dino::Character) -> bool {

@@ -99,6 +99,8 @@ pub struct Bullet {
     pub weapon: usize,
     /// A tranquilizer dart (multi ammo).
     pub dart: bool,
+    /// The round it is part of (`Tally::fire`), for the record's hits.
+    pub shot: u32,
 }
 
 /// `Weapon.state`.

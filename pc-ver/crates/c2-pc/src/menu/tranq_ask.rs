@@ -6,13 +6,16 @@
 
 use winit::keyboard::KeyCode;
 
-use super::{inside, Menu, Rect, DIM, HOVER, PICKED, SAND, SHADOW, TEXT};
+use super::{inside, Menu, Rect, Screen, DIM, HOVER, PICKED, SAND, SHADOW, TEXT};
 use crate::hud::Sprite;
 use crate::input::Input;
 
 /// The panel and its two buttons (Half, Full), canvas units.
 const PANEL: Rect = (220.0, 210.0, 360.0, 170.0);
 const BUTTONS: [Rect; 2] = [(245.0, 300.0, 145.0, 50.0), (410.0, 300.0, 145.0, 50.0)];
+/// The terminal's wider panel (its notes are longer, in capitals).
+const TERM_PANEL: Rect = (150.0, 200.0, 500.0, 190.0);
+const TERM_BUTTONS: [Rect; 2] = [(180.0, 295.0, 200.0, 44.0), (420.0, 295.0, 200.0, 44.0)];
 
 impl Menu {
     /// The tranquilizer on or off; turned on with multi ammo, it asks
@@ -28,14 +31,19 @@ impl Menu {
     /// The question's input: a button or H / F (1 / 2); Escape, or a click
     /// outside, takes the tranquilizer back off.
     pub(super) fn update_tranq_ask(&mut self, input: &Input) {
+        let (panel_r, buttons) = if self.screen == Screen::Terminal {
+            (TERM_PANEL, TERM_BUTTONS)
+        } else {
+            (PANEL, BUTTONS)
+        };
         let pick = if input.pressed(KeyCode::KeyH) || input.pressed(KeyCode::Digit1) {
             Some(true)
         } else if input.pressed(KeyCode::KeyF) || input.pressed(KeyCode::Digit2) {
             Some(false)
         } else if input.clicked {
-            match BUTTONS.iter().position(|&b| inside(self.cursor, b)) {
+            match buttons.iter().position(|&b| inside(self.cursor, b)) {
                 Some(i) => Some(i == 0),
-                None if !inside(self.cursor, PANEL) => {
+                None if !inside(self.cursor, panel_r) => {
                     self.cancel_tranq_ask();
                     return;
                 }
@@ -63,6 +71,10 @@ impl Menu {
     }
 
     pub(super) fn draw_tranq_ask(&self, out: &mut Vec<Sprite>) {
+        if self.screen == Screen::Terminal {
+            self.draw_term_tranq_ask(out, TERM_PANEL, TERM_BUTTONS);
+            return;
+        }
         self.fill(out, (0.0, 0.0, 800.0, 600.0), [0.0, 0.0, 0.0, 0.5]);
         self.fill(out, PANEL, [0.05, 0.07, 0.04, 0.95]);
         let title = "Tranquilizer ammo";

@@ -12,6 +12,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use c2_core::dhc::guide::{Guide, Unlisted};
 use c2_core::dhc::prep::{Prep, PrepAction};
 use c2_core::dhc::terminal::{Action, MainItem, Outcome, Screen as TScreen, Terminal};
 use c2_core::dhc::{Catalog, Dhc, Item, Limits, Loadout, Rules, Tab};
@@ -31,6 +32,7 @@ mod prep_bar;
 mod prep_draw;
 mod prep_gear;
 mod prep_info;
+mod prep_stand;
 mod previews;
 pub(super) mod relief;
 pub(super) mod viewer;
@@ -59,6 +61,20 @@ pub(super) struct TermView {
     /// The Advanced DHC OS UI's stage and carousels, and its map previews.
     pub(super) prep: Prep,
     pub(super) previews: previews::Previews,
+}
+
+/// The open file's model this frame ([`Menu::update_file_view`]).
+struct FileView {
+    /// The file's list and its item (`files::item_of`); none: no file.
+    file: Option<(Tab, usize)>,
+    /// The model of the skin it shows (none: its own).
+    skin: Option<String>,
+    /// It opened this frame, or its skin changed.
+    opened: bool,
+    reskin: bool,
+    retrieving: bool,
+    /// The pointer is over the model.
+    over: bool,
 }
 
 /// The game's `_DHC.TXT`, when the recipe has one (never in Play Vanilla).
@@ -159,7 +175,37 @@ impl Menu {
             }
             None => self.term = Some(self.build_terminal(boot)),
         }
+        self.refresh_guide();
         self.screen = Screen::Terminal;
+    }
+
+    /// The Field Guide's finds for the hunter signed in, from the record
+    /// (`c2_core::dhc::guide`): the unlisted species and the skins found.
+    pub(super) fn refresh_guide(&mut self) {
+        let Some(v) = &self.term else {
+            return;
+        };
+        let candidates: Vec<Unlisted> = self
+            .specimens
+            .unlisted
+            .iter()
+            .map(|(name, cols, _)| Unlisted {
+                name: name.clone(),
+                areas: cols
+                    .iter()
+                    .filter_map(|c| v.map[0].iter().position(|x| x == c))
+                    .collect(),
+            })
+            .collect();
+        let guide = Guide::of(
+            &v.term.cat,
+            &candidates,
+            &self.specimens.skin_sets,
+            self.rec(),
+        );
+        if let Some(v) = &mut self.term {
+            v.term.guide = guide;
+        }
     }
 
     pub(super) fn build_terminal(&self, boot: bool) -> TermView {
@@ -319,6 +365,7 @@ impl Menu {
             if let Some(reg) = self.me().map(|p| p.reg_number) {
                 self.record = save::load_record(reg);
             }
+            self.refresh_guide();
         }
         if which.starts_with("terminal-prep") {
             if let Some(v) = &mut self.term {
@@ -357,7 +404,9 @@ impl Menu {
         }
         let tranq = self.tranq();
         let hits = self.terminal_hits();
-        let over_model = inside(self.cursor, self.geom().file_pic());
+        let pic = self.geom().file_pic();
+        let over_model = inside(self.cursor, pic);
+        let (s, ox, oy) = self.canvas();
         let Some(v) = &mut self.term else {
             self.screen = Screen::Main;
             return;
@@ -379,6 +428,29 @@ impl Menu {
         let file_open = t.screen == TScreen::Specimen && !t.retrieving();
         // A file with links takes the arrows to move between them.
         let links = if file_open { t.links().len() } else { 0 };
+        // A finger on an open file: a swipe across it (off the model, which
+        // it turns) steps to the next or previous file of the list, and a
+        // tap opens a link when the finger lifts, so a swipe that starts on
+        // a link does not open it.
+        let touch_file = file_open && input.touch_mode;
+        let mut lifted_taps = Vec::new();
+        if touch_file {
+            for f in &input.lifted {
+                let (dx, dy) = (f.at.0 - f.start.0, f.at.1 - f.start.1);
+                let canvas = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
+                if dx.abs() <= prep::SWIPE * s || dx.abs() < dy.abs() * 1.5 {
+                    if dx.hypot(dy) <= prep::SWIPE * s {
+                        lifted_taps.push(canvas(f.at));
+                    }
+                } else if !inside(canvas(f.start), pic) {
+                    acts.push(if dx < 0.0 {
+                        Action::Right
+                    } else {
+                        Action::Left
+                    });
+                }
+            }
+        }
         if matches!(t.screen, TScreen::Boot | TScreen::Deploy)
             || t.screen == TScreen::Specimen && t.retrieving()
         {
@@ -447,11 +519,16 @@ impl Menu {
             }
             // The pointer: hover focuses, a click picks.
             for (r, hit) in &hits {
+                if let Hit::Row(i) = *hit {
+                    if lifted_taps.iter().any(|&p| inside(p, *r)) {
+                        acts.push(Action::Pick(i));
+                    }
+                }
                 if !inside(self.cursor, *r) {
                     continue;
                 }
                 match *hit {
-                    Hit::Row(i) if input.clicked => acts.push(Action::Pick(i)),
+                    Hit::Row(i) if input.clicked && !touch_file => acts.push(Action::Pick(i)),
                     Hit::Row(i) if moved => acts.push(Action::Focus(i)),
                     Hit::Tab(tab) if input.clicked => acts.push(Action::Tab(tab)),
                     Hit::Time if input.clicked => acts.push(Action::CycleTime),
@@ -521,7 +598,13 @@ impl Menu {
             .map(|f| (f.kind, f.i));
         let opened = shown.is_some()
             && (screen_before != TScreen::Specimen || file_before.map(|f| (f.kind, f.i)) != shown);
-        let file = shown.and_then(|(kind, i)| Some((kind, *v.map[kind.index()].get(i)?)));
+        let file = shown.and_then(|(kind, i)| {
+            Some((kind, files::item_of(&v.map, t, &self.specimens, kind, i)?))
+        });
+        // A skin picked in the open file: its model (none: the animal's own).
+        let skin = t.file_skin();
+        let reskin = !opened && file_before.is_some_and(|f| f.skin != skin);
+        let skin_file = skin.and_then(|k| Some(t.file_skins().get(k)?.file.clone()));
         if opened {
             v.file_scroll = 0;
         }
@@ -551,6 +634,7 @@ impl Menu {
             if let Some(reg) = self.me().map(|p| p.reg_number) {
                 self.record = save::load_record(reg);
             }
+            self.refresh_guide();
         }
         // Scrolling stops at the file's ends, and keeps a link the keys
         // moved to in view.
@@ -560,31 +644,47 @@ impl Menu {
                 v.file_scroll = first;
             }
         }
-        self.update_file_view(gpu, dt, input, file, opened, retrieving, over_model);
+        let view = FileView {
+            file,
+            skin: skin_file,
+            opened,
+            reskin,
+            retrieving,
+            over: over_model,
+        };
+        self.update_file_view(gpu, dt, input, view);
     }
 
     /// The open file's model: read when it opens (an animal's height
     /// measured, and the 3D model made when that option is on), turned
     /// while the file shows, dropped when it closes. `file`: the shown
     /// file's list and its column's item.
-    #[allow(clippy::too_many_arguments)]
-    fn update_file_view(
-        &mut self,
-        gpu: &Gpu,
-        dt: f32,
-        input: &Input,
-        file: Option<(Tab, usize)>,
-        opened: bool,
-        retrieving: bool,
-        over: bool,
-    ) {
+    fn update_file_view(&mut self, gpu: &Gpu, dt: f32, input: &Input, view: FileView) {
+        let FileView {
+            file,
+            skin,
+            opened,
+            reskin,
+            retrieving,
+            over,
+        } = view;
         let Some((kind, k)) = file else {
             self.viewer = None;
             return;
         };
+        let models = self.pc.dhc_models != 0;
+        // A skin found shows its own model in place of the animal's.
+        if reskin && models {
+            let car = match &skin {
+                Some(f) => find_file(&self.huntdat, f).and_then(|p| specimens::read_car_file(&p)),
+                None => self.specimens.model(&self.huntdat, k),
+            };
+            if let Some(car) = car {
+                self.viewer = Some(viewer::Viewer::new(gpu, viewer::Subject::Animal(car)));
+            }
+        }
         if opened {
             self.viewer = None;
-            let models = self.pc.dhc_models != 0;
             let subject = match kind {
                 Tab::Targets if models || self.specimens.unmeasured(k) => {
                     let car = self.specimens.model(&self.huntdat, k);

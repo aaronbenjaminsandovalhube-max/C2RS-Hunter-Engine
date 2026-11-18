@@ -86,4 +86,6 @@ pub struct HuntKill {
     pub weapon: usize,
     /// The animal's size (`Character::scale`), for the record.
     pub scale: f32,
+    /// Asleep, not dead (the tranquilizer or a dart).
+    pub tranq: bool,
 }

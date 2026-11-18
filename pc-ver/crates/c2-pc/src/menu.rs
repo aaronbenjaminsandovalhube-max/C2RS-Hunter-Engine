@@ -361,10 +361,18 @@ impl Menu {
 
     /// Plays scripted input (screenshots, testing), steps separated by `;`:
     /// `X,Y` clicks that canvas point, `'text` types, `enter` / `esc` /
-    /// `up` / `down` / `left` / `right` press keys.
+    /// `up` / `down` / `left` / `right` press keys, `wait:MS` lets time pass.
     pub fn script(&mut self, gpu: &Gpu, steps: &str) -> Result<()> {
         for step in steps.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             let (s, ox, oy) = self.canvas();
+            // `wait:MS` lets that many milliseconds pass (animations).
+            if let Some(ms) = step.strip_prefix("wait:") {
+                let ms: f32 = ms
+                    .parse()
+                    .with_context(|| format!("bad script step {step:?}"))?;
+                self.update(gpu, ms / 1000.0, &Input::default());
+                continue;
+            }
             let mut input = Input::default();
             let key = match step {
                 "enter" => Some(KeyCode::Enter),

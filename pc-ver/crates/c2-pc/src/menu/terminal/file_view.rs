@@ -75,15 +75,19 @@ impl Menu {
     fn file_lines(&self, v: &TermView) -> Vec<Line> {
         let t = &v.term;
         let (kind, i) = (t.file_kind(), t.file());
-        let Some(k) = Self::item_of(v, kind, i) else {
+        let Some(k) = self.item(v, kind, i) else {
             return Vec::new();
         };
         let (rec, us) = (self.rec(), self.us_units());
         match kind {
             Tab::Area => {
                 let appear = self.specimens.appear.get(k).map_or(&[][..], |a| &a[..]);
-                let unknown = survey::unknown(&t.cat, appear);
-                survey::lines(&t.cat, &t.rules, i, unknown, rec)
+                let identified: Vec<String> = t
+                    .found_on(i)
+                    .into_iter()
+                    .filter_map(|j| Some(t.guide_item(Tab::Targets, j)?.name))
+                    .collect();
+                survey::lines(&t.cat, &t.rules, i, t.unknown(appear), &identified, rec)
             }
             Tab::Arms => self
                 .specimens
@@ -97,15 +101,29 @@ impl Menu {
                 };
                 // The column's area items as the catalog's.
                 let cat_area = |col: &usize| v.map[0].iter().position(|x| x == col);
+                // An unlisted species turns up where the guide found it may.
+                let unlisted = t.guide_unlisted(i);
+                let found = unlisted
+                    .then(|| t.guide.found.get(i - t.cat.animals.len()))
+                    .flatten();
                 let s = Specimen {
                     homes: f
                         .homes
                         .as_ref()
                         .map(|h| h.iter().filter_map(cat_area).collect()),
-                    appears: f.appears.iter().filter_map(cat_area).collect(),
+                    appears: match found {
+                        Some(u) => u.areas.clone(),
+                        None => f.appears.iter().filter_map(cat_area).collect(),
+                    },
+                    unlisted,
+                    skins: t.file_skins().to_vec(),
+                    skin_shown: t.file_skin(),
                     ..f.clone()
                 };
-                let native = native_areas(&t.cat, &t.rules, i, s.homes.as_deref());
+                // An unlisted species is licensed nowhere: no island lists it.
+                let native = (!s.unlisted)
+                    .then(|| native_areas(&t.cat, &t.rules, i, s.homes.as_deref()))
+                    .flatten();
                 let areas: Vec<String> =
                     t.cat.areas.iter().map(|a| a.name.to_uppercase()).collect();
                 s.lines(&areas, native.as_deref(), rec, us)
@@ -167,8 +185,8 @@ impl Menu {
         }
         let g = self.geom();
         let (kind, i) = (t.file_kind(), t.file());
-        let k = Self::item_of(v, kind, i);
-        let name = t.cat.list(kind).get(i).map_or("", |a| a.name.as_str());
+        let k = self.item(v, kind, i);
+        let name = t.guide_item(kind, i).map(|a| a.name).unwrap_or_default();
         let (title, model, notes_head) = match kind {
             Tab::Area => ("SURVEY", "TERRAIN MODEL", "SURVEY NOTES"),
             Tab::Arms => ("ARMOURY FILE", "3D SCHEMATIC", "ARMOURY NOTES"),

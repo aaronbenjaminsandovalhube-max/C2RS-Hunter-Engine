@@ -19,6 +19,9 @@ use super::Tab;
 const EASE: f32 = 14.0;
 /// Closer than this (in items), a carousel snaps onto its highlight.
 const SNAP: f32 = 0.002;
+/// How fast the stages slide into one another (per second): about half a
+/// second to settle.
+const SLIDE_EASE: f32 = 9.0;
 
 /// The preparation's stages, in order. Worlds (map groups) come first
 /// when an instance defines them; they are not built yet.
@@ -93,6 +96,9 @@ pub enum PrepAction {
 pub struct Prep {
     pub stage: Stage,
     scroll: [f32; 4],
+    /// Where the stages' slide has got to, in stages (fractional while
+    /// one moves out and the next comes in).
+    slide: f32,
 }
 
 impl Default for Prep {
@@ -100,6 +106,7 @@ impl Default for Prep {
         Prep {
             stage: Stage::Map,
             scroll: [0.0; 4],
+            slide: 0.0,
         }
     }
 }
@@ -155,6 +162,7 @@ impl Prep {
     /// highlight.
     pub fn enter(&mut self, term: &mut Terminal) {
         self.stage = Stage::Map;
+        self.slide = 0.0;
         term.rows[Tab::Area.index()] = term.area;
         if term.screen == Screen::Setup {
             term.act(Action::Tab(Tab::Area));
@@ -180,6 +188,39 @@ impl Prep {
         ring_delta(self.scroll(stage), i as f32, n)
     }
 
+    /// How far `stage` sits from the middle of the screen while the
+    /// stages slide, in screens: 0 when it is the one shown, negative
+    /// for one that has gone off to the left, positive for one still to
+    /// come in from the right.
+    pub fn stage_offset(&self, stage: Stage) -> f32 {
+        stage.index() as f32 - self.slide
+    }
+
+    /// The stages on screen while they slide, each with its
+    /// `stage_offset`: the one shown, and the one going out or coming in.
+    pub fn shown(&self) -> impl Iterator<Item = (Stage, f32)> + '_ {
+        Stage::ALL
+            .into_iter()
+            .map(|s| (s, self.stage_offset(s)))
+            .filter(|(_, d)| d.abs() < 1.0)
+    }
+
+    /// How lit `stage`'s models are while it slides at `d` screens
+    /// (`stage_offset`): the equipment list rises over the armoury, so
+    /// the models, drawn over the list, go dark before it is there.
+    pub fn dim(&self, stage: Stage, d: f32) -> f32 {
+        if stage == Stage::Gear || self.stage_offset(Stage::Gear).abs() >= 1.0 {
+            1.0
+        } else {
+            (1.0 - 2.0 * d.abs()).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Whether the stages are still sliding.
+    pub fn sliding(&self) -> bool {
+        (self.stage.index() as f32 - self.slide).abs() >= SNAP
+    }
+
     /// Whether `stage`'s carousel is at rest on its highlight.
     pub fn settled(&self, term: &Terminal, stage: Stage) -> bool {
         let n = term.cat.list(stage.tab()).len();
@@ -190,6 +231,13 @@ impl Prep {
     /// Moves the carousels on by `dt` seconds towards their highlights.
     pub fn step(&mut self, term: &Terminal, dt: f32) {
         let k = 1.0 - libm::expf(-EASE * dt.max(0.0));
+        let to = self.stage.index() as f32;
+        let d = to - self.slide;
+        self.slide = if d.abs() < SNAP {
+            to
+        } else {
+            self.slide + d * (1.0 - libm::expf(-SLIDE_EASE * dt.max(0.0)))
+        };
         for s in Stage::ALL {
             let n = term.cat.list(s.tab()).len();
             let h = self.highlight(term, s) as f32;

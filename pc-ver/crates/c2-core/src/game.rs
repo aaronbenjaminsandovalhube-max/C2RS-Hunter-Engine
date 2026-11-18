@@ -14,6 +14,7 @@ mod combat;
 mod death;
 mod events;
 pub mod hardcore;
+mod hunt_record;
 mod mee_weapon;
 mod observer;
 mod options;
@@ -22,6 +23,7 @@ mod session;
 mod spawn_rules;
 mod state;
 mod survival;
+mod tally;
 mod teleport;
 mod trophies;
 pub mod trophy_room;
@@ -37,6 +39,7 @@ pub use binoculars::{Outline, ADVANCED_BINOCULARS_SCORE};
 pub use death::{death_cam_view, DeathCam};
 pub use events::{GameEvent, HuntKill};
 pub use hardcore::Hardcore;
+pub use hunt_record::{HuntEnd, HuntRecord};
 pub use mee_weapon::{Aqua, MeeWeapon};
 pub use options::{HuntInput, HuntOptions, MAX_CALL};
 pub use scuba::SCUBA_SCORE;
@@ -47,6 +50,7 @@ pub use survival::{
     classic_identity, dangerous, dangerous_ai, is_trex, price_species, roster, survival_area,
     survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions, WAVE_HEALTH,
 };
+pub use tally::Tally;
 pub use teleport::{Teleport, COOLDOWN_MS as TELEPORT_COOLDOWN_MS, DELAY_MS as TELEPORT_DELAY_MS};
 pub use view::LifeInfo;
 pub use weapon_info::WeaponInfo;

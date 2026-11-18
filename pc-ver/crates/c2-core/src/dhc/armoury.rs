@@ -1,4 +1,4 @@
-//! The field manual's armoury files (DHC OS on PC and Android): what the
+//! The Field Guide's armoury files (DHC OS on PC and Android): what the
 //! terminal says about one weapon of the catalog, from its `_RES.TXT`
 //! entry, the island rules and the hunter's record. The areas it is
 //! restricted to are links to their surveys, in [`links`]'s order.
@@ -55,9 +55,10 @@ pub fn links(cat: &Catalog, rules: &Rules, weapon: usize) -> Vec<(Tab, usize)> {
 }
 
 impl Arm {
-    /// Weapon `weapon`'s file: its specifications, price, restrictions,
-    /// the areas that issue it (links, or ALL AREAS) and the hunter's
-    /// kills with it (`rec`; none: no hunter signed in). `us`: US units.
+    /// Weapon `weapon`'s file: its specifications, price, its restrictions
+    /// and the areas that issue it (links) when the recipe sets any, and
+    /// the hunter's record with it (`rec`; none: no hunter signed in).
+    /// `us`: US units.
     pub fn lines(
         &self,
         cat: &Catalog,
@@ -88,31 +89,38 @@ impl Arm {
         v.push(Line::Blank);
         v.push(Line::Head("LICENSING"));
         v.push(Line::Fact("PRICE", format!("{} PTS", it.price)));
-        v.push(Line::Blank);
-        v.push(Line::Head("RESTRICTIONS"));
-        let mut none = true;
-        if !self.tranq {
-            v.push(Line::Fact("TRANQ", "DARTS NOT PERMITTED".into()));
-            none = false;
+        // Restrictions and authorised areas show only when the recipe's
+        // settings set them (weapon restrictions, the island rules).
+        if !self.tranq || !self.trophy {
+            v.push(Line::Blank);
+            v.push(Line::Head("RESTRICTIONS"));
+            if !self.tranq {
+                v.push(Line::Fact("TRANQ", "DARTS NOT PERMITTED".into()));
+            }
+            if !self.trophy {
+                v.push(Line::Fact("TROPHIES", "KILLS ARE NOT KEPT".into()));
+            }
         }
-        if !self.trophy {
-            v.push(Line::Fact("TROPHIES", "KILLS ARE NOT KEPT".into()));
-            none = false;
-        }
-        if none {
-            v.push(Line::Item("NONE".into()));
-        }
-        v.push(Line::Blank);
-        v.push(Line::Head("AUTHORISED AREAS"));
         match areas_allowing(cat, rules, Tab::Arms, weapon, None) {
-            None => v.push(Line::Item("ALL AREAS".into())),
-            Some(a) if a.is_empty() => v.push(Line::Item("NO AUTHORISED AREA".into())),
-            Some(_) => v.extend(links(cat, rules, weapon).iter().enumerate().map(
-                |(k, &(_, a))| {
-                    let name = cat.areas.get(a).map_or("", |x| x.name.as_str());
-                    Line::Link(k, name.trim().to_uppercase())
-                },
-            )),
+            None => {}
+            Some(a) if a.is_empty() => {
+                v.push(Line::Blank);
+                v.push(Line::Head("AUTHORISED AREAS"));
+                v.push(Line::Item("NO AUTHORISED AREA".into()));
+            }
+            Some(_) => {
+                v.push(Line::Blank);
+                v.push(Line::Head("AUTHORISED AREAS"));
+                v.extend(
+                    links(cat, rules, weapon)
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &(_, a))| {
+                            let name = cat.areas.get(a).map_or("", |x| x.name.as_str());
+                            Line::Link(k, name.trim().to_uppercase())
+                        }),
+                );
+            }
         }
         v.push(Line::Blank);
         v.push(Line::Head("HUNTER RECORDS"));
@@ -120,6 +128,17 @@ impl Arm {
             v.push(Line::Item("NO HUNTER SIGNED IN".into()));
             return v;
         };
+        let brought = rec.brought(&it.name);
+        if brought > 0 {
+            v.push(Line::Fact("BROUGHT", format!("{brought} HUNTS")));
+        }
+        let (fired, hits) = rec.shots_with(&it.name);
+        if fired > 0 {
+            v.push(Line::Fact("FIRED", format!("{fired} ROUNDS")));
+            v.push(Line::Fact("MISSED", fired.saturating_sub(hits).to_string()));
+            let pct = hits as f32 * 100.0 / fired as f32;
+            v.push(Line::Fact("ACCURACY", format!("{pct:.0}%")));
+        }
         let kills: Vec<_> = rec.kills_with(&it.name).collect();
         if kills.is_empty() {
             v.push(Line::Item("NO KILLS ON FILE".into()));

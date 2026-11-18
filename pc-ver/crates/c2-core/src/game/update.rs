@@ -95,6 +95,7 @@ impl Hunt {
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);
             self.binoculars(input, dt);
+            self.note_scan(area);
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);
             self.calls(input, dt, out);

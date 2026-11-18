@@ -773,11 +773,13 @@ fn hunt(
         }
         // A restart drops this hunt unsaved, like dying.
         if pad.restart && game.hunt.show_exit() && !game.hunt.opts.trophy {
+            // The record still counts the hunt deployed (not a death).
+            let _ = game.record_kills(vfs, false);
             return Ok(None);
         }
         match game.hunt.outcome() {
             Some(Outcome::Exited) => {
-                let _ = game.record_kills(vfs);
+                let _ = game.record_kills(vfs, true);
                 return Ok(Some(match save::store(&game.hunt.room) {
                     Ok(()) => format!("Saved. Score {}", game.hunt.room.score),
                     Err(e) => format!("save failed: {e}"),
@@ -786,11 +788,16 @@ fn hunt(
             // A survival ends this way: its kills and wave are recorded.
             Some(Outcome::Died) if game.hunt.survival.is_some() => {
                 let (wave, kills) = (game.hunt.wave(), game.hunt.kills.len());
-                let _ = game.record_kills(vfs);
+                let _ = game.record_kills(vfs, false);
                 return Ok(Some(format!("Survived to wave {wave}, {kills} kills")));
             }
-            // Dying discards this hunt's trophies (the save isn't written).
-            Some(Outcome::Died) => return Ok(Some("You died. Nothing was saved.".into())),
+            // Dying discards this hunt's trophies (the save isn't written);
+            // the record keeps the hunt, its kills and its rounds, as on
+            // the PC.
+            Some(Outcome::Died) => {
+                let _ = game.record_kills(vfs, false);
+                return Ok(Some("You died. Nothing was saved.".into()));
+            }
             None => {}
         }
 

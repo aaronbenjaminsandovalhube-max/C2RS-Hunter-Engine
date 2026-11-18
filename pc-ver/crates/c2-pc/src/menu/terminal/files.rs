@@ -31,6 +31,26 @@ fn index_rect(list: Rect, first: usize, i: usize) -> Option<Rect> {
     })
 }
 
+/// The column's item behind item `i` of the guide's list `kind`: the
+/// catalog's through `map` (per tab, catalog index to the column's item);
+/// past the catalog's animals, an unlisted species found, whose facts
+/// follow the column's items (`Specimens::unlisted_item`).
+pub(super) fn item_of(
+    map: &[Vec<usize>; 4],
+    t: &Terminal,
+    sp: &specimens::Specimens,
+    kind: Tab,
+    i: usize,
+) -> Option<usize> {
+    match map[kind.index()].get(i) {
+        Some(&k) => Some(k),
+        None if kind == Tab::Targets && t.guide_unlisted(i) => {
+            sp.unlisted_item(&t.guide_item(kind, i)?.name)
+        }
+        None => None,
+    }
+}
+
 /// An index list's tab label.
 fn index_label(tab: Tab) -> &'static str {
     match tab {
@@ -50,7 +70,7 @@ impl Menu {
             .iter()
             .enumerate()
             .map(|(i, &t)| (g.tab(i), Hit::Tab(t)));
-        let rows = (0..v.term.cat.list(tab).len())
+        let rows = (0..v.term.guide_len(tab))
             .filter_map(|i| Some((index_rect(g.index_list(), first, i)?, Hit::Row(i))));
         tabs.chain(rows).collect()
     }
@@ -84,14 +104,16 @@ impl Menu {
         }
     }
 
-    /// The column's item behind catalog item `i` of list `kind`.
-    pub(super) fn item_of(v: &TermView, kind: Tab, i: usize) -> Option<usize> {
-        v.map[kind.index()].get(i).copied()
+    /// The column's item behind guide item `i` of list `kind`
+    /// ([`item_of`]).
+    pub(super) fn item(&self, v: &TermView, kind: Tab, i: usize) -> Option<usize> {
+        item_of(&v.map, &v.term, &self.specimens, kind, i)
     }
 
-    /// The picture of catalog item `i` of list `kind`.
+    /// The picture of guide item `i` of list `kind` (an unlisted species
+    /// has none).
     pub(super) fn pic_of(&self, v: &TermView, kind: Tab, i: usize) -> Option<usize> {
-        let k = Self::item_of(v, kind, i)?;
+        let k = self.item(v, kind, i)?;
         self.columns
             .get(kind.index())?
             .pics
@@ -105,14 +127,14 @@ impl Menu {
         self.me().map(|_| &self.record)
     }
 
-    /// What the hunter's record says of catalog item `i` of list `kind`,
+    /// What the hunter's record says of guide item `i` of list `kind`,
     /// in the index: kills of the animal or with the weapon, hunts on the
     /// area.
     fn tally(&self, t: &Terminal, kind: Tab, i: usize) -> (&'static str, usize) {
         let Some(rec) = self.rec() else {
             return ("KILLS", 0);
         };
-        let Some(it) = t.cat.list(kind).get(i) else {
+        let Some(it) = t.guide_item(kind, i) else {
             return ("KILLS", 0);
         };
         match kind {
@@ -138,7 +160,9 @@ impl Menu {
         let list = g.index_list();
         self.term_box(out, list, PANEL, LINE);
         let focus = t.index_row();
-        let items = t.cat.list(kind);
+        let items: Vec<Item> = (0..t.guide_len(kind))
+            .filter_map(|i| t.guide_item(kind, i))
+            .collect();
         for (i, it) in items.iter().enumerate() {
             let Some(r) = index_rect(list, v.index_first[kind.index()], i) else {
                 continue;
@@ -154,7 +178,12 @@ impl Menu {
                 (MD, LO)
             };
             let rw = self.text_width(SMALL, &right);
-            let label = format!("{:>2}  {}", i + 1, it.name.to_uppercase());
+            // An unlisted species found: marked, past the numbered list.
+            let label = if t.guide_unlisted(i) {
+                format!(" *  {}", it.name.to_uppercase())
+            } else {
+                format!("{:>2}  {}", i + 1, it.name.to_uppercase())
+            };
             self.term_text(out, r.0 + 6.0, r.1 + 4.0, SMALL, c, &label, r.2 - rw - 24.0);
             self.text(out, r.0 + r.2 - rw - 6.0, r.1 + 4.0, SMALL, rc, &right);
         }
@@ -176,9 +205,14 @@ impl Menu {
         self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
         y += 26.0;
         let price = if kind == Tab::Arms { "PRICE" } else { "PERMIT" };
-        let mut lines = vec![(price, format!("{} PTS", it.price))];
+        let permit = if t.guide_unlisted(focus) {
+            "NOT ISSUED".to_string()
+        } else {
+            format!("{} PTS", it.price)
+        };
+        let mut lines = vec![(price, permit)];
         if kind == Tab::Targets {
-            let k = Self::item_of(v, kind, focus);
+            let k = self.item(v, kind, focus);
             if let Some(s) = k.and_then(|k| self.specimens.facts.get(k)?.score) {
                 lines.push(("BOUNTY", format!("{s} PTS")));
             }

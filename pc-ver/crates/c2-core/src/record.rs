@@ -3,15 +3,19 @@
 //! completed on each map, and the best survival wave. Statistics are worked
 //! out from it: the longest shot, the highest-scoring kill, kills per mode,
 //! per species the biggest and the best-scoring kill, and per map the hunts
-//! (the DHC OS field manual's records, kept when the trophy is removed from
-//! the room).
+//! (the DHC OS Field Guide's records, kept when the trophy is removed from
+//! the room). The Field Guide's tallies (hunts deployed, deaths, rounds
+//! fired) are `tally.rs`; the species and skins found (binocular scans,
+//! per-skin figures) are `found.rs`.
 //!
 //! Plain text, a line each: `kill<TAB>mode<TAB>animal<TAB>score<TAB>range
-//! <TAB>weapon<TAB>area<TAB>date[<TAB>scale]` (range in metres, date as the
-//! trophies keep it, scale as the animal's `scale`; records written before
-//! it was kept have no scale), `hunt<TAB>map<TAB>date` (a hunt left alive,
-//! by the map's file stem) and `best_wave<TAB>n`. Unknown lines are
-//! skipped.
+//! <TAB>weapon<TAB>area<TAB>date[<TAB>scale[<TAB>tranq<TAB>map[<TAB>skin]]]`
+//! (range in metres, date as the trophies keep it, scale as the animal's
+//! `scale`, tranq `1` for a tranquilized animal, map the map's file stem,
+//! skin the skin variant's member id; records written before they were
+//! kept lack them), `hunt<TAB>map<TAB>date` (a hunt left alive, by the
+//! map's file stem), `best_wave<TAB>n`, the tallies' `deploy` and `shots`
+//! lines and `found.rs`'s `scan` lines. Unknown lines are skipped.
 
 #[cfg(not(feature = "std"))]
 use alloc::{
@@ -50,6 +54,14 @@ pub struct Kill {
     pub date: i32,
     /// The animal's size (`Character::scale`); 0: not recorded.
     pub scale: f32,
+    /// Tranquilized, not killed (records from before it was kept: false).
+    pub tranq: bool,
+    /// The map's file stem (`AREA1`; empty: not recorded).
+    pub map: String,
+    /// A skin variant's member id (`striped`); empty: the species has no
+    /// skin variants, or it was not recorded. A variant's kill is kept
+    /// under its menu owner's name (`animal`) with its own skin.
+    pub skin: String,
 }
 
 impl Kill {
@@ -57,6 +69,11 @@ impl Kill {
     /// compared without case or surrounding spaces).
     pub fn is(&self, animal: &str) -> bool {
         self.animal.trim().eq_ignore_ascii_case(animal.trim())
+    }
+
+    /// Whether this kill was of `animal` and, given `skin`, of that skin.
+    pub fn is_of(&self, animal: &str, skin: Option<&str>) -> bool {
+        self.is(animal) && skin.is_none_or(|s| same(&self.skin, s))
     }
 }
 
@@ -72,12 +89,23 @@ pub struct HuntDone {
 pub struct Record {
     pub kills: Vec<Kill>,
     pub hunts: Vec<HuntDone>,
+    /// Every hunt deployed, and the rounds fired per weapon and hunt.
+    pub deploys: Vec<Deploy>,
+    pub shots: Vec<Shots>,
+    /// The animals identified through the binoculars, one per species and
+    /// skin per hunt.
+    pub scans: Vec<Scan>,
     pub best_wave: u32,
 }
 
 /// Tabs and line breaks out of a name.
 fn clean(s: &str) -> String {
     s.replace(['\t', '\n', '\r'], " ")
+}
+
+/// Names compared without case or surrounding spaces.
+fn same(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
 }
 
 impl Record {
@@ -87,7 +115,7 @@ impl Record {
             let f: Vec<&str> = line.split('\t').collect();
             match f.as_slice() {
                 ["kill", mode, animal, score, range, weapon, area, date, rest @ ..]
-                    if rest.len() <= 1 =>
+                    if rest.len() <= 4 =>
                 {
                     r.kills.push(Kill {
                         mode: if *mode == "survival" {
@@ -106,6 +134,11 @@ impl Record {
                             .and_then(|s| s.parse::<f32>().ok())
                             .filter(|s| s.is_finite() && *s > 0.0)
                             .unwrap_or(0.0),
+                        tranq: rest.get(1).is_some_and(|t| t.trim() == "1"),
+                        map: rest.get(2).map_or_else(String::new, |m| m.to_string()),
+                        skin: rest
+                            .get(3)
+                            .map_or_else(String::new, |m| m.trim().to_string()),
                     })
                 }
                 ["hunt", map, date] if !map.trim().is_empty() => r.hunts.push(HuntDone {
@@ -113,7 +146,10 @@ impl Record {
                     date: date.parse().unwrap_or(0),
                 }),
                 ["best_wave", n] => r.best_wave = n.parse().unwrap_or(0),
-                _ => {}
+                f => {
+                    tally::parse(&mut r, f);
+                    found::parse(&mut r, f);
+                }
             }
         }
         r
@@ -126,7 +162,7 @@ impl Record {
         }
         for k in &self.kills {
             s.push_str(&format!(
-                "kill\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{:.3}\n",
+                "kill\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\n",
                 k.mode.key(),
                 clean(&k.animal),
                 k.score,
@@ -134,9 +170,14 @@ impl Record {
                 clean(&k.weapon),
                 clean(&k.area),
                 k.date,
-                k.scale
+                k.scale,
+                u8::from(k.tranq),
+                clean(&k.map),
+                clean(&k.skin)
             ));
         }
+        tally::write(self, &mut s);
+        found::write(self, &mut s);
         s
     }
 
@@ -158,6 +199,14 @@ impl Record {
     /// without case or surrounding spaces).
     pub fn count_of(&self, animal: &str) -> usize {
         self.kills.iter().filter(|k| k.is(animal)).count()
+    }
+
+    /// How many of [`count_of`](Self::count_of)'s were tranquilized.
+    pub fn tranquilized(&self, animal: &str) -> usize {
+        self.kills
+            .iter()
+            .filter(|k| k.tranq && k.is(animal))
+            .count()
     }
 
     /// The biggest kill of `animal` whose size was recorded (the first of
@@ -186,21 +235,37 @@ impl Record {
 
     /// Hunts completed on the map with file stem `map` (case ignored).
     pub fn hunts_on(&self, map: &str) -> usize {
-        let map = map.trim();
-        self.hunts
-            .iter()
-            .filter(|h| h.map.trim().eq_ignore_ascii_case(map))
-            .count()
+        self.hunts.iter().filter(|h| same(&h.map, map)).count()
     }
 
     /// Kills made with the weapon called `weapon` (case ignored).
     pub fn kills_with<'a>(&'a self, weapon: &'a str) -> impl Iterator<Item = &'a Kill> + 'a {
-        let weapon = weapon.trim();
+        self.kills.iter().filter(move |k| same(&k.weapon, weapon))
+    }
+
+    /// Hunting kills (not survival) on the map with file stem `map`; a
+    /// kill recorded before its map was kept counts by the area's name
+    /// `title`, as the record kept it.
+    pub fn kills_on(&self, map: &str, title: &str) -> usize {
         self.kills
             .iter()
-            .filter(move |k| k.weapon.trim().eq_ignore_ascii_case(weapon))
+            .filter(|k| k.mode == Mode::Hunt)
+            .filter(|k| {
+                if k.map.trim().is_empty() {
+                    !title.trim().is_empty() && same(&k.area, title)
+                } else {
+                    same(&k.map, map)
+                }
+            })
+            .count()
     }
 }
+
+mod found;
+mod tally;
+
+pub use found::{Scan, SkinFigures};
+pub use tally::{Deploy, Shots};
 
 #[cfg(test)]
 mod tests {
@@ -217,7 +282,7 @@ mod tests {
             weapon: "Rifle".into(),
             area: "Fort\tCiskin".into(),
             date: 7,
-            scale: 0.0,
+            ..Kill::default()
         };
         let r = Record {
             kills: vec![
@@ -225,8 +290,8 @@ mod tests {
                 k(Mode::Survival, "Raptor", 6, 120.0),
                 k(Mode::Hunt, "Stego", 3, 12.0),
             ],
-            hunts: Vec::new(),
             best_wave: 9,
+            ..Record::default()
         };
         let back = Record::parse(&r.write());
         assert_eq!(back.best_wave, 9);
@@ -259,9 +324,11 @@ mod tests {
         assert_eq!(odd.kills.len(), 1);
         assert!(odd.biggest("A").is_none());
         // Too many fields: not a kill line this version knows.
-        assert!(Record::parse("kill\thunt\tA\t5\t1\tW\tX\t1\t1\tz\n")
-            .kills
-            .is_empty());
+        assert!(
+            Record::parse("kill\thunt\tA\t5\t1\tW\tX\t1\t1\t1\tM\ts\tz\n")
+                .kills
+                .is_empty()
+        );
     }
 
     #[test]

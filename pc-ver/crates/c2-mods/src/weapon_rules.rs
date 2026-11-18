@@ -36,32 +36,28 @@ pub fn push(vfs: &mut Vfs, rules: &[WeaponRule]) -> Result<(), ModError> {
         .iter_mut()
         .find(|s| s.name.eq_ignore_ascii_case("weapons"))
         .ok_or_else(|| ModError::Recipe("weapon restrictions: no weapons section".into()))?;
-    for rule in rules {
-        let matching: Vec<_> = blocks
-            .blocks
-            .iter_mut()
-            .filter(|b| {
-                b.get(&["name"]).is_some_and(|n| {
-                    n.trim()
-                        .trim_matches(['\'', '"'])
-                        .eq_ignore_ascii_case(rule.name.trim())
-                })
+    let names: Vec<String> = blocks
+        .blocks
+        .iter()
+        .map(|b| {
+            b.get(&["name"]).map_or(String::new(), |n| {
+                n.trim().trim_matches(['\'', '"']).to_string()
             })
-            .collect();
-        if matching.len() != 1 {
+        })
+        .collect();
+    for rule in rules {
+        let Some(i) = crate::item_keys::resolve(&names, &rule.name) else {
             return Err(ModError::Recipe(format!(
-                "weapon restriction {:?}: expected one matching weapon, found {}",
-                rule.name,
-                matching.len()
+                "weapon restriction {:?}: no such weapon (use \"Name #2\" for the second of a shared name)",
+                rule.name
             )));
+        };
+        let block = &mut blocks.blocks[i];
+        if let Some(v) = rule.allow_tranq {
+            set(block, "c2rs_allow_tranq", v);
         }
-        for block in matching {
-            if let Some(v) = rule.allow_tranq {
-                set(block, "c2rs_allow_tranq", v);
-            }
-            if let Some(v) = rule.allow_trophy {
-                set(block, "c2rs_allow_trophy", v);
-            }
+        if let Some(v) = rule.allow_trophy {
+            set(block, "c2rs_allow_trophy", v);
         }
     }
     let mut layer = MemBackend::new();
@@ -98,5 +94,59 @@ mod tests {
         assert_eq!(blocks[1].get(&["c2rs_allow_tranq"]), None);
         rule.name = "misspelled gun".into();
         assert!(push(&mut vfs, &[rule]).is_err());
+    }
+
+    fn dup_vfs() -> Vfs {
+        let mut vfs = Vfs::new();
+        let mut base = MemBackend::new();
+        base.insert("HUNTDAT/_RES.TXT", b"weapons {\n{\n name = 'Revolver'\n}\n{\n name = 'Pistol'\n}\n{\n name = 'Revolver'\n}\n}\n".to_vec());
+        vfs.push("base", Box::new(base));
+        vfs
+    }
+
+    fn rule(name: &str) -> WeaponRule {
+        WeaponRule {
+            name: name.into(),
+            allow_tranq: Some(false),
+            ..Default::default()
+        }
+    }
+
+    fn flags(vfs: &Vfs) -> Vec<Option<String>> {
+        let res = ResTxt::parse(&String::from_utf8_lossy(
+            &vfs.read("HUNTDAT/_RES.TXT").unwrap(),
+        ))
+        .unwrap();
+        res.sections[0]
+            .blocks
+            .iter()
+            .map(|b| b.get(&["c2rs_allow_tranq"]).map(String::from))
+            .collect()
+    }
+
+    #[test]
+    fn numbered_rule_hits_only_that_occurrence() {
+        let mut vfs = dup_vfs();
+        push(&mut vfs, &[rule("Revolver #2")]).unwrap();
+        assert_eq!(flags(&vfs), [None, None, Some("0".into())]);
+        let mut vfs = dup_vfs();
+        push(&mut vfs, &[rule("Revolver")]).unwrap();
+        assert_eq!(flags(&vfs), [Some("0".into()), None, None]);
+        assert!(push(&mut dup_vfs(), &[rule("Revolver #3")]).is_err());
+        assert!(push(&mut dup_vfs(), &[rule("Revolver #0")]).is_err());
+    }
+
+    #[test]
+    fn rules_round_trip_through_toml() {
+        let r = crate::recipe::Recipe::parse(
+            "[settings]\nmenu = \"mod\"\n[[settings.weapon_restrictions]]\nname = \"Revolver #2\"\nallow_tranq = false\n",
+        )
+        .unwrap();
+        let back = crate::recipe::Recipe::parse(&r.to_toml()).unwrap();
+        assert_eq!(
+            back.settings.weapon_restrictions,
+            r.settings.weapon_restrictions
+        );
+        assert_eq!(back.settings.weapon_restrictions[0].name, "Revolver #2");
     }
 }

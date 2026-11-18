@@ -41,6 +41,8 @@ pub(super) enum PrepHit {
     Prev,
     Next,
     Back,
+    /// The red x before a dinosaur or gun in the loadout record.
+    Remove(Tab, usize),
 }
 
 /// What the equipment stage asks of the terminal beyond picking.
@@ -56,7 +58,7 @@ enum Extra {
 /// would spin the carousel).
 const NOTCH: f32 = 0.5;
 /// How far a finger drags (canvas units) to swipe the carousel.
-const SWIPE: f32 = 40.0;
+pub(super) const SWIPE: f32 = 40.0;
 
 impl Menu {
     /// Whether the Advanced DHC OS UI presents the hunt setup.
@@ -200,6 +202,7 @@ impl Menu {
                 PrepHit::Prev => acts.push(PrepAction::Prev),
                 PrepHit::Next => acts.push(PrepAction::Next),
                 PrepHit::Back => acts.push(PrepAction::Back),
+                PrepHit::Remove(tab, i) => acts.push(PrepAction::Remove(tab, i)),
             }
         }
         let mut beep = None;
@@ -217,9 +220,21 @@ impl Menu {
         }
         v.prep.step(t, dt);
         let outcome = t.take_outcome();
-        // Every item the carousel shows is previewed in 3D, the one it is
-        // heading for first, then the visible ones from the centre out,
-        // then that one's neighbours, built ahead.
+        self.prep_previews(gpu, dt);
+        if let Some(o) = outcome {
+            self.terminal_outcome(o);
+        }
+        self.beep(beep);
+    }
+
+    /// Keeps the shown stage's 3D previews coming and moving on by `dt`
+    /// seconds. Every item the carousel shows is previewed, the one it is
+    /// heading for first, then the visible ones from the centre out, then
+    /// that one's neighbours, built ahead. Previews read the game's files
+    /// only; the hunt setup is the terminal's alone.
+    pub(in crate::menu) fn prep_previews(&mut self, gpu: &Gpu, dt: f32) {
+        let Some(v) = &mut self.term else { return };
+        let t = &v.term;
         let tab = v.prep.stage.tab();
         let n = t.cat.list(tab).len();
         let files = &self.areas;
@@ -265,9 +280,5 @@ impl Menu {
             .then(|| v.map[tab.index()].get(h).copied())
             .flatten();
         v.previews.update(gpu, dt, &want, live);
-        if let Some(o) = outcome {
-            self.terminal_outcome(o);
-        }
-        self.beep(beep);
     }
 }

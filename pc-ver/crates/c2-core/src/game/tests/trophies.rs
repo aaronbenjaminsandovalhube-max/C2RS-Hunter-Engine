@@ -23,6 +23,7 @@ fn variants_share_call_target_and_trophy_spots_but_save_their_own_model() {
         sp.variant = Some(Variant {
             owner: 1,
             token: 100 + i as u64,
+            skin: String::new(),
             choices: vec![],
         });
     }
@@ -397,6 +398,7 @@ fn a_variant_scores_by_its_parents_rules() {
             sp.variant = Some(Variant {
                 owner: 1,
                 token,
+                skin: String::new(),
                 choices: vec![],
             });
             sp.tuning.mee_ai = None;

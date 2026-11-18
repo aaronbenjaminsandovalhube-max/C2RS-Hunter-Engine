@@ -11,7 +11,9 @@ use alloc::{boxed::Box, vec::Vec};
 fn death_camera_faces_the_body_while_the_orbit_catches_up() {
     let (area, mut hunt, _) = setup(false);
     let mut out = Vec::new();
+    let killer = hunt.herd.chars[0].ctype;
     hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    assert_eq!(hunt.tally.killed_by, Some(killer), "the record's killer");
     let mut d = hunt.death.expect("death camera");
     let body = hunt.herd.chars[d.body].pos;
     d.pos = [body[0] - 1200.0, body[1], body[2] + 600.0];

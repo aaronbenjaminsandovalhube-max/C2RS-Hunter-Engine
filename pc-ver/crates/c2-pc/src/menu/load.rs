@@ -376,11 +376,7 @@ impl Menu {
             for (k, sc) in scores.iter().enumerate() {
                 let Some(sc) = sc else { continue };
                 // Whole points, as the hunt adds them.
-                let line = format!(
-                    "Score when bagged: {} (tranquilized: {}, no trophy)",
-                    *sc as i32,
-                    (sc * 1.25) as i32
-                );
+                let line = format!("Score when killed: {}", *sc as i32);
                 for t in [c.texts.get_mut(k), c.texts_us.get_mut(k)]
                     .into_iter()
                     .flatten()
@@ -407,7 +403,8 @@ impl Menu {
                     .filter_map(|&a| area_names.get(a).map(String::as_str))
                     .collect();
                 let line = if names.is_empty() {
-                    "Spawns on no map by itself.".to_string()
+                    "Normally unlicensed: on no map's spawn list; appears only when picked."
+                        .to_string()
                 } else {
                     format!("Native to: {}", names.join(", "))
                 };

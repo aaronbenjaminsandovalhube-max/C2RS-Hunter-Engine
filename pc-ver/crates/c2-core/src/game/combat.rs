@@ -55,6 +55,7 @@ impl Hunt {
         self.player.head_back_r = 64.0;
         self.weapon_sound(weapon_anim::FIRE, out);
         self.shots_made += 1;
+        let shot = self.tally.fire(cur);
 
         let info = self.weapons.info[cur].clone();
         let dart = info.allow_tranq && (self.opts.tranq || self.weapons.fires_darts(cur));
@@ -109,6 +110,7 @@ impl Hunt {
                     ftime: 0,
                     weapon: cur,
                     dart,
+                    shot,
                 });
                 continue;
             }
@@ -175,14 +177,16 @@ impl Hunt {
             r
         };
         let Some((hit, pos)) = res else { return };
-        self.apply_hit(area, info, self.weapons.current, hit, pos, false, dart, out);
+        let (cur, shot) = (self.weapons.current, self.tally.last());
+        self.apply_hit(area, info, cur, hit, pos, false, dart, shot, out);
     }
 
     /// A round's hit (`MakeShot` / `AnimateBullet`): impact effects, then
     /// damage to an animal.
     /// `poon`: a harpoon's round under water (`AnimateBullet`): its
     /// `aqua_power`, and no dust where it stops. `dart`: a tranquilizer
-    /// dart's (multi ammo).
+    /// dart's (multi ammo). `shot`: the round it is part of (the record's
+    /// hits, `Tally`).
     #[allow(clippy::too_many_arguments)]
     fn apply_hit(
         &mut self,
@@ -193,6 +197,7 @@ impl Hunt {
         pos: [f32; 3],
         poon: bool,
         dart: bool,
+        shot: u32,
         out: &mut Vec<GameEvent>,
     ) {
         out.push(GameEvent::Impact { hit, pos });
@@ -238,10 +243,11 @@ impl Hunt {
         let Hit::Character { index, mortal } = hit else {
             return;
         };
-        let c = &mut self.herd.chars[index];
-        if c.health == 0 {
+        if self.herd.chars[index].health == 0 {
             return;
         }
+        self.tally.hit(weapon, shot);
+        let c = &mut self.herd.chars[index];
         // The dialect's `registerDamage` also marks the animal hurt and
         // aware of the hunter.
         c.damaged = true;
@@ -350,7 +356,7 @@ impl Hunt {
                 .filter(|(h, _)| !(m.harpoon && matches!(h, Hit::Water)));
             if let Some((hit, pos)) = res {
                 let under = wet(pos[0], pos[1], pos[2]);
-                self.apply_hit(area, &info, b.weapon, hit, pos, under, b.dart, out);
+                self.apply_hit(area, &info, b.weapon, hit, pos, under, b.dart, b.shot, out);
                 if m.retrieve && matches!(hit, Hit::Ground | Hit::Model) {
                     b.stuck = true;
                     b.pos = pos;

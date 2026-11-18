@@ -1,5 +1,60 @@
 # Decisions and deviations
 
+## 2026-11-18 — Field Guide: secret species, skin variants, one record step on every platform (ADV-FIELD, second part)
+
+- **One record step.** A finished hunt goes into the hunter's record through
+  `c2_core::game::Hunt::take_record` and `HuntRecord::apply` on the PC, Android, 3DS and Wii U. The
+  platform supplies only the map's file stem, the area's name and the weapon names. The 3DS and Wii U
+  now record deploys, rounds and binocular scans, as the PC does. On the 3DS, a death and a restart
+  at the exit prompt now record the hunt (a deploy, its kills and rounds); before, nothing was
+  recorded for them. The trophy save is unchanged: a death still saves no trophies. Weapons brought
+  come from the hunt's carried weapons (`Weapons::present`), which equal the menu's picks.
+- **Skins in the record.** A skin variant's kill is kept under its menu owner's name, with the
+  member's id as a new trailing kill field (`skin`). Its death is kept the same way, with
+  `killer_skin` as a trailing `deploy` field, and so is its scan. The species' file therefore counts
+  every skin's kills. Before this change, a non-owner's kills were kept under the member's own name
+  and the owner's file missed them. Kills recorded that way stay under that name. `Variant::skin`
+  holds the member id. The PC sets it from `VARIANTS.TOML` (`rule.members[i].id`, in the same order
+  as the packed members).
+- **Binocular scans.** An animal is scanned when the binoculars identify it (`life_info`, the
+  original's `ScanLifeForms`: the name shows in the cross-hairs). The hunt checks this every tick
+  while the binoculars are up, at the range `life_info` uses, so on the PC at an extended draw range
+  a scan can miss an animal the screen names at the very edge. Each huntable species and skin counts
+  once per hunt (`scan<TAB>animal<TAB>skin<TAB>map<TAB>date`). Not counted: the trophy room and
+  observer hunts (as for deploys). The check reads no random numbers and changes no simulation
+  state.
+- **Found.** A species or skin is found once the hunter has killed it, been killed by it or scanned it
+  (`Record::found`, `SkinFigures::found`). `c2_core::dhc::guide::Guide::of` works this out from the
+  record. Nothing is stored apart from the record. This is not DHC OS phase 4: a found secret species
+  is not licensed and never appears in the hunt setup, the carousel or the loadout. It appears in the
+  Field Guide only.
+- **Secret species in the guide.** The candidates are the species that may turn up on an area
+  unpicked (the map rules' `secret` lines, and animals placed without a permit) that the hunt setup
+  does not list, including menu animals the rules `hide`. Once found, a species follows the catalog's
+  animals in the index, marked `*`, with PERMIT NOT ISSUED, no native areas, and MAY APPEAR ON the
+  areas it may turn up on. An area's survey lists it under IDENTIFIED, NOT LICENSED (a link), and the
+  survey's TOTAL DINOSAURS UNKNOWN and the map stage's "Undiscovered dinosaurs" no longer count it
+  (`Terminal::unknown`). A file opened from the hunt setup browses the setup's list only.
+- **Skin viewer.** A species with skin variants lists SKINS FOUND under its records: each skin found
+  is a link with its own figures (fatalities, sightings, kills, tranquilized, largest, top score). A
+  skin whose name another member shares is labelled by its id as well. Picking a skin shows its
+  model in the 3D view (its `VARIANTS.TOML` `file`), and picking it again restores the species' own
+  model. Browsing to another file shows that file's own model. Skins never found are not listed.
+  `Terminal::links` is now a list of `Link::File` and `Link::Skin`.
+- **Advanced-setting gating.** A weapon's RESTRICTIONS section shows only when weapon restrictions
+  bar its darts or trophies, and AUTHORISED AREAS only when the island rules limit where it is issued.
+  Both settings are advanced recipe settings (`[[settings.weapon_restrictions]]`,
+  `[settings.dhc]` islands). A specimen's NATIVE TO already showed only when the island rules or a
+  Modder's Edition game's spawn tables restrict it. Those spawn tables are the game's own data, not a
+  setting, and they stay. Map-group exclusivity (ADV-WORLDS) does not exist yet. When it does, its
+  maps belong in the same list.
+- **Not done: herding.** The spec's herding likes and dislikes need the "likes and dislikes" part of
+  Advanced Dinosaur Behavior (`BEHAVIOR.md` phases 1, 2 and 5). It is not implemented, so the Field
+  Guide has nothing to show.
+- **Compatibility.** Kill lines gain a 12th field and `deploy` lines an 8th. Both are optional on
+  read, and records from part one read unchanged. Part one is unreleased, so no released build writes
+  the shorter `deploy` lines.
+
 ## 2026-11-18 — Android takes a PC base, locked to the DHC OS menu (APK-PC-CHOICES, decided)
 
 - **Base.** The Android app accepts a game built from the player's PC Carnivores 2 install as well as
@@ -15,6 +70,48 @@
   menu outcome do nothing. It is presentation only: no rule, lock or simulation state changes. The
   launcher's `validate_base` takes any game folder with `HUNTDAT`.
 
+## 2026-11-18 — Field Guide: browsing files, its name, and the hunter's tallies (ADV-FIELD, first part)
+
+- **Name.** On PC and Android the terminal's main-menu entry is FIELD GUIDE
+  (`Terminal::main_label`), because there it is the specimen database and its files keep the
+  hunter's records. Platforms without the database (3DS) keep FIELD MANUAL and the text manual.
+- **Browsing.** With a file open, Left and Right step to the previous or next item of the same
+  list (areas, animals or weapons), wrapping at the ends. The arrow keys, the D-pad, the pad's
+  shoulders (Tab) and a horizontal finger swipe do this. A browsed file shows at once, with no
+  retrieval sequence. Its 3D model is read as on opening. The list the first file came from (the
+  index, or the setup's tab) follows the browsing, so Back lands on the last file shown. A file
+  opened from a link browses its own list, and Back returns to the file that held the link.
+- **Touch.** In a file view, a finger swipe that starts on the model turns the model, as before.
+  A swipe that starts anywhere else browses. Links open when the finger lifts after a tap, not
+  when it touches down, so a swipe that starts on a link does not open it.
+- **Tallies in the existing record.** The Field Guide's counts are added to the hunter's record
+  (`trophy0N.rec`, `c2_core::record`) as new line kinds. They do not go in a separate progress
+  store. `deploy` lines hold one hunt each: map, date, whether the hunter died, the killer's
+  species, the animals picked and the weapons brought. `shots` lines hold rounds fired and rounds
+  that hit, per weapon per hunt. Kill lines gain two trailing fields, `tranq` and the map's file
+  stem. Older records still read: they have no deploys or shots, and their kills are not
+  tranquilized and have no map. A build from before this change skips the new lines, and also
+  skips the longer kill lines (it reads at most 9 fields, as builds before `scale` read 8). If it
+  then rewrites the record after a hunt, those kills are lost. Going back to an older build
+  after hunting with this one is not supported.
+- **What counts.**
+  - Deployed: every regular or hardcore hunt, whether the hunter leaves alive or dies. Survival,
+    observer hunts and the trophy room do not count.
+  - Died: the death camera ran. A forfeited exit is not a death.
+  - Rounds: each trigger pull is one round, whatever its pellets. A hit is a round of which any
+    pellet or flying round struck a living animal, counted once per round. A round older than one
+    already counted for that weapon is not counted. This can only miss a slow bolt that lands
+    after a later bolt has hit.
+  - Kills per map: hunting kills only. An older kill with no map stem counts by the area's name.
+  - KILLS on a specimen file excludes tranquilized animals, which show as TRANQ.
+- **Simulation untouched.** The hunt's tally (`game::Tally`) only counts. It reads no random
+  numbers and changes no state the hunt depends on.
+- **Not in this part** (TODO ADV-FIELD): skin variants and their viewer, secret species
+  identified by kill, death or binocular scan (needs DHC OS phase 4 discovery), herding likes and
+  dislikes, and the advanced-setting gating of exclusivity and tranquilizer or trophy
+  restrictions (the files show them whenever the island rules or `_RES.TXT` set them). The 3DS
+  and Wii U record tranquilized kills but not deploys or shots.
+  (All but herding done in the second part, above.)
 
 ## 2026-11-17 — 3DS title page: one layout for drawing and taps
 
@@ -472,8 +569,7 @@ plan. Supersedes "the hexagon menu does not apply island rules yet" in the
   feed awareness; only the alarm waits.
 - Off by default and unchanged while bounded fleeing is off: no lockout is
   read, and no hunter movement is measured.
-- Replaces the open question in the 2026-11-16 entry above. Hardware checks
-  are in testing-needed.md (FLEE-BOUNDS).
+- Replaces the open question in the 2026-11-16 entry above.
 
 ## 2026-11-16 — Survival is a launcher switch (off by default); standalone survival on the last area
 
@@ -672,8 +768,7 @@ icon exists. Before this, neither path carried an icon, and the renamed APK was
 built from the manifest alone. The icon is game art, so it is made per player
 and never committed; the engine's `build-apk.sh` output still has no icon.
 Without the SDK, an unnamed instance keeps the engine APK as it is, and a named
-one stops with the SDK message. Device check of the home-screen icon pending
-(testing-needed.md).
+one stops with the SDK message.
 
 ## 2026-11-12 — Older Modder's Edition rules, water animals, Ice Age regression runs
 
@@ -3597,8 +3692,9 @@ Both on by default, as in the original (owner's request).
   knows the dialect: an animal marked `radar` when picked, else picked by
   its `callNo` slot. The old test (AI bit) missed most Modder's Edition and
   combined-game animals.
-- The hunt menu's info panel adds "Score when bagged: N (tranquilized: M,
-  no trophy)" for each huntable: its `_RES.TXT` `basescore` as when picked
+- The hunt menu's info panel adds "Score when killed: N" for each huntable
+  (the tranquilized figure was dropped 2026-11-18; an animal on no map's
+  spawn list reads "Normally unlicensed"): its `_RES.TXT` `basescore` as when picked
   (the games' own descriptions differ). The tranquilizer already scores
   x1.25 (`Game.cpp`, as the original), with no trophy.
 - Base scores are decimals for dialect species (`basescore = 7.5`, the
@@ -5787,7 +5883,6 @@ change does not alter that behavior. Zoom changes magnification, not range.
 Synthetic regressions in `game/tests/view.rs` cover the original and
 extended boundaries, the 300 m report, both zoom endpoints, the high-end
 radius override, near/behind-camera limits, selection and terrain occlusion.
-Visual gameplay acceptance remains in `testing-needed.md`.
 
 ## 2026-11-11 — Limit binocular range and tighten identification aim
 
@@ -7377,6 +7472,41 @@ the hunter (`Flow::lure` returns nothing). `spawn_in_box` also logs the
 counts of spots refused (water, fence, unreachable, height, collision) when
 it places nothing. Regression test:
 `survival_wave_spawns_on_every_original_map` (needs `C2_ORIGINAL_HUNTDAT`).
+
+## Advanced DHC OS UI: borderless panels, hologram stand, sliding stages
+
+- Panels (carousel, record, survey, bottom bar, equipment) have no outline
+  and share one fill, so the stages read as one surface. The dark box behind
+  a 3D model is gone; the model turns on the panel itself. The carousel
+  heading shows only the count, and the centred item has no frame (the stand
+  below it brightens once the carousel rests on it).
+- Each dinosaur and gun stands on a hologram stand (`prep_stand.rs`): a
+  scanline disc, two rims, light shafts and a ring that swells and fades. Maps
+  have none (a relief is not a figure). Drawn as rectangles, under the model.
+- Stage changes slide (spec §9): `Prep` keeps a continuous stage position
+  (`stage_offset`, eased like the carousels). The loadout record stays; the
+  carousel content slides left as the next comes in from the right; the survey
+  goes up and fades, then the next comes down (each only shows in the half of
+  the slide nearest its own stage); the equipment list rises from below. Text is
+  cut at its panel's edge per glyph, 3D models by the carousel's clip. The
+  armoury's models go dark and are dropped as the equipment list rises over
+  them (3D is drawn after the sprites).
+- Screenshot scripts take `wait:MS` to let time pass, for mid-slide frames.
+
+## Shared keys for same-named items (`c2_mods::item_keys`)
+
+The balance editor numbers duplicate names ("Revolver", "Revolver #2") but
+`weapon_rules::push` matched the raw `_RES.TXT` name and required exactly one
+hit, so any numbered restriction failed the recipe merge. Both now resolve
+through `item_keys::resolve`: the Nth entry of a shared name is `Name #N`
+(`_RES.TXT` order), and a generated number skips any `Name #k` that already
+exists as a raw name. A restriction affects exactly one weapon. Keys of
+uniquely named items are unchanged, so existing recipes load as before.
+
+## 2026-11-18 — Multi ammo's Half / Full tranq question in the terminal's style
+- Opened from the DHC OS terminal, the question is drawn in the terminal's
+  phosphor panel and buttons (`draw_term_tranq_ask`); the classic hunt menu
+  keeps its own panel. Same keys (H / F, 1 / 2, Esc), same stored answer.
 
 ## 2026-11-18 — Disk growth: developer caches and player storage are handled separately
 - Developers: build output is the large consumer (`pc-ver/target` is hundreds of GiB over time).

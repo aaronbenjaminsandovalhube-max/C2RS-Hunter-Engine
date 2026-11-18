@@ -51,6 +51,10 @@ fn vital_hit_kills_and_noise_alarms() {
         trophy: true
     }));
     assert_eq!(h.successes, 1);
+    // The record's tallies: one round of weapon 0, and it hit.
+    let shots: Vec<_> = h.tally.shots().collect();
+    assert_eq!(shots, [(0, 1, 1)]);
+    assert!(h.kills.iter().all(|k| !k.tranq));
     assert!(h
         .effects
         .bursts

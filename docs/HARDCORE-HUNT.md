@@ -23,9 +23,8 @@ mode and is not changed.
 
 Status: implemented on PC (and Android, which runs the PC game; no touch
 buttons yet). 3DS, Wii U and VR read the rules file and ignore the `hunt`
-lines, so hunts there are regular hunts; `c2_mods::validate` warns. Play
-testing is pending ([testing-needed.md](../testing-needed.md)). Decisions are
-recorded in [DECISIONS.md](DECISIONS.md) ("Hardcore hunt ruleset").
+lines, so hunts there are regular hunts; `c2_mods::validate` warns.
+Decisions are recorded in [DECISIONS.md](DECISIONS.md) ("Hardcore hunt ruleset").
 
 ## Recipe
 

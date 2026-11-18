@@ -1,8 +1,10 @@
-//! The field manual's specimen database (DHC OS on PC and Android): what
+//! The Field Guide's specimen database (DHC OS on PC and Android): what
 //! the terminal shows about one huntable animal, worked out from the
 //! pack's data and the hunter's record, and laid out as the lines of its
 //! file. The platform supplies the facts it read ([`Specimen`]) and the
-//! area names; this module decides what is said and how.
+//! area names; this module decides what is said and how. A species' skins
+//! the hunter found (`dhc::guide`) are listed with their own figures, each
+//! a link that shows it in the model.
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -11,8 +13,9 @@ use alloc::vec::Vec;
 
 pub use c2_formats::predation::Diet;
 
+use super::guide::Skin;
 use super::{island_allows, Catalog, Rules, Tab};
-use crate::record::{Kill, Mode, Record};
+use crate::record::{Kill, Mode, Record, SkinFigures};
 
 /// Seconds a file's retrieval sequence runs before the file shows.
 pub const RETRIEVE_S: f32 = 1.4;
@@ -41,6 +44,13 @@ pub struct Specimen {
     pub homes: Option<Vec<usize>>,
     /// The areas (catalog indices) where it may turn up without a permit.
     pub appears: Vec<usize>,
+    /// Not in the hunt setup (an unlisted species the hunter found): no
+    /// permit is issued for it.
+    pub unlisted: bool,
+    /// Its skins the hunter found (`guide::Guide::skins_of`), and the one
+    /// its model shows (none: its own).
+    pub skins: Vec<Skin>,
+    pub skin_shown: Option<usize>,
 }
 
 /// One line of a specimen's file.
@@ -266,7 +276,11 @@ impl Specimen {
         }
         v.push(Line::Blank);
         v.push(Line::Head("LICENSING"));
-        v.push(Line::Fact("PERMIT", format!("{} PTS", self.permit)));
+        if self.unlisted {
+            v.push(Line::Fact("PERMIT", "NOT ISSUED".into()));
+        } else {
+            v.push(Line::Fact("PERMIT", format!("{} PTS", self.permit)));
+        }
         if let Some(s) = self.score {
             // Whole points, as the hunt adds them (tranquilized x1.25).
             let tranq = (s as f32 * 1.25) as i32;
@@ -301,13 +315,56 @@ impl Specimen {
             v.push(Line::Item("NO HUNTER SIGNED IN".into()));
             return v;
         };
-        let kills = rec.count_of(&self.name);
-        if kills == 0 {
+        let selected = rec.selected(&self.name);
+        if selected > 0 {
+            v.push(Line::Fact("SELECTED", format!("{selected} HUNTS")));
+        }
+        let all = rec.figures(&self.name, None);
+        v.extend(self.figure_lines(&all, us));
+        if !self.skins.is_empty() {
+            v.push(Line::Blank);
+            v.push(Line::Head("SKINS FOUND"));
+            for (k, skin) in self.skins.iter().enumerate() {
+                let mut name = skin.name.trim().to_uppercase();
+                if self.skin_shown == Some(k) {
+                    name.push_str("  (SHOWN)");
+                }
+                v.push(Line::Link(k, name));
+                let f = rec.figures(&self.name, Some(&skin.id));
+                v.extend(self.figure_lines(&f, us).into_iter().map(|l| match l {
+                    Line::Item(s) => Line::Item(format!("  {s}")),
+                    l => l,
+                }));
+            }
+        }
+        if all.kills > 0 {
+            v.push(Line::Item(
+                "ARCHIVED: KEPT AFTER A TROPHY LEAVES THE ROOM".into(),
+            ));
+        }
+        v
+    }
+
+    /// A species' or a skin's figures: fatalities, sightings, kills and
+    /// tranquilized animals, the largest and the top score with where they
+    /// were made.
+    fn figure_lines(&self, f: &SkinFigures, us: bool) -> Vec<Line> {
+        let mut v = Vec::new();
+        if f.killed_by > 0 {
+            v.push(Line::Fact("FATALITIES", format!("{} HUNTERS", f.killed_by)));
+        }
+        if f.scans > 0 {
+            v.push(Line::Fact("SIGHTED", format!("{} HUNTS", f.scans)));
+        }
+        if f.kills == 0 {
             v.push(Line::Item("NO KILLS ON FILE".into()));
             return v;
         }
-        v.push(Line::Fact("KILLS", kills.to_string()));
-        match rec.biggest(&self.name) {
+        v.push(Line::Fact("KILLS", (f.kills - f.tranq).to_string()));
+        if f.tranq > 0 {
+            v.push(Line::Fact("TRANQ", format!("{} SEDATED", f.tranq)));
+        }
+        match f.biggest {
             Some(k) => {
                 let mut s = weight(self.weight_at(k.scale), us);
                 if self.length > 0.0 {
@@ -319,13 +376,10 @@ impl Specimen {
             // Kills recorded before sizes were kept.
             None => v.push(Line::Fact("LARGEST", "SIZE NOT RECORDED".into())),
         }
-        if let Some(k) = rec.best_of(&self.name) {
+        if let Some(k) = f.best {
             v.push(Line::Fact("TOP SCORE", format!("{} PTS", k.score)));
             v.push(Line::Item(self.kill_note(k, us)));
         }
-        v.push(Line::Item(
-            "ARCHIVED: KEPT AFTER A TROPHY LEAVES THE ROOM".into(),
-        ));
         v
     }
 

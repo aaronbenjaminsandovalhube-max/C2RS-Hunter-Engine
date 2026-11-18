@@ -45,6 +45,58 @@ fn the_field_manual_is_the_index_where_the_platform_offers_it() {
 }
 
 #[test]
+fn the_manual_is_named_the_field_guide_where_it_is_the_database() {
+    let t = Terminal::new(catalog(), rules(), 100, false);
+    assert_eq!(t.main_label(MainItem::Manual), "FIELD MANUAL", "3DS text");
+    assert_eq!(db().main_label(MainItem::Manual), "FIELD GUIDE");
+    assert_eq!(db().main_label(MainItem::Trophy), "TROPHY ROOM");
+}
+
+#[test]
+fn left_and_right_browse_the_open_files_list_and_wrap() {
+    let mut t = db();
+    open_manual(&mut t);
+    t.act(Action::Pick(1));
+    // During the retrieval the arrows do nothing.
+    t.act(Action::Right);
+    assert_eq!(t.file(), 1);
+    t.act(Action::Skip);
+    t.act(Action::Right);
+    assert_eq!(
+        (t.screen, t.file(), t.file_kind()),
+        (Screen::Specimen, 2, Tab::Targets)
+    );
+    assert!(!t.retrieving(), "browsing shows the file at once");
+    t.act(Action::Right);
+    assert_eq!(t.file(), 0, "wraps past the last");
+    t.act(Action::Left);
+    assert_eq!(t.file(), 2, "and back past the first");
+    t.act(Action::Back);
+    assert_eq!((t.screen, t.index_row()), (Screen::Specimens, 2));
+    // From the setup: its focused row follows; a link's file browses its
+    // own list and goes back to the file it came from.
+    t.act(Action::Back);
+    t.act(Action::Pick(0));
+    t.act(Action::Tab(Tab::Area));
+    t.act(Action::Inspect);
+    t.act(Action::Skip);
+    t.act(Action::Right);
+    assert_eq!((t.file(), t.file_kind()), (1, Tab::Area));
+    t.act(Action::Pick(0));
+    t.act(Action::Skip);
+    assert_eq!(
+        (t.file_kind(), t.file(), t.files().len()),
+        (Tab::Targets, 1, 2)
+    );
+    t.act(Action::Left);
+    assert_eq!(t.file(), 0);
+    t.act(Action::Back);
+    assert_eq!((t.file_kind(), t.file()), (Tab::Area, 1));
+    t.act(Action::Back);
+    assert_eq!((t.screen, t.rows[Tab::Area.index()]), (Screen::Setup, 1));
+}
+
+#[test]
 fn a_file_is_retrieved_then_shown_and_goes_back_to_the_index() {
     let mut t = db();
     open_manual(&mut t);
@@ -145,6 +197,7 @@ fn rex() -> Specimen {
         diet: Some(Diet::Carnivore),
         homes: None,
         appears: Vec::new(),
+        ..Specimen::default()
     }
 }
 
@@ -158,6 +211,7 @@ fn kill(score: i32, scale: f32) -> Kill {
         area: "Fern Valley".into(),
         date: (2026 << 20) + (11 << 10) + 17,
         scale,
+        ..Kill::default()
     }
 }
 
@@ -227,8 +281,7 @@ fn a_file_remembers_the_biggest_and_best_kills() {
         .any(|l| l == "NO KILLS ON FILE"));
     let rec = Record {
         kills: vec![kill(25, 1.1), kill(40, 1.0), kill(30, 0.0)],
-        hunts: Vec::new(),
-        best_wave: 0,
+        ..Record::default()
     };
     let t = text(&s.lines(&areas, None, Some(&rec), false));
     assert!(t.iter().any(|l| l == "KILLS 3"), "{t:?}");
@@ -239,8 +292,7 @@ fn a_file_remembers_the_biggest_and_best_kills() {
     // Kills from before sizes were kept still count, without a size.
     let old = Record {
         kills: vec![kill(25, 0.0)],
-        hunts: Vec::new(),
-        best_wave: 0,
+        ..Record::default()
     };
     let t = text(&s.lines(&areas, None, Some(&old), false));
     assert!(t.iter().any(|l| l == "LARGEST SIZE NOT RECORDED"), "{t:?}");

@@ -65,6 +65,9 @@ pub(in crate::menu) struct Previews {
     failed: Vec<Key>,
     /// Build on the calling thread (a screenshot takes one frame).
     pub(in crate::menu) inline: bool,
+    /// Previews built so far, dropped ones too (`menu-parity` checks the
+    /// carousels really previewed).
+    pub(in crate::menu) built: usize,
 }
 
 impl Previews {
@@ -180,6 +183,7 @@ impl Previews {
 
     /// Keeps a built preview, dropping the least recently used past KEEP.
     fn keep(&mut self, gpu: &Gpu, key: Key, subject: Subject) {
+        self.built += 1;
         let mut viewer = Viewer::new(gpu, subject);
         // The whole island, or the whole animal, in the carousel's box.
         viewer.back_off(if key.0 == Tab::Area { 1.45 } else { 1.25 });

@@ -60,6 +60,6 @@ previous missing-eating-clip regression. `cargo check --locked -p c2-core
 portable unit-test build is blocked by the existing missing `alloc::vec`
 macro import in `game/weapon_info.rs:100`; no console runtime claim is made.
 
-Pending acceptance is tracked under DIATRYMA in `testing-needed.md`: identify
-the pack/model, retest PC and physical 3DS, and capture walking stalls with
-terrain/obstacle context. Keep the TODO open until that evidence exists.
+Remaining acceptance work: identify the pack/model, retest PC and physical 3DS,
+and capture walking stalls with terrain/obstacle context. Keep the TODO open
+until that evidence exists.

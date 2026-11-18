@@ -11,6 +11,7 @@ fn variant_herd(probabilities: [f64; 2]) -> Herd {
         sp.variant = Some(variants::Variant {
             owner: 1,
             token: 100 + i as u64,
+            skin: String::new(),
             choices: if i == 1 {
                 vec![(1, probabilities[0]), (2, probabilities[1])]
             } else {

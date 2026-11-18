@@ -211,6 +211,7 @@ fn projectile_uses_its_original_weapon_after_switching() {
             ftime: 0,
             weapon: 0,
             dart: !blocked,
+            shot: 0,
         });
         let mut ev = Vec::new();
         h.animate_bullets(&area, &[Some(&car), Some(&car)], 17, &mut ev);

@@ -61,6 +61,7 @@ impl Hunt {
                 range,
                 weapon,
                 scale: c.scale,
+                tranq,
             });
             return;
         }
@@ -161,6 +162,7 @@ impl Hunt {
             range,
             weapon,
             scale: c.scale,
+            tranq,
         });
         if let (false, Some(t)) = (tranq || !allow_trophy, t) {
             let (y, mo, d, h, mi) = self.clock;

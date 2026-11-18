@@ -84,6 +84,12 @@ impl Menu {
         }
     }
 
+    /// A borderless panel: the Advanced DHC OS UI's panels sit on the
+    /// terminal's background with no outline, so the stages read as one.
+    pub(super) fn term_panel(&self, out: &mut Vec<Sprite>, r: Rect) {
+        self.fill(out, r, PANEL);
+    }
+
     /// Text clipped to `w` canvas units.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn term_text(
@@ -113,8 +119,8 @@ impl Menu {
             TScreen::Boot => self.draw_term_boot(out, t),
             TScreen::Main => self.draw_term_main(out, t),
             TScreen::Setup => self.draw_term_setup(out, v),
-            // The field manual is the specimen database here; the text
-            // manual is for platforms without one.
+            // The field manual is the specimen database here (the Field
+            // Guide); the text manual is for platforms without one.
             TScreen::Manual | TScreen::Specimens => self.draw_term_index(out, v),
             TScreen::Specimen => self.draw_term_file(out, v),
             TScreen::Deploy => self.draw_term_deploy(out, t),
@@ -123,6 +129,8 @@ impl Menu {
         let pad = self.pad_used;
         let files = t.specimen_db && t.tab != Tab::Gear;
         let links = t.screen == TScreen::Specimen && !t.links().is_empty();
+        // An animal's links are its skins found: picked, the model shows it.
+        let skins = links && !t.file_skins().is_empty();
         let hints = match (t.screen, pad) {
             (TScreen::Boot, _) => "ANY KEY: SKIP",
             (TScreen::Main, false) => "[ESC] LOG OFF   UP/DOWN  ENTER  1-9",
@@ -146,14 +154,22 @@ impl Menu {
             }
             (TScreen::Specimens, true) => "[B] BACK   [L]/[R] LISTS   D-PAD MOVE   [A] OPEN FILE",
             (TScreen::Specimen, _) if t.retrieving() => "ANY KEY: SKIP",
+            (TScreen::Specimen, false) if skins => {
+                "[ESC] CLOSE  L/R NEXT FILE  UP/DOWN SKINS  ENTER SHOW  wheel SCROLL"
+            }
+            (TScreen::Specimen, true) if skins => {
+                "[B] CLOSE  D-PAD L/R NEXT FILE, UP/DOWN SKINS  [A] SHOW  R-STICK TURN"
+            }
             (TScreen::Specimen, false) if links => {
-                "[ESC] CLOSE FILE   UP/DOWN LINKS   ENTER OPEN   wheel SCROLL"
+                "[ESC] CLOSE  L/R NEXT FILE  UP/DOWN LINKS  ENTER OPEN  wheel SCROLL"
             }
             (TScreen::Specimen, true) if links => {
-                "[B] CLOSE FILE   D-PAD LINKS   [A] OPEN   RIGHT STICK TURN"
+                "[B] CLOSE  D-PAD L/R NEXT FILE, UP/DOWN LINKS  [A] OPEN  R-STICK TURN"
             }
-            (TScreen::Specimen, false) => "[ESC] CLOSE FILE   UP/DOWN or wheel  SCROLL",
-            (TScreen::Specimen, true) => "[B] CLOSE FILE   D-PAD SCROLL   RIGHT STICK TURN",
+            (TScreen::Specimen, false) => {
+                "[ESC] CLOSE FILE   L/R NEXT FILE   UP/DOWN or wheel  SCROLL"
+            }
+            (TScreen::Specimen, true) => "[B] CLOSE FILE   D-PAD L/R NEXT FILE, UP/DOWN SCROLL",
             (TScreen::Deploy, false) => "ANY KEY: SKIP   [ESC] ABORT",
             (TScreen::Deploy, true) => "ANY KEY: SKIP   [B] ABORT",
         };
@@ -210,7 +226,7 @@ impl Menu {
         let items = t.main_items();
         for (i, item) in items.iter().enumerate() {
             let r = g.main_row(i);
-            let label = format!("[{}] {}", i + 1, item.label());
+            let label = format!("[{}] {}", i + 1, t.main_label(*item));
             if i == t.main_row {
                 self.fill(out, r, MD);
                 self.text(out, main_x, r.1 + 8.0, PX, INV, &label);

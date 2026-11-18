@@ -22,7 +22,7 @@ impl Menu {
     /// the permits and earnings, the last refusal, and the buttons.
     pub(super) fn prep_bottom(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
         let b = pg.bottom;
-        self.term_box(out, b, PANEL, LINE);
+        self.term_panel(out, b);
         let left = t.remaining();
         let pts = format!("POINTS REMAINING: {left}");
         self.text(

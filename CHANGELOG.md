@@ -13,8 +13,7 @@
 
 Fixes for the 0.7.0 build: the Wii U hunt setup's shared structure, the
 3DS title page layout, and CI on the current stable toolchain. Notes:
-`docs/releases/v0.7.1.md`. Hardware checks are listed in
-`testing-needed.md` and remain pending.
+`docs/releases/v0.7.1.md`.
 
 ### Fixed
 
@@ -46,8 +45,7 @@ Fixes for the 0.7.0 build: the Wii U hunt setup's shared structure, the
 
 Survival switch, poisonous fog, scuba gear, advanced binoculars, bounded
 fleeing and flyer spawns, and the DHC OS field manual, island rules and CRT
-pass. Notes: `docs/releases/v0.7.0.md`. Hardware and by-eye checks are
-listed in `testing-needed.md` and remain pending.
+pass. Notes: `docs/releases/v0.7.0.md`.
 
 ### Survival
 
@@ -140,8 +138,7 @@ listed in `testing-needed.md` and remain pending.
 
 Spawn ecosystem and awareness rules, bounded fleeing, the DHC OS terminal and
 launcher look, modern graphics options, memory-planned 3DS hunts and Play
-Vanilla. Notes: `docs/releases/v0.6.0.md`. Hardware and by-eye checks are
-listed in `testing-needed.md` and remain pending.
+Vanilla. Notes: `docs/releases/v0.6.0.md`.
 
 ### Modern graphics (PC, VR shaders; all off by default except where noted)
 
@@ -169,9 +166,8 @@ listed in `testing-needed.md` and remain pending.
 - Launcher: follows the DHC OS look by default; Settings > Look > Legacy
   restores the earlier look. The missing-file marker is red under DHC.
 - 3DS: the DHC OS terminal is on by default (`dhc_terminal = 0` keeps the
-  original menus); settings and hunt-options screens are rebuilt in the
-  terminal look, with rows re-spaced so the secret-animals line and "Bounded
-  fleeing" stay readable.
+  original menus); settings and fixed options and hunt-selection screen
+  options to fit inside their boxes properly
 - Hardcore hunt: Esc at the pickup zone calls the ship.
 - Far-animal stagger covers dialect animals and is enabled on the 3DS.
 - VR: failed constructors release what they made, frame fences are reset

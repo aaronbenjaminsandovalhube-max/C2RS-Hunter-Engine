@@ -71,7 +71,6 @@ impl Menu {
     pub(super) fn prep_gear(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let t = &v.term;
         let c = pg.carousel;
-        self.term_box(out, c, PANEL, LINE);
         let list = &t.cat.equipment;
         let h = v.prep.highlight(t, Stage::Gear);
         let head = format!("EQUIPMENT  {}/{}", (h + 1).min(list.len()), list.len());
@@ -153,7 +152,7 @@ impl Menu {
     /// The total score multiplier the equipment and the tranquilizer give
     /// (`Terminal::earnings`), as it will be in the hunt.
     fn prep_multiplier(&self, out: &mut Vec<Sprite>, t: &Terminal, r: Rect) {
-        self.term_box(out, r, PANEL, LINE);
+        self.term_panel(out, r);
         let k = t.earnings();
         self.text(
             out,

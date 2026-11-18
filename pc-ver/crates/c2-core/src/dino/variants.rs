@@ -26,6 +26,9 @@ pub struct Variant {
     pub owner: usize,
     /// Stable group/member/model identity stored in trophy spare fields.
     pub token: u64,
+    /// The member's id in its group (`striped`): the skin the hunter's
+    /// record keeps for it (`record::Kill::skin`).
+    pub skin: alloc::string::String,
     /// Only the owner holds the normalized, eligible candidates.
     pub choices: Vec<(usize, f64)>,
 }

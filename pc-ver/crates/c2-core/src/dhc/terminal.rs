@@ -9,11 +9,12 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use super::guide::Guide;
 use super::{earnings_factor, Catalog, Limits, Loadout, Rules, Tab};
 
 mod specimens;
 
-pub use specimens::INDEX_TABS;
+pub use specimens::{Link, INDEX_TABS};
 
 /// Seconds between boot log lines, and the pause after the last.
 pub const BOOT_LINE_S: f32 = 0.12;
@@ -58,6 +59,8 @@ pub enum MainItem {
 }
 
 impl MainItem {
+    /// The entry's label; [`Terminal::main_label`] names the field manual
+    /// as the platform offers it.
     pub fn label(self) -> &'static str {
         match self {
             MainItem::Hunt => "HUNT SETUP",
@@ -161,13 +164,15 @@ pub const MANUAL: [&str; 12] = [
     "Unlisted items are marked RESTRICTED.",
 ];
 
-/// An open file of the field manual: an item of the catalog's list `kind`
-/// (area, animal or weapon), and its focused link.
+/// An open file of the field manual: an item of the guide's list `kind`
+/// (area, animal or weapon; [`Terminal::guide_item`]), its focused link
+/// and, for an animal, the skin its model shows (none: its own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileRef {
     pub kind: Tab,
     pub i: usize,
     pub link: Option<usize>,
+    pub skin: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -196,6 +201,9 @@ pub struct Terminal {
     /// Files show a 3D model (the platform's option), as their retrieval
     /// log says.
     pub specimen_models: bool,
+    /// What the hunter signed in has found beyond the catalog: unlisted
+    /// species and skins (the platform sets it from the record).
+    pub guide: Guide,
     /// The index's list, and its focused row per list.
     index_tab: Tab,
     index_rows: [usize; 4],
@@ -243,6 +251,7 @@ impl Terminal {
             observer: false,
             specimen_db: false,
             specimen_models: false,
+            guide: Guide::default(),
             index_tab: Tab::Targets,
             index_rows: [0; 4],
             files: Vec::new(),
@@ -323,6 +332,16 @@ impl Terminal {
             MainItem::Quit,
         ]);
         v
+    }
+
+    /// Entry `item`'s label here: the field manual is the FIELD GUIDE
+    /// where it is the specimen database (PC and Android), whose files keep
+    /// the hunter's records; elsewhere it stays the text manual.
+    pub fn main_label(&self, item: MainItem) -> &'static str {
+        match item {
+            MainItem::Manual if self.specimen_db => "FIELD GUIDE",
+            _ => item.label(),
+        }
     }
 
     /// The focused survival mode.

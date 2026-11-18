@@ -687,46 +687,27 @@ impl Game {
         })
     }
 
-    /// This hunt's kills into the hunter's record.
-    pub fn record_kills(&mut self, vfs: &Vfs) -> std::io::Result<()> {
-        use c2_core::record::{Kill, Mode};
-        let kills = std::mem::take(&mut self.hunt.kills);
-        let wave = self.hunt.wave();
-        if kills.is_empty() && wave == 0 {
-            return Ok(());
-        }
-        let mode = if self.hunt.survival.is_some() {
-            Mode::Survival
-        } else {
-            Mode::Hunt
-        };
+    /// This hunt into the hunter's record, as on the PC
+    /// (`c2_core::game::Hunt::take_record`): its kills, the hunt for
+    /// `completed` (left alive), the deploy, each weapon's rounds and hits,
+    /// and the animals identified through the binoculars.
+    pub fn record_kills(&mut self, vfs: &Vfs, completed: bool) -> std::io::Result<()> {
         let n = self.hunt.area_no;
         let area = crate::menu::title(vfs, &format!("AREA{n}.TXT"), format!("Area {n}"));
-        let (y, mo, d, _, _) = self.hunt.clock;
+        let info = &self.hunt.weapons.info;
+        let names: Vec<String> = info.iter().map(|w| w.name.clone()).collect();
+        let weapon = |i: usize| names.get(i).cloned().unwrap_or_default();
+        let end = c2_core::game::HuntEnd {
+            completed,
+            map: &self.setup.area,
+            area: &area,
+            weapon: &weapon,
+        };
+        let Some(lines) = self.hunt.take_record(&end) else {
+            return Ok(());
+        };
         let mut r = crate::save::load_record();
-        for k in kills {
-            r.kills.push(Kill {
-                mode,
-                animal: self
-                    .hunt
-                    .herd
-                    .species
-                    .get(k.ctype)
-                    .map_or_else(String::new, |s| s.info.name.clone()),
-                score: k.score,
-                range: k.range,
-                weapon: self
-                    .hunt
-                    .weapons
-                    .info
-                    .get(k.weapon)
-                    .map_or_else(String::new, |w| w.name.clone()),
-                area: area.clone(),
-                date: (y << 20) + (mo << 10) + d,
-                scale: k.scale,
-            });
-        }
-        r.best_wave = r.best_wave.max(wave);
+        lines.apply(&mut r);
         crate::save::store_record(&r)
     }
 

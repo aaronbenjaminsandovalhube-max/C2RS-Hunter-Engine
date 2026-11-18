@@ -1,15 +1,18 @@
 //! `c2-pc menu-parity`: the DHC OS terminal and the original hunt setup,
 //! given the same picks, must start the same hunt, or both refuse it
 //! (DHC-OS phase 2; `c2-regress menu-parity` runs it). Each case is played
-//! through both front ends of one loaded menu: the terminal through its
-//! actions and its deploy, the original menu through its picks and its
-//! hunt start. The hunts they would start (`HuntSetup`) are compared.
+//! through the front ends of one loaded menu: the terminal through its
+//! actions and its deploy, the Advanced DHC OS UI through its stages with
+//! every carousel browsed and previewed (ADV-G), and the original menu
+//! through its picks and its hunt start. The hunts they would start
+//! (`HuntSetup`) are compared.
 //! The last cases add island rules (`_DHC.TXT`, made up here) to one area,
 //! so the original menu's island filter is checked against the terminal's.
 //!
 //! The hunter's account is raised in memory so every pick is affordable;
 //! a hunt start stores the save, so run it on a scratch data folder.
 
+use c2_core::dhc::prep::{launch, PrepAction, Stage};
 use c2_core::dhc::terminal::{Action, Outcome as TOutcome};
 use c2_core::dhc::{Dhc, Island, Tab};
 use serde_json::{json, Value};
@@ -113,7 +116,7 @@ fn island_rules(stem: &str, animal: &str, weapon: &str) -> Dhc {
 pub(crate) fn run(game: &Path, out: Option<&Path>) -> Result<()> {
     let (gpu, _target) = Gpu::offscreen((800, 600))?;
     let mut m = Menu::new(&gpu, game, None)?;
-    let results = m.parity()?;
+    let results = m.parity(&gpu)?;
     let mut differ = 0;
     for r in &results {
         let mark = if r.same { "same" } else { "DIFFERENT" };
@@ -127,11 +130,11 @@ pub(crate) fn run(game: &Path, out: Option<&Path>) -> Result<()> {
     }
     anyhow::ensure!(
         differ == 0,
-        "{differ} of {} cases start a different hunt from the terminal and the original menu",
+        "{differ} of {} cases start a different hunt from the terminal, the Advanced DHC OS UI and the original menu",
         results.len()
     );
     println!(
-        "{} cases: the terminal and the original menu agree",
+        "{} cases: the terminal, the Advanced DHC OS UI and the original menu agree",
         results.len()
     );
     Ok(())
@@ -139,7 +142,7 @@ pub(crate) fn run(game: &Path, out: Option<&Path>) -> Result<()> {
 
 impl Menu {
     /// Runs every case; `Err` when the menu can't be set up.
-    pub fn parity(&mut self) -> Result<Vec<CaseResult>> {
+    pub fn parity(&mut self, gpu: &Gpu) -> Result<Vec<CaseResult>> {
         if self.player.is_none() {
             if self.players.is_empty() {
                 self.name = "Parity".into();
@@ -168,8 +171,11 @@ impl Menu {
                 own_rules.clone()
             };
             let terminal = self.via_terminal(c);
+            let (advanced, previews) = self.via_advanced(gpu, c);
             let menu = self.via_menu(c);
-            let same = terminal == menu;
+            // The carousels must really have previewed, or the case
+            // proves nothing about previewing.
+            let same = terminal == menu && advanced == menu && previews > 0;
             out.push(CaseResult {
                 name: c.name,
                 same,
@@ -177,6 +183,8 @@ impl Menu {
                     "case": c.name,
                     "same": same,
                     "terminal": Started::json(&terminal),
+                    "advanced": Started::json(&advanced),
+                    "previews": previews,
                     "menu": Started::json(&menu),
                 }),
             });
@@ -322,5 +330,112 @@ impl Menu {
         }
         let equip = self.choice.equip;
         self.launch.take().map(|h| Started::of(&h, equip))
+    }
+
+    /// The Advanced DHC OS UI (ADV-G): every carousel browsed right round
+    /// both ways, its 3D previews built and animated frame by frame, then
+    /// the picks through its stages, a trip back to the map stage and on
+    /// again, and its launch button. Previewing must change nothing about
+    /// the hunt it starts.
+    /// Also the previews it built.
+    fn via_advanced(&mut self, gpu: &Gpu, c: &Case) -> (Option<Started>, usize) {
+        self.parity_reset();
+        self.pc.dhc_advanced = 1;
+        let mut v = self.build_terminal(false);
+        v.previews.inline = true;
+        v.term.act(Action::Confirm);
+        v.prep.enter(&mut v.term);
+        self.term = Some(v);
+        self.screen = Screen::Terminal;
+        let picks = [
+            (Stage::Map, vec![c.area]),
+            (Stage::Dinos, c.animals.clone()),
+            (Stage::Guns, c.weapons.clone()),
+            (Stage::Gear, c.equipment.clone()),
+        ];
+        for (stage, list) in &picks {
+            self.parity_browse(gpu);
+            for &item in list {
+                let Some(row) = self.term_row(stage.tab(), item) else {
+                    continue;
+                };
+                self.prep_act(gpu, PrepAction::Highlight(row));
+                let a = if *stage == Stage::Map {
+                    PrepAction::Commit
+                } else {
+                    PrepAction::Add
+                };
+                self.prep_act(gpu, a);
+            }
+            if *stage != Stage::Gear {
+                // On to the next stage (the map stage went on when used).
+                if self.term.as_ref().is_some_and(|v| v.prep.stage == *stage) {
+                    self.prep_act(gpu, PrepAction::Commit);
+                }
+            }
+        }
+        // Back to the map, browsing each stage on the way, and on again.
+        for _ in 0..3 {
+            self.prep_act(gpu, PrepAction::Back);
+            self.parity_browse(gpu);
+        }
+        for _ in 0..3 {
+            self.prep_act(gpu, PrepAction::Commit);
+        }
+        let Some(v) = self.term.as_mut() else {
+            return (None, 0);
+        };
+        let built = v.previews.built;
+        if v.prep.stage != Stage::Gear {
+            tracing::warn!("parity: the preparation did not reach the equipment stage");
+            self.pc.dhc_advanced = 0;
+            return (None, built);
+        }
+        v.term.act(Action::SetTime(c.time));
+        launch(&mut v.term, c.observer);
+        v.term.act(Action::Skip);
+        let out = v.term.take_outcome();
+        self.pc.dhc_advanced = 0;
+        if let Some(TOutcome::Deploy(l)) = out {
+            self.deploy(&l);
+        }
+        let equip = self.choice.equip;
+        (self.launch.take().map(|h| Started::of(&h, equip)), built)
+    }
+
+    /// The terminal row of column item `item` in list `tab`.
+    fn term_row(&self, tab: Tab, item: usize) -> Option<usize> {
+        let v = self.term.as_ref()?;
+        v.map[tab.index()].iter().position(|&x| x == item)
+    }
+
+    /// One frame of the preparation with action `a`: the action, the
+    /// carousels' easing and the previews, as `update_prep` does them.
+    fn prep_act(&mut self, gpu: &Gpu, a: PrepAction) {
+        const DT: f32 = 1.0 / 60.0;
+        if let Some(v) = &mut self.term {
+            v.prep.act(&mut v.term, a);
+            v.term.step(DT);
+            v.prep.step(&v.term, DT);
+        }
+        self.prep_previews(gpu, DT);
+        // A frame ends with a submit, as the app's do: wgpu frees what
+        // was dropped (previews past the cache) only then. Without it a
+        // large pack's run held every preview ever built (about 3 MB each).
+        gpu.queue.submit([]);
+    }
+
+    /// The shown stage's carousel right round forwards and back again
+    /// (ending on the item it started on), each step a frame.
+    fn parity_browse(&mut self, gpu: &Gpu) {
+        let n = self.term.as_ref().map_or(0, |v| {
+            let tab = v.prep.stage.tab();
+            v.term.cat.list(tab).len()
+        });
+        for a in [PrepAction::Next, PrepAction::Prev] {
+            for _ in 0..n {
+                self.prep_act(gpu, a);
+            }
+        }
     }
 }

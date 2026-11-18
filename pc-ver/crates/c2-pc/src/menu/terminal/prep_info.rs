@@ -4,7 +4,7 @@
 
 use c2_core::dhc::prep::Stage;
 use c2_core::dhc::specimen::{issued_on, Line};
-use c2_core::dhc::{survey, Tab};
+use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
@@ -13,10 +13,16 @@ use super::*;
 
 impl Menu {
     /// The panel's survey of the highlighted item.
-    pub(super) fn prep_info(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
-        match v.prep.stage.tab() {
+    pub(super) fn prep_info(
+        &self,
+        out: &mut Vec<Sprite>,
+        v: &TermView,
+        pg: PrepGeom,
+        stage: Stage,
+    ) {
+        match stage.tab() {
             Tab::Area => self.prep_info_map(out, v, pg),
-            _ => self.prep_info_item(out, v, pg),
+            _ => self.prep_info_item(out, v, pg, stage),
         }
     }
 
@@ -26,8 +32,6 @@ impl Menu {
     pub(super) fn prep_info_map(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
         let t = &v.term;
         let p = pg.info;
-        self.fill(out, p, BG);
-        self.term_box(out, p, PANEL, LINE);
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
         self.text(out, x, p.1 + 8.0, SMALL, LO, "AREA SURVEY");
         let h = v.prep.highlight(t, Stage::Map);
@@ -72,7 +76,7 @@ impl Menu {
             })
         };
         let appear = self.specimens.appear.get(k).map_or(&[][..], |a| &a[..]);
-        let unknown = survey::unknown(&t.cat, appear);
+        let unknown = t.unknown(appear);
         for (head, tab, colour, all) in [
             ("DINOSAURS", Tab::Targets, BLUE, "ALL REGULAR SPECIES"),
             ("WEAPONS", Tab::Arms, WHITE, "ALL WEAPONS"),
@@ -110,12 +114,16 @@ impl Menu {
     /// price, its status, the description (which carries the hunt menu's
     /// own statistics) and, without one, the field manual's specification
     /// lines. The buttons are in the bottom bar.
-    pub(super) fn prep_info_item(&self, out: &mut Vec<Sprite>, v: &TermView, pg: PrepGeom) {
+    pub(super) fn prep_info_item(
+        &self,
+        out: &mut Vec<Sprite>,
+        v: &TermView,
+        pg: PrepGeom,
+        stage: Stage,
+    ) {
         let t = &v.term;
-        let (stage, p) = (v.prep.stage, pg.info);
+        let p = pg.info;
         let tab = stage.tab();
-        self.fill(out, p, BG);
-        self.term_box(out, p, PANEL, LINE);
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
         let (title, colour) = match stage {
             Stage::Dinos => ("SPECIMEN SHEET", BLUE),

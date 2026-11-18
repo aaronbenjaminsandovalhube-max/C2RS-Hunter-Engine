@@ -96,6 +96,28 @@ fn a_carousel_eases_onto_its_highlight_the_short_way() {
 }
 
 #[test]
+fn the_stages_slide_into_one_another() {
+    let (mut p, mut t) = prep(1000, Rules::default());
+    assert!(!p.sliding());
+    p.act(&mut t, P::Commit);
+    // The map has not left yet; the dinosaurs are still to come in.
+    assert!(p.sliding());
+    assert_eq!(p.stage_offset(Stage::Map), 0.0);
+    assert_eq!(p.stage_offset(Stage::Dinos), 1.0);
+    p.step(&t, 0.1);
+    let (map, dinos) = (p.stage_offset(Stage::Map), p.stage_offset(Stage::Dinos));
+    assert!(map < 0.0 && dinos > 0.0 && dinos < 1.0, "{map} {dinos}");
+    assert!((dinos - map - 1.0).abs() < 1e-5, "one screen apart");
+    p.step(&t, 2.0);
+    assert!(!p.sliding());
+    assert_eq!(p.stage_offset(Stage::Dinos), 0.0);
+    // Back slides the other way.
+    p.act(&mut t, P::Back);
+    p.step(&t, 0.1);
+    assert!(p.stage_offset(Stage::Dinos) > 0.0 && p.stage_offset(Stage::Map) < 0.0);
+}
+
+#[test]
 fn adding_and_removing_go_through_the_terminal() {
     let (mut p, mut t) = prep(1000, rules());
     p.act(&mut t, P::Highlight(1));
@@ -231,4 +253,95 @@ fn the_launch_buttons_deploy_a_hunt_or_an_observer() {
     t.act(Action::ToggleObserver);
     assert_eq!(launch(&mut t, false), Some(Beep::Refuse));
     assert!(t.observer, "a refusal leaves it as it was");
+}
+
+/// ADV-G (spec §10): browsing every stage, back and forth, with the
+/// carousels easing frame by frame, moves only the highlights: the map,
+/// the picks, the account, the time and the notice stay as they were, and
+/// the hunt deployed afterwards is the one deployed without browsing.
+#[test]
+fn previewing_changes_nothing_but_the_highlights() {
+    let (mut p, mut t) = prep(1000, rules());
+    for a in [P::Commit, P::Add, P::Commit, P::Add, P::Commit, P::Add] {
+        p.act(&mut t, a);
+    }
+    assert_eq!(p.stage, Stage::Gear);
+    let before = (t.loadout(), t.spent(), t.area, t.notice, t.observer);
+    for _ in 0..3 {
+        p.act(&mut t, P::Back);
+    }
+    for stage in Stage::ALL {
+        let n = t.cat.list(stage.tab()).len();
+        for a in [P::Next, P::Prev, P::Next, P::Next, P::Prev] {
+            for _ in 0..n {
+                p.act(&mut t, a);
+                p.step(&t, 1.0 / 60.0);
+            }
+        }
+        for i in (0..n).rev() {
+            p.act(&mut t, P::Highlight(i));
+            p.step(&t, 1.0 / 60.0);
+        }
+        let back = if stage == Stage::Map { t.area } else { 0 };
+        p.act(&mut t, P::Highlight(back));
+        p.step(&t, 5.0);
+        if stage != Stage::Gear {
+            p.act(&mut t, P::Commit);
+        }
+    }
+    assert_eq!(p.stage, Stage::Gear);
+    assert_eq!(
+        (t.loadout(), t.spent(), t.area, t.notice, t.observer),
+        before,
+        "browsing picks, pays and refuses nothing"
+    );
+    t.act(Action::Deploy);
+    t.step(10.0);
+    assert_eq!(t.take_outcome(), Some(Outcome::Deploy(before.0)));
+}
+
+/// ADV-G (spec §3, §10): a secret species (one that may turn up on a map
+/// with no TARGETS entry) never comes round the dinosaur carousel, and the
+/// map's survey counts it without naming it.
+#[test]
+fn secret_species_stay_off_the_carousel_and_unnamed() {
+    use crate::dhc::{specimen::Line, survey};
+    use alloc::string::String;
+    use alloc::vec::Vec;
+    let (mut p, mut t) = prep(1000, Rules::default());
+    let appear: Vec<String> = ["Velociraptor", "Spinosaurus"]
+        .iter()
+        .map(|s| String::from(*s))
+        .collect();
+    p.act(&mut t, P::Commit);
+    assert_eq!(p.stage, Stage::Dinos);
+    let n = t.cat.list(Tab::Targets).len();
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..2 * n {
+        p.act(&mut t, P::Next);
+        let h = p.highlight(&t, Stage::Dinos);
+        seen.push(t.cat.list(Tab::Targets)[h].name.clone());
+    }
+    assert!(seen.iter().all(|s| s != "Spinosaurus"), "{seen:?}");
+    for a in &t.cat.animals {
+        assert!(seen.contains(&a.name), "every listed animal comes round");
+    }
+    let unknown = survey::unknown(&t.cat, &appear);
+    let lines = survey::lines(&t.cat, &t.rules, t.area, unknown, &[], None);
+    let said: Vec<String> = lines
+        .iter()
+        .filter_map(|l| match l {
+            Line::Fact(_, s) | Line::Item(s) | Line::Link(_, s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        said.iter().any(|s| s == "TOTAL DINOSAURS UNKNOWN: 1"),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .all(|s| !s.to_uppercase().contains("SPINOSAURUS")),
+        "{said:?}"
+    );
 }

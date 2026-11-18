@@ -1,0 +1,141 @@
+//! A finished hunt into the hunter's record (`Hunt::take_record`), and the
+//! animals the binoculars identify for it.
+
+use super::support::{info, setup};
+use crate::dino::{variants::Variant, Species};
+use crate::game::{Hunt, HuntEnd, HuntKill};
+#[cfg(not(feature = "std"))]
+#[allow(unused_imports)]
+use crate::portable_math::FloatMath;
+use crate::record::{Mode, Record};
+#[cfg(not(feature = "std"))]
+use alloc::{string::String, vec, vec::Vec};
+
+fn weapon(i: usize) -> String {
+    ["Rifle", "Pistol"].get(i).copied().unwrap_or("").into()
+}
+
+fn end(completed: bool) -> HuntEnd<'static> {
+    HuntEnd {
+        completed,
+        map: "AREA2",
+        area: "Vengar",
+        weapon: &weapon,
+    }
+}
+
+/// The target in the binoculars' cross-hairs, 1500 ahead.
+fn in_sight(hunt: &mut Hunt) {
+    let (eye, alpha, _) = hunt.camera();
+    let scale = hunt.herd.chars[0].scale;
+    hunt.herd.chars[0].pos = [
+        eye[0] + alpha.sin() * 1500.0,
+        eye[1] - 220.0 * scale,
+        eye[2] - alpha.cos() * 1500.0,
+    ];
+    hunt.bin_mode = true;
+}
+
+/// Species 1 as the striped member of a skin group owned by species 2.
+fn striped(hunt: &mut Hunt) {
+    let car = super::support::target_car(false);
+    let mut owner = Species::new(info(crate::dino::ai::STEGO), &car);
+    owner.info.name = "Stego".into();
+    owner.variant = Some(Variant {
+        owner: 2,
+        token: 7,
+        skin: "classic".into(),
+        choices: vec![(2, 0.5), (1, 0.5)],
+    });
+    hunt.herd.species.push(owner);
+    let sp = &mut hunt.herd.species[1];
+    sp.info.name = "Striped Stego".into();
+    sp.variant = Some(Variant {
+        owner: 2,
+        token: 8,
+        skin: "striped".into(),
+        choices: vec![],
+    });
+}
+
+#[test]
+fn a_hunt_left_alive_records_its_kills_deploy_rounds_and_scans() {
+    let (area, mut hunt, _) = setup(false);
+    striped(&mut hunt);
+    hunt.clock = (2026, 11, 18, 9, 0);
+    in_sight(&mut hunt);
+    hunt.note_scan(&area);
+    hunt.note_scan(&area);
+    let shot = hunt.tally.fire(0);
+    hunt.tally.hit(0, shot);
+    hunt.tally.fire(0);
+    hunt.kills.push(HuntKill {
+        ctype: 1,
+        score: 12,
+        range: 40.0,
+        weapon: 0,
+        scale: 1.1,
+        tranq: true,
+    });
+    let lines = hunt.take_record(&end(true)).expect("something to record");
+    assert!(
+        hunt.kills.is_empty() && hunt.tally.scanned().is_empty(),
+        "taken"
+    );
+    let mut r = Record::default();
+    lines.apply(&mut r);
+    let r = Record::parse(&r.write());
+    let date = (2026 << 20) + (11 << 10) + 18;
+    assert_eq!(r.hunts_on("area2"), 1);
+    assert_eq!((r.deploys_on("AREA2"), r.deaths_on("AREA2")), (1, 0));
+    assert_eq!(r.brought("Rifle"), 1);
+    assert_eq!(r.shots_with("rifle"), (2, 1));
+    // A skin variant counts under its menu owner, with its own skin.
+    let k = &r.kills[0];
+    assert_eq!((k.animal.as_str(), k.skin.as_str()), ("Stego", "striped"));
+    assert_eq!((k.mode, k.tranq, k.date), (Mode::Hunt, true, date));
+    assert_eq!((k.map.as_str(), k.area.as_str()), ("AREA2", "Vengar"));
+    assert_eq!(r.scans.len(), 1, "one line per species and skin");
+    assert_eq!(r.scans_of("stego", Some("STRIPED")), 1);
+    assert_eq!(r.figures("Stego", Some("classic")).kills, 0);
+}
+
+#[test]
+fn a_death_names_the_killer_and_its_skin_and_counts_no_hunt() {
+    let (area, mut hunt, _) = setup(false);
+    striped(&mut hunt);
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    let lines = hunt.take_record(&end(false)).expect("a deploy");
+    assert!(lines.hunt.is_none());
+    let d = lines.deploy.expect("deployed");
+    assert!(d.died);
+    assert_eq!(
+        (d.killer.as_str(), d.killer_skin.as_str()),
+        ("Stego", "striped")
+    );
+}
+
+#[test]
+fn giving_up_is_no_death_and_observers_and_the_room_record_nothing() {
+    let (area, mut hunt, _) = setup(false);
+    let lines = hunt.take_record(&end(false)).expect("a deploy");
+    let d = lines.deploy.expect("deployed");
+    assert!(!d.died && d.killer.is_empty());
+    for observer in [true, false] {
+        let (_, mut hunt, _) = setup(false);
+        hunt.opts.observer = observer;
+        hunt.opts.trophy = !observer;
+        in_sight(&mut hunt);
+        hunt.note_scan(&area);
+        hunt.tally.fire(0);
+        assert!(hunt.tally.scanned().is_empty(), "no scans");
+        assert!(hunt.take_record(&end(true)).is_none());
+    }
+    // Binoculars down: nothing identified.
+    let (_, mut hunt, _) = setup(false);
+    in_sight(&mut hunt);
+    hunt.bin_mode = false;
+    hunt.note_scan(&area);
+    assert!(hunt.tally.scanned().is_empty());
+}

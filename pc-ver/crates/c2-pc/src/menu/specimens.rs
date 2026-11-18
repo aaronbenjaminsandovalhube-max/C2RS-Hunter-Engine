@@ -1,21 +1,33 @@
 //! The field manual's files on the PC and Android: each huntable's facts
 //! (`c2_core::dhc::specimen`), read with the menu's lists, and its model's
 //! height, measured when its file first opens; each weapon's
-//! (`c2_core::dhc::armoury`); and per area, the animals that may turn up
-//! there without a permit (`c2_core::dhc::survey`). The models a file
-//! shows are read when it opens.
+//! (`c2_core::dhc::armoury`); per area, the animals that may turn up
+//! there without a permit (`c2_core::dhc::survey`); the species the menu
+//! does not list that may turn up, and each species' skin variants
+//! (`VARIANTS.TOML`), for the Field Guide's finds (`c2_core::dhc::guide`).
+//! The models a file shows are read when it opens.
 
 use c2_core::dhc::armoury::Arm;
+use c2_core::dhc::guide::{Skin, SkinSet};
 use c2_core::dhc::specimen::{height_ratio, unpermitted, used_points, Specimen};
 use c2_core::game::WeaponInfo;
 use c2_formats::res_txt::ResData;
 
 use super::*;
 
-/// The facts behind each huntable's file, by the animal column's item.
+/// The facts behind each huntable's file, by the animal column's item;
+/// after the column's items, those of the unlisted species the menu has
+/// no item for (`unlisted`).
 #[derive(Default)]
 pub(super) struct Specimens {
     pub(super) facts: Vec<Specimen>,
+    /// The species that may turn up on an area unpicked (a secret animal,
+    /// an animal placed without a permit), by name, each once, with the
+    /// areas (the area column's items) it may turn up on and its item here
+    /// (a hidden menu animal's own, else one after the column's).
+    pub(super) unlisted: Vec<(String, Vec<usize>, usize)>,
+    /// Each species' skin variants (`VARIANTS.TOML`).
+    pub(super) skin_sets: Vec<SkinSet>,
     /// Each one's model (`_RES.TXT`'s `file`).
     pub(super) models: Vec<Option<String>>,
     /// Its description as the game's files give it (`DINOn.TXM`, `.TXU`).
@@ -156,6 +168,7 @@ impl Specimens {
                 diet,
                 homes,
                 appears: appears.get(k).cloned().unwrap_or_default(),
+                ..Specimen::default()
             });
             models.push(def.and_then(|d| d.file.clone()));
         }
@@ -191,7 +204,7 @@ impl Specimens {
             })
             .unzip();
         let rules = crate::instance_rules::get();
-        let appear = areas
+        let appear: Vec<Vec<String>> = areas
             .iter()
             .enumerate()
             .map(|(a, path)| {
@@ -214,8 +227,64 @@ impl Specimens {
                 free.chain(secret).collect()
             })
             .collect();
+        // The species that may turn up (secret animals, animals placed
+        // without a permit), each once with its areas: the Field Guide's
+        // files once found, unless the hunt setup lists them. A hidden menu
+        // animal keeps its own item; another gets facts after the column's.
+        let listed = facts.len();
+        let mut unlisted: Vec<(String, Vec<usize>, usize)> = Vec::new();
+        let mut extra: Vec<String> = Vec::new();
+        for (a, names) in appear.iter().enumerate() {
+            for n in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+                if let Some(u) = unlisted.iter_mut().find(|u| u.0.eq_ignore_ascii_case(n)) {
+                    if !u.1.contains(&a) {
+                        u.1.push(a);
+                    }
+                    continue;
+                }
+                let k = match facts
+                    .iter()
+                    .position(|f| f.name.trim().eq_ignore_ascii_case(n))
+                {
+                    Some(k) => k,
+                    None => {
+                        extra.push(n.to_string());
+                        listed + extra.len() - 1
+                    }
+                };
+                unlisted.push((n.to_string(), vec![a], k));
+            }
+        }
+        for name in &extra {
+            let def = def_of(name);
+            let ai = def.and_then(|d| d.ai).unwrap_or(0);
+            let scale0 = def.and_then(|d| d.scale0).unwrap_or(800) as f32 / 1000.0;
+            let scale_a = def.and_then(|d| d.scale_a).unwrap_or(600).max(0) as f32 / 1000.0;
+            facts.push(Specimen {
+                name: name.clone(),
+                score: def.and_then(|d| d.basescore),
+                length: def.and_then(|d| d.length).unwrap_or(0.0),
+                mass: def.and_then(|d| d.mass).unwrap_or(0.0),
+                scales: (scale0, scale0 + scale_a),
+                diet: c2_core::dino::predation::diet(
+                    predation.as_ref(),
+                    name,
+                    dialect.map(|_| ai),
+                    ai,
+                ),
+                appears: unlisted
+                    .iter()
+                    .find(|u| u.0 == *name)
+                    .map(|u| u.1.clone())
+                    .unwrap_or_default(),
+                ..Specimen::default()
+            });
+            models.push(def.and_then(|d| d.file.clone()));
+        }
         Specimens {
             measured: vec![false; facts.len()],
+            unlisted,
+            skin_sets: read_skins(huntdat),
             facts,
             models,
             texts,
@@ -279,6 +348,15 @@ impl Specimens {
         }
     }
 
+    /// The item behind the unlisted species called `name` (none: not
+    /// one).
+    pub(super) fn unlisted_item(&self, name: &str) -> Option<usize> {
+        self.unlisted
+            .iter()
+            .find(|u| u.0.trim().eq_ignore_ascii_case(name.trim()))
+            .map(|u| u.2)
+    }
+
     /// Whether huntable `k`'s height is still to be measured.
     pub(super) fn unmeasured(&self, k: usize) -> bool {
         self.measured.get(k).is_some_and(|m| !m)
@@ -319,6 +397,48 @@ fn parse_car(path: &Path, bytes: &[u8]) -> Option<c2_formats::car::Car> {
             None
         }
     }
+}
+
+/// Each species' skin variants as the build packed them
+/// (`HUNTDAT/VARIANTS.TOML`, `c2_mods::variants::Packed`): per group, the
+/// menu owner's name and every member's id, name and model (none: no
+/// variants, or a file this build can't read; logged).
+fn read_skins(huntdat: &Path) -> Vec<SkinSet> {
+    let Some(path) = find_file(huntdat, "VARIANTS.TOML") else {
+        return Vec::new();
+    };
+    let packed: c2_mods::variants::Packed =
+        match std::fs::read_to_string(&path).map(|t| toml::from_str(&t)) {
+            Ok(Ok(p)) => p,
+            Ok(Err(e)) => {
+                tracing::warn!("{}: {e}", path.display());
+                return Vec::new();
+            }
+            Err(e) => {
+                tracing::warn!("{}: {e}", path.display());
+                return Vec::new();
+            }
+        };
+    packed
+        .groups
+        .iter()
+        .filter_map(|g| {
+            let owner = g.members.iter().find(|m| m.index == g.owner)?;
+            Some(SkinSet {
+                animal: owner.name.clone(),
+                skins: g
+                    .members
+                    .iter()
+                    .zip(&g.rule.members)
+                    .map(|(m, r)| Skin {
+                        id: r.id.clone(),
+                        name: m.name.clone(),
+                        file: m.file.clone(),
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 /// The game's weapon hand overrides (`_HANDS.TXT`; none: empty).

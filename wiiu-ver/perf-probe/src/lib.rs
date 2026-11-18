@@ -296,35 +296,26 @@ pub extern "C" fn c2_set_clock(ptr: *mut core::ffi::c_void, year: i32, month: i3
     sim.hunt.clock = (year, month, day, hour, minute);
 }
 
-/// A hunt is over (`left`: the hunter left; otherwise died): its kills go
-/// into the hunter's record (as on the PC, either way), and on leaving its
+/// A hunt is over (`left`: the hunter left; otherwise died or restarted):
+/// it goes into the hunter's record as on the PC (`Hunt::take_record`:
+/// kills, the deploy, rounds and binocular scans), and on leaving its
 /// trophies and score into the save. C then writes both files. A survival
 /// keeps no trophies; the trophy room keeps its moves and removals.
 #[no_mangle]
 pub extern "C" fn c2_hunt_finish(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void, left: u32) {
-    use c2_core::record::{Kill, Mode};
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     let m = menu_ref(ui);
     let h = &mut sim.hunt;
-    let kills = core::mem::take(&mut h.kills);
+    let kills = h.kills.len();
     let wave = h.wave();
-    let mode = if h.survival.is_some() { Mode::Survival } else { Mode::Hunt };
     let area = alloc::string::String::from(m.area_numbered(h.area_no));
-    let (y, mo, d, _, _) = h.clock;
-    for k in &kills {
-        let weapon = sim.weapon_ids.get(k.weapon).map_or("", |&w| m.weapon_name(w));
-        m.record.kills.push(Kill {
-            mode,
-            animal: h.herd.species.get(k.ctype).map_or_else(alloc::string::String::new, |s| s.info.name.clone()),
-            score: k.score,
-            range: k.range,
-            weapon: alloc::string::String::from(weapon),
-            area: area.clone(),
-            date: (y << 20) + (mo << 10) + d,
-            scale: k.scale,
-        });
+    let map = alloc::format!("AREA{}", h.area_no);
+    let ids = &sim.weapon_ids;
+    let weapon = |k: usize| alloc::string::String::from(ids.get(k).map_or("", |&w| m.weapon_name(w)));
+    let end = c2_core::game::HuntEnd { completed: left != 0, map: &map, area: &area, weapon: &weapon };
+    if let Some(lines) = h.take_record(&end) {
+        lines.apply(&mut m.record);
     }
-    m.record.best_wave = m.record.best_wave.max(wave);
     m.set_wave(wave);
     if left != 0 && h.survival.is_none() {
         m.room = h.room.clone();
@@ -332,10 +323,10 @@ pub extern "C" fn c2_hunt_finish(ptr: *mut core::ffi::c_void, ui: *mut core::ffi
         m.notice = Some(if h.opts.trophy {
             alloc::string::String::from("Trophy room saved")
         } else {
-            alloc::format!("Hunt saved: {} kill{}, score {}", kills.len(), if kills.len() == 1 { "" } else { "s" }, h.room.score)
+            alloc::format!("Hunt saved: {kills} kill{}, score {}", if kills == 1 { "" } else { "s" }, h.room.score)
         });
     } else if left != 0 {
-        m.notice = Some(alloc::format!("Survival ended at wave {wave}, {} kill{}", kills.len(), if kills.len() == 1 { "" } else { "s" }));
+        m.notice = Some(alloc::format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
     }
 }
 

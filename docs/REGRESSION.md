@@ -1136,14 +1136,24 @@ cargo build --release -p c2-pc -p c2-regress
 
 It runs `c2-pc menu-parity` in a fresh run folder (its `data/` holds a
 scratch hunter's save, never yours) and writes `menu_parity.json`. Nine
-cases go through the terminal's actions and through the original hunt
-setup's picks: one pick of each, two animals and two weapons with gear at
-night, an observer at dawn, nothing to hunt, no weapon, and four on an area
-given made-up island rules (allowed picks; a barred animal; barred gear; a
-barred time). Each must start the same hunt from both (map, time, targets,
-weapons, double ammo, lights, observer, hardcore, accessories) or be
-refused by both. Exit 1 when any differ. It caught a disabled island check
-in the original menu (2 of 9 cases differ) when tried on purpose.
+cases go through the terminal's actions, through the Advanced DHC OS UI's
+stages and through the original hunt setup's picks: one pick of each, two
+animals and two weapons with gear at night, an observer at dawn, nothing to
+hunt, no weapon, and four on an area given made-up island rules (allowed
+picks; a barred animal; barred gear; a barred time). Each must start the
+same hunt from all three (map, time, targets, weapons, double ammo, lights,
+observer, hardcore, accessories) or be refused by all three. Exit 1 when
+any differ. It caught a disabled island check in the original menu (2 of 9
+cases differ) when tried on purpose.
+
+The Advanced DHC OS UI's path checks that previewing changes nothing: before
+its picks it turns every carousel right round both ways, one frame per step,
+with the 3D previews built and animated as in play, and it goes back to the
+map stage and on again before launching. A case also fails when no preview
+was built (`"previews"` in the JSON), so a broken preview path cannot pass
+unnoticed. Each harness frame ends with a queue submit, as the app's frames
+do; without it wgpu frees no dropped preview and a 37-map pack's run grew to
+about 16 GB.
 
 ## 3DS memory plan
 

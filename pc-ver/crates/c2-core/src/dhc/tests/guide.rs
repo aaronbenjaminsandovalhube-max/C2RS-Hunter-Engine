@@ -1,0 +1,259 @@
+//! The Field Guide's finds: unlisted species found by a kill, a death or a
+//! binocular scan, and the skins of a species found the same way.
+
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use super::super::guide::{Guide, Skin, SkinSet, Unlisted};
+use super::super::specimen::Specimen;
+use super::super::terminal::*;
+use super::super::*;
+use super::catalog;
+use super::specimens::{db, open_manual, text};
+use crate::record::{Deploy, Kill, Record, Scan};
+
+fn unlisted(name: &str, areas: &[usize]) -> Unlisted {
+    Unlisted {
+        name: name.into(),
+        areas: areas.to_vec(),
+    }
+}
+
+fn skin(id: &str, name: &str) -> Skin {
+    Skin {
+        id: id.into(),
+        name: name.into(),
+        file: alloc::format!("DINO/{id}.CAR"),
+    }
+}
+
+fn rex_skins() -> SkinSet {
+    SkinSet {
+        animal: "Tyrannosaurus".into(),
+        skins: vec![
+            skin("classic", "Tyrannosaurus"),
+            skin("striped", "Tyrannosaurus"),
+            skin("albino", "Albino Rex"),
+            skin("golden", "Golden Rex"),
+        ],
+    }
+}
+
+fn scan(animal: &str, skin: &str) -> Scan {
+    Scan {
+        animal: animal.into(),
+        skin: skin.into(),
+        ..Scan::default()
+    }
+}
+
+/// A hunter who killed a Ghost Raptor, died to a Mire Croc, scanned the
+/// striped and albino Rex, and killed a classic one.
+fn record() -> Record {
+    Record {
+        kills: vec![
+            Kill {
+                animal: "Ghost Raptor".into(),
+                ..Kill::default()
+            },
+            Kill {
+                animal: "Tyrannosaurus".into(),
+                skin: "classic".into(),
+                score: 30,
+                ..Kill::default()
+            },
+        ],
+        deploys: vec![Deploy {
+            map: "AREA1".into(),
+            died: true,
+            killer: "Mire Croc".into(),
+            ..Deploy::default()
+        }],
+        scans: vec![
+            scan("Tyrannosaurus", "striped"),
+            scan("Tyrannosaurus", "albino"),
+        ],
+        ..Record::default()
+    }
+}
+
+fn candidates() -> Vec<Unlisted> {
+    vec![
+        unlisted("Ghost Raptor", &[1]),
+        unlisted("Velociraptor", &[0, 1]),
+        unlisted("Shadow Stalker", &[0]),
+        unlisted("Mire Croc", &[0]),
+        unlisted("ghost raptor ", &[0]),
+    ]
+}
+
+#[test]
+fn only_species_and_skins_found_are_on_the_guide() {
+    let rec = record();
+    let g = Guide::of(&catalog(), &candidates(), &[rex_skins()], Some(&rec));
+    let names: Vec<&str> = g.found.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Ghost Raptor", "Mire Croc"],
+        "listed and unfound left out"
+    );
+    assert_eq!(g.found[0].areas, [1, 0], "a name met twice joins its areas");
+    let skins: Vec<&str> = g
+        .skins_of("TYRANNOSAURUS")
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(
+        skins,
+        [
+            "Tyrannosaurus (classic)",
+            "Tyrannosaurus (striped)",
+            "Albino Rex"
+        ],
+        "a shared name is told apart by its id; the golden is not found"
+    );
+    assert!(g.skins_of("Velociraptor").is_empty());
+    assert_eq!(
+        Guide::of(&catalog(), &candidates(), &[rex_skins()], None),
+        Guide::default()
+    );
+}
+
+fn guided() -> Terminal {
+    let mut t = db();
+    t.guide = Guide::of(&t.cat, &candidates(), &[rex_skins()], Some(&record()));
+    t
+}
+
+#[test]
+fn found_species_follow_the_catalogs_animals_in_the_index_and_browsing() {
+    let mut t = guided();
+    let n = t.cat.animals.len();
+    assert_eq!(t.guide_len(Tab::Targets), n + 2);
+    assert_eq!(t.guide_len(Tab::Arms), t.cat.weapons.len());
+    assert_eq!(
+        t.guide_item(Tab::Targets, n + 1).map(|i| i.name),
+        Some("Mire Croc".into())
+    );
+    assert!(t.guide_unlisted(n) && !t.guide_unlisted(0) && !t.guide_unlisted(n + 2));
+    open_manual(&mut t);
+    t.act(Action::Pick(n));
+    assert!(t.retrieve_log().iter().any(|l| l.contains("GHOST RAPTOR")));
+    t.act(Action::Skip);
+    t.act(Action::Right);
+    assert_eq!(t.file(), n + 1);
+    t.act(Action::Right);
+    assert_eq!(t.file(), 0, "wraps through the found species");
+    // From the setup a file browses the setup's list only.
+    t.act(Action::Back);
+    t.act(Action::Back);
+    t.act(Action::Pick(0));
+    t.act(Action::Tab(Tab::Targets));
+    t.rows[Tab::Targets.index()] = n - 1;
+    t.act(Action::Inspect);
+    t.act(Action::Skip);
+    t.act(Action::Right);
+    assert_eq!(t.file(), 0);
+    // The setup never lists them.
+    assert_eq!(t.cat.animals.len(), n);
+}
+
+#[test]
+fn a_survey_lists_the_species_identified_there_as_links_in_order() {
+    let mut t = guided();
+    // Ravan restricts its animals and weapons: Velociraptor, then the
+    // Ghost Raptor identified there, then the Shotgun.
+    open_manual(&mut t);
+    t.act(Action::Tab(Tab::Area));
+    t.act(Action::Pick(1));
+    t.act(Action::Skip);
+    let n = t.cat.animals.len();
+    assert_eq!(
+        t.links(),
+        vec![
+            Link::File(Tab::Targets, 1),
+            Link::File(Tab::Targets, n),
+            Link::File(Tab::Arms, 1)
+        ]
+    );
+    let lines = survey::lines(&t.cat, &t.rules, 1, 0, &["Ghost Raptor".into()], None);
+    let at = |s: &str| text(&lines).iter().position(|l| l == s);
+    assert!(at("0> VELOCIRAPTOR") < at("1> GHOST RAPTOR"));
+    assert!(at("1> GHOST RAPTOR") < at("2> SHOTGUN"));
+    t.act(Action::Down);
+    t.act(Action::Down);
+    t.act(Action::Confirm);
+    t.act(Action::Skip);
+    assert_eq!((t.file_kind(), t.file()), (Tab::Targets, n));
+    // Found species are known: only the Shadow Stalker is still unknown.
+    let appear: Vec<String> = vec!["Ghost Raptor".into(), "Shadow Stalker".into()];
+    assert_eq!(t.unknown(&appear), 1);
+    assert_eq!(survey::unknown(&t.cat, &appear), 2);
+}
+
+#[test]
+fn an_animals_skins_found_are_links_that_switch_its_model() {
+    let mut t = guided();
+    open_manual(&mut t);
+    t.act(Action::Pick(2));
+    t.act(Action::Skip);
+    assert_eq!(t.links(), vec![Link::Skin(0), Link::Skin(1), Link::Skin(2)]);
+    assert_eq!(t.file_skin(), None);
+    t.act(Action::Down);
+    t.act(Action::Down);
+    t.act(Action::Confirm);
+    assert_eq!((t.screen, t.file_skin()), (Screen::Specimen, Some(1)));
+    assert_eq!(t.file_skins()[1].file, "DINO/striped.CAR");
+    t.act(Action::Pick(1));
+    assert_eq!(t.file_skin(), None, "picked again: its own model");
+    t.act(Action::Pick(2));
+    t.act(Action::Right);
+    t.act(Action::Left);
+    assert_eq!(
+        t.file_skin(),
+        None,
+        "browsing shows the next file's own model"
+    );
+}
+
+#[test]
+fn a_file_lists_each_skin_found_with_its_figures_and_an_unlisted_permit() {
+    let rec = record();
+    let g = Guide::of(&catalog(), &candidates(), &[rex_skins()], Some(&rec));
+    let rex = Specimen {
+        name: "Tyrannosaurus".into(),
+        permit: 300,
+        skins: g.skins_of("Tyrannosaurus").to_vec(),
+        skin_shown: Some(2),
+        ..Specimen::default()
+    };
+    let t = text(&rex.lines(&[], None, Some(&rec), false));
+    for want in [
+        "SKINS FOUND",
+        "0> TYRANNOSAURUS (CLASSIC)",
+        "1> TYRANNOSAURUS (STRIPED)",
+        "2> ALBINO REX  (SHOWN)",
+        "SIGHTED 1 HUNTS",
+        "  NO KILLS ON FILE",
+        "TOP SCORE 30 PTS",
+        "SIGHTED 2 HUNTS",
+        "PERMIT 300 PTS",
+    ] {
+        assert!(t.iter().any(|l| l == want), "{want} missing from {t:?}");
+    }
+    let croc = Specimen {
+        name: "Mire Croc".into(),
+        unlisted: true,
+        ..Specimen::default()
+    };
+    let t = text(&croc.lines(&[], None, Some(&rec), false));
+    for want in [
+        "PERMIT NOT ISSUED",
+        "FATALITIES 1 HUNTERS",
+        "NO KILLS ON FILE",
+    ] {
+        assert!(t.iter().any(|l| l == want), "{want} missing from {t:?}");
+    }
+    assert!(!t.iter().any(|l| l == "SKINS FOUND"));
+}

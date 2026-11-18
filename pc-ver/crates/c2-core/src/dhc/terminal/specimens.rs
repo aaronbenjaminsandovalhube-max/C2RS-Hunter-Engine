@@ -1,17 +1,30 @@
 //! The field manual as a database (PC and Android): an index of the
-//! catalog's areas, animals and weapons, and one item's file, shown after a
-//! short retrieval sequence. A file opens from the index or from the hunt
-//! setup ([`Action::Inspect`]) and goes back where it came from; a file's
-//! links (an area's animals and weapons, a weapon's areas) open their own
-//! files, which go back to it. What a file says is `dhc::specimen`,
-//! `dhc::survey` and `dhc::armoury`.
+//! catalog's areas, animals and weapons (and the unlisted species the
+//! hunter found, `dhc::guide`), and one item's file, shown after a short
+//! retrieval sequence. A file opens from the index or from the hunt setup
+//! ([`Action::Inspect`]) and goes back where it came from; a file's links
+//! (an area's animals and weapons, a weapon's areas) open their own files,
+//! which go back to it, and an animal's skins found switch its model.
+//! Left and right step the shown file to the one before or after it in its
+//! list (wrapping), at once, as browsing. What a file says is
+//! `dhc::specimen`, `dhc::survey` and `dhc::armoury`.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{Action, FileRef, Screen, Terminal};
 use crate::dhc::specimen::{retrieve_log, retrieve_shown, RETRIEVE_S};
-use crate::dhc::{armoury, survey, Tab};
+use crate::dhc::{armoury, survey, Item, Tab};
+
+/// What a file's link does when picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Link {
+    /// Opens item `i` of the guide's list (`Terminal::guide_item`).
+    File(Tab, usize),
+    /// Shows skin `k` of the animal's skins found in its model (picked
+    /// again: its own model).
+    Skin(usize),
+}
 
 /// The index's lists, in the setup's order.
 pub const INDEX_TABS: [Tab; 3] = [Tab::Area, Tab::Targets, Tab::Arms];
@@ -35,7 +48,39 @@ impl Terminal {
         self.files.last().copied()
     }
 
-    /// The shown file's item (index into its list of the catalog).
+    /// How many items the guide lists of `kind`: the catalog's, and for
+    /// animals the unlisted species found after them.
+    pub fn guide_len(&self, kind: Tab) -> usize {
+        let n = self.cat.list(kind).len();
+        if kind == Tab::Targets {
+            n + self.guide.found.len()
+        } else {
+            n
+        }
+    }
+
+    /// Item `i` of the guide's list `kind`: the catalog's item, or past
+    /// the catalog's animals an unlisted species found (its name; no
+    /// price, never picked).
+    pub fn guide_item(&self, kind: Tab, i: usize) -> Option<Item> {
+        let list = self.cat.list(kind);
+        match list.get(i) {
+            Some(it) => Some(it.clone()),
+            None if kind == Tab::Targets => {
+                let f = self.guide.found.get(i - list.len())?;
+                Some(Item::new(&f.name, 0))
+            }
+            None => None,
+        }
+    }
+
+    /// Whether guide item `i` of the animals is an unlisted species found
+    /// (not in the hunt setup).
+    pub fn guide_unlisted(&self, i: usize) -> bool {
+        i >= self.cat.animals.len() && i < self.guide_len(Tab::Targets)
+    }
+
+    /// The shown file's item (index into its list of the guide).
     pub fn file(&self) -> usize {
         self.files.last().map_or(0, |f| f.i)
     }
@@ -50,6 +95,43 @@ impl Terminal {
         self.files.last().and_then(|f| f.link)
     }
 
+    /// The skin the shown animal's model shows (index into its skins
+    /// found; none: its own model).
+    pub fn file_skin(&self) -> Option<usize> {
+        self.files.last().and_then(|f| f.skin)
+    }
+
+    /// The skins found of the shown animal (none for another file).
+    pub fn file_skins(&self) -> &[crate::dhc::guide::Skin] {
+        match self.files.last() {
+            Some(f) if f.kind == Tab::Targets => match self.cat.animals.get(f.i) {
+                Some(a) => self.guide.skins_of(&a.name),
+                None => &[],
+            },
+            _ => &[],
+        }
+    }
+
+    /// The unlisted species found that may turn up on area `area`, by
+    /// their index in the guide's animals.
+    pub fn found_on(&self, area: usize) -> Vec<usize> {
+        let n = self.cat.animals.len();
+        self.guide
+            .found
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.areas.contains(&area))
+            .map(|(j, _)| n + j)
+            .collect()
+    }
+
+    /// How many of the species named in `appear` (those that may turn up
+    /// on an area) the guide does not know: neither the catalog lists
+    /// them nor has the hunter found them.
+    pub fn unknown(&self, appear: &[String]) -> usize {
+        survey::unknown_beside(&self.cat, &self.guide.found, appear)
+    }
+
     /// The open files, oldest first (the shown one last).
     pub fn files(&self) -> &[FileRef] {
         &self.files
@@ -60,14 +142,27 @@ impl Terminal {
         self.file_from
     }
 
-    /// The other files the shown one links to, in the order its lines list
-    /// them: an area's animals and weapons, a weapon's areas, each only
-    /// when the island rules restrict them.
-    pub fn links(&self) -> Vec<(Tab, usize)> {
+    /// The shown file's links, in the order its lines list them: an
+    /// area's animals and weapons (each only when the island rules
+    /// restrict them) and the unlisted species found there, a weapon's
+    /// areas, an animal's skins found.
+    pub fn links(&self) -> Vec<Link> {
+        let files = |v: Vec<(Tab, usize)>| v.into_iter().map(|(t, i)| Link::File(t, i));
         match self.files.last() {
-            Some(f) if f.kind == Tab::Area => survey::links(&self.cat, &self.rules, f.i),
-            Some(f) if f.kind == Tab::Arms => armoury::links(&self.cat, &self.rules, f.i),
-            _ => Vec::new(),
+            // As the survey lists them: the animals, those identified,
+            // the weapons.
+            Some(f) if f.kind == Tab::Area => {
+                let (animals, arms): (Vec<_>, Vec<_>) = survey::links(&self.cat, &self.rules, f.i)
+                    .into_iter()
+                    .partition(|l| l.0 == Tab::Targets);
+                let found = self.found_on(f.i).into_iter().map(|i| (Tab::Targets, i));
+                files(animals.into_iter().chain(found).chain(arms).collect()).collect()
+            }
+            Some(f) if f.kind == Tab::Arms => {
+                files(armoury::links(&self.cat, &self.rules, f.i)).collect()
+            }
+            Some(_) => (0..self.file_skins().len()).map(Link::Skin).collect(),
+            None => Vec::new(),
         }
     }
 
@@ -79,12 +174,8 @@ impl Terminal {
     /// The shown file's retrieval log.
     pub fn retrieve_log(&self) -> Vec<String> {
         let kind = self.file_kind();
-        let name = self
-            .cat
-            .list(kind)
-            .get(self.file())
-            .map_or("", |a| a.name.as_str());
-        retrieve_log(kind, name, self.specimen_models)
+        let name = self.guide_item(kind, self.file()).map(|a| a.name);
+        retrieve_log(kind, name.as_deref().unwrap_or(""), self.specimen_models)
     }
 
     /// Lines of the retrieval log shown so far.
@@ -94,7 +185,7 @@ impl Terminal {
 
     /// Opens the file of item `i` of `kind`, to go back to `from`.
     pub(super) fn open_file(&mut self, kind: Tab, i: usize, from: Screen) {
-        if kind == Tab::Gear || i >= self.cat.list(kind).len() {
+        if kind == Tab::Gear || i >= self.guide_len(kind) {
             return;
         }
         self.files.clear();
@@ -102,6 +193,7 @@ impl Terminal {
             kind,
             i,
             link: None,
+            skin: None,
         });
         self.file_from = from;
         if from == Screen::Specimens {
@@ -112,14 +204,24 @@ impl Terminal {
     }
 
     /// Opens link `k` of the shown file. A file already open is shown again
-    /// (the ones after it close); a new one is retrieved.
+    /// (the ones after it close); a new one is retrieved. A skin's link
+    /// shows that skin, or the animal's own model again.
     fn open_link(&mut self, k: usize) {
-        let Some((kind, i)) = self.links().get(k).copied() else {
+        let Some(link) = self.links().get(k).copied() else {
             return;
         };
         if let Some(top) = self.files.last_mut() {
             top.link = Some(k);
         }
+        let (kind, i) = match link {
+            Link::File(kind, i) => (kind, i),
+            Link::Skin(s) => {
+                if let Some(top) = self.files.last_mut() {
+                    top.skin = (top.skin != Some(s)).then_some(s);
+                }
+                return;
+            }
+        };
         if let Some(at) = self.files.iter().position(|f| (f.kind, f.i) == (kind, i)) {
             self.files.truncate(at + 1);
             self.show_retrieved();
@@ -132,6 +234,7 @@ impl Terminal {
             kind,
             i,
             link: None,
+            skin: None,
         });
         self.go(Screen::Specimen);
     }
@@ -147,6 +250,40 @@ impl Terminal {
         }
     }
 
+    /// Steps the shown file `step` items along its list (wrapping) and
+    /// shows it at once, its link focus cleared. The index (or the setup's
+    /// list) the first file came from follows, so going back lands on it.
+    fn browse(&mut self, step: isize) {
+        let first = self.files.len() == 1;
+        let Some(kind) = self.files.last().map(|f| f.kind) else {
+            return;
+        };
+        // A file opened from the setup browses the setup's list.
+        let n = if first && self.file_from == Screen::Setup {
+            self.cat.list(kind).len()
+        } else {
+            self.guide_len(kind)
+        };
+        let Some(top) = self.files.last_mut().filter(|_| n >= 2) else {
+            return;
+        };
+        let i = (top.i as isize + step).rem_euclid(n as isize) as usize;
+        *top = FileRef {
+            kind,
+            i,
+            link: None,
+            skin: None,
+        };
+        if first {
+            match self.file_from {
+                Screen::Specimens => self.index_rows[kind.index()] = i,
+                Screen::Setup if self.tab == kind => self.rows[kind.index()] = i,
+                _ => {}
+            }
+        }
+        self.show_retrieved();
+    }
+
     /// Shows the top file at once (it was retrieved before).
     fn show_retrieved(&mut self) {
         self.go(Screen::Specimen);
@@ -155,7 +292,7 @@ impl Terminal {
 
     pub(super) fn act_specimens(&mut self, a: Action) {
         let tab = self.index_tab;
-        let n = self.cat.list(tab).len();
+        let n = self.guide_len(tab);
         let last = n.saturating_sub(1);
         let row = &mut self.index_rows[tab.index()];
         let at = INDEX_TABS.iter().position(|&t| t == tab).unwrap_or(1);
@@ -186,6 +323,8 @@ impl Terminal {
                     self.skip_retrieval();
                 }
             }
+            Action::Left => self.browse(-1),
+            Action::Right => self.browse(1),
             // The links take the focus; a pick opens one.
             Action::Up | Action::Down if links > 0 => {
                 if let Some(top) = self.files.last_mut() {

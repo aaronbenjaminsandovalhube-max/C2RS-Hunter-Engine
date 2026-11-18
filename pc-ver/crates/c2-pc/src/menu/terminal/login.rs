@@ -192,6 +192,48 @@ impl Menu {
         self.term_status(out, hints, &right);
     }
 
+    /// Multi ammo's Half / Full tranq question in the terminal's style:
+    /// a phosphor panel over a dimmed screen, the last answer lit.
+    pub(in crate::menu) fn draw_term_tranq_ask(
+        &self,
+        out: &mut Vec<Sprite>,
+        panel: Rect,
+        buttons: [Rect; 2],
+    ) {
+        self.fill(out, (0.0, 0.0, 800.0, 600.0), [0.0, 0.0, 0.0, 0.6]);
+        self.term_box(out, panel, INV, HI);
+        let title = "TRANQUILIZER AMMO";
+        let x = panel.0 + (panel.2 - self.text_width(PX, title)) / 2.0;
+        self.text(out, x, panel.1 + 16.0, PX, HI, title);
+        for (i, note) in [
+            "HALF: LETHAL ROUNDS AND DARTS, SWAPPED IN THE HUNT",
+            "FULL: DARTS ONLY, AS THE ORIGINAL",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let x = panel.0 + (panel.2 - self.text_width(SMALL, note)) / 2.0;
+            self.text(out, x, panel.1 + 46.0 + i as f32 * 18.0, SMALL, MD, note);
+        }
+        let half_last = self.pc.half_tranq != 0;
+        for (i, (b, label)) in buttons
+            .iter()
+            .zip(["[H] HALF TRANQ", "[F] FULL TRANQ"])
+            .enumerate()
+        {
+            self.term_button(out, *b, label, true, false);
+            if (i == 0) == half_last && !inside(self.cursor, *b) {
+                // The previous answer keeps a bright outline.
+                self.term_box(out, *b, MD, HI);
+                let x = b.0 + (b.2 - self.text_width(PX, label)) / 2.0;
+                self.text(out, x, b.1 + (b.3 - PX) / 2.0, PX, INV, label);
+            }
+        }
+        let keys = "H / F / 1 / 2 ANSWER   ESC NO TRANQUILIZER";
+        let x = panel.0 + (panel.2 - self.text_width(SMALL, keys)) / 2.0;
+        self.text(out, x, panel.1 + panel.3 - 22.0, SMALL, LO, keys);
+    }
+
     pub(super) fn term_button(
         &self,
         out: &mut Vec<Sprite>,

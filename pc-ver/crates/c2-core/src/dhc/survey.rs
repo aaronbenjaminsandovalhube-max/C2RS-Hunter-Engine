@@ -1,13 +1,15 @@
-//! The field manual's area surveys (DHC OS on PC and Android): what the
+//! The Field Guide's area surveys (DHC OS on PC and Android): what the
 //! terminal says about one area of the catalog, from the island rules, the
 //! game's secret animals and the hunter's record. Its animals and weapons
-//! are links to their own files, in [`links`]'s order.
+//! are links to their own files, in [`links`]'s order, and after them the
+//! unlisted species the hunter found there (`dhc::guide`).
 
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
+use super::guide::Unlisted;
 use super::specimen::{issued_on, Line};
 use super::{Catalog, Rules, Tab};
 use crate::record::Record;
@@ -33,12 +35,17 @@ pub fn links(cat: &Catalog, rules: &Rules, area: usize) -> Vec<(Tab, usize)> {
 /// animals and roaming add-ons the menu doesn't list). Each name counts
 /// once; one the catalog lists is known.
 pub fn unknown(cat: &Catalog, appear: &[String]) -> usize {
+    unknown_beside(cat, &[], appear)
+}
+
+/// [`unknown`], where the unlisted species the hunter `found` are known
+/// too.
+pub fn unknown_beside(cat: &Catalog, found: &[Unlisted], appear: &[String]) -> usize {
     let mut seen: Vec<&str> = Vec::new();
     for n in appear.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
-        let listed = cat
-            .animals
-            .iter()
-            .any(|a| a.name.trim().eq_ignore_ascii_case(n));
+        let known = |a: &str| a.trim().eq_ignore_ascii_case(n);
+        let listed =
+            cat.animals.iter().any(|a| known(&a.name)) || found.iter().any(|f| known(&f.name));
         if !listed && !seen.iter().any(|s| s.eq_ignore_ascii_case(n)) {
             seen.push(n);
         }
@@ -47,14 +54,16 @@ pub fn unknown(cat: &Catalog, appear: &[String]) -> usize {
 }
 
 /// Area `area`'s survey: its permit and times, the animals and weapons
-/// issued there (each a link, or ALL), the unknown species (`unknown`)
-/// and the hunts the hunter completed there (`rec`; none: no hunter
-/// signed in).
+/// issued there (each a link, or ALL), the unknown species (`unknown`),
+/// the unlisted species the hunter found there (`identified`: their names,
+/// links after [`links`]'), and the hunter's records there (`rec`; none:
+/// no hunter signed in).
 pub fn lines(
     cat: &Catalog,
     rules: &Rules,
     area: usize,
     unknown: usize,
+    identified: &[String],
     rec: Option<&Record>,
 ) -> Vec<Line> {
     let Some(it) = cat.areas.get(area) else {
@@ -77,6 +86,9 @@ pub fn lines(
         v.push(Line::Fact("TIMES", s));
     }
     let links = links(cat, rules, area);
+    // Links are numbered as the lines list them: the animals, those
+    // identified, then the weapons.
+    let mut k = 0;
     for (tab, head) in [
         (Tab::Targets, "LICENSED SPECIMENS"),
         (Tab::Arms, "AUTHORISED ARMS"),
@@ -86,25 +98,47 @@ pub fn lines(
         match issued_on(cat, rules, area, tab) {
             None => v.push(Line::Item("ALL".into())),
             Some(l) if l.is_empty() => v.push(Line::Item("NONE AUTHORISED".into())),
-            Some(_) => v.extend(links.iter().enumerate().filter(|(_, l)| l.0 == tab).map(
-                |(k, &(t, i))| {
+            Some(_) => {
+                for &(t, i) in links.iter().filter(|l| l.0 == tab) {
                     let name = cat.list(t).get(i).map_or("", |x| x.name.as_str());
-                    Line::Link(k, name.trim().to_uppercase())
-                },
-            )),
+                    v.push(Line::Link(k, name.trim().to_uppercase()));
+                    k += 1;
+                }
+            }
         }
         if tab == Tab::Targets {
             v.push(Line::Item(format!("TOTAL DINOSAURS UNKNOWN: {unknown}")));
+            if !identified.is_empty() {
+                v.push(Line::Head("IDENTIFIED, NOT LICENSED"));
+                for n in identified {
+                    v.push(Line::Link(k, n.trim().to_uppercase()));
+                    k += 1;
+                }
+            }
         }
     }
     v.push(Line::Blank);
     v.push(Line::Head("HUNTER RECORDS"));
     match rec {
         None => v.push(Line::Item("NO HUNTER SIGNED IN".into())),
-        Some(r) => v.push(Line::Fact(
-            "HUNTS",
-            format!("{} COMPLETED", r.hunts_on(&it.stem)),
-        )),
+        Some(r) => v.extend(records(r, &it.stem, &it.name)),
+    }
+    v
+}
+
+/// The hunter's records on the map with file stem `map` and name `title`:
+/// hunts deployed and completed, deaths, kills and kills per hunt.
+fn records(r: &Record, map: &str, title: &str) -> Vec<Line> {
+    let (deployed, kills) = (r.deploys_on(map), r.kills_on(map, title));
+    let mut v = vec![
+        Line::Fact("DEPLOYED", format!("{deployed} HUNTS")),
+        Line::Fact("HUNTS", format!("{} COMPLETED", r.hunts_on(map))),
+        Line::Fact("DEATHS", r.deaths_on(map).to_string()),
+        Line::Fact("KILLS", kills.to_string()),
+    ];
+    if deployed > 0 {
+        let avg = kills as f32 / deployed as f32;
+        v.push(Line::Fact("PER HUNT", format!("{avg:.1} KILLS")));
     }
     v
 }

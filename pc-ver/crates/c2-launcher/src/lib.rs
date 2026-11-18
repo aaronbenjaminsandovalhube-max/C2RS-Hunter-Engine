@@ -143,6 +143,12 @@ pub mod theme {
         )
     }
 
+    /// Section labels: white in both looks, so they read apart from the
+    /// gold accents and buttons around them.
+    pub fn section() -> Color32 {
+        Color32::from_rgb(255, 255, 255)
+    }
+
     /// Instance borders and the Play button: yellow in both looks.
     pub fn yellow() -> Color32 {
         Color32::from_rgb(255, 214, 64)

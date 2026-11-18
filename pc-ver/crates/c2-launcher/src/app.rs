@@ -377,7 +377,7 @@ impl Launcher {
 
     fn instance_build_heading(&mut self, ui: &mut egui::Ui) {
         if let Some(r) = self.active_recipe() {
-            ui.label(RichText::new(format!("Instance: {}", r.id())).color(theme::gold()));
+            ui.label(RichText::new(format!("Instance: {}", r.id())).color(theme::section()));
             help(ui, "Rebuilds from the saved recipe using the current tools and app. Output choices are remembered for this instance.");
         }
     }

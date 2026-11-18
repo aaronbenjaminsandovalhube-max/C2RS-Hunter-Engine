@@ -38,7 +38,7 @@ impl Launcher {
         });
         ui.add_space(8.0);
         panel(ui, |ui| {
-            ui.label(RichText::new("What goes on").color(theme::gold()));
+            ui.label(RichText::new("What goes on").color(theme::section()));
             let on = self.cfg.enabled_addons().len();
             let overlays = self.cfg.overlays.len();
             let standalones = self.cfg.enabled_standalones().len();
@@ -88,7 +88,7 @@ impl Launcher {
         changed |= panel(ui, |ui| self.wiiu_art_ui(ui));
         ui.add_space(8.0);
         panel(ui, |ui| {
-            ui.label(RichText::new("The app").color(theme::gold()));
+            ui.label(RichText::new("The app").color(theme::section()));
             match find_tool(crate::wiiu::APP, self.cfg.tools.as_deref()) {
                 Some(p) => {
                     ui.label(
@@ -178,7 +178,7 @@ impl Launcher {
     pub(super) fn wiiu_art_ui(&mut self, ui: &mut egui::Ui) -> bool {
         use crate::cia::{WIIU_DRC, WIIU_ICON, WIIU_TV};
         let mut changed = false;
-        ui.label(RichText::new("Wii U Menu art (your own)").color(theme::gold()));
+        ui.label(RichText::new("Wii U Menu art (your own)").color(theme::section()));
         help(
             ui,
             "Per install: the icon, and the start screens on the TV and the GamePad while it              loads. Not picked: cut from the game's own menu picture.",

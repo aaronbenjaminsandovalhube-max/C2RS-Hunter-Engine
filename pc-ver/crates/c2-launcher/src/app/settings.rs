@@ -5,7 +5,7 @@ impl Launcher {
     pub(super) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Settings");
         if panel(ui, |ui| {
-            ui.label(RichText::new("Look").color(theme::gold()));
+            ui.label(RichText::new("Look").color(theme::section()));
             help(
                 ui,
                 "The launcher's colours, fonts and frames. Legacy is the launcher's earlier look. \
@@ -26,14 +26,14 @@ impl Launcher {
         }
         ui.add_space(8.0);
         if panel(ui, |ui| {
-            ui.label(RichText::new("Window").color(theme::gold()));
+            ui.label(RichText::new("Window").color(theme::section()));
             self.ui_scale_ui(ui)
         }) {
             self.save();
         }
         ui.add_space(8.0);
         panel(ui, |ui| {
-            ui.label(RichText::new("Tools folder").color(theme::gold()));
+            ui.label(RichText::new("Tools folder").color(theme::section()));
             help(
                 ui,
                 "Where c2-pc, c2-vr, c2-cook and c2-3ds.3dsx (and for .cia builds c2-3ds.elf, makerom \
@@ -87,7 +87,7 @@ impl Launcher {
         self.search_dirs_ui(ui);
         ui.add_space(8.0);
         if panel(ui, |ui| {
-            ui.label(RichText::new("Advanced").color(theme::gold()));
+            ui.label(RichText::new("Advanced").color(theme::section()));
             let changed = ui
                 .checkbox(
                     &mut self.cfg.show_advanced,
@@ -109,7 +109,7 @@ impl Launcher {
     /// The survival switch: whether the games' menus (the original menus
     /// and the DHC OS terminal) offer survival. True when it changed.
     pub(super) fn survival_ui(&mut self, ui: &mut egui::Ui) -> bool {
-        ui.label(RichText::new("Game modes").color(theme::gold()));
+        ui.label(RichText::new("Game modes").color(theme::section()));
         let phone = self.has_phone_base();
         let changed = if phone {
             let mut on = true;
@@ -147,7 +147,7 @@ impl Launcher {
     pub(super) fn search_dirs_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
         panel(ui, |ui| {
-            ui.label(RichText::new("Mod and add-on folders").color(theme::gold()));
+            ui.label(RichText::new("Mod and add-on folders").color(theme::section()));
             help(
                 ui,
                 "Where Play, the builds and Fix missing look for an instance's base game and \

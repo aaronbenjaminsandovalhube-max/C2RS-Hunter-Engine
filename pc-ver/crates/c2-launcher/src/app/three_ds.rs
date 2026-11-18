@@ -162,7 +162,7 @@ impl Launcher {
                  executable (chmod +x).",
             );
             ui.add_space(6.0);
-            ui.label(RichText::new("Home menu art (your own)").color(theme::gold()));
+            ui.label(RichText::new("Home menu art (your own)").color(theme::section()));
             for (label, size, slot, filter) in [
                 ("Icon", Some(ICON), &mut t.icon, &["png"][..]),
                 ("Banner", Some(BANNER), &mut t.banner, &["png"][..]),

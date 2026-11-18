@@ -243,7 +243,7 @@ impl Editor {
         let mut changed = false;
         panel(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("PC or mobile").color(theme::gold()));
+                ui.label(RichText::new("PC or mobile").color(theme::section()));
                 help(
                     ui,
                     "where the mobile game's values differ; PC unless you pick mobile",
@@ -346,7 +346,7 @@ impl Editor {
         let game_start = values.start.unwrap_or(100);
         panel(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("New hunter's points").color(theme::gold()));
+                ui.label(RichText::new("New hunter's points").color(theme::section()));
                 let mut v = self.edits.start.unwrap_or(game_start);
                 if ui
                     .add(egui::DragValue::new(&mut v).range(0..=1_000_000))
@@ -422,7 +422,7 @@ impl Editor {
         }
         let mut changed = false;
         panel(ui, |ui| {
-            ui.label(RichText::new(title).color(theme::gold()));
+            ui.label(RichText::new(title).color(theme::section()));
             egui::Grid::new(title)
                 .striped(true)
                 .num_columns(4)

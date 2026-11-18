@@ -19,7 +19,7 @@ impl Editor {
         let mut ask = BaseAsk::Nothing;
         let r = &mut self.recipe;
         panel(ui, |ui| {
-            ui.label(RichText::new("Instance").color(theme::gold()));
+            ui.label(RichText::new("Instance").color(theme::section()));
             egui::Grid::new("recipe-edit-info")
                 .spacing([10.0, 4.0])
                 .show(ui, |ui| {
@@ -38,7 +38,7 @@ impl Editor {
         });
         ui.add_space(6.0);
         panel(ui, |ui| {
-            ui.label(RichText::new("Base game").color(theme::gold()));
+            ui.label(RichText::new("Base game").color(theme::section()));
             help(
                 ui,
                 "The game this instance is built on: your Carnivores 2 folder (the one with \

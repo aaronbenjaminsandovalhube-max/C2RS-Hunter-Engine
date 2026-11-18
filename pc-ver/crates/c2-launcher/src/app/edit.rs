@@ -107,7 +107,7 @@ impl Launcher {
                     .inner;
                 ui.add_space(6.0);
                 if panel(ui, |ui| {
-                    ui.label(RichText::new("Menu").color(theme::gold()));
+                    ui.label(RichText::new("Menu").color(theme::section()));
                     self.menu_style_ui(ui, false)
                 }) {
                     self.save();
@@ -160,7 +160,7 @@ impl Launcher {
     fn importers_ui(&mut self, ui: &mut egui::Ui) {
         let busy = self.busy();
         panel(ui, |ui| {
-            ui.label(RichText::new("Import").color(theme::gold()));
+            ui.label(RichText::new("Import").color(theme::section()));
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(

@@ -92,6 +92,8 @@ impl HuntView {
             c2_core::mee::tune(&mut species, t);
         }
         super::variants::load(&huntdat, &setup.map, &mut species)?;
+        // Shadow mode: the species registry is checked and logged, never used.
+        crate::species_cli::check_hunt(&huntdat);
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.pc.survival_budget == 0 {

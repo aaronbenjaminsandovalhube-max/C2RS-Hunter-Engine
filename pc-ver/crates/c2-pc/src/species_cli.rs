@@ -1,0 +1,337 @@
+//! The species registry from the command line (docs/SPECIES-VARIANTS.md
+//! P1, P4), shadow mode only:
+//!
+//! - `c2-pc mod species GAME_DIR... [--combined BUILT_GAME_DIR]` prints the
+//!   registry of each game folder and, with a built combined game, where
+//!   today's name lookups pick another character than the registry would.
+//! - `recipe build --species-registry` writes `HUNTDAT/SPECIES.TOML` beside
+//!   the pack's other files and prints rebinds a previous build's IDs need.
+//!
+//! Nothing here changes what a hunt, a menu or a record uses.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Context, Result};
+use c2_formats::res_txt::ResTxt;
+use c2_mods::species::{self, packed, rebind, Registry};
+
+/// One source: its recipe source ID and its game folders (a base may have
+/// overlays).
+pub struct SourceDir {
+    pub id: String,
+    pub dirs: Vec<PathBuf>,
+}
+
+fn read_res(v: &c2_vfs::Vfs, path: &str) -> Result<ResTxt> {
+    let data = v.read(path)?;
+    Ok(ResTxt::parse(&String::from_utf8_lossy(&data))?)
+}
+
+/// The registry of one source, read from its own files.
+pub fn registry(s: &SourceDir) -> Result<Registry> {
+    let v = c2_mods::vanilla(&s.dirs).with_context(|| format!("reading source '{}'", s.id))?;
+    let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+    let parts = if s.dirs.len() > 1 {
+        c2_mods::standalone::base_parts(&s.dirs)
+    } else {
+        s.dirs.first().and_then(|d| c2_mods::standalone::parts(d))
+    }
+    .with_context(|| format!("source '{}': no game menu", s.id))?;
+    let areas: Vec<u32> = (1..=parts.areas as u32).collect();
+    let loose: Vec<String> = v
+        .files()
+        .map(|(p, _)| p.to_string())
+        .filter(|p| {
+            let up = p.to_ascii_uppercase();
+            up.ends_with(".CAR") && !up.starts_with("HUNTDAT/WEAPONS/")
+        })
+        .filter_map(|p| p.get("HUNTDAT/".len()..).map(str::to_string))
+        // The engine's own models (ship, bag, muzzle flash) sit at the root.
+        .filter(|p| p.contains('/'))
+        .collect();
+    let read = |file: &str| -> Option<Vec<u8>> {
+        let key = species::model_key(file);
+        v.read(&format!("HUNTDAT/{key}")).ok()
+    };
+    Ok(species::discover(&species::Source {
+        id: &s.id,
+        res: &res,
+        menu: &parts.huntables,
+        areas: &areas,
+        loose_models: &loose,
+        model: Some(&read),
+    })?)
+}
+
+/// `ID=DIR` or a bare folder (its ID the folder's slug).
+fn source_arg(arg: &str) -> SourceDir {
+    match arg.split_once('=') {
+        Some((id, dir)) if !id.contains(['/', '\\']) => SourceDir {
+            id: id.to_string(),
+            dirs: vec![PathBuf::from(dir)],
+        },
+        _ => {
+            let dir = PathBuf::from(arg);
+            let id = dir
+                .file_name()
+                .map(|n| c2_mods::manifest::slug(&n.to_string_lossy()))
+                .unwrap_or_else(|| "source".into());
+            SourceDir {
+                id,
+                dirs: vec![dir],
+            }
+        }
+    }
+}
+
+/// `c2-pc mod species ...`.
+pub fn report(args: &[String], combined: Option<&Path>) -> Result<()> {
+    if args.is_empty() {
+        bail!("usage: c2-pc mod species [ID=]GAME_DIR... [--combined BUILT_GAME_DIR]");
+    }
+    let combined = combined
+        .map(|d| -> Result<(ResTxt, Vec<String>)> {
+            let v = c2_mods::vanilla(&[d.to_path_buf()])?;
+            let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+            let menu = c2_mods::standalone::parts(d)
+                .map(|p| p.huntables)
+                .unwrap_or_default();
+            Ok((res, menu))
+        })
+        .transpose()?;
+    for a in args {
+        let s = source_arg(a);
+        let reg = registry(&s)?;
+        print!("{}", species::report::text(&reg));
+        if let Some((res, menu)) = &combined {
+            combined_diffs(&reg, res, menu);
+        }
+        println!();
+    }
+    Ok(())
+}
+
+/// Where the combined game's name lookups (the first character with a menu
+/// entry's name) differ from the registry's default variants.
+fn combined_diffs(reg: &Registry, res: &ResTxt, menu: &[String]) {
+    let prefix = packed::infer_prefix(reg, res);
+    let (p, notes) = packed::pack(&[(reg, prefix.as_deref())], res);
+    let blocks = res.section("characters").map_or(&[][..], |s| &s.blocks);
+    let name_of = |i: usize| {
+        blocks
+            .get(i)
+            .and_then(|b| b.get(&["name"]))
+            .map(|n| n.trim().trim_matches('\'').trim().to_string())
+            .unwrap_or_default()
+    };
+    let canon = c2_mods::variants::canonical;
+    println!(
+        "  combined game (prefix {}): {} variants mapped, {} not found",
+        prefix.as_deref().unwrap_or("none"),
+        p.sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .flat_map(|s| &s.morphs)
+            .map(|m| m.variants.len())
+            .sum::<usize>(),
+        notes.len()
+    );
+    // This source's characters in the combined game, by index.
+    let mine: std::collections::BTreeMap<usize, &species::VariantId> = p
+        .sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .flat_map(|s| &s.morphs)
+        .flat_map(|m| &m.variants)
+        .map(|v| (v.index, &v.id))
+        .collect();
+    for s in p.sources.iter().flat_map(|s| &s.species) {
+        let Some(slot) = s.slot else { continue };
+        let Some(default) = s
+            .morphs
+            .iter()
+            .flat_map(|m| &m.variants)
+            .find(|v| v.id == s.default)
+        else {
+            continue;
+        };
+        // The combined menu entries this species may be listed under (the
+        // combine appends " (game)" to a clashing name).
+        let own = canon(&s.name);
+        let mut entries: Vec<(String, usize)> = Vec::new();
+        for m in menu
+            .iter()
+            .filter(|m| canon(m) == own || canon(m).starts_with(&format!("{own} (")))
+        {
+            match entries.iter_mut().find(|(n, _)| n == m) {
+                Some(e) => e.1 += 1,
+                None => entries.push((m.clone(), 1)),
+            }
+        }
+        for (m, times) in entries {
+            let today = (0..blocks.len()).find(|&i| canon(&name_of(i)) == canon(&m));
+            if today == Some(default.index) {
+                continue;
+            }
+            let found = match today {
+                None => "no character".to_string(),
+                Some(i) => match mine.get(&i) {
+                    Some(id) => format!("#{i} {id}"),
+                    None => format!("#{i} '{}' of another source", name_of(i)),
+                },
+            };
+            let times = if times > 1 {
+                format!(" (listed {times} times)")
+            } else {
+                String::new()
+            };
+            println!(
+                "    menu '{m}'{times}, source slot {slot}: today {found}; registry default #{} {}",
+                default.index, default.id
+            );
+        }
+    }
+    let check = packed::check(&p, res);
+    for m in check.mismatches.iter().take(20) {
+        println!("    check: {m}");
+    }
+}
+
+/// The recipe's sources as registry inputs: the base (with its overlays),
+/// then each standalone by its recipe ID.
+pub fn recipe_sources(bases: &[PathBuf], standalones: &[(String, PathBuf)]) -> Vec<SourceDir> {
+    std::iter::once(SourceDir {
+        id: c2_mods::variants::BASE.into(),
+        dirs: bases.to_vec(),
+    })
+    .chain(standalones.iter().map(|(id, dir)| SourceDir {
+        id: id.clone(),
+        dirs: vec![dir.clone()],
+    }))
+    .collect()
+}
+
+/// The previous build's registry, if it wrote one.
+pub fn previous(pack_dir: &Path) -> Option<packed::Packed> {
+    let text = std::fs::read_to_string(pack_dir.join(packed::PATH)).ok()?;
+    match packed::Packed::parse(&text) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            tracing::warn!("{}: {e}", pack_dir.join(packed::PATH).display());
+            None
+        }
+    }
+}
+
+/// Prints the rebinds `registries` need against `before`. Each is
+/// unresolved: it is applied only when the user confirms it (later, in the
+/// Variant Manager); until then nothing is bound to the new ID.
+pub fn print_rebinds(before: &packed::Packed, registries: &[Registry]) -> usize {
+    let mut n = 0;
+    for reg in registries {
+        let Some(old) = before.sources.iter().find(|s| s.id == reg.source) else {
+            continue;
+        };
+        for r in rebind::proposals(&old.known, reg) {
+            n += 1;
+            let what = match r.proposals.as_slice() {
+                [] => "no replacement found".to_string(),
+                [p] => format!(
+                    "proposed {}{}",
+                    p.id,
+                    if p.same_content {
+                        " (same content, moved)"
+                    } else {
+                        ""
+                    }
+                ),
+                many => format!(
+                    "{} possible: {}",
+                    many.len(),
+                    many.iter()
+                        .map(|p| p.id.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
+            println!(
+                "  species: unresolved rebind {} '{}': {what}; not applied (needs confirmation)",
+                r.old.id, r.old.name
+            );
+        }
+    }
+    n
+}
+
+/// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out` (shadow mode:
+/// nothing reads it for play). Returns the mapping notes.
+pub fn write_packed(out: &Path, registries: &[Registry]) -> Result<Vec<String>> {
+    let v = c2_mods::vanilla(&[out.to_path_buf()])?;
+    let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+    let prefixes: Vec<Option<String>> = registries
+        .iter()
+        .map(|r| {
+            if r.source == c2_mods::variants::BASE {
+                None
+            } else {
+                packed::infer_prefix(r, &res)
+            }
+        })
+        .collect();
+    let sources: Vec<(&Registry, Option<&str>)> = registries
+        .iter()
+        .zip(&prefixes)
+        .map(|(r, s)| (r, s.as_deref()))
+        .collect();
+    let (p, notes) = packed::pack(&sources, &res);
+    let text = p.to_toml().map_err(anyhow::Error::msg)?;
+    let path = out.join(packed::PATH);
+    std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+    let check = packed::check(&p, &res);
+    tracing::info!(
+        "species registry (shadow): {} variants written to {}, {} check mismatches",
+        check.variants,
+        path.display(),
+        check.mismatches.len()
+    );
+    Ok(notes)
+}
+
+/// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is
+/// one, and logs how it matches the loaded game. Never acted on.
+pub fn check_hunt(huntdat: &Path) {
+    let Some(path) = crate::area_view::find_file(huntdat, "SPECIES.TOML") else {
+        return;
+    };
+    let result = std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| packed::Packed::parse(&t))
+        .and_then(|p| {
+            let res = crate::area_view::find_file(huntdat, "_RES.TXT")
+                .ok_or_else(|| "no _RES.TXT".to_string())
+                .and_then(|r| std::fs::read(r).map_err(|e| e.to_string()))
+                .and_then(|d| {
+                    ResTxt::parse(&String::from_utf8_lossy(&d)).map_err(|e| e.to_string())
+                })?;
+            Ok(packed::check(&p, &res))
+        });
+    match result {
+        Ok(c) if c.mismatches.is_empty() => {
+            tracing::info!(
+                "species registry (shadow): {} variants match the loaded game",
+                c.variants
+            );
+        }
+        Ok(c) => {
+            tracing::warn!(
+                "species registry (shadow): {} of {} variants do not match the loaded game",
+                c.mismatches.len(),
+                c.variants
+            );
+            for m in c.mismatches.iter().take(20) {
+                tracing::warn!("species registry: {m}");
+            }
+        }
+        Err(e) => tracing::warn!("species registry (shadow): {}: {e}", path.display()),
+    }
+}

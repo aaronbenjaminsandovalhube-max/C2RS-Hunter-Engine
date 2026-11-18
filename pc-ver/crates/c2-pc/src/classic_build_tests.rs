@@ -38,8 +38,17 @@ fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
 }
 
 fn build(recipe: &Path, game: &Path, out: &Path, classic: bool) {
-    build_recipe(recipe, &[game.to_path_buf()], &[], None, out, true, classic)
-        .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
+    build_recipe(
+        recipe,
+        &[game.to_path_buf()],
+        &[],
+        None,
+        out,
+        true,
+        classic,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
 }
 
 /// Every file under `dir` and its bytes.

@@ -346,6 +346,9 @@ impl Verified {
 
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
+/// `species`: also write the species registry (shadow mode,
+/// `--species-registry`; [`crate::species_cli`]).
+#[allow(clippy::too_many_arguments)]
 pub fn build_recipe(
     recipe_path: &Path,
     bases: &[PathBuf],
@@ -354,6 +357,7 @@ pub fn build_recipe(
     out: &Path,
     accept_base: bool,
     classic: bool,
+    species: bool,
 ) -> Result<()> {
     let (r, warnings) = c2_mods::recipe::Recipe::load_checked(recipe_path)?;
     for w in warnings {
@@ -383,6 +387,19 @@ pub fn build_recipe(
             .collect()
     };
     let bases = &bases[..];
+    // The species registry, read from each source's own files before the
+    // previous build is replaced (shadow mode: warnings only, never fatal).
+    let registries = if species {
+        let games: Vec<(String, PathBuf)> = r
+            .standalones
+            .iter()
+            .map(|m| m.id.clone())
+            .zip(Verified::roots(&found.games)?)
+            .collect();
+        species_registries(bases, &games, out)
+    } else {
+        Vec::new()
+    };
     let mut pack = if r.standalones.is_empty() {
         let v = vanilla(bases)?;
         let (sources, opts) = c2_mods::recipe::prepare(recipe_path, &r, &found.mods, &v)?;
@@ -462,12 +479,46 @@ pub fn build_recipe(
         tracing::warn!("{}: {w}", recipe_path.display());
     }
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+    if species {
+        match crate::species_cli::write_packed(out, &registries) {
+            Ok(notes) => {
+                for n in notes.iter().take(20) {
+                    tracing::info!("species registry: {n}");
+                }
+            }
+            Err(e) => tracing::warn!("species registry not written: {e:#}"),
+        }
+    }
     tracing::info!(
         "built {} — see {}",
         out.display(),
         out.join(c2_mods::pack::REPORT_FILE).display()
     );
     Ok(())
+}
+
+/// Each source's species registry, and the rebinds the previous build's
+/// registry in `pack_dir` (if any) needs. A source that can't be read is
+/// left out with a warning.
+fn species_registries(
+    bases: &[PathBuf],
+    games: &[(String, PathBuf)],
+    pack_dir: &Path,
+) -> Vec<c2_mods::species::Registry> {
+    let registries: Vec<_> = crate::species_cli::recipe_sources(bases, games)
+        .iter()
+        .filter_map(|s| match crate::species_cli::registry(s) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                tracing::warn!("species registry: source '{}': {e:#}", s.id);
+                None
+            }
+        })
+        .collect();
+    if let Some(before) = crate::species_cli::previous(pack_dir) {
+        crate::species_cli::print_rebinds(&before, &registries);
+    }
+    registries
 }
 
 /// Where `play --recipe` keeps its combined game; a classic build (Play
@@ -508,6 +559,9 @@ pub struct RecipeArgs<'a> {
     pub accept_base: bool,
     /// `recipe build --classic`: Play Vanilla's build (no enhanced rules).
     pub classic: bool,
+    /// `recipe build --species-registry`: also write the species registry
+    /// (shadow mode).
+    pub species: bool,
 }
 
 /// `c2-pc recipe verify|build|new|base ...`.
@@ -522,6 +576,25 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
             let p = first()?;
             let r = c2_mods::recipe::Recipe::load(&p)?;
             let found = verify(&p, &r, bases, &mods_dirs(&r, &a.mods)?, a.accept_base)?;
+            // A previous build's species IDs this one no longer has.
+            let pack_dir = recipe_pack_dir(&p, false);
+            if crate::species_cli::previous(&pack_dir).is_some() {
+                if let Ok(games) = Verified::roots(&found.games) {
+                    let ids = r.standalones.iter().map(|m| m.id.clone());
+                    let games: Vec<(String, PathBuf)> = ids.zip(games).collect();
+                    let bases: Vec<PathBuf> = if r.overlays.is_empty() {
+                        bases.to_vec()
+                    } else {
+                        bases
+                            .iter()
+                            .take(1)
+                            .cloned()
+                            .chain(Verified::roots(&found.overlays).unwrap_or_default())
+                            .collect()
+                    };
+                    species_registries(&bases, &games, &pack_dir);
+                }
+            }
             if let Some(e) = &found.base_problem {
                 bail!("{e}")
             } else if found.complete() {
@@ -543,6 +616,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                 &out,
                 a.accept_base,
                 a.classic,
+                a.species,
             )
         }
         "new" => {

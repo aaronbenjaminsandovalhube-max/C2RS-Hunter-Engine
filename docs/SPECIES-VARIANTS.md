@@ -1,0 +1,653 @@
+# Species & Variant Manager: research and specification
+
+**Status:** revision 3 (2026-11-18). P1-P4 are implemented in shadow mode (§8): the registry is
+built, reported, packed on request and checked at hunt load. Menus, spawning, records, trophies,
+saves and the Field Guide do not read it. Revision 3 adds:
+
+- decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
+- the implementation record and the registry findings on real data (§8)
+
+Revision 2 added the identity guarantees (§3.2), score scaling (§3.7), the Field Guide comparison
+(§3.8) and the shadow-mode rollout (§5).
+
+Nothing here is in force until it is recorded in `DECISIONS.md` (§8.4).
+
+**Terms:**
+
+- **Character:** one `_RES.TXT` `characters` block.
+- **Variant:** one character as one appearance of a species. A **subvariant** is a variant under a
+  morph, as with Genesis sexes.
+- **Species:** what the Hunt menu, the record and the Field Guide treat as one animal.
+- **Source:** the base game, a standalone, or an add-on (or a collection child), named by its recipe
+  source ID.
+- **Source-native group:** variants that one source defines as one species.
+- **Cross-mod link:** species from different sources joined explicitly by the user.
+
+---
+
+## 0. Decisions in force for this design
+
+| # | Decision |
+|---|---|
+| D1 | Genesis: male and female are **subvariants under each of the 8 morphs**. All 16 entries, stats and spawn rules are kept. |
+| D2 | Roaming species: **original behaviour by default**. Grouping never adds spawns. |
+| D3 | One Hunt menu entry per source species. Every skin has its own internal identity. Display names are never identity on their own. |
+| D4 | Recipes: **schema 2** when new features are used. Schema 1 recipes load and behave as today. |
+| D5 | Custom rarity is an opt-in skin redistribution that keeps the species' total spawn frequency. The launcher explains that it changes the original variant distribution and possibly the context a skin is met in. Skin stats are kept. |
+| D6 | Rarity display: the source's rules and weights, plus optional simulated encounter estimates. **Raw ratios are never shown as percentages.** |
+| D7 | Platforms: a platform-independent representation. PC first (Android shares the PC library), then 3DS and Wii U. |
+| D8 | Ambient and water animals are in the architecture; huntables come first. |
+| D9 | Legacy `[[variants]]` groups keep their behaviour, with explicit migration options. |
+| D10 | The manager moves from the Balance page to the Add-ons page, organised by source mod. |
+| D11 | Saurophaganax: investigate the model and portrait association and add regression coverage before fixing anything. |
+| D12 | Original mode makes **identical spawn decisions for the same seed**. |
+| D13 | A kill or trophy keeps the **actual variant encountered**, not only the species. |
+| D14 | Identity must not collide and should survive mod updates. §3.2 explains where the first proposal failed this. |
+| D15 | No menu, spawn or save behaviour changes until the new system is validated against Anachronous and Genesis (§5, shadow mode). |
+| D16 | Score balancing keeps the author's relative scores between variants: multiplicative by default, fixed difference optional, per-variant manual override. Stats are never touched by a score change. |
+| D17 | The Field Guide compares an alternate skin's gameplay stats with the default variant's. It warns only on meaningful differences and keeps difficulty, reward and rarity apart. |
+| D18 | Score context: show the picked and unpicked scores when they differ, emphasising the one the current hunt configuration uses. The Field Guide stays understandable without advanced statistics. |
+| D19 | Morph labels: raw morph identifiers are kept unless a reliable label exists. Users can set display labels. Names derived from file names are suggestions, never facts. |
+| D20 | Encounter estimates: optional simulations in the launcher, sharing the `c2-parity spawns` implementation where possible, labelled as empirical estimates, never as exact probabilities. |
+| D21 | Rebinds: unresolved model rebinds are shown during recipe verification and in the Variant Manager. A rebind is applied only after explicit confirmation. |
+| D22 | Score precedence: a variant's pinned score beats the derived score, which beats the source's score. |
+| D23 | Original mode keeps the original spawn RNG sequence and character order. Custom rarity keeps the initial species spawn decisions and placement where technically possible; it never claims later gameplay is identical when a variant's stats or AI differ. |
+| D25 | `SPECIES.TOML` stays separate from `VARIANTS.TOML`: it holds resolved source identities and relationships; recipe-authored overrides stay in the recipe and `VARIANTS.TOML`. It is written only on request until activation is approved. |
+| D26 | Detailed comparisons list every verified numerical difference, small ones too (26 vs 25 health). Prominent difficulty warnings appear only for meaningful differences the engine actually reads. |
+| D27 | Genesis's secondary roster stays unresolved candidates unless more source evidence establishes a grouping. Grouping is never inferred from names or a reused `callNo` alone. |
+| D28 | `smellK` is handled as a separate original-game parity fix with its own investigation and tests, not in the species-registry change. |
+| D29 | Before gameplay activation: registry discovery covers add-ons, and the Saurophaganax investigation (P0b) and its regression coverage are done before menu or Field Guide resolution changes. |
+| D24 | Every variant's original stats and score relationships are kept unless the user overrides them. Source character names are never changed to ease grouping. Species from unrelated mods are never merged automatically on shared names, rigs, models or spawn slots. P1-P4 stay observational only. |
+
+---
+
+## 1. Assessment of the current pipeline
+
+### 1.1 Data flow today
+
+| Step | Code | What it does |
+|---|---|---|
+| Authoring | `c2-mods/src/variants.rs` (`Group`, `Member`, `validate`) | Recipe `[[variants]]`. A member is `(source, child, character name)`; one member is `menu_owner`. |
+| Percentages | `c2-mods/src/variants/distribution.rs` (`weight_on`, `check_totals`) | Each distribution (default, each overridden or limited map) must total 100. |
+| Catalog | `c2-mods/src/variants/catalog.rs` (`catalog`, `standalone`) | Base and add-on huntables come from `_RES.TXT`. A standalone's come from **its menu names** (`standalone/skip.rs:113`). |
+| Combine | `c2-mods/src/standalone/game.rs` (`add_res` 503-534, `add_menu` 581-586) | Appends a standalone's characters and renames name clashes to `Name (game)`. |
+| Residents | `c2-mods/src/variants/resident.rs` (`resolve` 107-118) | Finds a member by canonical name, **first match**. |
+| Preserve / finish | `c2-mods/src/variants/pack.rs` (`preserve` 83, `finish` 355, `token` 337) | Private asset copies, non-owner renames, `menuSlot`/`callNo`, `HUNTDAT/VARIANTS.TOML` (`Packed` v1), tokens. |
+| Build gates | `c2-mods/src/recipe.rs:805-811`, `c2-mods/src/validate.rs:537` | No variants with `recipe.skip`; none on 3DS or Wii U packs. |
+| Runtime | `c2-pc/src/hunt_view/variants.rs` (`load` 10-107) | Binds members. Copies the owner's **name and `base_score`** to every member. |
+| Spawn | `c2-core/src/dino/variants.rs` (`select_variant` 38-62), `c2-core/src/dino/place.rs` (89, 400-413, 465-503, 629) | Only the owner's links take part (`variant_owner_enabled`). Each spawn redraws the member from the **main** RNG. |
+| Score / trophy | `c2-core/src/game/trophies.rs` (181, 306-315), `c2-core/src/dino/variants.rs` (`remap_trophies`) | The owner's scoring rules; the trophy keeps a token. |
+| Balance | `c2-mods/src/balance.rs` (`apply` 619-637, `set_score` 492-510) | Writes a score to **one** `_RES.TXT` block found by name (a repeated name is `Name #2`). Scales that block's `overwrite`/`addition` scores proportionally, rounded to 0.5. |
+| Record | `c2-core/src/game/hunt_record.rs` (`record_name` 57-69), `c2-core/src/record.rs` | Kills are kept under the owner's name, with the member id as `skin`. |
+| Field Guide | `c2-pc/src/menu/specimens.rs` (`def_of` 96-102, `read_skins` 406), `c2-core/src/dhc/guide.rs`, `c2-core/src/dhc/specimen.rs` (`Specimen`, `Skin`), `c2-pc/src/menu/terminal/skin_box.rs` | The model is the first character whose name equals the menu name. Skins come from `VARIANTS.TOML` only. A `Skin` holds id, name and file; there are no per-skin stats. |
+| Hunt setup | `c2-pc/src/menu/load.rs:352-370`, `c2-pc/src/menu/roster.rs` (`hunt_scores` 44-73), `c2-pc/src/menu/terminal/prep.rs:246` | Portrait fallback, score line and carousel preview are matched **by name**. |
+| Roamers | `c2-core/src/mee.rs` (`roamers` 257-278), `c2-pc/src/menu/roster.rs` (`animal_order`) | One slot per unslotted huntable character. Identical names are hidden from the visible list. |
+| Menu slot | `c2-formats/src/mee.rs` (`menu_slot` 177-204), `c2-mods/src/pack.rs:1081-1118` | `menuSlot`, else `callNo`, else `charN` radar. The merge writes `menuSlot` by menu **name**. |
+| Launcher | `c2-launcher/src/recipe_edit/instance/variants.rs` (+ `model.rs`, `window.rs`), mounted at `recipe_edit/instance.rs:428` | On the **Balance** page (`app.rs:636-643` lists the tabs). |
+
+### 1.2 Worth keeping
+
+- Recipe-side authoring, with no `_RES.TXT` extension.
+- Exact-total validation.
+- Private asset copies.
+- Order-independent tokens.
+- The record's `skin` field.
+- `set_score`'s proportional scaling of picked-bonus scores.
+- Console refusal until a console runtime exists.
+
+### 1.3 Findings
+
+Verified means checked against real data. Code-derived means read from the code, not yet observed in
+the game.
+
+- **F1. The combine picks the wrong character for a menu entry (verified; the Aerosteon defect).**
+  - **Cause.** `add_res` renames every same-name character after the first to `Name (game)`.
+    `renames[name]` is overwritten each time, so the **last** duplicate wins, and `add_menu` gives that
+    name to the menu entry.
+  - **Aerosteon.** In a combined build with Anachronous, `Aerosteon (anachronous)` resolves to
+    `ALBINO/aerosteonalb.car`. The normal Aerosteon keeps the bare name and is off the menu.
+  - **Ingentia.** `Ingentia (anachronous)` resolves to `ingentia2.car`; two characters share that name.
+  - **What still works.** Spawning, because `callNo` gives the slot.
+  - **What is wrong.** Every name lookup:
+    - the Field Guide model
+    - the carousel preview
+    - the portrait fallback
+    - the score line (the albino's 50, not 20)
+    - the record name: kills split across `Aerosteon` and `Aerosteon (anachronous)`
+- **F2. Duplicate roaming entries (verified from build data and code).** Anachronous's two Carnotaurus
+  (ai 25, area 4, spawn group 7 at 0.85 / 0.15) become `Carnotaurus` and `Carnotaurus (anachronous)`.
+  `roamers()` offers both, and the second is the rare `carnotaurus2.car`.
+- **F3. Identity can't address duplicates (code).**
+  - `Placed::characters` holds two `aerosteon` keys, and `resident::resolve` takes the first.
+  - The catalog lists standalone menu names only.
+- **F4. Genesis menu names never match its characters (code).**
+  - **Cause.** The menu lists `Stegosaurus`; the characters are `Stegosaurus (F)`/`(M)`. Every name
+    lookup in §1.1 misses.
+  - **Field Guide and setup.** No model and no score line.
+  - **Merge.** No `menuSlot` written.
+  - **Balance.** A balance score for `Stegosaurus` finds no `_RES.TXT` block, so it is skipped.
+- **F5. `callNo` is not species identity (code).**
+  - **Cause.** Genesis Troodon (16 entries, night only on areas 1/4/5/6/8, measured with
+    `c2-parity spawns`) has `callNo = 0`, which is Stegosaurus's slot. `menu_slot()` puts it in slot 0.
+  - **Effect.** `spawn_picked_anywhere` (`c2-core/src/mee.rs:135-143`) may bring Troodon to any map
+    when Stegosaurus is picked.
+  - **Not yet confirmed.** `c2-parity spawns` skips that step.
+- **F6. Recipe groups remove source rarity (code).** Non-owner links are dropped, and members are
+  substituted at each spawn. That fits cross-mod links. It would destroy source-native rarity:
+  - **Anachronous albinos** are in their own group 10 (rate 0.05, randomised, every map, picked or
+    not).
+  - **Genesis morphs** share links with their own ratios.
+- **F7. Recipe groups flatten score (code).**
+  - **Score is forced.** `hunt_view/variants.rs:85-89` forces the owner's `base_score`.
+  - **Anachronous stats differ per skin.** Aerosteon albino: health 25 vs 26, `runspd` 1.9 vs 2.1,
+    basescore 50 vs 14 (20 when picked). Ingentia and Aucasaurus also differ in `aggress` and the senses.
+- **F8. Ratios are not percentages (measured).**
+  - **Measurement.** Genesis area 2, day, nothing picked, 100 hunts.
+  - **Result.** Stegosaurus (F) normal and (M) normal both have ratio 0.75, but are present in 43% and
+    19% of hunts.
+  - **Why.** Pack leaders are always the pack's first member, and non-random groups take entries in
+    turn.
+- **F9. Group identity is fragile (code).** The editor's `set_parent` (`model.rs:97`) changes the
+  group id. Tokens hash the group id, so that card's trophies are orphaned.
+- **F10. Balance breaks the author's score relationships (code).** A score edit reaches only the first
+  same-name block. Setting Anachronous Aerosteon to 100 leaves the albino at 50: ratio 0.5 instead of
+  the author's 2.5. Health edits behave the same way.
+- **F11. Saurophaganax (hypothesis, unverified).**
+  - **Layout.** `Variants/VariantA|B|C` ship three same-rig models with their own `DINO9`/`CALL9` art
+    and no entries. The readme calls them "alternate skins".
+  - **What the code suggests.** `loose.rs` `gather` takes all of them. Its file map returns the
+    **first** match in sorted order (`C+/` < `C2/` < `Variants/`). `C+` is not recognised as a
+    Carnivores+ copy (`for_plus` looks for "carnivores+"). So the Carnivores+ copy's art and model may
+    win over the C2 copy.
+  - **Next step.** To be investigated (P0b) before anything is fixed.
+- **F12. Names feed behaviour (code).** Predation diets, `_WORLD.TXT` secrets and spawn-ecosystem
+  lines look species up by name. Renaming characters to fix F1 would therefore change gameplay, which
+  is why the fix must leave names alone (§3.9).
+
+---
+
+## 2. How each source encodes skins and rarity
+
+All checked pairs share an identical rig: Anachronous Aerosteon, Carnotaurus and Rauisuchus; Genesis
+Stegosaurus; all five Saurophaganax models. That is **supporting evidence only**.
+
+| | Anachronous (release 5) | Genesis Redux 2.0 | Recipe `[[variants]]` | Add-on alternates (Saurophaganax) |
+|---|---|---|---|---|
+| Skin unit | A character | A character | A recipe member naming a character | A model file, no entry |
+| Name | Same as the species | Species + `(F)`/`(M)`; the menu name has no suffix | Any | n/a |
+| Species binding | Slotted: same `callNo` + `overwrite charN` on rare skins. Roaming: same name and AI | Same `callNo`; morphs and sexes share pack group 0 | The `menu_owner`'s slot | The add-on's one entry |
+| Axes | normal / `2` / `male` / `ALBINO/…alb` | 8 morphs × 2 sexes | Free | A/B/C |
+| Stats | **Differ** (health, speed, aggress, senses, score, survival index) | Identical apart from `file` and ratios | Member's own; score and name forced to the owner's | The main entry's |
+| Rarity | Separate links. Albinos in group 10; normals often only under `overwrite charN`. Roamers: complementary ratios in one group (0.85/0.15) or different groups (`rauisuchus2` in group 1, siblings in group 3) | Ratios in shared links: 0.75/0.85 normal, 0.25/0.15 regional, 0.01 leucistic and piebald, 0.001 melanistic and albino | Percentages totalling 100 per map | None |
+| Map / time | `overwrite areaN` (Carnotaurus area 4); `MAPEXC/` | Main roster: none. Secondary: `overwrite area… time2` | `maps`, `map_weights` | None |
+| Hint | Purple radar (165,0,200) on rare skins | Shared radar colour | — | — |
+
+---
+
+## 3. Canonical model
+
+### 3.1 Principles
+
+1. **Source-scoped grouping** on evidence the source declares (§3.4). Nothing is grouped across
+   sources automatically. Anachronous and Genesis Carnotaurus stay separate species.
+2. **Source data is never rewritten to express a choice.** Choices are recipe overlays keyed by ID.
+   Removing an overlay restores the original exactly.
+3. **Each variant keeps its own gameplay block.** That covers stats, AI tuning, radar, spawn links and
+   score relationships. Inheriting is an explicit choice.
+4. **Two rarity modes**, never mixed silently (§3.5).
+5. **One resolver** for the Hunt menu, runtime, record, trophies and Field Guide. Display names are
+   labels only.
+
+### 3.2 Identities and their guarantees
+
+The first proposal, `<source>:<model path>`, **can collide**:
+
+- 61 Fallen Kings characters in the combined build share `blank.car`, setting their real model per
+  area.
+- CClassic MEE has pairs sharing one model (`lifran3.car`, `coelu4.car`).
+
+Anachronous (62 characters) and Genesis (123) have no shared paths and no per-area model overrides.
+The revised scheme:
+
+**`VariantId` = `<source>` `:` `<model key>` [`|` `<qualifier>`]**
+
+- `source`: the recipe source ID (`base`, a standalone ID, an add-on ID, `addon/child`). It is unique
+  within a recipe. Ad-hoc `--mod` runs derive IDs from folder names and rename clashes `id-2` in load
+  order (`pack.rs:906-916`), so their IDs are stable only between identical runs.
+- `model key`: the character's unconditioned `file`, lower-case, `/`-separated, relative to the
+  **source's own** `HUNTDAT`. It is computed from the source's `_RES.TXT`, never the combined one, so
+  the combine's `MODS/<slug>/` prefix and slug suffixes don't matter.
+- `qualifier`: added only when the model key is shared within the source, or is a placeholder
+  (`blank.car`). It is the first of these that is unique:
+  1. the first per-area model (`overwrite areaN { file }`)
+  2. the canonical name
+  3. `#n`, the occurrence among the remaining ties. This is a weak identity, marked in the registry
+     and pinned by the user's confirmation.
+- **The build refuses** any source in which two characters end with the same ID. It never resolves
+  silently.
+
+**`SpeciesId`** = `<source>:menu:<canonical menu name>` for a menu species, or
+`<source>:roam:<default VariantId>` for a roaming species. Roaming species are keyed by their default
+variant rather than a name, so two same-name roamers that aren't grouped never share an ID.
+
+**`MorphId`** (D1) = `<SpeciesId>/<morph key>`. The morph key comes from the file-name pattern
+(`stego_<morph><sex>.car` → `moj`), else from the variant's own ID.
+
+**`LinkId`** = `link:<slug>`. It is fixed when created and **never changes when the owner changes**
+(fixes F9).
+
+**Fingerprint:** each variant stores a hash of its source block and its model bytes. It is used for
+change detection, **not identity**.
+
+**How IDs fare under mod updates:**
+
+| Mod update | ID |
+|---|---|
+| Entries reordered, renamed, re-statted or re-rated; entries added | Unchanged |
+| Combine renames or renumbering; load order | Unchanged |
+| Model content changed, same path | Unchanged; fingerprint flags "source changed" |
+| Model file renamed or moved | **Lost.** The registry proposes a rebind (same source, name, AI, rig and texture similarity). The user confirms, and the old ID is kept as an alias |
+| Qualifier changed (per-area model, name, tie order) | Lost for qualified IDs only; rebound the same way |
+
+So IDs **cannot collide within a build**, because the build refuses ambiguity. They survive every
+update except a moved model. That case is detected and needs one confirmation; nothing is ever bound
+silently.
+
+### 3.3 Data model (sketch)
+
+The types are platform-independent: registry discovery in `c2-mods::species` (std), and the packed
+form plus its runtime view in `c2-formats` / `c2-core` (`no_std` + `alloc`, so they build for the
+3DS).
+
+```rust
+pub struct Registry { sources: Vec<SourceInfo>, species: Vec<SpeciesEntry>, links: Vec<Link>, candidates: Vec<Candidate> }
+
+pub struct SpeciesEntry {
+    id: SpeciesId, source: SourceId, kind: Kind,   // Huntable | Ambient | Aquatic | Flyer (D8)
+    display_name: String,                          // the source's menu name ("Stegosaurus")
+    record_names: Vec<String>,                     // names its kills were stored under (legacy aliases)
+    menu_slot: Option<usize>,                      // the combined game's slot, from the registry, not callNo
+    morphs: Vec<Morph>,                            // Morph { id, label, subvariants: Vec<VariantEntry> } (D1)
+    default: VariantId,                            // §3.6
+    grouping: Grouping,                            // Single | Confirmed { evidence }
+    rarity: Rarity,                                // §3.5
+    score: ScorePolicy,                            // §3.7
+}
+
+pub struct VariantEntry {
+    id: VariantId, aliases: Vec<VariantId>, character_index: usize,
+    label: String, sex: Option<Sex>, weak_id: bool,
+    facts: VariantFacts,          // resolved gameplay stats per context (§3.8)
+    source_rules: SourceRules,    // links, conditions, group mode, ratio among siblings: read only
+    eligible: Vec<(AreaId, Time)>,// where the source can spawn it (derived)
+    source_score: ScoreFacts,     // basescore + per-context sub-block scores, as the source has them
+    fingerprint: u64, trophy_token: u64,
+}
+
+pub enum Rarity { Original, Custom { morph_weights: Weights, subvariant_weights: Option<Weights>, per_map: Vec<(AreaId, Weights)> } }
+pub enum Grouping { Single, Confirmed { evidence: Vec<Evidence>, by_user: bool } }
+pub enum Candidate { Probable { variants: Vec<VariantId>, evidence: Vec<Evidence> }, ModelOnly { source: SourceId, file: String } }
+pub struct Link { id: LinkId, owner: SpeciesId, members: Vec<LinkMember>, legacy: bool }
+```
+
+### 3.4 Grouping evidence (inside one source only)
+
+- **Prerequisites:** same source and the same `ai`. Huntables (AI 10-29) are grouped in the first
+  phases. Ambient and water kinds use the same rules later (D8).
+- **Declared by the source (any one confirms a group):**
+  - **S1, menu binding:** a `callNo` ≥ 0 that is a slot on the source's own menu, **and** the name
+    equals that menu name, optionally with a recognised sex suffix. This rules out Genesis Troodon.
+  - **S2, slot condition:** an `overwrite`/`addition charN` block for a slot that S1 binds to a
+    same-name character.
+  - **S3, shared selection:** same name, and members of the same pack group, or of the same spawn
+    group under the same conditions.
+- **Supporting only** (shown, never sufficient):
+  - identical rig
+  - a block identical apart from file, score or radar colour
+  - file-name patterns
+  - the purple radar convention
+- **Outcomes:**
+  - **Confirmed:** grouped automatically.
+  - **Probable:** same name and AI with supporting evidence only (`rauisuchus2`); needs user
+    confirmation.
+  - **ModelOnly:** offered as a candidate skin (Saurophaganax).
+  - **Never grouped:** different source, AI or name.
+- **Pairing subvariants (D1):** sexes are paired into a morph by the sex suffix plus the file
+  pattern. If pairing fails, each sex stands as its own morph, so nothing is lost. Anachronous `male`
+  files are labelled morphs until the user marks them as sexes.
+- **Persistence:** user confirmations and rejections are stored by `VariantId`.
+
+### 3.5 Rarity modes
+
+| Mode | Spawning | Determinism | Launcher |
+|---|---|---|---|
+| **Original mod behaviour** (default) | Unchanged. Every variant keeps its links, order, conditions and selection logic. Grouping changes identity only. | **No new RNG draws, no character reordering.** The same seed gives the same spawn decisions (D12), checked by placement dumps and state hashes (R11). | Per variant: group, randomised or in-turn, ratio beside its siblings, conditions (picked or not, area, time). Optional measured column: "present in N% of simulated hunts" per context, with the hunt count and seed range, labelled **estimate**. Ratios are shown as ratios, never as %. |
+| **Custom rarity** (opt-in per species; global, per-map overrides) | Species spawn events stay the source's: all links active, so count, placement, packs and map exclusivity don't change. Each spawned character of the species then has its variant redrawn from the user's weights over the variants eligible there. Weights are set per **morph**; the sex split stays the source's ratio unless subvariant weights are given (D1). Stats are the drawn variant's own (D5). | The redraw uses a **separate RNG stream** seeded from the hunt seed. The main stream and placement stay bit-identical to Original mode; only skins differ (R12). | Weights totalling 100 per distribution (`check_totals`). A notice: "A spawn the mod made as one skin can now be another. The species' total and where it spawns are unchanged, but a skin may now be met where or when the mod never put it (for example an albino-only spawn group producing normal skins)." Restore original deletes the overlay. |
+
+- **Eligibility in Custom mode** defaults to where the source can spawn the variant. Widening it is a
+  separate, explicit option.
+- **Legacy and cross-mod links** keep today's semantics (D9): the owner's links, a flat member draw on
+  the main RNG, and score forced from the owner.
+- **New links** (schema 2):
+  - Each member species expands by its own Custom weights. If none are set, they are seeded from the
+    source's declared ratios and labelled "Custom (seeded)", since a linked species' own tables no
+    longer run.
+  - Scores stay each variant's own.
+  - Redraws use the separate stream.
+
+### 3.6 Default variant
+
+1. The recipe's explicit `default`.
+2. Otherwise the first S1-bound variant in source order with links active when its slot is picked.
+3. Otherwise the first in source order.
+
+This gives `aerosteon.car`, `ingentia.car`, `carnotaurus.car` and `stego_f.car`. The menu picture
+stays the source's `DINOn.TGA` by slot. The 3D preview, portrait fallback, score line and Field Guide
+model use the default variant.
+
+### 3.7 Score scaling (D16)
+
+**Source relationship.** At build time, for each species:
+
+- `S_d` is the default variant's top-level `basescore` from the source.
+- `S_v` is each variant's.
+- Each variant's context scores (`overwrite charN { basescore }` and the like) are kept as the source
+  has them.
+
+**User input.**
+
+- **Species score `T`:** the new score of the default variant.
+- **Policy, per species:**
+  - **Multiplicative** (default): `S'_v = T × (S_v / S_d)`.
+  - **Fixed difference** (optional): `S'_v = T + (S_v − S_d)`.
+- **Manual override:** a fixed `S'_v` for one variant. It is pinned and never rescaled. Clearing it
+  returns the variant to the policy.
+
+Example (picked context): normal 20, albino 50. `T = 100` multiplicative gives normal 100, albino 250.
+Fixed difference gives 100 and 130.
+
+**Context scores** follow their own variant by `k_v = S'_v / S_v`, as `set_score` already does within
+one block.
+
+**Edge cases:**
+
+| Case | Rule |
+|---|---|
+| `S_d = 0` | The multiplier is undefined: use fixed difference for that species. The launcher says so. |
+| `S_v = 0`, `S_d > 0` | The author gave no score: stays 0 under multiplicative. Fixed difference gives `T − S_d`, clamped (below). |
+| Negative `S_d`, `S_v` or `T` | Multiplicative only when `S_d > 0` and `T ≥ 0`; otherwise fixed difference. Clamp at 0 only when every source score of the species is ≥ 0, so sources with penalties keep their signs. |
+| Rounding | Compute from **source values**, never from earlier rounded results, so repeated edits don't drift. Round once at the end: to 0.5 in dialect games (as `scale_scores` does) and to whole points in original-engine games, which read `basescore` with `atoi`. |
+| Display | Show the author's multiplier from source values ("2.5×"), not one recomputed from rounded scores. |
+
+**Stats are never written by a score change.**
+
+- Health and other balance stats are per-variant edits.
+- A species-level health edit applies to the default variant only, unless the user ticks "scale every
+  variant the same way". That option uses the same multiplicative machinery from source values.
+
+**Storage.** Schema 2 `[settings.balance]` species entries keyed by `SpeciesId`, with `policy` and
+per-variant overrides keyed by `VariantId`.
+
+**Legacy.**
+
+- Schema 1 name-keyed balance items keep today's behaviour: the first same-name block only. The
+  launcher shows a notice where that breaks a relationship (F10) and offers "Apply to every skin
+  (keep the author's ratio)". Accepting converts the item to schema 2.
+- Legacy links keep forcing the owner's score.
+
+### 3.8 Field Guide variant comparison (D17)
+
+**Data.**
+
+- `VariantFacts` comes from the registry, per variant and per context (picked or not). It holds
+  `ai`, health, run, walk, jump and swim speeds, aggression, kill distance, smell, hear and look,
+  mass, length, scale range, radius, danger flags, the effective score after balance, and trophy
+  eligibility.
+- It is handed to `c2_core::dhc` with each `Skin` (today `Skin` has id, name and file only).
+
+**Comparison.** A pure `c2-core` function `compare(default, other, rarity) -> Comparison`, shared by
+every platform.
+
+- **Difficulty (verified).** Only stats the engine **reads for that animal's AI family** are compared.
+  A test fails if a listed stat is not consumed by `DinoInfo`, `Tuning` or the family's parameters.
+  Each has a fixed, factual phrasing: "4% less health", "10% slower when running", "detects scent
+  sooner", "attacks from 20% farther".
+- **Reward.** Score as a multiplier with both values ("scores 2.5×: 50 vs 20 when picked"), and
+  trophy or tranquilizer rules if they differ.
+- **Rarity.** In Original mode, the source rule in words ("its own spawn group, randomised; may appear
+  unpicked on any map"), plus the simulated estimate if computed (labelled as such). In Custom mode,
+  the user's weight.
+- **Other differences.** Keys that differ but aren't verified to affect play: "other source
+  differences (effect not verified)".
+
+**Thresholds.** A difference is meaningful when it is ≥ 5% relative (≥ 0.5 absolute for small
+integers), or any change for categorical values. No meaningful difficulty difference gives
+"Appearance only: same stats as the default". That is the Genesis case.
+
+**No assumptions.**
+
+- Rarity and reward never imply strength.
+- An overall word ("harder", "easier") appears only when every verified difficulty difference points
+  the same way. Otherwise the summary says "mixed differences".
+
+**Presentation.**
+
+- The skin box strip shows one line when the focused or shown skin differs, for example: "Albino:
+  4% less health, 10% slower; scores 2.5×; rarer (own spawn group)".
+- The file lists the details.
+- Undiscovered skins stay `???` with no facts.
+- Comparison is always against the species' default variant. For Genesis, with sex subvariants,
+  male vs male and female vs female are compared first.
+
+### 3.9 Consumers
+
+- **Combine.** Names and character order are **unchanged** (F12, D15). Registry slot bindings are
+  written explicitly (`menuSlot`), so presentation and targeting stop depending on names or bare
+  `callNo`.
+- **Hunt menu.** One entry per source species (D3). Roaming species are offered per species, and
+  picking one picks what the source's own pick did: only the character(s) the source binds to that
+  slot. No new spawns (D2).
+- **Runtime.**
+  - `VARIANTS.TOML` version 2 holds species, morphs, variants, links, modes, weights, scores and
+    tokens.
+  - In Original mode it is identity only.
+  - The PC loads it, and the 3DS and Wii U read a cooked form later (D7).
+- **Record (D13).**
+  - A kill, death or scan keeps `animal` = the species' display name (legacy readers) and `skin` = the
+    full `VariantId` of the character actually encountered.
+  - `record_names` aggregates older names (`Aerosteon (anachronous)`).
+  - Existing kills with legacy member ids keep working.
+- **Trophies (D13).**
+  - Each variant has a token. For new IDs it is `hash("v2", VariantId)`, **excluding model bytes**, so
+    a model update doesn't orphan trophies.
+  - Legacy link tokens keep their derivation.
+  - `remap_trophies` resolves the token, or an alias's, to the actual variant.
+- **Field Guide.** Skin sets come from the registry, so skins from all origins appear, along with the
+  comparison (§3.8).
+
+---
+
+## 4. Migration
+
+| Area | Today | After | Migration |
+|---|---|---|---|
+| Tracked recipes | No `[[variants]]` in `recipes/` (verified) | Unchanged | None |
+| Schema 1 recipes with `[[variants]]` | Flat groups | `Link { legacy: true }`, same ids, tokens and semantics (D9) | Optional "Convert to source-aware link" (shows each behaviour difference first: score inheritance, RNG stream) |
+| Schema 1 balance by name | First same-name block | Same (D9) | Optional "Apply to every skin" (§3.7) |
+| New features | — | Schema 2, written only when used (D4). Older builds refuse schema 2 (`schema.rs`) | The launcher warns before upgrading a recipe |
+| Vanilla and unmodified recipes | — | No registry data packed | None. Byte-identical packs (R14) |
+| Anachronous or Genesis as base | Duplicates separate | Original-mode groups: identity only | Records gain the full `skin` going forward |
+| Combined games | Albino named on the menu | Names unchanged; presentation via the registry | Kills under both names aggregate via `record_names`. Order unchanged, so index-based trophies stay valid |
+| Trophies | Tokens for link members only | Tokens for every grouped variant | None for existing trophies; F9 fixed for new links |
+| Saves | `trophy0N.sav` | Unchanged | None |
+
+---
+
+## 5. Implementation phases
+
+**Rollout rule (D15).** Phases P1-P4 run in **shadow mode**: the registry is built and reported, and
+the existing paths keep driving menus, spawning, records and saves. A per-instance developer setting
+(`species_registry`, off by default) switches consumers over. It becomes the default only after P5's
+validation gate passes on Anachronous and Genesis.
+
+| Phase | Scope | Changes behaviour | Tests / gate |
+|---|---|---|---|
+| **P0a Fixtures and baselines** | Synthetic fixtures: Anachronous-like (duplicate names, `callNo`, `charN` albino in its own group, roaming pair with complementary ratios, per-skin stats), Genesis-like (sex suffix, 8×2 morphs, shared pack, Troodon `callNo` 0), Fallen-Kings-like (`blank.car` + per-area models), CClassic-like (shared model path). Local baselines under `pc-ver/(testing)/`: `c2-parity spawns` tables, placement dumps per seed, regression state hashes, for vanilla, Anachronous and Genesis, alone and combined | No | Fixtures parse; baselines recorded |
+| **P0b Saurophaganax investigation (D11)** | Build the add-on alone and in a combined instance. Record which `.car`, `_Res` copy (`C+`, `C2`, `ME_Res`) and `DINO9`/`CALL9` win, against the readme's intent. Characterization tests pinning **today's** result. Findings to `DECISIONS.md`; a fix only as a separate, approved change | No | Characterization tests |
+| **P1 Registry (shadow)** | `c2-mods::species`: discovery, IDs with qualifiers and collision refusal, evidence, morphs and subvariants, defaults, eligibility, facts, score facts. `c2-pc mods species <game>`: a report of species, evidence, candidates, and how today's name lookups differ from the registry's | No | R8, R9, R21, R22; ID stability tests (reorder, rename, stat change, moved model → rebind proposal) |
+| **P2 Score scaling (pure)** | §3.7 as functions over registry score facts: policies, overrides, edge cases, rounding | No | R23-R26 |
+| **P3 Comparison (pure)** | §3.8 `compare` with the consumed-stat test | No | R27-R29 |
+| **P4 Packed v2 (shadow)** | `VARIANTS.TOML` v2 written beside v1 data. A runtime loader that reads it, maps it onto species, and **asserts** it matches today's slots, names and spawn links in a hunt (logged, not acted on) | No | R11 on all baselines; load and assert tests |
+| **P5 Validation gate** | Switch consumers behind `species_registry`: presentation (preview, portrait fallback, score line, guide model) via the registry; roamer de-duplication by species; `menuSlot` from registry bindings (F5); record and trophy variant identity; Field Guide skins from all origins + comparison UI | Behind the flag only | R1-R7, R10, R11, R13-R20 against Anachronous and Genesis (alone and combined), hand tests in `testing-needed.md`. Then the flag defaults on, recorded in `DECISIONS.md` |
+| **P6 Score scaling in builds** | Schema 2 balance by species; multiplicative and fixed-difference application; legacy notice and conversion | Recipes that opt in | R23-R26 on real data; R14 |
+| **P7 Custom rarity runtime** | Separate RNG stream, morph and subvariant weights, per map, eligibility | Opt-in only | R12, R13 |
+| **P8 Launcher: Species & Variant Manager on Add-ons (D10)** | Per source mod: species → morphs → subvariants. Origin badges (Detected / Confirmed by you / Candidate / Linked). Default, evidence, confirm or reject, maps and times, rarity mode with source rules and optional estimates, score policy with author multipliers, stats comparison, Restore original. "Cross-mod links" holds today's cards and their migration. Removed from the Balance page; Balance links here for animals with skins | UI | R18, R20, R30; editor model tests |
+| **P9 Cross-mod links on the registry** | Links by `SpeciesId`, a fixed `LinkId`, seeded Custom weights, unlisting by ID | Links only | R15, link remove/restore round trip |
+| **P10 Android** | Inherits the PC library; touch checks for the manager-made data in the Field Guide | — | Hand tests |
+| **P11 3DS, then Wii U** | A cooked registry (identity, records, trophies, Field Guide where present). Lift `validate.rs:537` for Original mode first, then Custom | Per platform | Cook check, hardware tests |
+| **P12 Ambient and water animals (D8)** | The same registry rules for kinds outside AI 10-29 | Per kind | Fixtures; R11 |
+
+Each phase is its own commit, with a `DECISIONS.md` entry. Hand checks go in `testing-needed.md`.
+P5-P7 touch the Field Guide files that currently carry uncommitted work (`skin_box.rs`, `guide.rs`,
+`specimens.rs`). They start only after that work is committed.
+
+---
+
+## 6. Regression cases
+
+| # | Case | Expectation |
+|---|---|---|
+| R1 | Anachronous combined: Aerosteon | Default `aerosteon.car` in the menu, preview and Field Guide; score line 20 when picked; albino listed as a skin |
+| R2 | Same: Ingentia | Default `ingentia.car`; three skins |
+| R3 | Same: roaming Carnotaurus | One Hunt entry; `carnotaurus2.car` a skin; area-4 exclusivity and spawn decisions unchanged |
+| R4 | Anachronous + Genesis combined | Two Carnotaurus species, never auto-linked; separate groups, records, guide files |
+| R5 | CClassic MEE's two `Carnotaurus (CClassic MEE)` | Grouped only on S1-S3; else flagged; IDs distinct despite shared names |
+| R6 | Genesis: `Stegosaurus` | Model `stego_f.car`, score line, 8 morphs × 2 subvariants, all 16 entries' stats and links unchanged |
+| R7 | Genesis: picking Stegosaurus | First characterise today's behaviour (F5). With the registry, Troodon is not grouped, and is not picked unless the source binds it |
+| R8 | Synthetic same-name, same-AI pair without S1-S3 | Probable, not grouped |
+| R9 | Synthetic identical rigs, different names | Not grouped |
+| R10 | Anachronous albino after grouping | Health 25, `runspd` 1.9, basescore 50 kept; scored by its own rules |
+| R11 | Original mode, every baseline | Identical placement dumps per seed, `c2-parity spawns` tables and state hashes (D12) |
+| R12 | Custom mode, fixed seeds | Positions, counts and packs identical to Original mode; only variants differ; weights followed over many seeds |
+| R13 | Custom weights not totalling 100; Restore original | Build refused naming the map; restore returns R11's results |
+| R14 | Vanilla and every tracked recipe without new keys | Packs byte-identical; state hashes unchanged |
+| R15 | Existing fixtures (`c2-mods/tests/variants.rs`, `standalone_variants.rs`, `variant_catalog.rs`, the `c2-pc` variant load test) | Pass unchanged; legacy tokens unchanged |
+| R16 | Trophies saved before (token and index-based) | Same model; no `ctype -1` |
+| R17 | Records with kills under `Aerosteon (anachronous)` | Counted in the Aerosteon file |
+| R18 | Saurophaganax A/B/C | Candidates only; never spawned without a Custom choice; P0b characterization holds until a fix is approved |
+| R19 | Field Guide | Every resolved skin from legacy links, user confirmations and source-native groups |
+| R20 | Launcher, Original mode | No ratio shown as a percentage; estimates labelled with hunt count |
+| R21 | IDs: `blank.car` sharers, shared model paths | Distinct IDs via qualifiers; an unresolvable tie refuses the build with both entries named |
+| R22 | IDs under updates (synthetic) | Reorder, rename and re-stat keep IDs; a moved model yields a rebind proposal and an alias, never a silent bind |
+| R23 | Score ×: normal 20 / albino 50, `T = 100` | 100 / 250; context scores scaled per variant; stats unchanged |
+| R24 | Fixed difference, same input | 100 / 130 |
+| R25 | Manual override on the albino, then `T` changes | The albino stays at its pinned value; clearing the pin restores the policy |
+| R26 | `S_d = 0`; negative scores; whole-point vs 0.5 rounding; repeated edits | Falls back to fixed difference with a notice; signs kept; no drift after N edits |
+| R27 | Comparison: Anachronous albino vs normal | Lists health and run-speed differences, reward 2.5×, rarer (own group); no overall "harder" unless all verified differences agree |
+| R28 | Comparison: Genesis morphs | "Appearance only"; rarity line from the source rule |
+| R29 | Comparison: a stat not consumed by the engine | Under "other differences (effect not verified)", never as difficulty |
+| R30 | Balance UI, schema 1 recipe with a name-keyed score on a multi-skin species | Notice shown; conversion keeps the author ratio |
+
+---
+
+## 7. Resolved questions
+
+Revision 2's questions are decided:
+
+1. Context for the comparison and the score line: D18.
+2. Morph labels: D19.
+3. Measured estimates: D20.
+4. Rebinding after a moved model: D21.
+
+---
+
+## 8. Implementation record (P1-P4, shadow mode)
+
+### 8.1 Where it lives
+
+| Phase | Code | Tests |
+|---|---|---|
+| P1 registry | `c2-mods/src/species.rs` and `species/` (`ids`, `group`, `morph`, `facts`, `rebind`, `report`) | `species/tests.rs` (P0a fixtures: Anachronous-, Genesis-, Fallen-Kings- and CClassic-like), `ids`, `morph`, `facts` unit tests |
+| P2 score scaling | `c2-mods/src/species/score.rs` (`scale`, `Settings`, `Policy`, `Rounding`) | `score/tests.rs` (R23-R26) |
+| P3 comparison | `c2-core/src/variant_compare.rs` (`facts`, `compare`, `score_line`, `Rarity`) | `variant_compare/tests.rs` (R27-R29, the consumed-stat check, D18 score line) |
+| P4 packed v2 | `c2-mods/src/species/packed.rs` (`pack`, `check`, `infer_prefix`); `c2-pc/src/species_cli.rs` | `species/tests.rs` (mapping, round trip, load check) |
+
+Commands:
+
+- `c2-pc mod species [ID=]GAME_DIR... [--combined BUILT_GAME_DIR]`: the registry report; with a
+  built game, where today's name lookups differ from the registry.
+- `c2-pc recipe build R.toml ... --species-registry` (also `play --recipe`): writes
+  `HUNTDAT/SPECIES.TOML` and prints unresolved rebinds against the previous build's file.
+  `recipe verify` prints them too when the recipe's pack folder has one (D21).
+- At hunt load, a pack's `SPECIES.TOML` is checked against the loaded `_RES.TXT` and the result is
+  logged. Nothing acts on it.
+
+### 8.2 Choices made while implementing
+
+- **Packed v2 is its own file.** `HUNTDAT/SPECIES.TOML`, beside `VARIANTS.TOML`, written only with
+  `--species-registry`. Packs stay byte-identical by default (R14); verified on Anachronous: the
+  only difference between the two builds is that file. It is serde TOML in `c2-mods`, like v1. The
+  `no_std` cooked form waits for P11.
+- **Facts come from the engine's own path.** `variant_compare::facts` runs `DinoInfo::from_def`,
+  `mee::tune` and the family's parameters (`HerbivoreParams`, `CarnivoreParams`, `SmallParams` with
+  `Tuning`, or `MeeInfo` for ported AIs). A stat the family does not read is `None`; a key that
+  reaches no read stat is an "other difference". The registry keeps each variant's resolved block
+  per context (no area or time condition; nothing picked / its slot picked).
+- **Details and warnings (D26).** `Comparison::details` lists every verified difference;
+  `difficulty` keeps the meaningful ones (≥ 5% relative, or ≥ 0.5 absolute when the default is 0
+  or an integer under 10). R27's albino lists 26 → 25 health in the details and warns only about
+  the 10% slower run. Verified differences that are all below the threshold read "minor stat
+  differences only".
+- **Pack leaders.** As `Herd::place_mee` places, a pack type's first member leads it whatever its
+  `ratio` (Anachronous normals use `ratio = 0`). Eligibility and S3 follow that.
+- **Fingerprints** hash the block without its top-level `file`, plus the model bytes, so a moved
+  model with unchanged content is reported as "same content, moved" in a rebind proposal.
+- **Combined builds.** The combine's file prefix is inferred, including nested ones
+  (`mods/files/mods/<slug>` when a combined game is combined again). The load check compares names,
+  files, menu slots and every source link without an area condition (kinds and ratios, under any
+  condition), because the combine renumbers groups and slots, ties links to its areas and drops
+  links of areas a recipe leaves out.
+- **Defaults** (§3.6) use the picked context for "links active".
+- **Rarity text** never calls a skin rarer without a simulated estimate; the source rule is shown
+  in words.
+- **Not yet registry sources:** add-ons (loose and collections). P1-P4 cover the base game and
+  standalones.
+
+### 8.3 Registry findings on real data
+
+Run locally on Anachronous release 5 and Genesis Redux 2.0, alone and in a combined build (reports
+under `pc-ver/(testing)/species-registry/`).
+
+- **Anachronous:** 62 characters, 36 huntable, 20 species, 13 of them grouped, no weak IDs. Every
+  menu species' default is its normal skin (`aerosteon.car`, `ingentia.car`, ...). One probable
+  candidate: `rauisuchus2.car` (own spawn group 1; supporting: file pattern, purple radar, same
+  rig). The roaming Carnotaurus pair groups on spawn group 7 under `overwrite area4`. One unused
+  model, `models/ambients/kyhytysuka.car`.
+- **F1 is wider than Aerosteon.** In a combined build, six Anachronous menu entries resolve by name
+  to an alternate skin: Aerosteon (albino), Bonapartesaurus (`bonapartesaurusmale.car`),
+  Austroraptor, Irritator, Mapusaurus and Agustinia (their `2` skins).
+- **Genesis:** 123 characters, 108 huntable, 30 species, 8 grouped. The main roster pairs into
+  8 morphs × 2 sexes for Stegosaurus (keys `stego`, `moj`, `cin`, `jung`, `leuc`, `pie`, `mela`,
+  `alb`), with every menu name missing from the characters (F4: today's lookup finds nothing for 7
+  of the 9 menu species). The secondary roster (Troodon's 16 entries, Amargasaurus, Gigantoraptor)
+  is **not grouped**: each entry has its own inline spawn group, so S3 does not apply; they are 17
+  probable candidates awaiting confirmation. Utahraptor's sexes group on pack group 3. Six
+  unreferenced models: `stego_df/dm`, `anky_hf/hm`, `dilo_tf/tm`.
+- **Genesis inside a nested combined game:** its menu entries (`Stegosaurus`, listed twice) resolve
+  by name to the base game's characters, so its Field Guide model, preview and score line come from
+  another source.
+- **Determinism (D12):** the same seeds give identical placement with and without `SPECIES.TOML`
+  (Anachronous, area 1, seeds 3 and 11).
+- **Engine reads (not changed):** `CharacterDef` reads `smell`, not `smellK`, which Anachronous
+  and other dialect games write (`hearK` and `lookK` are read). The original's `strstr` read both.
+  The comparison therefore lists `smellK` under "effect not verified".
+- **Tooling (not changed):** `c2-parity spawns` and `mee-sim` pass menu slot + 10 as
+  `Hunt::picked`, which takes plain slot bits, so `--picked 0` picks slot 10 and `--picked all`
+  leaves slots 0-9 unpicked. Fix it before D20 reuses that code.
+
+### 8.4 Pending
+
+- The `DECISIONS.md` entry for P1-P4 and D18-D29, once that file has no other uncommitted work.
+- D29: add-on discovery and P0b (Saurophaganax), before any gameplay activation.
+- D28: the `smellK` parity fix, separately.
+- P5 needs the Field Guide files with uncommitted work (`skin_box.rs`, `guide.rs`, `specimens.rs`).

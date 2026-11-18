@@ -1,0 +1,333 @@
+//! The packed registry, version 2 (docs/SPECIES-VARIANTS.md §3.9, P4):
+//! `HUNTDAT/SPECIES.TOML`, written beside the version 1 `VARIANTS.TOML`.
+//!
+//! **Shadow mode.** It is written only when a build asks for it
+//! (`--species-registry`), so packs stay byte-identical by default (R14).
+//! The runtime reads it to check it against the hunt it loaded and logs
+//! the result; menus, spawning, records and saves never read it.
+
+use serde::{Deserialize, Serialize};
+
+use super::facts::SourceLink;
+use super::morph::{KeyFrom, Sex};
+use super::rebind::Known;
+use super::{model_key, Kind, MorphId, Registry, SpeciesId, VariantId};
+use c2_formats::res_txt::{Block, ResTxt};
+
+pub const PATH: &str = "HUNTDAT/SPECIES.TOML";
+pub const VERSION: u32 = 2;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Packed {
+    pub version: u32,
+    pub sources: Vec<PackedSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackedSource {
+    pub id: String,
+    /// The combine's prefix of its files (`mods/<slug>`, lower case; nested
+    /// when a combined game was combined again); none for the base.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    pub dialect: bool,
+    pub species: Vec<PackedSpecies>,
+    /// Every huntable as the registry knew it, for the next build's rebind
+    /// proposals.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<Known>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackedSpecies {
+    pub id: SpeciesId,
+    /// The source's own menu slot; none for a roamer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<usize>,
+    pub name: String,
+    pub default: VariantId,
+    pub morphs: Vec<PackedMorph>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackedMorph {
+    pub id: MorphId,
+    pub key: String,
+    pub key_from: KeyFrom,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub variants: Vec<PackedVariant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackedVariant {
+    pub id: VariantId,
+    /// Index in the combined game's `characters`.
+    pub index: usize,
+    /// Index in the source's own `characters`.
+    pub source_index: usize,
+    /// The combined game's name and file for it (the check's identity).
+    pub name: String,
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<Sex>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub weak_id: bool,
+    pub token: u64,
+    /// The source's links, which the combined block must still have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<SourceLink>,
+}
+
+impl Packed {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let p: Packed = toml::from_str(text).map_err(|e| e.to_string())?;
+        if p.version != VERSION {
+            return Err(format!(
+                "{PATH}: version {} (this build reads {VERSION})",
+                p.version
+            ));
+        }
+        Ok(p)
+    }
+
+    pub fn to_toml(&self) -> Result<String, String> {
+        toml::to_string(self).map_err(|e| e.to_string())
+    }
+}
+
+fn unquote(s: &str) -> String {
+    s.trim().trim_matches('\'').trim().to_string()
+}
+
+/// The combined characters that came from under `prefix` (or from the
+/// base when `None`): `(index, model key relative to the source, name)`.
+fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, String)> {
+    blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| {
+            let file = b.get(&["file"]).map(model_key).unwrap_or_default();
+            let rel = match prefix {
+                Some(p) => file
+                    .strip_prefix(&format!("{}/", p.to_ascii_lowercase()))?
+                    .to_string(),
+                None if file.starts_with("mods/") => return None,
+                None => file,
+            };
+            let name = b.get(&["name"]).map(unquote).unwrap_or_default();
+            Some((i, rel, name))
+        })
+        .collect()
+}
+
+/// Maps `sources` (each registry with its combine prefix) onto the combined
+/// `_RES.TXT`. Each variant takes the first unused combined character of
+/// its source with the same model key, preferring one whose name starts
+/// with the source name (the combine appends ` (game)` to clashes). A
+/// variant with none is left out and named in the returned notes.
+pub fn pack(sources: &[(&Registry, Option<&str>)], combined: &ResTxt) -> (Packed, Vec<String>) {
+    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
+    let mut notes = Vec::new();
+    let mut out = Packed {
+        version: VERSION,
+        sources: Vec::new(),
+    };
+    for (reg, prefix) in sources {
+        let mut pool = combined_of(blocks, *prefix);
+        let mut taken = vec![false; pool.len()];
+        let mut species = Vec::new();
+        for s in &reg.species {
+            let mut morphs = Vec::new();
+            for m in &s.morphs {
+                let mut variants = Vec::new();
+                for v in &m.subvariants {
+                    let key = model_key(&v.model);
+                    let canon = crate::variants::canonical(&v.name);
+                    let fits = |j: usize, by_name: bool| {
+                        !taken[j]
+                            && pool[j].1 == key
+                            && (!by_name
+                                || crate::variants::canonical(&pool[j].2).starts_with(&canon))
+                    };
+                    let Some(j) = (0..pool.len())
+                        .find(|&j| fits(j, true))
+                        .or_else(|| (0..pool.len()).find(|&j| fits(j, false)))
+                    else {
+                        notes.push(format!("{}: not in the combined game", v.id));
+                        continue;
+                    };
+                    taken[j] = true;
+                    let (index, _, name) = &pool[j];
+                    let file = blocks[*index]
+                        .get(&["file"])
+                        .map(unquote)
+                        .unwrap_or_default();
+                    variants.push(PackedVariant {
+                        id: v.id.clone(),
+                        index: *index,
+                        source_index: v.character,
+                        name: name.clone(),
+                        file,
+                        sex: v.sex,
+                        weak_id: v.weak_id,
+                        token: v.trophy_token,
+                        links: v.rules.clone(),
+                    });
+                }
+                if !variants.is_empty() {
+                    morphs.push(PackedMorph {
+                        id: m.id.clone(),
+                        key: m.key.clone(),
+                        key_from: m.key_from,
+                        label: m.label.clone(),
+                        variants,
+                    });
+                }
+            }
+            if morphs.is_empty() {
+                continue;
+            }
+            species.push(PackedSpecies {
+                id: s.id.clone(),
+                slot: match s.kind {
+                    Kind::Menu { slot } => Some(slot),
+                    Kind::Roaming => None,
+                },
+                name: s.display_name.clone(),
+                default: s.default.clone(),
+                morphs,
+            });
+        }
+        pool.clear();
+        out.sources.push(PackedSource {
+            id: reg.source.clone(),
+            prefix: prefix.map(str::to_string),
+            dialect: reg.dialect,
+            species,
+            known: super::rebind::known(reg),
+        });
+    }
+    (out, notes)
+}
+
+/// The combine's prefix for `reg` in `combined`: the `mods/<slug>` path
+/// (nested `mods/a/mods/b` when a combined game was combined again) under
+/// which most of its model keys appear. `None` when its files are not
+/// prefixed (the base game) or not there at all.
+pub fn infer_prefix(reg: &Registry, combined: &ResTxt) -> Option<String> {
+    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
+    let keys: std::collections::BTreeSet<String> = reg
+        .characters
+        .iter()
+        .map(|c| c.id.model_key().to_string())
+        .collect();
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for b in blocks {
+        let file = b.get(&["file"]).map(model_key).unwrap_or_default();
+        let starts = file
+            .match_indices("mods/")
+            .map(|(i, _)| i)
+            .filter(|&i| i == 0 || file[..i].ends_with('/'));
+        for i in starts {
+            let rest = &file[i + "mods/".len()..];
+            if let Some((slug, rel)) = rest.split_once('/') {
+                if keys.contains(rel) {
+                    let prefix = format!("{}mods/{slug}", &file[..i]);
+                    *counts.entry(prefix).or_default() += 1;
+                }
+            }
+        }
+    }
+    counts.into_iter().max_by_key(|(_, n)| *n).map(|(s, _)| s)
+}
+
+/// What the load-time check found.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Check {
+    pub variants: usize,
+    pub mismatches: Vec<String>,
+}
+
+/// Checks `packed` against the combined `_RES.TXT` a hunt loaded: each
+/// variant's character still has its name and file; every source link
+/// without an area condition is still there under some condition (kinds
+/// and ratios: the combine renumbers groups and slots, ties links to its
+/// areas, and drops area links of areas a recipe leaves out); and the
+/// variants of one menu species share today's menu slot. Read only.
+pub fn check(packed: &Packed, combined: &ResTxt) -> Check {
+    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
+    let norm = |s: &str| model_key(s);
+    let shape = |l: &[SourceLink], required: bool| {
+        let mut v: Vec<(super::LinkKind, i64)> = l
+            .iter()
+            .filter(|l| !required || !l.condition.contains("area"))
+            .map(|l| (l.kind, (f64::from(l.ratio) * 1e4).round() as i64))
+            .collect();
+        v.sort();
+        v
+    };
+    // Every required link (multiset) is among the available ones.
+    let kept = |required: Vec<(super::LinkKind, i64)>,
+                mut available: Vec<(super::LinkKind, i64)>| {
+        required
+            .iter()
+            .all(|r| match available.iter().position(|a| a == r) {
+                Some(i) => {
+                    available.swap_remove(i);
+                    true
+                }
+                None => false,
+            })
+    };
+    let mut out = Check::default();
+    for s in packed.sources.iter() {
+        for sp in &s.species {
+            let mut slots = std::collections::BTreeSet::new();
+            for v in sp.morphs.iter().flat_map(|m| &m.variants) {
+                out.variants += 1;
+                let Some(b) = blocks.get(v.index) else {
+                    out.mismatches
+                        .push(format!("{}: character {} missing", v.id, v.index));
+                    continue;
+                };
+                let name = b.get(&["name"]).map(unquote).unwrap_or_default();
+                let file = b.get(&["file"]).map(unquote).unwrap_or_default();
+                if name != v.name || norm(&file) != norm(&v.file) {
+                    out.mismatches.push(format!(
+                        "{}: character {} is '{name}' ({file}), packed '{}' ({})",
+                        v.id, v.index, v.name, v.file
+                    ));
+                    continue;
+                }
+                if !kept(shape(&v.links, true), shape(&super::facts::links(b), false)) {
+                    out.mismatches
+                        .push(format!("{}: spawn links differ from the source's", v.id));
+                }
+                if sp.slot.is_some() {
+                    let resolved = c2_formats::mee::resolve(
+                        b,
+                        &c2_formats::mee::Hunt {
+                            area: Some(0),
+                            time: u8::MAX,
+                            picked: c2_formats::bits::Bits::NONE,
+                        },
+                    );
+                    slots.insert(c2_formats::mee::menu_slot(Some(b), &resolved));
+                }
+            }
+            if slots.len() > 1 {
+                out.mismatches.push(format!(
+                    "{}: its variants have today's menu slots {slots:?}",
+                    sp.id
+                ));
+            }
+        }
+    }
+    out
+}

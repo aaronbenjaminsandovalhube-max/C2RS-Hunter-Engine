@@ -23,8 +23,9 @@ const USAGE: &str = "usage:
                                         (standalone games beside the base, add-ons over them)
   c2-pc mod detect <MOD_DIR>... --base <GAME_DIR> [--write]
   c2-pc mod build  <MOD_DIR>... --base <GAME_DIR> --out <DIR>
+  c2-pc mod species [ID=]<GAME_DIR>... [--combined BUILT_GAME_DIR]   (the species registry report; shadow mode)
   c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
-  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic]
+  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry]
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
   c2-pc recipe base   --base <GAME_DIR> [--id c2-vanilla|ice-age] [--out recipes/bases/c2-vanilla.toml]
   c2-pc area-layers <BASE.MAP> --layer <LAYER.MAP>... --out <DIR>
@@ -91,6 +92,8 @@ const VALUE_FLAGS: &[&str] = &[
     "save-instance",
     "survival",
     "max-picks",
+    // c2-pc mod species --combined BUILT_GAME_DIR.
+    "combined",
     // c2-pc regress (started by c2-regress run).
     "scenario",
     "game-id",
@@ -383,6 +386,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             inject: o.value("inject"),
         });
     }
+    // `mod species` reads game folders only: no --base.
+    if cmd == "mod" && o.positional.first().map(String::as_str) == Some("species") {
+        return crate::species_cli::report(
+            &o.positional[1..],
+            o.value("combined").map(std::path::Path::new),
+        );
+    }
     if cmd == "mod" {
         return mods_cli::run(
             &o.positional,
@@ -406,6 +416,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 .collect(),
             accept_base: o.has("accept-base"),
             classic: o.has("classic"),
+            species: o.has("species-registry"),
         };
         return mods_cli::run_recipe(&o.positional, &a);
     }
@@ -699,6 +710,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     &out,
                     o.has("accept-base"),
                     classic,
+                    o.has("species-registry"),
                 )?;
                 out
             } else if mods.is_empty()

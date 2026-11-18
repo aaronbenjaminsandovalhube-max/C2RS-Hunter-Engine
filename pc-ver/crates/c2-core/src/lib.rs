@@ -50,6 +50,8 @@ pub mod ship;
 pub mod sound;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod trace;
+#[cfg(any(feature = "std", feature = "portable-load"))]
+pub mod variant_compare;
 
 /// Height-map units to world units (`Hunt.h: ctHScale`).
 pub const H_SCALE: f32 = 64.0;

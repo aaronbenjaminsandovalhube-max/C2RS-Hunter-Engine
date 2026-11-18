@@ -111,7 +111,10 @@ impl Predation {
                         Priority::Hunter
                     }
                 }
-                "fights" => p.carnivore_fights = matches!(rest, "1" | "on" | "true" | "TRUE"),
+                "fights" => {
+                    p.carnivore_fights =
+                        matches!(rest.to_ascii_lowercase().as_str(), "1" | "on" | "true")
+                }
                 "apex" => p.apex = Some(rest.into()),
                 "chain" => p.chain.push(rest.into()),
                 "diet" => {
@@ -203,5 +206,17 @@ mod tests {
         assert!(p.animal("raptor").is_some_and(|a| a.scavenger));
         assert!(p.animal("X").is_none());
         assert_eq!(p.priority, Priority::Hunter);
+    }
+
+    #[test]
+    fn fights_flag_ignores_case() {
+        for on in ["1", "on", "ON", "On", "true", "True", "TRUE", "tRuE"] {
+            let p = Predation::parse(format!("fights {on}\n").as_bytes());
+            assert!(p.carnivore_fights, "`fights {on}` should be on");
+        }
+        for off in ["0", "off", "false", "False", "yes", "2"] {
+            let p = Predation::parse(format!("fights {off}\n").as_bytes());
+            assert!(!p.carnivore_fights, "`fights {off}` should be off");
+        }
     }
 }

@@ -17,6 +17,7 @@ fn launcher() -> Launcher {
             dialog: None,
             adb_confirm: false,
             engine_confirm: None,
+            storage: Default::default(),
         },
         job: Default::default(),
     }

@@ -86,6 +86,8 @@ impl Launcher {
         ui.add_space(8.0);
         self.search_dirs_ui(ui);
         ui.add_space(8.0);
+        self.storage_panel(ui);
+        ui.add_space(8.0);
         if panel(ui, |ui| {
             ui.label(RichText::new("Advanced").color(theme::section()));
             let changed = ui

@@ -24,6 +24,7 @@ mod screen;
 mod settings;
 mod setup;
 pub(crate) mod standalones;
+mod storage;
 mod three_ds;
 mod tuning;
 mod vanilla;
@@ -91,6 +92,7 @@ struct View {
     /// The engine APK is older than its source: the source tree to rebuild it
     /// from, while the Build Android package question is showing.
     engine_confirm: Option<PathBuf>,
+    storage: storage::Storage,
 }
 
 /// The egui style for the chosen look: colours, square or rounded frames,
@@ -267,6 +269,7 @@ impl Launcher {
             dialog: None,
             adb_confirm: false,
             engine_confirm: None,
+            storage: Default::default(),
         };
         Self {
             cfg,

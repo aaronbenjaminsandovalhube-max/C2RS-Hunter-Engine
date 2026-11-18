@@ -43,6 +43,11 @@ ash = "0.38.0"
 # PC VR: the PC's WGSL terrain shader to SPIR-V (the version wgpu uses).
 naga = { version = "30.0.1", features = ["wgsl-in", "spv-out"] }
 
+# Dev builds keep line tables for backtraces but drop full debug info, which
+# shrinks target/ considerably (docs/DEVELOPMENT.md, Build artifacts).
+[profile.dev]
+debug = "line-tables-only"
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 

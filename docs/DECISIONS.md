@@ -7377,3 +7377,21 @@ the hunter (`Flow::lure` returns nothing). `spawn_in_box` also logs the
 counts of spots refused (water, fence, unreachable, height, collision) when
 it places nothing. Regression test:
 `survival_wave_spawns_on_every_original_map` (needs `C2_ORIGINAL_HUNTDAT`).
+
+## 2026-11-18 — Disk growth: developer caches and player storage are handled separately
+- Developers: build output is the large consumer (`pc-ver/target` is hundreds of GiB over time).
+  Dev builds use `debug = "line-tables-only"`, and `cargo sweep --time 14` is the documented
+  cleanup (`docs/DEVELOPMENT.md`, Build artifacts and disk use). The launcher does not manage Cargo caches.
+- Players: the launcher can leave data behind. `publish.rs` renames the previous install to a
+  `previous` backup and deletes it after a successful swap; on a failed swap or failed cleanup the
+  backup and the transaction folder stay ("retained for inspection on restart") and nothing removes
+  them later. `windows.rs` leaves `.c2rs-*-old-*` the same way after a failed run. Instances and builds
+  live in launcher-owned folders and show no size. Leftover frequency is unmeasured; the code paths
+  suggest it is rare (failed or interrupted updates).
+- Planned launcher work (in `TODO.md`): a storage view with per-instance and per-build sizes, and a
+  "Clean up leftovers" action limited to the known backup patterns, confirmed first. The existing rule
+  in `publish.rs` stays: the launcher never deletes a user-selected game folder.
+- Implemented: Settings → Storage (`c2-launcher/src/storage.rs`, `app/storage.rs`). Removal accepts only
+  real (non-symlink) directories named `.c2rs-install-*` or `.c2rs-{Windows,Android}[-old]-<digits>`, and
+  re-checks the name at removal time. The scan runs on a thread. Per-instance size is shown as the
+  configured build output folders; build outputs shared by several instances are not split.

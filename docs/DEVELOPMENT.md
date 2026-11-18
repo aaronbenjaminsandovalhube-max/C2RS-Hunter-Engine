@@ -342,3 +342,16 @@ See [RELEASING.md](RELEASING.md) for the release process and the root
 Keep screenshots, temporary probes, test packs and investigation logs under
 `pc-ver/(testing)/` (gitignored). Cargo compilation output remains in `target/`.
 Synthetic regression tests belong in their crate's test suite; never commit game assets.
+
+### Build artifacts and disk use
+
+`pc-ver/target/` and `3ds-ver/target/` grow without bound across toolchain and dependency updates
+(hundreds of GiB over a long session). Both are gitignored.
+
+- `[profile.dev] debug = "line-tables-only"` in `pc-ver/Cargo.toml` keeps backtraces readable and
+  drops full debug info from dev builds. Use a local `CARGO_PROFILE_DEV_DEBUG=2` when a debugger needs it.
+- Remove stale artifacts periodically with `cargo install cargo-sweep`, then
+  `cargo sweep --time 14` in each workspace (removes build output not used in the last 14 days).
+  `cargo clean` is the full reset.
+- Build caches are a developer concern and stay out of the launcher. The launcher's storage view
+  covers player data only (instances, builds, leftover install backups; see `TODO.md`).

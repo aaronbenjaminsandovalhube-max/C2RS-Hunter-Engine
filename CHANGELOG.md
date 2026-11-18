@@ -2,12 +2,49 @@
 
 ## Unreleased
 
+## 0.8.0 — 2026-11-18
+
+The Advanced DHC OS UI (map, dinosaur and gun carousels), the Field Guide with
+hunter records and tallies, Android on a PC base, and a launcher storage view.
+Notes: `docs/releases/v0.8.0.md`.
+
+### Added
+
+- Advanced DHC OS UI (PC, Android; off by default, Options > DHC OS): the map
+  carousel draws every visible area as a 3D relief; a dinosaur carousel and a
+  gun carousel follow (a scoped weapon shows its menu picture); equipment is a
+  touch-sized list with time of day, tranquilizer and the total score
+  multiplier. BEGIN HUNT and the observation probe sit in the bottom bar. Pad
+  and touch input are supported.
+- Field Guide (PC, Android): files can be browsed with Left/Right, and a
+  finished hunt goes into the hunter's record on the PC, Android, 3DS and Wii U
+  through one shared step. The record keeps deploys, kills (by skin variant),
+  rounds and binocular scans. Secret species and skin variants appear in the
+  guide once found; a species with skins lists them under SKINS FOUND.
+- Android: a game built from a PC Carnivores 2 install plays with the DHC OS
+  terminal and the Advanced DHC OS UI fixed on. An APK base keeps the phone
+  menus.
+- Launcher: Settings > Storage shows data and build-output sizes and removes
+  known leftover install and backup folders after confirmation.
+
+### Changed
+
+- Launcher: section labels are white in both looks.
+- 3DS: the DHC OS settings and hunt-selection options fit inside their boxes.
+- 3DS and Wii U now record deploys, rounds and scans as the PC does; on the 3DS
+  a death or a restart at the exit prompt records the hunt (no trophies).
+- Dependencies: toml 1.1.8, toml_edit 0.25.19, glam 0.34.3, kira 0.12.6, wgpu
+  and naga 30.0.2.
+- Dev builds use `debug = "line-tables-only"`.
+
 ### Fixed
 
 - Survival: "Survival spawn blocked; retrying" on Mount Ravan (AREA5). Routing
   round trees and rocks walled off the spawn box, so no wave animal could
   be placed. The box now falls back to terrain-only routing when objects
   would close it off. Details in `docs/DECISIONS.md`.
+- `_PREDATION.TXT`: the fights flag is read without regard to case, so `True`
+  or `On` no longer turns carnivore fights off.
 
 ## 0.7.1 — 2026-11-17
 

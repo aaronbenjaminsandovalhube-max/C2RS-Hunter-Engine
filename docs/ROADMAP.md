@@ -5,9 +5,11 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.7.1
+## Current milestone: v0.8.0
 
-v0.7.1 fixes the Wii U hunt setup's shared structure and the 3DS title page
+v0.8.0 adds the Advanced DHC OS UI, the Field Guide with hunter records,
+Android on a PC base and a launcher storage view
+([v0.8.0 notes](releases/v0.8.0.md)). v0.7.1 fixes the Wii U hunt setup's shared structure and the 3DS title page
 layout, and brings CI back to green on the current stable toolchain
 ([v0.7.1 notes](releases/v0.7.1.md)). v0.7.0 added the survival switch,
 poisonous fog, scuba gear, advanced binoculars and the DHC OS field manual,

@@ -4,10 +4,12 @@ The PC game (`c2-pc play`) in an Android NativeActivity: same renderer (wgpu,
 Vulkan or GLES), audio (kira over AAudio) and menus, in the phone layout.
 
 **No game files are in the APK.** It plays a game you built from **your own
-mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), copied to the
-phone. A PC Carnivores 2 install or a standalone game on its own is refused as the
-base: the phone's own menu art and touch buttons come from the mobile game. A
-standalone game can be combined beside that base on the PC (below).
+mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), or from your
+own **PC Carnivores 2** install, copied to the phone. A mobile APK base keeps the
+phone's menu art and touch buttons. A PC base has no phone art, so it is locked
+into the DHC OS menu (the terminal with the Advanced DHC OS UI, which takes touch);
+the original board, the phone pages and the DHC OS switches are not offered. A
+standalone game can be combined beside either base on the PC (below).
 
 Status: runs on a Retroid Pocket 5 (Android 13, Adreno 650, Vulkan): menus in the phone layout, and
 hunter registration with the soft keyboard. Hunts are not yet checked on the device.
@@ -30,7 +32,7 @@ The script picks the newest NDK, build-tools and platform under `ANDROID_HOME`
 
 ### From the launcher
 
-Save an instance whose base game is built from your APK (add-ons, standalones and a
+Save an instance whose base game is built from your APK or is your PC install (add-ons, standalones and a
 balance are all fine), then **Build** > **Android**. Put `c2rs.apk` (from
 `build-apk.sh`) in the launcher's tools folder, or leave it in `android-ver/target/`
 when running the launcher from this tree.

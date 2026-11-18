@@ -1,5 +1,21 @@
 # Decisions and deviations
 
+## 2026-11-18 — Android takes a PC base, locked to the DHC OS menu (APK-PC-CHOICES, decided)
+
+- **Base.** The Android app accepts a game built from the player's PC Carnivores 2 install as well as
+  one built from a mobile APK. This replaces the earlier plan to define PC pictures and rules on
+  APK-only bases: an APK base keeps the phone menus and nothing is promised beyond its own assets.
+- **Menu.** A PC-based game on Android has no phone art, so it always uses the DHC OS menu (the
+  Advanced DHC OS UI, which already runs on Android with touch). The original board and the phone pages
+  are not offered, and DHC OS cannot be turned off for it. An APK base is unchanged.
+- **Implementation.** `c2-android` `launch_args` passes `--mobile-menu` for a game with `from-apk.txt` and
+  `--dhc-only` for any other. `--dhc-only` (`instance_rules::set_dhc_only`) fixes `dhc_terminal` and
+  `dhc_advanced` on over the player's own values (stored back unchanged, as Always On is), hides both
+  options rows, keeps `terminal_look` on through Play Vanilla and "Classic menu", and makes the Classic
+  menu outcome do nothing. It is presentation only: no rule, lock or simulation state changes. The
+  launcher's `validate_base` takes any game folder with `HUNTDAT`.
+
+
 ## 2026-11-17 — 3DS title page: one layout for drawing and taps
 
 - The title buttons are placed by `3ds-ver/c2-3ds/src/menu/title_layout.rs`, used by the classic

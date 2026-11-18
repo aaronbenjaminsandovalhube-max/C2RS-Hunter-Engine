@@ -148,28 +148,18 @@ impl Launcher {
         }
     }
 
-    /// Why `r` can't be built for Android (its base game isn't one built
-    /// from a mobile APK), if it can't.
+    /// Why `r` can't be built for Android (its base game has no game data),
+    /// if it can't.
     pub(super) fn android_base_problem(&self, r: &RecipeUse) -> Option<String> {
         let games = self.recipe_game_with_overlays(r);
         let Some(base) = games.first() else {
             return Some(
                 "This instance has no base game yet. Set one built from your mobile \
-                         APK on its Base game page."
+                         APK or your PC install on its Base game page."
                     .into(),
             );
         };
-        crate::android::validate_base(base).err().map(|_| {
-            let name = base.file_name().map_or_else(
-                || base.display().to_string(),
-                |n| n.to_string_lossy().into(),
-            );
-            format!(
-                "The base game ({name}) is not built from a mobile APK, so the Android app \
-                 can't use it. Change the instance's base game to your Dinosaur Hunter or Ice \
-                 Age APK (Base game > Use my APK as the game), or build it for another platform."
-            )
-        })
+        crate::android::validate_base(base).err()
     }
 
     /// Why installing would replace another instance's app: its name on

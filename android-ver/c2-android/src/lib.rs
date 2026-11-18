@@ -7,8 +7,10 @@
 //! - `game/`: a game built from their own mobile APK (Dinosaur Hunter or Ice
 //!   Age; `c2-pc mobile-base APK --out game`, or the launcher's "Build from my
 //!   APK"), or that game with standalones combined beside it on the PC
-//!   (`c2-pc combine`, which keeps its `from-apk.txt`). Only such a game is
-//!   accepted: the phone's own menus and touch buttons come from it.
+//!   (`c2-pc combine`, which keeps its `from-apk.txt`): it plays with the
+//!   phone's own menus and touch buttons. Any other game (their PC Carnivores
+//!   2 install, with or without add-ons) has no phone art, so it is locked
+//!   into the DHC OS menu (`--dhc-only`).
 //! - `addons/` (optional): add-on folders, combined over the game in name
 //!   order.
 //! - `balance.toml` (optional): prices and scores (`c2-pc play --balance`),
@@ -36,23 +38,18 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     let game = root.join(GAME_DIR);
     ensure!(
         game.is_dir(),
-        "no game: copy a game built from your mobile APK to {}",
+        "no game: copy a game built from your mobile APK or PC install to {}",
         game.display()
     );
-    ensure!(
-        game.join(c2_mods::mobile_base::SOURCE_APK).is_file(),
-        "{} was not built from a mobile APK ({} missing): the Android version \
-         needs the mobile Dinosaur Hunter or Ice Age as its base game",
-        game.display(),
-        c2_mods::mobile_base::SOURCE_APK
-    );
-    let mut args: Vec<String> = vec![
-        "play".into(),
-        path_arg(&game),
-        "--mobile-menu".into(),
-        "--max-picks".into(),
-        MAX_PICKS.to_string(),
-    ];
+    let mut args: Vec<String> = vec!["play".into(), path_arg(&game)];
+    // A mobile APK's game has the phone's menus; a PC game is locked into
+    // the DHC OS menu.
+    if game.join(c2_mods::mobile_base::SOURCE_APK).is_file() {
+        args.push("--mobile-menu".into());
+    } else {
+        args.push("--dhc-only".into());
+    }
+    args.extend(["--max-picks".into(), MAX_PICKS.to_string()]);
     let addons = root.join(ADDONS_DIR);
     if has_entries(&addons) {
         args.extend(["--mod".into(), path_arg(&addons)]);
@@ -178,14 +175,14 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_pc_game() {
+    fn a_pc_game_is_locked_into_the_dhc_os_menu() -> Result<()> {
         let root = temp("pc");
-        let _ = std::fs::create_dir_all(root.join(GAME_DIR));
-        let err = launch_args(&root)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(err.contains("mobile APK"), "{err}");
+        std::fs::create_dir_all(root.join(GAME_DIR))?;
+        let args = launch_args(&root)?;
+        assert!(args.contains(&"--dhc-only".to_string()));
+        assert!(!args.contains(&"--mobile-menu".to_string()));
+        assert!(args.windows(2).any(|w| w == ["--max-picks", "8"]));
+        Ok(())
     }
 
     #[test]
@@ -198,6 +195,7 @@ mod tests {
         )?;
         let vanilla = launch_args(&root)?;
         assert!(vanilla.contains(&"--mobile-menu".to_string()));
+        assert!(!vanilla.contains(&"--dhc-only".to_string()));
         assert!(vanilla.windows(2).any(|w| w == ["--max-picks", "8"]));
         assert!(!vanilla.contains(&"--mod".to_string()));
         assert!(!vanilla.iter().any(|a| a == "--standalone"));

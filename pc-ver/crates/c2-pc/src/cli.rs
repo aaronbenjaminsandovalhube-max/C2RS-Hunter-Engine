@@ -42,7 +42,8 @@ play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus 
        combined into the data dir (see MERGE_REPORT.md there); --balance applies a balance file's
        prices and scores (see `c2-pc balance`); --menu-art GAME_DIR takes the menu frames from another
        game (the original's, a mod's, Ice Age's); --mobile-menu the experimental
-       mobile layout of the hunt setup; --max-picks N at most N animals and N weapons per hunt;
+       mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
+       (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
        --offer-survival shows survival in the menus (always shown for a game built from an APK)
 mod:   detect prints (or --write saves) an inferred mod.toml; build writes a combined game folder
 hunt:  click to capture mouse; keys follow the player's bindings (default WASD move, mouse look,
@@ -621,6 +622,10 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             // --offer-survival: survival in the menus (the launcher's switch).
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
+            }
+            // --dhc-only: locked into the DHC OS menu (Android on a PC base).
+            if o.has("dhc-only") {
+                crate::instance_rules::set_dhc_only();
             }
             // --mobile-menu: the experimental mobile layout of the hunt setup.
             if o.has("mobile-menu") {

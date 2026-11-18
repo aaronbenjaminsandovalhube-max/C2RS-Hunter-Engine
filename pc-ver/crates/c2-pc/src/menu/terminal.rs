@@ -75,10 +75,14 @@ pub(super) fn read_rules(huntdat: &Path) -> Option<Dhc> {
 }
 
 /// Whether the terminal's look is in use with settings `pc`: its option
-/// on, not Play Vanilla, not "Classic menu" this run. The hunt's exit
+/// on, not Play Vanilla, not "Classic menu" this run (`--dhc-only` is
+/// always in the look). The hunt's exit
 /// prompt follows it too.
 pub(crate) fn terminal_look(pc: &crate::settings::PcSettings) -> bool {
-    pc.dhc_terminal != 0 && !crate::classic::on() && !CLASSIC_THIS_RUN.load(Ordering::Relaxed)
+    crate::instance_rules::dhc_only()
+        || (pc.dhc_terminal != 0
+            && !crate::classic::on()
+            && !CLASSIC_THIS_RUN.load(Ordering::Relaxed))
 }
 
 /// Whether the Advanced DHC OS UI presents the hunt setup with settings
@@ -644,6 +648,8 @@ impl Menu {
                 self.picked = self.player;
                 self.screen = Screen::Register;
             }
+            // A game locked into the DHC OS menu has no other.
+            Outcome::ClassicMenu if crate::instance_rules::dhc_only() => {}
             Outcome::ClassicMenu => {
                 CLASSIC_THIS_RUN.store(true, Ordering::Relaxed);
                 self.screen = Screen::Main;

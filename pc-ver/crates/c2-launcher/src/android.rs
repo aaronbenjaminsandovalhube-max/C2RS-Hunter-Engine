@@ -84,16 +84,27 @@ pub fn validate_apk(path: &Path) -> Result<(), String> {
     }
 }
 
-/// A game the Android app takes: one built from a mobile APK.
+/// A game the Android app takes: one built from a mobile APK (phone
+/// menus), or a PC Carnivores 2 game (locked into the DHC OS menu).
 pub fn validate_base(base: &Path) -> Result<(), String> {
-    if base.join(c2_mods::mobile_base::SOURCE_APK).is_file() {
+    let has_data = fs::read_dir(base).is_ok_and(|mut rd| {
+        rd.any(|e| {
+            e.is_ok_and(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("HUNTDAT")
+            })
+        })
+    });
+    if has_data {
         Ok(())
     } else {
-        Err(
-            "The Android version needs a game built from your mobile APK as the instance's \
-             base game (Base game > Use my APK as the game)."
-                .into(),
-        )
+        Err(format!(
+            "{} has no HUNTDAT folder: the Android version needs a game built from your mobile \
+             APK (Base game > Use my APK as the game) or your PC Carnivores 2 install as the \
+             instance's base game.",
+            base.display()
+        ))
     }
 }
 
@@ -327,8 +338,10 @@ mod tests {
         let bal = t.0.join("b.toml");
         fs::write(&bal, "").unwrap();
         let out = t.0.join("out/instance");
-        assert!(validate_base(&game).is_err());
+        fs::create_dir_all(base.join("HUNTDAT")).unwrap();
+        assert!(validate_base(&game).is_ok(), "a PC game is taken too");
         assert!(validate_base(&base).is_ok());
+        assert!(validate_base(&t.0.join("nothing")).is_err());
         package(&game, &base, &apk, Some(&bal), PACKAGE, &out).unwrap();
         assert!(out.join(APK).is_file());
         assert!(out.join("files/game/HUNTDAT/_RES.TXT").is_file());

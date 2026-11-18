@@ -243,6 +243,11 @@ impl PcSettings {
         let s = std::fs::read_to_string(path()).map_or(s, |text| Self::parse(&text));
         // The settings the game's instance fixes (not stored, see `store`).
         let s = crate::instance_rules::apply(s, &crate::instance_rules::get());
+        let s = if crate::instance_rules::dhc_only() {
+            crate::instance_rules::fix_dhc_only(s)
+        } else {
+            s
+        };
         // A Play Vanilla session: the enhancements at their defaults (not
         // stored either).
         let s = if crate::classic::on() {
@@ -330,12 +335,22 @@ impl PcSettings {
         // A setting the instance fixes keeps the player's own value here.
         // So does one a Play Vanilla session fixes.
         let rules = crate::instance_rules::get();
-        let s = if rules.locks.is_empty() && !rules.advanced_dhc_ui && !crate::classic::on() {
+        let dhc_only = crate::instance_rules::dhc_only();
+        let s = if rules.locks.is_empty()
+            && !rules.advanced_dhc_ui
+            && !dhc_only
+            && !crate::classic::on()
+        {
             *self
         } else {
             let own = std::fs::read_to_string(path())
                 .map_or_else(|_| Self::default(), |t| Self::parse(&t));
             let s = crate::instance_rules::unapply(*self, &own, &rules);
+            let s = if dhc_only {
+                crate::instance_rules::unfix_dhc_only(s, &own)
+            } else {
+                s
+            };
             if crate::classic::on() {
                 crate::classic::unapply(s, &own)
             } else {

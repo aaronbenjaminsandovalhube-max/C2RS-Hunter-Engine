@@ -11,6 +11,7 @@
 //! presentation switch and nothing else.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::RwLock;
 
 use c2_formats::rules::{Lock, Rules};
@@ -73,6 +74,38 @@ fn field(s: &mut PcSettings, l: Lock) -> &mut i32 {
 /// The options row the Always On lock fixes.
 pub const ADVANCED_DHC_UI: &str = "Advanced DHC OS UI";
 
+/// The options row `--dhc-only` fixes on, with [`ADVANCED_DHC_UI`].
+pub const DHC_TERMINAL: &str = "DHC OS terminal";
+
+static DHC_ONLY: AtomicBool = AtomicBool::new(false);
+
+/// `--dhc-only`: the game is locked into the DHC OS menu (the terminal
+/// with the Advanced DHC OS UI). The Android app sets it for a game built
+/// from a PC install, which has no phone art. Presentation only, like
+/// Always On.
+pub fn set_dhc_only() {
+    DHC_ONLY.store(true, Ordering::Relaxed);
+}
+
+/// Whether the game is locked into the DHC OS menu.
+pub fn dhc_only() -> bool {
+    DHC_ONLY.load(Ordering::Relaxed)
+}
+
+/// `s` with the DHC OS menu fixed on.
+pub fn fix_dhc_only(mut s: PcSettings) -> PcSettings {
+    s.dhc_terminal = 1;
+    s.dhc_advanced = 1;
+    s
+}
+
+/// `s` with the DHC OS switches back at the player's own (`own`).
+pub fn unfix_dhc_only(mut s: PcSettings, own: &PcSettings) -> PcSettings {
+    s.dhc_terminal = own.dhc_terminal;
+    s.dhc_advanced = own.dhc_advanced;
+    s
+}
+
 /// `s` with the locked settings at their instance values.
 pub fn apply(mut s: PcSettings, r: &Rules) -> PcSettings {
     if r.advanced_dhc_ui {
@@ -118,6 +151,9 @@ pub fn lock_of(label: &str) -> Option<Lock> {
 
 /// Whether the options row labelled `label` is hidden (its setting fixed).
 pub fn hides(label: &str) -> bool {
+    if dhc_only() && (label == DHC_TERMINAL || label == ADVANCED_DHC_UI) {
+        return true;
+    }
     if label == ADVANCED_DHC_UI {
         return get().advanced_dhc_ui;
     }
@@ -177,6 +213,14 @@ mod tests {
             crate::menu::terminal_look(&s)
         );
         assert!(!crate::menu::advanced_ui_look(&own), "off by default");
+    }
+
+    #[test]
+    fn dhc_only_fixes_the_terminal_and_advanced_ui_and_stores_the_players_own() {
+        let own = PcSettings::default();
+        let s = fix_dhc_only(own);
+        assert_eq!((s.dhc_terminal, s.dhc_advanced), (1, 1));
+        assert_eq!(unfix_dhc_only(s, &own), own);
     }
 
     #[test]

@@ -238,12 +238,13 @@ fn the_advanced_tab_is_hidden_until_enabled_in_settings() {
 }
 
 #[test]
-fn android_warns_about_a_base_game_not_built_from_an_apk() {
+fn android_warns_about_a_base_game_with_no_game_data() {
     let app = launcher();
     let t = crate::publish::tests::Temp::new();
-    let (pc, apk) = (t.0.join("pc-game"), t.0.join("apk-game"));
+    let (empty, pc, apk) = (t.0.join("empty"), t.0.join("pc-game"), t.0.join("apk-game"));
+    std::fs::create_dir_all(&empty).unwrap();
     std::fs::create_dir_all(pc.join("HUNTDAT")).unwrap();
-    std::fs::create_dir_all(&apk).unwrap();
+    std::fs::create_dir_all(apk.join("HUNTDAT")).unwrap();
     std::fs::write(apk.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
     let used = |game: Option<PathBuf>| RecipeUse {
         path: t.0.join("r.toml"),
@@ -253,9 +254,10 @@ fn android_warns_about_a_base_game_not_built_from_an_apk() {
         on: true,
     };
     let problem = app
-        .android_base_problem(&used(Some(pc)))
+        .android_base_problem(&used(Some(empty)))
         .unwrap_or_default();
-    assert!(problem.contains("pc-game"), "{problem}");
+    assert!(problem.contains("empty"), "{problem}");
+    assert!(app.android_base_problem(&used(Some(pc))).is_none());
     assert!(app.android_base_problem(&used(None)).is_some());
     assert!(app.android_base_problem(&used(Some(apk))).is_none());
 }

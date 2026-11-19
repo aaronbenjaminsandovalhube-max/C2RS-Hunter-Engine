@@ -1107,15 +1107,29 @@ pub fn build_with(
             .collect();
         let native_base = !c2_formats::mee::is_dialect(&vanilla_res);
         let dialect = c2_formats::mee::is_dialect(&merged.res);
+        let base_chars = vanilla_res
+            .section("characters")
+            .map_or(&[][..], |s| &s.blocks[..]);
         if let Some(s) = merged
             .res
             .sections
             .iter_mut()
             .find(|s| s.name.eq_ignore_ascii_case("characters"))
         {
-            for b in &mut s.blocks {
+            for (i, b) in s.blocks.iter_mut().enumerate() {
                 let id = block_id(b);
-                let slot = id.as_ref().and_then(|id| menu_slots.get(id)).copied();
+                let by_name = id.as_ref().and_then(|id| menu_slots.get(id)).copied();
+                // A combined standalone's character no add-on changed keeps
+                // the identity its own game gave it (its `callNo`, or none:
+                // a roamer). Another game's menu entry with the same name
+                // never picks it (Anachronous's area-9 Carnotaurus and
+                // Genesis's Carnotaurus, docs/SPECIES-VARIANTS.md §8.11).
+                let untouched = base_chars.get(i) == Some(&*b) && crate::standalone::is_combined(b);
+                let slot = if untouched {
+                    by_name.filter(|&k| c2_formats::mee::menu_slot(Some(b), b) == Some(k))
+                } else {
+                    by_name
+                };
                 // The menu owns selection identity; callNo in a loose
                 // add-on may still name a slot in its source game.
                 if slot.is_some() || id.as_ref().is_some_and(|id| loose_additions.contains(id)) {

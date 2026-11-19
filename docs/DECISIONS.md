@@ -1,5 +1,15 @@
 # Decisions and deviations
 
+## 2026-11-20 — Add-on merge: a combined game's characters keep their own menu identity
+
+With add-ons merged over combined standalones, the merge wrote `menuSlot` for every character named
+like a hunt-menu entry, across games. Anachronous's area-9 Carnotaurus (a roamer in its own game)
+took Genesis's Carnotaurus slot. Picking Genesis's Carnotaurus then also brought Anachronous's to
+every map as a target, and it was no longer offered as a roamer. A combined standalone's character
+that no add-on changed now keeps its own game's identity; a slot by name is written only when it
+agrees. This restores the source's behaviour and matches builds without add-ons. Details:
+[SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.11.
+
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its

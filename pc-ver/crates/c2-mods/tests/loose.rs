@@ -883,3 +883,58 @@ fn an_older_modders_edition_entry_is_added_in_todays_keys() {
     let group = area.subs_named("spawngroup").next().expect("a spawn group");
     assert_eq!(group.get(&["spawnmax"]), Some("3"));
 }
+
+/// A combined game's characters as the combine writes them (models under
+/// `MODS/<slug>/`): game `a`'s roaming Carnotaurus (no `callNo`) and game
+/// `b`'s Carnotaurus on its menu slot 1.
+const COMBINED_RES: &str = "weapons {\n{\n name = 'Pistol'\n power = 1\n}\n}\ncharacters {\n{\n name = 'Hunter'\n file = 'hunter.car'\n ai = 0\n}\n\
+{\n name = 'Spinosaurus'\n file = 'MODS/b/spino.car'\n ai = 16\n callNo = 0\n runAnim = 0\n walkAnim = 1\n spawninfo{\n  spawngroup = 1\n }\n}\n\
+{\n name = 'Carnotaurus'\n file = 'MODS/a/MAPEXC/carnotaurus.car'\n ai = 25\n runAnim = 0\n walkAnim = 1\n overwrite area9 {\n  spawninfo{\n   spawngroup = 1\n  }\n }\n}\n\
+{\n name = 'Carnotaurus (b)'\n file = 'MODS/b/carno.car'\n ai = 25\n callNo = 1\n runAnim = 0\n walkAnim = 1\n spawninfo{\n  spawngroup = 1\n }\n}\n}\n.\n";
+const COMBINED_MENU: &str = "weapons {\n{\n name = 'Pistol'\n power = 1\n}\n}\ncharacters {\n{\n name = 'Spinosaurus'\n ai = 16\n}\n{\n name = 'Carnotaurus'\n ai = 25\n}\n}\nprices {\n start = 100\n dino = 250\n weapon = 20\n}\n.\n";
+
+/// The mixed recipe's slot-26 case (docs/SPECIES-VARIANTS.md §8.11): with
+/// an add-on merged over a combined game, a combined game's roamer is never
+/// given another game's same-name menu slot; a character whose own
+/// `callNo` already names that slot keeps it written.
+#[test]
+fn an_add_on_never_gives_a_combined_roamer_another_games_menu_slot() {
+    let base = tmp("combined-roamer");
+    write(
+        &base,
+        &[
+            ("HUNTDAT/_RES.TXT", COMBINED_RES.as_bytes()),
+            ("HUNTDAT/_MENU.TXT", COMBINED_MENU.as_bytes()),
+            ("HUNTDAT/hunter.car", &model(&[0, 1])),
+            ("HUNTDAT/MODS/a/MAPEXC/carnotaurus.car", &model(&[0, 1])),
+            ("HUNTDAT/MODS/b/carno.car", &model(&[0, 1])),
+            ("HUNTDAT/MODS/b/spino.car", &model(&[0, 1])),
+        ],
+    );
+    let a = tmp("combined-roamer-addon");
+    write(
+        &a,
+        &[
+            ("rx.car", &model(&[0, 1])),
+            (
+                "README.txt",
+                b"{\n name = 'Raptor X'\n file = 'rx.car'\n ai = 16\n runspeed = 2.0\n}\n",
+            ),
+        ],
+    );
+    let bases = [base.clone()];
+    let v = vanilla(&bases).expect("vanilla");
+    let pack = build(&bases, vec![load_mod(&v, &a).expect("add-on")]).expect("build");
+    let chars = characters(&pack);
+    let slot = |name: &str| {
+        let b = chars
+            .iter()
+            .find(|b| b.get(&["name"]) == Some(&format!("'{name}'")[..]))
+            .unwrap_or_else(|| panic!("no {name}"));
+        b.get(&["menuSlot"]).map(str::to_string)
+    };
+    assert_eq!(slot("Carnotaurus"), None, "still a roamer of its own game");
+    assert_eq!(slot("Spinosaurus").as_deref(), Some("0"), "its own callNo");
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::remove_dir_all(&a);
+}

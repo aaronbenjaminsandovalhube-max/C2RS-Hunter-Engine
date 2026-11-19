@@ -229,6 +229,14 @@ fn weapon_file(slug: &str, path: &str) -> String {
     format!("{slug}_{}", path.replace('\\', "/").replace('/', "_"))
 }
 
+/// Whether character `b` came from a combined standalone game: its model
+/// is under the combine's `MODS/<slug>/` ([`prefix_files`]).
+pub(crate) fn is_combined(b: &Block) -> bool {
+    b.get(&["file"])
+        .map(|f| unquote(f).replace('\\', "/").to_ascii_lowercase())
+        .is_some_and(|f| f.starts_with("mods/"))
+}
+
 /// A character's `file` keys, its conditions' too, under `MODS/<slug>/`.
 fn prefix_files(b: &mut Block, slug: &str) {
     for e in &mut b.entries {

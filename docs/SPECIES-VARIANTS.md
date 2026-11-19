@@ -788,9 +788,9 @@ and active from a clean worktree.
   slot) and no binding. Utahraptor (F) has no `callNo` and was already a roaming animal; it stays
   one, so the hunt menu is unchanged.
 - **Unresolved (kept):** in the mixed build, Anachronous's map-exclusive Carnotaurus
-  (`models/mapexc/carnotaurus.car`) is slot 26 today. The merge writes that slot by menu name, not
-  its own `callNo`, so the registry does not change it. The merge's cross-source name match may be
-  a compatibility bug of its own; it is recorded for a separate investigation.
+  (`models/mapexc/carnotaurus.car`) was slot 26. The merge wrote that slot by menu name, not
+  its own `callNo`, so the registry did not change it. This was a merge bug, fixed in §8.11; the
+  mixed build now has 0 unresolved and 14 roaming identities.
 - **Disabled:** the earlier Carcharodontosaurus add-on's character, replaced by the later add-on
   with the same character name (D34).
 
@@ -982,3 +982,26 @@ both folders, over Carnivores 2 and over the Modder's Edition.
   sources, to an ID not in the game, or of an ID still in the game is refused with a note.
 - The record's figures per skin (kill counts) still count a rebound skin's old kills under the old
   ID; only "found" follows the alias.
+
+### 8.11 The merge gave a combined roamer another game's slot (Carnotaurus, slot 26)
+
+**Cause.** The standalone combine writes no `menuSlot`. When a recipe also has add-ons, the add-on
+merge (`c2-mods/src/pack.rs`, the menu step) writes `menuSlot` for every character whose name
+equals a hunt-menu entry. In the mixed recipe, Anachronous's area-9 Carnotaurus (a roamer in its
+own game: no `callNo`) is named `Carnotaurus`, as is Genesis's menu entry (combined slot 26), so it
+was given slot 26. Every other character the merge slotted already had that slot by its own `callNo`
+or, for the base game, by its AI.
+
+**Effect (before).** Only with add-ons in the recipe: picking Genesis's Carnotaurus also picked
+Anachronous's, so the "picked animals on any map" rule brought it to every map as a target. It was
+also missing from the hunt menu's roamers, where a build without add-ons offered it.
+
+**Fix.** A character from a combined standalone (its model under `MODS/<slug>/`) that no add-on
+changed keeps the identity its own game gave it. A slot by name is written only when it equals that
+identity. Characters an add-on adds or replaces, and the base game's own, are matched by name as
+before.
+
+**Real data.** The mixed recipe rebuilt without the registry differs from the earlier build only by
+that one `menuSlot = 26` line (the Saurophaganax lines come from §8.8). The active build reports 0
+unresolved and 14 roaming. Test: `c2-mods/tests/loose.rs`
+(`an_add_on_never_gives_a_combined_roamer_another_games_menu_slot`; it fails without the fix).

@@ -21,6 +21,11 @@ pub struct Known {
     pub fingerprint: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rig: Option<u64>,
+    /// Its species in the source, so a character a build moved out of the
+    /// registry's reach (a recipe card's member) can still be named by
+    /// species (D50).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub species: Option<super::SpeciesId>,
 }
 
 /// A lost ID and what may replace it.
@@ -96,6 +101,11 @@ pub fn known(current: &Registry) -> Vec<Known> {
             ai: c.ai,
             fingerprint: c.fingerprint,
             rig: c.rig,
+            species: current
+                .species
+                .iter()
+                .find(|sp| sp.variants().any(|v| v.id == c.id))
+                .map(|sp| sp.id.clone()),
         })
         .collect()
 }

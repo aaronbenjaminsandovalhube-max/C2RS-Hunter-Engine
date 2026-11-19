@@ -59,6 +59,12 @@ pub fn cook(p: &Packed) -> Registry {
             });
         }
     }
+    // A converted recipe card's trophies stay found (D50).
+    for (index, token) in p.links.iter().flat_map(|l| &l.trophies) {
+        if let Some(c) = out.characters.iter_mut().find(|c| c.index == *index) {
+            c.aliases.push(*token);
+        }
+    }
     // Generated skin entries (D44): the default and its copies, equal
     // shares; the copies never spawn by their own rules.
     for sp in species() {

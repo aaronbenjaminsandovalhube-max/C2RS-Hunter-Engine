@@ -205,6 +205,24 @@ fn registry_trophies_follow_their_animal_and_survive_the_registry_being_off() {
     assert_eq!(room.bodies[0].ctype, 3);
 }
 
+#[test]
+fn a_converted_cards_trophy_finds_its_skin_by_alias() {
+    // A trophy taken with a recipe card (its token, no registry mark); the
+    // card became a link whose skin keeps that token as an alias (D50).
+    let mut skin = species(ai::PARA, 8);
+    skin.trophy_id = Some(variants::TrophyId {
+        token: 900,
+        aliases: vec![4242],
+    });
+    let list = vec![species(0, 1), species(ai::STEGO, 8), skin];
+    let mut room =
+        c2_formats::sav::parse(&vec![0; c2_formats::sav::FILE_SIZE]).expect("blank save");
+    room.bodies[0].ctype = 1;
+    room.bodies[0].set_variant_token(4242);
+    variants::remap_trophies(&list, &mut room);
+    assert_eq!(room.bodies[0].ctype, 2);
+}
+
 /// A one-vertex species with `n` 1-second, 2-frame animations.
 pub(super) fn species(ai_id: i32, n: usize) -> Species {
     let car = Car {

@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D49) is the full list. In force:
+decision table (D1-D50) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -69,13 +69,16 @@ decision table (D1-D49) is the full list. In force:
 - **Weights by morph and per map (D49).** Rarity and link weights can name a morph; its sexes share
   its weight in the mod's own split. Links have per-map weights like rarity's. The launcher edits
   per-skin or per-morph weights, maps with their own, and a link's weights.
+- **Converting recipe cards (D50).** A `[[variants]]` card converts into a registry link on request
+  from the Balance page, from the last build that had it: weights, numbered maps and trophy tokens
+  carry over; the differences (skin stream, own scores, whole species, record names) are listed
+  before anything changes. Never automatic.
 - **Consoles (D48, P11).** One hunt-load runtime on every platform (`c2_core::dino::registry`),
   reading a cooked `HUNTDAT/_SPECIES.TXT` that the PC game makes in memory and `c2-cook` writes into
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
   follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
   sets are not cooked; recipe variant cards still refuse to cook.
-- **Not done.** Converting legacy `[[variants]]` cards into links, encounter estimates in the launcher,
-  Android checks (P10).
+- **Not done.** Encounter estimates in the launcher, Android checks (P10).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

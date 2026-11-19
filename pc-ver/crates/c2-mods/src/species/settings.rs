@@ -165,6 +165,10 @@ pub struct LinkChoice {
     /// Maps with their own weights (by the built game's map number).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<MapWeights>,
+    /// Trophy tokens of the recipe card it was converted from, by skin ID,
+    /// so trophies taken with the card stay found (D50).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub trophies: std::collections::BTreeMap<String, u64>,
 }
 
 /// One map's own weights: `area` is the built game's map number (1 for

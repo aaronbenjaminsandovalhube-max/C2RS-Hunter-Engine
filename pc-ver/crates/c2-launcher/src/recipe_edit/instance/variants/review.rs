@@ -50,7 +50,7 @@ impl Cache {
 }
 
 /// Where `c2-pc play --recipe` builds the instance (`mods_cli::recipe_pack_dir`).
-fn huntdat(r: &Recipe) -> PathBuf {
+pub(super) fn huntdat(r: &Recipe) -> PathBuf {
     let id = c2_mods::manifest::slug(&r.recipe.id);
     let id = if id.is_empty() { "recipe".into() } else { id };
     crate::config::data_dir()

@@ -44,9 +44,18 @@ pub fn remap_trophies(species: &[super::Species], room: &mut c2_formats::sav::Sa
                 .iter()
                 .position(|sp| sp.trophy_id.as_ref().is_some_and(|t| t.answers(token)))
         } else {
+            // A recipe card's token: its group's member, else the skin a
+            // conversion to a link kept it for (an alias).
             species
                 .iter()
                 .position(|sp| sp.variant.as_ref().is_some_and(|v| v.token == token))
+                .or_else(|| {
+                    species.iter().position(|sp| {
+                        sp.trophy_id
+                            .as_ref()
+                            .is_some_and(|t| t.aliases.contains(&token))
+                    })
+                })
         };
         trophy.ctype = found.map_or(-1, |i| i as i32);
     }

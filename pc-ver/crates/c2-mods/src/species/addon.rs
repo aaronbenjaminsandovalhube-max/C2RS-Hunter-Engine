@@ -129,7 +129,10 @@ impl AddonSource {
 }
 
 /// The registry source ID of a mod: `recipe-id` or `recipe-id/child`.
-fn source_id(origin: &Option<(String, Option<String>)>, fallback: &str) -> (String, bool) {
+pub(crate) fn source_id(
+    origin: &Option<(String, Option<String>)>,
+    fallback: &str,
+) -> (String, bool) {
     let clean = |s: &str| {
         s.trim()
             .to_ascii_lowercase()

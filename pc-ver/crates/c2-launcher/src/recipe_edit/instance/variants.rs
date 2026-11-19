@@ -4,6 +4,7 @@
 //! map. Edits go straight into the recipe, which saves them. The rules are
 //! in `model`; map settings open in `window`.
 
+mod convert;
 mod model;
 mod registry;
 mod review;
@@ -22,6 +23,7 @@ use crate::theme;
 pub(super) struct Editor {
     maps_open: Option<(String, String)>,
     review: review::Cache,
+    converting: convert::Pending,
 }
 
 /// What the Balance page knows about the instance's dinosaurs and maps.
@@ -40,6 +42,8 @@ enum Act {
     SetVariant(usize, usize, Dino),
     RemoveVariant(usize, usize),
     OpenMaps(usize, usize),
+    /// The card replaced by the registry link it converts to.
+    Convert(usize, Box<c2_mods::species::settings::LinkChoice>),
 }
 
 /// `Name — Source`, so that same-named dinosaurs from different sources
@@ -155,7 +159,8 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
     help(
         ui,
         "A mod's own skins, species scores and skin rarity are on the Add-ons page (Species and \
-         skins).",
+         skins). Each card below can be converted to a species-registry link, which also works \
+         on the 3DS and Wii U; the differences are listed before anything changes.",
     );
     ui.add_space(6.0);
     let Some(catalog) = dinos.catalog else {
@@ -177,6 +182,12 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
     let mut acts = Vec::new();
     for gi in 0..r.variants.len() {
         card(ui, r, gi, catalog, &mut acts);
+        let id = r.variants[gi].id.clone();
+        ui.push_id(("convert", &id), |ui| {
+            if let Some(link) = convert::ui(ui, r, &id, &mut state.converting) {
+                acts.push(Act::Convert(gi, Box::new(link)));
+            }
+        });
         ui.add_space(6.0);
     }
     new_card(ui, r, catalog, &mut acts);
@@ -204,6 +215,12 @@ fn apply(r: &mut Recipe, act: Act, state: &mut Editor) {
         Act::AddVariant(gi) => model::add_variant(r, gi),
         Act::SetVariant(gi, mi, d) => model::set_variant(r, gi, mi, &d),
         Act::RemoveVariant(gi, mi) => model::remove_variant(r, gi, mi),
+        Act::Convert(gi, link) => {
+            if gi < r.variants.len() {
+                r.variants.remove(gi);
+                r.settings.species.link.push(*link);
+            }
+        }
     }
     state.maps_open = None;
 }

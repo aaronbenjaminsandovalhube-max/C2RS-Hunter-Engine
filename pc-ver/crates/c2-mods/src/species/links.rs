@@ -31,6 +31,9 @@ pub struct PackedLink {
     /// Maps with their own weights.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maps: Vec<PackedMap>,
+    /// A converted recipe card's trophy tokens: `(combined index, token)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trophies: Vec<(usize, u64)>,
 }
 
 /// What is wrong with `links`: an ID not `link:…` or used twice, an owner
@@ -146,6 +149,17 @@ pub fn apply(packed: &mut Packed, links: &[LinkChoice]) -> Vec<String> {
         } else {
             (expand(&l.weights), false)
         };
+        let trophies: Vec<(usize, u64)> = l
+            .trophies
+            .iter()
+            .filter_map(|(id, &token)| {
+                linked
+                    .iter()
+                    .flat_map(|sp| skins(sp))
+                    .find(|(s, _)| s == id)
+                    .map(|(_, index)| (index, token))
+            })
+            .collect();
         let (weights, maps) = match (weights, maps) {
             (Ok(w), Ok(m)) => (w, m),
             (Err(bad), _) | (_, Err(bad)) => {
@@ -160,6 +174,7 @@ pub fn apply(packed: &mut Packed, links: &[LinkChoice]) -> Vec<String> {
             weights,
             seeded,
             maps,
+            trophies,
         });
     }
     notes

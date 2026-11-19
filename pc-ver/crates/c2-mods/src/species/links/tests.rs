@@ -55,6 +55,7 @@ fn link(weights: &[(&str, f64)]) -> LinkChoice {
             .map(|(k, v)| (k.to_string(), *v))
             .collect::<BTreeMap<_, _>>(),
         maps: Vec::new(),
+        trophies: Default::default(),
     }
 }
 

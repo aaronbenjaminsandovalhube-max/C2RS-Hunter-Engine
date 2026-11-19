@@ -81,6 +81,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D47 | P9 cross-mod links are recipe answers, `[[settings.species.link]]` (a fixed `link:<name>` ID, an owner species, member species of other sources, optional weights by skin ID), schema 2. Members leave the hunt menu (their names join the build's hidden list; a name the owner shares stays, with a warning) and stop spawning by their own rules; each spawn of the owner draws from every linked skin on the skin stream; weights left out are seeded (each species an equal share, split evenly over its skins). Linked skins take the owner's slot (target and call) and keep their own stats, score, record name and trophies. A malformed link refuses the build. Converting legacy `[[variants]]` cards into links is not done yet; the cards keep working (D9). |
 | D48 | P11: one hunt-load runtime for the registry on every platform. `c2_core::dino::registry::apply` acts on a cooked form (`c2_formats::species_reg`, `HUNTDAT/_SPECIES.TXT`): identities first, then skin groups (generated skin entries, custom rarity, links) in that order, each replacing the members of the ones before; a default in a recipe card keeps the card. The PC game cooks it in memory from `SPECIES.TOML`; `c2-cook` writes it into 3DS packs and Wii U installs from an active build (a shadow build's is not cooked). A console loads part of the characters, so a group's draws keep only loaded ones (`keep_loaded`). Registry trophies follow their animal on the consoles too (`remap_room`); index trophies keep their index. `menuSlot = -2` animals are never offered as roamers (`c2_core::mee::offered`, the cooker's roam list). Console rebuilds stop passing `--no-species-registry` (replaces that part of D40). The Field Guide's skin sets are not cooked. Recipe `[[variants]]` cards still refuse to cook (D9); converting them to links lifts that. |
 | D49 | Custom rarity and link weights take a morph ID (`<species>/<morph key>`) as well as skin IDs: a morph's weight is split over its sexes in the mod's own proportion (each subvariant's unconditioned spawn and pack ratios, else all its ratios, else equal shares), replacing D45's per-skin-only limit. A morph weighed along with one of its own skins is left out with a note (the source's rarity is kept). Links gain per-map weights (`[[settings.species.link.maps]]`, by the built game's map number, like rarity's). The launcher edits both: weigh by skin or by morph, maps with their own weights, a link's weights (seeded until set). |
+| D50 | A recipe `[[variants]]` card converts into a registry link (§4, D9) on the user's request, from the last build that had it: its `VARIANTS.TOML` gives each member's character, trophy token and maps as the built game names them; `SPECIES.TOML` gives species and skin IDs, through the source's known characters (`Known::species`) for a member the card's build moved out of the registry's reach. The link keeps the card's default weights, its map settings as per-map weights where the map is numbered, and its trophy tokens (`trophies`, aliases at hunt load, so trophies taken with the card stay found). Before converting, the launcher lists each difference: skins drawn on the skin stream (placement differs for the same seed), each skin's own score instead of the owner's, every skin of each species joining the link, record names by species. A card whose dinosaurs are one species is refused (custom rarity does that), as is one whose species are in another link. Cards are never converted automatically. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -509,7 +510,7 @@ integers), or any change for categorical values. No meaningful difficulty differ
 | Area | Today | After | Migration |
 |---|---|---|---|
 | Tracked recipes | No `[[variants]]` in `recipes/` (verified) | Unchanged | None |
-| Schema 1 recipes with `[[variants]]` | Flat groups | `Link { legacy: true }`, same ids, tokens and semantics (D9) | Optional "Convert to source-aware link" (shows each behaviour difference first: score inheritance, RNG stream) |
+| Schema 1 recipes with `[[variants]]` | Flat groups | Same ids, tokens and semantics (D9) | Optional "Convert to a species-registry link" on the Balance page (D50, §8.20): each behaviour difference shown first; trophies kept |
 | Schema 1 balance by name | First same-name block | Same (D9) | Optional "Apply to every skin" (§3.7) |
 | New features | — | Schema 2, written only when used (D4). Older builds refuse schema 2 (`schema.rs`) | The launcher warns before upgrading a recipe |
 | Vanilla and unmodified recipes | — | No registry data packed | None. Byte-identical packs (R14) |
@@ -1184,3 +1185,18 @@ roam list. Anachronous with custom rarity cooked for New 3DS carries the Aeroste
 species = "base:menu:stegosaurus"
 weights = { "base:menu:stegosaurus/stego" = 70, "base:menu:stegosaurus/moj" = 30 }
 ```
+
+### 8.20 Converting recipe cards into links (D50)
+
+| Part | Code | Tests |
+|---|---|---|
+| Conversion | `c2-mods/src/species/convert.rs` (`convert`: members by the build's characters, else by `Known`; weights, maps, trophies, differences) | `convert/tests.rs` (weights, a map, trophies; a moved member named by its source; one species and unknown cards refused) |
+| Known species | `species::rebind::Known::species` | covered by the moved-member test |
+| Trophies | `LinkChoice::trophies` → `PackedLink::trophies` → `cooked` (aliases); `c2-core` `remap_trophies` finds a card token by alias | `dino::tests::a_converted_cards_trophy_finds_its_skin_by_alias` |
+| Launcher | `variants/convert.rs` (Balance page: "Convert to a species-registry link…", the differences, Convert or Cancel) | build only |
+
+**Real data** (`pc-ver/(testing)/species-p5/multi-card.toml`): the mixed recipe with a T-Rex card
+(T-Rex 60, Genesis Tyrannosaurus 40) converts to `link:t-rex` with those weights and both trophy
+tokens; the card's build had moved the Tyrannosaurus's files, so it was named through `Known`. The
+converted recipe (`multi-conv.toml`) builds; `SPECIES.TOML` carries the link with the tokens on
+characters #15 and #170.

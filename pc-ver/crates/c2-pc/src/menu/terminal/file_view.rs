@@ -4,7 +4,7 @@
 //! opens another file (an area's animals and weapons, a weapon's areas) is
 //! a link: hover or the arrows focus it, a click or Enter opens it.
 
-use c2_core::dhc::specimen::{native_areas, Line, Specimen};
+use c2_core::dhc::specimen::{native_areas, unknown_lines, Line, Specimen};
 use c2_core::dhc::{survey, Tab};
 
 use super::draw::*;
@@ -77,6 +77,10 @@ impl Menu {
     fn file_lines(&self, v: &TermView) -> Vec<Line> {
         let t = &v.term;
         let (kind, i) = (t.file_kind(), t.file());
+        if let Some(u) = t.guide_unknown(i).filter(|_| kind == Tab::Targets) {
+            let areas: Vec<String> = t.cat.areas.iter().map(|a| a.name.to_uppercase()).collect();
+            return unknown_lines(&areas, &u.areas);
+        }
         let Some(k) = self.item(v, kind, i) else {
             return Vec::new();
         };

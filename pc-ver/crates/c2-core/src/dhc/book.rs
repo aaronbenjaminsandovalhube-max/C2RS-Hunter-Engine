@@ -5,7 +5,8 @@
 //! PC game has its own (`c2-pc` `menu::specimens`), which this follows:
 //! the catalog's animals, then the species found beyond them (secret,
 //! aquatic and ambient, `guide::Find`), each with its facts, skins and the
-//! hunter's figures, and each area's survey.
+//! hunter's figures, then the unidentified ones as `???` (their areas
+//! only), and each area's survey.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -14,8 +15,8 @@ use c2_formats::predation::Diet;
 use c2_formats::res_txt::{CharacterDef, ResData, ResTxt};
 use c2_formats::species_reg::Registry;
 
-use super::guide::{Find, Guide, SkinSet, Unlisted};
-use super::specimen::{native_areas, Line, Specimen};
+use super::guide::{Find, Guide, SkinSet, Unlisted, UNKNOWN_NAME};
+use super::specimen::{native_areas, unknown_lines, Line, Specimen};
 use super::{survey, Catalog, Rules};
 use crate::record::Record;
 
@@ -193,20 +194,31 @@ impl Book {
         Guide::of(cat, &u, &self.sets, rec)
     }
 
-    /// The guide's animals: the catalog's, then those found beyond it, as
-    /// `(name, kind label, entry)`.
-    pub fn animals(&self, cat: &Catalog, g: &Guide) -> Vec<(String, Option<&'static str>, usize)> {
-        let mut out: Vec<(String, Option<&'static str>, usize)> = cat
+    /// The guide's animals: the catalog's, then those found beyond it, then
+    /// the unidentified ones, as `(name, kind label, entry)`. An
+    /// unidentified one is [`UNKNOWN_NAME`] with no label and no entry, so
+    /// nothing of it (picture, facts) can be drawn.
+    pub fn animals(
+        &self,
+        cat: &Catalog,
+        g: &Guide,
+    ) -> Vec<(String, Option<&'static str>, Option<usize>)> {
+        let mut out: Vec<(String, Option<&'static str>, Option<usize>)> = cat
             .animals
             .iter()
             .enumerate()
-            .map(|(i, a)| (a.name.clone(), None, i))
+            .map(|(i, a)| (a.name.clone(), None, Some(i)))
             .collect();
         for f in &g.found {
             if let Some((_, e)) = self.unlisted.iter().find(|(u, _)| same(&u.name, &f.name)) {
-                out.push((f.name.clone(), f.kind.label(), *e));
+                out.push((f.name.clone(), f.kind.label(), Some(*e)));
             }
         }
+        out.extend(
+            g.unknown
+                .iter()
+                .map(|_| (UNKNOWN_NAME.to_string(), None, None)),
+        );
         out
     }
 
@@ -220,12 +232,18 @@ impl Book {
         rec: Option<&Record>,
         us: bool,
     ) -> Vec<Line> {
+        let areas: Vec<String> = cat.areas.iter().map(|a| a.name.to_uppercase()).collect();
         let list = self.animals(cat, g);
         let Some((name, _, e)) = list.get(i) else {
             return Vec::new();
         };
-        let Some(entry) = self.entries.get(*e) else {
-            return Vec::new();
+        let Some(entry) = e.and_then(|e| self.entries.get(e)) else {
+            // An unidentified species: where it is reported, nothing more.
+            let unknown = i.checked_sub(list.len() - g.unknown.len());
+            return match unknown.and_then(|k| g.unknown.get(k)) {
+                Some(u) => unknown_lines(&areas, &u.areas),
+                None => Vec::new(),
+            };
         };
         let found = (i >= cat.animals.len())
             .then(|| g.found.iter().find(|f| same(&f.name, name)))
@@ -241,7 +259,6 @@ impl Book {
             .is_none()
             .then(|| native_areas(cat, rules, i, None))
             .flatten();
-        let areas: Vec<String> = cat.areas.iter().map(|a| a.name.to_uppercase()).collect();
         s.lines(&areas, native.as_deref(), rec, us)
     }
 

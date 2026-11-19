@@ -71,6 +71,28 @@ pub enum Line {
     Blank,
 }
 
+/// An unidentified species' file (`guide::UNKNOWN_NAME`): no figures, how
+/// to identify it, and the areas it is reported on, each a link (link `k`
+/// is the `k`th of `areas`). `names`: the area names by catalog index.
+pub fn unknown_lines(names: &[String], areas: &[usize]) -> Vec<Line> {
+    let mut v = vec![
+        Line::Head("CLASSIFICATION"),
+        Line::Fact("STATUS", "UNIDENTIFIED".into()),
+        Line::Item("NO POSITIVE IDENTIFICATION ON FILE.".into()),
+        Line::Item("KILL ONE OR IDENTIFY ONE THROUGH THE BINOCULARS TO OPEN ITS FILE.".into()),
+        Line::Blank,
+        Line::Head("REPORTED ON"),
+    ];
+    for (k, &a) in areas.iter().enumerate() {
+        let name = names
+            .get(a)
+            .cloned()
+            .unwrap_or_else(|| format!("AREA {}", a + 1));
+        v.push(Line::Link(k, name));
+    }
+    v
+}
+
 /// The species the original places on every map without a permit
 /// (`Characters.cpp: PlaceCharacters`, `dino::place`): the first four of
 /// the main population are random among the seven species from the first

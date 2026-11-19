@@ -178,8 +178,11 @@ impl Menu {
                 (MD, LO)
             };
             let rw = self.text_width(SMALL, &right);
-            // An unlisted species found: marked, past the numbered list.
-            let label = if t.guide_unlisted(i) {
+            // An unlisted species found: marked, past the numbered list;
+            // an unidentified one: only its `???`.
+            let label = if t.guide_unknown(i).is_some() {
+                format!(" ?  {}", it.name)
+            } else if t.guide_unlisted(i) {
                 match t.guide_find(i).and_then(|f| f.label()) {
                     Some(class) => format!(" *  {} ({class})", it.name.to_uppercase()),
                     None => format!(" *  {}", it.name.to_uppercase()),
@@ -208,7 +211,9 @@ impl Menu {
         self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
         y += 26.0;
         let price = if kind == Tab::Arms { "PRICE" } else { "PERMIT" };
-        let permit = if t.guide_unlisted(focus) {
+        let permit = if t.guide_unknown(focus).is_some() {
+            "UNIDENTIFIED".to_string()
+        } else if t.guide_unlisted(focus) {
             "NOT ISSUED".to_string()
         } else {
             format!("{} PTS", it.price)

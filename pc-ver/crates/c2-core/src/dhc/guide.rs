@@ -3,7 +3,9 @@
 //! list (secret animals, roaming add-ons the menu leaves out) once the
 //! hunter has killed one, been killed by one or identified one through the
 //! binoculars, and each species' skin variants found the same way. A
-//! species or skin never found stays off the guide. The platform reads the
+//! secret or aquatic dinosaur not found yet is listed as `???` with only
+//! the maps it is reported on; a skin never found is only its place. The
+//! platform reads the
 //! candidates (the map rules' secrets, `VARIANTS.TOML`) and hands them in;
 //! this module decides what is found.
 
@@ -104,12 +106,21 @@ pub struct SkinSet {
     pub skins: Vec<Skin>,
 }
 
+/// What an unidentified species is called in the guide: its name, picture,
+/// figures and skins stay out until it is found.
+pub const UNKNOWN_NAME: &str = "???";
+
 /// What the guide shows beyond the catalog for one hunter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Guide {
     /// The unlisted species found, in the candidates' order. The guide's
-    /// animals are the catalog's, then these.
+    /// animals are the catalog's, then these, then [`Guide::unknown`].
     pub found: Vec<Unlisted>,
+    /// The secret and aquatic dinosaurs not found yet that are reported on
+    /// at least one area, in the candidates' order: listed as
+    /// [`UNKNOWN_NAME`], their file only their areas. A species reported
+    /// nowhere stays off the guide until found.
+    pub unknown: Vec<Unlisted>,
     /// The skins found, per species that has any.
     pub skins: Vec<SkinSet>,
     /// Every skin place of each species with two or more skins, found or
@@ -142,44 +153,29 @@ impl Guide {
         rec: Option<&Record>,
     ) -> Self {
         let listed = |n: &str| cat.animals.iter().any(|a| same(&a.name, n));
+        let met = |u: &Unlisted| u.kind.always() || rec.is_some_and(|r| r.found(u.name.trim()));
         let mut found: Vec<Unlisted> = Vec::new();
+        for u in unlisted.iter().filter(|u| !listed(&u.name) && met(u)) {
+            merge(&mut found, u);
+        }
+        let mut unknown: Vec<Unlisted> = Vec::new();
         for u in unlisted {
-            let name = u.name.trim();
-            let met = u.kind.always() || rec.is_some_and(|r| r.found(name));
-            if name.is_empty() || listed(name) || !met {
-                continue;
-            }
-            match found.iter_mut().find(|f| same(&f.name, name)) {
-                Some(f) => {
-                    for a in &u.areas {
-                        if !f.areas.contains(a) {
-                            f.areas.push(*a);
-                        }
-                    }
-                }
-                None => found.push(Unlisted {
-                    name: name.into(),
-                    areas: u.areas.clone(),
-                    kind: u.kind,
-                }),
+            let hidden = matches!(u.kind, Find::Secret | Find::Aquatic)
+                && !u.areas.is_empty()
+                && !listed(&u.name)
+                && !found.iter().any(|f| same(&f.name, &u.name));
+            if hidden {
+                merge(&mut unknown, u);
             }
         }
         let mut aquatics: Vec<Unlisted> = Vec::new();
         for u in unlisted.iter().filter(|u| u.kind == Find::Aquatic) {
-            match aquatics.iter_mut().find(|a| same(&a.name, &u.name)) {
-                Some(a) => {
-                    for x in &u.areas {
-                        if !a.areas.contains(x) {
-                            a.areas.push(*x);
-                        }
-                    }
-                }
-                None => aquatics.push(u.clone()),
-            }
+            merge(&mut aquatics, u);
         }
         let Some(rec) = rec else {
             return Guide {
                 found,
+                unknown,
                 aquatics,
                 ..Guide::default()
             };
@@ -233,6 +229,7 @@ impl Guide {
             .collect();
         Guide {
             found,
+            unknown,
             skins,
             slots,
             aquatics,
@@ -290,6 +287,29 @@ pub fn skin_sets(reg: &c2_formats::species_reg::Registry) -> Vec<SkinSet> {
                 .collect(),
         })
         .collect()
+}
+
+/// Adds `u` to `list` under its trimmed name, or its areas to the entry of
+/// the same name. A blank name is skipped.
+fn merge(list: &mut Vec<Unlisted>, u: &Unlisted) {
+    let name = u.name.trim();
+    if name.is_empty() {
+        return;
+    }
+    match list.iter_mut().find(|f| same(&f.name, name)) {
+        Some(f) => {
+            for a in &u.areas {
+                if !f.areas.contains(a) {
+                    f.areas.push(*a);
+                }
+            }
+        }
+        None => list.push(Unlisted {
+            name: name.into(),
+            areas: u.areas.clone(),
+            kind: u.kind,
+        }),
+    }
 }
 
 /// Names compared without case or surrounding spaces.

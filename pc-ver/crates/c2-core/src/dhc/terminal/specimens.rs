@@ -13,6 +13,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use super::{Action, FileRef, Screen, Terminal};
+use crate::dhc::guide::{Unlisted, UNKNOWN_NAME};
 use crate::dhc::specimen::{retrieve_log, retrieve_shown, RETRIEVE_S};
 use crate::dhc::{armoury, survey, Item, Tab};
 
@@ -52,11 +53,12 @@ impl Terminal {
     }
 
     /// How many items the guide lists of `kind`: the catalog's, and for
-    /// animals the unlisted species found after them.
+    /// animals the unlisted species found after them, then the
+    /// unidentified ones.
     pub fn guide_len(&self, kind: Tab) -> usize {
         let n = self.cat.list(kind).len();
         if kind == Tab::Targets {
-            n + self.guide.found.len()
+            n + self.guide.found.len() + self.guide.unknown.len()
         } else {
             n
         }
@@ -64,23 +66,32 @@ impl Terminal {
 
     /// Item `i` of the guide's list `kind`: the catalog's item, or past
     /// the catalog's animals an unlisted species found (its name; no
-    /// price, never picked).
+    /// price, never picked), or an unidentified one ([`UNKNOWN_NAME`]).
     pub fn guide_item(&self, kind: Tab, i: usize) -> Option<Item> {
         let list = self.cat.list(kind);
         match list.get(i) {
             Some(it) => Some(it.clone()),
-            None if kind == Tab::Targets => {
-                let f = self.guide.found.get(i - list.len())?;
-                Some(Item::new(&f.name, 0))
-            }
+            None if kind == Tab::Targets => match self.guide.found.get(i - list.len()) {
+                Some(f) => Some(Item::new(&f.name, 0)),
+                None => self.guide_unknown(i).map(|_| Item::new(UNKNOWN_NAME, 0)),
+            },
             None => None,
         }
     }
 
+    /// The unidentified species guide item `i` of the animals is, when it
+    /// is one. Its name is for the platform's bookkeeping only: never show
+    /// it.
+    pub fn guide_unknown(&self, i: usize) -> Option<&Unlisted> {
+        let at = i.checked_sub(self.cat.animals.len() + self.guide.found.len())?;
+        self.guide.unknown.get(at)
+    }
+
     /// Whether guide item `i` of the animals is an unlisted species found
-    /// (not in the hunt setup).
+    /// (not in the hunt setup, and not an unidentified one).
     pub fn guide_unlisted(&self, i: usize) -> bool {
-        i >= self.cat.animals.len() && i < self.guide_len(Tab::Targets)
+        let n = self.cat.animals.len();
+        i >= n && i < n + self.guide.found.len()
     }
 
     /// The kind of find guide item `i` of the animals is, when it is an
@@ -189,6 +200,11 @@ impl Terminal {
             }
             Some(f) if f.kind == Tab::Arms => {
                 files(armoury::links(&self.cat, &self.rules, f.i)).collect()
+            }
+            // An unidentified species: the areas it is reported on.
+            Some(f) if f.kind == Tab::Targets && self.guide_unknown(f.i).is_some() => {
+                let areas = self.guide_unknown(f.i).map_or(&[][..], |u| &u.areas[..]);
+                files(areas.iter().map(|&a| (Tab::Area, a)).collect()).collect()
             }
             Some(_) => (0..self.file_skins().len()).map(Link::Skin).collect(),
             None => Vec::new(),

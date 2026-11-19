@@ -116,10 +116,101 @@ fn only_species_and_skins_found_are_on_the_guide() {
         "a shared name is told apart by its id; the golden is not found"
     );
     assert!(g.skins_of("Velociraptor").is_empty());
+    // No hunter signed in: nothing found, every reported secret unknown.
+    let none = Guide::of(&catalog(), &candidates(), &[rex_skins()], None);
+    let unknown: Vec<&str> = none.unknown.iter().map(|u| u.name.as_str()).collect();
+    assert_eq!(unknown, ["Ghost Raptor", "Shadow Stalker", "Mire Croc"]);
     assert_eq!(
-        Guide::of(&catalog(), &candidates(), &[rex_skins()], None),
+        Guide {
+            unknown: Vec::new(),
+            ..none
+        },
         Guide::default()
     );
+}
+
+#[test]
+fn unfound_secret_and_aquatic_dinosaurs_are_unknown_until_found() {
+    use super::super::guide::Find;
+    let kind = |name: &str, areas: &[usize], kind: Find| Unlisted {
+        kind,
+        ..unlisted(name, areas)
+    };
+    let cands = vec![
+        unlisted("Ghost Raptor", &[1]),
+        unlisted("Shadow Stalker", &[0]),
+        unlisted("Shadow Stalker", &[1]),
+        // Reported nowhere: off the guide until found.
+        unlisted("Lost Rex", &[]),
+        // The catalog lists it: never unknown.
+        unlisted("Velociraptor", &[0]),
+        kind("Mosasaurus", &[1], Find::Aquatic),
+        kind("Fish", &[1], Find::AquaticAmbient),
+        kind("Moschops", &[0], Find::Ambient),
+    ];
+    let rec = record();
+    let g = Guide::of(&catalog(), &cands, &[], Some(&rec));
+    let unknown: Vec<(&str, &[usize])> = g
+        .unknown
+        .iter()
+        .map(|u| (u.name.as_str(), &u.areas[..]))
+        .collect();
+    assert_eq!(
+        unknown,
+        [("Shadow Stalker", &[0, 1][..]), ("Mosasaurus", &[1][..])],
+        "found, listed, unreported and ambient species are not unknown"
+    );
+    // Found: it leaves the unknown for the found.
+    let mut rec = rec;
+    rec.scans.push(scan("Mosasaurus", ""));
+    let g = Guide::of(&catalog(), &cands, &[], Some(&rec));
+    assert!(g.unknown.iter().all(|u| u.name != "Mosasaurus"));
+    assert!(g.found.iter().any(|f| f.name == "Mosasaurus"));
+}
+
+#[test]
+fn an_unknown_species_is_question_marks_with_only_its_areas_as_links() {
+    use super::super::specimen::unknown_lines;
+    let mut t = guided();
+    let n = t.cat.animals.len();
+    // Ghost Raptor and Mire Croc found; the Shadow Stalker (reported
+    // on Fern Valley) is unknown, last in the list.
+    let at = n + 2;
+    assert_eq!(t.guide_len(Tab::Targets), n + 3);
+    assert_eq!(
+        t.guide_item(Tab::Targets, at).map(|i| i.name),
+        Some("???".into())
+    );
+    assert!(!t.guide_unlisted(at) && t.guide_find(at).is_none());
+    assert_eq!(
+        t.guide_unknown(at).map(|u| u.name.as_str()),
+        Some("Shadow Stalker")
+    );
+    assert!(t.guide_unknown(n + 1).is_none() && t.guide_unknown(at + 1).is_none());
+    open_manual(&mut t);
+    t.act(Action::Pick(at));
+    let log = t.retrieve_log().join(" ");
+    assert!(!log.to_uppercase().contains("SHADOW"), "{log}");
+    t.act(Action::Skip);
+    assert!(t.file_skins().is_empty() && t.file_slots().is_empty());
+    assert_eq!(t.links(), vec![Link::File(Tab::Area, 0)]);
+    let areas: Vec<String> = t.cat.areas.iter().map(|a| a.name.to_uppercase()).collect();
+    let lines = text(&unknown_lines(&areas, &[0]));
+    assert!(
+        lines.iter().any(|l| l.contains("UNIDENTIFIED")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == &alloc::format!("0> {}", areas[0])),
+        "{lines:?}"
+    );
+    // Its link opens the area's survey.
+    t.act(Action::Down);
+    t.act(Action::Confirm);
+    t.act(Action::Skip);
+    assert_eq!((t.file_kind(), t.file()), (Tab::Area, 0));
 }
 
 #[test]
@@ -154,7 +245,7 @@ fn guided() -> Terminal {
 fn found_species_follow_the_catalogs_animals_in_the_index_and_browsing() {
     let mut t = guided();
     let n = t.cat.animals.len();
-    assert_eq!(t.guide_len(Tab::Targets), n + 2);
+    assert_eq!(t.guide_len(Tab::Targets), n + 3, "two found, one unknown");
     assert_eq!(t.guide_len(Tab::Arms), t.cat.weapons.len());
     assert_eq!(
         t.guide_item(Tab::Targets, n + 1).map(|i| i.name),
@@ -168,7 +259,9 @@ fn found_species_follow_the_catalogs_animals_in_the_index_and_browsing() {
     t.act(Action::Right);
     assert_eq!(t.file(), n + 1);
     t.act(Action::Right);
-    assert_eq!(t.file(), 0, "wraps through the found species");
+    assert_eq!(t.file(), n + 2, "then the unknown");
+    t.act(Action::Right);
+    assert_eq!(t.file(), 0, "wraps through the found and unknown species");
     // From the setup a file browses the setup's list only.
     t.act(Action::Back);
     t.act(Action::Back);
@@ -477,14 +570,29 @@ fn the_console_book_lists_files_surveys_and_skins_with_2d_pictures() {
         ..Kill::default()
     });
     let g = book.guide(&cat, Some(&rec));
-    // The catalog's animals, then the fish (listed from the start).
-    let names: Vec<(String, Option<&str>)> = book
-        .animals(&cat, &g)
-        .into_iter()
-        .map(|(n, l, _)| (n, l))
-        .collect();
-    assert_eq!(names.len(), 4, "{names:?}");
+    // The catalog's animals, then the fish (listed from the start), then
+    // the unfound Ghost Raptor and Mosasaurus as `???` with no entry.
+    let animals = book.animals(&cat, &g);
+    let names: Vec<(String, Option<&str>)> =
+        animals.iter().map(|(n, l, _)| (n.clone(), *l)).collect();
+    assert_eq!(names.len(), 6, "{names:?}");
     assert_eq!(names[3], ("Fish".to_string(), Some("AMBIENT WILDLIFE")));
+    assert_eq!(
+        &names[4..],
+        [("???".to_string(), None), ("???".to_string(), None)]
+    );
+    assert!(animals[4..].iter().all(|(_, _, e)| e.is_none()));
+    let mosa: Vec<String> = book
+        .animal_lines(&cat, &super::rules(), &g, 5, Some(&rec), false)
+        .iter()
+        .map(|l| line_text(l).0)
+        .collect();
+    assert!(mosa.iter().any(|t| t == "STATUS  UNIDENTIFIED"), "{mosa:?}");
+    assert!(mosa.iter().any(|t| t == "  RAVAN"), "{mosa:?}");
+    assert!(
+        !mosa.iter().any(|t| t.to_uppercase().contains("MOSA")),
+        "{mosa:?}"
+    );
     // The Velociraptor's 2D picture is its model's; its skins.
     let velo = &book.entries[1];
     assert_eq!(velo.model.as_deref(), Some("VELO"));

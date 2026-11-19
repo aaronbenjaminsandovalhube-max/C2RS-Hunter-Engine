@@ -95,6 +95,15 @@ decision table (D1-D52) is the full list. In force:
   ("AQUATIC DINOS DISCOVERED: n OF m"); ambients, aquatic and on land, are listed from the start
   (land ambients first needed a sighting or a kill; changed before release so the guide shows the
   maps' wildlife up front); ambients are never counted on a map.
+- **Unidentified species in the Field Guide (FG-SECRETS, 2026-11-19).** Every secret or aquatic
+  dinosaur not found yet that is reported on at least one area is listed after the species found,
+  as `???` (`dhc::guide::Guide::unknown`, `UNKNOWN_NAME`). Its file shows only STATUS UNIDENTIFIED,
+  how to identify it, and the areas it is reported on, each a link to that area's survey: no name,
+  picture, 3D specimen, notes, figures or skins, and its retrieval log says `???`. A species reported
+  on no area (a registry species with no spawns) stays off the guide until found, so no entry is a
+  permanent dead end. Finding it (kill, death, binocular sighting) replaces the `???` with its file.
+  The map counts are unchanged. The consoles' book lists the same entries with no entry index, so
+  their screens cannot draw a picture for one.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
 - **Not done.** The Field Guide on the consoles.

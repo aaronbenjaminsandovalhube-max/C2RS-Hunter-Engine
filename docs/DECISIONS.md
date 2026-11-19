@@ -1,5 +1,24 @@
 # Decisions and deviations
 
+## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
+
+- **View skins.** An animal with two or more skin variants (`VARIANTS.TOML` group) gets a VIEW SKINS
+  button under its 3D view (keyboard `V`, pad X, click or tap). It opens a box of one tile per skin
+  place, in the group's order, in the notes' panel, so the model stays in view. A skin found
+  (`Record::figures(..).found()`) is a picture drawn from its model with the fallback portrait
+  renderer (`board::model_picture`, two pictures a frame, cached by model file); a skin never found
+  is a large question mark with the name `???`. The place count is therefore visible; only the
+  name and model of an undiscovered skin stay out of the guide (`Guide::slots`, `SkinSlots`).
+- **Controls.** The arrows or D-pad move a focus over the tiles (`SKIN_COLS` = 4 per row, scrolled by
+  the wheel or by the focus); the strip under the tiles names the focused skin and what a pick does.
+  Enter, A, a click or a tap shows the skin in the file's 3D view; picking the shown one again
+  restores the animal's own model. Back, `V`, X or CLOSE closes the box. While open the box is
+  modal: the arrows do not browse files, and a swipe does not change the file.
+- **Temporary.** The shown skin belongs to the open file (`FileRef::skin`) and is forgotten when the
+  file closes or another opens. The hunt setup's carousels build their previews from the species'
+  own model and never read it, and a hunt's skin is still chosen by the variant rules only.
+- The SKINS FOUND text list and its per-skin figures stay.
+
 ## 2026-11-18 — Field Guide: secret species, skin variants, one record step on every platform (ADV-FIELD, second part)
 
 - **One record step.** A finished hunt goes into the hunter's record through

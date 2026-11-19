@@ -35,6 +35,7 @@ mod prep_info;
 mod prep_stand;
 mod previews;
 pub(super) mod relief;
+mod skin_box;
 pub(super) mod viewer;
 pub(super) use options::term_layout;
 pub(crate) mod palette;
@@ -58,6 +59,11 @@ pub(super) struct TermView {
     /// and the open file's first shown line.
     pub(super) index_first: [usize; 4],
     pub(super) file_scroll: usize,
+    /// The skin box's first shown row of tiles, the focus it last kept in
+    /// view, and the skins' pictures drawn (by model file).
+    pub(super) skin_first: usize,
+    skin_seen: Option<usize>,
+    pub(super) skin_pics: Vec<(String, Option<usize>)>,
     /// The Advanced DHC OS UI's stage and carousels, and its map previews.
     pub(super) prep: Prep,
     pub(super) previews: previews::Previews,
@@ -313,6 +319,9 @@ impl Menu {
             first: [0; 4],
             index_first: [0; 4],
             file_scroll: 0,
+            skin_first: 0,
+            skin_seen: None,
+            skin_pics: Vec::new(),
             prep: Prep::default(),
             previews: Default::default(),
         }
@@ -405,6 +414,7 @@ impl Menu {
         let tranq = self.tranq();
         let hits = self.terminal_hits();
         let pic = self.geom().file_pic();
+        let skin_vis = self.skin_rows_visible();
         let over_model = inside(self.cursor, pic);
         let (s, ox, oy) = self.canvas();
         let Some(v) = &mut self.term else {
@@ -419,13 +429,16 @@ impl Menu {
         t.step(dt);
         let mut acts = Vec::new();
         let key = |k| input.pressed(k);
+        let file_open = t.screen == TScreen::Specimen && !t.retrieving();
+        // The skin box is open on the file: it takes the arrows and the
+        // wheel.
+        let picker = file_open && t.skin_picker().is_some();
         // The pad's X opens the focused area's, target's or weapon's file
-        // (on the gear tab it is the time).
+        // (on the gear tab it is the time), or an animal's skin box.
         let pad_file = input.pad.pressed(c2_pad::Action::Call)
             && t.specimen_db
-            && t.screen == TScreen::Setup
-            && t.tab != Tab::Gear;
-        let file_open = t.screen == TScreen::Specimen && !t.retrieving();
+            && (t.screen == TScreen::Setup && t.tab != Tab::Gear
+                || file_open && !t.file_slots().is_empty());
         // A file with links takes the arrows to move between them.
         let links = if file_open { t.links().len() } else { 0 };
         // A finger on an open file: a swipe across it (off the model, which
@@ -442,7 +455,7 @@ impl Menu {
                     if dx.hypot(dy) <= prep::SWIPE * s {
                         lifted_taps.push(canvas(f.at));
                     }
-                } else if !inside(canvas(f.start), pic) {
+                } else if !inside(canvas(f.start), pic) && !picker {
                     acts.push(if dx < 0.0 {
                         Action::Right
                     } else {
@@ -480,8 +493,10 @@ impl Menu {
             ] {
                 // A file without links scrolls with the arrows
                 // (`file_scroll`).
-                let scrolls =
-                    file_open && links == 0 && matches!(k, KeyCode::ArrowUp | KeyCode::ArrowDown);
+                let scrolls = file_open
+                    && links == 0
+                    && !picker
+                    && matches!(k, KeyCode::ArrowUp | KeyCode::ArrowDown);
                 if key(k) && !scrolls && !(pad_file && k == KeyCode::KeyT) {
                     acts.push(a);
                 }
@@ -536,6 +551,7 @@ impl Menu {
                     Hit::Observer if input.clicked => acts.push(Action::ToggleObserver),
                     Hit::Deploy if input.clicked => acts.push(Action::Deploy),
                     Hit::Back if input.clicked => acts.push(Action::Back),
+                    Hit::Skins if input.clicked => acts.push(Action::Inspect),
                     _ => {}
                 }
             }
@@ -559,6 +575,30 @@ impl Menu {
                 v.prep.enter(t);
             } else {
                 v.prep.follow(t);
+            }
+        }
+        // The skin box keeps its focus in view; the wheel scrolls apart.
+        match t.skin_picker().filter(|_| t.screen == TScreen::Specimen) {
+            Some(at) => {
+                let rows = t
+                    .file_slots()
+                    .len()
+                    .div_ceil(c2_core::dhc::terminal::SKIN_COLS);
+                let row = at / c2_core::dhc::terminal::SKIN_COLS;
+                if v.skin_seen != Some(at) {
+                    v.skin_first = v.skin_first.clamp((row + 1).saturating_sub(skin_vis), row);
+                }
+                if input.scroll > 0.0 && !over_model {
+                    v.skin_first = v.skin_first.saturating_sub(1);
+                } else if input.scroll < 0.0 && !over_model {
+                    v.skin_first += 1;
+                }
+                v.skin_first = v.skin_first.min(rows.saturating_sub(skin_vis));
+                v.skin_seen = Some(at);
+            }
+            None => {
+                v.skin_first = 0;
+                v.skin_seen = None;
             }
         }
         // Keep a focus the keys moved in view; the wheel scrolls apart.
@@ -617,9 +657,12 @@ impl Menu {
             } else {
                 -input.scroll.signum() as i32
             };
-            let lines = (input.pressed(KeyCode::ArrowDown) as i32
-                - input.pressed(KeyCode::ArrowUp) as i32)
-                + wheel;
+            let lines = if picker {
+                0
+            } else {
+                (input.pressed(KeyCode::ArrowDown) as i32 - input.pressed(KeyCode::ArrowUp) as i32)
+                    + wheel
+            };
             v.file_scroll = v.file_scroll.saturating_add_signed(lines as isize);
         }
         let retrieving = t.retrieving();
@@ -653,6 +696,7 @@ impl Menu {
             over: over_model,
         };
         self.update_file_view(gpu, dt, input, view);
+        self.update_skin_pics(gpu);
     }
 
     /// The open file's model: read when it opens (an animal's height
@@ -818,4 +862,6 @@ pub(super) enum Hit {
     Observer,
     Deploy,
     Back,
+    /// The skin box's button (open, or close it).
+    Skins,
 }

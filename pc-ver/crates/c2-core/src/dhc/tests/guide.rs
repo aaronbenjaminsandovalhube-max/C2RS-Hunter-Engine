@@ -257,3 +257,55 @@ fn a_file_lists_each_skin_found_with_its_figures_and_an_unlisted_permit() {
     }
     assert!(!t.iter().any(|l| l == "SKINS FOUND"));
 }
+
+#[test]
+fn the_skin_box_lists_every_place_and_shows_only_skins_found() {
+    let mut t = guided();
+    assert_eq!(t.guide.slots_of("tyrannosaurus").len(), 4);
+    open_manual(&mut t);
+    t.act(Action::Pick(2));
+    t.act(Action::Skip);
+    assert_eq!(t.file_slots(), &[Some(0), Some(1), Some(2), None]);
+    assert_eq!(t.skin_picker(), None);
+    // Opens on the first found skin, and takes the arrows.
+    t.act(Action::Inspect);
+    assert_eq!(t.skin_picker(), Some(0));
+    t.act(Action::Right);
+    t.act(Action::Right);
+    t.act(Action::Right);
+    t.act(Action::Right);
+    assert_eq!(t.skin_picker(), Some(3), "stops at the last place");
+    // A place never found shows nothing.
+    t.act(Action::Confirm);
+    assert_eq!(t.file_skin(), None);
+    t.act(Action::Up);
+    t.act(Action::Left);
+    assert_eq!(t.skin_picker(), Some(2));
+    // A pick (a tap) shows the skin and picked again restores the model.
+    t.act(Action::Pick(1));
+    assert_eq!((t.skin_picker(), t.file_skin()), (Some(1), Some(1)));
+    t.act(Action::Confirm);
+    assert_eq!(t.file_skin(), None);
+    // The box closes first; the file stays.
+    t.act(Action::Pick(2));
+    t.act(Action::Back);
+    assert_eq!((t.skin_picker(), t.screen), (None, Screen::Specimen));
+    assert_eq!(t.file_skin(), Some(2), "the skin stays after the box");
+    t.act(Action::Back);
+    assert_eq!(t.screen, Screen::Specimens);
+    // Browsing or reopening a file forgets the skin.
+    t.act(Action::Pick(2));
+    t.act(Action::Skip);
+    assert_eq!((t.file_skin(), t.skin_picker()), (None, None));
+}
+
+#[test]
+fn an_animal_with_one_skin_has_no_skin_box() {
+    let mut t = guided();
+    open_manual(&mut t);
+    t.act(Action::Pick(0));
+    t.act(Action::Skip);
+    assert!(t.file_slots().is_empty());
+    t.act(Action::Inspect);
+    assert_eq!(t.skin_picker(), None);
+}

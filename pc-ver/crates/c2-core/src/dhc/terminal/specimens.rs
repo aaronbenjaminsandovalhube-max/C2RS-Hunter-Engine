@@ -29,6 +29,9 @@ pub enum Link {
 /// The index's lists, in the setup's order.
 pub const INDEX_TABS: [Tab; 3] = [Tab::Area, Tab::Targets, Tab::Arms];
 
+/// Tiles in a row of the skin box.
+pub const SKIN_COLS: usize = 4;
+
 /// Files opened from links before the oldest is forgotten.
 const MAX_FILES: usize = 8;
 
@@ -110,6 +113,23 @@ impl Terminal {
             },
             _ => &[],
         }
+    }
+
+    /// The shown animal's skin places, found or not (none for another
+    /// file, or an animal with one skin only).
+    pub fn file_slots(&self) -> &[Option<usize>] {
+        match self.files.last() {
+            Some(f) if f.kind == Tab::Targets => match self.cat.animals.get(f.i) {
+                Some(a) => self.guide.slots_of(&a.name),
+                None => &[],
+            },
+            _ => &[],
+        }
+    }
+
+    /// The skin box's focused place (none: the box is closed).
+    pub fn skin_picker(&self) -> Option<usize> {
+        self.files.last().and_then(|f| f.picker)
     }
 
     /// The unlisted species found that may turn up on area `area`, by
@@ -194,6 +214,7 @@ impl Terminal {
             i,
             link: None,
             skin: None,
+            picker: None,
         });
         self.file_from = from;
         if from == Screen::Specimens {
@@ -235,6 +256,7 @@ impl Terminal {
             i,
             link: None,
             skin: None,
+            picker: None,
         });
         self.go(Screen::Specimen);
     }
@@ -273,6 +295,7 @@ impl Terminal {
             i,
             link: None,
             skin: None,
+            picker: None,
         };
         if first {
             match self.file_from {
@@ -313,9 +336,68 @@ impl Terminal {
         }
     }
 
+    /// The skin box, open on the shown animal's file: it takes the keys.
+    /// The arrows move the focus over the places, a pick shows a skin
+    /// found (one never found only tells so); Inspect and Back close it.
+    fn act_skin_box(&mut self, a: Action) {
+        let n = self.file_slots().len();
+        let Some(top) = self.files.last_mut() else {
+            return;
+        };
+        let at = top.picker.unwrap_or(0);
+        match a {
+            Action::Back | Action::Inspect => top.picker = None,
+            Action::Left => top.picker = Some(at.saturating_sub(1)),
+            Action::Right => top.picker = Some((at + 1).min(n - 1)),
+            Action::Up if at >= SKIN_COLS => top.picker = Some(at - SKIN_COLS),
+            Action::Down if at + SKIN_COLS < n => top.picker = Some(at + SKIN_COLS),
+            Action::Focus(i) if i < n => top.picker = Some(i),
+            Action::Pick(i) if i < n => {
+                top.picker = Some(i);
+                self.show_slot(i);
+            }
+            Action::Confirm => self.show_slot(at),
+            _ => {}
+        }
+    }
+
+    /// Shows the skin at place `i` in the model, or its own model again
+    /// when it is the one shown. A place not found does nothing.
+    fn show_slot(&mut self, i: usize) {
+        let Some(k) = self.file_slots().get(i).copied().flatten() else {
+            return;
+        };
+        if let Some(top) = self.files.last_mut() {
+            top.skin = (top.skin != Some(k)).then_some(k);
+        }
+    }
+
+    /// Opens the skin box on the shown animal's file, focused on the skin
+    /// shown, else the first found, else the first place.
+    fn open_skin_box(&mut self) {
+        let slots = self.file_slots();
+        if slots.len() < 2 {
+            return;
+        }
+        let shown = self.file_skin();
+        let at = slots
+            .iter()
+            .position(|s| s.is_some() && *s == shown)
+            .or_else(|| slots.iter().position(Option::is_some))
+            .unwrap_or(0);
+        if let Some(top) = self.files.last_mut() {
+            top.picker = Some(at);
+        }
+    }
+
     pub(super) fn act_specimen(&mut self, a: Action) {
+        if self.skin_picker().is_some() && !self.retrieving() {
+            self.act_skin_box(a);
+            return;
+        }
         let links = self.links().len();
         match a {
+            Action::Inspect if !self.retrieving() => self.open_skin_box(),
             Action::Back => self.close_file(),
             // Skipping the retrieval shows the file.
             _ if self.retrieving() => {

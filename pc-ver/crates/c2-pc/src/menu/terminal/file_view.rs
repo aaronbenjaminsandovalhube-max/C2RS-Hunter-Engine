@@ -9,6 +9,7 @@ use c2_core::dhc::{survey, Tab};
 
 use super::draw::*;
 use super::files::{LINE_H, VALUE_X};
+use super::skin_box::{has_box, STRIP, STRIP_SKINS};
 use super::*;
 
 /// The first fact line's top, below the file's name.
@@ -62,7 +63,8 @@ impl Menu {
         }
         let (s, ox, oy) = self.canvas();
         let r = self.geom().file_pic();
-        let (x, y, w, h) = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - 22.0);
+        let strip = if has_box(v) { STRIP_SKINS } else { STRIP };
+        let (x, y, w, h) = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - strip);
         Some((ox + x * s, oy + y * s, w * s, h * s))
     }
 
@@ -164,7 +166,12 @@ impl Menu {
         if v.term.retrieving() {
             return Vec::new();
         }
+        // The skin box is modal: its tiles are the targets.
+        if v.term.skin_picker().is_some() {
+            return self.skin_hits(v);
+        }
         let first = self.file_first(v, false);
+        let button = has_box(v).then(|| (self.skin_button(), Hit::Skins));
         self.file_lines(v)
             .iter()
             .skip(first)
@@ -174,6 +181,7 @@ impl Menu {
                 Line::Link(k, _) => Some((self.fact_rect(row), Hit::Row(*k))),
                 _ => None,
             })
+            .chain(button)
             .collect()
     }
 
@@ -196,38 +204,49 @@ impl Menu {
         // `viewer.rs`) or the picture.
         let p = g.file_pic();
         self.term_box(out, p, PANEL, LINE);
+        let strip = if has_box(v) { STRIP_SKINS } else { STRIP };
         if self.viewer.is_some() {
             self.fill(
                 out,
-                (p.0 + 2.0, p.1 + 2.0, p.2 - 4.0, p.3 - 22.0),
+                (p.0 + 2.0, p.1 + 2.0, p.2 - 4.0, p.3 - strip),
                 [0.0, 0.0, 0.0, 0.6],
             );
             let s = format!("{model}  DRAG: TURN  WHEEL: ZOOM");
-            self.term_text(out, p.0 + 8.0, p.1 + p.3 - 16.0, SMALL, LO, &s, p.2 - 16.0);
+            let y = p.1 + p.3 - (strip - 6.0);
+            self.term_text(out, p.0 + 8.0, y, SMALL, LO, &s, p.2 - 16.0);
         } else {
-            let pic_r = (p.0 + 10.0, p.1 + 10.0, p.2 - 20.0, p.3 - 20.0);
+            let below = strip - STRIP;
+            let pic_r = (p.0 + 10.0, p.1 + 10.0, p.2 - 20.0, p.3 - 20.0 - below);
             self.term_picture(out, self.pic_of(v, kind, i), pic_r);
         }
-        // The description from the game's files.
-        let d = g.file_text();
-        self.term_box(out, d, PANEL, LINE);
-        self.text(out, d.0 + 10.0, d.1 + 8.0, SMALL, HI, notes_head);
-        let us = self.us_units();
-        let sp = &self.specimens;
-        let texts = match (kind, us) {
-            (Tab::Area, _) => &sp.area_texts,
-            (Tab::Arms, _) => &sp.arm_texts,
-            (_, false) => &sp.texts,
-            (_, true) => &sp.texts_us,
-        };
-        let notes = k.and_then(|k| texts.get(k)).map_or(&[][..], |v| &v[..]);
-        let mut y = d.1 + 28.0;
-        for l in wrap(&self.hud, SMALL, d.2 - 20.0, &paragraphs(notes)) {
-            if y > d.1 + d.3 - 16.0 {
-                break;
+        if has_box(v) {
+            self.draw_skin_button(out, v);
+        }
+        // The description from the game's files, or the skin box in its
+        // place.
+        if t.skin_picker().is_some() {
+            self.draw_skin_box(out, v);
+        } else {
+            let d = g.file_text();
+            self.term_box(out, d, PANEL, LINE);
+            self.text(out, d.0 + 10.0, d.1 + 8.0, SMALL, HI, notes_head);
+            let us = self.us_units();
+            let sp = &self.specimens;
+            let texts = match (kind, us) {
+                (Tab::Area, _) => &sp.area_texts,
+                (Tab::Arms, _) => &sp.arm_texts,
+                (_, false) => &sp.texts,
+                (_, true) => &sp.texts_us,
+            };
+            let notes = k.and_then(|k| texts.get(k)).map_or(&[][..], |v| &v[..]);
+            let mut y = d.1 + 28.0;
+            for l in wrap(&self.hud, SMALL, d.2 - 20.0, &paragraphs(notes)) {
+                if y > d.1 + d.3 - 16.0 {
+                    break;
+                }
+                self.text(out, d.0 + 10.0, y, SMALL, LO, &l);
+                y += 15.0;
             }
-            self.text(out, d.0 + 10.0, y, SMALL, LO, &l);
-            y += 15.0;
         }
         // The facts, scrolled.
         let f = g.file_facts();

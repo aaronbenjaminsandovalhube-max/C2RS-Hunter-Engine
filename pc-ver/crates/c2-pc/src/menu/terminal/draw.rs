@@ -154,6 +154,18 @@ impl Menu {
             }
             (TScreen::Specimens, true) => "[B] BACK   [L]/[R] LISTS   D-PAD MOVE   [A] OPEN FILE",
             (TScreen::Specimen, _) if t.retrieving() => "ANY KEY: SKIP",
+            (TScreen::Specimen, false) if t.skin_picker().is_some() => {
+                "[ESC] CLOSE BOX  ARROWS MOVE  ENTER SHOW SKIN  CLICK A SKIN  V CLOSE"
+            }
+            (TScreen::Specimen, true) if t.skin_picker().is_some() => {
+                "[B] CLOSE BOX  D-PAD MOVE  [A] SHOW SKIN  [X] CLOSE"
+            }
+            (TScreen::Specimen, false) if !t.file_slots().is_empty() => {
+                "[ESC] CLOSE  L/R NEXT FILE  V VIEW SKINS  UP/DOWN LINKS  ENTER OPEN"
+            }
+            (TScreen::Specimen, true) if !t.file_slots().is_empty() => {
+                "[B] CLOSE  D-PAD L/R NEXT FILE  [X] VIEW SKINS  R-STICK TURN"
+            }
             (TScreen::Specimen, false) if skins => {
                 "[ESC] CLOSE  L/R NEXT FILE  UP/DOWN SKINS  ENTER SHOW  wheel SCROLL"
             }

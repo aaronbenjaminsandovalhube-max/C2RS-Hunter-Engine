@@ -70,6 +70,8 @@ struct Seen {
     /// The open files (list and item), and the shown one's focused link.
     files: Vec<(super::Tab, usize)>,
     link: Option<usize>,
+    /// The shown skin and the skin box's focus.
+    skin: (Option<usize>, Option<usize>),
     loadout: super::Loadout,
     refusals: u32,
 }
@@ -87,6 +89,7 @@ fn seen(t: &Terminal) -> Seen {
         ),
         files: t.files().iter().map(|f| (f.kind, f.i)).collect(),
         link: t.file_link(),
+        skin: (t.file_skin(), t.skin_picker()),
         loadout: t.loadout(),
         refusals: t.refusals(),
     }
@@ -126,7 +129,8 @@ impl Terminal {
         if self.has_outcome() && !had_outcome || after.loadout != before.loadout {
             return Some(Beep::Select);
         }
-        let moved = after.focus != before.focus || after.link != before.link;
+        let moved =
+            after.focus != before.focus || after.link != before.link || after.skin != before.skin;
         if moved && !matches!(a, Action::Focus(_)) {
             return Some(Beep::Tick);
         }

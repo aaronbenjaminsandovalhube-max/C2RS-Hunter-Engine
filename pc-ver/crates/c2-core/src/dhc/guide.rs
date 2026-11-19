@@ -50,6 +50,19 @@ pub struct Guide {
     pub found: Vec<Unlisted>,
     /// The skins found, per species that has any.
     pub skins: Vec<SkinSet>,
+    /// Every skin place of each species with two or more skins, found or
+    /// not (the skin box's tiles).
+    pub slots: Vec<SkinSlots>,
+}
+
+/// A species' skin places in its variant group's order: `Some(k)` is skin
+/// `k` of [`Guide::skins_of`], `None` one not found yet. A skin never
+/// found is no more than its place: its name and model stay out of the
+/// guide.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SkinSlots {
+    pub animal: String,
+    pub slots: Vec<Option<usize>>,
 }
 
 impl Guide {
@@ -113,7 +126,41 @@ impl Guide {
                 })
             })
             .collect();
-        Guide { found, skins }
+        let slots = sets
+            .iter()
+            .filter(|set| set.skins.len() >= 2)
+            .map(|set| {
+                let mut k = 0;
+                let slots = set
+                    .skins
+                    .iter()
+                    .map(|s| {
+                        rec.figures(&set.animal, Some(&s.id)).found().then(|| {
+                            k += 1;
+                            k - 1
+                        })
+                    })
+                    .collect();
+                SkinSlots {
+                    animal: set.animal.clone(),
+                    slots,
+                }
+            })
+            .collect();
+        Guide {
+            found,
+            skins,
+            slots,
+        }
+    }
+
+    /// The skin places of the species called `animal` (none: it has one
+    /// skin only).
+    pub fn slots_of(&self, animal: &str) -> &[Option<usize>] {
+        self.slots
+            .iter()
+            .find(|s| same(&s.animal, animal))
+            .map_or(&[], |s| &s.slots[..])
     }
 
     /// The skins found of the species called `animal`.

@@ -14,7 +14,7 @@ use super::{earnings_factor, Catalog, Limits, Loadout, Rules, Tab};
 
 mod specimens;
 
-pub use specimens::{Link, INDEX_TABS};
+pub use specimens::{Link, INDEX_TABS, SKIN_COLS};
 
 /// Seconds between boot log lines, and the pause after the last.
 pub const BOOT_LINE_S: f32 = 0.12;
@@ -166,13 +166,15 @@ pub const MANUAL: [&str; 12] = [
 
 /// An open file of the field manual: an item of the guide's list `kind`
 /// (area, animal or weapon; [`Terminal::guide_item`]), its focused link
-/// and, for an animal, the skin its model shows (none: its own).
+/// and, for an animal, the skin its model shows (none: its own) and the
+/// skin box's focused place (none: the box is closed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileRef {
     pub kind: Tab,
     pub i: usize,
     pub link: Option<usize>,
     pub skin: Option<usize>,
+    pub picker: Option<usize>,
 }
 
 #[derive(Debug, Clone)]

@@ -39,6 +39,11 @@ was decided:
   one introduced as for the Modder's Edition is used, else the first.
   Trophy-room entries and "Legacy" folders are skipped; of a Modder's
   Edition folder and a plain one, the one matching the base is used.
+  Of a Carnivores 2 copy and a Carnivores+ one (`Carnivores 2 version` /
+  `Carnivores+ version`, or just `C2` / `C+`), the Carnivores 2 one; an
+  entry in a Modder's Edition folder beside it (`ME_Res`) is the entry on
+  a Modder's Edition base, with the Carnivores 2 copy's files. Such a
+  folder of copies is one add-on, whichever level it is added from.
 - Menu art for slot n (`DINO7.TGA`) means the entry was made to replace
   that slot ("paste it over the Spinosaurus"). Instead it is **added in a
   slot of its own**, next to the original: its menu pictures, texts and

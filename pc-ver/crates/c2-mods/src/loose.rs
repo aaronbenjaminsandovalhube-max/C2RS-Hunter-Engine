@@ -21,6 +21,9 @@
 //!   animations: merged with the others at build time (`crate::hunter`).
 //! - Variant folders: one for "Legacy" (another game) is skipped; of a
 //!   Modder's Edition folder and a plain one, the one matching the base.
+//!   Of a Carnivores 2 copy and a Carnivores+ one (`C2`, `C+`), the
+//!   Carnivores 2 one; an entry in a Modder's Edition folder beside it
+//!   (`ME_Res`) is the entry on that base, with the copy's files.
 //! - Fix-ups a person would make: an entry naming a model the add-on
 //!   doesn't ship takes its closest-named one; an entry for the original
 //!   game taking over a slot of a Modder's Edition base keeps the slot's
@@ -128,17 +131,54 @@ fn for_ice_age(name: &str) -> bool {
     n.contains("ice age") || n.contains("iceage") || n.contains("ice_age")
 }
 
-/// A folder of a copy for Carnivores+ (`Carnivores+ version`), a different
-/// game from the base Carnivores 2.
+/// A folder of a copy for Carnivores+ (`Carnivores+ version`, or just
+/// `C+` as the Saurophaganax ships it), a different game from the base
+/// Carnivores 2: its menu pictures are another size (733x208 against
+/// Carnivores 2's 357x208).
 fn for_plus(name: &str) -> bool {
-    name.contains("carnivores+")
+    name == "c+"
+        || name.contains("carnivores+")
         || name.contains("carnivores plus")
         || name.contains("carnivores_plus")
 }
 
-/// A folder of a copy for plain Carnivores 2 (`Carnivores 2 version`).
+/// A folder of a copy for plain Carnivores 2 (`Carnivores 2 version`, or
+/// just `C2`).
 fn for_c2(name: &str) -> bool {
-    !for_plus(name) && (name.contains("carnivores 2") || name.contains("carnivores2"))
+    !for_plus(name)
+        && (name == "c2" || name.contains("carnivores 2") || name.contains("carnivores2"))
+}
+
+/// A folder holding the entry written for the Modder's Edition beside a
+/// copy for another engine (`ME_Res`), or a Modder's Edition variant folder.
+fn for_mee_entry(name: &str) -> bool {
+    variant(name) == Variant::Mee
+        || (["me_", "me ", "me-"].iter().any(|p| name.starts_with(p)) && name.contains("res"))
+}
+
+/// Whether the folders named `names` (lower case) are one add-on's copies
+/// for different games, not separate add-ons: a Carnivores 2 copy beside a
+/// Carnivores+ copy or a Modder's Edition entry folder (the Saurophaganax's
+/// `C+`, `C2` and `ME_Res`). [`gather`] then keeps the copy for the base.
+pub(crate) fn per_game_copies(names: &[String]) -> bool {
+    // Two different folders: one name can say both (a Modder's Edition
+    // build of Carnivores 2, `carnivores2_mee_...`).
+    let c2 = names.iter().any(|n| for_c2(n) && !for_mee_entry(n));
+    let other = names
+        .iter()
+        .any(|n| for_plus(n) || (for_mee_entry(n) && !for_c2(n)));
+    c2 && other
+}
+
+/// Whether `file` (inside the add-on at `dir`) is under a folder holding a
+/// Modder's Edition entry ([`for_mee_entry`]).
+fn in_mee_folder(file: &Path, dir: &Path) -> bool {
+    file.strip_prefix(dir).is_ok_and(|rel| {
+        rel.parent().is_some_and(|p| {
+            p.components()
+                .any(|c| for_mee_entry(&c.as_os_str().to_string_lossy().to_ascii_lowercase()))
+        })
+    })
 }
 
 /// The files to consider, after dropping variant folders that don't fit:
@@ -460,7 +500,10 @@ pub fn read_only(dir: &Path, base: &Vfs, keep: &dyn Fn(&Path) -> bool) -> Result
             if !out.texts.contains(t) {
                 out.texts.push(t.clone());
             }
-            let mee = before.to_ascii_lowercase().contains("modders edition");
+            // For the Modder's Edition: introduced so, or in its own folder
+            // beside another engine's copy (`ME_Res`).
+            let mee =
+                before.to_ascii_lowercase().contains("modders edition") || in_mee_folder(t, dir);
             let id = block_id(&b);
             // A `_MENU.TXT` entry (`MENU.txt`, `MENURES.txt` beside the
             // `_RES.TXT` one: name, AI, senses) names no model: the
@@ -595,8 +638,15 @@ pub fn read_only(dir: &Path, base: &Vfs, keep: &dyn Fn(&Path) -> bool) -> Result
                         .cloned()
                         .collect();
                     if !kept.is_empty() {
+                        // An original-game entry has no animation keys;
+                        // one with them was written to replace that slot's.
+                        let why = if has_anims(&b) {
+                            "an entry made to replace it"
+                        } else {
+                            "an entry for the original game"
+                        };
                         out.notes.push(format!(
-                            "'{}' has no spawn tables (an entry for the original game): keeps those of '{}'",
+                            "'{}' has no spawn tables ({why}): keeps those of '{}'",
                             id.clone().unwrap_or_default(),
                             was.clone().unwrap_or_default()
                         ));
@@ -911,6 +961,64 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(out.len(), 1);
         assert!(out[0].to_string_lossy().contains("Carnivores 2 version"));
+    }
+
+    #[test]
+    fn short_per_game_copy_folders_are_recognised() {
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // The Saurophaganax: one add-on with a copy per game.
+        assert!(per_game_copies(&names(&[
+            "c+",
+            "c2",
+            "huntermodel",
+            "me_res",
+            "variants"
+        ])));
+        assert!(per_game_copies(&names(&["c2", "me_res"])));
+        assert!(per_game_copies(&names(&[
+            "carnivores 2 version",
+            "carnivores+ version"
+        ])));
+        // Separate add-ons, or a lone copy: not per-game copies.
+        assert!(!per_game_copies(&names(&[
+            "dracorex",
+            "indoraptor",
+            "anatotitan"
+        ])));
+        assert!(!per_game_copies(&names(&["c+", "huntermodel"])));
+        assert!(!per_game_copies(&names(&["me_res", "variants"])));
+        // One folder whose name says both games is not two copies.
+        assert!(!per_game_copies(&names(&[
+            "carnivores2_mee_v1.1.9.1_modernized"
+        ])));
+        // Dromeo & Ovi's Dromeo: the same `C+`/`C2` convention.
+        assert!(per_game_copies(&names(&["c+", "c2"])));
+        assert!(for_mee_entry("me_res") && for_mee_entry("mee 1.1.1") && !for_mee_entry("menu"));
+        assert!(!for_c2("c2de") && !for_plus("c++"));
+    }
+
+    #[test]
+    fn the_c_plus_copy_is_left_out_beside_c2() {
+        let dir = std::env::temp_dir().join(format!("c2-mods-cplus-{}", std::process::id()));
+        for (d, f) in [
+            ("C+", "DINO9.tga"),
+            ("C2", "DINO9.tga"),
+            ("ME_Res", "_Res.txt"),
+        ] {
+            std::fs::create_dir_all(dir.join(d)).unwrap_or_else(|e| panic!("{e}"));
+            std::fs::write(dir.join(d).join(f), b"x").unwrap_or_else(|e| panic!("{e}"));
+        }
+        let (mut notes, mut out) = (Vec::new(), Vec::new());
+        gather(&dir, false, false, &mut notes, &mut out);
+        let entry_in_me = out.iter().any(|f| in_mee_folder(f, &dir));
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let kept: Vec<String> = out
+            .iter()
+            .filter_map(|p| p.strip_prefix(&dir).ok())
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        assert_eq!(kept, ["C2/DINO9.tga", "ME_Res/_Res.txt"]);
+        assert!(entry_in_me, "ME_Res's entry is the Modder's Edition's");
     }
 
     #[test]

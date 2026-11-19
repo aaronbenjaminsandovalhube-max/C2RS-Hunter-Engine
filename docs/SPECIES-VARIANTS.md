@@ -179,8 +179,8 @@ the game.
   entries). Which copy wins depends on the folder the add-on is read from, not on which game a copy
   is for: read from its download folder it is one loose add-on and the first match in path order
   wins (`C+`); read from the folder with the copies it is a collection and `C2` (loaded after `C+`)
-  wins. `ME_Res/` is never used. This is a lookup characteristic, not an intentional choice; it is
-  pinned by `c2-mods/tests/saurophaganax.rs` and not changed.
+  wins. `ME_Res/` is never used. This is a lookup characteristic, not an intentional choice.
+  **Corrected (§8.8, D35):** each base now uses the copy made for it, from either folder.
 - **F12. Names feed behaviour (code).** Predation diets, `_WORLD.TXT` secrets and spawn-ecosystem
   lines look species up by name. Renaming characters to fix F1 would therefore change gameplay, which
   is why the fix must leave names alone (§3.9).
@@ -679,9 +679,8 @@ under `pc-ver/(testing)/species-registry/`).
   far, and whether they flee or charge), on the same maps and wind.
 - The F5 fix is implemented behind the active gate (§8.7); the rest of P5 (presentation, roamer
   de-duplication, records, trophies, Field Guide) is not started and needs its own approval (D30).
-- Add-on `ME_Res`-style entries: an add-on folder holding only an entry for another engine is left
-  out (`ME_Res/` in a collection). Whether to pair such an entry with its sibling copy's model is a
-  merge question for a separate, approved change.
+- Add-on `ME_Res`-style entries: paired with the Carnivores 2 copy's files on a Modder's Edition
+  base (§8.8).
 - P5 needs the Field Guide files with uncommitted work (`skin_box.rs`, `guide.rs`, `specimens.rs`).
 
 ### 8.5 Add-on discovery (D29)
@@ -742,8 +741,8 @@ build:
 - The variants' models are added as new files with no entry; their pictures are left out.
 - Classification: a merge/lookup characteristic. The loose reader recognises "Carnivores+" and
   "Carnivores 2" folder names, not `C+`/`C2`, so it neither drops the `C+` copy nor prefers `C2`.
-- Pinned by `c2-mods/tests/saurophaganax.rs`. Nothing changed; a fix (recognising `C+`/`C2`, and
-  pairing `ME_Res/` with a copy's model) is a separate change for approval.
+- This table is the baseline before the correction in §8.8 (commit `b2dd1ef` pinned it); the
+  header of `c2-mods/tests/saurophaganax.rs` keeps it for review.
 
 ### 8.7 P5: registry-backed menu identity (F5)
 
@@ -816,3 +815,70 @@ and active from a clean worktree.
 Console packs: the 3DS and Wii U cookers still read a slotless huntable as roaming. Registry
 builds are PC-only (`validate.rs` refuses variants on consoles), so they never see `-2`; a cooker
 change belongs with P11.
+
+### 8.8 Saurophaganax: per-engine copies (D35)
+
+**Which files each engine should use**, from the add-on's own evidence:
+
+| Evidence | `C+/` | `C2/` | `ME_Res/` |
+|---|---|---|---|
+| Menu picture `DINO9` | 733x208 | 357x208, as Carnivores 2's and the Modder's Edition's own `DINOn.TGA` | none |
+| Call picture, call sounds, model | identical to `C2/`'s (sounds and model byte-identical) | | none |
+| Menu text `DINO9.TXM`/`.TXU` | without the kill hint | with "To kill it shoot the eye or the back of the skull." | none |
+| Entry | original-engine keys (`runspeed`, `kradius`), health 257; identical to `C2/`'s | same | Modder's Edition keys, health 1024, its own animation indices (those of the Modder's Edition's T-Rex: run 0, walk 1, roar 2, swim 3, look 4/5, smell 6/7, die 8, eat 9) |
+
+The readme says to place the files in `HUNTDAT` and replace the entry of the given AI; it does
+not name the copies. `C+` is Carnivores+, a different game, which no supported base is. So:
+
+| Base | Model, calls, pictures, text | Entry |
+|---|---|---|
+| Carnivores 2 (original engine) | `C2/` | `C2/` |
+| Modder's Edition | `C2/` | `ME_Res/` (keeps the T-Rex slot's spawn tables, as the readme's "replace" implies, and takes a slot of its own like every Modder's Edition add-on) |
+
+`C+/` is used on neither. An add-on that ships only a `C+/` copy is unaffected (nothing to choose).
+
+**Reader correction** (`c2-mods/src/loose.rs`, `pack.rs`):
+
+- Bare `C+` and `C2` folder names are recognised as Carnivores+ and Carnivores 2 copies, like
+  "Carnivores+ version" and "Carnivores 2 version" already were, so the Carnivores+ copy is left
+  out beside a Carnivores 2 one (with a merge-report note), at any depth.
+- An entry in a Modder's Edition folder (`ME_Res`, `me res`, or a name with `mee`/`modder`) counts
+  as the Modder's Edition's entry, as one introduced so in prose already did: taken on that base,
+  ignored on the original's.
+- A folder whose subfolders are one add-on's per-game copies (a Carnivores 2 copy beside a
+  Carnivores+ copy or a Modder's Edition entry folder) is one add-on, not a collection, so the
+  download folder and the folder with the copies read the same.
+
+**Real data** (`pc-ver/(testing)/species-p5/sauro/`): the real add-on built before and after, from
+both folders, over Carnivores 2 and over the Modder's Edition.
+
+| Base | Before: download folder / folder with the copies | After: both folders |
+|---|---|---|
+| Carnivores 2 | `C+` picture, call picture and text / `C2`'s; entry health 257 | `C2` picture, call picture and text; entry health 257 |
+| Modder's Edition | `C+` / `C2` files; the original-engine entry with the T-Rex's animations, speeds, idle groups and camera keys (health 257, `runspd` 2.49) | `C2` files; `ME_Res/`'s entry (health 1024, `runspd` 1.70, `wlkspd` 0.42, `scale0` 1250); T-Rex spawn tables kept |
+
+- After, the two folders give the same game apart from the add-on's folder name under `MODS/`.
+- **Also fixed:** before, the folder with the copies on a Modder's Edition base wrote Variant A's
+  Carnivores+ menu and call pictures over the base's own slot-9 `Dino9.tga` and `Call9.tga`.
+- The variants' models are still added with no entry; their pictures are still left out. The
+  registry still lists them as model-only candidates (R18); the recipe build with the add-on maps
+  156 variants with 0 check mismatches.
+- **Dromeo & Ovi** (same author, same convention): its Dromeo ships `C+/` and `C2/` with
+  different models (`dromeomortal.car`, which the readme ties to "mortal zones", and
+  `dromeo.car`), slightly different senses (`smell`, `hearK`, `lookK`) and 733x208 against
+  357x208 menu pictures. Before, the `C+` entry, model and picture won by path order on
+  Carnivores 2; now the `C2` copy's. A scan of the local add-on libraries found no other folder
+  the new rule matches (one folder whose name holds both "carnivores2" and "mee" is excluded: the
+  two copies must be different folders).
+- **Gameplay differences:** on Carnivores 2, the menu shows the Carnivores 2 art and text (with
+  the kill hint) when installed from the download folder. On the Modder's Edition, the
+  Saurophaganax plays with its author's Modder's Edition values: 4x the health (1024), slower
+  (run 1.70 instead of the T-Rex's 2.49, walk 0.42, swim 0.55), larger (`scale0` 1250, `scaleA`
+  425), and without the T-Rex's idle groups and kill-camera keys (`CamYLand` and the like, engine
+  defaults instead).
+- **Registry IDs:** read from the folder with the copies, the add-on is now one source
+  (`<id>`), not five (`<id>/C2`, ...). Rebind proposals compare sources with the same ID, so a
+  previous build's `<id>/C2` entries get none; they are simply not written again. Nothing reads
+  `SPECIES.TOML` for records, trophies or saves yet, so nothing is lost.
+- Tests: `c2-mods/tests/saurophaganax.rs` (both folders, both bases), `loose.rs`
+  (`short_per_game_copy_folders_are_recognised`, `the_c_plus_copy_is_left_out_beside_c2`).

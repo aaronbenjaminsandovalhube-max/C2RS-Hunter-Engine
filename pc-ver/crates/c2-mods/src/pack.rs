@@ -93,6 +93,16 @@ pub fn expand_addons(dir: &Path) -> Vec<PathBuf> {
         .filter(|p| mod_root(p).is_some() || crate::loose::is_loose(p))
         .collect();
     subs.sort();
+    // One add-on's copies for different games (`C+`, `C2`, `ME_Res`): the
+    // loose reader picks the base's, so they are not separate add-ons.
+    let names: Vec<String> = subs
+        .iter()
+        .filter_map(|p| p.file_name())
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .collect();
+    if crate::loose::per_game_copies(&names) {
+        return itself();
+    }
     let versions = subs.iter().any(|p| {
         let n = p
             .file_name()

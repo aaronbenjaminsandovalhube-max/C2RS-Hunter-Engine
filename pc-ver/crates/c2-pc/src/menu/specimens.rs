@@ -285,7 +285,7 @@ impl Specimens {
             .collect();
         let wild = match dialect {
             Some(res) => c2_core::dhc::wild::wildlife(res, &numbers),
-            None => original_wild(data, areas.len()),
+            None => c2_core::dhc::book::original_wild(data, areas.len()),
         };
         for w in wild {
             let name = w.name.trim();
@@ -556,27 +556,4 @@ pub(super) fn relief(map: &Path) -> Option<c2_core::model::PreparedModel> {
     read()
         .map_err(|e| tracing::warn!("{}: {e:#}", map.display()))
         .ok()
-}
-
-/// An original game's ambient wildlife (AI 1 to 9), each name once: found
-/// on any map (the original places its ambients everywhere).
-fn original_wild(data: &ResData, areas: usize) -> Vec<c2_core::dhc::guide::Unlisted> {
-    let mut out: Vec<c2_core::dhc::guide::Unlisted> = Vec::new();
-    for d in &data.characters {
-        let (Some(name), Some(ai)) = (d.name.as_deref().map(str::trim), d.ai) else {
-            continue;
-        };
-        let Some(kind) = Find::of_wild(ai, d.basescore.unwrap_or(0) as f32) else {
-            continue;
-        };
-        if name.is_empty() || out.iter().any(|u| u.name.eq_ignore_ascii_case(name)) {
-            continue;
-        }
-        out.push(c2_core::dhc::guide::Unlisted {
-            name: name.to_string(),
-            areas: (0..areas).collect(),
-            kind,
-        });
-    }
-    out
 }

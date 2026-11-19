@@ -423,3 +423,98 @@ fn a_games_wildlife_is_listed_with_its_kind_and_maps() {
         ]
     );
 }
+
+#[test]
+fn the_console_book_lists_files_surveys_and_skins_with_2d_pictures() {
+    use super::super::book::{line_text, Book, Sources};
+    use c2_formats::species_reg::{Registry, Skin as RSkin, SkinSet as RSet};
+    let raw = c2_formats::res_txt::ResTxt::parse(
+        "spawntable {\n spawngroup {\n  spawnmax = 2\n }\n}\n\
+         characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+         {\n name = 'Velociraptor'\n file = 'velo.car'\n ai = 13\n callNo = 1\n basescore = 8\n}\n\
+         {\n name = 'Velociraptor'\n file = 'velo_alb.car'\n ai = 13\n callNo = 1\n}\n\
+         {\n name = 'Mosasaurus'\n file = 'mosa.car'\n ai = 32\n basescore = 40\n\
+          overwrite area2 {\n  spawninfo {\n   spawngroup = 0\n   spawnratio = 1\n  }\n }\n}\n\
+         {\n name = 'Fish'\n file = 'fish.car'\n ai = 31\n}\n}\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let res = raw.to_data();
+    let reg = Registry {
+        skin_sets: vec![RSet {
+            animal: "Velociraptor".into(),
+            skins: vec![
+                RSkin {
+                    id: "base:velo.car".into(),
+                    file: "velo.car".into(),
+                    name: "velo".into(),
+                    ..Default::default()
+                },
+                RSkin {
+                    id: "base:velo_alb.car".into(),
+                    file: "velo_alb.car".into(),
+                    name: "albino".into(),
+                    ..Default::default()
+                },
+            ],
+        }],
+        ..Default::default()
+    };
+    let cat = catalog();
+    let book = Book::build(&Sources {
+        cat: &cat,
+        res: &res,
+        raw: Some(&raw),
+        areas: &[Some(1), Some(2)],
+        secrets: &[vec![], vec!["Ghost Raptor #2".into()]],
+        registry: Some(&reg),
+        diet: &|_, _| None,
+    });
+    let mut rec = Record::default();
+    rec.kills.push(Kill {
+        animal: "Velociraptor".into(),
+        skin: "base:velo_alb.car".into(),
+        ..Kill::default()
+    });
+    let g = book.guide(&cat, Some(&rec));
+    // The catalog's animals, then the fish (listed from the start).
+    let names: Vec<(String, Option<&str>)> = book
+        .animals(&cat, &g)
+        .into_iter()
+        .map(|(n, l, _)| (n, l))
+        .collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert_eq!(names[3], ("Fish".to_string(), Some("AMBIENT WILDLIFE")));
+    // The Velociraptor's 2D picture is its model's; its skins.
+    let velo = &book.entries[1];
+    assert_eq!(velo.model.as_deref(), Some("VELO"));
+    let skins = book.skins(&g, "Velociraptor");
+    assert_eq!(
+        skins,
+        [None, Some(("albino".to_string(), "VELO_ALB".to_string()))]
+    );
+    let text: Vec<String> = book
+        .animal_lines(&cat, &super::rules(), &g, 3, Some(&rec), false)
+        .iter()
+        .map(|l| line_text(l).0)
+        .collect();
+    assert!(
+        text.iter().any(|t| t == "CLASS  AMBIENT WILDLIFE"),
+        "{text:?}"
+    );
+    // Ravan: one secret unknown, one aquatic dinosaur not found yet.
+    let ravan: Vec<String> = book
+        .area_lines(&cat, &super::rules(), &g, 1, Some(&rec))
+        .iter()
+        .map(|l| line_text(l).0)
+        .collect();
+    assert!(
+        ravan.iter().any(|t| t == "  TOTAL DINOSAURS UNKNOWN: 1"),
+        "{ravan:?}"
+    );
+    assert!(
+        ravan
+            .iter()
+            .any(|t| t == "  AQUATIC DINOS DISCOVERED: 0 OF 1"),
+        "{ravan:?}"
+    );
+}

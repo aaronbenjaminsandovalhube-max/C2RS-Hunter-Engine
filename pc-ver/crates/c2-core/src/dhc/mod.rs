@@ -18,6 +18,7 @@ pub use c2_formats::dhc::{Dhc, Discovery, Island};
 
 pub mod armoury;
 pub mod beep;
+pub mod book;
 pub mod guide;
 pub mod prep;
 pub mod specimen;

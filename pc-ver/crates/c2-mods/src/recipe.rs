@@ -21,7 +21,7 @@ mod base;
 mod keep_comments;
 mod schema;
 pub use base::*;
-pub use schema::{RESERVED, SCHEMA};
+pub use schema::{FIRST as FIRST_SCHEMA, RESERVED, SCHEMA};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -207,7 +207,8 @@ pub struct Info {
     pub name: String,
     /// The author's version of the pack: free text, never compared.
     pub version: String,
-    /// The recipe file format ([`SCHEMA`]); missing: 1.
+    /// The recipe file format (at most [`SCHEMA`]); missing: 1. Written as
+    /// [`Recipe::needed_schema`].
     pub schema: u32,
     /// Expected base game: `bases/<base>.toml` next to the recipe lists its hashes.
     pub base: String,
@@ -225,7 +226,7 @@ impl Default for Info {
             id: String::new(),
             name: String::new(),
             version: String::new(),
-            schema: SCHEMA,
+            schema: FIRST_SCHEMA,
             base: String::new(),
             skip: Default::default(),
         }
@@ -313,7 +314,9 @@ impl Recipe {
     }
 
     pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).unwrap_or_default()
+        let mut r = self.clone();
+        r.recipe.schema = self.needed_schema();
+        toml::to_string_pretty(&r).unwrap_or_default()
     }
 
     /// Whether the phone's game rules (shotgun, scoring, animals' values)

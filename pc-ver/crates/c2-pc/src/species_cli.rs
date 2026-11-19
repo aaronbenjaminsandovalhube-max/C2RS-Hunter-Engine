@@ -485,6 +485,47 @@ pub fn apply_identity(
     Ok(r)
 }
 
+/// The recipe's species scores (P6, active builds only;
+/// [`c2_mods::species::scores`]): each chosen species' variants rescaled
+/// from their sources' scores into a new `_RES.TXT` layer. Logs each
+/// variant written and each choice that could not be applied.
+pub fn apply_scores(
+    pack: &mut c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    choices: &[c2_mods::species::settings::ScoreChoice],
+) -> Result<usize> {
+    const RES: &str = "HUNTDAT/_RES.TXT";
+    let mut res = read_res(&pack.vfs, RES)?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    let all: Vec<&Registry> = registries
+        .iter()
+        .chain(addons.iter().map(|a| &a.registry))
+        .collect();
+    let (written, notes) = c2_mods::species::scores::apply(&p, &all, choices, &mut res);
+    for n in notes {
+        tracing::warn!("species registry: {n}");
+    }
+    for w in &written {
+        tracing::info!(
+            "species registry: score #{} {} ({}): {} -> {} ({:?})",
+            w.index,
+            w.variant,
+            w.species,
+            w.before,
+            w.score,
+            w.origin
+        );
+    }
+    if !written.is_empty() {
+        let mut layer = c2_vfs::MemBackend::new();
+        layer.insert(RES, res.write().into_bytes());
+        pack.vfs.push("species registry: scores", Box::new(layer));
+    }
+    Ok(written.len())
+}
+
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is
 /// one, and logs how it matches the loaded game. Never acted on.
 pub fn check_hunt(huntdat: &Path) {

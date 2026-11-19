@@ -35,6 +35,8 @@ pub struct SpeciesReview {
     /// The record's and the Field Guide's name for it.
     pub name: String,
     pub menu_slot: Option<usize>,
+    /// Its default variant's ID (§3.6).
+    pub default: String,
     pub variants: Vec<VariantReview>,
 }
 
@@ -47,6 +49,10 @@ pub struct VariantReview {
     pub identity: MenuIdentity,
     /// In its species by the user's confirmation.
     pub confirmed: bool,
+    /// Its source's `basescore` (`S_v`).
+    pub source_score: Option<f64>,
+    /// Its `basescore` in the built game.
+    pub built_score: f64,
 }
 
 /// Reads the registry of the built game in `huntdat` (its `SPECIES.TOML`
@@ -78,6 +84,7 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                     id: sp.id.0.clone(),
                     name,
                     menu_slot: sp.menu_slot,
+                    default: sp.default.0.clone(),
                     variants: sp
                         .morphs
                         .iter()
@@ -90,6 +97,11 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                                 .get(v.index)
                                 .map_or(MenuIdentity::Roaming, super::identity::today_of),
                             confirmed: v.confirmed,
+                            source_score: v.score,
+                            built_score: blocks
+                                .get(v.index)
+                                .and_then(|b| b.get(&["basescore"]))
+                                .map_or(0.0, |s| f64::from(c2_formats::res_txt::c_atof(s))),
                         })
                         .collect(),
                 }

@@ -10,8 +10,9 @@ use std::time::SystemTime;
 
 use c2_formats::mee::MenuIdentity;
 use c2_mods::recipe::Recipe;
-use c2_mods::species::review::{self, Review, SourceReview, VariantReview};
-use c2_mods::species::settings::{MenuChoice, SpeciesSettings};
+use c2_mods::species::review::{self, Review, SourceReview, SpeciesReview, VariantReview};
+use c2_mods::species::score::{multiplier_text, Policy};
+use c2_mods::species::settings::{MenuChoice, ScoreChoice, SpeciesSettings};
 use eframe::egui::{self, RichText};
 
 use crate::app::help;
@@ -56,6 +57,9 @@ fn huntdat(r: &Recipe) -> PathBuf {
 /// A change a row asks for. Applied after the rows are drawn.
 enum Act {
     Identity(String, Option<MenuChoice>),
+    Score(ScoreChoice),
+    /// A legacy Balance score for an animal name, moved to its species.
+    ConvertLegacy(ScoreChoice, String),
     Rebind(String, String),
     Dismiss(String),
     ForgetLost(String),
@@ -117,19 +121,38 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
                 return;
             }
         };
+        let legacy: Vec<(String, f32)> = r
+            .settings
+            .balance
+            .iter()
+            .flat_map(|b| &b.animals)
+            .filter_map(|i| Some((i.name.clone(), i.score?)))
+            .collect();
         let mut acts = Vec::new();
         for src in &review.sources {
-            source_ui(
-                ui,
-                &r.settings.species,
-                src,
-                &review.menu_species,
-                &mut acts,
-            );
+            let ctx = Ctx {
+                s: &r.settings.species,
+                menu: &review.menu_species,
+                legacy: &legacy,
+            };
+            source_ui(ui, &ctx, src, &mut acts);
         }
-        let s = &mut r.settings.species;
         for a in acts {
+            let s = &mut r.settings.species;
             match a {
+                Act::Score(c) => s.set_score(c),
+                Act::ConvertLegacy(c, name) => {
+                    s.set_score(c);
+                    if let Some(b) = r.settings.balance.as_mut() {
+                        for i in b
+                            .animals
+                            .iter_mut()
+                            .filter(|i| i.name.eq_ignore_ascii_case(&name))
+                        {
+                            i.score = None;
+                        }
+                    }
+                }
                 Act::Identity(v, c) => s.set_identity(&v, c),
                 Act::Rebind(old, new) => s.rebind(&old, &new),
                 Act::Dismiss(old) => s.dismiss(&old),
@@ -139,13 +162,16 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
     });
 }
 
-fn source_ui(
-    ui: &mut egui::Ui,
-    s: &SpeciesSettings,
-    src: &SourceReview,
-    menu: &[(String, String, usize)],
-    acts: &mut Vec<Act>,
-) {
+/// What every row reads.
+struct Ctx<'a> {
+    s: &'a SpeciesSettings,
+    menu: &'a [(String, String, usize)],
+    /// The recipe's legacy Balance scores, by animal name.
+    legacy: &'a [(String, f32)],
+}
+
+fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Vec<Act>) {
+    let (s, menu) = (ctx.s, ctx.menu);
     let chosen = src
         .species
         .iter()
@@ -168,6 +194,7 @@ fn source_ui(
             }
             for sp in &src.species {
                 ui.label(RichText::new(&sp.name).color(theme::gold()));
+                ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
                 for v in &sp.variants {
                     ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, acts));
                 }
@@ -214,6 +241,121 @@ fn variant_ui(
                 }
             });
     });
+}
+
+/// A species' score (§3.7): the default skin's new score, the policy its
+/// other skins follow, and pins. Shown where the mod gives scores.
+fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec<Act>) {
+    let Some(sd) = sp
+        .variants
+        .iter()
+        .find(|v| v.id == sp.default)
+        .and_then(|v| v.source_score)
+    else {
+        return;
+    };
+    let current = ctx.s.score_of(&sp.id).cloned();
+    let mut c = current.clone().unwrap_or_else(|| ScoreChoice {
+        species: sp.id.clone(),
+        ..Default::default()
+    });
+    let several = sp.variants.len() >= 2;
+    // A legacy Balance score that reaches only the first same-name skin
+    // (F10, R30).
+    if several {
+        let hit = ctx.legacy.iter().find(|(n, _)| {
+            sp.variants
+                .iter()
+                .any(|v| v.name.trim().eq_ignore_ascii_case(n.trim()))
+        });
+        if let Some((name, score)) = hit {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new(format!(
+                        "The Balance page's score {score} for '{name}' reaches only its first                          skin, so the author's ratios between skins are lost."
+                    ))
+                    .color(theme::dim()),
+                );
+                if ui.small_button("Apply to every skin (keep the author's ratio)").clicked() {
+                    let mut to = c.clone();
+                    to.target = Some(f64::from(*score));
+                    acts.push(Act::ConvertLegacy(to, name.clone()));
+                }
+            });
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(12.0);
+        let mut on = c.target.is_some();
+        if ui
+            .checkbox(
+                &mut on,
+                format!("Score (the mod's: {sd} for the default skin)"),
+            )
+            .changed()
+        {
+            c.target = on.then_some(sd);
+        }
+        if let Some(t) = c.target.as_mut() {
+            ui.add(egui::DragValue::new(t).speed(1.0));
+        }
+        if several && c.target.is_some() {
+            egui::ComboBox::from_id_salt("score-policy")
+                .selected_text(match c.policy {
+                    Policy::Multiplicative => "other skins keep their ratio",
+                    Policy::FixedDifference => "other skins keep their difference",
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(
+                        &mut c.policy,
+                        Policy::Multiplicative,
+                        "other skins keep their ratio",
+                    );
+                    ui.selectable_value(
+                        &mut c.policy,
+                        Policy::FixedDifference,
+                        "other skins keep their difference",
+                    );
+                });
+        }
+    });
+    if several {
+        for v in &sp.variants {
+            let Some(sv) = v.source_score else { continue };
+            ui.push_id(&v.id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(24.0);
+                    let ratio = if sd > 0.0 {
+                        multiplier_text(sv / sd)
+                    } else {
+                        "—".into()
+                    };
+                    ui.label(
+                        RichText::new(format!(
+                            "{}: the mod's {sv} ({ratio}), last build {}",
+                            v.name, v.built_score
+                        ))
+                        .color(theme::dim()),
+                    );
+                    let mut pinned = c.pins.contains_key(&v.id);
+                    if ui.checkbox(&mut pinned, "pin").changed() {
+                        if pinned {
+                            c.pins.insert(v.id.clone(), sv);
+                        } else {
+                            c.pins.remove(&v.id);
+                        }
+                    }
+                    if let Some(p) = c.pins.get_mut(&v.id) {
+                        ui.add(egui::DragValue::new(p).speed(1.0));
+                    }
+                });
+            });
+        }
+    }
+    if Some(&c) != current.as_ref() && !(current.is_none() && c.is_empty()) {
+        acts.push(Act::Score(c));
+    }
 }
 
 fn lost_ui(

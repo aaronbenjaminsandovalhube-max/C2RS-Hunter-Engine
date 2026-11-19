@@ -2,15 +2,21 @@
 //! recipe holds that this build does not read.
 //!
 //! `schema` versions the file format only. A missing one is 1; a newer one
-//! than [`SCHEMA`] is refused, naming both, rather than half-read. The
+//! than [`SCHEMA`] is refused, naming both, rather than half-read. A recipe
+//! is written as the oldest schema that holds what it uses
+//! ([`Recipe::needed_schema`]), so older builds keep reading recipes that
+//! use nothing new (docs/SPECIES-VARIANTS.md D4). The
 //! author's `[recipe] version` is free text and is never compared.
 //! Unknown keys load (an older build reading a newer recipe's additions)
 //! and are reported as warnings.
 
 use super::Recipe;
 
-/// The recipe format this build reads and writes.
-pub const SCHEMA: u32 = 1;
+/// The newest recipe format this build reads.
+pub const SCHEMA: u32 = 2;
+
+/// The format a recipe is written as unless it needs a newer one.
+pub const FIRST: u32 = 1;
 
 /// Top-level sections set aside for later formats: accepted, reported as
 /// not implemented, and ignored.
@@ -21,6 +27,18 @@ fn invalid(msg: String) -> toml::de::Error {
 }
 
 impl Recipe {
+    /// The oldest schema that holds what this recipe uses: 2 for the
+    /// species registry's score scaling (P6), else 1. Those change
+    /// gameplay, so an older build refuses the recipe instead of ignoring
+    /// them.
+    pub fn needed_schema(&self) -> u32 {
+        if self.settings.species.score.is_empty() {
+            FIRST
+        } else {
+            2
+        }
+    }
+
     /// Parses a recipe, with a warning for each key this build ignores
     /// (unknown or reserved). Errors on bad TOML and on a `schema` this build
     /// can't read.
@@ -89,13 +107,33 @@ mod tests {
 
     #[test]
     fn a_newer_schema_is_refused_naming_both() {
-        let e = Recipe::parse(&format!("{MIN}schema = 2\n"))
+        let e = Recipe::parse(&format!("{MIN}schema = 3\n"))
             .err()
             .map(|e| e.to_string());
         let e = e.unwrap_or_default();
-        assert!(e.contains("schema = 2") && e.contains("schema 1"), "{e}");
+        assert!(e.contains("schema = 3") && e.contains("schema 2"), "{e}");
         assert!(Recipe::parse(&format!("{MIN}schema = 0\n")).is_err());
         assert!(Recipe::parse(&format!("{MIN}schema = 1\n")).is_ok());
+        assert!(Recipe::parse(&format!("{MIN}schema = 2\n")).is_ok());
+    }
+
+    #[test]
+    fn a_recipe_is_written_as_the_oldest_schema_that_holds_it() {
+        let mut r = Recipe::parse(&format!("{MIN}schema = 2\n")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(r.to_toml().contains("schema = 1"), "nothing new used");
+        r.settings
+            .species
+            .score
+            .push(crate::species::settings::ScoreChoice {
+                species: "a:menu:x".into(),
+                target: Some(100.0),
+                ..Default::default()
+            });
+        assert_eq!(r.needed_schema(), 2);
+        let text = r.to_toml();
+        assert!(text.contains("schema = 2"), "{text}");
+        let back = Recipe::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(back.settings.species.score, r.settings.species.score);
     }
 
     #[test]

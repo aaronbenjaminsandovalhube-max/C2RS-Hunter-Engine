@@ -266,3 +266,28 @@ fn the_registry_is_active_by_default_and_the_recipe_or_command_line_turns_it_off
     assert!(acts(&huntdat));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_active_build_writes_the_recipes_species_score() {
+    let score = "[[settings.species.score]]\nspecies = \"base:menu:stegosaurus\"\ntarget = 30\n";
+    let basescore = |huntdat: &Path, i: usize| {
+        let res = ResTxt::parse(&std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res"))
+            .expect("parse");
+        res.section("characters")
+            .and_then(|s| s.blocks.get(i))
+            .and_then(|b| b.get(&["basescore"]))
+            .map(str::to_string)
+    };
+    // The fixture's skins have no score (S_d = 0): fixed difference, both
+    // get the target; Troodon is another species and keeps none.
+    let (dir, huntdat) = build_with("score", score, None, false);
+    assert_eq!(basescore(&huntdat, 1).as_deref(), Some("30"));
+    assert_eq!(basescore(&huntdat, 2).as_deref(), Some("30"));
+    assert_eq!(basescore(&huntdat, 3), None);
+    let _ = std::fs::remove_dir_all(&dir);
+    // Without the registry it is not applied.
+    let off = format!("{score}[settings.species]\nregistry = \"off\"\n");
+    let (dir, huntdat) = build_with("score-off", &off, None, false);
+    assert_eq!(basescore(&huntdat, 1), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

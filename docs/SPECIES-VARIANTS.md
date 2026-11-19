@@ -4,7 +4,7 @@
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-to D42; revision 5 added D36-D39 and §8.9;
+to D43, §8.10-§8.13 and P6; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -73,6 +73,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D40 | The registry is **active by default** on every PC instance (no key = active), Play Vanilla included, so both record kills the same way. `registry = "off"` in the recipe, or `--no-species-registry`, turns it off. A command-line level, when given, wins over the recipe's (replaces D37's "higher wins" and its Play Vanilla off). Spawning stays each mod's own (Original mode), so instances without DHC OS get the same skins as the mods intended; the skin viewer is the DHC OS Field Guide's. Console rebuilds pass `--no-species-registry` until P11 (their cookers read `menuSlot = -2` as roaming). Every PC build now writes `SPECIES.TOML`; R14 becomes "byte-identical apart from `SPECIES.TOML` and the registry's identity lines". |
 | D41 | Trophies read the registry: a trophy of a registry character stores its variant's token (§3.9) with a registry mark, and a hunt resolves it to whichever character has that token or an alias of it. An original, index-based trophy keeps its index and takes its character's token the first time a registry game loads it. In a game without the registry, registry trophies keep their index, so turning it off hides nothing. Confirmed rebinds are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost ID stays in each build's `SPECIES.TOML` until answered. A legacy `[[variants]]` group's token still wins. |
 | D42 | Manual corrections live in the recipe so they can be shared: `[[settings.species.identity]]` sets a variant's menu identity (`roaming`, `unselectable`, or `{ with = "<SpeciesId>" }` to be picked with that menu species), applied over the registry's resolution in active builds and reported as "chosen by the recipe". The launcher's Variant manager lists the last build's decisions per source, species and variant, with the identity correction and the lost IDs' rebind or dismiss beside each; answers act at the next build. Corrections change `menuSlot` only, never names, stats or spawn tables. |
+| D43 | P6 score scaling is a recipe answer, `[[settings.species.score]]` (species ID, `target`, `policy`, `pins` by variant ID), applied in active builds from source values (§3.7) over any legacy name-keyed Balance score for those variants. A recipe that uses it is written as schema 2, so older builds refuse it instead of silently ignoring a gameplay change (D4); every other recipe stays schema 1. Without the registry active it is not applied (a build warning). The launcher's last-build review edits it and offers to convert a legacy Balance score on a multi-skin species (R30). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1030,3 +1031,31 @@ menu = { with = "genesis:menu:stegosaurus" }   # or "roaming", "unselectable"
   variant's identity in that build and, where the recipe has a correction, the choice with "(next
   build)". Lost IDs (§8.10) appear at the top of their source with "Rebind to …", "No replacement"
   and "Undo".
+
+### 8.13 P6: score scaling in builds (D43)
+
+| Part | Code | Tests |
+|---|---|---|
+| Storage, schema 2 | `c2-mods/src/species/settings.rs` (`ScoreChoice`), `recipe/schema.rs` (`SCHEMA = 2`, `needed_schema`; written as 1 unless needed) | `settings`, `schema` (`a_recipe_is_written_as_the_oldest_schema_that_holds_it`) |
+| Build | `c2-mods/src/species/scores.rs` (`apply`); `c2-pc/src/species_cli.rs` (`apply_scores`), after menu identity | `scores/tests.rs` (ratio kept, stats untouched, no drift, fixed difference, pin, unknown pin/species); `species_identity_tests.rs` (`an_active_build_writes_the_recipes_species_score`) |
+| Launcher | `variants/review.rs` (`score_ui`: score, policy, pins with the author's multipliers; legacy notice and conversion) | build only |
+| Source scores | `PackedVariant::score` in `SPECIES.TOML` | |
+
+```toml
+[[settings.species.score]]
+species = "anachronous:menu:aerosteon"
+target = 40
+policy = "multiplicative"        # default; or "fixed_difference"
+pins = { "anachronous:models/huntables/albino/aerosteonalb.car" = 150 }
+```
+
+- Each variant's `basescore` and its conditional scores are computed from the source's values and
+  written to the built `_RES.TXT`; a combined block whose conditions differ from the source's keeps
+  each conditional score's proportion instead. Dialect games round to 0.5, original-engine games to
+  whole points. Health and every other stat stay as they are.
+- A legacy Balance score (name-keyed) still applies first; a species score for the same variants
+  replaces it. The launcher points out a legacy score on a species with several skins and converts
+  it ("Apply to every skin (keep the author's ratio)"), removing the name-keyed score.
+- **Real data** (`pc-ver/(testing)/species-p5/anach-score`): Anachronous with Aerosteon at 40 differs
+  from the active build in three lines: the normal skin 14 → 40, its picked score 20 → 57, the albino
+  50 → 143 (the author's 3.57×).

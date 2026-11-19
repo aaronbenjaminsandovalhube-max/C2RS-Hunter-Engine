@@ -539,6 +539,20 @@ pub fn build_recipe(
         for line in ids.report().lines() {
             tracing::info!("species registry: {line}");
         }
+        crate::species_cli::apply_scores(
+            &mut pack,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species.score,
+        )
+        .context("species registry: species scores")?;
+    } else if !r.settings.species.score.is_empty() {
+        tracing::warn!(
+            "{}: species scores ([[settings.species.score]]) need the species registry active; \
+             not applied",
+            recipe_path.display()
+        );
     }
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
     if species != SpeciesMode::Off {

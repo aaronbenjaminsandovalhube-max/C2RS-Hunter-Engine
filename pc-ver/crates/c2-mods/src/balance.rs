@@ -509,6 +509,11 @@ fn scale_scores(subs: &mut [c2_formats::res_txt::Sub], k: f32) {
     }
 }
 
+/// `key = v` in `entries`, written as [`number`] writes it.
+pub(crate) fn set_number(entries: &mut Vec<Entry>, key: &str, v: f32) {
+    set(entries, key, number(v));
+}
+
 pub(crate) fn number(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{}", v as i64)

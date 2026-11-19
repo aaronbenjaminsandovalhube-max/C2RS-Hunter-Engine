@@ -23,6 +23,7 @@ pub mod rebind;
 pub mod report;
 pub mod review;
 pub mod score;
+pub mod scores;
 pub mod settings;
 pub mod source;
 

@@ -1,5 +1,5 @@
 //! Score scaling over registry score facts (docs/SPECIES-VARIANTS.md §3.7,
-//! D16). Pure functions: no build reads them yet (P6 applies them).
+//! D16). Pure functions; `crate::species::scores` applies them in builds (P6).
 //!
 //! **Precedence.** A variant's pinned score (the user's manual override)
 //! beats the derived score (from the species score `T` and the policy),
@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 
 use super::VariantId;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Policy {
     /// `S'_v = T × (S_v / S_d)`.
     #[default]

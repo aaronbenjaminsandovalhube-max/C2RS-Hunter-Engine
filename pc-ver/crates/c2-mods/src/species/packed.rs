@@ -118,6 +118,10 @@ pub struct PackedVariant {
     /// found skins are this variant's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<VariantId>,
+    /// Its source's top-level `basescore` (`S_v`, §3.7), for the launcher's
+    /// score scaling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
     /// The source's links, which the combined block must still have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SourceLink>,
@@ -253,6 +257,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         weak_id: v.weak_id,
                         token: v.trophy_token,
                         aliases: Vec::new(),
+                        score: Some(v.score.base),
                         links: v.rules.clone(),
                         confirmed: false,
                     });

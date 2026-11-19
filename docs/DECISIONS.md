@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D42) is the full list. In force:
+decision table (D1-D43) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -51,8 +51,11 @@ decision table (D1-D42) is the full list. In force:
   in the recipe (`[[settings.species.identity]]`, rebinds, skin confirmations), so a shared recipe
   carries its fixes. The launcher's Variant manager lists the last build's decisions to check and
   correct.
-- **Not done.** Score scaling in builds, custom rarity, cross-mod links and console packs
-  (P6-P11).
+- **Score scaling (D43, P6).** `[[settings.species.score]]` sets a species' score; its skins keep
+  the author's ratios (or differences), pins fix one skin. Applied in active builds from the sources'
+  values; a recipe using it is written as schema 2 (older builds refuse it), all others stay schema 1.
+- **Not done.** Custom rarity, cross-mod links, the full Variant Manager on the Add-ons page and
+  console packs (P7-P11).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

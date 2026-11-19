@@ -16,6 +16,11 @@
 //! [[settings.species.identity]]  # a menu identity the user corrected
 //! variant = "anachronous:models/mapexc/carnotaurus.car"
 //! menu = "roaming"               # or "unselectable", or { with = "<species ID>" }
+//! [[settings.species.score]]     # a species' score, its skins keeping the author's ratios
+//! species = "anachronous:menu:aerosteon"
+//! target = 100                   # the default skin's new score
+//! policy = "multiplicative"      # or "fixed_difference"
+//! pins = { "anachronous:models/huntables/albino/aerosteonalb.car" = 300 }
 //! ```
 //!
 //! Confirmations change what the Field Guide and the hunter's record call
@@ -92,6 +97,31 @@ pub enum MenuChoice {
     With(String),
 }
 
+/// A species' score the user set (§3.7, D16, P6): the default variant's new
+/// score (`target`), the policy its other variants follow, and scores
+/// pinned per variant. Stats never change.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ScoreChoice {
+    pub species: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_multiplicative")]
+    pub policy: super::score::Policy,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pins: std::collections::BTreeMap<String, f64>,
+}
+
+fn is_multiplicative(p: &super::score::Policy) -> bool {
+    *p == super::score::Policy::Multiplicative
+}
+
+impl ScoreChoice {
+    /// Whether it changes nothing (no target, no pins).
+    pub fn is_empty(&self) -> bool {
+        self.target.is_none() && self.pins.is_empty()
+    }
+}
+
 /// A menu identity the user corrected for one variant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IdentityChoice {
@@ -99,7 +129,7 @@ pub struct IdentityChoice {
     pub menu: MenuChoice,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeciesSettings {
     #[serde(skip_serializing_if = "RegistryMode::is_default")]
@@ -120,6 +150,9 @@ pub struct SpeciesSettings {
     /// Menu identities the user corrected, by variant ID.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub identity: Vec<IdentityChoice>,
+    /// Species scores the user set (recipe schema 2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub score: Vec<ScoreChoice>,
 }
 
 impl SpeciesSettings {
@@ -204,6 +237,20 @@ impl SpeciesSettings {
                 variant: variant.into(),
                 menu,
             });
+        }
+    }
+
+    /// The score choice for `species`, if any.
+    pub fn score_of(&self, species: &str) -> Option<&ScoreChoice> {
+        self.score.iter().find(|c| c.species == species)
+    }
+
+    /// Sets `species`' score choice; an empty one removes it (the source's
+    /// scores again).
+    pub fn set_score(&mut self, choice: ScoreChoice) {
+        self.score.retain(|c| c.species != choice.species);
+        if !choice.is_empty() {
+            self.score.push(choice);
         }
     }
 

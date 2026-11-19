@@ -4,7 +4,7 @@
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-to D45, §8.10-§8.15, P6 and P7; revision 5 added D36-D39 and §8.9;
+to D46, §8.10-§8.16, P6-P8; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -76,6 +76,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D43 | P6 score scaling is a recipe answer, `[[settings.species.score]]` (species ID, `target`, `policy`, `pins` by variant ID), applied in active builds from source values (§3.7) over any legacy name-keyed Balance score for those variants. A recipe that uses it is written as schema 2, so older builds refuse it instead of silently ignoring a gameplay change (D4); every other recipe stays schema 1. Without the registry active it is not applied (a build warning). The launcher's last-build review edits it and offers to convert a legacy Balance score on a multi-skin species (R30). |
 | D44 | A model-only skin gets a copy of its species' default entry with its model, so it spawns, without custom rarity: by default when its source has one huntable species (an add-on's alternate skins: Saurophaganax Variant A/B/C, Indoraptor `indo_alt`), and whenever the user confirms one into a species. "Not a skin" opts out. The copy keeps the default's name, stats, slot and spawn rules but never spawns by them: the default and its copies form a registry skin group, and each spawn of the default draws its skin, equal shares, from a skin stream separate from the main random sequence, so counts and placement are unchanged (D2, D23). Supersedes D36's "a confirmed model-only skin stays undiscovered until P7". |
 | D45 | P7 custom rarity is a recipe answer, `[[settings.species.rarity]]` (percentages by variant ID, model-only skins with entries included, per-map overrides by the built game's map number), schema 2. Every variant keeps spawning by its own rules; each spawn redraws its skin from the map's weights on the skin stream, so spawn events, counts and placement stay the source's (R12) and each skin keeps its stats (D5). A distribution not totalling 100 refuses the build, naming the species and map (R13); unticking restores the source's rarity. Eligibility is not narrowed to where the source spawns each skin: the combine renumbers areas, so per-map weights are the tool for that, and the launcher says a skin may now be met where the mod never put it. Weights are per skin, not per morph with the source's sex split (D1): Genesis's 16 entries are weighed one by one. |
+| D46 | P8: the species manager is on the Add-ons page ("Species and skins"), by source mod: skin candidates, then the last build's species with menu identity, lost IDs, score and rarity. The Balance page keeps the recipe's `[[variants]]` cards as "Cross-mod links" and points to the Add-ons page. Origin badges are words in the rows ("by default", "confirmed by you", "chosen by the recipe"); simulated encounter estimates (D20) are not in the launcher yet. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1104,3 +1105,14 @@ weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
 
 **Real data** (`pc-ver/(testing)/species-p5/anach-rarity`): Aerosteon 50/50 packs as characters #23
 and #58; the game files equal the active build's; the hunt log reports custom rarity for 1 species.
+
+### 8.16 P8: the species manager on the Add-ons page (D46)
+
+- `c2-launcher/src/recipe_edit/instance/variants.rs` (`species_ui`), mounted by
+  `recipe_edit.rs` (`species_ui`) under the Add-ons page's importers (`app/edit.rs`).
+- Order on the page: the registry level and each source's candidates (`variants/registry.rs`), then
+  "Last build: what the registry decided" (`variants/review.rs`), each source with its lost IDs and
+  species; per species its score and custom rarity, per variant its menu identity.
+- The Balance page's section is now "Cross-mod links", the recipe's `[[variants]]` cards, with a
+  line pointing to the Add-ons page. P9 replaces those cards with registry links.
+- Not done: simulated encounter estimates (D20) beside the source rules.

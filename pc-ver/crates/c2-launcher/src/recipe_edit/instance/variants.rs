@@ -112,11 +112,29 @@ fn dino_pick(
     picked
 }
 
-/// The Variant manager section.
+/// The Add-ons page's species manager (D10, P8): per source mod, its skin
+/// candidates, and the last build's species with their menu identity,
+/// score and rarity, all stored in the recipe.
+pub(super) fn species_ui(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
+    ui.label(RichText::new("Species and skins").color(theme::section()));
+    help(
+        ui,
+        "Every mod's animals and their skins, by mod: the skins the registry found, how each \
+         animal is picked from the hunt menu, its score and how often each skin appears. Your \
+         choices are kept in the recipe, so sharing the recipe shares them.",
+    );
+    if dinos.reading {
+        ui.label(RichText::new("Reading the add-ons…").color(theme::dim()));
+    }
+    registry::section_ui(ui, r, dinos.catalog);
+    review::section_ui(ui, r, &mut state.review);
+}
+
+/// The Balance page's cross-mod links (the recipe's `[[variants]]` cards).
 pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
     let n = r.variants.len();
     egui::CollapsingHeader::new(
-        RichText::new(format!("Variant manager ({n} cards)")).color(if n > 0 {
+        RichText::new(format!("Cross-mod links ({n} cards)")).color(if n > 0 {
             theme::gold()
         } else {
             theme::sand()
@@ -134,9 +152,11 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
          dinosaur's percentage on one map; 0% turns it off there. Removing a card removes \
          only its recipe entry; no dinosaur's files are touched.",
     );
-    ui.add_space(6.0);
-    registry::section_ui(ui, r, dinos.catalog);
-    review::section_ui(ui, r, &mut state.review);
+    help(
+        ui,
+        "A mod's own skins, species scores and skin rarity are on the Add-ons page (Species and \
+         skins).",
+    );
     ui.add_space(6.0);
     let Some(catalog) = dinos.catalog else {
         if let Some(e) = dinos.error {

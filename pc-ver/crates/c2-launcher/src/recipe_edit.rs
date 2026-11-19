@@ -419,6 +419,13 @@ impl Editor {
             .balance_ui(ui, &mut self.recipe, &game, &self.draft.folders, handle)
     }
 
+    /// The Add-ons page's species manager (`instance::species_ui`).
+    pub fn species_ui(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) {
+        let game = self.draft.game_dirs();
+        self.extras
+            .species_ui(ui, &mut self.recipe, &game, &self.draft.folders, handle)
+    }
+
     /// The Advanced page: the base game's parts, the instance rules
     /// (`rules`), weapon restrictions (`weapons`), "Advanced Dinosaur
     /// Behavior and AI" (`predation`, `behavior`), the custom flee limits (`flee`), the

@@ -437,6 +437,31 @@ impl Extras {
         );
     }
 
+    /// The Add-ons page's species manager (P8): the registry's candidates and
+    /// the last build's decisions, per source mod.
+    pub(super) fn species_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        r: &mut Recipe,
+        game: &[PathBuf],
+        folders: &BTreeMap<String, PathBuf>,
+        handle: &mut crate::jobs::Handle,
+    ) {
+        if let Some(inst) = instance(r, game, folders).0 {
+            self.refresh_catalog(&inst, handle);
+        }
+        variants::species_ui(
+            ui,
+            r,
+            variants::Dinos {
+                catalog: self.catalog.as_ref(),
+                reading: self.catalog_reading,
+                error: self.catalog_error.as_deref(),
+            },
+            &mut self.variants,
+        );
+    }
+
     /// The instance's areas, animals and weapons with their values, read
     /// off the UI thread (showing progress or errors until they are).
     pub(super) fn read_values(

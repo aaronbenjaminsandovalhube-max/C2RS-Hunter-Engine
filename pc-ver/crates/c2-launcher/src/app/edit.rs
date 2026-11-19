@@ -142,6 +142,10 @@ impl Launcher {
                 ui.add_enabled_ui(!e.working(), |ui| e.addons_ui(ui));
                 ui.add_space(6.0);
                 self.importers_ui(ui);
+                ui.add_space(6.0);
+                if let Some(e) = &mut self.ui.recipe_edit {
+                    panel(ui, |ui| e.species_ui(ui, &mut self.job));
+                }
             }
             _ => {
                 heading(ui, "Balance");

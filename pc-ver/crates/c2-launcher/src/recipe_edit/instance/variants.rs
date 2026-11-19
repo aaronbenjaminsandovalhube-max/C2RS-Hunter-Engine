@@ -5,6 +5,7 @@
 //! in `model`; map settings open in `window`.
 
 mod model;
+mod registry;
 mod window;
 
 use c2_mods::recipe::Recipe;
@@ -131,6 +132,8 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
          dinosaur's percentage on one map; 0% turns it off there. Removing a card removes \
          only its recipe entry; no dinosaur's files are touched.",
     );
+    ui.add_space(6.0);
+    registry::section_ui(ui, r, dinos.catalog);
     ui.add_space(6.0);
     let Some(catalog) = dinos.catalog else {
         if let Some(e) = dinos.error {

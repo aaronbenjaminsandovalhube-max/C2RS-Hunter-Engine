@@ -139,3 +139,34 @@ fn giving_up_is_no_death_and_observers_and_the_room_record_nothing() {
     hunt.note_scan(&area);
     assert!(hunt.tally.scanned().is_empty());
 }
+
+#[test]
+fn a_registry_variant_is_kept_under_its_species_with_its_variant_id() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].info.name = "Stegosaurus (F)".into();
+    hunt.herd.species[1].record_as = Some(crate::dino::variants::RecordAs {
+        animal: "Stegosaurus".into(),
+        skin: "genesis:models/main_hunt/stego_mojf.car".into(),
+    });
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    let d = hunt
+        .take_record(&end(false))
+        .and_then(|l| l.deploy)
+        .expect("deployed");
+    assert_eq!(
+        (d.killer.as_str(), d.killer_skin.as_str()),
+        ("Stegosaurus", "genesis:models/main_hunt/stego_mojf.car")
+    );
+    // A legacy variant group still wins over the registry's name.
+    let (_, mut hunt, _) = setup(false);
+    striped(&mut hunt);
+    hunt.herd.species[1].record_as = Some(crate::dino::variants::RecordAs {
+        animal: "Other".into(),
+        skin: "other".into(),
+    });
+    assert_eq!(
+        hunt.record_name(1),
+        ("Stego".to_string(), "striped".to_string())
+    );
+}

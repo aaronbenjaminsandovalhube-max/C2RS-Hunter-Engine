@@ -11,7 +11,7 @@ mod catalog;
 mod distribution;
 mod pack;
 mod resident;
-pub use catalog::{catalog, Catalog, Dino, MapChoice, BASE};
+pub use catalog::{catalog, Catalog, Dino, MapChoice, Replaced, SourceSpecies, BASE};
 pub use distribution::{check_totals, distributions, weight_on, Distribution, TOTAL};
 pub(crate) use pack::{finish, preserve};
 pub use resident::{private_name, unlisted, Resident};

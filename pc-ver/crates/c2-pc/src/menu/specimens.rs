@@ -93,12 +93,21 @@ impl Specimens {
         )
         .and_then(|p| std::fs::read(p).ok())
         .map(|b| c2_formats::predation::Predation::parse(&b));
+        // An active species registry names each species' default variant
+        // (its model and facts); else the first character with the name.
+        let registry = crate::species_play::active_registry(huntdat);
         let def_of = |name: &str| {
-            data.characters.iter().find(|d| {
-                d.name
-                    .as_deref()
-                    .is_some_and(|n| n.trim().eq_ignore_ascii_case(name.trim()))
-            })
+            registry
+                .as_ref()
+                .and_then(|p| crate::species_play::default_character(p, name))
+                .and_then(|i| data.characters.get(i))
+                .or_else(|| {
+                    data.characters.iter().find(|d| {
+                        d.name
+                            .as_deref()
+                            .is_some_and(|n| n.trim().eq_ignore_ascii_case(name.trim()))
+                    })
+                })
         };
         // Where each may turn up without a permit: a dialect game's spawn
         // tables, else the original's random first four (every map).
@@ -133,7 +142,15 @@ impl Specimens {
         let mut facts = Vec::with_capacity(n);
         let mut models = Vec::with_capacity(n);
         for (k, h) in menu.huntables.iter().enumerate() {
-            let def = def_of(&h.name);
+            // An active registry's name for this slot's species (unique,
+            // as the record keeps it); else the menu's.
+            let name = registry
+                .as_ref()
+                .filter(|_| k < menu_animals)
+                .and_then(|p| crate::species_play::menu_animal(p, k))
+                .unwrap_or(&h.name)
+                .to_string();
+            let def = def_of(&name);
             let ai = def.and_then(|d| d.ai).unwrap_or(h.ai);
             let scale0 = def.and_then(|d| d.scale0).unwrap_or(800) as f32 / 1000.0;
             let scale_a = def.and_then(|d| d.scale_a).unwrap_or(600).max(0) as f32 / 1000.0;
@@ -150,7 +167,7 @@ impl Specimens {
                 None => None,
             };
             facts.push(Specimen {
-                name: h.name.clone(),
+                name,
                 permit: h.price,
                 score: scores.get(k).copied().flatten().map(|s| s as i32),
                 length: if h.length > 0.0 {
@@ -255,6 +272,25 @@ impl Specimens {
                 unlisted.push((n.to_string(), vec![a], k));
             }
         }
+        // An active registry's species with no file of their own (Genesis's
+        // secondary roster: no menu entry, not a roamer): files once found,
+        // like the secret animals, with their skins.
+        if let Some(p) = registry.as_ref() {
+            for sp in p.sources.iter().flat_map(|s| &s.species) {
+                let Some(name) = sp.animal.as_deref().map(str::trim) else {
+                    continue;
+                };
+                let known = facts
+                    .iter()
+                    .any(|f| f.name.trim().eq_ignore_ascii_case(name))
+                    || unlisted.iter().any(|u| u.0.eq_ignore_ascii_case(name));
+                if known {
+                    continue;
+                }
+                extra.push(name.to_string());
+                unlisted.push((name.to_string(), Vec::new(), listed + extra.len() - 1));
+            }
+        }
         for name in &extra {
             let def = def_of(name);
             let ai = def.and_then(|d| d.ai).unwrap_or(0);
@@ -284,7 +320,7 @@ impl Specimens {
         Specimens {
             measured: vec![false; facts.len()],
             unlisted,
-            skin_sets: read_skins(huntdat),
+            skin_sets: read_skins(huntdat, registry.as_ref()),
             facts,
             models,
             texts,
@@ -403,7 +439,25 @@ fn parse_car(path: &Path, bytes: &[u8]) -> Option<c2_formats::car::Car> {
 /// (`HUNTDAT/VARIANTS.TOML`, `c2_mods::variants::Packed`): per group, the
 /// menu owner's name and every member's id, name and model (none: no
 /// variants, or a file this build can't read; logged).
-fn read_skins(huntdat: &Path) -> Vec<SkinSet> {
+/// The skin sets: the recipe's variant groups (`VARIANTS.TOML`), then an
+/// active species registry's for animals no group covers.
+fn read_skins(huntdat: &Path, registry: Option<&c2_mods::species::packed::Packed>) -> Vec<SkinSet> {
+    let mut sets = read_groups(huntdat);
+    for set in registry
+        .map(crate::species_play::guide_skins)
+        .unwrap_or_default()
+    {
+        if !sets
+            .iter()
+            .any(|s| s.animal.trim().eq_ignore_ascii_case(set.animal.trim()))
+        {
+            sets.push(set);
+        }
+    }
+    sets
+}
+
+fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
     let Some(path) = find_file(huntdat, "VARIANTS.TOML") else {
         return Vec::new();
     };

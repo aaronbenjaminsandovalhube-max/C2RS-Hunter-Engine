@@ -345,37 +345,24 @@ impl Verified {
 }
 
 /// The species registry gate of a recipe build (docs/SPECIES-VARIANTS.md
-/// §5), per build of an instance. Off unless asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SpeciesMode {
-    /// No registry (the default).
-    #[default]
-    Off,
-    /// `--species-registry`: `HUNTDAT/SPECIES.TOML` is written beside the
-    /// game; nothing else changes.
-    Shadow,
-    /// `--species-registry-active`: also the registry's menu identities
-    /// (P5): a huntable whose `callNo` reuses another species' slot is not
-    /// picked with it. Records, trophies, saves and the Field Guide stay as
-    /// they are.
-    Active,
-}
+/// §5, D31): off, shadow or active, per instance (`[settings.species]
+/// registry`) or per build (`--species-registry[-active]`).
+pub use c2_mods::species::settings::RegistryMode as SpeciesMode;
 
-impl SpeciesMode {
-    /// From the command line's flags.
-    pub fn from_flags(shadow: bool, active: bool) -> Self {
-        match (shadow, active) {
-            (_, true) => Self::Active,
-            (true, false) => Self::Shadow,
-            (false, false) => Self::Off,
-        }
+/// The gate from the command line's flags.
+pub fn species_mode(shadow: bool, active: bool) -> SpeciesMode {
+    match (shadow, active) {
+        (_, true) => SpeciesMode::Active,
+        (true, false) => SpeciesMode::Shadow,
+        (false, false) => SpeciesMode::Off,
     }
 }
 
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
-/// `species`: whether to write the species registry, and whether to act on
-/// it ([`SpeciesMode`]; [`crate::species_cli`]).
+/// `species`: the command line's registry gate; the recipe's own
+/// (`[settings.species] registry`, off in Play Vanilla) applies when higher
+/// ([`SpeciesMode`]; [`crate::species_cli`]).
 #[allow(clippy::too_many_arguments)]
 pub fn build_recipe(
     recipe_path: &Path,
@@ -401,6 +388,7 @@ pub fn build_recipe(
     } else {
         r
     };
+    let species = species.max(r.settings.species.registry);
     let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");
@@ -539,7 +527,14 @@ pub fn build_recipe(
     }
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
     if species != SpeciesMode::Off {
-        match crate::species_cli::write_packed(out, &registries, &addons, &merged) {
+        match crate::species_cli::write_packed(
+            out,
+            &registries,
+            &addons,
+            &merged,
+            species == SpeciesMode::Active,
+            &r.settings.species,
+        ) {
             Ok(notes) => {
                 for n in notes.iter().take(20) {
                     tracing::info!("species registry: {n}");

@@ -1,5 +1,34 @@
 # Decisions and deviations
 
+## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
+
+The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
+decision table (D1-D38) is the full list. In force:
+
+- **Rollout.** One gate per instance, `[settings.species] registry = off | shadow | active` in the
+  recipe, or `--species-registry[-active]` on a build (the higher wins); off by default, off in Play
+  Vanilla. Shadow writes `HUNTDAT/SPECIES.TOML` and changes nothing else. Active also applies menu
+  identity, record identity and the Field Guide's skins (D30, D31, D37).
+- **Identity.** Species and variants are identified per source by model key (`<source>:<model>`),
+  never by display name; nothing is grouped across sources; source names, order, stats, spawn tables
+  and ratios are never changed (D3, D14, D24).
+- **Menu identity (F5).** `callNo` is not species identity: a huntable whose `callNo` reuses another
+  species' slot of its own dialect source without a binding gets `menuSlot = -2` (never picked,
+  never a roamer, still spawned by its own rules); anything the registry can't decide keeps today's
+  identity (D32, D33).
+- **Records (D13, D37).** Kills, scans and deaths are kept under the Field Guide's name for the
+  species and, for a species with two or more skins, the variant's registry ID as the skin. Names
+  are unique across sources (` (<source>)` on the later one), so unrelated species never share a
+  record or a Field Guide file. Older records keep reading.
+- **Candidates (D36, D38).** The registry offers what no source declares (same-name characters
+  without evidence, unused models) as candidates; the user confirms or rejects them in the
+  launcher's Variant manager, stored in the recipe. Confirmations change names in the record and the
+  Field Guide only. A confirmed model-only skin is listed and stays `???` until it can spawn (P7).
+- **Merge behaviour kept.** A later add-on still replaces an earlier same-name character; the
+  Variant manager reports it (D34). Per-game add-on copies use the copy made for the base (D35).
+- **Not done.** Registry-backed trophies and saves, score scaling in builds, custom rarity, cross-
+  mod links and console packs (P6-P11).
+
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 
 - **View skins.** An animal with two or more skin variants (`VARIANTS.TOML` group) gets a VIEW SKINS

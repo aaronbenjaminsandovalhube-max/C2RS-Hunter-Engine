@@ -53,18 +53,20 @@ impl HuntRecord {
 impl Hunt {
     /// The name and skin the record keeps for species `ct`: a skin
     /// variant under its menu owner's name, with its member id as the
-    /// skin; any other species under its own name, with no skin.
+    /// skin; else the species registry's name and variant ID, when the
+    /// build has them; any other species under its own name, with no skin.
     pub fn record_name(&self, ct: usize) -> (String, String) {
         let species = &self.herd.species;
         let Some(sp) = species.get(ct) else {
             return Default::default();
         };
-        match &sp.variant {
-            Some(v) => {
+        match (&sp.variant, &sp.record_as) {
+            (Some(v), _) => {
                 let owner = species.get(v.owner).unwrap_or(sp);
                 (owner.info.name.clone(), v.skin.clone())
             }
-            None => (sp.info.name.clone(), String::new()),
+            (None, Some(r)) => (r.animal.clone(), r.skin.clone()),
+            (None, None) => (sp.info.name.clone(), String::new()),
         }
     }
 

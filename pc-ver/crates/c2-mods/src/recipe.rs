@@ -138,6 +138,10 @@ pub struct Settings {
     /// Advanced tab, `crate::rules`).
     #[serde(skip_serializing_if = "crate::rules::Rules::is_empty")]
     pub rules: crate::rules::Rules,
+    /// The species registry's level and the user's answers to its
+    /// candidates (`crate::species::settings`).
+    #[serde(skip_serializing_if = "crate::species::settings::SpeciesSettings::is_empty")]
+    pub species: crate::species::settings::SpeciesSettings,
 }
 
 impl Settings {

@@ -424,7 +424,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 .collect(),
             accept_base: o.has("accept-base"),
             classic: o.has("classic"),
-            species: mods_cli::SpeciesMode::from_flags(
+            species: mods_cli::species_mode(
                 o.has("species-registry"),
                 o.has("species-registry-active"),
             ),
@@ -721,7 +721,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     &out,
                     o.has("accept-base"),
                     classic,
-                    mods_cli::SpeciesMode::from_flags(
+                    mods_cli::species_mode(
                         o.has("species-registry"),
                         o.has("species-registry-active"),
                     ),

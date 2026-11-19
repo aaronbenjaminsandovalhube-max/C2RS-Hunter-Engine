@@ -21,6 +21,11 @@ pub const VERSION: u32 = 2;
 #[serde(deny_unknown_fields)]
 pub struct Packed {
     pub version: u32,
+    /// Written by a build with the registry active: the record, the Field
+    /// Guide and menu identity act on it. A shadow build's file is report
+    /// only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active: bool,
     pub sources: Vec<PackedSource>,
 }
 
@@ -53,6 +58,29 @@ pub struct PackedSpecies {
     pub name: String,
     pub default: VariantId,
     pub morphs: Vec<PackedMorph>,
+    /// The name the hunter's record and the Field Guide use for it: its
+    /// combined hunt-menu entry, or a roamer's default variant's name
+    /// ([`record_names`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animal: Option<String>,
+    /// The combined hunt-menu slot it is picked by (menu species), for the
+    /// Field Guide's file of that slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu_slot: Option<usize>,
+    /// Model-only skins the user confirmed: listed, never spawned by the
+    /// source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<PackedModel>,
+}
+
+/// A model-only skin the user confirmed (a model file with no entry).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackedModel {
+    /// `<source>:<model key>`.
+    pub id: VariantId,
+    /// The combined game's file, under `HUNTDAT/`.
+    pub file: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -85,6 +113,10 @@ pub struct PackedVariant {
     /// The source's links, which the combined block must still have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SourceLink>,
+    /// In this species by the user's confirmation, not the source's
+    /// evidence (its menu identity stays its own).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
 }
 
 impl Packed {
@@ -161,6 +193,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
     }
     let mut out = Packed {
         version: VERSION,
+        active: false,
         sources: Vec::new(),
     };
     for (reg, mapping) in sources {
@@ -212,6 +245,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         weak_id: v.weak_id,
                         token: v.trophy_token,
                         links: v.rules.clone(),
+                        confirmed: false,
                     });
                 }
                 if !variants.is_empty() {
@@ -236,6 +270,9 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                 name: s.display_name.clone(),
                 default: s.default.clone(),
                 morphs,
+                animal: None,
+                menu_slot: None,
+                models: Vec::new(),
             });
         }
         out.sources.push(PackedSource {
@@ -251,6 +288,69 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
         });
     }
     (out, notes)
+}
+
+/// Sets each species' [`PackedSpecies::animal`]: the name the record and
+/// the Field Guide use. A menu species takes the combined hunt-menu entry
+/// (`menu`, in slot order) its own variants share today, and that slot as
+/// its `menu_slot`; any other species its default variant's combined name
+/// (else its first variant's). Names are unique: a name an earlier species
+/// already has (sources in build order: the base, standalones, add-ons) is
+/// followed by ` (<source>)`, then ` (<source> 2)` and so on, so unrelated
+/// species never share a record or a Field Guide file (R4).
+pub fn record_names(packed: &mut Packed, combined: &ResTxt, menu: &[String]) {
+    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
+    let name_of = |i: usize| {
+        blocks
+            .get(i)
+            .and_then(|b| b.get(&["name"]))
+            .map(unquote)
+            .filter(|n| !n.is_empty())
+    };
+    for sp in packed.sources.iter_mut().flat_map(|s| &mut s.species) {
+        let variants = || sp.morphs.iter().flat_map(|m| &m.variants);
+        let from_menu = sp.slot.and_then(|_| {
+            let slots: std::collections::BTreeSet<usize> = variants()
+                .filter(|v| !v.confirmed)
+                .filter_map(|v| match super::identity::today_of(blocks.get(v.index)?) {
+                    c2_formats::mee::MenuIdentity::Slot(k) => Some(k),
+                    _ => None,
+                })
+                .collect();
+            match slots.iter().collect::<Vec<_>>().as_slice() {
+                [k] => menu.get(**k).map(|n| (**k, n.trim().to_string())),
+                _ => None,
+            }
+        });
+        sp.menu_slot = from_menu.as_ref().map(|(k, _)| *k);
+        let from_menu = from_menu.map(|(_, n)| n);
+        let animal = from_menu
+            .or_else(|| {
+                variants()
+                    .find(|v| v.id == sp.default)
+                    .and_then(|v| name_of(v.index))
+            })
+            .or_else(|| variants().next().and_then(|v| name_of(v.index)));
+        sp.animal = animal;
+    }
+    let mut taken: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for s in &mut packed.sources {
+        for sp in &mut s.species {
+            let Some(a) = sp.animal.clone() else { continue };
+            let free = |n: &String| !taken.contains(&crate::variants::canonical(n));
+            let mut name = a.clone();
+            if !free(&name) {
+                name = format!("{a} ({})", s.id);
+            }
+            let mut n = 2;
+            while !free(&name) {
+                name = format!("{a} ({} {n})", s.id);
+                n += 1;
+            }
+            taken.insert(crate::variants::canonical(&name));
+            sp.animal = Some(name);
+        }
+    }
 }
 
 /// The combine's prefix for `reg` in `combined`: the `mods/<slug>` path
@@ -328,6 +428,7 @@ pub fn check(packed: &Packed, combined: &ResTxt) -> Check {
             let mut slots = std::collections::BTreeSet::new();
             for v in sp.morphs.iter().flat_map(|m| &m.variants) {
                 out.variants += 1;
+                let slot_checked = sp.slot.is_some() && !v.confirmed;
                 let Some(b) = blocks.get(v.index) else {
                     out.mismatches
                         .push(format!("{}: character {} missing", v.id, v.index));
@@ -346,7 +447,7 @@ pub fn check(packed: &Packed, combined: &ResTxt) -> Check {
                     out.mismatches
                         .push(format!("{}: spawn links differ from the source's", v.id));
                 }
-                if sp.slot.is_some() {
+                if slot_checked {
                     let resolved = c2_formats::mee::resolve(
                         b,
                         &c2_formats::mee::Hunt {

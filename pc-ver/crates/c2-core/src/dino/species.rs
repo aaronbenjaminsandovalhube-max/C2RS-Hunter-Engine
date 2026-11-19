@@ -156,6 +156,9 @@ impl Tuning {
 #[derive(Debug, Clone)]
 pub struct Species {
     pub variant: Option<super::variants::Variant>,
+    /// The record's name and skin from the species registry (active builds
+    /// only); a legacy variant group's take precedence.
+    pub record_as: Option<super::variants::RecordAs>,
     pub info: DinoInfo,
     /// Resolved hunt-menu price; None when no menu entry or donor exists.
     pub hunt_price: Option<i32>,
@@ -197,6 +200,7 @@ impl Species {
         Self {
             info,
             variant: None,
+            record_as: None,
             hunt_price: None,
             tuning: Tuning::default(),
             mee: None,

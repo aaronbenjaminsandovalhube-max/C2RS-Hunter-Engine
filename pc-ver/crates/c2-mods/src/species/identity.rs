@@ -109,7 +109,7 @@ fn unquote(s: &str) -> String {
 
 /// A block's identity with no area, time or slot condition applied (as
 /// [`super::packed::check`] reads it).
-fn today_of(b: &Block) -> MenuIdentity {
+pub(crate) fn today_of(b: &Block) -> MenuIdentity {
     let resolved = c2_formats::mee::resolve(
         b,
         &c2_formats::mee::Hunt {

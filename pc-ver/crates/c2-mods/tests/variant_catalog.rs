@@ -143,3 +143,28 @@ fn catalog_reports_an_add_on_character_a_later_add_on_replaces() {
     assert_eq!(c.replaced[0].by, "second");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn catalog_lists_registry_candidates_per_source() {
+    let root = std::env::temp_dir().join(format!("c2-variant-candidates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let base = "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n{\n name = 'Para'\n ai = 10\n file = 'models/para.car'\n}\n}\n.\n";
+    write(&root, "base/HUNTDAT/_RES.TXT", base.as_bytes());
+    write(&root, "base/HUNTDAT/models/para.car", b"model");
+    // A model no entry uses: a model-only candidate of the base game.
+    write(&root, "base/HUNTDAT/models/para_alt.car", b"model");
+    let c = catalog(&[root.join("base")], &[], &[]).expect("catalog");
+    let base_species = c
+        .species
+        .iter()
+        .find(|s| s.source == BASE)
+        .unwrap_or_else(|| panic!("{:?}", c.species));
+    let ids: Vec<&str> = base_species
+        .candidates
+        .iter()
+        .map(|v| v.id.as_str())
+        .collect();
+    assert_eq!(ids, ["base:models/para_alt.car"]);
+    assert!(base_species.species.iter().any(|(_, n)| n == "Para"));
+    let _ = std::fs::remove_dir_all(&root);
+}

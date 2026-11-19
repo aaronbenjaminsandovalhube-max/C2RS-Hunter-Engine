@@ -21,6 +21,16 @@ pub fn remap_trophies(species: &[super::Species], room: &mut c2_formats::sav::Sa
     }
 }
 
+/// How the hunter's record names a species' kills, scans and deaths when
+/// the species registry is active (docs/SPECIES-VARIANTS.md D13): the
+/// Field Guide's name for its species and the variant's registry ID as the
+/// skin. Spawning never reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordAs {
+    pub animal: alloc::string::String,
+    pub skin: alloc::string::String,
+}
+
 #[derive(Debug, Clone)]
 pub struct Variant {
     pub owner: usize,

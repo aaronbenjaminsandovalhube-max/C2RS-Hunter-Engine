@@ -49,6 +49,7 @@ Treatments:
 | `[[settings.rules.areas]]` | per-area huntable caps | **Off** |
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off** (no locks in the classic `_RULES.TXT`; see below) |
+| `[settings.species]` | the species registry: `registry` (off, shadow, active) and the user's skin confirmations ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.9) | **Off** (`registry` off; the confirmations are kept and unused) |
 
 The classic `_RULES.TXT` holds only `times` and `hidden`, in the existing
 format. When neither is set, the classic pack has no `_RULES.TXT`.

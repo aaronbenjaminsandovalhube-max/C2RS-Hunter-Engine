@@ -12,6 +12,7 @@
 //! names, rigs, models or spawn slots across sources never group anything.
 
 pub mod addon;
+pub mod confirm;
 mod facts;
 mod group;
 pub mod identity;
@@ -21,6 +22,8 @@ pub mod packed;
 pub mod rebind;
 pub mod report;
 pub mod score;
+pub mod settings;
+pub mod source;
 
 use c2_formats::res_txt::{c_atoi, Block, ResTxt};
 

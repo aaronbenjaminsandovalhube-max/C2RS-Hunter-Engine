@@ -98,10 +98,12 @@ fn only_an_active_build_changes_menu_identity() {
     assert_eq!(off["HUNTDAT/_RES.TXT"], shadow["HUNTDAT/_RES.TXT"]);
     assert!(shadow.contains_key("HUNTDAT/SPECIES.TOML"));
     // Active: the same registry, and only Troodon's identity written.
-    assert_eq!(
-        shadow["HUNTDAT/SPECIES.TOML"],
-        active["HUNTDAT/SPECIES.TOML"]
-    );
+    // The same registry; the active build's says it acts on it.
+    let text = |f: &BTreeMap<String, Vec<u8>>| {
+        String::from_utf8_lossy(&f["HUNTDAT/SPECIES.TOML"]).into_owned()
+    };
+    assert!(!text(&shadow).contains("active = true"));
+    assert_eq!(text(&shadow), text(&active).replace("active = true\n", ""));
     assert_eq!(off["HUNTDAT/_MENU.TXT"], active["HUNTDAT/_MENU.TXT"]);
     let (before, after) = (res(&off), res(&active));
     let chars = |r: &ResTxt| r.section("characters").map(|s| s.blocks.clone());
@@ -129,5 +131,104 @@ fn only_an_active_build_changes_menu_identity() {
     }
     // Not offered as a roaming animal on the hunt menu.
     assert!(c2_core::mee::roamers(&after, 1).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Builds the fixture with `recipe` (TOML after `[recipe]`), the command
+/// line's gate `mode`, Play Vanilla or not.
+fn build_with(name: &str, recipe: &str, mode: SpeciesMode, classic: bool) -> (PathBuf, PathBuf) {
+    let (dir, path, game) = fixture(name);
+    std::fs::create_dir_all(game.join("HUNTDAT/MODELS")).expect("models");
+    std::fs::write(game.join("HUNTDAT/MODELS/stego_df.car"), b"model").expect("car");
+    std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
+    let out = dir.join("out");
+    build_recipe(&path, &[game], &[], None, &out, true, classic, mode)
+        .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
+    (dir, out.join("HUNTDAT"))
+}
+
+#[test]
+fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
+    let settings = "[settings.species]\nregistry = \"active\"\n\
+         [[settings.species.confirm]]\ncandidate = \"base:models/stego_df.car\"\n\
+         species = \"base:menu:stegosaurus\"\n";
+    let (dir, huntdat) = build_with("instance", settings, SpeciesMode::Off, false);
+    let p = crate::species_play::active_registry(&huntdat).expect("an active registry");
+    // Menu identity as with the flag: Troodon unselectable.
+    let res = ResTxt::parse(&std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res"))
+        .expect("parse");
+    let chars = res
+        .section("characters")
+        .map(|s| s.blocks.clone())
+        .unwrap_or_default();
+    assert_eq!(chars[3].get(&["menuSlot"]), Some("-2"));
+
+    // The Field Guide: Stegosaurus's two sexes and the confirmed model.
+    let sets = crate::species_play::guide_skins(&p);
+    let stego = sets
+        .iter()
+        .find(|s| s.animal == "Stegosaurus")
+        .unwrap_or_else(|| panic!("{sets:?}"));
+    let ids: Vec<&str> = stego.skins.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "base:stego_f.car",
+            "base:stego_m.car",
+            "base:models/stego_df.car"
+        ]
+    );
+    // The record: a kill of the male is kept under the menu's name with
+    // its variant ID, and unlocks that skin only.
+    let car = c2_formats::car::Car {
+        name_raw: [0; 32],
+        mesh: Default::default(),
+        animations: vec![],
+        sounds: vec![],
+        anim_sounds: None,
+        trailing: Vec::new(),
+    };
+    let mut species: Vec<c2_core::dino::Species> = (0..4)
+        .map(|_| {
+            c2_core::dino::Species::new(
+                c2_core::dino::DinoInfo::from_def(&Default::default()),
+                &car,
+            )
+        })
+        .collect();
+    crate::species_play::record_identity(&huntdat, &mut species);
+    let tag = species[2].record_as.clone().expect("the male is named");
+    let rec = c2_core::record::Record {
+        kills: vec![c2_core::record::Kill {
+            animal: tag.animal.clone(),
+            skin: tag.skin.clone(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found: Vec<bool> = stego
+        .skins
+        .iter()
+        .map(|s| rec.figures(&stego.animal, Some(&s.id)).found())
+        .collect();
+    assert_eq!(
+        found,
+        [false, true, false],
+        "only the male; the model-only stays ???"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn play_vanilla_leaves_the_instance_setting_out() {
+    let (dir, huntdat) = build_with(
+        "classic",
+        "[settings.species]\nregistry = \"active\"\n",
+        SpeciesMode::Off,
+        true,
+    );
+    assert!(!huntdat.join("SPECIES.TOML").exists());
+    let res = std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res");
+    assert!(!res.contains("menuSlot = -2"));
     let _ = std::fs::remove_dir_all(&dir);
 }

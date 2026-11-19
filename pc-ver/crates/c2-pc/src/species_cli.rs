@@ -34,38 +34,7 @@ fn read_res(v: &c2_vfs::Vfs, path: &str) -> Result<ResTxt> {
 
 /// The registry of one source, read from its own files.
 pub fn registry(s: &SourceDir) -> Result<Registry> {
-    let v = c2_mods::vanilla(&s.dirs).with_context(|| format!("reading source '{}'", s.id))?;
-    let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
-    let parts = if s.dirs.len() > 1 {
-        c2_mods::standalone::base_parts(&s.dirs)
-    } else {
-        s.dirs.first().and_then(|d| c2_mods::standalone::parts(d))
-    }
-    .with_context(|| format!("source '{}': no game menu", s.id))?;
-    let areas: Vec<u32> = (1..=parts.areas as u32).collect();
-    let loose: Vec<String> = v
-        .files()
-        .map(|(p, _)| p.to_string())
-        .filter(|p| {
-            let up = p.to_ascii_uppercase();
-            up.ends_with(".CAR") && !up.starts_with("HUNTDAT/WEAPONS/")
-        })
-        .filter_map(|p| p.get("HUNTDAT/".len()..).map(str::to_string))
-        // The engine's own models (ship, bag, muzzle flash) sit at the root.
-        .filter(|p| p.contains('/'))
-        .collect();
-    let read = |file: &str| -> Option<Vec<u8>> {
-        let key = species::model_key(file);
-        v.read(&format!("HUNTDAT/{key}")).ok()
-    };
-    Ok(species::discover(&species::Source {
-        id: &s.id,
-        res: &res,
-        menu: &parts.huntables,
-        areas: &areas,
-        loose_models: &loose,
-        model: Some(&read),
-    })?)
+    c2_mods::species::source::from_dirs(&s.id, &s.dirs, true).map_err(anyhow::Error::msg)
 }
 
 /// `ID=DIR` or a bare folder (its ID the folder's slug).
@@ -411,17 +380,34 @@ fn packed_for(
 }
 
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
-/// registry mapped onto the written `_RES.TXT` ([`packed_for`]). Nothing
-/// reads it for play. Returns the notes.
+/// registry mapped onto the written `_RES.TXT` ([`packed_for`]). Only an
+/// active build's is read for play. Returns the notes.
+///
+/// `active`: the build acts on the registry, so the file says so for the
+/// record and the Field Guide. `settings`' confirmations are applied to it
+/// ([`c2_mods::species::confirm::apply`]), and each species gets the name
+/// the record and the Field Guide use ([`packed::record_names`]).
 pub fn write_packed(
     out: &Path,
     registries: &[Registry],
     addons: &[AddonSource],
     merged: &ResTxt,
+    active: bool,
+    settings: &c2_mods::species::settings::SpeciesSettings,
 ) -> Result<Vec<String>> {
     let v = c2_mods::vanilla(&[out.to_path_buf()])?;
     let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
-    let (p, notes) = packed_for(&res, registries, addons, merged);
+    let (mut p, mut notes) = packed_for(&res, registries, addons, merged);
+    p.active = active;
+    let all: Vec<&Registry> = registries
+        .iter()
+        .chain(addons.iter().map(|a| &a.registry))
+        .collect();
+    notes.extend(c2_mods::species::confirm::apply(&mut p, &all, settings));
+    let menu = c2_mods::standalone::parts(out)
+        .map(|parts| parts.huntables)
+        .unwrap_or_default();
+    packed::record_names(&mut p, &res, &menu);
     let text = p.to_toml().map_err(anyhow::Error::msg)?;
     let path = out.join(packed::PATH);
     std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;

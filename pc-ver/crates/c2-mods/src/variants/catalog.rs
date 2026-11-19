@@ -60,6 +60,18 @@ pub struct Replaced {
     pub by_name: String,
 }
 
+/// One source's species and the registry's candidates for it, for the
+/// Variant manager's species registry section (`crate::species::confirm`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceSpecies {
+    pub source: String,
+    pub source_name: String,
+    /// `(SpeciesId, its name)`, in the registry's order: what a candidate
+    /// can be confirmed into.
+    pub species: Vec<(String, String)>,
+    pub candidates: Vec<crate::species::confirm::CandidateView>,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Catalog {
     pub dinos: Vec<Dino>,
@@ -67,6 +79,9 @@ pub struct Catalog {
     /// Add-on dinosaurs not in the built game because a later add-on
     /// replaced them. Still listed in `dinos`; reported, never changed.
     pub replaced: Vec<Replaced>,
+    /// The sources with registry candidates (a source that can't be read
+    /// is left out).
+    pub species: Vec<SourceSpecies>,
 }
 
 fn unquote(s: &str) -> String {
@@ -284,9 +299,44 @@ pub fn catalog(
         .into_iter()
         .partition(|m: &MapChoice| m.map.source == BASE);
     maps.extend(own.maps.into_iter().chain(rest));
+    // The registry's candidates, per source: the base, each standalone,
+    // each add-on (read from the build, as a recipe build does).
+    let mut regs: Vec<(crate::species::Registry, String)> = Vec::new();
+    if let Ok(r) = crate::species::source::from_dirs(BASE, bases, false) {
+        regs.push((r, "Base game".into()));
+    }
+    for (id, dir, _) in standalones {
+        if let Ok(r) = crate::species::source::from_dirs(id, std::slice::from_ref(dir), false) {
+            regs.push((r, id.clone()));
+        }
+    }
+    for a in crate::species::addon::discover_addons(&pack)
+        .into_iter()
+        .flatten()
+    {
+        let name = source_name(&a.registry.source);
+        regs.push((a.registry, name));
+    }
+    let species = regs
+        .into_iter()
+        .filter_map(|(r, source_name)| {
+            let candidates = crate::species::confirm::candidates(&r);
+            (!candidates.is_empty()).then(|| SourceSpecies {
+                source: r.source.clone(),
+                source_name,
+                species: r
+                    .species
+                    .iter()
+                    .map(|s| (s.id.0.clone(), s.display_name.clone()))
+                    .collect(),
+                candidates,
+            })
+        })
+        .collect();
     Ok(Catalog {
         dinos,
         maps,
         replaced,
+        species,
     })
 }

@@ -134,6 +134,18 @@ the game.
     area and time (about 2 each); with nothing picked, at night on areas 1, 4, 5, 6 and 8 only.
     The earlier "not confirmed" came from `c2-parity spawns --picked all`, which before the fix in
     §8.3 left slots 0-9 unpicked.
+  - **Where it comes from.** Not from the Modder's Edition: there `callNo` is the call number, and
+    picking a slot only applies `charN` conditions, which Troodon has none of. Our "picked animals
+    come on any map" rule (`c2_core::mee::spawn_picked_anywhere`, a project rule) finds a picked
+    animal by `mee::menu_slot`, which falls back to `callNo` when no `menuSlot` is written.
+  - **Recommended fix (not implemented; needs approval).** At build time, write an explicit
+    `menuSlot` for each standalone or base character from the registry's bindings: the slot for
+    S1/S2-bound characters, `-1` for a huntable whose `callNo` names a slot it is not bound to
+    (Troodon). Names, character order, `callNo` (still its call) and spawn tables stay as they are,
+    so the source's own spawning is unchanged; only our project rule stops treating Troodon as
+    picked. It belongs with the `menuSlot` consumer in P5, behind `species_registry`, with a
+    `c2-parity spawns --picked 0` regression on Genesis (Troodon back to night-only on areas
+    1, 4, 5, 6 and 8). It is not part of skin grouping.
 - **F6. Recipe groups remove source rarity (code).** Non-owner links are dropped, and members are
   substituted at each spawn. That fits cross-mod links. It would destroy source-native rarity:
   - **Anachronous albinos** are in their own group 10 (rate 0.05, randomised, every map, picked or
@@ -154,14 +166,14 @@ the game.
 - **F10. Balance breaks the author's score relationships (code).** A score edit reaches only the first
   same-name block. Setting Anachronous Aerosteon to 100 leaves the albino at 50: ratio 0.5 instead of
   the author's 2.5. Health edits behave the same way.
-- **F11. Saurophaganax (hypothesis, unverified).**
-  - **Layout.** `Variants/VariantA|B|C` ship three same-rig models with their own `DINO9`/`CALL9` art
-    and no entries. The readme calls them "alternate skins".
-  - **What the code suggests.** `loose.rs` `gather` takes all of them. Its file map returns the
-    **first** match in sorted order (`C+/` < `C2/` < `Variants/`). `C+` is not recognised as a
-    Carnivores+ copy (`for_plus` looks for "carnivores+"). So the Carnivores+ copy's art and model may
-    win over the C2 copy.
-  - **Next step.** To be investigated (P0b) before anything is fixed.
+- **F11. Saurophaganax (investigated 2026-11-18, §8.6).** The add-on ships a `C+/` and a `C2/`
+  copy (identical model and entry, different menu picture and text), an `ME_Res/` entry written for
+  the Modder's Edition, a hunter, and `Variants/VariantA|B|C` (alternate models and pictures, no
+  entries). Which copy wins depends on the folder the add-on is read from, not on which game a copy
+  is for: read from its download folder it is one loose add-on and the first match in path order
+  wins (`C+`); read from the folder with the copies it is a collection and `C2` (loaded after `C+`)
+  wins. `ME_Res/` is never used. This is a lookup characteristic, not an intentional choice; it is
+  pinned by `c2-mods/tests/saurophaganax.rs` and not changed.
 - **F12. Names feed behaviour (code).** Predation diets, `_WORLD.TXT` secrets and spawn-ecosystem
   lines look species up by name. Renaming characters to fix F1 would therefore change gameplay, which
   is why the fix must leave names alone (§3.9).
@@ -655,5 +667,72 @@ under `pc-ver/(testing)/species-registry/`).
 ### 8.4 Pending
 
 - The `DECISIONS.md` entry for P1-P4 and D18-D29, once that file has no other uncommitted work.
-- D29: add-on discovery and P0b (Saurophaganax), before any gameplay activation.
+- **D28, `smellK` (fixed in `d5d99a3`):** its gameplay still needs testing against the original
+  Modder's Edition, in particular scent detection distances and AI reactions (who notices, from how
+  far, and whether they flee or charge), on the same maps and wind.
+- The F5 fix above (Troodon's `menuSlot`), with P5.
+- Add-on `ME_Res`-style entries: an add-on folder holding only an entry for another engine is left
+  out (`ME_Res/` in a collection). Whether to pair such an entry with its sibling copy's model is a
+  merge question for a separate, approved change.
 - P5 needs the Field Guide files with uncommitted work (`skin_box.rs`, `guide.rs`, `specimens.rs`).
+
+### 8.5 Add-on discovery (D29)
+
+- **Provenance.** The written `_RES.TXT` has none, but the build does: `Pack::merged.applied` lists
+  each mod's changes in order, base characters keep their indices, a replacement takes the replaced
+  character's index, new characters are appended in load order, and later steps only append keys
+  (`menuSlot`, `nativeAI`) or, with a recipe `skip`, remove blocks without reordering. The registry
+  therefore reads add-ons from the in-memory `Pack` at build time
+  (`c2-mods/src/species/addon.rs`, `discover_addons`), and `follow` carries the merge's indices onto
+  the written file by an in-order match of name and file. The combine's output is unchanged.
+- **IDs.** `<recipe source ID>` or `<recipe source ID>/<collection child folder>`, from
+  `ModSource::variant_origin`, so load order never changes them (tested by swapping the order).
+  Without a recipe (`--mod` builds) the folder's slug is used and the report says so. Source-ID
+  collisions are named (`id_collisions`), never resolved silently.
+- **Characters.** The blocks an add-on adds or replaces, exactly as written, read against the
+  combined game's spawn and pack tables. Grouping stays inside the add-on: its two same-name
+  characters without S1-S3 are a probable candidate. Its `.car` files no entry uses are model-only
+  candidates.
+- **Relationships, reported only** (huntable animals): replaces a combined character; superseded by
+  a later source that changed the same character; a model file also provided by other sources (with
+  the one the game loads); a character with the same name in another source.
+- **Packing.** `packed::Mapping::Indices` places add-on variants by the merge; they are claimed
+  before prefix matching, so a stats-only replacement (same model file) is never also mapped to the
+  base character it replaced.
+- **Commands.** `c2-pc mod species --base GAME [--overlay DIR] --mod ADDON...` builds in memory and
+  reports the base and each add-on; `recipe build --species-registry` includes add-ons.
+
+Real data (reports under `pc-ver/(testing)/species-registry/addons/` and `multi/`):
+
+- Seven add-ons (Saurophaganax, Anatotitan, Majungasaurus, Indoraptor, two Carcharodontosaurus
+  add-ons, Dracorex) over Carnivores 2 and over the Modder's Edition: every add-on its own source,
+  no source-ID collision, no weak ID, 0 check mismatches.
+- **Two unrelated Carcharodontosaurus add-ons** share the character name, so the merge keeps only
+  the later one; the earlier is reported as superseded. Today's merge behaviour, not changed.
+- On Carnivores 2, original-engine add-ons take over a slot (Saurophaganax replaces the T-Rex,
+  Indoraptor the Spinosaurus, Dracorex the Ankylosaurus), reported as replacements.
+- Model-only candidates: Saurophaganax's three variant models, Indoraptor's `indo_alt.car`.
+- A recipe build with the base, Anachronous and Genesis as standalones and four add-ons: 156
+  variants, 0 check mismatches; the only difference from a plain build is `SPECIES.TOML`; same-seed
+  placement identical; the hunt-load check logs "156 variants match the loaded game".
+
+### 8.6 Saurophaganax (P0b)
+
+Reproduced with the real add-on over Carnivores 2 and over the Modder's Edition, and in a recipe
+build:
+
+| Read from | Model (`Phaganax4.car`) | Menu picture and text | Entry | `ME_Res/` |
+|---|---|---|---|---|
+| Download folder (one loose add-on) | `C+` copy (first in path order) | `C+` copy: the Carnivores+ art | `C+` | Not taken |
+| Folder with the copies (a collection of 5) | `C2` (loaded after `C+`) | `C2` copy | `C2` | Left out: no model of its own |
+
+- The real `C+` and `C2` models and entries are byte-identical; only the pictures and menu text
+  differ. On the Modder's Edition the original-engine entry (health 257) is used, with the T-Rex's
+  animations and spawn tables, instead of `ME_Res/`'s (health 1024, the dialect's own keys).
+- The runtime model and the Field Guide model are both the entry's `phaganax4.car` (the winning
+  copy); the menu portrait is the winning copy's `DINO9` (renumbered on a Modder's Edition base).
+- The variants' models are added as new files with no entry; their pictures are left out.
+- Classification: a merge/lookup characteristic. The loose reader recognises "Carnivores+" and
+  "Carnivores 2" folder names, not `C+`/`C2`, so it neither drops the `C+` copy nor prefers `C2`.
+- Pinned by `c2-mods/tests/saurophaganax.rs`. Nothing changed; a fix (recognising `C+`/`C2`, and
+  pairing `ME_Res/` with a copy's model) is a separate change for approval.

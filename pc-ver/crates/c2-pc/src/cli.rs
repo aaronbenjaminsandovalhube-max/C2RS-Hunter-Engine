@@ -9,7 +9,7 @@ use c2_core::area::TimeOfDay;
 use c2_core::game::SurvivalKind;
 
 const USAGE: &str = "usage:
-  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--classic] [--species-registry | --species-registry-active]] [--balance FILE] [--offer-survival]
+  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival]
               [--screen main|stats|hunt|options|credits|register|quit|loading|terminal|terminal-hunt|terminal-prep|terminal-prep-hints|terminal-login|terminal-waiver|terminal-delete|terminal-options|terminal-quit|terminal-manual|terminal-manual-3d]
               [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png]
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
@@ -26,7 +26,7 @@ const USAGE: &str = "usage:
   c2-pc mod species [ID=]<GAME_DIR>... [--combined BUILT_GAME_DIR]   (the species registry report; shadow mode)
   c2-pc mod species --base <GAME_DIR> [--overlay DIR]... --mod <ADDON_DIR>...   (the base and its add-ons as sources)
   c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
-  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry | --species-registry-active]
+  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
   c2-pc recipe base   --base <GAME_DIR> [--id c2-vanilla|ice-age] [--out recipes/bases/c2-vanilla.toml]
   c2-pc area-layers <BASE.MAP> --layer <LAYER.MAP>... --out <DIR>
@@ -427,6 +427,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             species: mods_cli::species_mode(
                 o.has("species-registry"),
                 o.has("species-registry-active"),
+                o.has("no-species-registry"),
             ),
         };
         return mods_cli::run_recipe(&o.positional, &a);
@@ -724,6 +725,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     mods_cli::species_mode(
                         o.has("species-registry"),
                         o.has("species-registry-active"),
+                        o.has("no-species-registry"),
                     ),
                 )?;
                 out

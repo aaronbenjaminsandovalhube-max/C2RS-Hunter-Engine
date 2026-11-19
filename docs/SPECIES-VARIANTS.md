@@ -1,10 +1,10 @@
 # Species & Variant Manager: research and specification
 
-**Status:** revision 5 (2026-11-19). P1-P4 are implemented in shadow mode (§8). P5 is implemented
-behind the active level of the registry gate, off by default and set per instance: menu identity
-(§8.7), the record's variant identity, the Field Guide's skins and the launcher's candidate
-confirmations (§8.9). Trophies and saves do not read the registry. Revision 5 adds D36-D39 and
-§8.9; revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
+**Status:** revision 6 (2026-11-20). P1-P4 are implemented in shadow mode (§8). P5 is implemented
+behind the active level of the registry gate, set per instance and **active by default** on PC
+(D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
+launcher's candidate confirmations (§8.9). Revision 6 adds D40; revision 5 added D36-D39 and §8.9;
+revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
 - the implementation record and the registry findings on real data (§8)
@@ -69,6 +69,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D37 | The registry gate is a recipe setting (`[settings.species] registry`), so the launcher sets it per instance; the command line's flags still apply, and the higher level wins. Play Vanilla turns it off. It stays in recipe schema 1: older builds read it as an unknown key and ignore it. |
 | D38 | Record and Field Guide names are unique across sources: a menu species takes its combined menu entry, a roamer its default variant's name, and a name an earlier source already has gets ` (<source>)` (then a number). The Field Guide names a menu slot's file after its registry species, so files, records and skins agree even when two menu entries share a name. |
 | D39 | Roamer de-duplication by species is not done: the registry groups roamers only on S3 (same name), and the PC hunt menu already shows one entry per name. Re-slotting the hidden duplicates would renumber roamer pick slots for no visible change. Revisit if confirmed cross-name groupings ever reach the menu. |
+| D40 | The registry is **active by default** on every PC instance (no key = active), Play Vanilla included, so both record kills the same way. `registry = "off"` in the recipe, or `--no-species-registry`, turns it off. A command-line level, when given, wins over the recipe's (replaces D37's "higher wins" and its Play Vanilla off). Spawning stays each mod's own (Original mode), so instances without DHC OS get the same skins as the mods intended; the skin viewer is the DHC OS Field Guide's. Console rebuilds pass `--no-species-registry` until P11 (their cookers read `menuSlot = -2` as roaming). Every PC build now writes `SPECIES.TOML`; R14 becomes "byte-identical apart from `SPECIES.TOML` and the registry's identity lines". |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -682,8 +683,7 @@ under `pc-ver/(testing)/species-registry/`).
   far, and whether they flee or charge), on the same maps and wind.
 - Trophies and saves do not read the registry (each needs its own approval, D30). Roamer
   de-duplication is decided against for now (D39).
-- The gate stays off by default until P5's hand checks pass (`testing-needed.md`); turning it on by
-  default is a separate decision.
+- The gate is active by default (D40); P5's hand checks (`testing-needed.md`) still need doing.
 - Add-on `ME_Res`-style entries: paired with the Carnivores 2 copy's files on a Modder's Edition
   base (§8.8).
 

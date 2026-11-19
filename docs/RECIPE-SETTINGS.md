@@ -37,6 +37,7 @@ Treatments:
 | `[[settings.weapon_restrictions]]` | per-weapon ammo and trophy eligibility | Kept |
 | `[settings.rules] times` | times of day offered | Kept |
 | `[settings.rules] hidden` | animals kept off the hunt menu | Kept |
+| `[settings.species]` | the species registry: `registry` (active by default; shadow, off) and the user's skin confirmations ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.9, D40) | Kept (both record kills the same way) |
 | `[settings.rules] scuba_gear` | scuba gear offered on the gear list (new equipment) | **Off** (no `scuba` line) |
 | `[settings.predation]` | Advanced Dinosaur Behavior and AI: carnivores hunt herbivores | **Off** (no `_PREDATION.TXT`) |
 | `[settings.flee]` | custom bounded-flee limits | **Off** (no `_FLEE.TXT`) |
@@ -49,7 +50,6 @@ Treatments:
 | `[[settings.rules.areas]]` | per-area huntable caps | **Off** |
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off** (no locks in the classic `_RULES.TXT`; see below) |
-| `[settings.species]` | the species registry: `registry` (off, shadow, active) and the user's skin confirmations ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.9) | **Off** (`registry` off; the confirmations are kept and unused) |
 
 The classic `_RULES.TXT` holds only `times` and `hidden`, in the existing
 format. When neither is set, the classic pack has no `_RULES.TXT`.

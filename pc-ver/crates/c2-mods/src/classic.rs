@@ -39,9 +39,6 @@ pub enum Advanced {
     Secrets,
     /// `[settings.rules] scuba_gear` (new equipment).
     ScubaGear,
-    /// `[settings.species] registry = "active"`: the species registry acts
-    /// on the game (menu identity, record skins, Field Guide skins).
-    SpeciesRegistry,
     /// `[settings.rules.locks]` forcing this feature on.
     ForcedOn(Lock),
 }
@@ -59,7 +56,6 @@ impl Advanced {
             Advanced::AreaCaps => "settings.rules.areas".into(),
             Advanced::Secrets => "settings.rules.secrets".into(),
             Advanced::ScubaGear => "settings.rules.scuba_gear".into(),
-            Advanced::SpeciesRegistry => "settings.species.registry".into(),
             Advanced::ForcedOn(l) => format!("settings.rules.locks.{}", l.key()),
         }
     }
@@ -85,9 +81,6 @@ impl Advanced {
             Advanced::AreaCaps => "Huntable animals capped per area".into(),
             Advanced::Secrets => "Secret animals per area".into(),
             Advanced::ScubaGear => "Scuba gear (equipment)".into(),
-            Advanced::SpeciesRegistry => {
-                "Species registry (menu identity, skins in records and the Field Guide)".into()
-            }
             Advanced::ForcedOn(l) => format!("Forces on: {}", lock_label(l)),
         }
     }
@@ -114,9 +107,6 @@ pub fn remove(r: &mut Recipe, a: Advanced) {
         Advanced::AreaCaps => s.rules.areas.clear(),
         Advanced::Secrets => s.rules.secrets.clear(),
         Advanced::ScubaGear => s.rules.scuba_gear = false,
-        Advanced::SpeciesRegistry => {
-            s.species.registry = crate::species::settings::RegistryMode::Off
-        }
         Advanced::ForcedOn(l) => match s.rules.locks.field(l) {
             crate::rules::LockValue::Switch(v) => *v = None,
             crate::rules::LockValue::Number(v) => *v = None,
@@ -194,9 +184,6 @@ pub fn advanced_summary(r: &Recipe) -> Vec<Advanced> {
     if s.rules.scuba_gear {
         out.push(Advanced::ScubaGear);
     }
-    if s.species.registry == crate::species::settings::RegistryMode::Active {
-        out.push(Advanced::SpeciesRegistry);
-    }
     let locks = s.rules.locks.list();
     for l in FORCING_LOCKS {
         if locks.iter().any(|&(k, v)| k == l && v != 0) {
@@ -223,7 +210,8 @@ pub fn classic_recipe(r: &Recipe) -> Recipe {
     s.rules.secrets.clear();
     s.rules.scuba_gear = false;
     s.rules.locks = Default::default();
-    s.species.registry = crate::species::settings::RegistryMode::Off;
+    // The species registry is not an enhancement: Play Vanilla keeps the
+    // instance's level, so both record kills the same way (D40).
     c
 }
 
@@ -279,7 +267,6 @@ mod tests {
              [settings.world]\nenabled = true\n\
              [[settings.world.spawns]]\nid = \"s\"\narea = \"Vengar Peninsula\"\nat = [9.0, 9.0]\n\
              [settings.rules]\nscuba_gear = true\n\
-             [settings.species]\nregistry = \"active\"\n\
              [settings.rules.locks]\ndynamic_time = true\nteleport = true\nmulti_ammo = false\n\
              [[settings.rules.areas]]\narea = \"Vengar Peninsula\"\nmax_huntable = 3\n\
              [[settings.rules.secrets]]\nanimal = \"Tyrannosaurus Rex\"\ncount = 2\n",
@@ -296,7 +283,6 @@ mod tests {
                 Advanced::AreaCaps,
                 Advanced::Secrets,
                 Advanced::ScubaGear,
-                Advanced::SpeciesRegistry,
                 Advanced::ForcedOn(Lock::DynamicTime),
                 Advanced::ForcedOn(Lock::Teleport),
             ]
@@ -323,10 +309,15 @@ mod tests {
              [[settings.world.spawns]]\nid = \"s\"\narea = \"Vengar Peninsula\"\nat = [9.0, 9.0]\n\
              [settings.rules]\ntimes = [\"day\"]\nhidden = [\"Velociraptor\"]\nscuba_gear = true\n\
              [settings.rules.locks]\nteleport = true\nsecret_dinos = 4\n\
+             [settings.species]\nregistry = \"shadow\"\n\
              [[settings.rules.areas]]\narea = \"Vengar Peninsula\"\nmax_huntable = 3\n\
              [[settings.rules.secrets]]\nanimal = \"Tyrannosaurus Rex\"\ncount = 2\n",
         );
         let c = classic_recipe(&r);
+        assert_eq!(
+            c.settings.species, r.settings.species,
+            "the registry level is kept"
+        );
         assert!(advanced_summary(&c).is_empty());
         assert_eq!(c.recipe, r.recipe);
         assert_eq!(c.mods, r.mods);
@@ -361,7 +352,6 @@ mod tests {
          [settings.world]\nenabled = true\n\
          [[settings.world.spawns]]\nid = \"s\"\narea = \"Vengar Peninsula\"\nat = [9.0, 9.0]\n\
          [settings.rules]\ntimes = [\"day\"]\nscuba_gear = true\n\
-         [settings.species]\nregistry = \"active\"\n\
          [settings.rules.locks]\nteleport = true\nsecret_dinos = 4\n\
          [[settings.rules.areas]]\narea = \"Vengar Peninsula\"\nmax_huntable = 3\n\
          [[settings.rules.secrets]]\nanimal = \"Tyrannosaurus Rex\"\ncount = 2\n";
@@ -389,7 +379,6 @@ mod tests {
                 Advanced::AreaCaps => s.rules.areas = r.settings.rules.areas.clone(),
                 Advanced::Secrets => s.rules.secrets = r.settings.rules.secrets.clone(),
                 Advanced::ScubaGear => s.rules.scuba_gear = true,
-                Advanced::SpeciesRegistry => s.species.registry = r.settings.species.registry,
                 Advanced::ForcedOn(_) => s.rules.locks.teleport = Some(true),
             }
             assert_eq!(x, r, "{a:?}");

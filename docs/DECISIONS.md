@@ -3,12 +3,15 @@
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D39) is the full list. In force:
+decision table (D1-D40) is the full list. In force:
 
-- **Rollout.** One gate per instance, `[settings.species] registry = off | shadow | active` in the
-  recipe, or `--species-registry[-active]` on a build (the higher wins); off by default, off in Play
-  Vanilla. Shadow writes `HUNTDAT/SPECIES.TOML` and changes nothing else. Active also applies menu
-  identity, record identity and the Field Guide's skins (D30, D31, D37).
+- **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
+  recipe, **active by default** (no key = active), Play Vanilla included; a build's
+  `--species-registry`, `--species-registry-active` or `--no-species-registry` wins when given.
+  Shadow writes `HUNTDAT/SPECIES.TOML` and changes nothing else. Active also applies menu identity,
+  record identity and the Field Guide's skins (D30, D31, D37, D40). Spawning stays each mod's own, so
+  instances without DHC OS get the same skins; only the Field Guide's skin viewer is DHC OS's.
+  Console rebuilds pass `--no-species-registry` until the cookers understand `menuSlot = -2` (P11).
 - **Identity.** Species and variants are identified per source by model key (`<source>:<model>`),
   never by display name; nothing is grouped across sources; source names, order, stats, spawn tables
   and ratios are never changed (D3, D14, D24).
@@ -29,7 +32,7 @@ decision table (D1-D39) is the full list. In force:
 - **Hunt setup.** Its preview, portrait fallback and score line use the slot's default variant.
   Roamers are not re-slotted by species (D39): the menu already shows one entry per name.
 - **Not done.** Registry-backed trophies and saves, score scaling in builds, custom rarity, cross-
-  mod links and console packs (P6-P11). The gate stays off by default until the hand checks pass.
+  mod links and console packs (P6-P11).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

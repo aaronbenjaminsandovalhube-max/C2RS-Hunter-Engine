@@ -52,6 +52,11 @@ impl RecipeInput {
             if accept_base {
                 args.push("--accept-base".into());
             }
+            // The console cookers read an unselectable animal's `menuSlot =
+            // -2` as roaming, and have no Field Guide skins yet: consoles
+            // build without the species registry until P11
+            // (docs/SPECIES-VARIANTS.md D40).
+            args.push("--no-species-registry".into());
             args.extend(["--out".into(), game.display().to_string()]);
             Ok(Self {
                 game,
@@ -121,6 +126,10 @@ mod tests {
         let steps = combined.prepare(Some("c2-pc".into())).expect("merge step");
         assert!(
             matches!(&steps[..], [Step::Run { args, .. }] if args.windows(2).any(|a| a == ["--overlay", "engine overlay"]))
+        );
+        assert!(
+            matches!(&steps[..], [Step::Run { args, .. }] if args.iter().any(|a| a == "--no-species-registry")),
+            "consoles build without the species registry"
         );
         assert!(RecipeInput::new(&recipe, &[], &dir, false).is_err());
         std::fs::remove_dir_all(dir).expect("clean fixture");

@@ -4,7 +4,7 @@
 //!
 //! ```toml
 //! [settings.species]
-//! registry = "active"            # off (default) | shadow | active
+//! registry = "off"               # active (default) | shadow | off
 //! [[settings.species.confirm]]   # a candidate the user accepted as a skin
 //! candidate = "genesis:models/sec_hunt/troo_jadef.car"
 //! species = "genesis:roam:models/sec_hunt/troodon_f.car"
@@ -17,18 +17,19 @@
 
 use serde::{Deserialize, Serialize};
 
-/// How far the registry goes for one instance's builds.
+/// How far the registry goes for one instance's builds. Active by default
+/// (D40): a recipe without the key gets it, `registry = "off"` turns it off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RegistryMode {
-    /// No registry (the default).
-    #[default]
+    /// No registry.
     Off,
     /// `HUNTDAT/SPECIES.TOML` written beside the game; nothing reads it for
     /// play.
     Shadow,
     /// Also the registry's menu identities, the record's variant identity
-    /// and the Field Guide's skins.
+    /// and the Field Guide's skins (the default).
+    #[default]
     Active,
 }
 
@@ -37,12 +38,17 @@ impl RegistryMode {
         *self == RegistryMode::Off
     }
 
+    /// The default level, which a recipe leaves unwritten.
+    pub fn is_default(&self) -> bool {
+        *self == RegistryMode::default()
+    }
+
     /// What people see.
     pub fn label(self) -> &'static str {
         match self {
             RegistryMode::Off => "Off",
             RegistryMode::Shadow => "Shadow (report only)",
-            RegistryMode::Active => "Active",
+            RegistryMode::Active => "Active (default)",
         }
     }
 }
@@ -59,7 +65,7 @@ pub struct Confirm {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeciesSettings {
-    #[serde(skip_serializing_if = "RegistryMode::is_off")]
+    #[serde(skip_serializing_if = "RegistryMode::is_default")]
     pub registry: RegistryMode,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub confirm: Vec<Confirm>,
@@ -116,7 +122,8 @@ mod tests {
     fn answers_replace_each_other_and_round_trip() {
         let mut s = SpeciesSettings::default();
         assert!(s.is_empty());
-        s.registry = RegistryMode::Active;
+        assert_eq!(s.registry, RegistryMode::Active);
+        s.registry = RegistryMode::Off;
         s.confirm("g:troo_jadef.car", "g:roam:g:troodon_f.car");
         s.reject("s:variants/a.car");
         assert_eq!(
@@ -129,12 +136,18 @@ mod tests {
         s.confirm("s:variants/a.car", "s:menu:x");
         assert!(!s.rejected("s:variants/a.car"));
         let text = toml::to_string(&s).unwrap_or_else(|e| panic!("{e}"));
-        assert!(text.contains("registry = \"active\""), "{text}");
+        assert!(text.contains("registry = \"off\""), "{text}");
         let back: SpeciesSettings = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(back, s);
         assert_eq!(
             toml::to_string(&SpeciesSettings::default()).unwrap_or_default(),
             ""
         );
+        // A recipe without the key is active; an explicit level is kept.
+        let missing: SpeciesSettings = toml::from_str("").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(missing.registry, RegistryMode::Active);
+        let shadow: SpeciesSettings =
+            toml::from_str("registry = \"shadow\"").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(shadow.registry, RegistryMode::Shadow);
     }
 }

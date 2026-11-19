@@ -39,10 +39,12 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, catalog: Option<&Cat
     .show(ui, |ui| {
         help(
             ui,
-            "Active: animals that only share another one's call number stop counting as that \
-             animal (Genesis's Troodon and Stegosaurus), the hunter's record keeps the skin of \
-             every kill, and the Field Guide lists every skin the mods declare and the ones you \
-             confirm below. Shadow only writes a report. Play Vanilla always leaves it off.",
+            "Active (the default): animals that only share another one's call number stop \
+             counting as that animal (Genesis's Troodon and Stegosaurus), the hunter's record \
+             keeps the skin of every kill, and the DHC OS Field Guide lists every skin the mods \
+             declare and the ones you confirm below. Skins spawn as each mod made them either \
+             way. Shadow only writes a report; Off leaves the registry out. 3DS and Wii U builds \
+             leave it out for now.",
         );
         ui.horizontal(|ui| {
             let s = &mut r.settings.species;

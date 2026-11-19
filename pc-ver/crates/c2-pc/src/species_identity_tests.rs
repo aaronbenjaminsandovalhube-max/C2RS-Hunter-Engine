@@ -51,7 +51,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, mode: SpeciesMode) -> BTreeMap<
         out,
         true,
         false,
-        mode,
+        Some(mode),
     )
     .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
     let mut files = BTreeMap::new();
@@ -135,8 +135,13 @@ fn only_an_active_build_changes_menu_identity() {
 }
 
 /// Builds the fixture with `recipe` (TOML after `[recipe]`), the command
-/// line's gate `mode`, Play Vanilla or not.
-fn build_with(name: &str, recipe: &str, mode: SpeciesMode, classic: bool) -> (PathBuf, PathBuf) {
+/// line's gate `mode` (None: the recipe's), Play Vanilla or not.
+fn build_with(
+    name: &str,
+    recipe: &str,
+    mode: Option<SpeciesMode>,
+    classic: bool,
+) -> (PathBuf, PathBuf) {
     let (dir, path, game) = fixture(name);
     std::fs::create_dir_all(game.join("HUNTDAT/MODELS")).expect("models");
     std::fs::write(game.join("HUNTDAT/MODELS/stego_df.car"), b"model").expect("car");
@@ -152,7 +157,7 @@ fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
     let settings = "[settings.species]\nregistry = \"active\"\n\
          [[settings.species.confirm]]\ncandidate = \"base:models/stego_df.car\"\n\
          species = \"base:menu:stegosaurus\"\n";
-    let (dir, huntdat) = build_with("instance", settings, SpeciesMode::Off, false);
+    let (dir, huntdat) = build_with("instance", settings, None, false);
     let p = crate::species_play::active_registry(&huntdat).expect("an active registry");
     // Menu identity as with the flag: Troodon unselectable.
     let res = ResTxt::parse(&std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res"))
@@ -219,16 +224,40 @@ fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn play_vanilla_leaves_the_instance_setting_out() {
-    let (dir, huntdat) = build_with(
-        "classic",
-        "[settings.species]\nregistry = \"active\"\n",
-        SpeciesMode::Off,
-        true,
-    );
-    assert!(!huntdat.join("SPECIES.TOML").exists());
+/// Whether the build in `huntdat` acts on the registry: an active
+/// `SPECIES.TOML` and Troodon written unselectable.
+fn acts(huntdat: &Path) -> bool {
     let res = std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res");
-    assert!(!res.contains("menuSlot = -2"));
+    let active = crate::species_play::active_registry(huntdat).is_some();
+    assert_eq!(
+        active,
+        res.contains("menuSlot = -2"),
+        "{}",
+        huntdat.display()
+    );
+    active
+}
+
+#[test]
+fn the_registry_is_active_by_default_and_the_recipe_or_command_line_turns_it_off() {
+    // D40: no key, Play Vanilla or not, is active.
+    for (name, classic) in [("default", false), ("default-classic", true)] {
+        let (dir, huntdat) = build_with(name, "", None, classic);
+        assert!(acts(&huntdat), "{name}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // The recipe's "off": no registry at all.
+    let off = "[settings.species]\nregistry = \"off\"\n";
+    let (dir, huntdat) = build_with("recipe-off", off, None, false);
+    assert!(!acts(&huntdat));
+    assert!(!huntdat.join("SPECIES.TOML").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+    // The command line wins either way (console rebuilds pass
+    // --no-species-registry).
+    let (dir, huntdat) = build_with("cli-off", "", Some(SpeciesMode::Off), false);
+    assert!(!acts(&huntdat));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (dir, huntdat) = build_with("cli-on", off, Some(SpeciesMode::Active), false);
+    assert!(acts(&huntdat));
     let _ = std::fs::remove_dir_all(&dir);
 }

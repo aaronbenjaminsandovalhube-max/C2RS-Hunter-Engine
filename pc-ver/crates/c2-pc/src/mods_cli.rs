@@ -345,24 +345,27 @@ impl Verified {
 }
 
 /// The species registry gate of a recipe build (docs/SPECIES-VARIANTS.md
-/// §5, D31): off, shadow or active, per instance (`[settings.species]
-/// registry`) or per build (`--species-registry[-active]`).
+/// §5, D31, D40): off, shadow or active (the default), per instance
+/// (`[settings.species] registry`) or per build (`--species-registry`,
+/// `--species-registry-active`, `--no-species-registry`).
 pub use c2_mods::species::settings::RegistryMode as SpeciesMode;
 
-/// The gate from the command line's flags.
-pub fn species_mode(shadow: bool, active: bool) -> SpeciesMode {
-    match (shadow, active) {
-        (_, true) => SpeciesMode::Active,
-        (true, false) => SpeciesMode::Shadow,
-        (false, false) => SpeciesMode::Off,
+/// The gate the command line sets, if it sets one: `--no-species-registry`
+/// beats `--species-registry-active`, which beats `--species-registry`.
+pub fn species_mode(shadow: bool, active: bool, off: bool) -> Option<SpeciesMode> {
+    match (shadow, active, off) {
+        (_, _, true) => Some(SpeciesMode::Off),
+        (_, true, false) => Some(SpeciesMode::Active),
+        (true, false, false) => Some(SpeciesMode::Shadow),
+        (false, false, false) => None,
     }
 }
 
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
-/// `species`: the command line's registry gate; the recipe's own
-/// (`[settings.species] registry`, off in Play Vanilla) applies when higher
-/// ([`SpeciesMode`]; [`crate::species_cli`]).
+/// `species`: the command line's registry gate, which wins when given;
+/// otherwise the recipe's own (`[settings.species] registry`, active by
+/// default) applies ([`SpeciesMode`]; [`crate::species_cli`]).
 #[allow(clippy::too_many_arguments)]
 pub fn build_recipe(
     recipe_path: &Path,
@@ -372,7 +375,7 @@ pub fn build_recipe(
     out: &Path,
     accept_base: bool,
     classic: bool,
-    species: SpeciesMode,
+    species: Option<SpeciesMode>,
 ) -> Result<()> {
     let (r, warnings) = c2_mods::recipe::Recipe::load_checked(recipe_path)?;
     for w in warnings {
@@ -388,7 +391,7 @@ pub fn build_recipe(
     } else {
         r
     };
-    let species = species.max(r.settings.species.registry);
+    let species = species.unwrap_or(r.settings.species.registry);
     let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");
@@ -613,8 +616,8 @@ pub struct RecipeArgs<'a> {
     pub accept_base: bool,
     /// `recipe build --classic`: Play Vanilla's build (no enhanced rules).
     pub classic: bool,
-    /// `recipe build --species-registry[-active]`.
-    pub species: SpeciesMode,
+    /// `recipe build --species-registry[-active]`, `--no-species-registry`.
+    pub species: Option<SpeciesMode>,
 }
 
 /// `c2-pc recipe verify|build|new|base ...`.

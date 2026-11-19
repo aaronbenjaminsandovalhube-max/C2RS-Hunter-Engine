@@ -178,8 +178,11 @@ impl Hunt {
                 ..Default::default()
             };
             self.room.bodies[t].set_area(self.area_no);
-            if let Some(v) = self.herd.species[c.ctype].variant.as_ref() {
+            let sp = &self.herd.species[c.ctype];
+            if let Some(v) = sp.variant.as_ref() {
                 self.room.bodies[t].set_variant_token(v.token);
+            } else if let Some(id) = sp.trophy_id.as_ref() {
+                self.room.bodies[t].set_registry_token(id.token);
             }
             self.trophy_time = 20 * 1000;
             self.trophy_body = Some(t);

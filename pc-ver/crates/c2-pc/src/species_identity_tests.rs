@@ -201,8 +201,13 @@ fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
             )
         })
         .collect();
-    crate::species_play::record_identity(&huntdat, &mut species);
+    crate::species_play::play_identity(&huntdat, &mut species);
     let tag = species[2].record_as.clone().expect("the male is named");
+    // Its trophies carry its variant's token (§3.9); the hunter has none.
+    let token =
+        c2_mods::species::trophy_token(&c2_mods::species::VariantId("base:stego_m.car".into()));
+    assert_eq!(species[2].trophy_id.as_ref().map(|t| t.token), Some(token));
+    assert!(species[0].trophy_id.is_none());
     let rec = c2_core::record::Record {
         kills: vec![c2_core::record::Kill {
             animal: tag.animal.clone(),

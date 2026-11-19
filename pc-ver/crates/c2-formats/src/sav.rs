@@ -5,6 +5,9 @@ use crate::error::FormatError;
 use crate::reader::{c_str, Reader, WriteLe};
 use alloc::{string::String, vec::Vec};
 
+/// `reserved[1]` bit: the trophy's token is a species registry variant's.
+const REGISTRY_TOKEN: i32 = 2;
+
 /// `TTrophyItem`, 64 bytes: one stuffed animal in the trophy room.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct TrophyItem {
@@ -34,10 +37,28 @@ impl TrophyItem {
         u64::from(self.reserved[2] as u32) | (u64::from(self.reserved[3] as u32) << 32)
     }
 
+    /// A legacy variant group's token (`VARIANTS.TOML`).
     pub fn set_variant_token(&mut self, token: u64) {
-        self.reserved[1] = (self.reserved[1] & 0xffff) | if token == 0 { 0 } else { 0x56320000 };
+        let flags = self.reserved[1] & 0xffff & !REGISTRY_TOKEN;
+        self.reserved[1] = flags | if token == 0 { 0 } else { 0x56320000 };
         self.reserved[2] = token as u32 as i32;
         self.reserved[3] = (token >> 32) as u32 as i32;
+    }
+
+    /// A species registry variant's token (`SPECIES.TOML`,
+    /// docs/SPECIES-VARIANTS.md §3.9), marked apart from a legacy group's
+    /// so a game without the registry can keep the trophy where it is.
+    pub fn set_registry_token(&mut self, token: u64) {
+        self.set_variant_token(token);
+        if token != 0 {
+            self.reserved[1] |= REGISTRY_TOKEN;
+        }
+    }
+
+    /// Whether [`variant_token`](Self::variant_token) is a species registry
+    /// variant's.
+    pub fn token_from_registry(&self) -> bool {
+        self.variant_token() != 0 && self.reserved[1] & REGISTRY_TOKEN != 0
     }
 
     /// Ours, in `reserved` (the original never reads it): the area it was
@@ -334,5 +355,23 @@ mod tests {
         let bytes = write(&s);
         assert_eq!(bytes.len(), FILE_SIZE);
         assert_eq!(parse(&bytes).ok(), Some(s));
+    }
+
+    #[test]
+    fn registry_tokens_are_told_apart_and_keep_the_other_flags() {
+        let mut t = TrophyItem::default();
+        t.set_locked(true);
+        t.set_area(3);
+        t.set_registry_token(0x1234_5678_9abc);
+        assert_eq!(t.variant_token(), 0x1234_5678_9abc);
+        assert!(t.token_from_registry() && t.locked());
+        // A legacy group's token clears the mark; zero clears both.
+        t.set_variant_token(7);
+        assert!(!t.token_from_registry() && t.locked());
+        t.set_registry_token(9);
+        t.set_registry_token(0);
+        assert_eq!(t.variant_token(), 0);
+        assert!(!t.token_from_registry() && t.locked());
+        assert_eq!(t.area(), 3);
     }
 }

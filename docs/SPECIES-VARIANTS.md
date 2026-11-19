@@ -3,7 +3,8 @@
 **Status:** revision 6 (2026-11-20). P1-P4 are implemented in shadow mode (§8). P5 is implemented
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
-launcher's candidate confirmations (§8.9). Revision 6 adds D40; revision 5 added D36-D39 and §8.9;
+launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
+and D41; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -70,6 +71,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D38 | Record and Field Guide names are unique across sources: a menu species takes its combined menu entry, a roamer its default variant's name, and a name an earlier source already has gets ` (<source>)` (then a number). The Field Guide names a menu slot's file after its registry species, so files, records and skins agree even when two menu entries share a name. |
 | D39 | Roamer de-duplication by species is not done: the registry groups roamers only on S3 (same name), and the PC hunt menu already shows one entry per name. Re-slotting the hidden duplicates would renumber roamer pick slots for no visible change. Revisit if confirmed cross-name groupings ever reach the menu. |
 | D40 | The registry is **active by default** on every PC instance (no key = active), Play Vanilla included, so both record kills the same way. `registry = "off"` in the recipe, or `--no-species-registry`, turns it off. A command-line level, when given, wins over the recipe's (replaces D37's "higher wins" and its Play Vanilla off). Spawning stays each mod's own (Original mode), so instances without DHC OS get the same skins as the mods intended; the skin viewer is the DHC OS Field Guide's. Console rebuilds pass `--no-species-registry` until P11 (their cookers read `menuSlot = -2` as roaming). Every PC build now writes `SPECIES.TOML`; R14 becomes "byte-identical apart from `SPECIES.TOML` and the registry's identity lines". |
+| D41 | Trophies read the registry: a trophy of a registry character stores its variant's token (§3.9) with a registry mark, and a hunt resolves it to whichever character has that token or an alias of it. An original, index-based trophy keeps its index and takes its character's token the first time a registry game loads it. In a game without the registry, registry trophies keep their index, so turning it off hides nothing. Confirmed rebinds are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost ID stays in each build's `SPECIES.TOML` until answered. A legacy `[[variants]]` group's token still wins. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -681,8 +683,8 @@ under `pc-ver/(testing)/species-registry/`).
 - **D28, `smellK` (fixed in `d5d99a3`):** its gameplay still needs testing against the original
   Modder's Edition, in particular scent detection distances and AI reactions (who notices, from how
   far, and whether they flee or charge), on the same maps and wind.
-- Trophies and saves do not read the registry (each needs its own approval, D30). Roamer
-  de-duplication is decided against for now (D39).
+- Roamer de-duplication is decided against for now (D39).
+- Rebinds are recipe answers (D41); the launcher's rows for them come with the manual-correction UI.
 - The gate is active by default (D40); P5's hand checks (`testing-needed.md`) still need doing.
 - Add-on `ME_Res`-style entries: paired with the Carnivores 2 copy's files on a Modder's Edition
   base (§8.8).
@@ -947,3 +949,36 @@ both folders, over Carnivores 2 and over the Modder's Edition.
   its Field Guide name (`Stegosaurus`); older kills keep their old names.
 - In combined games a menu file may be named with its source (`Stegosaurus (genesis)`) where two
   sources share the name; the hunt menu itself is unchanged.
+
+### 8.10 Trophies and rebinds (D41)
+
+**Code.**
+
+| Part | Code | Tests |
+|---|---|---|
+| Registry mark in the save | `c2-formats/src/sav.rs` (`set_registry_token`, `token_from_registry`: `reserved[1]` bit 1 beside the existing token) | `sav` `registry_tokens_are_told_apart_and_keep_the_other_flags` |
+| Trophy identity | `c2-core` `dino::variants::TrophyId`, `Species::trophy_id`, `remap_trophies`; `game/trophies.rs` (`add_ship_task`) | `dino/tests.rs` (`registry_trophies_follow_their_animal_...`), `game/tests/trophies.rs` |
+| Tagging at hunt load | `c2-pc/src/species_play.rs` (`play_identity`, was `record_identity`) | `species_identity_tests.rs` |
+| Rebind answers and lost IDs | `c2-mods/src/species/settings.rs` (`rebind`, `dismiss`), `rebind.rs` (`Lost`, `lost`), `packed.rs` (`PackedSource::lost`, `PackedVariant::aliases`), `confirm.rs` (`apply_rebinds`); `c2-pc/src/species_cli.rs` (`lost_ids`, `print_rebinds`) | `settings` tests, `confirm/tests.rs` (`a_lost_id_is_kept_until_answered_...`) |
+| Found skins under old IDs | `c2-core` `dhc::guide::Skin::aliases`, `Skin::found_in` | `dhc/tests/guide.rs` (`a_skin_kept_under_a_rebound_id_is_found`) |
+
+**How it works.**
+
+- At hunt load an active registry gives each mapped character (not in a legacy group) a trophy
+  identity: its variant's token and the tokens of the IDs rebound to it.
+- A trophy taken of such a character stores the token with the registry mark. `remap_trophies`
+  then resolves it by token on every load, so the trophy room shows the same animal after the
+  instance's characters move (an add-on added, a standalone combined, a recipe `skip`).
+- A trophy whose variant is gone from a registry game is kept with `ctype -1` (hidden, as legacy
+  group trophies already were) and comes back when the variant does, or when a rebind names its ID.
+- Older trophies have no token. The first registry load gives each the token of the character at
+  its index, which is the same reading the game made before; from then on it follows the animal.
+  A trophy whose instance changed order before that first load keeps today's index reading.
+- With the registry off (or on a console), registry trophies keep their stored index.
+- Rebinds (D21): a build compares the previous build's `SPECIES.TOML` with its own sources. A lost
+  ID (model moved or removed) is printed with the IDs that may replace it, and is written to the new
+  `SPECIES.TOML` as `lost`, carried build to build until the recipe answers it. A rebind adds the old
+  ID to the new variant's `aliases`: its trophies and the skins found under it follow. A rebind across
+  sources, to an ID not in the game, or of an ID still in the game is refused with a note.
+- The record's figures per skin (kill counts) still count a rebound skin's old kills under the old
+  ID; only "found" follows the alias.

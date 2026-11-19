@@ -10,10 +10,15 @@
 //! species = "genesis:roam:models/sec_hunt/troodon_f.car"
 //! [settings.species]
 //! reject = ["saurophaganaxv2:variants/varianta/sauriantarget.car"]
+//! [[settings.species.rebind]]    # a moved model: the old ID is now this one
+//! old = "anachronous:models/huntables/aerosteon.car"
+//! new = "anachronous:models/huntables/aero/aerosteon.car"
 //! ```
 //!
 //! Confirmations change what the Field Guide and the hunter's record call
-//! an animal; never spawning, menu identity, stats or scores.
+//! an animal; never spawning, menu identity, stats or scores. A rebind
+//! (D21) keeps the old ID as an alias of the new one, so the old ID's
+//! trophies and found skins follow it.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +67,14 @@ pub struct Confirm {
     pub species: String,
 }
 
+/// A rebind the user confirmed (D21): variant ID `old`, lost when its model
+/// moved, is `new` of the same source.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rebind {
+    pub old: String,
+    pub new: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeciesSettings {
@@ -73,6 +86,13 @@ pub struct SpeciesSettings {
     /// species; the launcher stops asking).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reject: Vec<String>,
+    /// Lost variant IDs the user rebound to a new one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rebind: Vec<Rebind>,
+    /// Lost variant IDs the user said have no replacement (the launcher
+    /// stops asking; their trophies stay hidden).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dismiss: Vec<String>,
 }
 
 impl SpeciesSettings {
@@ -112,6 +132,40 @@ impl SpeciesSettings {
         self.confirm.retain(|c| c.candidate != candidate);
         self.reject.retain(|r| r != candidate);
     }
+
+    /// The ID lost variant `old` was rebound to, if it was.
+    pub fn rebound(&self, old: &str) -> Option<&str> {
+        self.rebind
+            .iter()
+            .find(|r| r.old == old)
+            .map(|r| r.new.as_str())
+    }
+
+    /// Whether lost variant `old` has an answer (rebound or dismissed).
+    pub fn answered_lost(&self, old: &str) -> bool {
+        self.rebound(old).is_some() || self.dismiss.iter().any(|d| d == old)
+    }
+
+    /// Rebinds lost variant `old` to `new` (replacing an earlier answer).
+    pub fn rebind(&mut self, old: &str, new: &str) {
+        self.forget_lost(old);
+        self.rebind.push(Rebind {
+            old: old.into(),
+            new: new.into(),
+        });
+    }
+
+    /// Says lost variant `old` has no replacement.
+    pub fn dismiss(&mut self, old: &str) {
+        self.forget_lost(old);
+        self.dismiss.push(old.into());
+    }
+
+    /// Drops any answer for lost variant `old`: it is asked again.
+    pub fn forget_lost(&mut self, old: &str) {
+        self.rebind.retain(|r| r.old != old);
+        self.dismiss.retain(|d| d != old);
+    }
 }
 
 #[cfg(test)]
@@ -149,5 +203,24 @@ mod tests {
         let shadow: SpeciesSettings =
             toml::from_str("registry = \"shadow\"").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(shadow.registry, RegistryMode::Shadow);
+    }
+
+    #[test]
+    fn rebind_answers_replace_each_other_and_round_trip() {
+        let mut s = SpeciesSettings::default();
+        s.rebind("a:old.car", "a:new.car");
+        assert_eq!(s.rebound("a:old.car"), Some("a:new.car"));
+        s.dismiss("a:old.car");
+        assert_eq!(s.rebound("a:old.car"), None);
+        assert!(s.answered_lost("a:old.car"));
+        s.rebind("a:old.car", "a:other.car");
+        s.rebind("a:gone.car", "a:here.car");
+        let text = toml::to_string(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert!(text.contains("[[rebind]]"), "{text}");
+        let back: SpeciesSettings = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(back, s);
+        assert!(back.dismiss.is_empty());
+        s.forget_lost("a:old.car");
+        assert!(!s.answered_lost("a:old.car"));
     }
 }

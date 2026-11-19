@@ -3,7 +3,7 @@
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D40) is the full list. In force:
+decision table (D1-D41) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -31,8 +31,14 @@ decision table (D1-D40) is the full list. In force:
   Variant manager reports it (D34). Per-game add-on copies use the copy made for the base (D35).
 - **Hunt setup.** Its preview, portrait fallback and score line use the slot's default variant.
   Roamers are not re-slotted by species (D39): the menu already shows one entry per name.
-- **Not done.** Registry-backed trophies and saves, score scaling in builds, custom rarity, cross-
-  mod links and console packs (P6-P11).
+- **Trophies (D41).** A registry character's trophy stores its variant's token, marked as a registry
+  token, and follows that animal when the instance's characters move. Older trophies take their
+  character's token on the first registry load. With the registry off, registry trophies keep their
+  index. Rebinds of moved models are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost
+  ID is carried in `SPECIES.TOML` until answered, and a rebind's old ID becomes an alias for trophies
+  and found skins.
+- **Not done.** Score scaling in builds, custom rarity, cross-mod links and console packs
+  (P6-P11).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

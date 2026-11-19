@@ -171,6 +171,55 @@ pub fn apply(
             }
         }
     }
+    notes.extend(apply_rebinds(packed, settings));
+    notes
+}
+
+/// Adds each confirmed rebind's old ID to its new variant's aliases (D21).
+/// A rebind is refused, with a note, across sources, when the new ID is not
+/// in the game, or when the old one still is (nothing was lost).
+fn apply_rebinds(packed: &mut Packed, settings: &SpeciesSettings) -> Vec<String> {
+    let mut notes = Vec::new();
+    let present = |p: &Packed, id: &str| {
+        p.sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .flat_map(|sp| &sp.morphs)
+            .flat_map(|m| &m.variants)
+            .any(|v| v.id.0 == id)
+    };
+    for r in &settings.rebind {
+        let (old, new) = (VariantId(r.old.clone()), VariantId(r.new.clone()));
+        if old.source() != new.source() {
+            notes.push(format!(
+                "rebind '{}' -> '{}': another source's variant",
+                r.old, r.new
+            ));
+            continue;
+        }
+        if present(packed, &r.old) {
+            notes.push(format!(
+                "rebind '{}': still in the game, not applied",
+                r.old
+            ));
+            continue;
+        }
+        let target = packed
+            .sources
+            .iter_mut()
+            .flat_map(|s| &mut s.species)
+            .flat_map(|sp| &mut sp.morphs)
+            .flat_map(|m| &mut m.variants)
+            .find(|v| v.id == new);
+        match target {
+            Some(v) if !v.aliases.contains(&old) => v.aliases.push(old),
+            Some(_) => {}
+            None => notes.push(format!(
+                "rebind '{}': '{}' is not in the game",
+                r.old, r.new
+            )),
+        }
+    }
     notes
 }
 

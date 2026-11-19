@@ -49,6 +49,35 @@ fn variants_share_call_target_and_trophy_spots_but_save_their_own_model() {
 }
 
 #[test]
+fn a_registry_character_saves_its_token_and_a_legacy_group_wins() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].trophy_id = Some(crate::dino::variants::TrophyId {
+        token: 4242,
+        aliases: vec![],
+    });
+    hunt.add_ship_task(&area, 0, &mut Vec::new());
+    let t = hunt.room.bodies[0];
+    assert_eq!((t.ctype, t.variant_token()), (1, 4242));
+    assert!(t.token_from_registry());
+
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].trophy_id = Some(crate::dino::variants::TrophyId {
+        token: 4242,
+        aliases: vec![],
+    });
+    hunt.herd.species[1].variant = Some(crate::dino::variants::Variant {
+        owner: 1,
+        token: 101,
+        skin: String::new(),
+        choices: vec![],
+    });
+    hunt.add_ship_task(&area, 0, &mut Vec::new());
+    let t = hunt.room.bodies[0];
+    assert_eq!(t.variant_token(), 101);
+    assert!(!t.token_from_registry());
+}
+
+#[test]
 fn non_targets_score_half_only_in_the_original() {
     let score = |dialect: bool, targets: Bits, bonus: Bits| {
         let (area, mut hunt, _) = setup(false);

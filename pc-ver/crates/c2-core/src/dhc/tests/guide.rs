@@ -23,6 +23,7 @@ fn unlisted(name: &str, areas: &[usize]) -> Unlisted {
 fn skin(id: &str, name: &str) -> Skin {
     Skin {
         id: id.into(),
+        aliases: Vec::new(),
         name: name.into(),
         file: alloc::format!("DINO/{id}.CAR"),
     }
@@ -118,6 +119,28 @@ fn only_species_and_skins_found_are_on_the_guide() {
         Guide::of(&catalog(), &candidates(), &[rex_skins()], None),
         Guide::default()
     );
+}
+
+#[test]
+fn a_skin_kept_under_a_rebound_id_is_found() {
+    // The golden Rex's model moved: its record id is now "golden2", with
+    // the old "golden" as an alias.
+    let mut sets = rex_skins();
+    sets.skins[3].id = "golden2".into();
+    let mut rec = record();
+    rec.scans.push(scan("Tyrannosaurus", "golden"));
+    let g = Guide::of(&catalog(), &[], &[sets.clone()], Some(&rec));
+    assert!(!g
+        .skins_of("Tyrannosaurus")
+        .iter()
+        .any(|s| s.id == "golden2"));
+    sets.skins[3].aliases = vec!["golden".into()];
+    let g = Guide::of(&catalog(), &[], &[sets], Some(&rec));
+    assert!(g
+        .skins_of("Tyrannosaurus")
+        .iter()
+        .any(|s| s.id == "golden2"));
+    assert_eq!(g.slots_of("Tyrannosaurus")[3], Some(3));
 }
 
 fn guided() -> Terminal {

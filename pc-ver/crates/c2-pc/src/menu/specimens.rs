@@ -486,6 +486,7 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
                     .zip(&g.rule.members)
                     .map(|(m, r)| Skin {
                         id: r.id.clone(),
+                        aliases: Vec::new(),
                         name: m.name.clone(),
                         file: m.file.clone(),
                     })

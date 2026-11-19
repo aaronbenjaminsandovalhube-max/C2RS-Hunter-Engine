@@ -265,42 +265,52 @@ pub fn previous(pack_dir: &Path) -> Option<packed::Packed> {
     }
 }
 
-/// Prints the rebinds `registries` need against `before`. Each is
-/// unresolved: it is applied only when the user confirms it (later, in the
-/// Variant Manager); until then nothing is bound to the new ID.
-pub fn print_rebinds(before: &packed::Packed, registries: &[Registry]) -> usize {
+/// The lost variant IDs of each of `registries` against `before` (the
+/// previous build's registry), less those `settings` answered: newly lost
+/// ones with their proposals, and ones `before` already kept (D21).
+pub fn lost_ids(
+    before: Option<&packed::Packed>,
+    registries: &[&Registry],
+    settings: &c2_mods::species::settings::SpeciesSettings,
+) -> Vec<(String, Vec<rebind::Lost>)> {
+    let Some(before) = before else {
+        return Vec::new();
+    };
+    registries
+        .iter()
+        .filter_map(|reg| {
+            let old = before.sources.iter().find(|s| s.id == reg.source)?;
+            let lost = rebind::lost(&old.known, &old.lost, reg, |id| settings.answered_lost(id));
+            (!lost.is_empty()).then(|| (reg.source.clone(), lost))
+        })
+        .collect()
+}
+
+/// Prints each lost variant ID and what may replace it. Each is
+/// unresolved: it is applied only when the recipe rebinds it (the launcher's
+/// Variant manager, or `[[settings.species.rebind]]`); until then its
+/// trophies stay hidden and nothing is bound to the new ID.
+pub fn print_rebinds(lost: &[(String, Vec<rebind::Lost>)]) -> usize {
     let mut n = 0;
-    for reg in registries {
-        let Some(old) = before.sources.iter().find(|s| s.id == reg.source) else {
-            continue;
+    for l in lost.iter().flat_map(|(_, l)| l) {
+        n += 1;
+        let what = match l.proposals.as_slice() {
+            [] => "no replacement found".to_string(),
+            [p] => format!("proposed {p}"),
+            many => format!(
+                "{} possible: {}",
+                many.len(),
+                many.iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         };
-        for r in rebind::proposals(&old.known, reg) {
-            n += 1;
-            let what = match r.proposals.as_slice() {
-                [] => "no replacement found".to_string(),
-                [p] => format!(
-                    "proposed {}{}",
-                    p.id,
-                    if p.same_content {
-                        " (same content, moved)"
-                    } else {
-                        ""
-                    }
-                ),
-                many => format!(
-                    "{} possible: {}",
-                    many.len(),
-                    many.iter()
-                        .map(|p| p.id.to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            };
-            println!(
-                "  species: unresolved rebind {} '{}': {what}; not applied (needs confirmation)",
-                r.old.id, r.old.name
-            );
-        }
+        println!(
+            "  species: unresolved rebind {} '{}': {what}; not applied (rebind or dismiss it in the \
+             launcher's Variant manager, or [[settings.species.rebind]] in the recipe)",
+            l.old.id, l.old.name
+        );
     }
     n
 }
@@ -394,11 +404,17 @@ pub fn write_packed(
     merged: &ResTxt,
     active: bool,
     settings: &c2_mods::species::settings::SpeciesSettings,
+    lost: &[(String, Vec<rebind::Lost>)],
 ) -> Result<Vec<String>> {
     let v = c2_mods::vanilla(&[out.to_path_buf()])?;
     let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
     let (mut p, mut notes) = packed_for(&res, registries, addons, merged);
     p.active = active;
+    for s in &mut p.sources {
+        if let Some((_, l)) = lost.iter().find(|(id, _)| *id == s.id) {
+            s.lost = l.clone();
+        }
+    }
     let all: Vec<&Registry> = registries
         .iter()
         .chain(addons.iter().map(|a| &a.registry))

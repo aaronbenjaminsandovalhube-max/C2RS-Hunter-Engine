@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::facts::SourceLink;
 use super::morph::{KeyFrom, Sex};
-use super::rebind::Known;
+use super::rebind::{Known, Lost};
 use super::{model_key, Kind, MorphId, Registry, SpeciesId, VariantId};
 use c2_formats::res_txt::{Block, ResTxt};
 
@@ -46,6 +46,10 @@ pub struct PackedSource {
     /// proposals.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub known: Vec<Known>,
+    /// Variant IDs an earlier build had and this one lacks, not yet
+    /// answered by the recipe ([`super::rebind::lost`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<Lost>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,6 +114,10 @@ pub struct PackedVariant {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub weak_id: bool,
     pub token: u64,
+    /// Lost IDs the user rebound to this one (D21): their trophies and
+    /// found skins are this variant's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<VariantId>,
     /// The source's links, which the combined block must still have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SourceLink>,
@@ -244,6 +252,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         sex: v.sex,
                         weak_id: v.weak_id,
                         token: v.trophy_token,
+                        aliases: Vec::new(),
                         links: v.rules.clone(),
                         confirmed: false,
                     });
@@ -285,6 +294,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
             dialect: reg.dialect,
             species,
             known: super::rebind::known(reg),
+            lost: Vec::new(),
         });
     }
     (out, notes)

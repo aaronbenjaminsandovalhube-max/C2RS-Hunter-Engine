@@ -7,17 +7,60 @@ use crate::rng::MsRand;
 
 /// Preserve the saved model identity across pack reorderings. Missing members
 /// stay recorded with ctype -1, and are shown again if their identity returns.
-/// Legacy trophies (token zero) retain their existing index interpretation.
+///
+/// Species registry tokens (docs/SPECIES-VARIANTS.md §3.9, D13) resolve to
+/// the character with that token or an alias of it (a confirmed rebind).
+/// In a game without the registry they keep their index, so turning the
+/// registry off hides nothing. An original, index-based trophy (token
+/// zero) keeps its index; in a game with the registry it also takes its
+/// character's token, so from then on it follows the animal when the
+/// instance's characters move.
 pub fn remap_trophies(species: &[super::Species], room: &mut c2_formats::sav::Save) {
+    let registry = species.iter().any(|sp| sp.trophy_id.is_some());
     for trophy in &mut room.bodies {
         let token = trophy.variant_token();
         if token == 0 {
+            let own = usize::try_from(trophy.ctype)
+                .ok()
+                .filter(|&c| c != 0)
+                .and_then(|c| species.get(c));
+            if let Some(id) = own
+                .filter(|sp| sp.variant.is_none())
+                .and_then(|sp| sp.trophy_id.as_ref())
+            {
+                trophy.set_registry_token(id.token);
+            }
             continue;
         }
-        trophy.ctype = species
-            .iter()
-            .position(|sp| sp.variant.as_ref().is_some_and(|v| v.token == token))
-            .map_or(-1, |i| i as i32);
+        let found = if trophy.token_from_registry() {
+            if !registry {
+                continue;
+            }
+            species
+                .iter()
+                .position(|sp| sp.trophy_id.as_ref().is_some_and(|t| t.answers(token)))
+        } else {
+            species
+                .iter()
+                .position(|sp| sp.variant.as_ref().is_some_and(|v| v.token == token))
+        };
+        trophy.ctype = found.map_or(-1, |i| i as i32);
+    }
+}
+
+/// A character's trophy identity from the species registry (§3.9): its
+/// variant's token, and the tokens of the IDs it replaced by a confirmed
+/// rebind, so their trophies find it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TrophyId {
+    pub token: u64,
+    pub aliases: Vec<u64>,
+}
+
+impl TrophyId {
+    /// Whether a trophy with `token` is this character's.
+    pub fn answers(&self, token: u64) -> bool {
+        token == self.token || self.aliases.contains(&token)
     }
 }
 

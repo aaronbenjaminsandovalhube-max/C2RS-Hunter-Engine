@@ -1,7 +1,7 @@
 //! What play reads from an active build's species registry
-//! (docs/SPECIES-VARIANTS.md P5, D13, D30, D36): the record's names for
-//! each character, the Field Guide's skin sets and each species' default
-//! model. A shadow build's `SPECIES.TOML` is never read here, nor is any
+//! (docs/SPECIES-VARIANTS.md P5, D13, D30, D36): the record's names and
+//! trophy identity for each character, the Field Guide's skin sets and
+//! each species' default model. A shadow build's `SPECIES.TOML` is never read here, nor is any
 //! file when the registry is off: today's behaviour is unchanged.
 
 use std::path::Path;
@@ -24,11 +24,13 @@ fn has_skins(sp: &packed::PackedSpecies) -> bool {
     sp.morphs.iter().map(|m| m.variants.len()).sum::<usize>() + sp.models.len() >= 2
 }
 
-/// The record's names (D13): each mapped character's kills, scans and
-/// deaths are kept under its species' name, with its variant ID as the
-/// skin when the species has two or more skins. A legacy variant group's
-/// own names win. Spawning never reads them.
-pub fn record_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
+/// Each mapped character's identity in the hunter's saves (D13, §3.9): its
+/// kills, scans and deaths are kept under its species' name, with its
+/// variant ID as the skin when the species has two or more skins, and its
+/// trophies carry its variant's token (and its rebound IDs' tokens, so
+/// their trophies find it). A legacy variant group's own names and tokens
+/// win. Spawning never reads them.
+pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
     let Some(p) = active_registry(huntdat) else {
         return;
     };
@@ -44,10 +46,18 @@ pub fn record_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
                 animal: animal.clone(),
                 skin: if skins { v.id.0.clone() } else { String::new() },
             });
+            s.trophy_id = Some(c2_core::dino::variants::TrophyId {
+                token: v.token,
+                aliases: v
+                    .aliases
+                    .iter()
+                    .map(c2_mods::species::trophy_token)
+                    .collect(),
+            });
             n += 1;
         }
     }
-    tracing::info!("species registry: {n} characters named for the record");
+    tracing::info!("species registry: {n} characters named for the record and trophies");
 }
 
 /// What the Field Guide calls a variant: its morph's label (else its raw
@@ -78,6 +88,7 @@ pub fn guide_skins(p: &Packed) -> Vec<SkinSet> {
                 .flat_map(|m| m.variants.iter().map(move |v| (m, v)))
                 .map(|(m, v)| Skin {
                     id: v.id.0.clone(),
+                    aliases: v.aliases.iter().map(|a| a.0.clone()).collect(),
                     name: skin_name(m, v),
                     file: v.file.clone(),
                 })
@@ -85,6 +96,7 @@ pub fn guide_skins(p: &Packed) -> Vec<SkinSet> {
             skins.extend(sp.models.iter().map(|m| {
                 Skin {
                     id: m.id.0.clone(),
+                    aliases: Vec::new(),
                     name: m
                         .file
                         .rsplit('/')

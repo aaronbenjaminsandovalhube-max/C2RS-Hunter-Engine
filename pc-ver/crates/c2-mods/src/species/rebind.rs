@@ -99,3 +99,56 @@ pub fn known(current: &Registry) -> Vec<Known> {
         })
         .collect()
 }
+
+/// A variant ID an earlier build had that a later one lacks (its model
+/// moved, or its mod dropped it). Each build's `SPECIES.TOML` keeps it until
+/// the recipe answers it (`[[settings.species.rebind]]` or `dismiss`), so
+/// the question outlives the build that raised it (D21).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lost {
+    pub old: Known,
+    /// IDs of the same source that may replace it, best first, from the
+    /// build that lost it; ones no longer in the game are dropped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proposals: Vec<VariantId>,
+}
+
+/// The lost variants a build of `current` keeps: those the previous build
+/// knew (`known`) that `current` lacks, with their proposals, then those it
+/// already kept (`kept`) that are still missing. `answered` (an old ID the
+/// recipe rebound or dismissed) drops one.
+pub fn lost(
+    known: &[Known],
+    kept: &[Lost],
+    current: &Registry,
+    answered: impl Fn(&str) -> bool,
+) -> Vec<Lost> {
+    let now: std::collections::BTreeSet<&VariantId> =
+        current.characters.iter().map(|c| &c.id).collect();
+    let mut out: Vec<Lost> = proposals(known, current)
+        .into_iter()
+        .map(|r| Lost {
+            old: r.old,
+            proposals: r.proposals.into_iter().map(|p| p.id).collect(),
+        })
+        .collect();
+    for k in kept {
+        if k.old.id.source() != current.source
+            || now.contains(&k.old.id)
+            || out.iter().any(|o| o.old.id == k.old.id)
+        {
+            continue;
+        }
+        out.push(Lost {
+            old: k.old.clone(),
+            proposals: k
+                .proposals
+                .iter()
+                .filter(|p| now.contains(p))
+                .cloned()
+                .collect(),
+        });
+    }
+    out.retain(|l| !answered(&l.old.id.0));
+    out
+}

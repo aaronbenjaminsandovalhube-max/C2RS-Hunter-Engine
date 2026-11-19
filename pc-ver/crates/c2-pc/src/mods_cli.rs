@@ -406,8 +406,14 @@ pub fn build_recipe(
             .collect()
     };
     let bases = &bases[..];
-    // The species registry, read from each source's own files before the
-    // previous build is replaced (shadow mode: warnings only, never fatal).
+    // The species registry, read from each source's own files, and the
+    // previous build's, read before it is replaced (warnings only, never
+    // fatal).
+    let before = if species != SpeciesMode::Off {
+        crate::species_cli::previous(out)
+    } else {
+        None
+    };
     let registries = if species != SpeciesMode::Off {
         let games: Vec<(String, PathBuf)> = r
             .standalones
@@ -415,7 +421,7 @@ pub fn build_recipe(
             .map(|m| m.id.clone())
             .zip(Verified::roots(&found.games)?)
             .collect();
-        species_registries(bases, &games, out)
+        species_registries(bases, &games)
     } else {
         Vec::new()
     };
@@ -502,14 +508,19 @@ pub fn build_recipe(
     let (addons, merged) = if species != SpeciesMode::Off {
         let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
         let addons = crate::species_cli::addon_sources(&pack, &others);
-        if let Some(before) = crate::species_cli::previous(out) {
-            let regs: Vec<_> = addons.iter().map(|a| a.registry.clone()).collect();
-            crate::species_cli::print_rebinds(&before, &regs);
-        }
         (addons, pack.merged.res.clone())
     } else {
         (Vec::new(), Default::default())
     };
+    // Variant IDs the previous build had and this one lacks (D21).
+    let lost = {
+        let all: Vec<&c2_mods::species::Registry> = registries
+            .iter()
+            .chain(addons.iter().map(|a| &a.registry))
+            .collect();
+        crate::species_cli::lost_ids(before.as_ref(), &all, &r.settings.species)
+    };
+    crate::species_cli::print_rebinds(&lost);
     if species == SpeciesMode::Active {
         let menu = names
             .as_ref()
@@ -537,6 +548,7 @@ pub fn build_recipe(
             &merged,
             species == SpeciesMode::Active,
             &r.settings.species,
+            &lost,
         ) {
             Ok(notes) => {
                 for n in notes.iter().take(20) {
@@ -554,15 +566,13 @@ pub fn build_recipe(
     Ok(())
 }
 
-/// Each source's species registry, and the rebinds the previous build's
-/// registry in `pack_dir` (if any) needs. A source that can't be read is
-/// left out with a warning.
+/// Each source's species registry. A source that can't be read is left
+/// out with a warning.
 fn species_registries(
     bases: &[PathBuf],
     games: &[(String, PathBuf)],
-    pack_dir: &Path,
 ) -> Vec<c2_mods::species::Registry> {
-    let registries: Vec<_> = crate::species_cli::recipe_sources(bases, games)
+    crate::species_cli::recipe_sources(bases, games)
         .iter()
         .filter_map(|s| match crate::species_cli::registry(s) {
             Ok(r) => Some(r),
@@ -571,11 +581,7 @@ fn species_registries(
                 None
             }
         })
-        .collect();
-    if let Some(before) = crate::species_cli::previous(pack_dir) {
-        crate::species_cli::print_rebinds(&before, &registries);
-    }
-    registries
+        .collect()
 }
 
 /// Where `play --recipe` keeps its combined game; a classic build (Play
@@ -634,7 +640,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
             let found = verify(&p, &r, bases, &mods_dirs(&r, &a.mods)?, a.accept_base)?;
             // A previous build's species IDs this one no longer has.
             let pack_dir = recipe_pack_dir(&p, false);
-            if crate::species_cli::previous(&pack_dir).is_some() {
+            if let Some(before) = crate::species_cli::previous(&pack_dir) {
                 if let Ok(games) = Verified::roots(&found.games) {
                     let ids = r.standalones.iter().map(|m| m.id.clone());
                     let games: Vec<(String, PathBuf)> = ids.zip(games).collect();
@@ -648,7 +654,11 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                             .chain(Verified::roots(&found.overlays).unwrap_or_default())
                             .collect()
                     };
-                    species_registries(&bases, &games, &pack_dir);
+                    let regs = species_registries(&bases, &games);
+                    let regs: Vec<&c2_mods::species::Registry> = regs.iter().collect();
+                    let lost =
+                        crate::species_cli::lost_ids(Some(&before), &regs, &r.settings.species);
+                    crate::species_cli::print_rebinds(&lost);
                 }
             }
             if let Some(e) = &found.base_problem {

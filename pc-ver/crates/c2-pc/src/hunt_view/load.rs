@@ -95,7 +95,7 @@ impl HuntView {
         // The species registry is checked and logged; an active build's
         // also names the record's kills, scans and deaths.
         crate::species_cli::check_hunt(&huntdat);
-        crate::species_play::record_identity(&huntdat, &mut species);
+        crate::species_play::play_identity(&huntdat, &mut species);
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.pc.survival_budget == 0 {

@@ -239,3 +239,69 @@ fn record_names_are_unique_across_sources() {
         .and_then(|s| s.animal.clone());
     assert_eq!(last.as_deref(), Some("Stegosaurus (g2 2)"));
 }
+
+/// The same game after a mod update moved Stegosaurus (M)'s model.
+fn moved() -> (ResTxt, Registry) {
+    let text = RES.replace("models/stego_m.car", "models/sexes/stego_m.car");
+    let res = ResTxt::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+    let menu = ["Stegosaurus".to_string()];
+    let reg = discover(&Source {
+        id: "genesis",
+        res: &res,
+        menu: &menu,
+        areas: &[1, 2],
+        loose_models: &[],
+        model: None,
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    (res, reg)
+}
+
+#[test]
+fn a_lost_id_is_kept_until_answered_and_a_rebind_makes_it_an_alias() {
+    use super::super::rebind::{known, lost};
+    let (_, before) = setup();
+    let (res, after) = moved();
+    let (old, new) = (
+        "genesis:models/stego_m.car",
+        "genesis:models/sexes/stego_m.car",
+    );
+    // The build after the update: lost, with the moved model proposed.
+    let first = lost(&known(&before), &[], &after, |_| false);
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0].old.id.0, old);
+    assert_eq!(first[0].proposals, [VariantId(new.into())]);
+    // The next build no longer knows the old ID; the question is kept.
+    let second = lost(&known(&after), &first, &after, |_| false);
+    assert_eq!(second, first);
+    // Answered (rebound or dismissed): no longer kept.
+    let mut s = SpeciesSettings::default();
+    s.rebind(old, new);
+    assert!(lost(&known(&after), &second, &after, |id| s.answered_lost(id)).is_empty());
+
+    // The rebind gives the new variant the old ID as an alias.
+    let (mut p, _) = pack(&[(&after, Mapping::Prefix(None))], &res);
+    assert!(apply(&mut p, &[&after], &s).is_empty());
+    let v = p.sources[0]
+        .species
+        .iter()
+        .flat_map(|sp| &sp.morphs)
+        .flat_map(|m| &m.variants)
+        .find(|v| v.id.0 == new)
+        .unwrap_or_else(|| panic!("no {new}"));
+    assert_eq!(v.aliases, [VariantId(old.into())]);
+    let back = Packed::parse(&p.to_toml().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(back, p);
+
+    // Refused: the old ID still in the game, another source, an unknown ID.
+    for (o, n) in [
+        ("genesis:models/stego_f.car", new),
+        ("other:models/stego_m.car", new),
+        (old, "genesis:models/nothing.car"),
+    ] {
+        let mut s = SpeciesSettings::default();
+        s.rebind(o, n);
+        let (mut p, _) = pack(&[(&after, Mapping::Prefix(None))], &res);
+        assert_eq!(apply(&mut p, &[&after], &s).len(), 1, "{o} -> {n}");
+    }
+}

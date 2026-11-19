@@ -159,6 +159,9 @@ pub struct Species {
     /// The record's name and skin from the species registry (active builds
     /// only); a legacy variant group's take precedence.
     pub record_as: Option<super::variants::RecordAs>,
+    /// Its trophies' identity from the species registry (active builds
+    /// only); a legacy variant group's token takes precedence.
+    pub trophy_id: Option<super::variants::TrophyId>,
     pub info: DinoInfo,
     /// Resolved hunt-menu price; None when no menu entry or donor exists.
     pub hunt_price: Option<i32>,
@@ -201,6 +204,7 @@ impl Species {
             info,
             variant: None,
             record_as: None,
+            trophy_id: None,
             hunt_price: None,
             tuning: Tuning::default(),
             mee: None,

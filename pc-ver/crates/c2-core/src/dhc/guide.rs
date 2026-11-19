@@ -28,10 +28,23 @@ pub struct Unlisted {
 pub struct Skin {
     /// The member's id in its group, as the record keeps it (`striped`).
     pub id: String,
+    /// Older ids the record may keep it under (a species registry variant's
+    /// rebound IDs, D21): a kill under one finds this skin.
+    pub aliases: Vec<String>,
     /// What the guide calls it.
     pub name: String,
     /// Its model (`_RES.TXT`'s `file`, under `HUNTDAT/`).
     pub file: String,
+}
+
+impl Skin {
+    /// Whether the hunter of `rec` found this skin of `animal`, under its
+    /// id or an alias.
+    pub fn found_in(&self, rec: &Record, animal: &str) -> bool {
+        core::iter::once(&self.id)
+            .chain(&self.aliases)
+            .any(|id| rec.figures(animal, Some(id)).found())
+    }
 }
 
 /// A species' skin variants: its variant group, by the menu owner's name
@@ -108,7 +121,7 @@ impl Guide {
                 let skins: Vec<Skin> = set
                     .skins
                     .iter()
-                    .filter(|s| rec.figures(&set.animal, Some(&s.id)).found())
+                    .filter(|s| s.found_in(rec, &set.animal))
                     .map(|s| Skin {
                         name: if s.name.trim().is_empty() {
                             s.id.clone()
@@ -135,7 +148,7 @@ impl Guide {
                     .skins
                     .iter()
                     .map(|s| {
-                        rec.figures(&set.animal, Some(&s.id)).found().then(|| {
+                        s.found_in(rec, &set.animal).then(|| {
                             k += 1;
                             k - 1
                         })

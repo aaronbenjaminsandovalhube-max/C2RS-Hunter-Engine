@@ -125,6 +125,61 @@ fn trophy_variant_identity_survives_reordering_and_missing_members() {
     assert_eq!(room.bodies[0].ctype, 1);
 }
 
+#[test]
+fn registry_trophies_follow_their_animal_and_survive_the_registry_being_off() {
+    let tagged = |token: u64, aliases: Vec<u64>| {
+        let mut sp = species(ai::PARA, 8);
+        sp.trophy_id = Some(variants::TrophyId { token, aliases });
+        sp
+    };
+    // Characters 1 and 2 carry registry tokens 501 and 502; 3 has none.
+    let mut list = vec![
+        species(0, 1),
+        tagged(501, vec![]),
+        tagged(502, vec![]),
+        species(ai::STEGO, 8),
+    ];
+    let mut room =
+        c2_formats::sav::parse(&vec![0; c2_formats::sav::FILE_SIZE]).expect("blank save");
+    room.bodies[0].ctype = 2; // an original trophy: takes 502
+    room.bodies[1].ctype = 3; // no registry identity: stays index-based
+    variants::remap_trophies(&list, &mut room);
+    assert_eq!(room.bodies[0].variant_token(), 502);
+    assert!(room.bodies[0].token_from_registry());
+    assert_eq!(room.bodies[1].variant_token(), 0);
+
+    // The instance's characters move: the trophy follows its animal.
+    list.swap(1, 2);
+    variants::remap_trophies(&list, &mut room);
+    assert_eq!((room.bodies[0].ctype, room.bodies[1].ctype), (1, 3));
+
+    // The registry turned off: nothing hidden, indices kept.
+    let plain: Vec<_> = list
+        .iter()
+        .cloned()
+        .map(|mut sp| {
+            sp.trophy_id = None;
+            sp
+        })
+        .collect();
+    let mut off = c2_formats::sav::parse(&c2_formats::sav::write(&room)).expect("round trip");
+    variants::remap_trophies(&plain, &mut off);
+    assert_eq!(
+        (off.bodies[0].ctype, off.bodies[0].variant_token()),
+        (1, 502)
+    );
+
+    // Its variant gone from the game: hidden (-1), token kept; a confirmed
+    // rebind's alias brings it back.
+    list[1] = tagged(777, vec![]);
+    variants::remap_trophies(&list, &mut room);
+    assert_eq!(room.bodies[0].ctype, -1);
+    assert_eq!(room.bodies[0].variant_token(), 502);
+    list[3] = tagged(778, vec![502]);
+    variants::remap_trophies(&list, &mut room);
+    assert_eq!(room.bodies[0].ctype, 3);
+}
+
 /// A one-vertex species with `n` 1-second, 2-frame animations.
 pub(super) fn species(ai_id: i32, n: usize) -> Species {
     let car = Car {

@@ -149,7 +149,7 @@ fn only_an_active_registry_is_read_and_it_names_the_record() {
             )
         })
         .collect();
-    record_identity(&h, &mut species);
+    play_identity(&h, &mut species);
     let tag = |i: usize| {
         species[i]
             .record_as

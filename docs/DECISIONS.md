@@ -92,8 +92,9 @@ decision table (D1-D52) is the full list. In force:
   sets are not cooked; recipe variant cards still refuse to cook.
 - **Ambient and aquatic animals (D52, P12).** Registry species of their own kind, never given a menu
   identity. In the Field Guide an aquatic dinosaur is found like a secret one and counted on its map
-  ("AQUATIC DINOS DISCOVERED: n OF m"); aquatic ambients are listed from the start; land ambients
-  are found by a sighting or a kill; ambients are never counted on a map.
+  ("AQUATIC DINOS DISCOVERED: n OF m"); ambients, aquatic and on land, are listed from the start
+  (land ambients first needed a sighting or a kill; changed before release so the guide shows the
+  maps' wildlife up front); ambients are never counted on a map.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
 - **Not done.** The Field Guide on the consoles.

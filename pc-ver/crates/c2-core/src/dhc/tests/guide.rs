@@ -355,6 +355,7 @@ fn aquatics_and_ambients_join_the_guide_by_their_kind() {
         kind("Plesiosaur", &[1, 2], Find::Aquatic),
         kind("Fish", &[1], Find::AquaticAmbient),
         kind("Moschops", &[], Find::Ambient),
+        kind("Dimorphodon", &[2], Find::Ambient),
     ];
     let mut rec = Record::default();
     rec.scans.push(scan("Plesiosaur", ""));
@@ -364,7 +365,7 @@ fn aquatics_and_ambients_join_the_guide_by_their_kind() {
     });
     let g = Guide::of(&catalog(), &cands, &[], Some(&rec));
     let names: Vec<&str> = g.found.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["Plesiosaur", "Fish", "Moschops"]);
+    assert_eq!(names, ["Plesiosaur", "Fish", "Moschops", "Dimorphodon"]);
     assert_eq!(g.found[1].kind, Find::AquaticAmbient);
     // Map 1: two aquatic dinosaurs, one found; the ambients don't count.
     assert_eq!(g.aquatic_on(1), (1, 2));
@@ -375,10 +376,10 @@ fn aquatics_and_ambients_join_the_guide_by_their_kind() {
         Some("AQUATIC DINOS DISCOVERED: 1 OF 2")
     );
     assert_eq!(aquatic_line((0, 0)), None);
-    // No hunter signed in: the aquatic ambients still listed.
+    // No hunter signed in: every ambient still listed, land and water.
     let none = Guide::of(&catalog(), &cands, &[], None);
     let names: Vec<&str> = none.found.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["Fish"]);
+    assert_eq!(names, ["Fish", "Moschops", "Dimorphodon"]);
     // Aquatics and ambients are not unknown dinosaurs.
     assert_eq!(
         (

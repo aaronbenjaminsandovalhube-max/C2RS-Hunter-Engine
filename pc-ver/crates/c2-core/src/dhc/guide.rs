@@ -36,7 +36,8 @@ pub enum Find {
     /// An aquatic dinosaur worth points: found the same way; a map counts
     /// it on its own line ("aquatic dinos discovered"), not as unknown.
     Aquatic,
-    /// Ambient wildlife: found the same way, never counted on a map.
+    /// Ambient wildlife on land: listed from the start, never counted on
+    /// a map.
     Ambient,
     /// An aquatic animal worth no points: listed from the start, never
     /// counted on a map (it only adds life to the water).
@@ -58,7 +59,7 @@ impl Find {
 
     /// Whether the guide lists it without a find.
     pub fn always(self) -> bool {
-        self == Find::AquaticAmbient
+        matches!(self, Find::Ambient | Find::AquaticAmbient)
     }
 
     /// The heading its file shows under the name; none for a dinosaur.

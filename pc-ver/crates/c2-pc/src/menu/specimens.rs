@@ -274,8 +274,9 @@ impl Specimens {
                 unlisted.push((n.to_string(), vec![a], k, Find::Secret));
             }
         }
-        // Ambient wildlife and aquatic animals (P12): files once found (the
-        // aquatic ambients from the start); never on a map's unknown count.
+        // Ambient wildlife and aquatic animals (P12): aquatic dinosaurs get a
+        // file once found, ambients from the start; never on a map's unknown
+        // count.
         let numbers: Vec<Option<u32>> = areas
             .iter()
             .map(|p| {

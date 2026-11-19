@@ -410,6 +410,103 @@ pub fn build_recipe(
         bail!("{e}");
     }
 
+    let before = if species != SpeciesMode::Off {
+        crate::species_cli::previous(out)
+    } else {
+        None
+    };
+    let games_dir = PathBuf::from(format!("{}.games", out.display()));
+    let p = prepare_build(
+        recipe_path,
+        r,
+        &found,
+        bases,
+        balance_file,
+        &games_dir,
+        species,
+        before.as_ref(),
+    )?;
+    let Prepared {
+        r,
+        pack,
+        registries,
+        addons,
+        merged,
+        lost,
+        generated,
+        changed,
+        ..
+    } = p;
+    materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+    if species != SpeciesMode::Off {
+        match crate::species_cli::write_packed(
+            out,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species,
+            &crate::species_cli::BuildFacts {
+                active: species == SpeciesMode::Active,
+                lost: &lost,
+                generated: &generated,
+                changed: &changed,
+            },
+        ) {
+            Ok(notes) => {
+                for n in notes.iter().take(20) {
+                    tracing::info!("species registry: {n}");
+                }
+            }
+            Err(e) => tracing::warn!("species registry not written: {e:#}"),
+        }
+    }
+    tracing::info!(
+        "built {} — see {}",
+        out.display(),
+        out.join(c2_mods::pack::REPORT_FILE).display()
+    );
+    Ok(())
+}
+
+/// What a recipe build has made before it writes the game: the pack (its
+/// files, the registry's layers included) and the species registry's
+/// sources and decisions. A build writes it out ([`build_recipe`]); the
+/// launcher's preview reads the registry from it without writing a game
+/// ([`crate::preview_cli`]).
+pub struct Prepared {
+    pub r: c2_mods::recipe::Recipe,
+    pub pack: c2_mods::Pack,
+    pub registries: Vec<c2_mods::species::Registry>,
+    pub addons: Vec<c2_mods::species::addon::AddonSource>,
+    pub merged: c2_formats::res_txt::ResTxt,
+    pub lost: Vec<(String, Vec<c2_mods::species::rebind::Lost>)>,
+    pub generated: Vec<c2_mods::species::skins::Generated>,
+    pub changed: Vec<(String, c2_formats::mee::MenuIdentity)>,
+    /// Registry sources that could not be read: without them the registry
+    /// is incomplete.
+    pub unread: Vec<String>,
+    /// Huntables whose menu identity the registry could not decide (kept
+    /// as the game has it).
+    pub unresolved: Vec<String>,
+}
+
+/// Everything [`build_recipe`] does before writing the game, from the
+/// recipe `r` (Play Vanilla's already applied), what `verify` found, the
+/// gate `species`, and the previous build's registry (`before`, for lost
+/// IDs). Standalones are combined into `games_dir`.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_build(
+    recipe_path: &Path,
+    r: c2_mods::recipe::Recipe,
+    found: &Verified,
+    bases: &[PathBuf],
+    balance_file: Option<&Path>,
+    games_dir: &Path,
+    species: SpeciesMode,
+    before: Option<&c2_mods::species::packed::Packed>,
+) -> Result<Prepared> {
+    let mut unread = Vec::new();
+    let mut unresolved = Vec::new();
     // The recipe's own overlays, when it lists them, over the given game.
     let bases: Vec<PathBuf> = if r.overlays.is_empty() {
         bases.to_vec()
@@ -422,11 +519,6 @@ pub fn build_recipe(
     // The species registry, read from each source's own files, and the
     // previous build's, read before it is replaced (warnings only, never
     // fatal).
-    let before = if species != SpeciesMode::Off {
-        crate::species_cli::previous(out)
-    } else {
-        None
-    };
     let registries = if species != SpeciesMode::Off {
         let games: Vec<(String, PathBuf)> = r
             .standalones
@@ -434,7 +526,9 @@ pub fn build_recipe(
             .map(|m| m.id.clone())
             .zip(Verified::roots(&found.games)?)
             .collect();
-        species_registries(bases, &games)
+        let (regs, problems) = species_registries(bases, &games);
+        unread.extend(problems);
+        regs
     } else {
         Vec::new()
     };
@@ -457,7 +551,7 @@ pub fn build_recipe(
             unlisted: c2_mods::variants::unlisted(&r.variants, &ids),
         };
         let games = Verified::roots(&found.games)?;
-        let games_dir = PathBuf::from(format!("{}.games", out.display()));
+        let games_dir = games_dir.to_path_buf();
         let built = build(bases, &games, &games_dir, &o)?;
         print!("{}", built.report);
         let v = vanilla(std::slice::from_ref(&games_dir))?;
@@ -520,7 +614,7 @@ pub fn build_recipe(
     // not in the written `_RES.TXT`).
     let (addons, merged) = if species != SpeciesMode::Off {
         let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
-        let addons = crate::species_cli::addon_sources(&pack, &others);
+        let addons = crate::species_cli::addon_sources(&pack, &others, &mut unread);
         (addons, pack.merged.res.clone())
     } else {
         (Vec::new(), Default::default())
@@ -531,7 +625,7 @@ pub fn build_recipe(
             .iter()
             .chain(addons.iter().map(|a| &a.registry))
             .collect();
-        crate::species_cli::lost_ids(before.as_ref(), &all, &r.settings.species)
+        crate::species_cli::lost_ids(before, &all, &r.settings.species)
     };
     crate::species_cli::print_rebinds(&lost);
     let mut generated = Vec::new();
@@ -554,6 +648,17 @@ pub fn build_recipe(
         for line in ids.report().lines() {
             tracing::info!("species registry: {line}");
         }
+        unresolved = ids
+            .entries
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.identity,
+                    c2_mods::species::identity::Identity::Unresolved(_)
+                )
+            })
+            .map(|e| e.name.clone())
+            .collect();
         changed = ids
             .entries
             .iter()
@@ -625,53 +730,39 @@ pub fn build_recipe(
             recipe_path.display()
         );
     }
-    materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
-    if species != SpeciesMode::Off {
-        match crate::species_cli::write_packed(
-            out,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species,
-            &crate::species_cli::BuildFacts {
-                active: species == SpeciesMode::Active,
-                lost: &lost,
-                generated: &generated,
-                changed: &changed,
-            },
-        ) {
-            Ok(notes) => {
-                for n in notes.iter().take(20) {
-                    tracing::info!("species registry: {n}");
-                }
-            }
-            Err(e) => tracing::warn!("species registry not written: {e:#}"),
-        }
-    }
-    tracing::info!(
-        "built {} — see {}",
-        out.display(),
-        out.join(c2_mods::pack::REPORT_FILE).display()
-    );
-    Ok(())
+    Ok(Prepared {
+        r,
+        pack,
+        registries,
+        addons,
+        merged,
+        lost,
+        generated,
+        changed,
+        unread,
+        unresolved,
+    })
 }
 
-/// Each source's species registry. A source that can't be read is left
-/// out with a warning.
+/// Each source's species registry, and a line for each source that can't
+/// be read (left out, with a warning).
 fn species_registries(
     bases: &[PathBuf],
     games: &[(String, PathBuf)],
-) -> Vec<c2_mods::species::Registry> {
-    crate::species_cli::recipe_sources(bases, games)
+) -> (Vec<c2_mods::species::Registry>, Vec<String>) {
+    let mut problems = Vec::new();
+    let regs = crate::species_cli::recipe_sources(bases, games)
         .iter()
         .filter_map(|s| match crate::species_cli::registry(s) {
             Ok(r) => Some(r),
             Err(e) => {
                 tracing::warn!("species registry: source '{}': {e:#}", s.id);
+                problems.push(format!("source '{}' could not be read: {e:#}", s.id));
                 None
             }
         })
-        .collect()
+        .collect();
+    (regs, problems)
 }
 
 /// Where `play --recipe` keeps its combined game; a classic build (Play
@@ -744,7 +835,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                             .chain(Verified::roots(&found.overlays).unwrap_or_default())
                             .collect()
                     };
-                    let regs = species_registries(&bases, &games);
+                    let (regs, _) = species_registries(&bases, &games);
                     let regs: Vec<&c2_mods::species::Registry> = regs.iter().collect();
                     let lost =
                         crate::species_cli::lost_ids(Some(&before), &regs, &r.settings.species);

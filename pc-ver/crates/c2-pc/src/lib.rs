@@ -31,6 +31,7 @@ mod notice;
 mod pad_cursor;
 mod png;
 pub mod portable;
+mod preview_cli;
 mod regress;
 mod render;
 mod save;

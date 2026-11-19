@@ -196,6 +196,20 @@ fn a_skin_placed_in_another_sources_species_moves_and_follows_its_identity() {
     assert!(v.confirmed);
     assert_eq!(v.index, 4, "the same character");
     assert!(check(&p, &res).mismatches.is_empty());
+    // An earlier `[[confirm]]` keeps its original meaning: no identity
+    // (D54), though the skin still moves for the record.
+    let mut legacy = SpeciesSettings::default();
+    legacy.confirm.push(super::super::settings::Confirm {
+        candidate: TM.into(),
+        species: "other:menu:raptor".into(),
+    });
+    assert!(identity_follows(&before, &legacy).is_empty());
+    let mut q = before.clone();
+    assert!(apply(&mut q, &refs(&regs), &legacy).is_empty());
+    assert_eq!(holding(&q, TM).id.0, "other:menu:raptor");
+    // Converted, it follows.
+    legacy.convert_legacy();
+    assert_eq!(identity_follows(&before, &legacy).len(), 1);
     // A skin placed in a merge follows the merge's members.
     let mut s = SpeciesSettings::default();
     s.set_merge(troodon_merge());

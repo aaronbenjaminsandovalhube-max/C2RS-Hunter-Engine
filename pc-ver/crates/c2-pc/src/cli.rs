@@ -28,6 +28,7 @@ const USAGE: &str = "usage:
   c2-pc mod estimate <BUILT_GAME_DIR> [--hunts N]   (simulated encounter estimates for the launcher)
   c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
   c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]
+  c2-pc recipe preview <RECIPE.toml> [--recipe-path <PATH>] --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR>   (the species registry a build would make; no game written)
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
   c2-pc recipe base   --base <GAME_DIR> [--id c2-vanilla|ice-age] [--out recipes/bases/c2-vanilla.toml]
   c2-pc area-layers <BASE.MAP> --layer <LAYER.MAP>... --out <DIR>
@@ -106,6 +107,7 @@ const VALUE_FLAGS: &[&str] = &[
     "baseline",
     "limit",
     "hunts",
+    "recipe-path",
     // Older launchers' survival choices (read and ignored: survival is
     // always Classic / Modded now).
     "survival-modes",
@@ -419,6 +421,23 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             o.value("out"),
             o.has("write"),
         );
+    }
+    // `recipe preview`: the registry a build would make, no game written.
+    if cmd == "recipe" && o.positional.first().map(String::as_str) == Some("preview") {
+        let text = o
+            .positional
+            .get(1)
+            .map(PathBuf::from)
+            .context("recipe preview needs the recipe's file")?;
+        let recipe_path = o
+            .value("recipe-path")
+            .map_or_else(|| text.clone(), PathBuf::from);
+        let out = PathBuf::from(o.value("out").context("--out DIR is required")?);
+        let bases = mods_cli::bases(o.value("base"), &o.values("overlay"))?;
+        let r = c2_mods::recipe::Recipe::parse(&std::fs::read_to_string(&text)?)?;
+        let mods: Vec<PathBuf> = o.values("mods").into_iter().map(PathBuf::from).collect();
+        let dirs = mods_cli::mods_dirs(&r, &mods)?;
+        return crate::preview_cli::run(&text, &recipe_path, &bases, &dirs, &out);
     }
     if cmd == "recipe" {
         let a = mods_cli::RecipeArgs {

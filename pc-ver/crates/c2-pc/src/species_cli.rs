@@ -117,7 +117,7 @@ pub fn report_build(bases: &[PathBuf], mods: &[PathBuf]) -> Result<()> {
     })?;
     print!("{}", species::report::text(&base));
     println!();
-    let addons = addon_sources(&pack, &[c2_mods::variants::BASE]);
+    let addons = addon_sources(&pack, &[c2_mods::variants::BASE], &mut Vec::new());
     for a in &addons {
         print!("{}", a.report());
         println!();
@@ -318,13 +318,18 @@ pub fn print_rebinds(lost: &[(String, Vec<rebind::Lost>)]) -> usize {
 /// The add-ons of a built `pack` as registry sources (an add-on that can't
 /// be read is left out with a warning), and the source-ID collisions among
 /// them and `others`, each named in a warning.
-pub fn addon_sources(pack: &c2_mods::Pack, others: &[&str]) -> Vec<AddonSource> {
+pub fn addon_sources(
+    pack: &c2_mods::Pack,
+    others: &[&str],
+    problems: &mut Vec<String>,
+) -> Vec<AddonSource> {
     let list: Vec<AddonSource> = c2_mods::species::addon::discover_addons(pack)
         .into_iter()
         .filter_map(|r| match r {
             Ok(a) => Some(a),
             Err(e) => {
                 tracing::warn!("species registry: {e}");
+                problems.push(format!("an add-on could not be read: {e}"));
                 None
             }
         })
@@ -403,14 +408,8 @@ pub struct BuildFacts<'a> {
 }
 
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
-/// registry mapped onto the written `_RES.TXT` ([`packed_for`]). Only an
+/// registry mapped onto the written `_RES.TXT` ([`final_packed`]). Only an
 /// active build's is read for play. Returns the notes.
-///
-/// `active`: the build acts on the registry, so the file says so for the
-/// record and the Field Guide. `settings`' confirmations are applied to it
-/// ([`c2_mods::species::confirm::apply`]), and each species gets the name
-/// the record and the Field Guide use ([`packed::record_names`]). `build`
-/// carries what this build found and made.
 pub fn write_packed(
     out: &Path,
     registries: &[Registry],
@@ -419,10 +418,44 @@ pub fn write_packed(
     settings: &c2_mods::species::settings::SpeciesSettings,
     build: &BuildFacts<'_>,
 ) -> Result<Vec<String>> {
-    let (active, lost, generated) = (build.active, build.lost, build.generated);
     let v = c2_mods::vanilla(&[out.to_path_buf()])?;
     let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
-    let (mut p, mut notes) = packed_for(&res, registries, addons, merged);
+    let menu = c2_mods::standalone::parts(out)
+        .map(|parts| parts.huntables)
+        .unwrap_or_default();
+    let (p, notes) = final_packed(&res, &menu, registries, addons, merged, settings, build);
+    let text = p.to_toml().map_err(anyhow::Error::msg)?;
+    let path = out.join(packed::PATH);
+    std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+    let check = packed::check(&p, &res);
+    tracing::info!(
+        "species registry: {} variants written to {}, {} check mismatches",
+        check.variants,
+        path.display(),
+        check.mismatches.len()
+    );
+    Ok(notes)
+}
+
+/// The built game's registry: `registries` and `addons` mapped onto `res`
+/// (the game's `_RES.TXT`, `merged` the merge's), with `menu` its hunt
+/// menu in slot order. `build.active`: the build acts on it, so the file
+/// says so. `settings`' answers are applied to it
+/// ([`c2_mods::species::confirm::apply`]), and each species gets the name
+/// the record and the Field Guide use ([`packed::record_names`]). The same
+/// for a build ([`write_packed`]) and the launcher's preview.
+#[allow(clippy::too_many_arguments)]
+pub fn final_packed(
+    res: &ResTxt,
+    menu: &[String],
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    settings: &c2_mods::species::settings::SpeciesSettings,
+    build: &BuildFacts<'_>,
+) -> (packed::Packed, Vec<String>) {
+    let (active, lost, generated) = (build.active, build.lost, build.generated);
+    let (mut p, mut notes) = packed_for(res, registries, addons, merged);
     p.active = active;
     for s in &mut p.sources {
         if let Some((_, l)) = lost.iter().find(|(id, _)| *id == s.id) {
@@ -453,21 +486,8 @@ pub fn write_packed(
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
         notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
     }
-    let menu = c2_mods::standalone::parts(out)
-        .map(|parts| parts.huntables)
-        .unwrap_or_default();
-    packed::record_names(&mut p, &res, &menu);
-    let text = p.to_toml().map_err(anyhow::Error::msg)?;
-    let path = out.join(packed::PATH);
-    std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
-    let check = packed::check(&p, &res);
-    tracing::info!(
-        "species registry: {} variants written to {}, {} check mismatches",
-        check.variants,
-        path.display(),
-        check.mismatches.len()
-    );
-    Ok(notes)
+    packed::record_names(&mut p, res, menu);
+    (p, notes)
 }
 
 /// The registry's menu identities for the game `pack` is about to write

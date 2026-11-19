@@ -184,3 +184,29 @@ fn the_review_marker_is_kept_apart_from_the_format_version() {
     // Neither changes the recipe's schema.
     assert!(!s.changes_gameplay());
 }
+
+#[test]
+fn converting_earlier_keys_is_explicit_and_keeps_their_places() {
+    let text = "reject = [\"g:own.car\"]\n\
+                [[confirm]]\ncandidate = \"g:t.car\"\nspecies = \"g:roam:tf.car\"\n\
+                [[skin]]\nid = \"g:new.car\"\nentry = \"g:menu:stego\"\n";
+    let mut s: SpeciesSettings = toml::from_str(text).unwrap_or_else(|e| panic!("{e}"));
+    // Reading changes nothing; "kept" is its own answer.
+    assert_eq!(s.confirm.len(), 1);
+    assert_eq!(s.legacy_confirm, None);
+    s.legacy_confirm = Some(LegacyConfirm::Kept);
+    let kept = toml::to_string(&s).unwrap_or_default();
+    assert!(kept.contains("legacy_confirm = \"kept\""), "{kept}");
+    assert!(!s.changes_gameplay(), "kept stays schema 1");
+    s.convert_legacy();
+    assert!(s.confirm.is_empty() && s.reject.is_empty());
+    assert_eq!(s.legacy_confirm, None);
+    assert_eq!(s.confirmed("g:t.car"), Some("g:roam:tf.car".into()));
+    assert_eq!(s.entry_of("g:own.car"), Some(Entry::Own));
+    assert_eq!(
+        s.confirmed("g:new.car"),
+        Some("g:menu:stego".into()),
+        "untouched"
+    );
+    assert_eq!(s.skin.len(), 3);
+}

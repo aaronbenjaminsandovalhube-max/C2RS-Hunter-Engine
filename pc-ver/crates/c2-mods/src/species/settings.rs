@@ -208,6 +208,14 @@ pub const SETTINGS_VERSION: u32 = 1;
 /// review in a recipe not yet reviewed for it (`reviewed`).
 pub const REVIEW_FOR: &str = "0.8.0";
 
+/// The answer to the review of earlier `[[confirm]]` keys (D54).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LegacyConfirm {
+    /// Keep their original meaning: names only, never menu identity.
+    Kept,
+}
+
 /// Where the user put a skin (D53).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
@@ -320,6 +328,12 @@ pub struct SpeciesSettings {
     /// The earlier form of "on its own" (`own`), kept the same way.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reject: Vec<String>,
+    /// The user's answer to the review of the earlier `[[confirm]]` keys
+    /// (D54): `"kept"` keeps their original meaning and stops asking.
+    /// Viewing the review sets nothing; converting moves them into
+    /// `[[skin]]`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legacy_confirm: Option<LegacyConfirm>,
     /// Lost variant IDs the user rebound to a new one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rebind: Vec<Rebind>,
@@ -505,6 +519,26 @@ impl SpeciesSettings {
             self.skin.retain(|c| !c.is_empty());
             self.confirm.retain(|c| c.species != id);
         }
+    }
+
+    /// Converts every earlier `confirm` and `reject` into `[[skin]]`
+    /// answers with the same place (D54). A converted confirmation of a
+    /// skin with an entry of its own is then picked with its species too;
+    /// nothing else changes. Clears the "kept" answer.
+    pub fn convert_legacy(&mut self) {
+        let confirms = std::mem::take(&mut self.confirm);
+        let rejects = std::mem::take(&mut self.reject);
+        for c in confirms {
+            if !self.skin.iter().any(|s| s.id == c.candidate) {
+                self.set_entry(&c.candidate, Some(Entry::Species(c.species)));
+            }
+        }
+        for id in rejects {
+            if !self.skin.iter().any(|s| s.id == id) {
+                self.set_entry(&id, Some(Entry::Own));
+            }
+        }
+        self.legacy_confirm = None;
     }
 
     /// Whether the recipe still needs the user's review of [`REVIEW_FOR`]'s

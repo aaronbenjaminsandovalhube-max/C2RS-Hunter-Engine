@@ -435,10 +435,12 @@ impl Extras {
     }
 
     /// The Add-ons page's Variant manager (D53).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn species_ui(
         &mut self,
         ui: &mut egui::Ui,
         r: &mut Recipe,
+        recipe_path: &std::path::Path,
         game: &[PathBuf],
         folders: &BTreeMap<String, PathBuf>,
         handle: &mut crate::jobs::Handle,
@@ -454,6 +456,11 @@ impl Extras {
                 catalog: self.catalog.as_ref(),
                 reading: self.catalog_reading,
                 error: self.catalog_error.as_deref(),
+            },
+            variants::Place {
+                recipe_path,
+                game,
+                folders,
             },
             &mut self.variants,
             handle,

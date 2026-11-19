@@ -363,12 +363,16 @@ fn sexed(v: &PackedVariant) -> Option<(String, Sex)> {
 /// recipe's own corrections (which win): each variant placed in another
 /// species, with the species whose identity it takes (a merge's members).
 /// Model-only skins and variants already there are not listed.
+///
+/// Only `[[skin]]` placements: an earlier `[[confirm]]` keeps its original
+/// meaning (names in the record and the Field Guide, never menu identity)
+/// until the user converts it (D54).
 pub fn identity_follows(
     packed: &Packed,
     settings: &SpeciesSettings,
 ) -> Vec<(VariantId, Vec<SpeciesId>)> {
     let mut out = Vec::new();
-    for c in &settings.skins() {
+    for c in &settings.skin {
         let Some(Entry::Species(t)) = &c.entry else {
             continue;
         };

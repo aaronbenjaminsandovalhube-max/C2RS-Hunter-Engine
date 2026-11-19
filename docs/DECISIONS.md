@@ -36,7 +36,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D53) is the full list. In force:
+decision table (D1-D54) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -135,6 +135,23 @@ decision table (D1-D53) is the full list. In force:
   user reviewed) are separate from the recipe schema; a recipe not reviewed for 0.8.0 lists the
   registry's changes from its last build (identities, automatic skins, groupings), each answer
   saved. Schema 2 only for what the earlier keys could not say.
+- **Preview without a build; earlier confirmations keep their meaning (D54).** `c2-pc recipe preview`
+  runs a build's own steps (`prepare_build`, `final_packed`) on the pack in memory and writes only the
+  registry (`SPECIES.TOML`, `_RES.TXT`, `PREVIEW.TOML`) into the launcher's cache
+  (`previews/recipe-<id>`); standalones are combined in its own folder, removed afterwards. Mod files
+  are found by name (`recipe::Match::Presence`), not hashed, and the base's hash list is not checked;
+  the status says so, and lists anything that leaves the preview incomplete (unreadable sources,
+  mapping mismatches, answers a build refuses), which the launcher shows as incomplete, never as a
+  resolved registry. On the mixed Anachronous + Genesis + add-ons recipe its `SPECIES.TOML` and
+  `_RES.TXT` are byte-identical to a build's (8 s against 70 s in a debug build, hashing being most of
+  a build). The Variant manager runs it on a thread from the recipe as edited, after a change settles,
+  with a 5-minute limit and a Refresh button; the last build is shown only if the preview fails.
+  An earlier `[[confirm]]` keeps its original meaning (names only, never menu identity): D53's implied
+  identity applies to `[[skin]]` only. The Variant manager lists each confirmed animal whose identity
+  conversion would change, with what changes (hunt menu, spawning, rarity, grouping, stats, record),
+  and offers Keep original behaviour (`legacy_confirm = "kept"`, schema 1) or Convert to the new
+  variant system (the recipe file backed up as `*.before-variant-conversion.bak`, keys moved into
+  `[[skin]]`). Opening, reading or building never rewrites the keys.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
 - **Not done.** The Field Guide on the consoles.

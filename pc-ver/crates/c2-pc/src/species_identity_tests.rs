@@ -660,3 +660,80 @@ fn a_secret_skin_reaches_the_field_guide_and_changes_nothing_else() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&base_dir);
 }
+
+#[test]
+fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
+    // D54: the same recipe previewed and built.
+    let settings = "[[settings.species.skin]]\nid = \"base:troodon.car\"\n\
+                    entry = \"base:menu:stegosaurus\"\n\
+                    [[settings.species.skin]]\nid = \"base:stego_m.car\"\nsecret = true\n";
+    let (dir, huntdat) = build_with("preview", settings, None, false);
+    let recipe = dir.join("genesis.toml");
+    let game = dir.join("game");
+    let out = dir.join("preview");
+    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
+        .expect("preview");
+    let (status, review) = c2_mods::species::preview::read(&out).expect("read");
+    assert!(status.complete, "{status:?}");
+    assert!(review.is_some());
+    for f in ["SPECIES.TOML", "_RES.TXT"] {
+        assert_eq!(
+            std::fs::read(huntdat.join(f)).expect("built"),
+            std::fs::read(out.join("HUNTDAT").join(f)).expect("previewed"),
+            "{f}"
+        );
+    }
+    // Only the registry: no game files, no combine left behind.
+    let mut names: Vec<String> = std::fs::read_dir(out.join("HUNTDAT"))
+        .expect("dir")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["SPECIES.TOML", "_RES.TXT"]);
+    assert!(!out.join("games").exists());
+    // A mod the recipe needs and the folders lack: incomplete, said so.
+    let missing = dir.join("missing.toml");
+    std::fs::write(
+        &missing,
+        "[recipe]\nid = \"genesis-like\"\n[[mods]]\nid = \"raptors\"\n\
+         files = { \"HUNTDAT/R.CAR\" = \"sha256:00\" }\n",
+    )
+    .expect("recipe");
+    let out2 = dir.join("preview-missing");
+    assert!(crate::preview_cli::run(&missing, &missing, &[game], &[], &out2).is_err());
+    let (status, review) = c2_mods::species::preview::read(&out2).expect("read");
+    assert!(!status.complete);
+    assert!(
+        status.problems[0].contains("'raptors' not found"),
+        "{status:?}"
+    );
+    assert!(review.is_none(), "no registry shown as resolved");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_earlier_confirm_keeps_its_original_meaning_until_converted() {
+    // D54: the pre-0.8 key names Troodon as a Stegosaurus skin only.
+    let legacy = "[[settings.species.confirm]]\ncandidate = \"base:troodon.car\"\n\
+                  species = \"base:menu:stegosaurus\"\n";
+    let (dir, huntdat) = build_with("legacy-confirm", legacy, None, false);
+    let (base_dir, base) = build_with("legacy-base", "", None, false);
+    assert_eq!(
+        built_chars(&huntdat),
+        built_chars(&base),
+        "menu identity and spawning as without it"
+    );
+    assert_eq!(built_chars(&huntdat)[3].get(&["menuSlot"]), Some("-2"));
+    // The record and the Field Guide still list it with Stegosaurus.
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    let sets = crate::species_play::guide_skins(&p);
+    assert!(sets
+        .iter()
+        .any(|s| s.animal == "Stegosaurus" && s.skins.iter().any(|k| k.id == "base:troodon.car")));
+    // The recipe file is not rewritten by a build.
+    let text = std::fs::read_to_string(dir.join("genesis.toml")).expect("recipe");
+    assert!(text.contains("[[settings.species.confirm]]"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&base_dir);
+}

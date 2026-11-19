@@ -10,6 +10,7 @@
 
 mod fix;
 mod issues;
+mod legacy;
 mod picker;
 
 use c2_formats::mee::MenuIdentity;
@@ -56,17 +57,63 @@ fn choice_for(i: MenuIdentity, review: &Review) -> Option<MenuChoice> {
     })
 }
 
+/// Where the shown registry comes from.
+enum Shown {
+    /// The preview of the recipe as it is now (or just before the last
+    /// change, while a new one runs).
+    Preview {
+        current: bool,
+        complete: bool,
+    },
+    /// The last build, the preview having failed.
+    LastBuild,
+    None,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn ui(
     ui: &mut egui::Ui,
     r: &mut Recipe,
     dinos: Dinos,
+    inputs: &super::preview::Inputs,
     state: &mut Editor,
     handle: &mut crate::jobs::Handle,
     tools: Option<&std::path::Path>,
 ) {
     let catalog = dinos.catalog;
-    let built = review::read(r, &mut state.review);
-    let rv = built.as_ref().ok().and_then(Option::as_ref);
+    // The preview first; the last build only when the preview failed.
+    let preview = state
+        .preview
+        .result(inputs)
+        .map(|(o, current)| (o.clone(), current));
+    let running = state.preview.running_since();
+    let (shown, owned, status, preview_error): (Shown, Option<Review>, _, Option<String>) =
+        match preview {
+            Some((Ok((status, Some(rv))), current)) => (
+                Shown::Preview {
+                    current,
+                    complete: status.complete,
+                },
+                Some(rv),
+                Some(status),
+                None,
+            ),
+            other => {
+                let (status, error) = match other {
+                    Some((Ok((status, None)), _)) => {
+                        let e = status.problems.join("; ");
+                        (Some(status), Some(e))
+                    }
+                    Some((Err(e), _)) => (None, Some(e)),
+                    _ => (None, None),
+                };
+                match review::read(r, &mut state.review) {
+                    Ok(Some(rv)) if error.is_some() => (Shown::LastBuild, Some(rv), status, error),
+                    _ => (Shown::None, None, status, error),
+                }
+            }
+        };
+    let rv = owned.as_ref();
     let names: Vec<(String, String)> = catalog
         .map(|c| {
             c.species
@@ -76,19 +123,21 @@ pub(super) fn ui(
         })
         .unwrap_or_default();
     let list = issues::issues(&r.settings.species, catalog, rv);
+    let legacy_items = legacy::items(&r.settings.species, rv);
+    let asking = legacy::asking(&r.settings.species, &legacy_items);
     let all = rv.map_or_else(Vec::new, |rv| {
         picker::choices(rv, &r.settings.species, &names)
     });
 
     ui.horizontal(|ui| {
         ui.label(RichText::new("Variant manager").color(theme::section()));
-        if !list.is_empty() {
+        let n = list.len() + usize::from(asking);
+        if n > 0 {
             ui.label(RichText::new("!").color(theme::red()).strong())
                 .on_hover_text(format!(
-                    "{} skin{} need{} your decision",
-                    list.len(),
-                    if list.len() == 1 { "" } else { "s" },
-                    if list.len() == 1 { "s" } else { "" }
+                    "{n} item{} need{} your decision",
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "s" } else { "" }
                 ));
         }
     });
@@ -103,15 +152,25 @@ pub(super) fn ui(
         ui.label(RichText::new("Reading the add-ons…").color(theme::dim()));
     }
     registry_level(ui, r);
+    if status_ui(
+        ui,
+        &shown,
+        running,
+        status.as_ref(),
+        preview_error.as_deref(),
+    ) {
+        state.preview.refresh();
+    }
     ui.add_space(4.0);
 
     let mut acts: Vec<Act> = Vec::new();
     let mut fix_req: Option<(String, String, bool, Option<String>)> = None;
+    legacy::ui(ui, r, &legacy_items, inputs.recipe_path.as_path(), rv);
     issues_ui(ui, r, &list, rv, &mut acts, &mut fix_req);
     ui.add_space(6.0);
 
-    match &built {
-        Ok(Some(rv)) => {
+    match rv {
+        Some(rv) => {
             ui.horizontal(|ui| {
                 ui.label("Find an entry");
                 ui.add(egui::TextEdit::singleline(&mut state.manager.filter).desired_width(200.0));
@@ -128,16 +187,12 @@ pub(super) fn ui(
                 &mut acts,
             );
         }
-        Ok(None) => help(
+        None if running.is_some() => {}
+        None => help(
             ui,
-            "The entries appear once the instance has been played or built with the species \
-             registry.",
+            "The entries appear once the preview of this recipe is ready (choose the base game \
+             and the folders of its mods first).",
         ),
-        Err(e) => {
-            ui.label(
-                RichText::new(format!("Could not read the last build: {e}")).color(theme::dim()),
-            );
-        }
     }
     let mut moved = None;
     review::apply(r, acts, &mut moved);
@@ -167,6 +222,88 @@ pub(super) fn ui(
             None => {}
         }
     }
+}
+
+/// Where the shown registry comes from, whether a preview is running, and
+/// why a preview is incomplete or failed. True when Refresh was clicked.
+fn status_ui(
+    ui: &mut egui::Ui,
+    shown: &Shown,
+    running: Option<std::time::Instant>,
+    status: Option<&c2_mods::species::preview::Status>,
+    error: Option<&str>,
+) -> bool {
+    let mut refresh = false;
+    if let Some(at) = running {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(
+                RichText::new(format!(
+                    "Working out the species of this recipe… ({} s)",
+                    at.elapsed().as_secs()
+                ))
+                .color(theme::dim()),
+            );
+        });
+    }
+    match shown {
+        Shown::Preview { current, complete } => {
+            let text = if *current {
+                "Preview of this recipe as it is now, not built: a build makes the same species."
+            } else {
+                "Preview from before your last change; a new one follows."
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(text).color(theme::dim()));
+                refresh = ui
+                    .small_button("Refresh")
+                    .on_hover_text("Work it out again (after changing mod files on disk).")
+                    .clicked();
+            });
+            if !complete {
+                ui.label(
+                    RichText::new(
+                        "Incomplete preview: some species may be missing or wrong until this is \
+                         fixed.",
+                    )
+                    .color(theme::red()),
+                );
+            }
+        }
+        Shown::LastBuild => {
+            ui.label(
+                RichText::new(
+                    "The preview failed; showing the last build, which may differ from the recipe \
+                     now.",
+                )
+                .color(theme::gold()),
+            );
+        }
+        Shown::None => {}
+    }
+    if let Some(e) = error.filter(|e| !e.is_empty()) {
+        ui.label(RichText::new(format!("Preview: {e}")).color(theme::red()));
+    }
+    if let Some(s) = status {
+        if !s.complete && error.is_none() {
+            for p in &s.problems {
+                ui.label(RichText::new(format!("  {p}")).color(theme::red()));
+            }
+        }
+        if !s.warnings.is_empty() {
+            egui::CollapsingHeader::new(
+                RichText::new(format!("Preview notes ({})", s.warnings.len())).color(theme::dim()),
+            )
+            .id_salt("preview-notes")
+            .default_open(false)
+            .show(ui, |ui| {
+                for w in &s.warnings {
+                    ui.label(RichText::new(w).color(theme::dim()));
+                }
+            });
+        }
+    }
+    refresh
 }
 
 /// The registry's level for this instance.

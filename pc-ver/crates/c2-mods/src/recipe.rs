@@ -397,7 +397,17 @@ impl Located {
     }
 }
 
-fn check(m: &RecipeMod, root: &Path, dir: &dyn Backend) -> Located {
+/// How [`check`] compares a recipe's files with a folder's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    /// Each file's sha256 against the recipe's (what a build does).
+    Hash,
+    /// Each file's presence only, for a quick look before a build (the
+    /// launcher's species preview); contents are checked when it builds.
+    Presence,
+}
+
+fn check_as(m: &RecipeMod, root: &Path, dir: &dyn Backend, how: Match) -> Located {
     let index: BTreeMap<String, String> = dir.files().into_iter().map(|f| (key(&f), f)).collect();
     let mut l = Located {
         id: m.id.clone(),
@@ -408,6 +418,9 @@ fn check(m: &RecipeMod, root: &Path, dir: &dyn Backend) -> Located {
     for (path, want) in &m.files {
         match index.get(&key(path)) {
             None => l.missing.push(path.clone()),
+            Some(f) if how == Match::Presence => {
+                l.ok.insert(path.clone(), f.clone());
+            }
             Some(f) => match dir.read(f) {
                 Ok(data) => {
                     let got = sha256(&data);
@@ -600,19 +613,29 @@ fn cands_from(
 /// [`SEARCH_DEPTH`] folders down (see [`mods_arg`]), as [`locate`] does mods, its game folder
 /// possibly a few folders down.
 pub fn locate_games(games: &[RecipeMod], dirs: &[PathBuf]) -> Vec<Located> {
+    locate_games_as(games, dirs, Match::Hash)
+}
+
+/// [`locate_games`], comparing files as `how` says.
+pub fn locate_games_as(games: &[RecipeMod], dirs: &[PathBuf], how: Match) -> Vec<Located> {
     let add: fn(&Path, &mut Vec<Cand>) = |d, c| {
         if d.is_dir() {
             game_cands(d, c);
         }
     };
-    locate_among(games, &cands_from(games, dirs, false, add))
+    locate_among(games, &cands_from(games, dirs, false, add), how)
 }
 
 /// Finds each recipe mod in `dirs` (downloads folders, mod folders, or
 /// `ID=FOLDER`: see [`mods_arg`]): the folder named by `folder` or like the
 /// id, else the folder where most listed files match their hashes.
 pub fn locate(r: &Recipe, dirs: &[PathBuf]) -> Vec<Located> {
-    locate_among(&r.mods, &cands_from(&r.mods, dirs, true, mod_cands))
+    locate_as(r, dirs, Match::Hash)
+}
+
+/// [`locate`], comparing files as `how` says.
+pub fn locate_as(r: &Recipe, dirs: &[PathBuf], how: Match) -> Vec<Located> {
+    locate_among(&r.mods, &cands_from(&r.mods, dirs, true, mod_cands), how)
 }
 
 /// One recipe entry checked against the one folder the player gave for it
@@ -625,7 +648,7 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
         mod_cands(dir, &mut cands);
     }
     above_view(m, dir, &mut cands);
-    let l = locate_among(std::slice::from_ref(m), &cands)
+    let l = locate_among(std::slice::from_ref(m), &cands, Match::Hash)
         .pop()
         .unwrap_or_default();
     if l.root.is_none() {
@@ -686,7 +709,7 @@ pub fn entries(r: &Recipe) -> impl Iterator<Item = (&'static str, &RecipeMod, bo
 }
 
 /// Each of `list` among the candidate folders: `(name, root, files, loose)`.
-fn locate_among(list: &[RecipeMod], cands: &[Cand]) -> Vec<Located> {
+fn locate_among(list: &[RecipeMod], cands: &[Cand], how: Match) -> Vec<Located> {
     list.iter()
         .map(|m| {
             let kind = cands.iter().filter(|c| c.3 == m.loose);
@@ -696,7 +719,7 @@ fn locate_among(list: &[RecipeMod], cands: &[Cand]) -> Vec<Located> {
             let named: Vec<_> = kind.clone().filter(|(n, ..)| is_named(n)).collect();
             let named_checks: Vec<_> = named
                 .iter()
-                .map(|(_, root, b, _)| check(m, root, b.as_ref()))
+                .map(|(_, root, b, _)| check_as(m, root, b.as_ref(), how))
                 .collect();
             if let Some(found) = named_checks.iter().find(|l| l.complete()) {
                 return found.clone();
@@ -708,7 +731,7 @@ fn locate_among(list: &[RecipeMod], cands: &[Cand]) -> Vec<Located> {
             {
                 return found;
             }
-            kind.map(|(_, root, b, _)| check(m, root, b.as_ref()))
+            kind.map(|(_, root, b, _)| check_as(m, root, b.as_ref(), how))
                 .filter(|l| !l.ok.is_empty() || !l.mismatched.is_empty())
                 .max_by_key(|l| (l.ok.len(), l.mismatched.len()))
                 .unwrap_or_else(|| Located {

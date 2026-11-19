@@ -430,6 +430,7 @@ impl Editor {
         self.extras.species_ui(
             ui,
             &mut self.recipe,
+            &self.path,
             &game,
             &self.draft.folders,
             handle,

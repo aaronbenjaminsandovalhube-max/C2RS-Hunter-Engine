@@ -17,7 +17,7 @@ use c2_formats::{car, map, res_txt::ResTxt, rsc};
 use crate::{find_ci, find_path};
 
 pub const USAGE: &str = "usage: c2-parity spawns <GAME_DIR> [--areas 1,2|all] \
-[--times 0,1,2|all] [--picked slots|all|none] [--hunts N]";
+[--times 0,1,2|all] [--picked slots|all|none] [--hunts N] [--hash]";
 
 /// The game's characters as `m`'s tables resolve them, models read once
 /// per file (`cache`). Characters without a readable model get none.
@@ -101,6 +101,19 @@ pub struct Column {
     pub label: String,
     pub present: Vec<u32>,
     pub total: Vec<u32>,
+    /// FNV-1a over every placement, seed by seed: each character's type,
+    /// position, heading and scale in placing order. Equal hashes mean the
+    /// same initial placement for every seed (D12, R11).
+    pub placement: u64,
+}
+
+/// Folds `bytes` into an FNV-1a hash.
+fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
 }
 
 /// `hunts` placements of `res` for hunt `h` on `area`, seeds 1..=hunts:
@@ -136,13 +149,19 @@ pub fn simulate(
         label: format!("a{}t{}", h.area.unwrap_or(0), h.time),
         present: vec![0; n],
         total: vec![0; n],
+        placement: 0xcbf2_9ce4_8422_2325,
     };
     for seed in 0..hunts {
         herd.place_mee(area, hunter, &mut MsRand::new(seed + 1), &m.tables, 128);
         let mut seen = vec![false; n];
+        col.placement = fnv(col.placement, &seed.to_le_bytes());
         for c in &herd.chars {
             col.total[c.ctype] += 1;
             seen[c.ctype] = true;
+            col.placement = fnv(col.placement, &(c.ctype as u64).to_le_bytes());
+            for v in [c.pos[0], c.pos[1], c.pos[2], c.alpha, c.scale] {
+                col.placement = fnv(col.placement, &v.to_bits().to_le_bytes());
+            }
         }
         for (p, s) in col.present.iter_mut().zip(seen) {
             *p += u32::from(s);
@@ -195,6 +214,16 @@ pub fn run(args: &[String]) -> Result<()> {
         }
     }
     print(&names, &cols, hunts);
+    if args.iter().any(|a| a == "--hash") {
+        print!("{:>5} {:<26}", "", "placement hash");
+        for c in &cols {
+            print!(
+                " {:>12}",
+                format!("{:012x}", c.placement & 0xffff_ffff_ffff)
+            );
+        }
+        println!();
+    }
     Ok(())
 }
 

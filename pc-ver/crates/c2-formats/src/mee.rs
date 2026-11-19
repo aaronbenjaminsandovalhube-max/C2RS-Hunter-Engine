@@ -203,6 +203,44 @@ pub fn menu_slot(raw: Option<&Block>, resolved: &Block) -> Option<usize> {
         })
 }
 
+/// `menuSlot = -1`: a huntable no menu slot picks, offered as a roaming
+/// animal (an unslotted add-on).
+pub const MENU_SLOT_ROAMING: i32 = -1;
+
+/// `menuSlot = -2`: a huntable no menu slot picks and that is not offered
+/// as a roaming animal either. It still spawns wherever its own tables put
+/// it. Written only by a build with the species registry active
+/// (docs/SPECIES-VARIANTS.md F5: Genesis Troodon, whose `callNo` is
+/// another species' slot).
+pub const MENU_SLOT_UNSELECTABLE: i32 = -2;
+
+/// How a huntable character is picked from the hunt menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuIdentity {
+    /// Its menu slot ([`menu_slot`]).
+    Slot(usize),
+    /// No slot: offered as a roaming animal (huntables only).
+    Roaming,
+    /// No slot, and never offered ([`MENU_SLOT_UNSELECTABLE`]).
+    Unselectable,
+}
+
+/// [`menu_slot`], telling a roaming huntable from one marked
+/// [`MENU_SLOT_UNSELECTABLE`].
+pub fn menu_identity(raw: Option<&Block>, resolved: &Block) -> MenuIdentity {
+    let explicit = raw
+        .and_then(|b| b.get(&["menuSlot"]))
+        .or_else(|| resolved.get(&["menuSlot"]))
+        .map(c_atoi);
+    if explicit == Some(MENU_SLOT_UNSELECTABLE) {
+        return MenuIdentity::Unselectable;
+    }
+    match menu_slot(raw, resolved) {
+        Some(k) => MenuIdentity::Slot(k),
+        None => MenuIdentity::Roaming,
+    }
+}
+
 /// `b` with every applicable conditional block merged in and the others
 /// dropped, recursively.
 pub fn resolve(b: &Block, h: &Hunt) -> Block {
@@ -878,5 +916,46 @@ mod trophy_tests {
             (b.chars.clone(), t.trophies[2].chars.clone()),
             (vec![1], vec![1])
         );
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    fn block(body: &str) -> Block {
+        let text = alloc::format!("characters {{\n{{\n{body}\n}}\n}}\n");
+        let res = ResTxt::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        res.section("characters")
+            .and_then(|s| s.blocks.first().cloned())
+            .unwrap_or_else(|| panic!("no block"))
+    }
+
+    fn identity(body: &str) -> MenuIdentity {
+        let b = block(body);
+        menu_identity(Some(&b), &b)
+    }
+
+    #[test]
+    fn call_number_and_explicit_slots_are_slots() {
+        assert_eq!(identity("ai = 12\ncallNo = 3"), MenuIdentity::Slot(3));
+        assert_eq!(
+            identity("ai = 12\ncallNo = 3\nmenuSlot = 7"),
+            MenuIdentity::Slot(7)
+        );
+    }
+
+    #[test]
+    fn minus_one_roams_and_minus_two_is_never_offered() {
+        assert_eq!(identity("ai = 12\ncallNo = -1"), MenuIdentity::Roaming);
+        assert_eq!(
+            identity("ai = 12\ncallNo = 0\nmenuSlot = -1"),
+            MenuIdentity::Roaming
+        );
+        // Troodon: its callNo names another species' slot.
+        let b = block("ai = 12\ncallNo = 0\nmenuSlot = -2");
+        assert_eq!(menu_identity(Some(&b), &b), MenuIdentity::Unselectable);
+        // menu_slot itself is unchanged: neither has a slot.
+        assert_eq!(menu_slot(Some(&b), &b), None);
     }
 }

@@ -46,7 +46,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, classic: bool) {
         out,
         true,
         classic,
-        false,
+        crate::mods_cli::SpeciesMode::Off,
     )
     .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
 }

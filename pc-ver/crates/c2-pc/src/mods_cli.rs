@@ -344,10 +344,38 @@ impl Verified {
     }
 }
 
+/// The species registry gate of a recipe build (docs/SPECIES-VARIANTS.md
+/// §5), per build of an instance. Off unless asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpeciesMode {
+    /// No registry (the default).
+    #[default]
+    Off,
+    /// `--species-registry`: `HUNTDAT/SPECIES.TOML` is written beside the
+    /// game; nothing else changes.
+    Shadow,
+    /// `--species-registry-active`: also the registry's menu identities
+    /// (P5): a huntable whose `callNo` reuses another species' slot is not
+    /// picked with it. Records, trophies, saves and the Field Guide stay as
+    /// they are.
+    Active,
+}
+
+impl SpeciesMode {
+    /// From the command line's flags.
+    pub fn from_flags(shadow: bool, active: bool) -> Self {
+        match (shadow, active) {
+            (_, true) => Self::Active,
+            (true, false) => Self::Shadow,
+            (false, false) => Self::Off,
+        }
+    }
+}
+
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
-/// `species`: also write the species registry (shadow mode,
-/// `--species-registry`; [`crate::species_cli`]).
+/// `species`: whether to write the species registry, and whether to act on
+/// it ([`SpeciesMode`]; [`crate::species_cli`]).
 #[allow(clippy::too_many_arguments)]
 pub fn build_recipe(
     recipe_path: &Path,
@@ -357,7 +385,7 @@ pub fn build_recipe(
     out: &Path,
     accept_base: bool,
     classic: bool,
-    species: bool,
+    species: SpeciesMode,
 ) -> Result<()> {
     let (r, warnings) = c2_mods::recipe::Recipe::load_checked(recipe_path)?;
     for w in warnings {
@@ -389,7 +417,7 @@ pub fn build_recipe(
     let bases = &bases[..];
     // The species registry, read from each source's own files before the
     // previous build is replaced (shadow mode: warnings only, never fatal).
-    let registries = if species {
+    let registries = if species != SpeciesMode::Off {
         let games: Vec<(String, PathBuf)> = r
             .standalones
             .iter()
@@ -480,7 +508,7 @@ pub fn build_recipe(
     }
     // Add-ons, read from the build itself (their provenance is in the merge,
     // not in the written `_RES.TXT`).
-    let (addons, merged) = if species {
+    let (addons, merged) = if species != SpeciesMode::Off {
         let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
         let addons = crate::species_cli::addon_sources(&pack, &others);
         if let Some(before) = crate::species_cli::previous(out) {
@@ -491,8 +519,26 @@ pub fn build_recipe(
     } else {
         (Vec::new(), Default::default())
     };
+    if species == SpeciesMode::Active {
+        let menu = names
+            .as_ref()
+            .map(|n| n.animals.clone())
+            .unwrap_or_default();
+        let ids = crate::species_cli::apply_identity(
+            &mut pack,
+            &registries,
+            &addons,
+            &merged,
+            &menu,
+            &r.settings.rules.hidden,
+        )
+        .context("species registry: resolving menu identities")?;
+        for line in ids.report().lines() {
+            tracing::info!("species registry: {line}");
+        }
+    }
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
-    if species {
+    if species != SpeciesMode::Off {
         match crate::species_cli::write_packed(out, &registries, &addons, &merged) {
             Ok(notes) => {
                 for n in notes.iter().take(20) {
@@ -572,9 +618,8 @@ pub struct RecipeArgs<'a> {
     pub accept_base: bool,
     /// `recipe build --classic`: Play Vanilla's build (no enhanced rules).
     pub classic: bool,
-    /// `recipe build --species-registry`: also write the species registry
-    /// (shadow mode).
-    pub species: bool,
+    /// `recipe build --species-registry[-active]`.
+    pub species: SpeciesMode,
 }
 
 /// `c2-pc recipe verify|build|new|base ...`.

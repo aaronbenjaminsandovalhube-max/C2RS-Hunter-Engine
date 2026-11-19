@@ -143,7 +143,8 @@ pub fn spawn_picked_anywhere(res: &ResTxt, h: &Hunt, tables: &mut Tables, extra:
         .map(|(i, _)| i)
         .collect();
     // Resolve identity for every animal, including unselected roamers whose
-    // authored radar flag means visible, not selected by the player.
+    // authored radar flag means visible, not selected by the player. One
+    // marked unselectable (-2) has no slot either: -1 here as well.
     for (i, c) in tables.characters.iter_mut().enumerate() {
         let identity = slot(i, &c.block).map_or(-1, |s| s as i32);
         c.block
@@ -251,7 +252,8 @@ pub fn offered(b: &Block) -> bool {
 }
 
 /// The roaming add-ons of a dialect game (a huntable AI, 10-29, with no
-/// menu slot, [`c2_formats::mee::menu_slot`]: they only roam): their
+/// menu slot, [`c2_formats::mee::menu_slot`]: they only roam; not one
+/// marked [`c2_formats::mee::MENU_SLOT_UNSELECTABLE`]): their
 /// character indices, each with the menu slot it is picked by, from
 /// `first_slot` on (after the menu's own).
 pub fn roamers(res: &ResTxt, first_slot: usize) -> Vec<(usize, usize)> {
@@ -269,8 +271,9 @@ pub fn roamers(res: &ResTxt, first_slot: usize) -> Vec<(usize, usize)> {
         .enumerate()
         .filter(|(i, c)| {
             let ai = c.block.get(&["ai"]).map(c_atoi);
-            let slot = c2_formats::mee::menu_slot(raw.get(*i), &c.block);
-            slot.is_none() && ai.is_some_and(|a| (10..30).contains(&a)) && offered(&c.block)
+            let roams = c2_formats::mee::menu_identity(raw.get(*i), &c.block)
+                == c2_formats::mee::MenuIdentity::Roaming;
+            roams && ai.is_some_and(|a| (10..30).contains(&a)) && offered(&c.block)
         })
         .map(|(i, _)| i)
         .zip(first_slot..c2_formats::bits::Bits::LEN - 10)
@@ -682,6 +685,58 @@ mod tests {
         pick_roamers(&unpicked, &mut t, &roamers);
         assert_eq!(t.characters[3].block.get(&["callNo"]), Some("0"));
         assert_eq!(tuning(&t.characters[3].block).menu_slot, Some(-1));
+    }
+
+    /// Genesis-like (docs/SPECIES-VARIANTS.md F5): Troodon's `callNo` is
+    /// Stegosaurus's slot 0; its own tables spawn it on map 1 at night.
+    fn troodon_res(marked: bool) -> ResTxt {
+        let mark = if marked { " menuSlot = -2\n" } else { "" };
+        ResTxt::parse(&format!(
+            "spawntable {{\n spawngroup {{\n  spawnmin = 1\n  spawnmax = 2\n }}\n}}\n\
+             characters {{\n{{\n name = 'Hunter'\n ai = 0\n}}\n\
+             {{\n name = 'Stegosaurus (F)'\n ai = 12\n callNo = 0\n spawninfo {{\n  spawngroup = 0\n  spawnratio = 1\n }}\n}}\n\
+             {{\n name = 'Troodon'\n file = 'troodon.car'\n ai = 14\n callNo = 0\n{mark}\
+             overwrite area1 time2 {{\n  spawninfo {{\n   spawngroup = 0\n   spawnratio = 1\n  }}\n }}\n}}\n}}\n.\n"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn an_unselectable_animal_is_never_picked_by_a_reused_call_number() {
+        let picked = |area, time| Hunt {
+            area: Some(area),
+            time,
+            picked: c2_formats::bits::Bits::bit(0),
+        };
+        // Today (no mark): picking Stegosaurus brings Troodon to map 2 by day.
+        let m = read_picked_anywhere(&troodon_res(false), &picked(2, 1), &[]);
+        assert!(m.tables.characters[2].spawns(), "baseline: F5");
+        assert_eq!(tuning(&m.tables.characters[2].block).menu_slot, Some(0));
+
+        let res = troodon_res(true);
+        let m = read_picked_anywhere(&res, &picked(2, 1), &[]);
+        let t = &m.tables.characters[2];
+        assert!(!t.spawns(), "not picked, so not on map 2");
+        assert_eq!(t.block.get(&["radar"]), None, "not a target");
+        assert_eq!(tuning(&t.block).menu_slot, Some(-1));
+        assert!(
+            m.tables.characters[1].spawns(),
+            "Stegosaurus is still picked"
+        );
+        assert!(roamers(&res, 1).is_empty(), "never offered as a roamer");
+        // Its own rule still holds: map 1 at night, picked or not.
+        for p in [c2_formats::bits::Bits::NONE, c2_formats::bits::Bits::bit(0)] {
+            let night = Hunt {
+                picked: p,
+                ..picked(1, 2)
+            };
+            assert!(read_picked_anywhere(&res, &night, &[]).tables.characters[2].spawns());
+            let day = Hunt {
+                picked: p,
+                ..picked(1, 1)
+            };
+            assert!(!read_picked_anywhere(&res, &day, &[]).tables.characters[2].spawns());
+        }
     }
 
     /// A dialect roamer: huntable AI, no `callNo`, no menu slot, its radar

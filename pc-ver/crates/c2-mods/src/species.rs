@@ -14,6 +14,7 @@
 pub mod addon;
 mod facts;
 mod group;
+pub mod identity;
 mod ids;
 mod morph;
 pub mod packed;

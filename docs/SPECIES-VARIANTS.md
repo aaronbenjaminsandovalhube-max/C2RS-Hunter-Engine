@@ -1,8 +1,10 @@
 # Species & Variant Manager: research and specification
 
-**Status:** revision 3 (2026-11-18). P1-P4 are implemented in shadow mode (§8): the registry is
-built, reported, packed on request and checked at hunt load. Menus, spawning, records, trophies,
-saves and the Field Guide do not read it. Revision 3 adds:
+**Status:** revision 4 (2026-11-19). P1-P4 are implemented in shadow mode (§8): the registry is
+built, reported, packed on request and checked at hunt load. P5's first consumer, registry-backed
+menu identity (§8.7), is implemented behind the active level of the registry gate
+(`--species-registry-active`), off by default. Records, trophies, saves and the Field Guide do not
+read the registry. Revision 4 adds decisions D30-D35 and §8.7. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
 - the implementation record and the registry findings on real data (§8)
@@ -58,6 +60,12 @@ Nothing here is in force until it is recorded in `DECISIONS.md` (§8.4).
 | D28 | `smellK` is handled as a separate original-game parity fix with its own investigation and tests, not in the species-registry change. |
 | D29 | Before gameplay activation: registry discovery covers add-ons, and the Saurophaganax investigation (P0b) and its regression coverage are done before menu or Field Guide resolution changes. |
 | D24 | Every variant's original stats and score relationships are kept unless the user overrides them. Source character names are never changed to ease grouping. Species from unrelated mods are never merged automatically on shared names, rigs, models or spawn slots. P1-P4 stay observational only. |
+| D30 | P5 starts with registry-backed menu identity only (F5). Registry-backed Field Guide, trophy, save and record resolution each need a separate approval. |
+| D31 | The gate has three levels, set per build of an instance: off (default), shadow (`--species-registry`: writes `SPECIES.TOML`, nothing else changes) and active (`--species-registry-active`: also writes the registry's menu identities). Shadow builds are unchanged by P5. The gate stays off by default until P5's regression suite passes. |
+| D32 | Menu identity has five categories: selectable (a slot), roaming (offered as a roamer), unselectable (never picked, never offered, still spawned by its own rules: `menuSlot = -2`), unresolved (today's identity kept) and disabled (left out by the recipe, replaced by a later add-on, or hidden by the instance). Only `menuSlot` is written, and only where the registry's identity differs from today's. |
+| D33 | `callNo` is never treated as species identity. A huntable is unselectable only when its own source is a Modder's Edition dialect game (where `callNo` is just the call it answers), it has no S1/S2 binding, and its `callNo` names one of its own source's menu slots. Every other unbound slot stays unresolved and keeps today's identity. |
+| D34 | Unrelated same-name add-on characters (the two Carcharodontosaurus add-ons) stay separate sources and are never linked automatically. Today's merge, where the later add-on replaces the earlier character, is unchanged and reported. |
+| D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
 
@@ -138,14 +146,13 @@ the game.
     picking a slot only applies `charN` conditions, which Troodon has none of. Our "picked animals
     come on any map" rule (`c2_core::mee::spawn_picked_anywhere`, a project rule) finds a picked
     animal by `mee::menu_slot`, which falls back to `callNo` when no `menuSlot` is written.
-  - **Recommended fix (not implemented; needs approval).** At build time, write an explicit
-    `menuSlot` for each standalone or base character from the registry's bindings: the slot for
-    S1/S2-bound characters, `-1` for a huntable whose `callNo` names a slot it is not bound to
-    (Troodon). Names, character order, `callNo` (still its call) and spawn tables stay as they are,
+  - **Fix (implemented behind the active gate, §8.7).** An active build writes `menuSlot = -2`
+    for a huntable whose `callNo` names one of its own source's slots without a binding (D32,
+    D33). `-1` would have made it a roaming animal on the hunt menu, which the source never
+    offers. Names, character order, `callNo` (still its call) and spawn tables stay as they are,
     so the source's own spawning is unchanged; only our project rule stops treating Troodon as
-    picked. It belongs with the `menuSlot` consumer in P5, behind `species_registry`, with a
-    `c2-parity spawns --picked 0` regression on Genesis (Troodon back to night-only on areas
-    1, 4, 5, 6 and 8). It is not part of skin grouping.
+    picked. On real data the same applies to the rest of Genesis's secondary roster
+    (Amargasaurus, Gigantoraptor, Utahraptor (M)). It is not part of skin grouping.
 - **F6. Recipe groups remove source rarity (code).** Non-owner links are dropped, and members are
   substituted at each spawn. That fits cross-mod links. It would destroy source-native rarity:
   - **Anachronous albinos** are in their own group 10 (rate 0.05, randomised, every map, picked or
@@ -670,7 +677,8 @@ under `pc-ver/(testing)/species-registry/`).
 - **D28, `smellK` (fixed in `d5d99a3`):** its gameplay still needs testing against the original
   Modder's Edition, in particular scent detection distances and AI reactions (who notices, from how
   far, and whether they flee or charge), on the same maps and wind.
-- The F5 fix above (Troodon's `menuSlot`), with P5.
+- The F5 fix is implemented behind the active gate (§8.7); the rest of P5 (presentation, roamer
+  de-duplication, records, trophies, Field Guide) is not started and needs its own approval (D30).
 - Add-on `ME_Res`-style entries: an add-on folder holding only an entry for another engine is left
   out (`ME_Res/` in a collection). Whether to pair such an entry with its sibling copy's model is a
   merge question for a separate, approved change.
@@ -736,3 +744,75 @@ build:
   "Carnivores 2" folder names, not `C+`/`C2`, so it neither drops the `C+` copy nor prefers `C2`.
 - Pinned by `c2-mods/tests/saurophaganax.rs`. Nothing changed; a fix (recognising `C+`/`C2`, and
   pairing `ME_Res/` with a copy's model) is a separate change for approval.
+
+### 8.7 P5: registry-backed menu identity (F5)
+
+**Code.**
+
+| Part | Code | Tests |
+|---|---|---|
+| Identity type, `-2` marker | `c2-formats/src/mee.rs` (`MenuIdentity`, `menu_identity`, `MENU_SLOT_UNSELECTABLE`) | `mee.rs` `identity_tests` |
+| Roamers skip unselectable | `c2-core/src/mee.rs` (`roamers`) | `mee.rs` (`an_unselectable_animal_is_never_picked_by_a_reused_call_number`) |
+| Resolution | `c2-mods/src/species/identity.rs` (`resolve`, `Resolution::apply`, `report`) | `identity/tests.rs` (Genesis base and combined, unresolved, disabled, superseded, no-op game) |
+| Build gate | `c2-pc/src/mods_cli.rs` (`SpeciesMode`), `c2-pc/src/species_cli.rs` (`apply_identity`) | `c2-pc/src/species_identity_tests.rs` (off, shadow and active builds; R7 on the built game) |
+| Placement fingerprint | `c2-parity spawns --hash` (per column, every seed's type, position, heading and scale) | `spawns/tests.rs` |
+
+**How it works.** An active build reads the final `_RES.TXT` before it is written, maps the
+registry onto it as `SPECIES.TOML` does, and compares each huntable's identity today (with no
+area, time or slot condition) with the registry's (D32, D33). A menu species' combined slot is the
+one its variants share today, because the combine renumbers slots. Changed identities go into a
+`_RES.TXT` layer; the build log lists every change, unresolved entry and disabled variant. At
+hunt time `spawn_picked_anywhere` already turns a slotless animal's identity into `-1`, so an
+unselectable animal is not a target, not on the radar as picked, not in the target list, and
+answers calls by its own `callNo` as before.
+
+**Real data** (results under `pc-ver/(testing)/species-p5/`). Each recipe was built off, shadow
+and active from a clean worktree.
+
+| Build | Identities | Changed | Files that differ |
+|---|---|---|---|
+| Anachronous (standalone, as base) | 23 selectable, 13 roaming | 0 | Shadow and active byte-identical; off differs by `SPECIES.TOML` only |
+| Genesis Redux 2.0 (standalone, as base) | 86 selectable, 1 roaming, 21 unselectable | 21 | Active vs shadow: 21 added `menuSlot = -2` lines in `_RES.TXT` |
+| Base + Anachronous + Genesis + 4 add-ons | 121 selectable, 13 roaming, 21 unselectable, 1 unresolved, 1 disabled | 21 | Same 21 lines (Genesis's slot is 19 there) |
+
+- **The 21 unselectable entries** are Genesis's secondary roster: Troodon (16 entries),
+  Amargasaurus (2), Gigantoraptor (2) and Utahraptor (M). Each has `callNo = 0` (the Stegosaurus
+  slot) and no binding. Utahraptor (F) has no `callNo` and was already a roaming animal; it stays
+  one, so the hunt menu is unchanged.
+- **Unresolved (kept):** in the mixed build, Anachronous's map-exclusive Carnotaurus
+  (`models/mapexc/carnotaurus.car`) is slot 26 today. The merge writes that slot by menu name, not
+  its own `callNo`, so the registry does not change it. The merge's cross-source name match may be
+  a compatibility bug of its own; it is recorded for a separate investigation.
+- **Disabled:** the earlier Carcharodontosaurus add-on's character, replaced by the later add-on
+  with the same character name (D34).
+
+`c2-parity spawns`, off vs active:
+
+- **Nothing picked:** identical tables and identical placement fingerprints for every column on
+  all three builds (100 to 2000 hunts).
+- **Anachronous:** identical placement for nothing, slot 0 and every slot picked.
+- **Genesis, Stegosaurus picked (`--picked 0`, 20,000 hunts):** only the 21 rows change. Each now
+  appears exactly in the area/time cells its own rules give it unpicked (Troodon at night on
+  areas 1, 4, 5, 6 and 8; Amargasaurus on area 1 by dusk and day; Gigantoraptor on area 6;
+  Utahraptor (M) on area 7), with the unpicked mean counts to within 0.1. Before, each was in
+  every cell. Every other row is identical. The same holds with every slot picked.
+
+**Gameplay differences with the active gate** (none without it):
+
+- Picking Genesis Stegosaurus no longer brings the 21 secondary-roster animals to every map, and
+  they no longer count as targets (radar colour, target list, the target-placement log). Their
+  kill score is unchanged: dialect games never halve a non-target's score. They still spawn where
+  and when their own rules put them, picked or not, and still answer the call they answered
+  before.
+- In those hunts the other animals' counts are unchanged, but their exact positions differ: the
+  main random sequence no longer includes the removed placements.
+- In the mixed build with every animal picked, each picked animal from another source that comes
+  to a Genesis map through the shared "picked animals on any map" group is placed about once more
+  (for example 3.0 to 4.0 per hunt). That group is sized by every picked animal but shared only by
+  those without their own picked spawns on the map, so it no longer has 21 extra members.
+- Survival pricing: an unselectable animal is priced as a roaming one (no menu slot) instead of as
+  Stegosaurus.
+
+Console packs: the 3DS and Wii U cookers still read a slotless huntable as roaming. Registry
+builds are PC-only (`validate.rs` refuses variants on consoles), so they never see `-2`; a cooker
+change belongs with P11.

@@ -6,8 +6,12 @@
 //!   today's name lookups pick another character than the registry would.
 //! - `recipe build --species-registry` writes `HUNTDAT/SPECIES.TOML` beside
 //!   the pack's other files and prints rebinds a previous build's IDs need.
-//!
-//! Nothing here changes what a hunt, a menu or a record uses.
+//!   Nothing else changes (shadow mode).
+//! - `--species-registry-active` does that and also writes the registry's
+//!   menu identities into the game (P5, [`apply_identity`]): a huntable
+//!   whose `callNo` reuses another species' slot is no longer picked with
+//!   it. Records, trophies, saves and the Field Guide never read the
+//!   registry.
 
 use std::path::{Path, PathBuf};
 
@@ -357,23 +361,20 @@ pub fn addon_sources(pack: &c2_mods::Pack, others: &[&str]) -> Vec<AddonSource> 
     list
 }
 
-/// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out` (shadow mode:
-/// nothing reads it for play): `registries` (base, standalones) mapped by
-/// file prefix, `addons` by the merge's indices carried from `merged` (the
-/// build's merged `_RES.TXT`) onto the written one. Returns the notes.
-pub fn write_packed(
-    out: &Path,
+/// `registries` (base, standalones) mapped onto `res` by file prefix, and
+/// `addons` by the merge's indices carried from `merged` (the build's
+/// merged `_RES.TXT`) onto `res`. Returns the mapping and its notes.
+fn packed_for(
+    res: &ResTxt,
     registries: &[Registry],
     addons: &[AddonSource],
     merged: &ResTxt,
-) -> Result<Vec<String>> {
-    let v = c2_mods::vanilla(&[out.to_path_buf()])?;
-    let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+) -> (packed::Packed, Vec<String>) {
     let mut notes = Vec::new();
     let followed: Vec<Vec<(usize, usize)>> = addons
         .iter()
         .map(|a| {
-            let (kept, lost) = c2_mods::species::addon::follow(&a.indices, merged, &res);
+            let (kept, lost) = c2_mods::species::addon::follow(&a.indices, merged, res);
             for c in lost {
                 notes.push(format!(
                     "{}: character {c} is not in the written game",
@@ -389,7 +390,7 @@ pub fn write_packed(
             if r.source == c2_mods::variants::BASE {
                 None
             } else {
-                packed::infer_prefix(r, &res)
+                packed::infer_prefix(r, res)
             }
         })
         .collect();
@@ -404,19 +405,77 @@ pub fn write_packed(
                 .map(|(a, i)| (&a.registry, packed::Mapping::Indices(i))),
         )
         .collect();
-    let (p, more) = packed::pack(&sources, &res);
+    let (p, more) = packed::pack(&sources, res);
     notes.extend(more);
+    (p, notes)
+}
+
+/// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
+/// registry mapped onto the written `_RES.TXT` ([`packed_for`]). Nothing
+/// reads it for play. Returns the notes.
+pub fn write_packed(
+    out: &Path,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+) -> Result<Vec<String>> {
+    let v = c2_mods::vanilla(&[out.to_path_buf()])?;
+    let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+    let (p, notes) = packed_for(&res, registries, addons, merged);
     let text = p.to_toml().map_err(anyhow::Error::msg)?;
     let path = out.join(packed::PATH);
     std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
     let check = packed::check(&p, &res);
     tracing::info!(
-        "species registry (shadow): {} variants written to {}, {} check mismatches",
+        "species registry: {} variants written to {}, {} check mismatches",
         check.variants,
         path.display(),
         check.mismatches.len()
     );
     Ok(notes)
+}
+
+/// The registry's menu identities for the game `pack` is about to write
+/// (P5, active builds only; [`c2_mods::species::identity`]): resolves
+/// them from `registries` and `addons` (`merged`, the merge's `_RES.TXT`),
+/// with `menu` the hunt menu in slot order and `hidden` the menu names the
+/// instance hides, and writes each changed `menuSlot` into a new
+/// `_RES.TXT` layer. Nothing else in the game changes.
+pub fn apply_identity(
+    pack: &mut c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    menu: &[String],
+    hidden: &[String],
+) -> Result<c2_mods::species::identity::Resolution> {
+    const RES: &str = "HUNTDAT/_RES.TXT";
+    let mut res = read_res(&pack.vfs, RES)?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    let all: Vec<&Registry> = registries
+        .iter()
+        .chain(addons.iter().map(|a| &a.registry))
+        .collect();
+    let superseded: Vec<_> = addons
+        .iter()
+        .flat_map(|a| {
+            a.relations.iter().filter_map(move |rel| match rel {
+                c2_mods::species::addon::Relation::Superseded { character, by } => {
+                    let id = a.registry.characters.get(*character)?.id.clone();
+                    Some((a.registry.source.clone(), id, by.clone()))
+                }
+                _ => None,
+            })
+        })
+        .collect();
+    let r = c2_mods::species::identity::resolve(&p, &all, &superseded, &res, menu, hidden);
+    if r.apply(&mut res) > 0 {
+        let mut layer = c2_vfs::MemBackend::new();
+        layer.insert(RES, res.write().into_bytes());
+        pack.vfs
+            .push("species registry: menu identity", Box::new(layer));
+    }
+    Ok(r)
 }
 
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is
@@ -440,13 +499,13 @@ pub fn check_hunt(huntdat: &Path) {
     match result {
         Ok(c) if c.mismatches.is_empty() => {
             tracing::info!(
-                "species registry (shadow): {} variants match the loaded game",
+                "species registry: {} variants match the loaded game",
                 c.variants
             );
         }
         Ok(c) => {
             tracing::warn!(
-                "species registry (shadow): {} of {} variants do not match the loaded game",
+                "species registry: {} of {} variants do not match the loaded game",
                 c.mismatches.len(),
                 c.variants
             );
@@ -454,6 +513,6 @@ pub fn check_hunt(huntdat: &Path) {
                 tracing::warn!("species registry: {m}");
             }
         }
-        Err(e) => tracing::warn!("species registry (shadow): {}: {e}", path.display()),
+        Err(e) => tracing::warn!("species registry: {}: {e}", path.display()),
     }
 }

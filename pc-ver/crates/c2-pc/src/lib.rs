@@ -39,6 +39,8 @@ mod scene_review;
 mod settings;
 mod sounds;
 mod species_cli;
+#[cfg(test)]
+mod species_identity_tests;
 mod texture_review;
 #[cfg(test)]
 mod texture_review_tests;

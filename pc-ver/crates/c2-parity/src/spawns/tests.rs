@@ -88,3 +88,23 @@ fn the_same_seeds_give_the_same_columns() {
     assert_eq!(run("0,10"), run("0,10"));
     assert_eq!(run("all").total, run("all").total);
 }
+
+#[test]
+fn the_placement_hash_follows_the_placement() {
+    assert_eq!(run("0").placement, run("0").placement);
+    assert_ne!(run("none").placement, run("0").placement);
+    // An unselectable mark on an animal that is not placed either way
+    // leaves the placement as it was (the registry's menu identity, P5).
+    let res = ResTxt::parse(&RES.replace(
+        "name = 'SlotTen'\n file = 'b.car'\n ai = 10\n callNo = 10\n",
+        "name = 'SlotTen'\n file = 'b.car'\n ai = 10\n callNo = 10\n menuSlot = -2\n",
+    ))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let h = Hunt {
+        area: Some(1),
+        time: 1,
+        picked: picked_bits("0").unwrap_or_else(|e| panic!("{e}")),
+    };
+    let marked = simulate(&Area::flat(40), &res, &h, 20, stand_ins).1;
+    assert_eq!(marked.placement, run("0").placement);
+}

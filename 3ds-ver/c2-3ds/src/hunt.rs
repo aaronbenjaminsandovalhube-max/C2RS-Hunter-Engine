@@ -361,6 +361,9 @@ fn new_hunt(
         species: species.to_vec(),
         chars: Vec::new(),
         demo_index: None,
+        // Registry skin draws: from the hunt's seed, apart from the main
+        // sequence (docs/SPECIES-VARIANTS.md D44).
+        skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)),
         ..Default::default()
     };
     // Dialect games: the trophy room's spots (where trophies stand, and
@@ -480,6 +483,14 @@ impl Game {
         let area = load::area_with(vfs, &setup.area, setup.time, true)?;
         progress("rules (_RES.TXT)");
         let menu_rules = Rules::load(vfs)?;
+        // The species registry (docs/SPECIES-VARIANTS.md P11): trophies
+        // taken with a registry token follow their animal; an unreadable
+        // file is left out (the hunt plays as without it).
+        let registry = load::species_registry(vfs).and_then(Result::ok);
+        let mut room = room;
+        if let Some(reg) = &registry {
+            c2_core::dino::registry::remap_room(reg, &mut room);
+        }
         let rules = menu_rules.hunt_with(&setup.area, setup.time, setup.targets, &setup.roamers);
         progress("animals");
         // The trophy room needs only the species on display (every one a
@@ -564,6 +575,18 @@ impl Game {
         }
         if let Some(t) = &rules.tables {
             c2_core::mee::tune(&mut species, t);
+        }
+        // The record's names, trophy identity and skin groups; a draw
+        // never picks a character the plan left unloaded.
+        if let Some(reg) = &registry {
+            c2_core::dino::registry::apply(
+                &mut species,
+                reg,
+                c2_formats::mee::area_of(&setup.area),
+            );
+            c2_core::dino::registry::keep_loaded(&mut species, |i| {
+                cars.get(i).is_some_and(Option::is_some)
+            });
         }
         c2_core::game::price_species(&mut species, &menu_rules.menu);
         let res = &rules.res;

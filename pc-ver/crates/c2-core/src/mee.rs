@@ -243,12 +243,19 @@ fn map_model(b: &Block) -> Option<String> {
 }
 
 /// Whether a roaming entry is one to offer for picking: named (one game
-/// keeps hidden creatures as `?`) and with a model (not its `blank.car`
-/// placeholder). The others still roam where their tables put them.
+/// keeps hidden creatures as `?`), with a model (not its `blank.car`
+/// placeholder), and not marked never offered (`menuSlot = -2`, the
+/// species registry's unselectable animals). The others still roam where
+/// their tables put them.
 pub fn offered(b: &Block) -> bool {
     let name = b.get(&["name"]).unwrap_or_default();
     let file = b.get(&["file"]).unwrap_or_default().to_ascii_lowercase();
-    name.chars().any(char::is_alphabetic) && !file.trim().trim_matches('\'').ends_with("blank.car")
+    let never = b
+        .get(&["menuSlot"])
+        .is_some_and(|n| c_atoi(n) == c2_formats::mee::MENU_SLOT_UNSELECTABLE);
+    name.chars().any(char::is_alphabetic)
+        && !file.trim().trim_matches('\'').ends_with("blank.car")
+        && !never
 }
 
 /// The roaming add-ons of a dialect game (a huntable AI, 10-29, with no
@@ -593,6 +600,29 @@ mod tests {
  deathtype {\n  dieAnim = 5\n  sleepAnim = 6\n }\n\
  idlegroup {\n  startChance = 0.5\n  anim = 2\n  anim = 4\n }\n\
  jumpAnim = 8\n}\n}\n.\n";
+
+    #[test]
+    fn an_unselectable_animal_is_never_offered_but_still_roams() {
+        let res = ResTxt::parse(
+            "spawntable {\n spawngroup {\n  spawnmax = 4\n }\n}\n\
+             characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n name = 'Raptor'\n file = 'raptor.car'\n ai = 13\n menuSlot = -1\n spawninfo {\n  spawngroup = 0\n  spawnratio = 1\n }\n}\n\
+             {\n name = 'Troodon'\n file = 'troodon.car'\n ai = 13\n menuSlot = -2\n spawninfo {\n  spawngroup = 0\n  spawnratio = 1\n }\n}\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let t = Tables::read(
+            &res,
+            &Hunt {
+                area: Some(1),
+                time: 1,
+                picked: c2_formats::bits::Bits::NONE,
+            },
+        );
+        assert!(offered(&t.characters[1].block));
+        assert!(!offered(&t.characters[2].block));
+        assert!(t.characters[2].spawns(), "it keeps its own spawns");
+        assert_eq!(roamers(&res, 20), [(1, 20)]);
+    }
 
     #[test]
     fn selected_animal_spawns_when_map_disables_all_groups() {

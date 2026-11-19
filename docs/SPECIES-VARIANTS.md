@@ -1,9 +1,10 @@
 # Species & Variant Manager: research and specification
 
-**Status:** revision 6 (2026-11-20). P1-P4 are implemented in shadow mode (§8). P5-P9 are
+**Status:** revision 7 (2026-11-19). P1-P4 are implemented in shadow mode (§8). P5-P9 are
 implemented behind the active level of the registry gate, set per instance and **active by default**
 on PC (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
-launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
+launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 7 adds D48
+onward, §8.18 onward and P10-P11; revision 6 added D40
 to D47, §8.10-§8.17, P6-P9; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
@@ -78,6 +79,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D45 | P7 custom rarity is a recipe answer, `[[settings.species.rarity]]` (percentages by variant ID, model-only skins with entries included, per-map overrides by the built game's map number), schema 2. Every variant keeps spawning by its own rules; each spawn redraws its skin from the map's weights on the skin stream, so spawn events, counts and placement stay the source's (R12) and each skin keeps its stats (D5). A distribution not totalling 100 refuses the build, naming the species and map (R13); unticking restores the source's rarity. Eligibility is not narrowed to where the source spawns each skin: the combine renumbers areas, so per-map weights are the tool for that, and the launcher says a skin may now be met where the mod never put it. Weights are per skin, not per morph with the source's sex split (D1): Genesis's 16 entries are weighed one by one. |
 | D46 | P8: the species manager is on the Add-ons page ("Species and skins"), by source mod: skin candidates, then the last build's species with menu identity, lost IDs, score and rarity. The Balance page keeps the recipe's `[[variants]]` cards as "Cross-mod links" and points to the Add-ons page. Origin badges are words in the rows ("by default", "confirmed by you", "chosen by the recipe"); simulated encounter estimates (D20) are not in the launcher yet. |
 | D47 | P9 cross-mod links are recipe answers, `[[settings.species.link]]` (a fixed `link:<name>` ID, an owner species, member species of other sources, optional weights by skin ID), schema 2. Members leave the hunt menu (their names join the build's hidden list; a name the owner shares stays, with a warning) and stop spawning by their own rules; each spawn of the owner draws from every linked skin on the skin stream; weights left out are seeded (each species an equal share, split evenly over its skins). Linked skins take the owner's slot (target and call) and keep their own stats, score, record name and trophies. A malformed link refuses the build. Converting legacy `[[variants]]` cards into links is not done yet; the cards keep working (D9). |
+| D48 | P11: one hunt-load runtime for the registry on every platform. `c2_core::dino::registry::apply` acts on a cooked form (`c2_formats::species_reg`, `HUNTDAT/_SPECIES.TXT`): identities first, then skin groups (generated skin entries, custom rarity, links) in that order, each replacing the members of the ones before; a default in a recipe card keeps the card. The PC game cooks it in memory from `SPECIES.TOML`; `c2-cook` writes it into 3DS packs and Wii U installs from an active build (a shadow build's is not cooked). A console loads part of the characters, so a group's draws keep only loaded ones (`keep_loaded`). Registry trophies follow their animal on the consoles too (`remap_room`); index trophies keep their index. `menuSlot = -2` animals are never offered as roamers (`c2_core::mee::offered`, the cooker's roam list). Console rebuilds stop passing `--no-species-registry` (replaces that part of D40). The Field Guide's skin sets are not cooked. Recipe `[[variants]]` cards still refuse to cook (D9); converting them to links lifts that. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1141,3 +1143,28 @@ members = ["genesis:menu:tyrannosaurus"]
 **Real data** (`pc-ver/(testing)/species-p5/multi-link`): the mixed recipe with that link hides
 "Tyrannosaurus" (`_RULES.TXT`), packs seeded weights 50/50 onto characters #15 and #170, and the
 hunt log reports the link.
+
+### 8.18 P11: the registry on the 3DS and Wii U (D48)
+
+| Part | Code | Tests |
+|---|---|---|
+| Cooked form | `c2-formats/src/species_reg.rs` (`Registry`, `to_text`, `parse`; `HUNTDAT/_SPECIES.TXT`) | round trip, bad lines and versions refused |
+| Cooking | `c2-mods/src/species/cooked.rs` (`cook`: identities, skin groups, rarity, links from `SPECIES.TOML`) | `species_identity_tests.rs` (the link test reads the cooked text back) |
+| Runtime | `c2-core/src/dino/registry.rs` (`apply`, `keep_loaded`, `remap_room`); `c2-pc/src/species_play.rs` (`play_identity` cooks and applies) | `dino::registry` tests; every P5-P9 test in `species_identity_tests.rs` now runs through it |
+| Never offered | `c2-core/src/mee.rs` (`offered` refuses `menuSlot = -2`), `3ds-ver/c2-cook/src/main.rs` (`roam_areas`) | `an_unselectable_animal_is_never_offered_but_still_roams` |
+| Consoles | `c2-cook` (`species_registry` layer, copied into 3DS packs; Wii U installs copy every `HUNTDAT` file); `3ds-ver/c2-3ds/src/hunt.rs`, `wiiu-ver/perf-probe/src/hunt_setup.rs` (remap the room, apply after `tune`, keep loaded draws, skin stream from the hunt's seed) | builds (3DS `cargo 3ds build`, Wii U cross build); hardware checks in `testing-needed.md` |
+| Launcher | `c2-launcher/src/console.rs` (no `--no-species-registry`); `c2-mods/src/validate.rs` (cards point to conversion) | `recipes_preserve_inputs_and_rebuild_combined_games` |
+
+```text
+version	1
+char	9	1115238424013946084	-	Stegosaurus	base:models/main_hunt/stego_f.car
+group	link	15	link:t-rex	T-Rex
+member	170	4	s	genesis:tirex_old1.car
+weights	15:50	170:50
+```
+
+**Real data:** the mixed recipe with the T-Rex link (`pc-ver/(testing)/species-p5/multi-link`)
+cooked as a Wii U install has a `_SPECIES.TXT` of 156 named characters, Saurophaganax's and
+Indoraptor's skin groups and the link; none of its 21 `menuSlot = -2` characters is in `INFO.TXT`'s
+roam list. Anachronous with custom rarity cooked for New 3DS carries the Aerosteon rarity group;
+`c2-cook --check` reads the pack.

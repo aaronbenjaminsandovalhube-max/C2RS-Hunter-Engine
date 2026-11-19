@@ -272,6 +272,15 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     }
     let choice = &fixed;
     let trophy = choice.trophy();
+    // The species registry (docs/SPECIES-VARIANTS.md P11): trophies taken
+    // with a registry token follow their animal; an unreadable file is left
+    // out (the hunt plays as without it).
+    let registry = load::species_registry(&install.vfs).and_then(Result::ok);
+    let mut room = room.clone();
+    if let Some(reg) = &registry {
+        c2_core::dino::registry::remap_room(reg, &mut room);
+    }
+    let room = &room;
     let area_file = if trophy {
         String::from("TROPHY")
     } else {
@@ -357,6 +366,12 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     let (mut species, cars) = load::species_with(&install.vfs, &rules.res, &|i| keep.get(i).copied().unwrap_or(false));
     if let Some(t) = &rules.tables {
         c2_core::mee::tune(&mut species, t);
+    }
+    // The record's names, trophy identity and skin groups; a draw never
+    // picks a character left unloaded.
+    if let Some(reg) = &registry {
+        c2_core::dino::registry::apply(&mut species, reg, c2_formats::mee::area_of(&area_file));
+        c2_core::dino::registry::keep_loaded(&mut species, |i| cars.get(i).is_some_and(Option::is_some));
     }
     c2_core::game::price_species(&mut species, &install.rules.menu);
     let weapons = load::weapons_with(&install.vfs, &rules.res, &|i| carried.contains(&i));
@@ -478,7 +493,9 @@ fn new_hunt(
     let trophy = choice.trophy();
     let mut rng = MsRand::new(seed);
     let player = if trophy { Player::new(area, tables.and_then(|t| t.trophy_start).or(area.trophy_start).unwrap_or(TROPHY_DOOR)) } else { Player::new(area, *area.landings.first().ok_or(-11)?) };
-    let mut herd = Herd { species, ..Default::default() };
+    // Registry skin draws: from the hunt's seed, apart from the main
+    // sequence (docs/SPECIES-VARIANTS.md D44).
+    let mut herd = Herd { species, skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)), ..Default::default() };
     if let Some(t) = tables {
         herd.trophy_spots = t.trophies.clone();
     }

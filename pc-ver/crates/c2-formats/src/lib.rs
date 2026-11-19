@@ -45,6 +45,7 @@ pub mod res_txt;
 pub mod rsc;
 pub mod rules;
 pub mod sav;
+pub mod species_reg;
 pub mod tga;
 pub mod three_df;
 pub mod wav;

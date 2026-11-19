@@ -347,7 +347,10 @@ fn parse_args() -> Result<Args> {
 fn merged(a: &Args, game: &Path) -> Result<Vfs> {
     let mut vfs = merged_game(a, game)?;
     if vfs.resolve(c2_mods::variants::PATH).is_some() {
-        bail!("variant packs currently require the PC runtime; 3DS and Wii U cooking is not supported");
+        bail!("recipe variant cards require the PC runtime; 3DS and Wii U cooking is not supported (convert them to cross-mod links on the Add-ons page)");
+    }
+    if let Some(layer) = species_registry(&vfs)? {
+        vfs.push("species registry", Box::new(layer));
     }
     if let Some(f) = &a.balance {
         let b = c2_mods::balance::Balance::load(f)?;
@@ -369,6 +372,26 @@ fn merged(a: &Args, game: &Path) -> Result<Vfs> {
 }
 
 /// The game's `_RULES.TXT` with the `survival` line (the rest kept).
+/// An active build's species registry, cooked for the consoles
+/// (`HUNTDAT/_SPECIES.TXT`, docs/SPECIES-VARIANTS.md P11): the record's
+/// names, trophy identity and skin groups, which the game applies at hunt
+/// load. `None`: the build has none, or a shadow one (report only).
+fn species_registry(vfs: &Vfs) -> Result<Option<MemBackend>> {
+    let Ok(text) = vfs.read(c2_mods::species::packed::PATH) else {
+        return Ok(None);
+    };
+    let p = c2_mods::species::packed::Packed::parse(&String::from_utf8_lossy(&text))
+        .map_err(anyhow::Error::msg)
+        .context(c2_mods::species::packed::PATH)?;
+    if !p.active {
+        return Ok(None);
+    }
+    let reg = c2_mods::species::cooked::cook(&p);
+    let mut m = MemBackend::new();
+    m.insert(c2_formats::species_reg::PATH, reg.to_text().into_bytes());
+    Ok(Some(m))
+}
+
 fn offer_survival(vfs: &Vfs) -> MemBackend {
     let mut r = c2_core::load::rules(vfs);
     r.survival = true;
@@ -1167,8 +1190,10 @@ fn roam_areas<'a>(
         let raw_chars = raw.section("characters").map_or(&[][..], |s| &s.blocks);
         for (i, ch) in t.characters.iter().enumerate() {
             let ai = ch.block.get(&["ai"]).map(c2_formats::res_txt::c_atoi);
-            let slot = c2_formats::mee::menu_slot(raw_chars.get(i), &ch.block);
-            let roams = slot.is_none() && ai.is_some_and(|a| (10..30).contains(&a));
+            // `menuSlot = -2`: never offered, spawning by its own rules.
+            let roams = c2_formats::mee::menu_identity(raw_chars.get(i), &ch.block)
+                == c2_formats::mee::MenuIdentity::Roaming
+                && ai.is_some_and(|a| (10..30).contains(&a));
             if roams && (!ch.spawn.is_empty() || !ch.packs.is_empty()) {
                 by_char.entry(i).or_default().push(name);
             }
@@ -1256,6 +1281,7 @@ fn main() -> Result<()> {
         c2_formats::rules::PATH,
         c2_formats::dhc::PATH,
         c2_formats::world::PATH,
+        c2_formats::species_reg::PATH,
     ] {
         if vfs.resolve(p).is_some() {
             c.copy(&vfs, p)?;

@@ -1,0 +1,335 @@
+//! `HUNTDAT/_SPECIES.TXT`: the species registry as play needs it
+//! (docs/SPECIES-VARIANTS.md P11). The PC game cooks it in memory from an
+//! active build's `SPECIES.TOML`; `c2-cook` writes it into console packs.
+//! `c2_core::dino::registry::apply` acts on it at hunt load, the same on
+//! every platform.
+//!
+//! One record per line, fields separated by tabs; `;` at the start of a line
+//! starts a comment. Names come last, so they may hold spaces.
+//!
+//! ```text
+//! version 1
+//! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty>
+//! group   <skins|rarity|link> <owner index> <label> <animal>
+//! member  <index> <token> <flags: o s i, or -> <skin>
+//! weights <index>:<weight> ...
+//! map     <area> <index>:<weight> ...
+//! ```
+//!
+//! `char` names a character for the hunter's record and its trophies.
+//! `group` starts a skin group: each spawn of the owner draws one of the
+//! members by the weights (a map's own, else the group's) from the herd's
+//! skin stream. Member flags: `o` it also spawns by its own rules, `s` it
+//! takes the owner's menu slot, `i` the record and trophies name it by the
+//! group's animal and its skin.
+
+#[cfg(not(feature = "std"))]
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+
+pub const PATH: &str = "HUNTDAT/_SPECIES.TXT";
+pub const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Registry {
+    pub characters: Vec<Character>,
+    pub groups: Vec<Group>,
+}
+
+/// A character's identity in the hunter's saves.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Character {
+    pub index: usize,
+    pub token: u64,
+    /// Other trophy tokens that are this character's (rebound IDs, a
+    /// converted variant card's members).
+    pub aliases: Vec<u64>,
+    pub animal: String,
+    /// Its variant ID when its species has two or more skins, else empty.
+    pub skin: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupKind {
+    /// A species' default and its model-only skins' entries (D44).
+    Skins,
+    /// Custom rarity (P7).
+    Rarity,
+    /// A cross-mod link (P9).
+    Link,
+}
+
+impl GroupKind {
+    fn word(self) -> &'static str {
+        match self {
+            GroupKind::Skins => "skins",
+            GroupKind::Rarity => "rarity",
+            GroupKind::Link => "link",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub kind: GroupKind,
+    pub owner: usize,
+    /// A link's ID, else the species' ID (for logs).
+    pub label: String,
+    /// The record's name for members with `identity`.
+    pub animal: String,
+    pub members: Vec<Member>,
+    pub weights: Vec<(usize, f64)>,
+    /// Maps with their own weights, by the game's map number.
+    pub maps: Vec<(u32, Vec<(usize, f64)>)>,
+}
+
+impl Group {
+    /// The weights on map `area`: its own, else the group's.
+    pub fn weights_on(&self, area: Option<u32>) -> &[(usize, f64)] {
+        area.and_then(|a| self.maps.iter().find(|(m, _)| *m == a))
+            .map_or(&self.weights[..], |(_, w)| &w[..])
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Member {
+    pub index: usize,
+    pub token: u64,
+    pub skin: String,
+    pub own_spawns: bool,
+    pub take_slot: bool,
+    pub identity: bool,
+}
+
+fn clean(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
+}
+
+fn weights_text(w: &[(usize, f64)]) -> String {
+    w.iter()
+        .map(|(i, w)| format!("\t{i}:{w}"))
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+impl Registry {
+    pub fn is_empty(&self) -> bool {
+        self.characters.is_empty() && self.groups.is_empty()
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut out = String::from("; the species registry (docs/SPECIES-VARIANTS.md P11)\n");
+        out.push_str(&format!("version\t{VERSION}\n"));
+        for c in &self.characters {
+            let aliases = if c.aliases.is_empty() {
+                "-".to_string()
+            } else {
+                c.aliases
+                    .iter()
+                    .map(|a| a.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            out.push_str(&format!(
+                "char\t{}\t{}\t{aliases}\t{}\t{}\n",
+                c.index,
+                c.token,
+                clean(&c.animal),
+                clean(&c.skin)
+            ));
+        }
+        for g in &self.groups {
+            out.push_str(&format!(
+                "group\t{}\t{}\t{}\t{}\n",
+                g.kind.word(),
+                g.owner,
+                clean(&g.label),
+                clean(&g.animal)
+            ));
+            for m in &g.members {
+                let mut flags = String::new();
+                for (on, f) in [(m.own_spawns, 'o'), (m.take_slot, 's'), (m.identity, 'i')] {
+                    if on {
+                        flags.push(f);
+                    }
+                }
+                if flags.is_empty() {
+                    flags.push('-');
+                }
+                out.push_str(&format!(
+                    "member\t{}\t{}\t{flags}\t{}\n",
+                    m.index,
+                    m.token,
+                    clean(&m.skin)
+                ));
+            }
+            out.push_str(&format!("weights{}\n", weights_text(&g.weights)));
+            for (area, w) in &g.maps {
+                out.push_str(&format!("map\t{area}{}\n", weights_text(w)));
+            }
+        }
+        out
+    }
+
+    /// Reads [`Registry::to_text`]'s form. A line it cannot read is an
+    /// error naming the line: a half-read registry would misname kills.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut out = Registry::default();
+        let mut version = None;
+        for (n, line) in text.lines().enumerate() {
+            let line = line.trim_end_matches('\r');
+            if line.trim().is_empty() || line.starts_with(';') {
+                continue;
+            }
+            let bad = || format!("{PATH} line {}: '{line}'", n + 1);
+            let f: Vec<&str> = line.split('\t').collect();
+            let num = |i: usize| {
+                f.get(i)
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .ok_or_else(bad)
+            };
+            let token = |i: usize| f.get(i).and_then(|s| s.parse::<u64>().ok()).ok_or_else(bad);
+            let text = |i: usize| f.get(i).map_or(String::new(), |s| s.to_string());
+            let weights = |from: usize| -> Result<Vec<(usize, f64)>, String> {
+                f[from..]
+                    .iter()
+                    .filter(|s| !s.is_empty())
+                    .map(|p| {
+                        let (i, w) = p.split_once(':').ok_or_else(bad)?;
+                        Ok((i.parse().map_err(|_| bad())?, w.parse().map_err(|_| bad())?))
+                    })
+                    .collect()
+            };
+            match f[0] {
+                "version" => {
+                    let v = num(1)?;
+                    if v != VERSION as usize {
+                        return Err(format!("{PATH}: version {v} (this build reads {VERSION})"));
+                    }
+                    version = Some(v);
+                }
+                "char" => {
+                    let aliases = match f.get(3) {
+                        Some(&"-") | None => Vec::new(),
+                        Some(a) => a
+                            .split(',')
+                            .map(|t| t.parse::<u64>().map_err(|_| bad()))
+                            .collect::<Result<_, _>>()?,
+                    };
+                    out.characters.push(Character {
+                        index: num(1)?,
+                        token: token(2)?,
+                        aliases,
+                        animal: text(4),
+                        skin: text(5),
+                    });
+                }
+                "group" => {
+                    let kind = match f.get(1) {
+                        Some(&"skins") => GroupKind::Skins,
+                        Some(&"rarity") => GroupKind::Rarity,
+                        Some(&"link") => GroupKind::Link,
+                        _ => return Err(bad()),
+                    };
+                    out.groups.push(Group {
+                        kind,
+                        owner: num(2)?,
+                        label: text(3),
+                        animal: text(4),
+                        members: Vec::new(),
+                        weights: Vec::new(),
+                        maps: Vec::new(),
+                    });
+                }
+                "member" | "weights" | "map" => {
+                    let g = out.groups.last_mut().ok_or_else(bad)?;
+                    match f[0] {
+                        "member" => {
+                            let flags = f.get(3).copied().unwrap_or("-");
+                            g.members.push(Member {
+                                index: num(1)?,
+                                token: token(2)?,
+                                skin: text(4),
+                                own_spawns: flags.contains('o'),
+                                take_slot: flags.contains('s'),
+                                identity: flags.contains('i'),
+                            });
+                        }
+                        "weights" => g.weights = weights(1)?,
+                        _ => {
+                            let area = f
+                                .get(1)
+                                .and_then(|s| s.parse::<u32>().ok())
+                                .ok_or_else(bad)?;
+                            g.maps.push((area, weights(2)?));
+                        }
+                    }
+                }
+                _ => return Err(bad()),
+            }
+        }
+        if version.is_none() && !out.is_empty() {
+            return Err(format!("{PATH}: no version line"));
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_text_form_round_trips() {
+        let r = Registry {
+            characters: vec![Character {
+                index: 9,
+                token: 1_115_238_424_013_946_084,
+                aliases: vec![7, 8],
+                animal: "Stegosaurus".into(),
+                skin: "base:models/main_hunt/stego f.car".into(),
+            }],
+            groups: vec![Group {
+                kind: GroupKind::Link,
+                owner: 15,
+                label: "link:t-rex".into(),
+                animal: "T-Rex".into(),
+                members: vec![
+                    Member {
+                        index: 15,
+                        token: 3,
+                        skin: "base:tirex.car".into(),
+                        own_spawns: true,
+                        ..Default::default()
+                    },
+                    Member {
+                        index: 170,
+                        token: 4,
+                        skin: "genesis:tirex_old1.car".into(),
+                        take_slot: true,
+                        identity: true,
+                        ..Default::default()
+                    },
+                ],
+                weights: vec![(15, 70.0), (170, 30.5)],
+                maps: vec![(3, vec![(15, 100.0)])],
+            }],
+        };
+        let text = r.to_text();
+        assert_eq!(Registry::parse(&text), Ok(r.clone()));
+        assert_eq!(r.groups[0].weights_on(Some(3)), &[(15, 100.0)]);
+        assert_eq!(r.groups[0].weights_on(Some(1)).len(), 2);
+        assert_eq!(r.groups[0].weights_on(None).len(), 2);
+    }
+
+    #[test]
+    fn a_bad_line_or_version_is_refused() {
+        assert!(Registry::parse("version\t2\n").is_err());
+        assert!(Registry::parse("version\t1\nmember\t1\t2\t-\tx\n").is_err());
+        assert!(Registry::parse("version\t1\nchar\tx\t1\t-\ta\t\n").is_err());
+        assert_eq!(Registry::parse(""), Ok(Registry::default()));
+    }
+}

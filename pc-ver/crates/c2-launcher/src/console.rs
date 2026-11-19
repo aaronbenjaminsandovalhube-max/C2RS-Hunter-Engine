@@ -52,11 +52,10 @@ impl RecipeInput {
             if accept_base {
                 args.push("--accept-base".into());
             }
-            // The console cookers read an unselectable animal's `menuSlot =
-            // -2` as roaming, and have no Field Guide skins yet: consoles
-            // build without the species registry until P11
-            // (docs/SPECIES-VARIANTS.md D40).
-            args.push("--no-species-registry".into());
+            // The species registry stays at the recipe's level: `c2-cook`
+            // cooks an active build's into `_SPECIES.TXT`, which the 3DS
+            // and Wii U games apply at hunt load (docs/SPECIES-VARIANTS.md
+            // P11).
             args.extend(["--out".into(), game.display().to_string()]);
             Ok(Self {
                 game,
@@ -128,8 +127,8 @@ mod tests {
             matches!(&steps[..], [Step::Run { args, .. }] if args.windows(2).any(|a| a == ["--overlay", "engine overlay"]))
         );
         assert!(
-            matches!(&steps[..], [Step::Run { args, .. }] if args.iter().any(|a| a == "--no-species-registry")),
-            "consoles build without the species registry"
+            matches!(&steps[..], [Step::Run { args, .. }] if !args.iter().any(|a| a == "--no-species-registry")),
+            "consoles build with the recipe's species registry (P11)"
         );
         assert!(RecipeInput::new(&recipe, &[], &dir, false).is_err());
         std::fs::remove_dir_all(dir).expect("clean fixture");

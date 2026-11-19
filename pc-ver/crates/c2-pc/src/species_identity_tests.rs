@@ -436,6 +436,16 @@ fn a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns() {
     let p = crate::species_play::active_registry(&huntdat).expect("registry");
     assert_eq!(p.links.len(), 1, "{:?}", p.links);
     assert!(p.links[0].seeded);
+    // The consoles' cooked form (P11) reads back as written.
+    let reg = c2_mods::species::cooked::cook(&p);
+    assert_eq!(
+        c2_formats::species_reg::Registry::parse(&reg.to_text()),
+        Ok(reg.clone())
+    );
+    assert_eq!(
+        reg.groups.iter().map(|g| g.kind).collect::<Vec<_>>(),
+        [c2_formats::species_reg::GroupKind::Link]
+    );
     let car = c2_formats::car::Car {
         name_raw: [0; 32],
         mesh: Default::default(),

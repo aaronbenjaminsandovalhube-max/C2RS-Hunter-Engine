@@ -13,6 +13,7 @@
 
 pub mod addon;
 pub mod confirm;
+pub mod cooked;
 mod facts;
 mod group;
 pub mod identity;

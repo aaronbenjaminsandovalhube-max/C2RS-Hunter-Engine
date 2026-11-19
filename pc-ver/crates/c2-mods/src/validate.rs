@@ -534,12 +534,15 @@ fn platform_support(r: &Recipe, p: Platform, warn: &mut impl FnMut(String, Strin
             ),
         );
     }
-    // `c2-cook` refuses variant packs: their runtime is the PC game's.
+    // `c2-cook` refuses recipe variant cards: their runtime is the PC
+    // game's. The species registry's links, rarity and skins cook
+    // (docs/SPECIES-VARIANTS.md P11).
     if !r.variants.is_empty() && matches!(p, Platform::ThreeDs | Platform::WiiU) {
         warn(
             "variants".into(),
             format!(
-                "variants need the PC runtime; a {} pack can't be cooked with them",
+                "variant cards need the PC runtime; a {} pack can't be cooked with them \
+                 (convert them to cross-mod links on the Add-ons page)",
                 p.name()
             ),
         );

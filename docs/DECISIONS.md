@@ -10,10 +10,10 @@ that no add-on changed now keeps its own game's identity; a slot by name is writ
 agrees. This restores the source's behaviour and matches builds without add-ons. Details:
 [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.11.
 
-## 2026-11-19 — Species registry: P1-P9 and the decisions behind them (SPECIES-VARIANTS)
+## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D47) is the full list. In force:
+decision table (D1-D48) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -21,7 +21,7 @@ decision table (D1-D47) is the full list. In force:
   Shadow writes `HUNTDAT/SPECIES.TOML` and changes nothing else. Active also applies menu identity,
   record identity and the Field Guide's skins (D30, D31, D37, D40). Spawning stays each mod's own, so
   instances without DHC OS get the same skins; only the Field Guide's skin viewer is DHC OS's.
-  Console rebuilds pass `--no-species-registry` until the cookers understand `menuSlot = -2` (P11).
+  Console rebuilds use the recipe's level too (D48).
 - **Identity.** Species and variants are identified per source by model key (`<source>:<model>`),
   never by display name; nothing is grouped across sources; source names, order, stats, spawn tables
   and ratios are never changed (D3, D14, D24).
@@ -66,8 +66,13 @@ decision table (D1-D47) is the full list. In force:
 - **Cross-mod links (D47, P9).** `[[settings.species.link]]` joins species of different mods: the
   members leave the hunt menu and stop spawning on their own; the owner's spawns draw from every linked
   skin (seeded equal shares unless weighted). Each skin keeps its stats, score and record.
+- **Consoles (D48, P11).** One hunt-load runtime on every platform (`c2_core::dino::registry`),
+  reading a cooked `HUNTDAT/_SPECIES.TXT` that the PC game makes in memory and `c2-cook` writes into
+  3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
+  follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
+  sets are not cooked; recipe variant cards still refuse to cook.
 - **Not done.** Converting legacy `[[variants]]` cards into links, encounter estimates in the launcher,
-  Android checks and console packs (P10-P11).
+  Android checks (P10).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

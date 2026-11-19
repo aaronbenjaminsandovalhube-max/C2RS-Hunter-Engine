@@ -46,6 +46,7 @@ mod mee_trex;
 mod place;
 pub mod pose;
 pub mod predation;
+pub mod registry;
 mod small;
 mod species;
 #[cfg(test)]

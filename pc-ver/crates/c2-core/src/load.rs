@@ -106,6 +106,17 @@ pub fn rules(vfs: &Vfs) -> c2_formats::rules::Rules {
         .unwrap_or_default()
 }
 
+/// The pack's cooked species registry (`HUNTDAT/_SPECIES.TXT`, written by
+/// `c2-cook` from an active build, docs/SPECIES-VARIANTS.md P11): `None`
+/// when the pack has none; an unreadable one is an error, so the caller can
+/// say so and play without it.
+pub fn species_registry(vfs: &Vfs) -> Option<Result<c2_formats::species_reg::Registry, String>> {
+    let bytes = vfs.read(c2_formats::species_reg::PATH).ok()?;
+    Some(c2_formats::species_reg::Registry::parse(
+        &String::from_utf8_lossy(&bytes),
+    ))
+}
+
 pub fn res(vfs: &Vfs) -> Result<ResData, LoadError> {
     parse(vfs, "HUNTDAT/_RES.TXT", |d| {
         Ok(ResTxt::parse(&String::from_utf8_lossy(d))?.to_data())

@@ -101,7 +101,10 @@ fn a_registry_skin_scores_by_its_own_rules() {
     }
     hunt.herd.chars[0].ctype = 2;
     hunt.add_ship_task(&area, 0, &mut Vec::new());
-    assert_eq!(hunt.room.score, 50, "the albino's own score, not the owner's");
+    assert_eq!(
+        hunt.room.score, 50,
+        "the albino's own score, not the owner's"
+    );
 }
 
 #[test]

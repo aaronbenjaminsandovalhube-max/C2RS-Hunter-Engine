@@ -3,7 +3,7 @@
 **Status:** revision 5 (2026-11-19). P1-P4 are implemented in shadow mode (§8). P5 is implemented
 behind the active level of the registry gate, off by default and set per instance: menu identity
 (§8.7), the record's variant identity, the Field Guide's skins and the launcher's candidate
-confirmations (§8.9). Trophies and saves do not read the registry. Revision 5 adds D36-D38 and
+confirmations (§8.9). Trophies and saves do not read the registry. Revision 5 adds D36-D39 and
 §8.9; revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -68,6 +68,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D36 | Skins no source declares are the user's call: the registry lists candidates (probable same-name characters, model-only files) and the user confirms or rejects each in the launcher's Variant manager, stored per instance in the recipe (`[settings.species]`). Confirmations change names in the record and the Field Guide only, never spawning, menu identity, stats or scores, and never join sources. A confirmed model-only skin is listed but stays undiscovered until it can spawn (P7). |
 | D37 | The registry gate is a recipe setting (`[settings.species] registry`), so the launcher sets it per instance; the command line's flags still apply, and the higher level wins. Play Vanilla turns it off. It stays in recipe schema 1: older builds read it as an unknown key and ignore it. |
 | D38 | Record and Field Guide names are unique across sources: a menu species takes its combined menu entry, a roamer its default variant's name, and a name an earlier source already has gets ` (<source>)` (then a number). The Field Guide names a menu slot's file after its registry species, so files, records and skins agree even when two menu entries share a name. |
+| D39 | Roamer de-duplication by species is not done: the registry groups roamers only on S3 (same name), and the PC hunt menu already shows one entry per name. Re-slotting the hidden duplicates would renumber roamer pick slots for no visible change. Revisit if confirmed cross-name groupings ever reach the menu. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -679,9 +680,10 @@ under `pc-ver/(testing)/species-registry/`).
 - **D28, `smellK` (fixed in `d5d99a3`):** its gameplay still needs testing against the original
   Modder's Edition, in particular scent detection distances and AI reactions (who notices, from how
   far, and whether they flee or charge), on the same maps and wind.
-- P5's remaining presentation items: the hunt setup's carousel preview, portrait fallback and
-  score line still look animals up by name, and roamer de-duplication by species is not done.
-  Trophies and saves do not read the registry (each needs its own approval, D30).
+- Trophies and saves do not read the registry (each needs its own approval, D30). Roamer
+  de-duplication is decided against for now (D39).
+- The gate stays off by default until P5's hand checks pass (`testing-needed.md`); turning it on by
+  default is a separate decision.
 - Add-on `ME_Res`-style entries: paired with the Carnivores 2 copy's files on a Modder's Edition
   base (§8.8).
 
@@ -888,7 +890,7 @@ both folders, over Carnivores 2 and over the Modder's Edition.
 - Tests: `c2-mods/tests/saurophaganax.rs` (both folders, both bases), `loose.rs`
   (`short_per_game_copy_folders_are_recognised`, `the_c_plus_copy_is_left_out_beside_c2`).
 
-### 8.9 P5: records, Field Guide skins and candidate confirmations (D36-D38)
+### 8.9 P5: records, Field Guide skins, hunt setup and candidate confirmations (D36-D39)
 
 **Code.**
 
@@ -915,6 +917,11 @@ both folders, over Carnivores 2 and over the Modder's Edition.
   registry species' name, model and facts (its default variant), not a name lookup (F1, F4).
   Registry species with no file of their own (Genesis's secondary roster) become files once found,
   as secret animals do.
+- The hunt setup follows: its carousel previews use the Field Guide's model, and the portrait
+  fallback and the "Score when killed" line take the slot's default variant
+  (`species_play::default_for_slot`) instead of the first character with the menu's name. Genesis's
+  menu species get a score line (none before, F4); combined Anachronous entries score as the normal
+  skin, not the albino (F1).
 - The launcher's Variant manager has a **Species registry** section: the instance's level, then
   each source's candidates with "Skin of …" (the suggested species first), "Not a skin" and "Undo".
 

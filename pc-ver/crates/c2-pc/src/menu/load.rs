@@ -356,13 +356,21 @@ impl Menu {
                 picked: Bits::ALL,
             };
             let resolved = c2_core::mee::read_picked_anywhere(res, &h, &[]);
+            // An active species registry names each slot's default variant.
+            let registry = crate::species_play::active_registry(&huntdat);
             if let Some(c) = cols.get_mut(1) {
                 for (i, pic) in c.pics.iter_mut().enumerate().filter(|(_, p)| p.is_none()) {
-                    let def = resolved.res.characters.iter().find(|d| {
-                        d.name
-                            .as_deref()
-                            .is_some_and(|n| n.eq_ignore_ascii_case(&c.names[i]))
-                    });
+                    let def = registry
+                        .as_ref()
+                        .and_then(|p| crate::species_play::default_for_slot(p, i))
+                        .and_then(|k| resolved.res.characters.get(k))
+                        .or_else(|| {
+                            resolved.res.characters.iter().find(|d| {
+                                d.name
+                                    .as_deref()
+                                    .is_some_and(|n| n.eq_ignore_ascii_case(&c.names[i]))
+                            })
+                        });
                     *pic = def
                         .and_then(|d| d.file.as_deref())
                         .and_then(|f| model_picture(&mut hud, gpu, &huntdat, f));

@@ -127,5 +127,21 @@ pub fn menu_animal(p: &Packed, slot: usize) -> Option<&str> {
         .and_then(|sp| sp.animal.as_deref())
 }
 
+/// The combined character index of the default variant of the species
+/// picked by hunt-menu slot `slot` (§3.6): the hunt setup's portrait and
+/// score line, instead of the first character with the menu's name.
+pub fn default_for_slot(p: &Packed, slot: usize) -> Option<usize> {
+    let sp = p
+        .sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .find(|sp| sp.menu_slot == Some(slot))?;
+    let variants = || sp.morphs.iter().flat_map(|m| &m.variants);
+    variants()
+        .find(|v| v.id == sp.default)
+        .or_else(|| variants().next())
+        .map(|v| v.index)
+}
+
 #[cfg(test)]
 mod tests;

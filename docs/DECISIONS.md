@@ -3,7 +3,7 @@
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D38) is the full list. In force:
+decision table (D1-D39) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = off | shadow | active` in the
   recipe, or `--species-registry[-active]` on a build (the higher wins); off by default, off in Play
@@ -26,8 +26,10 @@ decision table (D1-D38) is the full list. In force:
   Field Guide only. A confirmed model-only skin is listed and stays `???` until it can spawn (P7).
 - **Merge behaviour kept.** A later add-on still replaces an earlier same-name character; the
   Variant manager reports it (D34). Per-game add-on copies use the copy made for the base (D35).
+- **Hunt setup.** Its preview, portrait fallback and score line use the slot's default variant.
+  Roamers are not re-slotted by species (D39): the menu already shows one entry per name.
 - **Not done.** Registry-backed trophies and saves, score scaling in builds, custom rarity, cross-
-  mod links and console packs (P6-P11).
+  mod links and console packs (P6-P11). The gate stays off by default until the hand checks pass.
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

@@ -39,8 +39,9 @@ pub fn roamer_slots(huntdat: &Path, res: &ResTxt) -> Vec<(usize, usize)> {
     c2_core::mee::roamers(res, first)
 }
 
-/// Each huntable's `basescore`: its `_RES.TXT` entry (matched by name),
-/// with the game's "when picked" changes applied (`overwrite charN`).
+/// Each huntable's `basescore`: its `_RES.TXT` entry (an active species
+/// registry's default variant for its slot, else matched by name), with
+/// the game's "when picked" changes applied (`overwrite charN`).
 pub(super) fn hunt_scores(huntdat: &Path, menu: &MenuData) -> Vec<Option<f32>> {
     let Some(res) = find_file(huntdat, "_RES.TXT")
         .and_then(|p| std::fs::read(p).ok())
@@ -53,14 +54,21 @@ pub(super) fn hunt_scores(huntdat: &Path, menu: &MenuData) -> Vec<Option<f32>> {
         .map(|s| s.blocks.as_slice())
         .unwrap_or_default();
     let unquote = |v: &str| v.trim().trim_matches('\'').to_ascii_lowercase();
+    let registry = crate::species_play::active_registry(huntdat);
     menu.huntables
         .iter()
         .enumerate()
         .map(|(k, h)| {
             let name = h.name.to_ascii_lowercase();
-            let b = chars
-                .iter()
-                .find(|b| b.get(&["name"]).map(unquote).as_deref() == Some(&name))?;
+            let b = registry
+                .as_ref()
+                .and_then(|p| crate::species_play::default_for_slot(p, k))
+                .and_then(|i| chars.get(i))
+                .or_else(|| {
+                    chars
+                        .iter()
+                        .find(|b| b.get(&["name"]).map(unquote).as_deref() == Some(&name))
+                })?;
             let picked = c2_formats::mee::Hunt {
                 area: Some(0),
                 time: 1,
@@ -218,6 +226,43 @@ pub(super) fn game_title(huntdat: &Path) -> String {
 mod roster_tests {
     use super::{animal_order, spawn_homes};
     use c2_formats::res_txt::ResTxt;
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn an_active_registry_gives_a_menu_name_no_character_has_its_score() {
+        // Genesis-like: the menu says "Stegosaurus", the characters
+        // "Stegosaurus (F)"/"(M)" (F4): no score line by name.
+        let dir = std::env::temp_dir().join(format!("c2rs-scores-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(
+            dir.join("_RES.TXT"),
+            "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n name = 'Stegosaurus (F)'\n ai = 10\n callNo = 0\n basescore = 12\n\
+             overwrite char0 {\n basescore = 20\n }\n}\n\
+             {\n name = 'Stegosaurus (M)'\n ai = 10\n callNo = 0\n basescore = 12\n}\n}\n.\n",
+        )
+        .expect("res");
+        let menu = c2_formats::menu_txt::MenuData::from_res(
+            &ResTxt::parse("characters {\n{\n name = 'Stegosaurus'\n ai = 10\n}\n}\n.\n")
+                .expect("menu"),
+        );
+        assert_eq!(super::hunt_scores(&dir, &menu), [None], "today: by name");
+        std::fs::write(
+            dir.join("SPECIES.TOML"),
+            "version = 2\nactive = true\n\n[[sources]]\nid = \"base\"\ndialect = true\n\n\
+             [[sources.species]]\nid = \"base:menu:stegosaurus\"\nslot = 0\nname = \"Stegosaurus\"\n\
+             default = \"base:stego_f.car\"\nanimal = \"Stegosaurus\"\nmenu_slot = 0\n\n\
+             [[sources.species.morphs]]\nid = \"base:menu:stegosaurus/stego\"\nkey = \"stego\"\n\
+             key_from = \"file-pattern\"\n\n[[sources.species.morphs.variants]]\n\
+             id = \"base:stego_f.car\"\nindex = 1\nsource_index = 1\nname = \"Stegosaurus (F)\"\n\
+             file = \"stego_f.car\"\ntoken = 1\n",
+        )
+        .expect("species");
+        // The default variant's score when its slot is picked.
+        assert_eq!(super::hunt_scores(&dir, &menu), [Some(20.0)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     #[allow(clippy::expect_used)]

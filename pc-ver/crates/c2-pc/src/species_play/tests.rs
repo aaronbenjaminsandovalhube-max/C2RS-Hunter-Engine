@@ -17,6 +17,7 @@ slot = 0
 name = "Stegosaurus"
 default = "genesis:models/stego_f.car"
 animal = "Stegosaurus"
+menu_slot = 0
 
 [[sources.species.morphs]]
 id = "genesis:menu:stegosaurus/stego"
@@ -163,4 +164,14 @@ fn only_an_active_registry_is_read_and_it_names_the_record() {
     // One skin only: its name, no skin.
     assert_eq!(tag(4), Some(("Utahraptor (F)".into(), String::new())));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_menu_slot_names_its_species_default_and_record_name() {
+    let p = packed();
+    assert_eq!(default_for_slot(&p, 0), Some(1));
+    assert_eq!(menu_animal(&p, 0), Some("Stegosaurus"));
+    // A roamer has no menu slot.
+    assert_eq!(default_for_slot(&p, 1), None);
+    assert_eq!(menu_animal(&p, 1), None);
 }

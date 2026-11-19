@@ -11,6 +11,7 @@
 //! (§3.4): S1 menu binding, S2 slot condition, S3 shared selection. Same
 //! names, rigs, models or spawn slots across sources never group anything.
 
+pub mod addon;
 mod facts;
 mod group;
 mod ids;

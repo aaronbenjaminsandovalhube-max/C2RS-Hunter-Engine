@@ -478,9 +478,22 @@ pub fn build_recipe(
     for w in c2_mods::validate::validate(&r, names.as_ref(), platform) {
         tracing::warn!("{}: {w}", recipe_path.display());
     }
+    // Add-ons, read from the build itself (their provenance is in the merge,
+    // not in the written `_RES.TXT`).
+    let (addons, merged) = if species {
+        let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
+        let addons = crate::species_cli::addon_sources(&pack, &others);
+        if let Some(before) = crate::species_cli::previous(out) {
+            let regs: Vec<_> = addons.iter().map(|a| a.registry.clone()).collect();
+            crate::species_cli::print_rebinds(&before, &regs);
+        }
+        (addons, pack.merged.res.clone())
+    } else {
+        (Vec::new(), Default::default())
+    };
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
     if species {
-        match crate::species_cli::write_packed(out, &registries) {
+        match crate::species_cli::write_packed(out, &registries, &addons, &merged) {
             Ok(notes) => {
                 for n in notes.iter().take(20) {
                     tracing::info!("species registry: {n}");

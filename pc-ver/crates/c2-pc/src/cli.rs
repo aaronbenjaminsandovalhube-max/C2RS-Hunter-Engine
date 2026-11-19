@@ -24,6 +24,7 @@ const USAGE: &str = "usage:
   c2-pc mod detect <MOD_DIR>... --base <GAME_DIR> [--write]
   c2-pc mod build  <MOD_DIR>... --base <GAME_DIR> --out <DIR>
   c2-pc mod species [ID=]<GAME_DIR>... [--combined BUILT_GAME_DIR]   (the species registry report; shadow mode)
+  c2-pc mod species --base <GAME_DIR> [--overlay DIR]... --mod <ADDON_DIR>...   (the base and its add-ons as sources)
   c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
   c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry]
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
@@ -388,6 +389,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
     }
     // `mod species` reads game folders only: no --base.
     if cmd == "mod" && o.positional.first().map(String::as_str) == Some("species") {
+        let mods = o.values("mod");
+        if !mods.is_empty() {
+            return crate::species_cli::report_build(
+                &mods_cli::bases(o.value("base"), &o.values("overlay"))?,
+                &mods.into_iter().map(PathBuf::from).collect::<Vec<_>>(),
+            );
+        }
         return crate::species_cli::report(
             &o.positional[1..],
             o.value("combined").map(std::path::Path::new),

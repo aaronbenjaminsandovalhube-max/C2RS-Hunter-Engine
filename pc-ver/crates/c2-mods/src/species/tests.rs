@@ -485,7 +485,10 @@ fn packed_maps_onto_combined_indices_by_slug_and_model() {
         packed::infer_prefix(&r, &combined).as_deref(),
         Some("mods/anachronous")
     );
-    let (p, notes) = packed::pack(&[(&r, Some("mods/anachronous"))], &combined);
+    let (p, notes) = packed::pack(
+        &[(&r, packed::Mapping::Prefix(Some("mods/anachronous")))],
+        &combined,
+    );
     let a = p.sources[0]
         .species
         .iter()
@@ -543,7 +546,7 @@ spawninfo{{\n spawngroup = 30\n spawnratio = {ratio}\n}}\n}}\n\
     let good = nested("Aerosteon (Anachronous)", "1");
     let prefix = packed::infer_prefix(&r, &good);
     assert_eq!(prefix.as_deref(), Some("mods/files/mods/anachronous"));
-    let (p, _) = packed::pack(&[(&r, prefix.as_deref())], &good);
+    let (p, _) = packed::pack(&[(&r, packed::Mapping::Prefix(prefix.as_deref()))], &good);
     let c = packed::check(&p, &good);
     assert_eq!(
         (c.variants, c.mismatches.len()),

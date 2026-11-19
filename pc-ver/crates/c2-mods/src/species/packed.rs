@@ -32,6 +32,9 @@ pub struct PackedSource {
     /// when a combined game was combined again); none for the base.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
+    /// Its characters were placed by the merge (an add-on), not by prefix.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_merge: bool,
     pub dialect: bool,
     pub species: Vec<PackedSpecies>,
     /// Every huntable as the registry knew it, for the next build's rebind
@@ -126,54 +129,85 @@ fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, St
         .collect()
 }
 
-/// Maps `sources` (each registry with its combine prefix) onto the combined
-/// `_RES.TXT`. Each variant takes the first unused combined character of
-/// its source with the same model key, preferring one whose name starts
-/// with the source name (the combine appends ` (game)` to clashes). A
-/// variant with none is left out and named in the returned notes.
-pub fn pack(sources: &[(&Registry, Option<&str>)], combined: &ResTxt) -> (Packed, Vec<String>) {
+/// How a source's characters are found in the combined game.
+#[derive(Debug, Clone, Copy)]
+pub enum Mapping<'a> {
+    /// By model key under the combine's file prefix (`None`: unprefixed,
+    /// the base game), as standalones are combined.
+    Prefix(Option<&'a str>),
+    /// `(source character, combined index)` from the merge itself (add-ons,
+    /// [`super::addon::AddonSource::indices`]).
+    Indices(&'a [(usize, usize)]),
+}
+
+/// Maps `sources` onto the combined `_RES.TXT`. Indices from the merge are
+/// claimed first, so a replaced base character is never also mapped to the
+/// base. A prefixed source's variant then takes the first unclaimed
+/// combined character with its model key under its prefix, preferring one
+/// whose name starts with the source name (the combine appends ` (game)`
+/// to clashes). A variant with none is left out and named in the notes.
+pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed, Vec<String>) {
     let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
     let mut notes = Vec::new();
+    let mut claimed = vec![false; blocks.len()];
+    for (_, m) in sources {
+        if let Mapping::Indices(list) = m {
+            for &(_, at) in *list {
+                if let Some(c) = claimed.get_mut(at) {
+                    *c = true;
+                }
+            }
+        }
+    }
     let mut out = Packed {
         version: VERSION,
         sources: Vec::new(),
     };
-    for (reg, prefix) in sources {
-        let mut pool = combined_of(blocks, *prefix);
-        let mut taken = vec![false; pool.len()];
+    for (reg, mapping) in sources {
+        let pool = match mapping {
+            Mapping::Prefix(prefix) => combined_of(blocks, *prefix),
+            Mapping::Indices(_) => Vec::new(),
+        };
         let mut species = Vec::new();
         for s in &reg.species {
             let mut morphs = Vec::new();
             for m in &s.morphs {
                 let mut variants = Vec::new();
                 for v in &m.subvariants {
-                    let key = model_key(&v.model);
-                    let canon = crate::variants::canonical(&v.name);
-                    let fits = |j: usize, by_name: bool| {
-                        !taken[j]
-                            && pool[j].1 == key
-                            && (!by_name
-                                || crate::variants::canonical(&pool[j].2).starts_with(&canon))
+                    let found = match mapping {
+                        Mapping::Indices(list) => list
+                            .iter()
+                            .find(|(c, _)| *c == v.character)
+                            .map(|&(_, at)| at)
+                            .filter(|&at| at < blocks.len()),
+                        Mapping::Prefix(_) => {
+                            let key = model_key(&v.model);
+                            let canon = crate::variants::canonical(&v.name);
+                            let fits = |j: usize, by_name: bool| {
+                                !claimed[pool[j].0]
+                                    && pool[j].1 == key
+                                    && (!by_name
+                                        || crate::variants::canonical(&pool[j].2)
+                                            .starts_with(&canon))
+                            };
+                            (0..pool.len())
+                                .find(|&j| fits(j, true))
+                                .or_else(|| (0..pool.len()).find(|&j| fits(j, false)))
+                                .map(|j| pool[j].0)
+                        }
                     };
-                    let Some(j) = (0..pool.len())
-                        .find(|&j| fits(j, true))
-                        .or_else(|| (0..pool.len()).find(|&j| fits(j, false)))
-                    else {
+                    let Some(index) = found else {
                         notes.push(format!("{}: not in the combined game", v.id));
                         continue;
                     };
-                    taken[j] = true;
-                    let (index, _, name) = &pool[j];
-                    let file = blocks[*index]
-                        .get(&["file"])
-                        .map(unquote)
-                        .unwrap_or_default();
+                    claimed[index] = true;
+                    let field = |k: &str| blocks[index].get(&[k]).map(unquote).unwrap_or_default();
                     variants.push(PackedVariant {
                         id: v.id.clone(),
-                        index: *index,
+                        index,
                         source_index: v.character,
-                        name: name.clone(),
-                        file,
+                        name: field("name"),
+                        file: field("file"),
                         sex: v.sex,
                         weak_id: v.weak_id,
                         token: v.trophy_token,
@@ -204,10 +238,13 @@ pub fn pack(sources: &[(&Registry, Option<&str>)], combined: &ResTxt) -> (Packed
                 morphs,
             });
         }
-        pool.clear();
         out.sources.push(PackedSource {
             id: reg.source.clone(),
-            prefix: prefix.map(str::to_string),
+            prefix: match mapping {
+                Mapping::Prefix(p) => p.map(str::to_string),
+                Mapping::Indices(_) => None,
+            },
+            from_merge: matches!(mapping, Mapping::Indices(_)),
             dialect: reg.dialect,
             species,
             known: super::rebind::known(reg),

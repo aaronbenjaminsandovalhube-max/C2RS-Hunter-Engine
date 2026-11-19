@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use c2_formats::res_txt::ResTxt;
+use c2_mods::species::addon::AddonSource;
 use c2_mods::species::{self, packed, rebind, Registry};
 
 /// One source: its recipe source ID and its game folders (a base may have
@@ -111,11 +112,79 @@ pub fn report(args: &[String], combined: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+/// `c2-pc mod species --base GAME [--overlay DIR]... --mod ADDON...`: the
+/// base and each add-on (a collection's children each) as sources, built in
+/// memory as `mod build` would (nothing is written). Add-on IDs are their
+/// folder's slug (and child folder), as a recipe would name them.
+pub fn report_build(bases: &[PathBuf], mods: &[PathBuf]) -> Result<()> {
+    let v = c2_mods::vanilla(bases)?;
+    let mut sources = Vec::new();
+    for dir in mods {
+        let children = c2_mods::expand_addons(dir);
+        let collection = children.len() > 1;
+        let id = dir
+            .file_name()
+            .map(|n| c2_mods::manifest::slug(&n.to_string_lossy()))
+            .unwrap_or_else(|| "addon".into());
+        for child in children {
+            let mut m = c2_mods::load_mod(&v, &child)
+                .with_context(|| format!("reading mod {}", child.display()))?;
+            let name = child
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            m.variant_origin = Some((id.clone(), collection.then_some(name)));
+            sources.push(m);
+        }
+    }
+    let pack = c2_mods::build(bases, sources)?;
+    let base = registry(&SourceDir {
+        id: c2_mods::variants::BASE.into(),
+        dirs: bases.to_vec(),
+    })?;
+    print!("{}", species::report::text(&base));
+    println!();
+    let addons = addon_sources(&pack, &[c2_mods::variants::BASE]);
+    for a in &addons {
+        print!("{}", a.report());
+        println!();
+    }
+    let ids: Vec<String> = std::iter::once(base.source.clone())
+        .chain(addons.iter().map(|a| a.registry.source.clone()))
+        .collect();
+    for (id, n) in c2_mods::species::addon::id_collisions(&ids) {
+        println!("source-ID collision: {n} sources are '{id}'");
+    }
+    let sources: Vec<(&Registry, packed::Mapping<'_>)> =
+        std::iter::once((&base, packed::Mapping::Prefix(None)))
+            .chain(
+                addons
+                    .iter()
+                    .map(|a| (&a.registry, packed::Mapping::Indices(&a.indices))),
+            )
+            .collect();
+    let (p, notes) = packed::pack(&sources, &pack.merged.res);
+    let check = packed::check(&p, &pack.merged.res);
+    println!(
+        "combined game: {} variants mapped, {} not in it, {} check mismatches",
+        check.variants,
+        notes.len(),
+        check.mismatches.len()
+    );
+    for n in notes.iter().take(30) {
+        println!("  {n}");
+    }
+    for m in check.mismatches.iter().take(30) {
+        println!("  check: {m}");
+    }
+    Ok(())
+}
+
 /// Where the combined game's name lookups (the first character with a menu
 /// entry's name) differ from the registry's default variants.
 fn combined_diffs(reg: &Registry, res: &ResTxt, menu: &[String]) {
     let prefix = packed::infer_prefix(reg, res);
-    let (p, notes) = packed::pack(&[(reg, prefix.as_deref())], res);
+    let (p, notes) = packed::pack(&[(reg, packed::Mapping::Prefix(prefix.as_deref()))], res);
     let blocks = res.section("characters").map_or(&[][..], |s| &s.blocks);
     let name_of = |i: usize| {
         blocks
@@ -263,11 +332,57 @@ pub fn print_rebinds(before: &packed::Packed, registries: &[Registry]) -> usize 
     n
 }
 
+/// The add-ons of a built `pack` as registry sources (an add-on that can't
+/// be read is left out with a warning), and the source-ID collisions among
+/// them and `others`, each named in a warning.
+pub fn addon_sources(pack: &c2_mods::Pack, others: &[&str]) -> Vec<AddonSource> {
+    let list: Vec<AddonSource> = c2_mods::species::addon::discover_addons(pack)
+        .into_iter()
+        .filter_map(|r| match r {
+            Ok(a) => Some(a),
+            Err(e) => {
+                tracing::warn!("species registry: {e}");
+                None
+            }
+        })
+        .collect();
+    let ids: Vec<String> = others
+        .iter()
+        .map(|s| s.to_string())
+        .chain(list.iter().map(|a| a.registry.source.clone()))
+        .collect();
+    for (id, n) in c2_mods::species::addon::id_collisions(&ids) {
+        tracing::warn!("species registry: {n} sources share the ID '{id}'");
+    }
+    list
+}
+
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out` (shadow mode:
-/// nothing reads it for play). Returns the mapping notes.
-pub fn write_packed(out: &Path, registries: &[Registry]) -> Result<Vec<String>> {
+/// nothing reads it for play): `registries` (base, standalones) mapped by
+/// file prefix, `addons` by the merge's indices carried from `merged` (the
+/// build's merged `_RES.TXT`) onto the written one. Returns the notes.
+pub fn write_packed(
+    out: &Path,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+) -> Result<Vec<String>> {
     let v = c2_mods::vanilla(&[out.to_path_buf()])?;
     let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
+    let mut notes = Vec::new();
+    let followed: Vec<Vec<(usize, usize)>> = addons
+        .iter()
+        .map(|a| {
+            let (kept, lost) = c2_mods::species::addon::follow(&a.indices, merged, &res);
+            for c in lost {
+                notes.push(format!(
+                    "{}: character {c} is not in the written game",
+                    a.registry.source
+                ));
+            }
+            kept
+        })
+        .collect();
     let prefixes: Vec<Option<String>> = registries
         .iter()
         .map(|r| {
@@ -278,12 +393,19 @@ pub fn write_packed(out: &Path, registries: &[Registry]) -> Result<Vec<String>> 
             }
         })
         .collect();
-    let sources: Vec<(&Registry, Option<&str>)> = registries
+    let sources: Vec<(&Registry, packed::Mapping<'_>)> = registries
         .iter()
         .zip(&prefixes)
-        .map(|(r, s)| (r, s.as_deref()))
+        .map(|(r, s)| (r, packed::Mapping::Prefix(s.as_deref())))
+        .chain(
+            addons
+                .iter()
+                .zip(&followed)
+                .map(|(a, i)| (&a.registry, packed::Mapping::Indices(i))),
+        )
         .collect();
-    let (p, notes) = packed::pack(&sources, &res);
+    let (p, more) = packed::pack(&sources, &res);
+    notes.extend(more);
     let text = p.to_toml().map_err(anyhow::Error::msg)?;
     let path = out.join(packed::PATH);
     std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;

@@ -10,6 +10,14 @@ that no add-on changed now keeps its own game's identity; a slot by name is writ
 agrees. This restores the source's behaviour and matches builds without add-ons. Details:
 [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.11.
 
+## 2026-11-19 — A one-time launcher notice for recipes made before 0.8.0
+
+- The species registry is on for every instance from 0.8.0 (D40), so recipes made earlier can build
+  differently: skins grouped, a few animals no longer on the hunt menu, add-on skins spawning. The
+  launcher shows a notice once (`app/update_notice.rs`) saying so and pointing to the Add-ons page's
+  species panel; dismissing it records its ID in the settings (`notices_seen`). The changelog carries
+  the same warning.
+
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its

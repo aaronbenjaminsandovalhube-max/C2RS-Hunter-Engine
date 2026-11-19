@@ -27,6 +27,7 @@ pub(crate) mod standalones;
 mod storage;
 mod three_ds;
 mod tuning;
+mod update_notice;
 mod vanilla;
 mod wiiu;
 mod windows;
@@ -593,6 +594,7 @@ impl eframe::App for Launcher {
                 });
         });
         self.dialogs(&ctx);
+        self.update_notice(&ctx);
     }
 }
 

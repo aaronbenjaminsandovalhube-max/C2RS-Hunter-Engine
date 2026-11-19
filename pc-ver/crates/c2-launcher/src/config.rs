@@ -305,6 +305,9 @@ pub struct Config {
     /// Instances (by recipe path) that have had the DHC OS terminal
     /// recommended (`app/dhc_hint.rs`): it is asked once each.
     pub dhc_recommended: std::collections::BTreeSet<PathBuf>,
+    /// The update notices already shown (`app/update_notice.rs`), by ID:
+    /// each is shown once.
+    pub notices_seen: std::collections::BTreeSet<String>,
 }
 
 /// Platform output choices last used for one saved instance.

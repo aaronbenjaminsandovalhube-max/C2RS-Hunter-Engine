@@ -55,14 +55,16 @@ pub fn unknown_beside(cat: &Catalog, found: &[Unlisted], appear: &[String]) -> u
 
 /// Area `area`'s survey: its permit and times, the animals and weapons
 /// issued there (each a link, or ALL), the unknown species (`unknown`),
-/// the unlisted species the hunter found there (`identified`: their names,
-/// links after [`links`]'), and the hunter's records there (`rec`; none:
-/// no hunter signed in).
+/// its aquatic dinosaurs (`aquatic`: found, in all), the unlisted species
+/// the hunter found there (`identified`: their names, links after
+/// [`links`]'), and the hunter's records there (`rec`; none: no hunter
+/// signed in).
 pub fn lines(
     cat: &Catalog,
     rules: &Rules,
     area: usize,
     unknown: usize,
+    aquatic: (usize, usize),
     identified: &[String],
     rec: Option<&Record>,
 ) -> Vec<Line> {
@@ -108,6 +110,9 @@ pub fn lines(
         }
         if tab == Tab::Targets {
             v.push(Line::Item(format!("TOTAL DINOSAURS UNKNOWN: {unknown}")));
+            if let Some(l) = aquatic_line(aquatic) {
+                v.push(Line::Item(l));
+            }
             if !identified.is_empty() {
                 v.push(Line::Head("IDENTIFIED, NOT LICENSED"));
                 for n in identified {
@@ -124,6 +129,12 @@ pub fn lines(
         Some(r) => v.extend(records(r, &it.stem, &it.name)),
     }
     v
+}
+
+/// A map's aquatic line, `(found, in all)`: none when no aquatic
+/// dinosaur lives there.
+pub fn aquatic_line((found, all): (usize, usize)) -> Option<String> {
+    (all > 0).then(|| format!("AQUATIC DINOS DISCOVERED: {found} OF {all}"))
 }
 
 /// The hunter's records on the map with file stem `map` and name `title`:

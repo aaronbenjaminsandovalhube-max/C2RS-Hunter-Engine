@@ -23,6 +23,7 @@ pub mod prep;
 pub mod specimen;
 pub mod survey;
 pub mod terminal;
+pub mod wild;
 
 #[cfg(test)]
 mod tests;

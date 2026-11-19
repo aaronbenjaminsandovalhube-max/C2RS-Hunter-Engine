@@ -195,12 +195,13 @@ impl Menu {
             .specimens
             .unlisted
             .iter()
-            .map(|(name, cols, _)| Unlisted {
+            .map(|(name, cols, _, kind)| Unlisted {
                 name: name.clone(),
                 areas: cols
                     .iter()
                     .filter_map(|c| v.map[0].iter().position(|x| x == c))
                     .collect(),
+                kind: *kind,
             })
             .collect();
         let guide = Guide::of(

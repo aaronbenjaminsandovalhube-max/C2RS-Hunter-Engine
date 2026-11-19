@@ -94,7 +94,7 @@ pub fn known(current: &Registry) -> Vec<Known> {
     current
         .characters
         .iter()
-        .filter(|c| c.huntable)
+        .filter(|c| c.huntable || super::Wild::of(c.ai).is_some())
         .map(|c| Known {
             id: c.id.clone(),
             name: c.name.clone(),

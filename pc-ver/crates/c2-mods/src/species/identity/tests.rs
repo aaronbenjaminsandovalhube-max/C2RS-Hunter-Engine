@@ -330,3 +330,34 @@ fn the_recipes_corrections_win_and_are_reported() {
     assert_eq!(menu_slot_of(&res, 2), Some("-1"));
     assert_eq!(menu_slot_of(&res, 3), None);
 }
+
+#[test]
+fn ambient_and_aquatic_animals_never_get_a_menu_identity() {
+    // A dialect game whose ambient and fish reuse Stegosaurus's call
+    // number: a huntable would be made unselectable; these are left alone.
+    let mut res = parse(
+        "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+         {\n name = 'Stegosaurus'\n file = 'stego.car'\n ai = 10\n callNo = 0\n\
+          spawninfo {\n  spawngroup = 0\n  spawnratio = 1\n }\n}\n\
+         {\n name = 'Moschops'\n file = 'mosh.car'\n ai = 1\n callNo = 0\n}\n\
+         {\n name = 'Fish'\n file = 'fish.car'\n ai = 31\n callNo = 0\n}\n}\n\
+         spawntable {\n spawngroup {\n  spawnmax = 2\n }\n}\n",
+    );
+    let menu = names(&["Stegosaurus"]);
+    let r = reg("base", &res, &menu);
+    let (p, _) = pack(&[(&r, Mapping::Prefix(None))], &res);
+    let wild: Vec<_> = p.sources[0]
+        .species
+        .iter()
+        .filter_map(|s| s.wild.map(|w| (s.id.0.clone(), w)))
+        .collect();
+    assert_eq!(wild.len(), 2, "{wild:?}");
+    let got = resolve(&p, &[&r], &[], &res, &menu, &[]);
+    assert!(got
+        .entries
+        .iter()
+        .all(|e| e.name != "Moschops" && e.name != "Fish"));
+    assert_eq!(got.apply(&mut res), 0);
+    assert_eq!(menu_slot_of(&res, 2), None);
+    assert_eq!(menu_slot_of(&res, 3), None);
+}

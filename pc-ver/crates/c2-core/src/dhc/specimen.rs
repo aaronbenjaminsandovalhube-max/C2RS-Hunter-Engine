@@ -47,6 +47,9 @@ pub struct Specimen {
     /// Not in the hunt setup (an unlisted species the hunter found): no
     /// permit is issued for it.
     pub unlisted: bool,
+    /// What kind of find an unlisted species is (P12): an aquatic animal
+    /// or ambient wildlife says so on its file.
+    pub find: super::guide::Find,
     /// Its skins the hunter found (`guide::Guide::skins_of`), and the one
     /// its model shows (none: its own).
     pub skins: Vec<Skin>,
@@ -276,6 +279,9 @@ impl Specimen {
         }
         v.push(Line::Blank);
         v.push(Line::Head("LICENSING"));
+        if let Some(class) = self.find.label() {
+            v.push(Line::Fact("CLASS", class.into()));
+        }
         if self.unlisted {
             v.push(Line::Fact("PERMIT", "NOT ISSUED".into()));
         } else {

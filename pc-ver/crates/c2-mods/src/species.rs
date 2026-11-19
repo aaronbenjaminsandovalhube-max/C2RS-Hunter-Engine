@@ -43,6 +43,37 @@ pub use morph::{KeyFrom, Sex};
 /// Huntable land animals have AI 10 to 29 (as `variants::catalog`).
 const HUNTABLE: std::ops::Range<i32> = 10..30;
 
+/// An animal outside the huntables the registry also keeps (D8, P12):
+/// ambient wildlife (AI 1 to 9) and a dialect game's waders and swimmers
+/// (AI 30 to 34: brachiosaurs, fish, Mosasaurus, Ichthyornis; its land
+/// brachiosaur and anything later stay out, as on the consoles). They get
+/// species, skins, rarity, links and record names, never a menu identity.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Wild {
+    Ambient,
+    Aquatic,
+}
+
+impl Wild {
+    pub fn of(ai: i32) -> Option<Self> {
+        match ai {
+            1..=9 => Some(Wild::Ambient),
+            30..=34 => Some(Wild::Aquatic),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Wild::Ambient => "ambient",
+            Wild::Aquatic => "aquatic",
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SpeciesError {
     /// Two characters of one source end with the same ID (§3.2). Never
@@ -120,6 +151,8 @@ pub enum Kind {
     Menu { slot: usize },
     /// No menu slot picks it.
     Roaming,
+    /// Ambient wildlife or an aquatic animal (P12).
+    Wild(Wild),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -329,7 +362,7 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
     for d in &grouped.species {
         let slot = match d.kind {
             Kind::Menu { slot } => Some(slot),
-            Kind::Roaming => None,
+            Kind::Roaming | Kind::Wild(_) => None,
         };
         let mut variants: Vec<VariantEntry> = d
             .members
@@ -372,6 +405,7 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
                 SpeciesId::menu(src.id, &crate::variants::canonical(&d.display_name))
             }
             Kind::Roaming => SpeciesId::roaming(&default),
+            Kind::Wild(w) => SpeciesId::wild(w, &default),
         };
         let evidence: Vec<Evidence> = variants
             .iter()

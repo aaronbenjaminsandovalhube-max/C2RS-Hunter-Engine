@@ -21,6 +21,54 @@ pub struct Unlisted {
     pub name: String,
     /// The areas (catalog indices) it may turn up on.
     pub areas: Vec<usize>,
+    /// What kind of find it is (docs/SPECIES-VARIANTS.md P12).
+    pub kind: Find,
+}
+
+/// How a species not on the hunt setup joins the guide.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Find {
+    /// A secret or unlicensed dinosaur: found by killing one, being
+    /// killed by one or identifying one through the binoculars; counted
+    /// among a map's unknown dinosaurs until then.
+    #[default]
+    Secret,
+    /// An aquatic dinosaur worth points: found the same way; a map counts
+    /// it on its own line ("aquatic dinos discovered"), not as unknown.
+    Aquatic,
+    /// Ambient wildlife: found the same way, never counted on a map.
+    Ambient,
+    /// An aquatic animal worth no points: listed from the start, never
+    /// counted on a map (it only adds life to the water).
+    AquaticAmbient,
+}
+
+impl Find {
+    /// The kind of an animal of AI `ai` worth `score` points, when it is
+    /// not a huntable (AI 10 to 29): ambient wildlife (1 to 9) and a
+    /// dialect game's waders and swimmers (30 to 34). `None`: neither.
+    pub fn of_wild(ai: i32, score: f32) -> Option<Self> {
+        match ai {
+            1..=9 => Some(Find::Ambient),
+            30..=34 if score > 0.0 => Some(Find::Aquatic),
+            30..=34 => Some(Find::AquaticAmbient),
+            _ => None,
+        }
+    }
+
+    /// Whether the guide lists it without a find.
+    pub fn always(self) -> bool {
+        self == Find::AquaticAmbient
+    }
+
+    /// The heading its file shows under the name; none for a dinosaur.
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Find::Secret => None,
+            Find::Aquatic => Some("AQUATIC"),
+            Find::Ambient | Find::AquaticAmbient => Some("AMBIENT WILDLIFE"),
+        }
+    }
 }
 
 /// One skin variant of a species: a member of its variant group.
@@ -66,6 +114,9 @@ pub struct Guide {
     /// Every skin place of each species with two or more skins, found or
     /// not (the skin box's tiles).
     pub slots: Vec<SkinSlots>,
+    /// Every aquatic dinosaur that may turn up, found or not, with its
+    /// areas: a map's "aquatic dinos discovered" line counts them.
+    pub aquatics: Vec<Unlisted>,
 }
 
 /// A species' skin places in its variant group's order: `Some(k)` is skin
@@ -89,14 +140,12 @@ impl Guide {
         sets: &[SkinSet],
         rec: Option<&Record>,
     ) -> Self {
-        let Some(rec) = rec else {
-            return Guide::default();
-        };
         let listed = |n: &str| cat.animals.iter().any(|a| same(&a.name, n));
         let mut found: Vec<Unlisted> = Vec::new();
         for u in unlisted {
             let name = u.name.trim();
-            if name.is_empty() || listed(name) || !rec.found(name) {
+            let met = u.kind.always() || rec.is_some_and(|r| r.found(name));
+            if name.is_empty() || listed(name) || !met {
                 continue;
             }
             match found.iter_mut().find(|f| same(&f.name, name)) {
@@ -110,9 +159,30 @@ impl Guide {
                 None => found.push(Unlisted {
                     name: name.into(),
                     areas: u.areas.clone(),
+                    kind: u.kind,
                 }),
             }
         }
+        let mut aquatics: Vec<Unlisted> = Vec::new();
+        for u in unlisted.iter().filter(|u| u.kind == Find::Aquatic) {
+            match aquatics.iter_mut().find(|a| same(&a.name, &u.name)) {
+                Some(a) => {
+                    for x in &u.areas {
+                        if !a.areas.contains(x) {
+                            a.areas.push(*x);
+                        }
+                    }
+                }
+                None => aquatics.push(u.clone()),
+            }
+        }
+        let Some(rec) = rec else {
+            return Guide {
+                found,
+                aquatics,
+                ..Guide::default()
+            };
+        };
         let skins = sets
             .iter()
             .filter_map(|set| {
@@ -164,7 +234,22 @@ impl Guide {
             found,
             skins,
             slots,
+            aquatics,
         }
+    }
+
+    /// Area `area`'s aquatic dinosaurs: `(found, in all)`.
+    pub fn aquatic_on(&self, area: usize) -> (usize, usize) {
+        let here: Vec<&Unlisted> = self
+            .aquatics
+            .iter()
+            .filter(|a| a.areas.contains(&area))
+            .collect();
+        let found = here
+            .iter()
+            .filter(|a| self.found.iter().any(|f| same(&f.name, &a.name)))
+            .count();
+        (found, here.len())
     }
 
     /// The skin places of the species called `animal` (none: it has one

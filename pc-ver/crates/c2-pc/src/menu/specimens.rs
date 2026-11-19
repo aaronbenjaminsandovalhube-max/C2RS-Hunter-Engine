@@ -8,7 +8,7 @@
 //! The models a file shows are read when it opens.
 
 use c2_core::dhc::armoury::Arm;
-use c2_core::dhc::guide::{Skin, SkinSet};
+use c2_core::dhc::guide::{Find, Skin, SkinSet};
 use c2_core::dhc::specimen::{height_ratio, unpermitted, used_points, Specimen};
 use c2_core::game::WeaponInfo;
 use c2_formats::res_txt::ResData;
@@ -24,8 +24,10 @@ pub(super) struct Specimens {
     /// The species that may turn up on an area unpicked (a secret animal,
     /// an animal placed without a permit), by name, each once, with the
     /// areas (the area column's items) it may turn up on and its item here
-    /// (a hidden menu animal's own, else one after the column's).
-    pub(super) unlisted: Vec<(String, Vec<usize>, usize)>,
+    /// (a hidden menu animal's own, else one after the column's), and the
+    /// kind of find it is (a secret dinosaur, an aquatic one, ambient
+    /// wildlife: P12).
+    pub(super) unlisted: Vec<(String, Vec<usize>, usize, Find)>,
     /// Each species' skin variants (`VARIANTS.TOML`).
     pub(super) skin_sets: Vec<SkinSet>,
     /// Each one's model (`_RES.TXT`'s `file`).
@@ -249,7 +251,7 @@ impl Specimens {
         // files once found, unless the hunt setup lists them. A hidden menu
         // animal keeps its own item; another gets facts after the column's.
         let listed = facts.len();
-        let mut unlisted: Vec<(String, Vec<usize>, usize)> = Vec::new();
+        let mut unlisted: Vec<(String, Vec<usize>, usize, Find)> = Vec::new();
         let mut extra: Vec<String> = Vec::new();
         for (a, names) in appear.iter().enumerate() {
             for n in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
@@ -269,8 +271,33 @@ impl Specimens {
                         listed + extra.len() - 1
                     }
                 };
-                unlisted.push((n.to_string(), vec![a], k));
+                unlisted.push((n.to_string(), vec![a], k, Find::Secret));
             }
+        }
+        // Ambient wildlife and aquatic animals (P12): files once found (the
+        // aquatic ambients from the start); never on a map's unknown count.
+        let numbers: Vec<Option<u32>> = areas
+            .iter()
+            .map(|p| {
+                p.file_stem()
+                    .and_then(|s| c2_formats::mee::area_of(&s.to_string_lossy()))
+            })
+            .collect();
+        let wild = match dialect {
+            Some(res) => c2_core::dhc::wild::wildlife(res, &numbers),
+            None => original_wild(data, areas.len()),
+        };
+        for w in wild {
+            let name = w.name.trim();
+            let known = facts
+                .iter()
+                .any(|f| f.name.trim().eq_ignore_ascii_case(name))
+                || unlisted.iter().any(|u| u.0.eq_ignore_ascii_case(name));
+            if known {
+                continue;
+            }
+            extra.push(name.to_string());
+            unlisted.push((name.to_string(), w.areas, listed + extra.len() - 1, w.kind));
         }
         // An active registry's species with no file of their own (Genesis's
         // secondary roster: no menu entry, not a roamer): files once found,
@@ -287,8 +314,18 @@ impl Specimens {
                 if known {
                     continue;
                 }
+                // An ambient or aquatic species the game's names didn't
+                // cover (a later source's, renamed by the registry).
+                let kind = match sp.wild {
+                    Some(_) => def_of(name)
+                        .and_then(|d| {
+                            Find::of_wild(d.ai.unwrap_or(0), d.basescore.unwrap_or(0) as f32)
+                        })
+                        .unwrap_or(Find::Ambient),
+                    None => Find::Secret,
+                };
                 extra.push(name.to_string());
-                unlisted.push((name.to_string(), Vec::new(), listed + extra.len() - 1));
+                unlisted.push((name.to_string(), Vec::new(), listed + extra.len() - 1, kind));
             }
         }
         for name in &extra {
@@ -519,4 +556,27 @@ pub(super) fn relief(map: &Path) -> Option<c2_core::model::PreparedModel> {
     read()
         .map_err(|e| tracing::warn!("{}: {e:#}", map.display()))
         .ok()
+}
+
+/// An original game's ambient wildlife (AI 1 to 9), each name once: found
+/// on any map (the original places its ambients everywhere).
+fn original_wild(data: &ResData, areas: usize) -> Vec<c2_core::dhc::guide::Unlisted> {
+    let mut out: Vec<c2_core::dhc::guide::Unlisted> = Vec::new();
+    for d in &data.characters {
+        let (Some(name), Some(ai)) = (d.name.as_deref().map(str::trim), d.ai) else {
+            continue;
+        };
+        let Some(kind) = Find::of_wild(ai, d.basescore.unwrap_or(0) as f32) else {
+            continue;
+        };
+        if name.is_empty() || out.iter().any(|u| u.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        out.push(c2_core::dhc::guide::Unlisted {
+            name: name.to_string(),
+            areas: (0..areas).collect(),
+            kind,
+        });
+    }
+    out
 }

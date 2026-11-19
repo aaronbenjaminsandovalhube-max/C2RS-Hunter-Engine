@@ -53,10 +53,18 @@ pub fn chosen(
             }
             let (species, auto) = match settings.confirmed(&id) {
                 Some(sp) => (SpeciesId(sp.to_string()), false),
-                None => match reg.species.as_slice() {
-                    [only] => (only.id.clone(), true),
-                    _ => continue,
-                },
+                // Ambient and aquatic species don't count: an add-on's
+                // own wildlife leaves its one dinosaur alone.
+                None => {
+                    let mut hunt = reg
+                        .species
+                        .iter()
+                        .filter(|s| !matches!(s.kind, super::Kind::Wild(_)));
+                    match (hunt.next(), hunt.next()) {
+                        (Some(only), None) => (only.id.clone(), true),
+                        _ => continue,
+                    }
+                }
             };
             if !reg.species.iter().any(|s| s.id == species) {
                 continue;

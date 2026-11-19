@@ -327,7 +327,7 @@ fn secret_species_stay_off_the_carousel_and_unnamed() {
         assert!(seen.contains(&a.name), "every listed animal comes round");
     }
     let unknown = survey::unknown(&t.cat, &appear);
-    let lines = survey::lines(&t.cat, &t.rules, t.area, unknown, &[], None);
+    let lines = survey::lines(&t.cat, &t.rules, t.area, unknown, (0, 0), &[], None);
     let said: Vec<String> = lines
         .iter()
         .filter_map(|l| match l {

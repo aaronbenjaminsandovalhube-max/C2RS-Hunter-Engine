@@ -184,58 +184,15 @@ pub(crate) fn group(chars: &[Char], menu: &[String]) -> Grouped {
         .copied()
         .filter(|c| bound[c.index].is_none())
         .collect();
-    let mut parent: Vec<usize> = (0..roamers.len()).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
-    let mut why: BTreeMap<usize, Vec<Evidence>> = BTreeMap::new();
-    for a in 0..roamers.len() {
-        for b in a + 1..roamers.len() {
-            let (ca, cb) = (roamers[a], roamers[b]);
-            if ca.base != cb.base || ca.ai != cb.ai {
-                continue;
-            }
-            let shared = ca.shared().find(|l| cb.shared().any(|m| m == *l)).map(
-                |(kind, group, condition)| Evidence::SharedSelection {
-                    kind,
-                    group,
-                    condition: condition.to_string(),
-                },
-            );
-            if let Some(e) = shared {
-                for i in [ca.index, cb.index] {
-                    let list = why.entry(i).or_default();
-                    if !list.contains(&e) {
-                        list.push(e.clone());
-                    }
-                }
-                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-                parent[ra.max(rb)] = ra.min(rb);
-            }
-        }
-    }
-    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for i in 0..roamers.len() {
-        let r = root(&mut parent, i);
-        components.entry(r).or_default().push(i);
-    }
-    for (_, members) in components {
-        let first = roamers[members[0]];
-        out.species.push(Draft {
-            kind: Kind::Roaming,
-            display_name: first.name.clone(),
-            members: members
-                .iter()
-                .map(|&m| {
-                    let c = roamers[m];
-                    (c.index, why.get(&c.index).cloned().unwrap_or_default())
-                })
-                .collect(),
-        });
+    cluster(&roamers, Kind::Roaming, &mut out);
+    // Ambient and aquatic animals (P12), by the same rule; never a menu
+    // slot (their AI keeps the two apart).
+    for w in [super::Wild::Ambient, super::Wild::Aquatic] {
+        let wild: Vec<&Char> = chars
+            .iter()
+            .filter(|c| super::Wild::of(c.ai) == Some(w))
+            .collect();
+        cluster(&wild, Kind::Wild(w), &mut out);
     }
     // Probable: a roaming species with the name and AI of an earlier
     // species it was not grouped with. Shown, never applied.
@@ -338,4 +295,62 @@ pub(crate) fn support(
         }
     }
     out
+}
+
+/// S3 over `roamers`: same-name, same-AI characters sharing a selection
+/// join one species of `kind`; each other character is its own.
+fn cluster(roamers: &[&Char], kind: Kind, out: &mut Grouped) {
+    let mut parent: Vec<usize> = (0..roamers.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    let mut why: BTreeMap<usize, Vec<Evidence>> = BTreeMap::new();
+    for a in 0..roamers.len() {
+        for b in a + 1..roamers.len() {
+            let (ca, cb) = (roamers[a], roamers[b]);
+            if ca.base != cb.base || ca.ai != cb.ai {
+                continue;
+            }
+            let shared = ca.shared().find(|l| cb.shared().any(|m| m == *l)).map(
+                |(kind, group, condition)| Evidence::SharedSelection {
+                    kind,
+                    group,
+                    condition: condition.to_string(),
+                },
+            );
+            if let Some(e) = shared {
+                for i in [ca.index, cb.index] {
+                    let list = why.entry(i).or_default();
+                    if !list.contains(&e) {
+                        list.push(e.clone());
+                    }
+                }
+                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                parent[ra.max(rb)] = ra.min(rb);
+            }
+        }
+    }
+    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..roamers.len() {
+        let r = root(&mut parent, i);
+        components.entry(r).or_default().push(i);
+    }
+    for (_, members) in components {
+        let first = roamers[members[0]];
+        out.species.push(Draft {
+            kind,
+            display_name: first.name.clone(),
+            members: members
+                .iter()
+                .map(|&m| {
+                    let c = roamers[m];
+                    (c.index, why.get(&c.index).cloned().unwrap_or_default())
+                })
+                .collect(),
+        });
+    }
 }

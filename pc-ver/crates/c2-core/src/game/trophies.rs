@@ -204,10 +204,13 @@ impl Hunt {
         }
         c.health = 0;
         let trophy = c.ai >= 10;
+        let ct = c.ctype;
         out.push(GameEvent::Killed { index, trophy });
         if trophy {
             self.successes += 1;
             self.add_ship_task(area, index, out);
+        } else if self.is_wild(&self.herd.chars[index]) {
+            self.tally.scan(ct);
         }
     }
 

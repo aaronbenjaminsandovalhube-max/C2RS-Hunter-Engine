@@ -150,7 +150,7 @@ fn a_survey_lists_what_the_island_issues_or_all() {
         ],
         ..Record::default()
     };
-    let t = text(&survey::lines(&cat, &r, RAVAN, 2, &[], Some(&rec)));
+    let t = text(&survey::lines(&cat, &r, RAVAN, 2, (0, 0), &[], Some(&rec)));
     for want in [
         "PERMIT 50 PTS",
         "TIMES NIGHT",
@@ -163,7 +163,7 @@ fn a_survey_lists_what_the_island_issues_or_all() {
     ] {
         assert!(t.iter().any(|l| l == want), "{want} missing from {t:?}");
     }
-    let open = text(&survey::lines(&cat, &r, 0, 0, &[], None));
+    let open = text(&survey::lines(&cat, &r, 0, 0, (0, 0), &[], None));
     assert_eq!(open.iter().filter(|l| *l == "ALL").count(), 2, "{open:?}");
     assert!(!open.iter().any(|l| l.starts_with("TIMES")), "every time");
     assert!(open.iter().any(|l| l == "NO HUNTER SIGNED IN"));
@@ -173,9 +173,9 @@ fn a_survey_lists_what_the_island_issues_or_all() {
     if let Some(d) = &mut none.dhc {
         d.islands[0].weapons = vec!["Harpoon".into()];
     }
-    let t = text(&survey::lines(&cat, &none, RAVAN, 0, &[], None));
+    let t = text(&survey::lines(&cat, &none, RAVAN, 0, (0, 0), &[], None));
     assert!(t.iter().any(|l| l == "NONE AUTHORISED"), "{t:?}");
-    assert!(survey::lines(&cat, &r, 9, 0, &[], None).is_empty());
+    assert!(survey::lines(&cat, &r, 9, 0, (0, 0), &[], None).is_empty());
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn tallied() -> Record {
 #[test]
 fn the_field_guide_keeps_per_map_per_animal_and_per_gun_records() {
     let (cat, r, rec) = (catalog(), rules(), tallied());
-    let t = text(&survey::lines(&cat, &r, RAVAN, 0, &[], Some(&rec)));
+    let t = text(&survey::lines(&cat, &r, RAVAN, 0, (0, 0), &[], Some(&rec)));
     for want in [
         "DEPLOYED 3 HUNTS",
         "HUNTS 0 COMPLETED",
@@ -338,6 +338,7 @@ fn the_field_guide_keeps_per_map_per_animal_and_per_gun_records() {
         &r,
         0,
         0,
+        (0, 0),
         &[],
         Some(&Record::default()),
     ));

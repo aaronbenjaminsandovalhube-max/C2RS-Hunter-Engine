@@ -60,6 +60,16 @@ impl SpeciesId {
         Self(format!("{source}:menu:{canonical_name}"))
     }
 
+    /// `<source>:ambient:<model key>` or `<source>:aquatic:<model key>`.
+    pub fn wild(w: super::Wild, default: &VariantId) -> Self {
+        Self(format!(
+            "{}:{}:{}",
+            default.source(),
+            w.word(),
+            &default.0[default.source().len() + 1..]
+        ))
+    }
+
     pub fn roaming(default: &VariantId) -> Self {
         Self(format!(
             "{}:roam:{}",

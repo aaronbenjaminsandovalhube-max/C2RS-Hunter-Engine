@@ -83,6 +83,15 @@ impl Terminal {
         i >= self.cat.animals.len() && i < self.guide_len(Tab::Targets)
     }
 
+    /// The kind of find guide item `i` of the animals is, when it is an
+    /// unlisted species found.
+    pub fn guide_find(&self, i: usize) -> Option<crate::dhc::guide::Find> {
+        self.guide_unlisted(i)
+            .then(|| self.guide.found.get(i - self.cat.animals.len()))
+            .flatten()
+            .map(|u| u.kind)
+    }
+
     /// The shown file's item (index into its list of the guide).
     pub fn file(&self) -> usize {
         self.files.last().map_or(0, |f| f.i)

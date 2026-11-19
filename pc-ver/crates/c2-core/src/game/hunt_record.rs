@@ -81,7 +81,8 @@ impl Hunt {
         if let Some(i) = self.life_info(area) {
             if let Some(c) = self.herd.chars.get(i.index) {
                 let ct = c.ctype;
-                if self.is_huntable(c) {
+                // Ambients and aquatics too: the Field Guide's finds (P12).
+                if self.is_huntable(c) || self.is_wild(c) {
                     self.tally.scan(ct);
                 }
             }

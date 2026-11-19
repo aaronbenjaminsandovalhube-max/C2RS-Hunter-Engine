@@ -21,7 +21,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D51) is the full list. In force:
+decision table (D1-D52) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -90,10 +90,13 @@ decision table (D1-D51) is the full list. In force:
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
   follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
   sets are not cooked; recipe variant cards still refuse to cook.
+- **Ambient and aquatic animals (D52, P12).** Registry species of their own kind, never given a menu
+  identity. In the Field Guide an aquatic dinosaur is found like a secret one and counted on its map
+  ("AQUATIC DINOS DISCOVERED: n OF m"); aquatic ambients are listed from the start; land ambients
+  are found by a sighting or a kill; ambients are never counted on a map.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
-- **Not done.** The Field Guide's skin sets on the consoles (not cooked, D48); ambient and water
-  animals (P12).
+- **Not done.** The Field Guide on the consoles.
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

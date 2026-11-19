@@ -174,3 +174,27 @@ fn a_registry_variant_is_kept_under_its_species_with_its_variant_id() {
         ("Stego".to_string(), "striped".to_string())
     );
 }
+
+#[test]
+fn an_ambient_seen_or_killed_is_met_but_never_a_kill() {
+    // P12: the Field Guide finds ambients and aquatics by sightings and
+    // kills; an ambient killed adds no kill or score.
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].info.name = "Moschops".into();
+    hunt.herd.species[1].info.ai = crate::dino::ai::MOSH;
+    hunt.herd.chars[0].ai = crate::dino::ai::MOSH;
+    in_sight(&mut hunt);
+    hunt.note_scan(&area);
+    assert_eq!(hunt.tally.scanned().len(), 1, "seen through the binoculars");
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].info.name = "Moschops".into();
+    hunt.herd.chars[0].ai = crate::dino::ai::MOSH;
+    let mut out = Vec::new();
+    hunt.debug_bag(&area, 0, &mut out);
+    assert!(hunt.kills.is_empty() && hunt.room.score == 0);
+    let lines = hunt.take_record(&end(true)).expect("something to record");
+    let mut r = Record::default();
+    lines.apply(&mut r);
+    assert!(r.found("Moschops"));
+    assert_eq!(r.figures("Moschops", None).kills, 0);
+}

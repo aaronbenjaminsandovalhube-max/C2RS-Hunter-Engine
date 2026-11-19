@@ -172,6 +172,14 @@ pub fn resolve(
             consensus.push(c);
         }
         for (sp, c) in s.species.iter().zip(&consensus) {
+            // Ambient and aquatic animals (P12) have no menu identity: left
+            // as the game has them, never reported or written.
+            if sp.wild.is_some() {
+                for v in sp.morphs.iter().flat_map(|m| &m.variants) {
+                    mapped.insert((s.id.clone(), v.id.clone()));
+                }
+                continue;
+            }
             for v in sp.morphs.iter().flat_map(|m| &m.variants) {
                 let Some(b) = blocks.get(v.index) else {
                     continue;

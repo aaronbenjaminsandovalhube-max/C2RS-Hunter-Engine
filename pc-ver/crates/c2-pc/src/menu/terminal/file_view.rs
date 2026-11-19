@@ -89,7 +89,15 @@ impl Menu {
                     .into_iter()
                     .filter_map(|j| Some(t.guide_item(Tab::Targets, j)?.name))
                     .collect();
-                survey::lines(&t.cat, &t.rules, i, t.unknown(appear), &identified, rec)
+                survey::lines(
+                    &t.cat,
+                    &t.rules,
+                    i,
+                    t.unknown(appear),
+                    t.guide.aquatic_on(i),
+                    &identified,
+                    rec,
+                )
             }
             Tab::Arms => self
                 .specimens
@@ -118,6 +126,7 @@ impl Menu {
                         None => f.appears.iter().filter_map(cat_area).collect(),
                     },
                     unlisted,
+                    find: t.guide_find(i).unwrap_or_default(),
                     skins: t.file_skins().to_vec(),
                     skin_shown: t.file_skin(),
                     ..f.clone()

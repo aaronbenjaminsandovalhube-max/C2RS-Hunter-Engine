@@ -99,8 +99,9 @@ impl Menu {
                 y += 14.0;
             }
             if tab == Tab::Targets {
-                let note = format!("Undiscovered dinosaurs on this map: {unknown}");
-                for l in wrap(&self.hud, SMALL, w, &[note]) {
+                let mut note = vec![format!("Undiscovered dinosaurs on this map: {unknown}")];
+                note.extend(c2_core::dhc::survey::aquatic_line(t.guide.aquatic_on(h)));
+                for l in wrap(&self.hud, SMALL, w, &note) {
                     self.text(out, x, y, SMALL, MD, &l);
                     y += 14.0;
                 }

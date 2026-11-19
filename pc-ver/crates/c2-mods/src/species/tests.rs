@@ -356,9 +356,11 @@ fn menu_names_without_a_slot_bind_by_name_only() {
     assert_eq!(v.grouping, Grouping::Single);
     assert!(v.default_variant().is_some_and(|v| v.eligible.is_none()));
     assert_eq!(r.unbound_menu, [(1, "Spinosaurus".to_string())]);
-    // Ambients are in the character list, not species (D8: later).
-    assert_eq!(r.species.len(), 1);
+    // Ambients are species of their own kind (P12), never a menu's.
+    assert_eq!(r.species.len(), 2);
     assert!(!r.characters[1].huntable);
+    let m = species(&r, "base:ambient:mosh.car");
+    assert_eq!(m.kind, Kind::Wild(super::Wild::Ambient));
 }
 
 #[test]

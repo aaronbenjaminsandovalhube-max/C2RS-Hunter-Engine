@@ -81,6 +81,9 @@ pub struct PackedSpecies {
     /// Custom rarity (P7), by combined character index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rarity: Option<super::rarity::PackedRarity>,
+    /// Ambient wildlife or an aquatic animal (P12); none for a huntable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wild: Option<super::Wild>,
 }
 
 /// A model-only skin the user confirmed (a model file with no entry).
@@ -294,7 +297,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                 id: s.id.clone(),
                 slot: match s.kind {
                     Kind::Menu { slot } => Some(slot),
-                    Kind::Roaming => None,
+                    Kind::Roaming | Kind::Wild(_) => None,
                 },
                 name: s.display_name.clone(),
                 default: s.default.clone(),
@@ -303,6 +306,10 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                 menu_slot: None,
                 models: Vec::new(),
                 rarity: None,
+                wild: match s.kind {
+                    Kind::Wild(w) => Some(w),
+                    _ => None,
+                },
             });
         }
         out.sources.push(PackedSource {

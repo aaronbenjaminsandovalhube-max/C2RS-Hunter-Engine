@@ -394,6 +394,17 @@ impl Hunt {
             .collect()
     }
 
+    /// Ambient wildlife or an aquatic animal (docs/SPECIES-VARIANTS.md
+    /// P12): the Field Guide finds it by a sighting or a kill, as the
+    /// record keeps them.
+    pub fn is_wild(&self, c: &crate::dino::Character) -> bool {
+        let ai = match self.herd.species.get(c.ctype).and_then(|s| s.mee.as_ref()) {
+            Some(m) => m.ai,
+            None => c.ai,
+        };
+        matches!(ai, 1..=9 | 30..=34)
+    }
+
     pub fn is_huntable(&self, c: &crate::dino::Character) -> bool {
         match self.herd.species.get(c.ctype).and_then(|s| s.mee.as_ref()) {
             Some(m) => (10..=29).contains(&m.ai),

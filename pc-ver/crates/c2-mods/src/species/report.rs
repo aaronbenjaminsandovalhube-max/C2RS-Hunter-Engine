@@ -127,6 +127,7 @@ fn species(out: &mut String, s: &SpeciesEntry) {
     let kind = match s.kind {
         Kind::Menu { slot } => format!("menu slot {slot}"),
         Kind::Roaming => "roaming".into(),
+        Kind::Wild(w) => w.word().into(),
     };
     let grouping = match &s.grouping {
         Grouping::Single => "single".to_string(),

@@ -180,7 +180,10 @@ impl Menu {
             let rw = self.text_width(SMALL, &right);
             // An unlisted species found: marked, past the numbered list.
             let label = if t.guide_unlisted(i) {
-                format!(" *  {}", it.name.to_uppercase())
+                match t.guide_find(i).and_then(|f| f.label()) {
+                    Some(class) => format!(" *  {} ({class})", it.name.to_uppercase()),
+                    None => format!(" *  {}", it.name.to_uppercase()),
+                }
             } else {
                 format!("{:>2}  {}", i + 1, it.name.to_uppercase())
             };

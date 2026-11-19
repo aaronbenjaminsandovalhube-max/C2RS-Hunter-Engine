@@ -169,6 +169,7 @@ mod tests {
             menu_slot: Some(0),
             models: Vec::new(),
             rarity: None,
+            wild: None,
         }
     }
 

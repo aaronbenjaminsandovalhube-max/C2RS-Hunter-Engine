@@ -17,6 +17,7 @@ fn unlisted(name: &str, areas: &[usize]) -> Unlisted {
     Unlisted {
         name: name.into(),
         areas: areas.to_vec(),
+        ..Default::default()
     }
 }
 
@@ -200,7 +201,15 @@ fn a_survey_lists_the_species_identified_there_as_links_in_order() {
             Link::File(Tab::Arms, 1)
         ]
     );
-    let lines = survey::lines(&t.cat, &t.rules, 1, 0, &["Ghost Raptor".into()], None);
+    let lines = survey::lines(
+        &t.cat,
+        &t.rules,
+        1,
+        0,
+        (0, 0),
+        &["Ghost Raptor".into()],
+        None,
+    );
     let at = |s: &str| text(&lines).iter().position(|l| l == s);
     assert!(at("0> VELOCIRAPTOR") < at("1> GHOST RAPTOR"));
     assert!(at("1> GHOST RAPTOR") < at("2> SHOTGUN"));
@@ -331,4 +340,86 @@ fn an_animal_with_one_skin_has_no_skin_box() {
     assert!(t.file_slots().is_empty());
     t.act(Action::Inspect);
     assert_eq!(t.skin_picker(), None);
+}
+
+#[test]
+fn aquatics_and_ambients_join_the_guide_by_their_kind() {
+    use super::super::guide::Find;
+    use super::super::survey::aquatic_line;
+    let kind = |name: &str, areas: &[usize], kind: Find| Unlisted {
+        kind,
+        ..unlisted(name, areas)
+    };
+    let cands = vec![
+        kind("Mosasaurus", &[1], Find::Aquatic),
+        kind("Plesiosaur", &[1, 2], Find::Aquatic),
+        kind("Fish", &[1], Find::AquaticAmbient),
+        kind("Moschops", &[], Find::Ambient),
+    ];
+    let mut rec = Record::default();
+    rec.scans.push(scan("Plesiosaur", ""));
+    rec.kills.push(Kill {
+        animal: "Moschops".into(),
+        ..Kill::default()
+    });
+    let g = Guide::of(&catalog(), &cands, &[], Some(&rec));
+    let names: Vec<&str> = g.found.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Plesiosaur", "Fish", "Moschops"]);
+    assert_eq!(g.found[1].kind, Find::AquaticAmbient);
+    // Map 1: two aquatic dinosaurs, one found; the ambients don't count.
+    assert_eq!(g.aquatic_on(1), (1, 2));
+    assert_eq!(g.aquatic_on(2), (1, 1));
+    assert_eq!(g.aquatic_on(0), (0, 0));
+    assert_eq!(
+        aquatic_line(g.aquatic_on(1)).as_deref(),
+        Some("AQUATIC DINOS DISCOVERED: 1 OF 2")
+    );
+    assert_eq!(aquatic_line((0, 0)), None);
+    // No hunter signed in: the aquatic ambients still listed.
+    let none = Guide::of(&catalog(), &cands, &[], None);
+    let names: Vec<&str> = none.found.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Fish"]);
+    // Aquatics and ambients are not unknown dinosaurs.
+    assert_eq!(
+        (
+            Find::of_wild(31, 25.0),
+            Find::of_wild(31, 0.0),
+            Find::of_wild(3, 0.0),
+            Find::of_wild(12, 5.0)
+        ),
+        (
+            Some(Find::Aquatic),
+            Some(Find::AquaticAmbient),
+            Some(Find::Ambient),
+            None
+        )
+    );
+}
+
+#[test]
+fn a_games_wildlife_is_listed_with_its_kind_and_maps() {
+    use super::super::guide::Find;
+    let res = c2_formats::res_txt::ResTxt::parse(
+        "spawntable {\n spawngroup {\n  spawnmax = 2\n }\n}\n\
+         characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+         {\n name = 'Moschops'\n file = 'mosh.car'\n ai = 1\n}\n\
+         {\n name = 'Mosasaurus'\n file = 'mosa.car'\n ai = 32\n basescore = 40\n\
+          overwrite area2 {\n  spawninfo {\n   spawngroup = 0\n   spawnratio = 1\n  }\n }\n}\n\
+         {\n name = 'Fish'\n file = 'fish.car'\n ai = 31\n}\n\
+         {\n name = 'Raptor'\n file = 'r.car'\n ai = 13\n}\n}\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let w = super::super::wild::wildlife(&res, &[Some(1), Some(2)]);
+    let got: Vec<(&str, Find, &[usize])> = w
+        .iter()
+        .map(|u| (u.name.as_str(), u.kind, &u.areas[..]))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Moschops", Find::Ambient, &[0, 1][..]),
+            ("Mosasaurus", Find::Aquatic, &[1][..]),
+            ("Fish", Find::AquaticAmbient, &[0, 1][..]),
+        ]
+    );
 }

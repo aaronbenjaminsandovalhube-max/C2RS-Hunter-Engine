@@ -275,6 +275,10 @@ impl Hunt {
             if trophy {
                 self.successes += 1;
                 self.add_ship_task(area, index, out);
+            } else if self.is_wild(&self.herd.chars[index]) {
+                // Ambient wildlife: no trophy or score, but met, so the
+                // Field Guide finds it (P12); not counted as a kill.
+                self.tally.scan(ct);
             }
             if self.survival.is_some() || self.herd.chars[index].wave > 0 {
                 // Survival populations are controlled exclusively by waves.

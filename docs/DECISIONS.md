@@ -82,7 +82,10 @@ decision table (D1-D51) is the full list. In force:
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
   follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
   sets are not cooked; recipe variant cards still refuse to cook.
-- **Not done.** Android checks (P10, hand tests only).
+- **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
+  its touch checks are hand tests.
+- **Not done.** The Field Guide's skin sets on the consoles (not cooked, D48); ambient and water
+  animals (P12).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

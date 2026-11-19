@@ -1225,3 +1225,12 @@ the old fork.
 **Real data** (`pc-ver/(testing)/species-p5/anach-rarity`, Aerosteon at custom 50/50): 36 contexts
 (6 maps, 3 times, 2 picks), 200 hunts each, 61 characters, about 18 s. With everything picked the
 normal and albino Aerosteon total 5,208 and 5,226. That run found the seed fault in §8.21.
+
+### 8.23 P10: Android
+
+Android hosts the PC library (`android-ver/c2-android`), so the registry, its runtime (§8.18), the
+Field Guide's skins and the estimates' file format come with it; the launcher's Android builds use
+the recipe's registry level like the PC's. The arm64 library builds (`cargo build --target
+aarch64-linux-android -p c2-android --release`). What remains are touch checks on a device: the
+Field Guide's VIEW SKINS box and skin tiles by touch, and a skin group's spawns in a hunt
+(`testing-needed.md`).

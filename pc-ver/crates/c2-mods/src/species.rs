@@ -17,6 +17,7 @@ mod facts;
 mod group;
 pub mod identity;
 mod ids;
+pub mod links;
 mod morph;
 pub mod packed;
 pub mod rarity;

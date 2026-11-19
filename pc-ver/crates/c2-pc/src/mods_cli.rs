@@ -393,14 +393,15 @@ pub fn build_recipe(
     };
     let species = species.unwrap_or(r.settings.species.registry);
     // Custom rarity that does not total 100 refuses the build (R13).
-    let wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
+    let mut wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
+    wrong.extend(c2_mods::species::links::check(&r.settings.species.link));
     if !wrong.is_empty() {
         bail!("{}: {}", recipe_path.display(), wrong.join("; "));
     }
-    if species != SpeciesMode::Active && !r.settings.species.rarity.is_empty() {
+    let s = &r.settings.species;
+    if species != SpeciesMode::Active && !(s.rarity.is_empty() && s.link.is_empty()) {
         tracing::warn!(
-            "{}: custom rarity ([[settings.species.rarity]]) needs the species registry active; \
-             not applied",
+            "{}: custom rarity and cross-mod links need the species registry active; not applied",
             recipe_path.display()
         );
     }
@@ -568,6 +569,25 @@ pub fn build_recipe(
             &r.settings.species,
         )
         .context("species registry: skin entries")?;
+        // Cross-mod links' members leave the hunt menu (P9).
+        let hide = crate::species_cli::link_hidden(
+            &pack,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species.link,
+            &menu,
+        )
+        .context("species registry: cross-mod links")?;
+        if !hide.is_empty() {
+            tracing::info!(
+                "species registry: linked, off the hunt menu: {}",
+                hide.join(", ")
+            );
+            let mut s = r.settings.clone();
+            s.rules.hidden.extend(hide);
+            s.push_rules(&mut pack.vfs)?;
+        }
     } else if !r.settings.species.score.is_empty() {
         tracing::warn!(
             "{}: species scores ([[settings.species.score]]) need the species registry active; \

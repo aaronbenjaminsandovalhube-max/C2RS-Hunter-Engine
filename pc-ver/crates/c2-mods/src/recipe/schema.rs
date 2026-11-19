@@ -28,12 +28,13 @@ fn invalid(msg: String) -> toml::de::Error {
 
 impl Recipe {
     /// The oldest schema that holds what this recipe uses: 2 for the
-    /// species registry's score scaling (P6) and custom rarity (P7), else 1.
+    /// species registry's score scaling (P6), custom rarity (P7) and
+    /// cross-mod links (P9), else 1.
     /// Those change gameplay, so an older build refuses the recipe instead
     /// of ignoring them.
     pub fn needed_schema(&self) -> u32 {
         let s = &self.settings.species;
-        if s.score.is_empty() && s.rarity.is_empty() {
+        if s.score.is_empty() && s.rarity.is_empty() && s.link.is_empty() {
             FIRST
         } else {
             2

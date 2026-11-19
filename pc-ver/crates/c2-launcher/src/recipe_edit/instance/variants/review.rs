@@ -12,7 +12,9 @@ use c2_formats::mee::MenuIdentity;
 use c2_mods::recipe::Recipe;
 use c2_mods::species::review::{self, Review, SourceReview, SpeciesReview, VariantReview};
 use c2_mods::species::score::{multiplier_text, Policy};
-use c2_mods::species::settings::{MenuChoice, RarityChoice, ScoreChoice, SpeciesSettings};
+use c2_mods::species::settings::{
+    LinkChoice, MenuChoice, RarityChoice, ScoreChoice, SpeciesSettings,
+};
 use eframe::egui::{self, RichText};
 
 use crate::app::help;
@@ -59,6 +61,8 @@ enum Act {
     Identity(String, Option<MenuChoice>),
     Score(ScoreChoice),
     Rarity(String, Option<RarityChoice>),
+    /// The recipe's links, replaced.
+    Links(Vec<LinkChoice>),
     /// A legacy Balance score for an animal name, moved to its species.
     ConvertLegacy(ScoreChoice, String),
     Rebind(String, String),
@@ -130,6 +134,7 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
             .filter_map(|i| Some((i.name.clone(), i.score?)))
             .collect();
         let mut acts = Vec::new();
+        links_ui(ui, &r.settings.species, &review, &mut acts);
         for src in &review.sources {
             let ctx = Ctx {
                 s: &r.settings.species,
@@ -143,6 +148,7 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
             match a {
                 Act::Score(c) => s.set_score(c),
                 Act::Rarity(sp, c) => s.set_rarity(&sp, c),
+                Act::Links(l) => s.link = l,
                 Act::ConvertLegacy(c, name) => {
                     s.set_score(c);
                     if let Some(b) = r.settings.balance.as_mut() {
@@ -359,6 +365,120 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
     if Some(&c) != current.as_ref() && !(current.is_none() && c.is_empty()) {
         acts.push(Act::Score(c));
     }
+}
+
+/// Cross-mod links (P9): species of different mods joined, the members'
+/// skins drawn from the owner's spawns. Weights are seeded (each species an
+/// equal share) unless the recipe sets them.
+fn links_ui(ui: &mut egui::Ui, s: &SpeciesSettings, review: &Review, acts: &mut Vec<Act>) {
+    let all: Vec<(&str, &str, String)> = review
+        .sources
+        .iter()
+        .flat_map(|src| {
+            src.species.iter().map(move |sp| {
+                (
+                    src.id.as_str(),
+                    sp.id.as_str(),
+                    format!("{} ({})", sp.name, src.id),
+                )
+            })
+        })
+        .collect();
+    let label = |id: &str| {
+        all.iter()
+            .find(|(_, s, _)| *s == id)
+            .map_or(id.to_string(), |(_, _, l)| l.clone())
+    };
+    egui::CollapsingHeader::new(format!("Cross-mod links ({})", s.link.len()))
+        .id_salt("species-links")
+        .default_open(false)
+        .show(ui, |ui| {
+            help(
+                ui,
+                "Join an animal of one mod with animals of other mods: the others leave the hunt \
+                 menu and stop spawning on their own; each spawn of the first can be any of their \
+                 skins, each with its own stats and score. Takes effect at the next build.",
+            );
+            let mut links = s.link.clone();
+            let mut changed = false;
+            let mut remove = None;
+            for (i, l) in links.iter_mut().enumerate() {
+                ui.push_id(("link", i), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(label(&l.owner)).color(theme::gold()));
+                        ui.label(RichText::new("with").color(theme::dim()));
+                        for m in &l.members {
+                            ui.label(RichText::new(label(m)).color(theme::text()));
+                        }
+                        let owner_src = all.iter().find(|(_, id, _)| *id == l.owner).map(|x| x.0);
+                        egui::ComboBox::from_id_salt("add-member")
+                            .selected_text("Add…")
+                            .show_ui(ui, |ui| {
+                                for (src, id, name) in &all {
+                                    if Some(*src) == owner_src || l.members.iter().any(|m| m == id)
+                                    {
+                                        continue;
+                                    }
+                                    if ui.selectable_label(false, name).clicked() {
+                                        l.members.push(id.to_string());
+                                        changed = true;
+                                    }
+                                }
+                            });
+                        let w = if l.weights.is_empty() {
+                            "seeded"
+                        } else {
+                            "weights in the recipe"
+                        };
+                        ui.label(RichText::new(w).color(theme::dim()));
+                        if ui.small_button("Remove link").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                });
+            }
+            if let Some(i) = remove {
+                links.remove(i);
+                changed = true;
+            }
+            egui::ComboBox::from_id_salt("new-link")
+                .selected_text("New link: choose the animal whose spawns are shared…")
+                .width(360.0)
+                .show_ui(ui, |ui| {
+                    for (_, id, name) in &all {
+                        let taken = links
+                            .iter()
+                            .any(|l| l.owner == *id || l.members.iter().any(|m| m == id));
+                        if !taken && ui.selectable_label(false, name).clicked() {
+                            let slug = c2_mods::manifest::slug(name);
+                            let mut lid = format!("link:{slug}");
+                            let mut n = 2;
+                            while links.iter().any(|l| l.id == lid) {
+                                lid = format!("link:{slug}-{n}");
+                                n += 1;
+                            }
+                            links.push(LinkChoice {
+                                id: lid,
+                                owner: id.to_string(),
+                                members: Vec::new(),
+                                weights: Default::default(),
+                            });
+                            changed = true;
+                        }
+                    }
+                });
+            if links.iter().any(|l| l.members.is_empty()) {
+                ui.label(
+                    RichText::new(
+                        "A link needs at least one member (Add…), or the build is refused.",
+                    )
+                    .color(theme::gold()),
+                );
+            }
+            if changed {
+                acts.push(Act::Links(links));
+            }
+        });
 }
 
 /// Custom rarity (P7): each skin's share of the species' spawns, totalling

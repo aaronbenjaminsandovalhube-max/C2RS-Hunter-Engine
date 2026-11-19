@@ -10,10 +10,10 @@ that no add-on changed now keeps its own game's identity; a slot by name is writ
 agrees. This restores the source's behaviour and matches builds without add-ons. Details:
 [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.11.
 
-## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
+## 2026-11-19 — Species registry: P1-P9 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D46) is the full list. In force:
+decision table (D1-D47) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -63,8 +63,11 @@ decision table (D1-D46) is the full list. In force:
   skin stream, so counts and placement stay the mod's. Totals other than 100 refuse the build.
 - **Species manager on the Add-ons page (D46, P8).** "Species and skins", by mod; the Balance page
   keeps the recipe's cross-mod cards and points there.
-- **Not done.** Cross-mod links on the registry (P9), encounter estimates in the launcher, console
-  packs (P10-P11).
+- **Cross-mod links (D47, P9).** `[[settings.species.link]]` joins species of different mods: the
+  members leave the hunt menu and stop spawning on their own; the owner's spawns draw from every linked
+  skin (seeded equal shares unless weighted). Each skin keeps its stats, score and record.
+- **Not done.** Converting legacy `[[variants]]` cards into links, encounter estimates in the launcher,
+  Android checks and console packs (P10-P11).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

@@ -24,6 +24,11 @@
 //! [[settings.species.rarity]]    # custom rarity: each spawn's skin by these weights
 //! species = "anachronous:menu:aerosteon"
 //! weights = { "anachronous:models/huntables/aerosteon.car" = 90, "anachronous:models/huntables/albino/aerosteonalb.car" = 10 }
+//! [[settings.species.link]]      # cross-mod link: members' skins spawn as the owner's
+//! id = "link:carnotaurus"
+//! owner = "anachronous:roam:models/mapexc/carnotaurus.car"
+//! members = ["genesis:menu:carnotaurus"]
+//! weights = {}                   # empty: seeded (each species an equal share)
 //! [[settings.species.rarity.maps]]  # one map's own weights (the built game's map number)
 //! area = 7
 //! weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
@@ -143,6 +148,21 @@ pub struct RarityChoice {
     pub maps: Vec<MapWeights>,
 }
 
+/// A cross-mod link (§3.5, P9): `members` (species of other sources) leave
+/// the hunt menu and stop spawning by their own rules; each spawn of
+/// `owner` draws its skin from the owner's and the members' skins by
+/// `weights` (empty: seeded, each species an equal share split evenly over
+/// its skins). `id` (`link:<slug>`) is fixed when made and never follows the
+/// owner (F9).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct LinkChoice {
+    pub id: String,
+    pub owner: String,
+    pub members: Vec<String>,
+    #[serde(default, skip_serializing_if = "Weights::is_empty")]
+    pub weights: Weights,
+}
+
 /// One map's own weights: `area` is the built game's map number (1 for
 /// `AREA1`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -185,6 +205,9 @@ pub struct SpeciesSettings {
     /// Custom rarity per species (recipe schema 2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rarity: Vec<RarityChoice>,
+    /// Cross-mod links (recipe schema 2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub link: Vec<LinkChoice>,
 }
 
 impl SpeciesSettings {

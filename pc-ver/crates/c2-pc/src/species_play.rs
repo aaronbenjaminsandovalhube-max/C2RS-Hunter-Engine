@@ -62,6 +62,90 @@ pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species], are
     tracing::info!("species registry: {n} characters named for the record and trophies");
     skin_groups(&p, species);
     custom_groups(&p, species, area);
+    link_groups(&p, species);
+}
+
+/// Cross-mod links (P9): the owner's default owns one registry group of
+/// every linked skin. The owner's own variants keep spawning by their rules;
+/// the members' and every generated entry never do. Members take the owner's
+/// menu slot, so they count as its target and answer its call.
+fn link_groups(p: &Packed, species: &mut [c2_core::dino::Species]) {
+    use c2_core::dino::variants::Variant;
+    let find = |id: &c2_mods::species::SpeciesId| {
+        p.sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .find(|s| s.id == *id)
+    };
+    for l in &p.links {
+        let Some(owner) = find(&l.owner) else {
+            continue;
+        };
+        let Some(default) = owner
+            .morphs
+            .iter()
+            .flat_map(|m| &m.variants)
+            .find(|v| v.id == owner.default)
+        else {
+            continue;
+        };
+        if species
+            .get(default.index)
+            .is_none_or(|s| s.variant.as_ref().is_some_and(|v| !v.registry))
+        {
+            continue;
+        }
+        let slot = species[default.index].tuning.menu_slot;
+        let total: f64 = l.weights.iter().map(|w| w.weight).sum();
+        let choices: Vec<(usize, f64)> = l
+            .weights
+            .iter()
+            .filter(|w| w.index < species.len() && w.weight > 0.0 && total > 0.0)
+            .map(|w| (w.index, w.weight / total))
+            .collect();
+        let members = std::iter::once((owner, true))
+            .chain(l.members.iter().filter_map(find).map(|m| (m, false)));
+        for (sp, is_owner) in members {
+            let skins = sp
+                .morphs
+                .iter()
+                .flat_map(|m| &m.variants)
+                .map(|v| (v.index, v.token, v.id.0.clone(), is_owner))
+                .chain(sp.models.iter().filter_map(|m| {
+                    Some((
+                        m.index?,
+                        c2_mods::species::trophy_token(&m.id),
+                        m.id.0.clone(),
+                        false,
+                    ))
+                }));
+            for (i, token, skin, own) in skins {
+                let Some(s) = species.get_mut(i) else {
+                    continue;
+                };
+                s.variant = Some(Variant {
+                    owner: default.index,
+                    token,
+                    skin,
+                    choices: if i == default.index {
+                        choices.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    registry: true,
+                    own_spawns: own,
+                });
+                if !is_owner {
+                    s.tuning.menu_slot = slot;
+                }
+            }
+        }
+        tracing::info!(
+            "species registry: {} links {} species",
+            l.id,
+            l.members.len() + 1
+        );
+    }
 }
 
 /// Custom rarity (P7): every variant of the species (and its generated skin

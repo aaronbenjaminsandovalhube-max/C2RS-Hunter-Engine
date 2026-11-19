@@ -427,3 +427,55 @@ fn custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build() 
     assert!(e.contains("must total 100"), "{e}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns() {
+    let settings = "[[settings.species.link]]\nid = \"link:stego-troodon\"\n\
+         owner = \"base:menu:stegosaurus\"\nmembers = [\"base:roam:troodon.car\"]\n";
+    let (dir, huntdat) = build_with("link", settings, None, false);
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    assert_eq!(p.links.len(), 1, "{:?}", p.links);
+    assert!(p.links[0].seeded);
+    let car = c2_formats::car::Car {
+        name_raw: [0; 32],
+        mesh: Default::default(),
+        animations: vec![],
+        sounds: vec![],
+        anim_sounds: None,
+        trailing: Vec::new(),
+    };
+    let mut species: Vec<c2_core::dino::Species> = (0..4)
+        .map(|_| {
+            c2_core::dino::Species::new(
+                c2_core::dino::DinoInfo::from_def(&Default::default()),
+                &car,
+            )
+        })
+        .collect();
+    species[1].tuning.menu_slot = Some(0);
+    crate::species_play::play_identity(&huntdat, &mut species, None);
+    // Seeded: each species half; Stegosaurus's two sexes a quarter each.
+    let owner = species[1].variant.clone().expect("owner");
+    assert_eq!(owner.choices, [(1, 0.25), (2, 0.25), (3, 0.5)]);
+    let troodon = species[3].variant.clone().expect("member");
+    assert!(!troodon.own_spawns, "its own spawn rules stop");
+    assert_eq!(species[3].tuning.menu_slot, Some(0), "targets as the owner");
+    assert!(species[2].variant.as_ref().is_some_and(|v| v.own_spawns));
+    let _ = std::fs::remove_dir_all(&dir);
+    // A bad link refuses the build.
+    let bad = "[[settings.species.link]]\nid = \"stego\"\nowner = \"base:menu:stegosaurus\"\nmembers = []\n";
+    let (dir, path, game) = fixture("link-bad");
+    std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{bad}")).expect("recipe");
+    assert!(build_recipe(
+        &path,
+        &[game],
+        &[],
+        None,
+        &dir.join("out"),
+        true,
+        false,
+        None
+    )
+    .is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

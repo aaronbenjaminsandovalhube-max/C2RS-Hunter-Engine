@@ -434,6 +434,7 @@ pub fn write_packed(
     c2_mods::species::skins::record(&mut p, generated);
     if active {
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
+        notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
     }
     let menu = c2_mods::standalone::parts(out)
         .map(|parts| parts.huntables)
@@ -583,6 +584,29 @@ pub fn apply_skins(
             .push("species registry: skin entries", Box::new(layer));
     }
     Ok(generated)
+}
+
+/// The hunt-menu names cross-mod links' members leave by (P9, active builds
+/// only; [`c2_mods::species::links::hidden_names`]), `menu` being the hunt
+/// menu in slot order. Logs a note for each name kept.
+pub fn link_hidden(
+    pack: &c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    links: &[c2_mods::species::settings::LinkChoice],
+    menu: &[String],
+) -> Result<Vec<String>> {
+    if links.is_empty() {
+        return Ok(Vec::new());
+    }
+    let res = read_res(&pack.vfs, "HUNTDAT/_RES.TXT")?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    let (hide, notes) = c2_mods::species::links::hidden_names(&p, links, &res, menu);
+    for n in notes {
+        tracing::warn!("species registry: {n}");
+    }
+    Ok(hide)
 }
 
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is

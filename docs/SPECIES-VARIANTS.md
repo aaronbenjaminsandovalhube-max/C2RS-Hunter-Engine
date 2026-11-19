@@ -1,10 +1,10 @@
 # Species & Variant Manager: research and specification
 
-**Status:** revision 6 (2026-11-20). P1-P4 are implemented in shadow mode (§8). P5 is implemented
-behind the active level of the registry gate, set per instance and **active by default** on PC
-(D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
+**Status:** revision 6 (2026-11-20). P1-P4 are implemented in shadow mode (§8). P5-P9 are
+implemented behind the active level of the registry gate, set per instance and **active by default**
+on PC (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-to D46, §8.10-§8.16, P6-P8; revision 5 added D36-D39 and §8.9;
+to D47, §8.10-§8.17, P6-P9; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -77,6 +77,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D44 | A model-only skin gets a copy of its species' default entry with its model, so it spawns, without custom rarity: by default when its source has one huntable species (an add-on's alternate skins: Saurophaganax Variant A/B/C, Indoraptor `indo_alt`), and whenever the user confirms one into a species. "Not a skin" opts out. The copy keeps the default's name, stats, slot and spawn rules but never spawns by them: the default and its copies form a registry skin group, and each spawn of the default draws its skin, equal shares, from a skin stream separate from the main random sequence, so counts and placement are unchanged (D2, D23). Supersedes D36's "a confirmed model-only skin stays undiscovered until P7". |
 | D45 | P7 custom rarity is a recipe answer, `[[settings.species.rarity]]` (percentages by variant ID, model-only skins with entries included, per-map overrides by the built game's map number), schema 2. Every variant keeps spawning by its own rules; each spawn redraws its skin from the map's weights on the skin stream, so spawn events, counts and placement stay the source's (R12) and each skin keeps its stats (D5). A distribution not totalling 100 refuses the build, naming the species and map (R13); unticking restores the source's rarity. Eligibility is not narrowed to where the source spawns each skin: the combine renumbers areas, so per-map weights are the tool for that, and the launcher says a skin may now be met where the mod never put it. Weights are per skin, not per morph with the source's sex split (D1): Genesis's 16 entries are weighed one by one. |
 | D46 | P8: the species manager is on the Add-ons page ("Species and skins"), by source mod: skin candidates, then the last build's species with menu identity, lost IDs, score and rarity. The Balance page keeps the recipe's `[[variants]]` cards as "Cross-mod links" and points to the Add-ons page. Origin badges are words in the rows ("by default", "confirmed by you", "chosen by the recipe"); simulated encounter estimates (D20) are not in the launcher yet. |
+| D47 | P9 cross-mod links are recipe answers, `[[settings.species.link]]` (a fixed `link:<name>` ID, an owner species, member species of other sources, optional weights by skin ID), schema 2. Members leave the hunt menu (their names join the build's hidden list; a name the owner shares stays, with a warning) and stop spawning by their own rules; each spawn of the owner draws from every linked skin on the skin stream; weights left out are seeded (each species an equal share, split evenly over its skins). Linked skins take the owner's slot (target and call) and keep their own stats, score, record name and trophies. A malformed link refuses the build. Converting legacy `[[variants]]` cards into links is not done yet; the cards keep working (D9). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1119,3 +1120,24 @@ and #58; the game files equal the active build's; the hunt log reports custom ra
 - The Balance page's section is now "Cross-mod links", the recipe's `[[variants]]` cards, with a
   line pointing to the Add-ons page. P9 replaces those cards with registry links.
 - Not done: simulated encounter estimates (D20) beside the source rules.
+
+### 8.17 P9: cross-mod links on the registry (D47)
+
+| Part | Code | Tests |
+|---|---|---|
+| Storage, check, packing, unlisting | `c2-mods/src/species/settings.rs` (`LinkChoice`), `species/links.rs` (`check`, `apply`, `hidden_names`); `Packed::links` | `links/tests.rs` (seeded shares, unlisting, given weights, unknown skin, malformed links) |
+| Build | `c2-pc/src/mods_cli.rs` (refused when malformed; members' names added to `hidden` and `_RULES.TXT` written again), `species_cli.rs` (`link_hidden`, `write_packed`) | `species_identity_tests.rs` (`a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns`) |
+| Runtime | `c2-pc/src/species_play.rs` (`link_groups`) | same |
+| Launcher | `variants/review.rs` (`links_ui`: new link by owner, add members of other mods, remove) | build only |
+
+```toml
+[[settings.species.link]]
+id = "link:t-rex"
+owner = "base:menu:t-rex"
+members = ["genesis:menu:tyrannosaurus"]
+# weights = { "base:tirex.car" = 70, "genesis:tirex_old1.car" = 30 }   # left out: seeded
+```
+
+**Real data** (`pc-ver/(testing)/species-p5/multi-link`): the mixed recipe with that link hides
+"Tyrannosaurus" (`_RULES.TXT`), packs seeded weights 50/50 onto characters #15 and #170, and the
+hunt log reports the link.

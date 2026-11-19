@@ -27,6 +27,9 @@ pub struct Packed {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub active: bool,
     pub sources: Vec<PackedSource>,
+    /// Cross-mod links (P9), by combined character index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<super::links::PackedLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -218,6 +221,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
         version: VERSION,
         active: false,
         sources: Vec::new(),
+        links: Vec::new(),
     };
     for (reg, mapping) in sources {
         let pool = match mapping {

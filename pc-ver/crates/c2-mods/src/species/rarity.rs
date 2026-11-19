@@ -74,8 +74,10 @@ pub fn check(choices: &[RarityChoice]) -> Vec<String> {
 
 /// Maps `choices` onto `packed` (after skin entries are recorded): each
 /// weight's variant ID to its combined character, a model-only skin to its
-/// generated entry. A choice naming an ID its species does not have in the
-/// game is left out with a note (the species keeps the source's rarity).
+/// generated entry, a morph to its sexes by the mod's split
+/// ([`super::weights::expand`]). A choice naming an ID its species does
+/// not have in the game, or a morph along with one of its own skins, is
+/// left out with a note (the species keeps the source's rarity).
 pub fn apply(packed: &mut Packed, choices: &[RarityChoice]) -> Vec<String> {
     let mut notes = Vec::new();
     for c in choices {
@@ -88,28 +90,7 @@ pub fn apply(packed: &mut Packed, choices: &[RarityChoice]) -> Vec<String> {
             notes.push(format!("custom rarity of '{}': not in the game", c.species));
             continue;
         };
-        let index_of = |id: &str| {
-            sp.morphs
-                .iter()
-                .flat_map(|m| &m.variants)
-                .find(|v| v.id.0 == id)
-                .map(|v| v.index)
-                .or_else(|| {
-                    sp.models
-                        .iter()
-                        .find(|m| m.id.0 == id)
-                        .and_then(|m| m.index)
-                })
-        };
-        let map = |w: &Weights| -> Result<Vec<Weight>, String> {
-            w.iter()
-                .map(|(id, &weight)| {
-                    index_of(id)
-                        .map(|index| Weight { index, weight })
-                        .ok_or_else(|| id.clone())
-                })
-                .collect()
-        };
+        let map = |w: &Weights| super::weights::expand(&[&*sp], w);
         let mapped = map(&c.weights).and_then(|weights| {
             let maps = c
                 .maps
@@ -125,9 +106,10 @@ pub fn apply(packed: &mut Packed, choices: &[RarityChoice]) -> Vec<String> {
         });
         match mapped {
             Ok(r) => sp.rarity = Some(r),
-            Err(id) => notes.push(format!(
-                "custom rarity of '{}': '{id}' is not one of its skins in the game; the source's rarity is kept",
-                c.species
+            Err(bad) => notes.push(format!(
+                "custom rarity of '{}': {}; the source's rarity is kept",
+                c.species,
+                bad.text()
             )),
         }
     }

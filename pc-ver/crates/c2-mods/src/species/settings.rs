@@ -133,8 +133,9 @@ impl ScoreChoice {
     }
 }
 
-/// One distribution of custom rarity: percentages by variant ID (a model-
-/// only skin's ID too), totalling 100.
+/// One distribution of custom rarity or a link: percentages by variant ID
+/// (a model-only skin's ID too) or by morph ID (`<species>/<morph key>`,
+/// split over its sexes by the mod's own ratio, D1), totalling 100.
 pub type Weights = std::collections::BTreeMap<String, f64>;
 
 /// Custom rarity for one species (§3.5, D5, P7): each spawn of any of its
@@ -161,6 +162,9 @@ pub struct LinkChoice {
     pub members: Vec<String>,
     #[serde(default, skip_serializing_if = "Weights::is_empty")]
     pub weights: Weights,
+    /// Maps with their own weights (by the built game's map number).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<MapWeights>,
 }
 
 /// One map's own weights: `area` is the built game's map number (1 for

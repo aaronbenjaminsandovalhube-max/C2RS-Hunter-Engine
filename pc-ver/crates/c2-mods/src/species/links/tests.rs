@@ -54,6 +54,7 @@ fn link(weights: &[(&str, f64)]) -> LinkChoice {
             .iter()
             .map(|(k, v)| (k.to_string(), *v))
             .collect::<BTreeMap<_, _>>(),
+        maps: Vec::new(),
     }
 }
 
@@ -82,6 +83,23 @@ fn given_weights_are_mapped_and_bad_links_are_named() {
     ]);
     assert!(apply(&mut p, &[given]).is_empty());
     assert!(!p.links[0].seeded);
+    // A map with its own weights, on a seeded link; a wrong map total is
+    // named.
+    let (_, mut p) = setup();
+    let mut on_map = link(&[]);
+    on_map.maps.push(crate::species::settings::MapWeights {
+        area: 3,
+        weights: [("b:rex.car".to_string(), 100.0)].into(),
+    });
+    assert!(check(std::slice::from_ref(&on_map)).is_empty());
+    assert!(apply(&mut p, std::slice::from_ref(&on_map)).is_empty());
+    assert!(p.links[0].seeded);
+    assert_eq!(p.links[0].maps.len(), 1);
+    assert_eq!(p.links[0].maps[0].area, 3);
+    assert_eq!(p.links[0].maps[0].weights.len(), 1);
+    on_map.maps[0].weights.insert("base:carno.car".into(), 5.0);
+    let e = check(&[on_map]);
+    assert!(e.len() == 1 && e[0].contains("map 3"), "{e:?}");
     // A skin no linked species has: left out, the game keeps today's.
     let (_, mut p) = setup();
     assert_eq!(apply(&mut p, &[link(&[("x:y.car", 100.0)])]).len(), 1);

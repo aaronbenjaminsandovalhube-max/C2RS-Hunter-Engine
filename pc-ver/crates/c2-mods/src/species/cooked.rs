@@ -148,7 +148,7 @@ pub fn cook(p: &Packed) -> Registry {
             animal: owner.animal.clone().unwrap_or_default(),
             members,
             weights: w(&l.weights),
-            maps: Vec::new(),
+            maps: l.maps.iter().map(|m| (m.area, w(&m.weights))).collect(),
         });
     }
     out

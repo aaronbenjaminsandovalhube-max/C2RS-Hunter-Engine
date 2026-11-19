@@ -20,6 +20,8 @@ pub struct Review {
     /// Menu species a variant can be picked with: `(species ID, record
     /// name, combined slot)`, in slot order.
     pub menu_species: Vec<(String, String, usize)>,
+    /// The built game's maps: `(number, name)`, for per-map weights.
+    pub maps: Vec<(u32, String)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -40,9 +42,53 @@ pub struct SpeciesReview {
     pub variants: Vec<VariantReview>,
     /// Its model-only skins: `(ID, file, given an entry so it spawns)`.
     pub models: Vec<(String, String, bool)>,
+    /// Its morphs (D1), each with its skins and their share of it in the
+    /// mod's own split.
+    pub morphs: Vec<MorphReview>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MorphReview {
+    /// `<species>/<morph key>`: a weight key.
+    pub id: String,
+    /// Its label, else its raw key.
+    pub label: String,
+    /// `(variant ID, name, share of the morph)`.
+    pub variants: Vec<(String, String, f64)>,
 }
 
 impl SpeciesReview {
+    /// Whether a morph has two or more skins (sexes), so weighing by morph
+    /// differs from weighing by skin.
+    pub fn has_sexes(&self) -> bool {
+        self.morphs.iter().any(|m| m.variants.len() >= 2)
+    }
+
+    /// What weighing by morph lists: each morph, then the model-only skins
+    /// with an entry, as `(weight key, label)`.
+    pub fn morph_rows(&self) -> Vec<(String, String)> {
+        self.morphs
+            .iter()
+            .map(|m| {
+                let split = if m.variants.len() >= 2 {
+                    let parts: Vec<String> = m
+                        .variants
+                        .iter()
+                        .map(|(_, name, share)| format!("{name} {:.0}%", share * 100.0))
+                        .collect();
+                    format!(" ({})", parts.join(", "))
+                } else {
+                    String::new()
+                };
+                (m.id.clone(), format!("{}{split}", m.label))
+            })
+            .chain(self.models.iter().filter(|m| m.2).map(|m| {
+                let label = m.1.rsplit('/').next().unwrap_or(&m.1).to_string();
+                (m.0.clone(), label)
+            }))
+            .collect()
+    }
+
     /// Every skin custom rarity can weigh: its variants, then the model-only
     /// skins with an entry, as `(ID, label)`.
     pub fn skins(&self) -> Vec<(String, String)> {
@@ -81,7 +127,45 @@ pub fn read(huntdat: &Path) -> Result<Option<Review>, String> {
     let packed = Packed::parse(&text)?;
     let res = std::fs::read(huntdat.join("_RES.TXT")).map_err(|e| format!("_RES.TXT: {e}"))?;
     let res = ResTxt::parse(&String::from_utf8_lossy(&res)).map_err(|e| e.to_string())?;
-    Ok(Some(review(&packed, &res)))
+    let mut out = review(&packed, &res);
+    out.maps = maps(huntdat);
+    Ok(Some(out))
+}
+
+/// `name` in `dir`, ignoring case.
+fn find_ci(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+        .map(|e| e.path())
+}
+
+/// The built game's maps (`AREAS/AREAn.MAP`), named by the first line of
+/// `MENU/TXT/AREAn.TXT` when it has one.
+pub fn maps(huntdat: &Path) -> Vec<(u32, String)> {
+    let Some(areas) = find_ci(huntdat, "AREAS") else {
+        return Vec::new();
+    };
+    let text = find_ci(huntdat, "MENU").and_then(|m| find_ci(&m, "TXT"));
+    (1..=99)
+        .filter(|n| find_ci(&areas, &format!("AREA{n}.MAP")).is_some())
+        .map(|n| {
+            let name = text
+                .as_deref()
+                .and_then(|t| find_ci(t, &format!("AREA{n}.TXT")))
+                .and_then(|p| std::fs::read(p).ok())
+                .and_then(|d| {
+                    String::from_utf8_lossy(&d)
+                        .lines()
+                        .map(str::trim)
+                        .find(|l| !l.is_empty())
+                        .map(str::to_string)
+                })
+                .unwrap_or_else(|| format!("Area {n}"));
+            (n, name)
+        })
+        .collect()
 }
 
 /// [`read`] from the parsed files.
@@ -106,6 +190,23 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                         .models
                         .iter()
                         .map(|m| (m.id.0.clone(), m.file.clone(), m.index.is_some()))
+                        .collect(),
+                    morphs: sp
+                        .morphs
+                        .iter()
+                        .map(|m| {
+                            let split = super::weights::sex_split(m);
+                            MorphReview {
+                                id: m.id.0.clone(),
+                                label: m.label.clone().unwrap_or_else(|| m.key.clone()),
+                                variants: m
+                                    .variants
+                                    .iter()
+                                    .zip(split)
+                                    .map(|(v, (_, share))| (v.id.0.clone(), v.name.clone(), share))
+                                    .collect(),
+                            }
+                        })
                         .collect(),
                     variants: sp
                         .morphs

@@ -20,6 +20,9 @@ use eframe::egui::{self, RichText};
 use crate::app::help;
 use crate::theme;
 
+mod links;
+mod rarity;
+
 /// One read: the folder, its `SPECIES.TOML`'s time, what it held.
 type Read = (PathBuf, Option<SystemTime>, Result<Option<Review>, String>);
 
@@ -134,12 +137,13 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
             .filter_map(|i| Some((i.name.clone(), i.score?)))
             .collect();
         let mut acts = Vec::new();
-        links_ui(ui, &r.settings.species, &review, &mut acts);
+        links::links_ui(ui, &r.settings.species, &review, &mut acts);
         for src in &review.sources {
             let ctx = Ctx {
                 s: &r.settings.species,
                 menu: &review.menu_species,
                 legacy: &legacy,
+                maps: &review.maps,
             };
             source_ui(ui, &ctx, src, &mut acts);
         }
@@ -176,6 +180,8 @@ struct Ctx<'a> {
     menu: &'a [(String, String, usize)],
     /// The recipe's legacy Balance scores, by animal name.
     legacy: &'a [(String, f32)],
+    /// The built game's maps.
+    maps: &'a [(u32, String)],
 }
 
 fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Vec<Act>) {
@@ -203,7 +209,9 @@ fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Ve
             for sp in &src.species {
                 ui.label(RichText::new(&sp.name).color(theme::gold()));
                 ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
-                ui.push_id(("rarity", &sp.id), |ui| rarity_ui(ui, ctx.s, sp, acts));
+                ui.push_id(("rarity", &sp.id), |ui| {
+                    rarity::rarity_ui(ui, ctx.s, sp, ctx.maps, acts)
+                });
                 for v in &sp.variants {
                     ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, acts));
                 }
@@ -364,195 +372,6 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
     }
     if Some(&c) != current.as_ref() && !(current.is_none() && c.is_empty()) {
         acts.push(Act::Score(c));
-    }
-}
-
-/// Cross-mod links (P9): species of different mods joined, the members'
-/// skins drawn from the owner's spawns. Weights are seeded (each species an
-/// equal share) unless the recipe sets them.
-fn links_ui(ui: &mut egui::Ui, s: &SpeciesSettings, review: &Review, acts: &mut Vec<Act>) {
-    let all: Vec<(&str, &str, String)> = review
-        .sources
-        .iter()
-        .flat_map(|src| {
-            src.species.iter().map(move |sp| {
-                (
-                    src.id.as_str(),
-                    sp.id.as_str(),
-                    format!("{} ({})", sp.name, src.id),
-                )
-            })
-        })
-        .collect();
-    let label = |id: &str| {
-        all.iter()
-            .find(|(_, s, _)| *s == id)
-            .map_or(id.to_string(), |(_, _, l)| l.clone())
-    };
-    egui::CollapsingHeader::new(format!("Cross-mod links ({})", s.link.len()))
-        .id_salt("species-links")
-        .default_open(false)
-        .show(ui, |ui| {
-            help(
-                ui,
-                "Join an animal of one mod with animals of other mods: the others leave the hunt \
-                 menu and stop spawning on their own; each spawn of the first can be any of their \
-                 skins, each with its own stats and score. Takes effect at the next build.",
-            );
-            let mut links = s.link.clone();
-            let mut changed = false;
-            let mut remove = None;
-            for (i, l) in links.iter_mut().enumerate() {
-                ui.push_id(("link", i), |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(label(&l.owner)).color(theme::gold()));
-                        ui.label(RichText::new("with").color(theme::dim()));
-                        for m in &l.members {
-                            ui.label(RichText::new(label(m)).color(theme::text()));
-                        }
-                        let owner_src = all.iter().find(|(_, id, _)| *id == l.owner).map(|x| x.0);
-                        egui::ComboBox::from_id_salt("add-member")
-                            .selected_text("Add…")
-                            .show_ui(ui, |ui| {
-                                for (src, id, name) in &all {
-                                    if Some(*src) == owner_src || l.members.iter().any(|m| m == id)
-                                    {
-                                        continue;
-                                    }
-                                    if ui.selectable_label(false, name).clicked() {
-                                        l.members.push(id.to_string());
-                                        changed = true;
-                                    }
-                                }
-                            });
-                        let w = if l.weights.is_empty() {
-                            "seeded"
-                        } else {
-                            "weights in the recipe"
-                        };
-                        ui.label(RichText::new(w).color(theme::dim()));
-                        if ui.small_button("Remove link").clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                });
-            }
-            if let Some(i) = remove {
-                links.remove(i);
-                changed = true;
-            }
-            egui::ComboBox::from_id_salt("new-link")
-                .selected_text("New link: choose the animal whose spawns are shared…")
-                .width(360.0)
-                .show_ui(ui, |ui| {
-                    for (_, id, name) in &all {
-                        let taken = links
-                            .iter()
-                            .any(|l| l.owner == *id || l.members.iter().any(|m| m == id));
-                        if !taken && ui.selectable_label(false, name).clicked() {
-                            let slug = c2_mods::manifest::slug(name);
-                            let mut lid = format!("link:{slug}");
-                            let mut n = 2;
-                            while links.iter().any(|l| l.id == lid) {
-                                lid = format!("link:{slug}-{n}");
-                                n += 1;
-                            }
-                            links.push(LinkChoice {
-                                id: lid,
-                                owner: id.to_string(),
-                                members: Vec::new(),
-                                weights: Default::default(),
-                            });
-                            changed = true;
-                        }
-                    }
-                });
-            if links.iter().any(|l| l.members.is_empty()) {
-                ui.label(
-                    RichText::new(
-                        "A link needs at least one member (Add…), or the build is refused.",
-                    )
-                    .color(theme::gold()),
-                );
-            }
-            if changed {
-                acts.push(Act::Links(links));
-            }
-        });
-}
-
-/// Custom rarity (P7): each skin's share of the species' spawns, totalling
-/// 100. Off: the mod's own rarity. Per-map weights are kept as the recipe
-/// has them.
-fn rarity_ui(ui: &mut egui::Ui, s: &SpeciesSettings, sp: &SpeciesReview, acts: &mut Vec<Act>) {
-    let skins = sp.skins();
-    if skins.len() < 2 {
-        return;
-    }
-    let current = s.rarity_of(&sp.id).cloned();
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(12.0);
-        let mut on = current.is_some();
-        if ui.checkbox(&mut on, "Custom rarity").changed() {
-            let choice = on.then(|| {
-                let share = 100.0 / skins.len() as f64;
-                RarityChoice {
-                    species: sp.id.clone(),
-                    weights: skins.iter().map(|(id, _)| (id.clone(), share)).collect(),
-                    maps: Vec::new(),
-                }
-            });
-            acts.push(Act::Rarity(sp.id.clone(), choice));
-        }
-        if current.is_some() {
-            ui.label(
-                RichText::new(
-                    "A spawn the mod made as one skin can now be another. The species' total and \
-                     where it spawns are unchanged, but a skin may now be met where or when the mod \
-                     never put it. Untick to restore the mod's rarity.",
-                )
-                .color(theme::dim()),
-            );
-        }
-    });
-    let Some(mut c) = current.clone() else {
-        return;
-    };
-    for (id, label) in &skins {
-        ui.horizontal(|ui| {
-            ui.add_space(24.0);
-            ui.label(RichText::new(label).color(theme::text()));
-            let w = c.weights.entry(id.clone()).or_insert(0.0);
-            ui.add(
-                egui::DragValue::new(w)
-                    .range(0.0..=100.0)
-                    .speed(1.0)
-                    .suffix(" %"),
-            );
-        });
-    }
-    let total: f64 = c.weights.values().sum();
-    let ok = (total - 100.0).abs() < 0.01;
-    ui.horizontal(|ui| {
-        ui.add_space(24.0);
-        let text = if ok {
-            format!("Total {total:.0} %")
-        } else {
-            format!("Total {total:.1} %: must be 100 or the build is refused")
-        };
-        ui.label(RichText::new(text).color(if ok { theme::dim() } else { theme::gold() }));
-        if !c.maps.is_empty() {
-            ui.label(
-                RichText::new(format!(
-                    "{} maps have their own weights (in the recipe)",
-                    c.maps.len()
-                ))
-                .color(theme::dim()),
-            );
-        }
-    });
-    if Some(&c) != current.as_ref() {
-        acts.push(Act::Rarity(sp.id.clone(), Some(c)));
     }
 }
 

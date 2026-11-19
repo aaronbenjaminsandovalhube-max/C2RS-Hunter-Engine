@@ -402,6 +402,37 @@ fn custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build() 
         load(Some(1))[1].variant.clone().map(|v| v.choices),
         Some(vec![(1, 1.0)])
     );
+    // By morph (D1): the two sexes share the morph's weight as the mod
+    // splits them (spawn ratios 0.75 and 0.25).
+    let morph = crate::species_play::active_registry(&huntdat)
+        .and_then(|p| {
+            let sp = p
+                .sources
+                .iter()
+                .flat_map(|s| &s.species)
+                .find(|s| s.id.0 == "base:menu:stegosaurus")?;
+            Some(sp.morphs.first()?.id.0.clone())
+        })
+        .expect("Stegosaurus's morph");
+    let _ = std::fs::remove_dir_all(&dir);
+    let settings = format!(
+        "[[settings.species.rarity]]\nspecies = \"base:menu:stegosaurus\"\n\
+         weights = {{ \"{morph}\" = 100 }}\n"
+    );
+    let (dir, huntdat) = build_with("rarity-morph", &settings, None, false);
+    let mut species: Vec<c2_core::dino::Species> = (0..4)
+        .map(|_| {
+            c2_core::dino::Species::new(
+                c2_core::dino::DinoInfo::from_def(&Default::default()),
+                &car,
+            )
+        })
+        .collect();
+    crate::species_play::play_identity(&huntdat, &mut species, None);
+    assert_eq!(
+        species[1].variant.clone().map(|v| v.choices),
+        Some(vec![(1, 0.75), (2, 0.25)])
+    );
     let _ = std::fs::remove_dir_all(&dir);
 
     // R13: a distribution not totalling 100 refuses the build, naming it.

@@ -13,7 +13,7 @@ use c2_formats::res_txt::ResTxt;
 use serde::{Deserialize, Serialize};
 
 use super::packed::{Packed, PackedSpecies};
-use super::rarity::Weight;
+use super::rarity::{PackedMap, Weight};
 use super::settings::LinkChoice;
 use super::SpeciesId;
 
@@ -28,6 +28,9 @@ pub struct PackedLink {
     /// The weights were seeded (the recipe gave none).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seeded: bool,
+    /// Maps with their own weights.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<PackedMap>,
 }
 
 /// What is wrong with `links`: an ID not `link:…` or used twice, an owner
@@ -54,14 +57,23 @@ pub fn check(links: &[LinkChoice]) -> Vec<String> {
                 out.push(format!("link '{}': '{s}' is already in another link", l.id));
             }
         }
-        let total: f64 = l.weights.values().sum();
-        if !l.weights.is_empty()
-            && ((total - 100.0).abs() >= 0.01 || l.weights.values().any(|w| *w < 0.0))
-        {
+        let wrong = |w: &super::settings::Weights| {
+            let total: f64 = w.values().sum();
+            ((total - 100.0).abs() >= 0.01 || w.values().any(|v| *v < 0.0)).then_some(total)
+        };
+        if let Some(total) = wrong(&l.weights).filter(|_| !l.weights.is_empty()) {
             out.push(format!(
                 "link '{}': the weights total {total} (they must total 100)",
                 l.id
             ));
+        }
+        for m in &l.maps {
+            if let Some(total) = wrong(&m.weights) {
+                out.push(format!(
+                    "link '{}' on map {}: the weights total {total} (they must total 100)",
+                    l.id, m.area
+                ));
+            }
         }
     }
     out
@@ -98,49 +110,47 @@ pub fn apply(packed: &mut Packed, links: &[LinkChoice]) -> Vec<String> {
             .chain(&l.members)
             .map(String::as_str)
             .collect();
-        let found: Option<Vec<Vec<(String, usize)>>> =
-            all.iter().map(|id| find(packed, id).map(skins)).collect();
-        let Some(per_species) = found else {
+        let found: Option<Vec<&PackedSpecies>> = all.iter().map(|id| find(packed, id)).collect();
+        let Some(linked) = found else {
             notes.push(format!(
                 "link '{}': one of its species is not in the game",
                 l.id
             ));
             continue;
         };
+        let expand = |w: &super::settings::Weights| super::weights::expand(&linked, w);
+        let maps: Result<Vec<PackedMap>, _> = l
+            .maps
+            .iter()
+            .map(|m| {
+                expand(&m.weights).map(|weights| PackedMap {
+                    area: m.area,
+                    weights,
+                })
+            })
+            .collect();
         let (weights, seeded) = if l.weights.is_empty() {
-            let share = 100.0 / per_species.len() as f64;
-            let w = per_species
+            let share = 100.0 / linked.len() as f64;
+            let w = linked
                 .iter()
+                .map(|sp| skins(sp))
                 .flat_map(|sk| {
                     let each = share / sk.len().max(1) as f64;
-                    sk.iter().map(move |(_, index)| Weight {
-                        index: *index,
+                    sk.into_iter().map(move |(_, index)| Weight {
+                        index,
                         weight: each,
                     })
                 })
                 .collect();
-            (w, true)
+            (Ok(w), true)
         } else {
-            let flat: Vec<&(String, usize)> = per_species.iter().flatten().collect();
-            let mapped: Option<Vec<Weight>> = l
-                .weights
-                .iter()
-                .map(|(id, &weight)| {
-                    flat.iter().find(|(s, _)| s == id).map(|(_, index)| Weight {
-                        index: *index,
-                        weight,
-                    })
-                })
-                .collect();
-            match mapped {
-                Some(w) => (w, false),
-                None => {
-                    notes.push(format!(
-                        "link '{}': a weight names a skin none of its species has; left out",
-                        l.id
-                    ));
-                    continue;
-                }
+            (expand(&l.weights), false)
+        };
+        let (weights, maps) = match (weights, maps) {
+            (Ok(w), Ok(m)) => (w, m),
+            (Err(bad), _) | (_, Err(bad)) => {
+                notes.push(format!("link '{}': {}; left out", l.id, bad.text()));
+                continue;
             }
         };
         packed.links.push(PackedLink {
@@ -149,6 +159,7 @@ pub fn apply(packed: &mut Packed, links: &[LinkChoice]) -> Vec<String> {
             members: l.members.iter().cloned().map(super::SpeciesId).collect(),
             weights,
             seeded,
+            maps,
         });
     }
     notes

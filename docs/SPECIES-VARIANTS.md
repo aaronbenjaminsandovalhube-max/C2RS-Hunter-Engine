@@ -80,6 +80,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D46 | P8: the species manager is on the Add-ons page ("Species and skins"), by source mod: skin candidates, then the last build's species with menu identity, lost IDs, score and rarity. The Balance page keeps the recipe's `[[variants]]` cards as "Cross-mod links" and points to the Add-ons page. Origin badges are words in the rows ("by default", "confirmed by you", "chosen by the recipe"); simulated encounter estimates (D20) are not in the launcher yet. |
 | D47 | P9 cross-mod links are recipe answers, `[[settings.species.link]]` (a fixed `link:<name>` ID, an owner species, member species of other sources, optional weights by skin ID), schema 2. Members leave the hunt menu (their names join the build's hidden list; a name the owner shares stays, with a warning) and stop spawning by their own rules; each spawn of the owner draws from every linked skin on the skin stream; weights left out are seeded (each species an equal share, split evenly over its skins). Linked skins take the owner's slot (target and call) and keep their own stats, score, record name and trophies. A malformed link refuses the build. Converting legacy `[[variants]]` cards into links is not done yet; the cards keep working (D9). |
 | D48 | P11: one hunt-load runtime for the registry on every platform. `c2_core::dino::registry::apply` acts on a cooked form (`c2_formats::species_reg`, `HUNTDAT/_SPECIES.TXT`): identities first, then skin groups (generated skin entries, custom rarity, links) in that order, each replacing the members of the ones before; a default in a recipe card keeps the card. The PC game cooks it in memory from `SPECIES.TOML`; `c2-cook` writes it into 3DS packs and Wii U installs from an active build (a shadow build's is not cooked). A console loads part of the characters, so a group's draws keep only loaded ones (`keep_loaded`). Registry trophies follow their animal on the consoles too (`remap_room`); index trophies keep their index. `menuSlot = -2` animals are never offered as roamers (`c2_core::mee::offered`, the cooker's roam list). Console rebuilds stop passing `--no-species-registry` (replaces that part of D40). The Field Guide's skin sets are not cooked. Recipe `[[variants]]` cards still refuse to cook (D9); converting them to links lifts that. |
+| D49 | Custom rarity and link weights take a morph ID (`<species>/<morph key>`) as well as skin IDs: a morph's weight is split over its sexes in the mod's own proportion (each subvariant's unconditioned spawn and pack ratios, else all its ratios, else equal shares), replacing D45's per-skin-only limit. A morph weighed along with one of its own skins is left out with a note (the source's rarity is kept). Links gain per-map weights (`[[settings.species.link.maps]]`, by the built game's map number, like rarity's). The launcher edits both: weigh by skin or by morph, maps with their own weights, a link's weights (seeded until set). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1168,3 +1169,18 @@ cooked as a Wii U install has a `_SPECIES.TXT` of 156 named characters, Sauropha
 Indoraptor's skin groups and the link; none of its 21 `menuSlot = -2` characters is in `INFO.TXT`'s
 roam list. Anachronous with custom rarity cooked for New 3DS carries the Aerosteon rarity group;
 `c2-cook --check` reads the pack.
+
+### 8.19 Weights by morph, per-map weights in the launcher (D49)
+
+| Part | Code | Tests |
+|---|---|---|
+| Expansion | `c2-mods/src/species/weights.rs` (`sex_split`, `expand`), used by `rarity::apply` and `links::apply` | `weights` tests (a morph keeps the mod's split; skins and morphs mix but never overlap) |
+| Link maps | `settings::LinkChoice::maps`, `links::PackedLink::maps`, `links::check` (each map totals 100), `cooked` (group maps) | `links` tests (a map's own weights; a wrong map total named) |
+| Build and hunt | unchanged paths | `species_identity_tests::custom_rarity_…` (a morph weight splits 75/25 as the fixture's spawn ratios) |
+| Launcher | `variants/review/rarity.rs` (`weights_ui`, `maps_ui`, weigh by skin or morph), `variants/review/links.rs` (link weights, seeded until set; maps); `species::review` (`morphs`, `maps` from `AREAS/AREAn.MAP` and `MENU/TXT/AREAn.TXT`) | build only |
+
+```toml
+[[settings.species.rarity]]
+species = "base:menu:stegosaurus"
+weights = { "base:menu:stegosaurus/stego" = 70, "base:menu:stegosaurus/moj" = 30 }
+```

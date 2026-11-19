@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D48) is the full list. In force:
+decision table (D1-D49) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -66,6 +66,9 @@ decision table (D1-D48) is the full list. In force:
 - **Cross-mod links (D47, P9).** `[[settings.species.link]]` joins species of different mods: the
   members leave the hunt menu and stop spawning on their own; the owner's spawns draw from every linked
   skin (seeded equal shares unless weighted). Each skin keeps its stats, score and record.
+- **Weights by morph and per map (D49).** Rarity and link weights can name a morph; its sexes share
+  its weight in the mod's own split. Links have per-map weights like rarity's. The launcher edits
+  per-skin or per-morph weights, maps with their own, and a link's weights.
 - **Consoles (D48, P11).** One hunt-load runtime on every platform (`c2_core::dino::registry`),
   reading a cooked `HUNTDAT/_SPECIES.TXT` that the PC game makes in memory and `c2-cook` writes into
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies

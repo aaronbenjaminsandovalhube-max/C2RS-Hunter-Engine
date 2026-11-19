@@ -151,6 +151,29 @@ fn registry_skin_draws_never_touch_the_main_sequence() {
 }
 
 #[test]
+fn a_character_left_out_by_the_recipe_is_never_selected_or_enabled() {
+    let mut herd = variant_herd([0.5, 0.5]);
+    // Character 2 left out (D53): its own group with no draws.
+    herd.species[2].variant = Some(variants::Variant {
+        owner: 2,
+        token: 0,
+        skin: String::new(),
+        choices: Vec::new(),
+        registry: true,
+        own_spawns: false,
+    });
+    for sp in herd.species.iter_mut().skip(1) {
+        if let Some(v) = sp.variant.as_mut() {
+            v.registry = true;
+        }
+    }
+    let mut main = MsRand::new(71);
+    assert_eq!(herd.select_variant(2, &mut main), None);
+    assert!(!herd.variant_owner_enabled(2));
+    assert_eq!(main.rand(), MsRand::new(71).rand(), "main stream untouched");
+}
+
+#[test]
 fn registry_trophies_follow_their_animal_and_survive_the_registry_being_off() {
     let tagged = |token: u64, aliases: Vec<u64>| {
         let mut sp = species(ai::PARA, 8);

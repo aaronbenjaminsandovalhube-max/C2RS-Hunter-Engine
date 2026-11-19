@@ -28,13 +28,13 @@ fn invalid(msg: String) -> toml::de::Error {
 
 impl Recipe {
     /// The oldest schema that holds what this recipe uses: 2 for the
-    /// species registry's score scaling (P6), custom rarity (P7) and
-    /// cross-mod links (P9), else 1.
+    /// species registry's score scaling (P6), custom rarity (P7),
+    /// cross-mod links (P9) and skin placements and merges (D53), else 1.
     /// Those change gameplay, so an older build refuses the recipe instead
     /// of ignoring them.
     pub fn needed_schema(&self) -> u32 {
         let s = &self.settings.species;
-        if s.score.is_empty() && s.rarity.is_empty() && s.link.is_empty() {
+        if s.score.is_empty() && s.rarity.is_empty() && s.link.is_empty() && !s.changes_gameplay() {
             FIRST
         } else {
             2
@@ -136,6 +136,16 @@ mod tests {
         assert!(text.contains("schema = 2"), "{text}");
         let back = Recipe::parse(&text).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(back.settings.species.score, r.settings.species.score);
+        // Skin placements change gameplay (D53); a secret mark and the
+        // review marker do not.
+        let mut r = Recipe::parse(MIN).unwrap_or_else(|e| panic!("{e}"));
+        r.settings.species.set_secret("a:x.car", true);
+        r.settings.species.mark_reviewed();
+        assert_eq!(r.needed_schema(), 1);
+        r.settings
+            .species
+            .set_entry("a:x.car", Some(crate::species::settings::Entry::Unused));
+        assert_eq!(r.needed_schema(), 2);
     }
 
     #[test]

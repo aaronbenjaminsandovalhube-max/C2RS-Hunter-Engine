@@ -84,6 +84,14 @@ pub struct PackedSpecies {
     /// Ambient wildlife or an aquatic animal (P12); none for a huntable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild: Option<super::Wild>,
+    /// The recipe's name for it (a merge, D53), used by the record and the
+    /// Field Guide unless a hunt-menu entry names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
+    /// Left out of the game by the recipe (D53): never spawned, never
+    /// picked, not in the record or the Field Guide.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unused: bool,
 }
 
 /// A model-only skin the user confirmed (a model file with no entry).
@@ -102,6 +110,9 @@ pub struct PackedModel {
     /// confirmed by the user.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
+    /// Hidden in the Field Guide until found (D53).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -142,10 +153,19 @@ pub struct PackedVariant {
     /// The source's links, which the combined block must still have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SourceLink>,
-    /// In this species by the user's confirmation, not the source's
-    /// evidence (its menu identity stays its own).
+    /// In this species by the user's placement, not the source's
+    /// evidence.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confirmed: bool,
+    /// Hidden in the Field Guide until found (D53).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    /// Its menu identity before the registry changed it in this build, as
+    /// a `menuSlot` (its slot, -1 roaming, -2 never picked); none when the
+    /// registry kept it or the recipe chose it. For the launcher's review of
+    /// what 0.8.0 changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<i32>,
 }
 
 impl Packed {
@@ -278,6 +298,8 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         score: Some(v.score.base),
                         links: v.rules.clone(),
                         confirmed: false,
+                        secret: false,
+                        before: None,
                     });
                 }
                 if !variants.is_empty() {
@@ -310,6 +332,8 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                     Kind::Wild(w) => Some(w),
                     _ => None,
                 },
+                named: None,
+                unused: false,
             });
         }
         out.sources.push(PackedSource {
@@ -331,8 +355,9 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
 /// Sets each species' [`PackedSpecies::animal`]: the name the record and
 /// the Field Guide use. A menu species takes the combined hunt-menu entry
 /// (`menu`, in slot order) its own variants share today, and that slot as
-/// its `menu_slot`; any other species its default variant's combined name
-/// (else its first variant's). Names are unique: a name an earlier species
+/// its `menu_slot`; any other species the recipe's name for it (a merge),
+/// else its default variant's combined name (else its first variant's). A
+/// species the recipe left out has none. Names are unique: a name an earlier species
 /// already has (sources in build order: the base, standalones, add-ons) is
 /// followed by ` (<source>)`, then ` (<source> 2)` and so on, so unrelated
 /// species never share a record or a Field Guide file (R4).
@@ -362,7 +387,13 @@ pub fn record_names(packed: &mut Packed, combined: &ResTxt, menu: &[String]) {
         });
         sp.menu_slot = from_menu.as_ref().map(|(k, _)| *k);
         let from_menu = from_menu.map(|(_, n)| n);
+        if sp.unused {
+            sp.animal = None;
+            sp.menu_slot = None;
+            continue;
+        }
         let animal = from_menu
+            .or_else(|| sp.named.clone())
             .or_else(|| {
                 variants()
                     .find(|v| v.id == sp.default)

@@ -42,6 +42,11 @@ pub struct SpeciesReview {
     pub variants: Vec<VariantReview>,
     /// Its model-only skins: `(ID, file, given an entry so it spawns)`.
     pub models: Vec<(String, String, bool)>,
+    /// The model-only skins given entries by default (a single-species
+    /// add-on's, D44), not by the recipe.
+    pub auto: Vec<String>,
+    /// Left out of the game by the recipe (D53).
+    pub unused: bool,
     /// Its morphs (D1), each with its skins and their share of it in the
     /// mod's own split.
     pub morphs: Vec<MorphReview>,
@@ -110,8 +115,13 @@ pub struct VariantReview {
     pub file: String,
     /// How the built game picks it.
     pub identity: MenuIdentity,
-    /// In its species by the user's confirmation.
+    /// In its species by the user's placement.
     pub confirmed: bool,
+    /// Hidden in the Field Guide until found.
+    pub secret: bool,
+    /// Its identity before the registry changed it in this build (none:
+    /// kept, or chosen by the recipe).
+    pub before: Option<MenuIdentity>,
     /// Its source's `basescore` (`S_v`).
     pub source_score: Option<f64>,
     /// Its `basescore` in the built game.
@@ -168,6 +178,25 @@ pub fn maps(huntdat: &Path) -> Vec<(u32, String)> {
         .collect()
 }
 
+/// A `menuSlot` value as an identity: its slot, -2 never picked, any
+/// other negative roaming.
+pub fn identity_of_slot(slot: i32) -> MenuIdentity {
+    match slot {
+        c2_formats::mee::MENU_SLOT_UNSELECTABLE => MenuIdentity::Unselectable,
+        k if k >= 0 => MenuIdentity::Slot(k as usize),
+        _ => MenuIdentity::Roaming,
+    }
+}
+
+/// An identity as the `menuSlot` that gives it.
+pub fn slot_of_identity(i: MenuIdentity) -> i32 {
+    match i {
+        MenuIdentity::Slot(k) => k as i32,
+        MenuIdentity::Roaming => c2_formats::mee::MENU_SLOT_ROAMING,
+        MenuIdentity::Unselectable => c2_formats::mee::MENU_SLOT_UNSELECTABLE,
+    }
+}
+
 /// [`read`] from the parsed files.
 pub fn review(packed: &Packed, res: &ResTxt) -> Review {
     let blocks: &[Block] = res.section("characters").map_or(&[], |s| &s.blocks);
@@ -191,6 +220,13 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                         .iter()
                         .map(|m| (m.id.0.clone(), m.file.clone(), m.index.is_some()))
                         .collect(),
+                    auto: sp
+                        .models
+                        .iter()
+                        .filter(|m| m.auto && m.index.is_some())
+                        .map(|m| m.id.0.clone())
+                        .collect(),
+                    unused: sp.unused,
                     morphs: sp
                         .morphs
                         .iter()
@@ -220,6 +256,8 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                                 .get(v.index)
                                 .map_or(MenuIdentity::Roaming, super::identity::today_of),
                             confirmed: v.confirmed,
+                            secret: v.secret,
+                            before: v.before.map(identity_of_slot),
                             source_score: v.score,
                             built_score: blocks
                                 .get(v.index)

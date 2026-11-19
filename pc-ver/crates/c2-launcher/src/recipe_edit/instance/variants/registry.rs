@@ -131,8 +131,8 @@ fn source_ui(
                     ui.label(RichText::new(format!("({kind})")).color(theme::dim()));
                     let current = s.confirmed(&c.id);
                     let by_default = c.kind == Kind::ModelOnly && src.species.len() == 1;
-                    let shown = match (current, s.rejected(&c.id)) {
-                        (Some(sp), _) => format!("Skin of {}", name_of(sp)),
+                    let shown = match (current.clone(), s.rejected(&c.id)) {
+                        (Some(sp), _) => format!("Skin of {}", name_of(&sp)),
                         (None, true) => "Not a skin".to_string(),
                         (None, false) if by_default => src
                             .species
@@ -159,7 +159,7 @@ fn source_ui(
                                     name.clone()
                                 };
                                 if ui
-                                    .selectable_label(current == Some(id.as_str()), text)
+                                    .selectable_label(current.as_deref() == Some(id.as_str()), text)
                                     .clicked()
                                 {
                                     acts.push(Act::Confirm(c.id.clone(), id.clone()));

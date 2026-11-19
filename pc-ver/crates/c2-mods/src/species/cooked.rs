@@ -68,6 +68,7 @@ pub fn skin_sets(p: &Packed) -> Vec<SkinSet> {
                     aliases: v.aliases.iter().map(|a| a.0.clone()).collect(),
                     name: skin_name(m, v),
                     file: v.file.clone(),
+                    secret: v.secret,
                 })
                 .collect();
             skins.extend(sp.models.iter().map(|m| {
@@ -82,6 +83,7 @@ pub fn skin_sets(p: &Packed) -> Vec<SkinSet> {
                         .trim_end_matches(".car")
                         .to_string(),
                     file: m.file.clone(),
+                    secret: m.secret,
                 }
             }));
             Some(SkinSet { animal, skins })
@@ -172,6 +174,20 @@ pub fn cook(p: &Packed) -> Registry {
                 .map(|m| (m.area, w(&m.weights)))
                 .collect(),
         });
+    }
+    // Characters the recipe left out (D53): never spawned.
+    for sp in species().filter(|s| s.unused) {
+        for v in variants(sp) {
+            out.groups.push(Group {
+                kind: GroupKind::Unused,
+                owner: v.index,
+                label: sp.id.0.clone(),
+                animal: String::new(),
+                members: vec![member(v.index, v.token, &v.id.0)],
+                weights: Vec::new(),
+                maps: Vec::new(),
+            });
+        }
     }
     // Cross-mod links (P9): the owner's variants keep their own spawns;
     // the members' skins take the owner's menu slot.

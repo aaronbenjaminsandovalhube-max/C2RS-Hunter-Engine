@@ -27,6 +27,7 @@ fn skin(id: &str, name: &str) -> Skin {
         aliases: Vec::new(),
         name: name.into(),
         file: alloc::format!("DINO/{id}.CAR"),
+        secret: false,
     }
 }
 
@@ -233,6 +234,25 @@ fn a_skin_kept_under_a_rebound_id_is_found() {
         .skins_of("Tyrannosaurus")
         .iter()
         .any(|s| s.id == "golden2"));
+    assert_eq!(g.slots_of("Tyrannosaurus")[3], Some(3));
+}
+
+#[test]
+fn a_secret_skin_has_no_place_until_found() {
+    // The golden Rex is secret and not found; the albino is secret and
+    // found (scanned).
+    let mut sets = rex_skins();
+    sets.skins[2].secret = true;
+    sets.skins[3].secret = true;
+    let g = Guide::of(&catalog(), &[], &[sets.clone()], Some(&record()));
+    // classic (found), striped (found), albino (found): no golden place.
+    assert_eq!(g.slots_of("Tyrannosaurus"), &[Some(0), Some(1), Some(2)]);
+    assert!(!g.skins_of("Tyrannosaurus").iter().any(|s| s.id == "golden"));
+    // Found, it takes its place.
+    let mut rec = record();
+    rec.scans.push(scan("Tyrannosaurus", "golden"));
+    let g = Guide::of(&catalog(), &[], &[sets], Some(&rec));
+    assert_eq!(g.slots_of("Tyrannosaurus").len(), 4);
     assert_eq!(g.slots_of("Tyrannosaurus")[3], Some(3));
 }
 

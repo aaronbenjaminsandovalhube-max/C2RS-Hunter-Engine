@@ -535,6 +535,7 @@ pub fn build_recipe(
     };
     crate::species_cli::print_rebinds(&lost);
     let mut generated = Vec::new();
+    let mut changed = Vec::new();
     if species == SpeciesMode::Active {
         let menu = names
             .as_ref()
@@ -547,12 +548,18 @@ pub fn build_recipe(
             &merged,
             &menu,
             &r.settings.rules.hidden,
-            &r.settings.species.identity,
+            &r.settings.species,
         )
         .context("species registry: resolving menu identities")?;
         for line in ids.report().lines() {
             tracing::info!("species registry: {line}");
         }
+        changed = ids
+            .entries
+            .iter()
+            .filter(|e| e.write.is_some() && !e.by_user)
+            .filter_map(|e| Some((e.variant.as_ref()?.0.clone(), e.today?)))
+            .collect();
         crate::species_cli::apply_scores(
             &mut pack,
             &registries,
@@ -569,8 +576,9 @@ pub fn build_recipe(
             &r.settings.species,
         )
         .context("species registry: skin entries")?;
-        // Cross-mod links' members leave the hunt menu (P9).
-        let hide = crate::species_cli::link_hidden(
+        // Cross-mod links' members leave the hunt menu (P9), and so do menu
+        // species the recipe leaves out entirely (D53).
+        let mut hide = crate::species_cli::link_hidden(
             &pack,
             &registries,
             &addons,
@@ -584,6 +592,28 @@ pub fn build_recipe(
                 "species registry: linked, off the hunt menu: {}",
                 hide.join(", ")
             );
+        }
+        let unused = crate::species_cli::unused_hidden(
+            &pack,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species,
+            &menu,
+        )
+        .context("species registry: skins left out")?;
+        if !unused.is_empty() {
+            tracing::info!(
+                "species registry: left out, off the hunt menu: {}",
+                unused.join(", ")
+            );
+        }
+        for n in unused {
+            if !hide.contains(&n) {
+                hide.push(n);
+            }
+        }
+        if !hide.is_empty() {
             let mut s = r.settings.clone();
             s.rules.hidden.extend(hide);
             s.push_rules(&mut pack.vfs)?;
@@ -607,6 +637,7 @@ pub fn build_recipe(
                 active: species == SpeciesMode::Active,
                 lost: &lost,
                 generated: &generated,
+                changed: &changed,
             },
         ) {
             Ok(notes) => {

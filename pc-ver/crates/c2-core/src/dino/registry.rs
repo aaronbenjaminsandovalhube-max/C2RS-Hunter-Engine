@@ -24,6 +24,8 @@ pub struct Applied {
     pub rarity: usize,
     /// Links applied: `(link ID, skins in it)`.
     pub links: Vec<(String, usize)>,
+    /// Characters the recipe left out (never spawned).
+    pub unused: usize,
 }
 
 /// Applies `reg` to the hunt's characters; `area` is the hunt's map number
@@ -94,6 +96,7 @@ pub fn apply(species: &mut [Species], reg: &Registry, area: Option<u32>) -> Appl
             GroupKind::Skins => out.skins += 1,
             GroupKind::Rarity => out.rarity += 1,
             GroupKind::Link => out.links.push((g.label.clone(), g.members.len())),
+            GroupKind::Unused => out.unused += 1,
         }
     }
     out
@@ -102,10 +105,15 @@ pub fn apply(species: &mut [Species], reg: &Registry, area: Option<u32>) -> Appl
 /// Keeps only the choices whose character is loaded (`loaded(index)`), so
 /// a platform that loads part of the characters (the 3DS memory plan)
 /// never draws one without a model. A group left with none spawns its
-/// owner as the owner.
+/// owner as the owner; a group that had none (a character the recipe left
+/// out) keeps none.
 pub fn keep_loaded(species: &mut [Species], loaded: impl Fn(usize) -> bool) {
     for (ct, s) in species.iter_mut().enumerate() {
-        let Some(v) = s.variant.as_mut().filter(|v| v.registry && v.owner == ct) else {
+        let Some(v) = s
+            .variant
+            .as_mut()
+            .filter(|v| v.registry && v.owner == ct && !v.choices.is_empty())
+        else {
             continue;
         };
         v.choices.retain(|(i, _)| loaded(*i));
@@ -237,6 +245,35 @@ mod tests {
             on2[1].variant.as_ref().map(|v| v.choices.clone()),
             Some(vec![(1, 1.0)])
         );
+    }
+
+    #[test]
+    fn a_character_the_recipe_left_out_never_spawns_even_when_loaded() {
+        let mut sp = species(3);
+        let reg = Registry {
+            groups: vec![Group {
+                kind: GroupKind::Unused,
+                owner: 2,
+                label: "base:unused:raptor2.car".into(),
+                animal: String::new(),
+                members: vec![Member {
+                    index: 2,
+                    token: 22,
+                    skin: "base:raptor2.car".into(),
+                    ..Default::default()
+                }],
+                weights: Vec::new(),
+                maps: Vec::new(),
+            }],
+            ..Default::default()
+        };
+        let a = apply(&mut sp, &reg, Some(1));
+        assert_eq!(a.unused, 1);
+        let v = sp[2].variant.as_ref().expect("marked");
+        assert!(v.choices.is_empty() && !v.own_spawns && v.owner == 2);
+        // The consoles' memory filter must not give it its own spawns back.
+        keep_loaded(&mut sp, |_| true);
+        assert!(sp[2].variant.as_ref().is_some_and(|v| v.choices.is_empty()));
     }
 
     #[test]

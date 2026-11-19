@@ -10,12 +10,12 @@
 //! ```text
 //! version 1
 //! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty>
-//! group   <skins|rarity|link> <owner index> <label> <animal>
+//! group   <skins|rarity|link|unused> <owner index> <label> <animal>
 //! member  <index> <token> <flags: o s i, or -> <skin>
 //! weights <index>:<weight> ...
 //! map     <area> <index>:<weight> ...
 //! skins   <animal>
-//! skin    <id> <aliases: a|b or -> <model file> <name>
+//! skin    <id> <aliases: a|b or -> <model file> <name> [secret]
 //! ```
 //!
 //! `char` names a character for the hunter's record and its trophies.
@@ -25,7 +25,10 @@
 //! takes the owner's menu slot, `i` the record and trophies name it by the
 //! group's animal and its skin. `skins` starts the Field Guide's skin set
 //! of a species with two or more skins (its `skin` lines in order); a skin
-//! never spawned by its source is listed too (it stays `???`).
+//! never spawned by its source is listed too (it stays `???`); a `secret`
+//! skin is left out of the set until found. An `unused` group is a
+//! character the recipe left out (D53): its owner never spawns (no weights,
+//! no member with `o`).
 
 #[cfg(not(feature = "std"))]
 use alloc::{
@@ -62,6 +65,8 @@ pub struct Skin {
     /// Its model, under `HUNTDAT/`.
     pub file: String,
     pub name: String,
+    /// Left out of the Field Guide's set until the hunter finds it (D53).
+    pub secret: bool,
 }
 
 /// A character's identity in the hunter's saves.
@@ -85,6 +90,8 @@ pub enum GroupKind {
     Rarity,
     /// A cross-mod link (P9).
     Link,
+    /// A character the recipe left out (D53): never spawned.
+    Unused,
 }
 
 impl GroupKind {
@@ -93,6 +100,7 @@ impl GroupKind {
             GroupKind::Skins => "skins",
             GroupKind::Rarity => "rarity",
             GroupKind::Link => "link",
+            GroupKind::Unused => "unused",
         }
     }
 }
@@ -209,10 +217,11 @@ impl Registry {
                         .join("|")
                 };
                 out.push_str(&format!(
-                    "skin\t{}\t{aliases}\t{}\t{}\n",
+                    "skin\t{}\t{aliases}\t{}\t{}{}\n",
                     clean(&s.id),
                     clean(&s.file),
-                    clean(&s.name)
+                    clean(&s.name),
+                    if s.secret { "\tsecret" } else { "" }
                 ));
             }
         }
@@ -277,6 +286,7 @@ impl Registry {
                         Some(&"skins") => GroupKind::Skins,
                         Some(&"rarity") => GroupKind::Rarity,
                         Some(&"link") => GroupKind::Link,
+                        Some(&"unused") => GroupKind::Unused,
                         _ => return Err(bad()),
                     };
                     out.groups.push(Group {
@@ -304,6 +314,7 @@ impl Registry {
                         aliases,
                         file: text(3),
                         name: text(4),
+                        secret: f.get(5) == Some(&"secret"),
                     });
                 }
                 "member" | "weights" | "map" => {
@@ -354,31 +365,47 @@ mod tests {
                 animal: "Stegosaurus".into(),
                 skin: "base:models/main_hunt/stego f.car".into(),
             }],
-            groups: vec![Group {
-                kind: GroupKind::Link,
-                owner: 15,
-                label: "link:t-rex".into(),
-                animal: "T-Rex".into(),
-                members: vec![
-                    Member {
-                        index: 15,
-                        token: 3,
-                        skin: "base:tirex.car".into(),
-                        own_spawns: true,
+            groups: vec![
+                Group {
+                    kind: GroupKind::Link,
+                    owner: 15,
+                    label: "link:t-rex".into(),
+                    animal: "T-Rex".into(),
+                    members: vec![
+                        Member {
+                            index: 15,
+                            token: 3,
+                            skin: "base:tirex.car".into(),
+                            own_spawns: true,
+                            ..Default::default()
+                        },
+                        Member {
+                            index: 170,
+                            token: 4,
+                            skin: "genesis:tirex_old1.car".into(),
+                            take_slot: true,
+                            identity: true,
+                            ..Default::default()
+                        },
+                    ],
+                    weights: vec![(15, 70.0), (170, 30.5)],
+                    maps: vec![(3, vec![(15, 100.0)])],
+                },
+                Group {
+                    kind: GroupKind::Unused,
+                    owner: 21,
+                    label: "genesis:unused:troo_jadem.car".into(),
+                    animal: String::new(),
+                    members: vec![Member {
+                        index: 21,
+                        token: 5,
+                        skin: "genesis:troo_jadem.car".into(),
                         ..Default::default()
-                    },
-                    Member {
-                        index: 170,
-                        token: 4,
-                        skin: "genesis:tirex_old1.car".into(),
-                        take_slot: true,
-                        identity: true,
-                        ..Default::default()
-                    },
-                ],
-                weights: vec![(15, 70.0), (170, 30.5)],
-                maps: vec![(3, vec![(15, 100.0)])],
-            }],
+                    }],
+                    weights: Vec::new(),
+                    maps: Vec::new(),
+                },
+            ],
             skin_sets: vec![SkinSet {
                 animal: "Stegosaurus".into(),
                 skins: vec![
@@ -387,11 +414,13 @@ mod tests {
                         aliases: vec!["base:old_f.car".into(), "base:older.car".into()],
                         file: "stego_f.car".into(),
                         name: "stego (F)".into(),
+                        secret: false,
                     },
                     Skin {
                         id: "base:stego_m.car".into(),
                         file: "stego_m.car".into(),
                         name: "stego (M)".into(),
+                        secret: true,
                         ..Default::default()
                     },
                 ],

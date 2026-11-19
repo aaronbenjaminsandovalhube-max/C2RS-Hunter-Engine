@@ -87,11 +87,9 @@ fn a_confirmed_probable_joins_its_species_and_a_model_only_skin_is_listed() {
     // Rejections and unknown answers change nothing.
     s.reject("genesis:models/nothing.car");
     s.confirm("other:models/x.car", "genesis:menu:stegosaurus");
-    s.confirm("genesis:models/troodon_f.car", "genesis:menu:stegosaurus");
     let notes = apply(&mut p, &[&reg], &s);
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[0].contains("no source 'other'"), "{notes:?}");
-    assert!(notes[1].contains("not a candidate"), "{notes:?}");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("not in the game"), "{notes:?}");
 
     let t = species_of(&p, "genesis:models/troodon_m.car");
     assert_eq!(t.id.0, "genesis:roam:models/troodon_f.car");

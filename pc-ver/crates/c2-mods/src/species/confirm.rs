@@ -8,18 +8,17 @@
 //!
 //! - **Probable:** a character with the name and AI of a species of its
 //!   source but none of S1-S3 (Genesis's secondary roster, Anachronous's
-//!   `rauisuchus2`). Confirmed, it becomes a skin of that species: it
-//!   spawns as before and is found like any other skin.
+//!   `rauisuchus2`).
 //! - **Model only:** a model file of the source that no entry uses
-//!   (Saurophaganax Variant A/B/C). Confirmed, it is listed as a skin of the
-//!   species; the source never spawns it, so it stays undiscovered.
+//!   (Saurophaganax Variant A/B/C).
 //!
-//! Confirmations are applied to the packed form only ([`apply`]), never to
-//! the registry the build's menu identity is resolved from: spawning, menu
-//! slots, stats and scores do not change. Confirming across sources is
-//! refused (D24).
+//! The answers are skin placements (`[[settings.species.skin]]`, D53),
+//! applied by [`super::placement`]: in a species (any source, by the
+//! user's explicit choice; never automatically, D24), on its own, or left
+//! out. They act on the packed form and on menu identity only; a source's
+//! files, stats, scores and spawn rules never change.
 
-use super::packed::{Packed, PackedModel, PackedMorph};
+use super::packed::Packed;
 use super::settings::SpeciesSettings;
 use super::{model_key, Candidate, Registry, SpeciesId, VariantId};
 
@@ -75,104 +74,15 @@ pub fn model_only_id(source: &str, file: &str) -> String {
     format!("{source}:{}", model_key(file))
 }
 
-/// Applies `settings`' confirmations to `packed` (built from `registries`):
-/// a probable variant moves into the confirmed species as a morph of its
-/// own, marked `confirmed`; a model-only skin is added to the species'
-/// `models`, its file under the source's combined prefix. Returns a note
-/// for each confirmation it could not apply (an unknown candidate or
-/// species, another source's species). Rejections change nothing.
+/// Applies `settings`' answers to `packed` (built from `registries`): its
+/// merges and skin placements ([`super::placement::apply`]), then its
+/// rebinds. Returns a note for each answer it could not apply.
 pub fn apply(
     packed: &mut Packed,
     registries: &[&Registry],
     settings: &SpeciesSettings,
 ) -> Vec<String> {
-    let mut notes = Vec::new();
-    for c in &settings.confirm {
-        let source = VariantId(c.candidate.clone()).source().to_string();
-        let Some(reg) = registries.iter().find(|r| r.source == source) else {
-            notes.push(format!("confirmed '{}': no source '{source}'", c.candidate));
-            continue;
-        };
-        let Some(view) = candidates(reg).into_iter().find(|v| v.id == c.candidate) else {
-            notes.push(format!(
-                "confirmed '{}': not a candidate of '{source}'",
-                c.candidate
-            ));
-            continue;
-        };
-        let Some(ps) = packed.sources.iter_mut().find(|s| s.id == source) else {
-            notes.push(format!(
-                "confirmed '{}': '{source}' is not in the game",
-                c.candidate
-            ));
-            continue;
-        };
-        let Some(target) = ps.species.iter().position(|s| s.id.0 == c.species) else {
-            notes.push(format!(
-                "confirmed '{}': '{}' is not a species of '{source}' in the game",
-                c.candidate, c.species
-            ));
-            continue;
-        };
-        match view.kind {
-            Kind::Probable => {
-                let found = ps.species.iter().enumerate().find_map(|(si, sp)| {
-                    sp.morphs.iter().enumerate().find_map(|(mi, m)| {
-                        m.variants
-                            .iter()
-                            .position(|v| v.id.0 == c.candidate)
-                            .map(|vi| (si, mi, vi))
-                    })
-                });
-                let Some((si, mi, vi)) = found else {
-                    notes.push(format!("confirmed '{}': not in the game", c.candidate));
-                    continue;
-                };
-                if si == target {
-                    continue;
-                }
-                let mut v = ps.species[si].morphs[mi].variants.remove(vi);
-                v.confirmed = true;
-                let key =
-                    v.id.model_key()
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or_default()
-                        .trim_end_matches(".car")
-                        .to_string();
-                let t = &mut ps.species[target];
-                t.morphs.push(PackedMorph {
-                    id: super::MorphId::new(&t.id, &key),
-                    key,
-                    key_from: super::KeyFrom::VariantId,
-                    label: None,
-                    variants: vec![v],
-                });
-                // The source species it left, when nothing else is in it.
-                let left = &mut ps.species[si];
-                left.morphs.retain(|m| !m.variants.is_empty());
-                if left.morphs.is_empty() {
-                    ps.species.remove(si);
-                }
-            }
-            Kind::ModelOnly => {
-                let key = view.label.clone();
-                let file = match &ps.prefix {
-                    Some(p) => format!("{p}/{key}"),
-                    None => key,
-                };
-                let t = &mut ps.species[target];
-                if !t.models.iter().any(|m| m.id.0 == c.candidate) {
-                    t.models.push(PackedModel {
-                        id: VariantId(c.candidate.clone()),
-                        file,
-                        index: None,
-                        auto: false,
-                    });
-                }
-            }
-        }
-    }
+    let mut notes = super::placement::apply(packed, registries, settings);
     notes.extend(apply_rebinds(packed, settings));
     notes
 }

@@ -103,7 +103,16 @@ fn only_an_active_build_changes_menu_identity() {
         String::from_utf8_lossy(&f["HUNTDAT/SPECIES.TOML"]).into_owned()
     };
     assert!(!text(&shadow).contains("active = true"));
-    assert_eq!(text(&shadow), text(&active).replace("active = true\n", ""));
+    // The active build also records what the registry changed (`before`,
+    // for the launcher's review).
+    let acting: String = text(&active)
+        .replace("active = true\n", "")
+        .lines()
+        .filter(|l| !l.starts_with("before = "))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert!(text(&active).contains("before = 0"));
+    assert_eq!(text(&shadow), acting);
     assert_eq!(off["HUNTDAT/_MENU.TXT"], active["HUNTDAT/_MENU.TXT"]);
     let (before, after) = (res(&off), res(&active));
     let chars = |r: &ResTxt| r.section("characters").map(|s| s.blocks.clone());
@@ -519,4 +528,135 @@ fn a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns() {
     )
     .is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The built game's `_RES.TXT`, as [`res`] reads it.
+fn files(huntdat: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut f = BTreeMap::new();
+    f.insert(
+        "HUNTDAT/_RES.TXT".to_string(),
+        std::fs::read(huntdat.join("_RES.TXT")).expect("res"),
+    );
+    f
+}
+
+/// The built `_RES.TXT`'s characters.
+fn built_chars(huntdat: &Path) -> Vec<c2_formats::res_txt::Block> {
+    let res = ResTxt::parse(&std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res"))
+        .expect("parse");
+    res.section("characters")
+        .map(|s| s.blocks.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_skin_placed_in_a_menu_species_is_picked_with_it_and_keeps_its_own_rules() {
+    // D53: Troodon placed in Stegosaurus.
+    let placed = "[[settings.species.skin]]\nid = \"base:troodon.car\"\n\
+                  entry = \"base:menu:stegosaurus\"\n";
+    let (dir, huntdat) = build_with("placed", placed, None, false);
+    let (base_dir, base) = build_with("placed-base", "", None, false);
+    let (chars, before) = (built_chars(&huntdat), built_chars(&base));
+    // Its callNo already names slot 0: the registry's -2 is not written.
+    assert_eq!(chars[3].get(&["menuSlot"]), None, "picked with slot 0");
+    assert_eq!(chars[3].get(&["callNo"]), Some("0"));
+    assert_eq!(
+        before[3].get(&["menuSlot"]),
+        Some("-2"),
+        "without the placement"
+    );
+    assert_eq!(chars[3].subs, before[3].subs, "its own spawn rule kept");
+    for i in 0..3 {
+        assert_eq!(chars[i], before[i], "character {i} unchanged");
+    }
+    assert!(troodon_spawns(&res(&files(&huntdat)), 2, 1, Bits::bit(0)));
+    // Listed with Stegosaurus in the Field Guide and the record.
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    let sets = crate::species_play::guide_skins(&p);
+    let stego = sets
+        .iter()
+        .find(|s| s.animal == "Stegosaurus")
+        .unwrap_or_else(|| panic!("{sets:?}"));
+    assert!(stego.skins.iter().any(|s| s.id == "base:troodon.car"));
+    // The launcher's 0.8.0 review: the registry's own change is recorded
+    // with what it was; the recipe's answer is not a change to review.
+    let before = |h: &Path| {
+        c2_mods::species::review::read(h)
+            .expect("read")
+            .expect("registry")
+            .sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .flat_map(|sp| &sp.variants)
+            .find(|v| v.id == "base:troodon.car")
+            .map(|v| v.before)
+    };
+    assert_eq!(
+        before(&base),
+        Some(Some(c2_formats::mee::MenuIdentity::Slot(0)))
+    );
+    assert_eq!(before(&huntdat), Some(None));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&base_dir);
+    // The recipe's own identity correction wins over the placement's.
+    let corrected = format!(
+        "{placed}[[settings.species.identity]]\nvariant = \"base:troodon.car\"\nmenu = \"roaming\"\n"
+    );
+    let (dir, huntdat) = build_with("placed-corrected", &corrected, None, false);
+    assert_eq!(built_chars(&huntdat)[3].get(&["menuSlot"]), Some("-1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_skin_left_out_never_spawns_and_its_menu_entry_goes_with_the_last_one() {
+    let one = "[[settings.species.skin]]\nid = \"base:stego_m.car\"\nentry = \"unused\"\n";
+    let (dir, huntdat) = build_with("unused", one, None, false);
+    let chars = built_chars(&huntdat);
+    assert_eq!(chars.len(), 4, "its block stays: indices unchanged");
+    assert_eq!(chars[2].get(&["menuSlot"]), Some("-2"), "never picked");
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    let reg = c2_mods::species::cooked::cook(&p);
+    assert!(reg
+        .groups
+        .iter()
+        .any(|g| g.kind == c2_formats::species_reg::GroupKind::Unused && g.owner == 2));
+    assert!(!reg.characters.iter().any(|c| c.index == 2), "not recorded");
+    let rules = std::fs::read_to_string(huntdat.join("_RULES.TXT")).unwrap_or_default();
+    assert!(
+        !rules.contains("Stegosaurus"),
+        "the female still uses the entry"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    // Both sexes left out: the hunt menu entry is hidden too.
+    let both =
+        format!("{one}[[settings.species.skin]]\nid = \"base:stego_f.car\"\nentry = \"unused\"\n");
+    let (dir, huntdat) = build_with("unused-both", &both, None, false);
+    let rules = std::fs::read_to_string(huntdat.join("_RULES.TXT")).unwrap_or_default();
+    assert!(rules.contains("Stegosaurus"), "{rules}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_secret_skin_reaches_the_field_guide_and_changes_nothing_else() {
+    let secret = "[[settings.species.skin]]\nid = \"base:stego_m.car\"\nsecret = true\n";
+    let (dir, huntdat) = build_with("secret", secret, None, false);
+    let (base_dir, base) = build_with("secret-base", "", None, false);
+    assert_eq!(built_chars(&huntdat), built_chars(&base));
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    let sets = crate::species_play::guide_skins(&p);
+    let flags: Vec<(String, bool)> = sets
+        .iter()
+        .flat_map(|s| &s.skins)
+        .map(|k| (k.id.clone(), k.secret))
+        .collect();
+    assert!(
+        flags.contains(&("base:stego_m.car".into(), true)),
+        "{flags:?}"
+    );
+    assert!(
+        flags.contains(&("base:stego_f.car".into(), false)),
+        "{flags:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&base_dir);
 }

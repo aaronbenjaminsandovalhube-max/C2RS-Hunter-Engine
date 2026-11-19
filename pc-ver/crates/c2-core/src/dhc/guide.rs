@@ -86,6 +86,8 @@ pub struct Skin {
     pub name: String,
     /// Its model (`_RES.TXT`'s `file`, under `HUNTDAT/`).
     pub file: String,
+    /// Not even a place in the guide until the hunter finds it (D53).
+    pub secret: bool,
 }
 
 impl Skin {
@@ -137,7 +139,7 @@ pub struct Guide {
 /// A species' skin places in its variant group's order: `Some(k)` is skin
 /// `k` of [`Guide::skins_of`], `None` one not found yet. A skin never
 /// found is no more than its place: its name and model stay out of the
-/// guide.
+/// guide. A secret skin not found has no place either.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SkinSlots {
     pub animal: String,
@@ -223,10 +225,13 @@ impl Guide {
                 let slots = set
                     .skins
                     .iter()
-                    .map(|s| {
-                        s.found_in(rec, &set.animal).then(|| {
-                            k += 1;
-                            k - 1
+                    .filter_map(|s| {
+                        let found = s.found_in(rec, &set.animal);
+                        (found || !s.secret).then(|| {
+                            found.then(|| {
+                                k += 1;
+                                k - 1
+                            })
                         })
                     })
                     .collect();
@@ -293,6 +298,7 @@ pub fn skin_sets(reg: &c2_formats::species_reg::Registry) -> Vec<SkinSet> {
                     aliases: k.aliases.clone(),
                     name: k.name.clone(),
                     file: k.file.clone(),
+                    secret: k.secret,
                 })
                 .collect(),
         })

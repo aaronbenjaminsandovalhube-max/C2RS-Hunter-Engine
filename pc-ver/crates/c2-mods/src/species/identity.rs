@@ -315,27 +315,102 @@ impl Resolution {
                     }
                 }
             };
-            let Some(e) = self.entries.iter_mut().find(|e| {
-                e.index.is_some() && e.variant.as_ref().is_some_and(|v| v.0 == c.variant)
-            }) else {
+            if !self.set(&c.variant, identity) {
                 notes.push(format!("identity of '{}': not in the game", c.variant));
-                continue;
-            };
-            let target = match identity {
-                Identity::Selectable { slot } => MenuIdentity::Slot(slot),
-                Identity::Unselectable => MenuIdentity::Unselectable,
-                _ => MenuIdentity::Roaming,
-            };
-            let value = match target {
-                MenuIdentity::Slot(k) => k as i32,
-                MenuIdentity::Unselectable => MENU_SLOT_UNSELECTABLE,
-                MenuIdentity::Roaming => c2_formats::mee::MENU_SLOT_ROAMING,
-            };
-            e.write = (e.today != Some(target)).then_some(value);
-            e.identity = identity;
-            e.by_user = true;
+            }
         }
         notes
+    }
+
+    /// Gives `variant` (in the game) `identity`, marked `by_user`; false
+    /// when it is not in the game.
+    fn set(&mut self, variant: &str, identity: Identity) -> bool {
+        let Some(e) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.index.is_some() && e.variant.as_ref().is_some_and(|v| v.0 == variant))
+        else {
+            return false;
+        };
+        let target = match identity {
+            Identity::Selectable { slot } => MenuIdentity::Slot(slot),
+            Identity::Unselectable => MenuIdentity::Unselectable,
+            _ => MenuIdentity::Roaming,
+        };
+        let value = match target {
+            MenuIdentity::Slot(k) => k as i32,
+            MenuIdentity::Unselectable => MENU_SLOT_UNSELECTABLE,
+            MenuIdentity::Roaming => c2_formats::mee::MENU_SLOT_ROAMING,
+        };
+        e.write = (e.today != Some(target)).then_some(value);
+        e.identity = identity;
+        e.by_user = true;
+        true
+    }
+
+    /// Placements' identities (D53): each variant the recipe put in another
+    /// species takes that species' identity (`follows`, from
+    /// [`super::placement::identity_follows`]): picked with its slot, or
+    /// roaming or never picked as it is. Applied before [`Self::choose`],
+    /// whose explicit corrections win. Returns a note for each it could
+    /// not apply.
+    pub fn follow(
+        &mut self,
+        packed: &Packed,
+        follows: &[(VariantId, Vec<super::SpeciesId>)],
+    ) -> Vec<String> {
+        let mut notes = Vec::new();
+        for (variant, targets) in follows {
+            let members: BTreeSet<&VariantId> = packed
+                .sources
+                .iter()
+                .flat_map(|s| &s.species)
+                .filter(|sp| targets.contains(&sp.id))
+                .flat_map(|sp| sp.morphs.iter().flat_map(|m| &m.variants))
+                .map(|v| &v.id)
+                .filter(|id| *id != variant)
+                .collect();
+            let theirs: Vec<&Identity> = self
+                .entries
+                .iter()
+                .filter(|e| e.index.is_some())
+                .filter(|e| e.variant.as_ref().is_some_and(|v| members.contains(v)))
+                .map(|e| &e.identity)
+                .collect();
+            let slot = theirs.iter().find_map(|i| match i {
+                Identity::Selectable { slot } | Identity::Disabled(Disabled::Hidden { slot }) => {
+                    Some(*slot)
+                }
+                _ => None,
+            });
+            let identity = match slot {
+                Some(slot) => Identity::Selectable { slot },
+                None if theirs.iter().any(|i| **i == Identity::Roaming) => Identity::Roaming,
+                None if theirs.iter().any(|i| **i == Identity::Unselectable) => {
+                    Identity::Unselectable
+                }
+                None => {
+                    notes.push(format!(
+                        "placement of '{variant}': its species has no menu identity to take; \
+                         its own is kept"
+                    ));
+                    continue;
+                }
+            };
+            if !self.set(&variant.0, identity) {
+                notes.push(format!("placement of '{variant}': not in the game"));
+            }
+        }
+        notes
+    }
+
+    /// The variants the recipe leaves out (D53) are never picked and never
+    /// offered (`menuSlot = -2`), whatever else the recipe chose. Applied
+    /// last.
+    pub fn exclude(&mut self, unused: &[VariantId]) {
+        for v in unused {
+            self.set(&v.0, Identity::Unselectable);
+        }
     }
 
     /// `(combined index, menuSlot)` for every character whose identity

@@ -5,11 +5,19 @@
 //! ```toml
 //! [settings.species]
 //! registry = "off"               # active (default) | shadow | off
-//! [[settings.species.confirm]]   # a candidate the user accepted as a skin
-//! candidate = "genesis:models/sec_hunt/troo_jadef.car"
-//! species = "genesis:roam:models/sec_hunt/troodon_f.car"
-//! [settings.species]
-//! reject = ["saurophaganaxv2:variants/varianta/sauriantarget.car"]
+//! version = 1                    # this section's format (missing: written before 0.8.0)
+//! reviewed = "0.8.0"             # the release whose changes the user reviewed
+//! [[settings.species.skin]]      # the user's answer for one skin (D53)
+//! id = "saurophaganaxv2:variants/varianta/sauriantarget.car"
+//! entry = "saurophaganaxv2:menu:saurophaganax"  # a species ID (any source), or
+//! #       "own" | "unused" | "pending"
+//! secret = true                  # hidden in the Field Guide until found
+//! like = "base:menu:velociraptor"   # "own" for a model-only skin: whose entry it copies
+//! name = "Saurophaganax A"       # "own": its menu entry's name
+//! [[settings.species.merge]]     # one source's species joined into one (gendered entries)
+//! id = "genesis:merge:troodon"
+//! name = "Troodon"
+//! species = ["genesis:roam:models/sec_hunt/troodon_f.car", "genesis:roam:models/sec_hunt/troodon_m.car"]
 //! [[settings.species.rebind]]    # a moved model: the old ID is now this one
 //! old = "anachronous:models/huntables/aerosteon.car"
 //! new = "anachronous:models/huntables/aero/aerosteon.car"
@@ -34,8 +42,14 @@
 //! weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
 //! ```
 //!
-//! Confirmations change what the Field Guide and the hunter's record call
-//! an animal; never spawning, menu identity, stats or scores. A rebind
+//! `[[skin]]` replaces the earlier `[[confirm]]` and `reject` keys, which
+//! still load and are kept as written: a confirmation is a skin placed in
+//! its species, a rejection a skin on its own (`own`); changing that skin's
+//! answer moves it into `[[skin]]`. Placing a skin in a species
+//! ([`super::placement`]) lists it there in the Field Guide and the record;
+//! a skin with an entry of its own is also picked with that species (a
+//! roaming species keeps it roaming), and keeps its own stats, score and
+//! spawn rules. A rebind
 //! (D21) keeps the old ID as an alias of the new one, so the old ID's
 //! trophies and found skins follow it. An identity correction changes which
 //! hunt-menu slot picks a character (D42); never its stats or spawn tables.
@@ -186,15 +200,124 @@ pub struct IdentityChoice {
     pub menu: MenuChoice,
 }
 
+/// The format of `[settings.species]` this build writes. A recipe without
+/// `version` was written before 0.8.0.
+pub const SETTINGS_VERSION: u32 = 1;
+
+/// The release whose behaviour changes the launcher asks the user to
+/// review in a recipe not yet reviewed for it (`reviewed`).
+pub const REVIEW_FOR: &str = "0.8.0";
+
+/// Where the user put a skin (D53).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    /// In this species (a `SpeciesId`, of any source, or a merge's ID).
+    Species(String),
+    /// On its own: its own species and, for a model-only skin, its own
+    /// roaming entry (needs `like`).
+    Own,
+    /// Not in the built game: never spawned, never picked, not listed.
+    Unused,
+    /// Taken out of its species, its place not chosen yet: built as its
+    /// own species and listed among the skins with issues.
+    Pending,
+}
+
+impl Entry {
+    fn word(&self) -> &str {
+        match self {
+            Entry::Species(s) => s,
+            Entry::Own => "own",
+            Entry::Unused => "unused",
+            Entry::Pending => "pending",
+        }
+    }
+}
+
+impl Serialize for Entry {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for Entry {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        Ok(match s.as_str() {
+            "own" => Entry::Own,
+            "unused" => Entry::Unused,
+            "pending" => Entry::Pending,
+            _ if s.contains(':') => Entry::Species(s),
+            _ => {
+                return Err(serde::de::Error::custom(format!(
+                    "skin entry '{s}': a species ID, \"own\", \"unused\" or \"pending\""
+                )))
+            }
+        })
+    }
+}
+
+/// The user's answer for one skin: a variant's ID, or a model-only skin's
+/// `<source>:<model key>`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SkinChoice {
+    pub id: String,
+    /// Where it goes; none: where the registry puts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<Entry>,
+    /// Hidden in the Field Guide's skins until the hunter finds it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    /// `own` for a model-only skin: the species whose default entry its
+    /// entry copies (stats, spawn rules).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub like: Option<String>,
+    /// `own`: the name of its entry (else the model's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl SkinChoice {
+    fn is_empty(&self) -> bool {
+        self.entry.is_none() && !self.secret && self.like.is_none() && self.name.is_none()
+    }
+}
+
+/// Species of one source joined into one (D53): each member's morphs and
+/// sexes kept, sexed pairs under one morph. Spawning and menu identity stay
+/// each member's own.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MergeChoice {
+    /// `<source>:merge:<slug>`, fixed when made.
+    pub id: String,
+    pub name: String,
+    pub species: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeciesSettings {
     #[serde(skip_serializing_if = "RegistryMode::is_default")]
     pub registry: RegistryMode,
+    /// This section's format ([`SETTINGS_VERSION`]); 0: written before
+    /// 0.8.0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub version: u32,
+    /// The release whose changes the user reviewed for this recipe
+    /// ([`REVIEW_FOR`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<String>,
+    /// Where the user put each skin, and which skins stay secret.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skin: Vec<SkinChoice>,
+    /// Species of one source joined into one (gendered entries).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub merge: Vec<MergeChoice>,
+    /// The earlier form of a placement in a species: still read, and kept
+    /// as written until that skin's answer changes (then it is a `[[skin]]`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub confirm: Vec<Confirm>,
-    /// Candidates the user said are not skins (they stay their own
-    /// species; the launcher stops asking).
+    /// The earlier form of "on its own" (`own`), kept the same way.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reject: Vec<String>,
     /// Lost variant IDs the user rebound to a new one.
@@ -223,37 +346,202 @@ impl SpeciesSettings {
         *self == SpeciesSettings::default()
     }
 
-    /// The species `candidate` was confirmed into, if it was.
-    pub fn confirmed(&self, candidate: &str) -> Option<&str> {
-        self.confirm
+    /// The user's answer for skin `id`, if any: its `[[skin]]`, else an
+    /// earlier `confirm` or `reject`.
+    pub fn skin_of(&self, id: &str) -> Option<std::borrow::Cow<'_, SkinChoice>> {
+        use std::borrow::Cow;
+        if let Some(c) = self.skin.iter().find(|c| c.id == id) {
+            return Some(Cow::Borrowed(c));
+        }
+        let entry = match self.confirm.iter().find(|c| c.candidate == id) {
+            Some(c) => Entry::Species(c.species.clone()),
+            None if self.reject.iter().any(|r| r == id) => Entry::Own,
+            None => return None,
+        };
+        Some(Cow::Owned(SkinChoice {
+            id: id.into(),
+            entry: Some(entry),
+            ..Default::default()
+        }))
+    }
+
+    /// Every skin answer, the earlier keys' included (a `[[skin]]` for the
+    /// same skin wins).
+    pub fn skins(&self) -> Vec<SkinChoice> {
+        let mut out = self.skin.clone();
+        let ids = self
+            .confirm
             .iter()
-            .find(|c| c.candidate == candidate)
-            .map(|c| c.species.as_str())
+            .map(|c| c.candidate.as_str())
+            .chain(self.reject.iter().map(String::as_str));
+        for id in ids {
+            if !out.iter().any(|c| c.id == id) {
+                if let Some(c) = self.skin_of(id) {
+                    out.push(c.into_owned());
+                }
+            }
+        }
+        out
     }
 
-    pub fn rejected(&self, candidate: &str) -> bool {
-        self.reject.iter().any(|r| r == candidate)
+    /// Where the user put skin `id`, if they did.
+    pub fn entry_of(&self, id: &str) -> Option<Entry> {
+        self.skin_of(id).and_then(|c| c.entry.clone())
     }
 
-    /// Confirms `candidate` into `species` (replacing an earlier answer).
-    pub fn confirm(&mut self, candidate: &str, species: &str) {
-        self.forget(candidate);
-        self.confirm.push(Confirm {
-            candidate: candidate.into(),
-            species: species.into(),
+    /// Whether skin `id` stays hidden in the Field Guide until found.
+    pub fn secret(&self, id: &str) -> bool {
+        self.skin.iter().any(|c| c.id == id && c.secret)
+    }
+
+    fn edit_skin(&mut self, id: &str, f: impl FnOnce(&mut SkinChoice)) {
+        let i = match self.skin.iter().position(|c| c.id == id) {
+            Some(i) => i,
+            None => {
+                // An earlier key's answer moves into `[[skin]]`.
+                let c = self.skin_of(id).map_or_else(
+                    || SkinChoice {
+                        id: id.into(),
+                        ..Default::default()
+                    },
+                    |c| c.into_owned(),
+                );
+                self.skin.push(c);
+                self.skin.len() - 1
+            }
+        };
+        self.confirm.retain(|c| c.candidate != id);
+        self.reject.retain(|r| r != id);
+        f(&mut self.skin[i]);
+        if self.skin[i].is_empty() {
+            self.skin.remove(i);
+        }
+    }
+
+    /// Puts skin `id` at `entry` (`None`: where the registry puts it). An
+    /// entry other than `own` drops the `own` template and name.
+    pub fn set_entry(&mut self, id: &str, entry: Option<Entry>) {
+        self.edit_skin(id, |c| {
+            if entry != Some(Entry::Own) {
+                c.like = None;
+                c.name = None;
+            }
+            c.entry = entry;
         });
     }
 
-    /// Rejects `candidate` (replacing an earlier answer).
-    pub fn reject(&mut self, candidate: &str) {
-        self.forget(candidate);
-        self.reject.push(candidate.into());
+    /// Gives skin `id` its own entry, copying `like`'s (a model-only skin)
+    /// under `name`.
+    pub fn set_own(&mut self, id: &str, like: Option<String>, name: Option<String>) {
+        self.edit_skin(id, |c| {
+            c.entry = Some(Entry::Own);
+            c.like = like;
+            c.name = name.filter(|n| !n.trim().is_empty());
+        });
     }
 
-    /// Drops any answer for `candidate`: it is asked again.
+    /// Sets whether skin `id` stays hidden in the Field Guide until found.
+    pub fn set_secret(&mut self, id: &str, secret: bool) {
+        self.edit_skin(id, |c| c.secret = secret);
+    }
+
+    /// The species skin `id` was placed in, if it was.
+    pub fn confirmed(&self, id: &str) -> Option<String> {
+        match self.entry_of(id) {
+            Some(Entry::Species(s)) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Whether the user kept skin `id` out of every species (its own,
+    /// unused, or pending).
+    pub fn rejected(&self, id: &str) -> bool {
+        matches!(
+            self.entry_of(id),
+            Some(Entry::Own | Entry::Unused | Entry::Pending)
+        )
+    }
+
+    /// Places `candidate` in `species` (replacing an earlier answer).
+    pub fn confirm(&mut self, candidate: &str, species: &str) {
+        self.set_entry(candidate, Some(Entry::Species(species.into())));
+    }
+
+    /// Keeps `candidate` on its own (replacing an earlier answer).
+    pub fn reject(&mut self, candidate: &str) {
+        self.set_entry(candidate, Some(Entry::Own));
+    }
+
+    /// Drops any placement for `candidate`: it is asked again.
     pub fn forget(&mut self, candidate: &str) {
-        self.confirm.retain(|c| c.candidate != candidate);
-        self.reject.retain(|r| r != candidate);
+        self.set_entry(candidate, None);
+    }
+
+    /// The merge with ID `id`, if any.
+    pub fn merge_of(&self, id: &str) -> Option<&MergeChoice> {
+        self.merge.iter().find(|m| m.id == id)
+    }
+
+    /// The merge `species` is in, if any.
+    pub fn merged_into(&self, species: &str) -> Option<&MergeChoice> {
+        self.merge
+            .iter()
+            .find(|m| m.species.iter().any(|s| s == species))
+    }
+
+    /// Adds or replaces a merge (by ID); one with fewer than two species
+    /// is removed, and skins placed in it go back to the registry's place.
+    pub fn set_merge(&mut self, m: MergeChoice) {
+        self.merge.retain(|x| x.id != m.id);
+        if m.species.len() >= 2 {
+            self.merge.push(m);
+        } else {
+            let id = m.id;
+            for c in &mut self.skin {
+                if c.entry.as_ref() == Some(&Entry::Species(id.clone())) {
+                    c.entry = None;
+                }
+            }
+            self.skin.retain(|c| !c.is_empty());
+            self.confirm.retain(|c| c.species != id);
+        }
+    }
+
+    /// Whether the recipe still needs the user's review of [`REVIEW_FOR`]'s
+    /// changes: it was not reviewed for that release or a later one.
+    pub fn needs_review(&self) -> bool {
+        !self
+            .reviewed
+            .as_deref()
+            .is_some_and(|r| release(r) >= release(REVIEW_FOR))
+    }
+
+    /// Marks the recipe as written by this format and reviewed for
+    /// [`REVIEW_FOR`].
+    pub fn mark_reviewed(&mut self) {
+        self.version = SETTINGS_VERSION;
+        self.reviewed = Some(REVIEW_FOR.into());
+    }
+
+    /// Whether any answer goes beyond what the earlier `confirm` and
+    /// `reject` keys said (recipe schema 2, so older builds refuse the
+    /// recipe rather than ignore it): a skin placed in another source's
+    /// species or a merge, left out, or given its own entry from a
+    /// template; or a merge. A placement within its source, on its own or
+    /// pending stays schema 1.
+    pub fn changes_gameplay(&self) -> bool {
+        let source = |id: &str| id.split(':').next().unwrap_or_default().to_string();
+        !self.merge.is_empty()
+            || self
+                .confirm
+                .iter()
+                .any(|c| source(&c.species) != source(&c.candidate))
+            || self.skin.iter().any(|c| match &c.entry {
+                Some(Entry::Species(t)) => source(t) != source(&c.id) || t.contains(":merge:"),
+                Some(Entry::Unused) => true,
+                Some(Entry::Own) => c.like.is_some(),
+                Some(Entry::Pending) | None => false,
+            })
     }
 
     /// The ID lost variant `old` was rebound to, if it was.
@@ -338,77 +626,22 @@ impl SpeciesSettings {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn answers_replace_each_other_and_round_trip() {
-        let mut s = SpeciesSettings::default();
-        assert!(s.is_empty());
-        assert_eq!(s.registry, RegistryMode::Active);
-        s.registry = RegistryMode::Off;
-        s.confirm("g:troo_jadef.car", "g:roam:g:troodon_f.car");
-        s.reject("s:variants/a.car");
-        assert_eq!(
-            s.confirmed("g:troo_jadef.car"),
-            Some("g:roam:g:troodon_f.car")
-        );
-        s.reject("g:troo_jadef.car");
-        assert_eq!(s.confirmed("g:troo_jadef.car"), None);
-        assert!(s.rejected("g:troo_jadef.car"));
-        s.confirm("s:variants/a.car", "s:menu:x");
-        assert!(!s.rejected("s:variants/a.car"));
-        let text = toml::to_string(&s).unwrap_or_else(|e| panic!("{e}"));
-        assert!(text.contains("registry = \"off\""), "{text}");
-        let back: SpeciesSettings = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(back, s);
-        assert_eq!(
-            toml::to_string(&SpeciesSettings::default()).unwrap_or_default(),
-            ""
-        );
-        // A recipe without the key is active; an explicit level is kept.
-        let missing: SpeciesSettings = toml::from_str("").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(missing.registry, RegistryMode::Active);
-        let shadow: SpeciesSettings =
-            toml::from_str("registry = \"shadow\"").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(shadow.registry, RegistryMode::Shadow);
-    }
-
-    #[test]
-    fn identity_choices_round_trip_in_the_documented_form() {
-        let text = "[[identity]]\nvariant = \"a:x.car\"\nmenu = \"roaming\"\n\
-                    [[identity]]\nvariant = \"a:y.car\"\nmenu = { with = \"b:menu:carno\" }\n";
-        let mut s: SpeciesSettings = toml::from_str(text).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(s.identity_of("a:x.car"), Some(&MenuChoice::Roaming));
-        assert_eq!(
-            s.identity_of("a:y.car"),
-            Some(&MenuChoice::With("b:menu:carno".into()))
-        );
-        s.set_identity("a:x.car", Some(MenuChoice::Unselectable));
-        s.set_identity("a:y.car", None);
-        let back: SpeciesSettings = toml::from_str(&toml::to_string(&s).unwrap_or_default())
-            .unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(back, s);
-        assert_eq!(back.identity.len(), 1);
-    }
-
-    #[test]
-    fn rebind_answers_replace_each_other_and_round_trip() {
-        let mut s = SpeciesSettings::default();
-        s.rebind("a:old.car", "a:new.car");
-        assert_eq!(s.rebound("a:old.car"), Some("a:new.car"));
-        s.dismiss("a:old.car");
-        assert_eq!(s.rebound("a:old.car"), None);
-        assert!(s.answered_lost("a:old.car"));
-        s.rebind("a:old.car", "a:other.car");
-        s.rebind("a:gone.car", "a:here.car");
-        let text = toml::to_string(&s).unwrap_or_else(|e| panic!("{e}"));
-        assert!(text.contains("[[rebind]]"), "{text}");
-        let back: SpeciesSettings = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(back, s);
-        assert!(back.dismiss.is_empty());
-        s.forget_lost("a:old.car");
-        assert!(!s.answered_lost("a:old.car"));
-    }
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
+
+/// A release's numbers (`0.8.0` -> `[0, 8, 0]`); a part that is not a
+/// number counts as 0.
+fn release(v: &str) -> [u32; 3] {
+    let mut out = [0; 3];
+    for (o, p) in out
+        .iter_mut()
+        .zip(v.trim().trim_start_matches('v').split('.'))
+    {
+        *o = p.trim().parse().unwrap_or(0);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

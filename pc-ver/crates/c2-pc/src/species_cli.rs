@@ -397,6 +397,9 @@ pub struct BuildFacts<'a> {
     pub lost: &'a [(String, Vec<rebind::Lost>)],
     /// Model-only skins given entries (D44).
     pub generated: &'a [c2_mods::species::skins::Generated],
+    /// Menu identities the registry itself changed: `(variant ID, its
+    /// identity before)`, kept in `SPECIES.TOML` for the launcher's review.
+    pub changed: &'a [(String, c2_formats::mee::MenuIdentity)],
 }
 
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
@@ -432,6 +435,20 @@ pub fn write_packed(
         .collect();
     notes.extend(c2_mods::species::confirm::apply(&mut p, &all, settings));
     c2_mods::species::skins::record(&mut p, generated);
+    c2_mods::species::placement::mark_secrets(&mut p, settings);
+    for v in p
+        .sources
+        .iter_mut()
+        .flat_map(|s| &mut s.species)
+        .flat_map(|sp| &mut sp.morphs)
+        .flat_map(|m| &mut m.variants)
+    {
+        v.before = build
+            .changed
+            .iter()
+            .find(|(id, _)| *id == v.id.0)
+            .map(|(_, i)| c2_mods::species::review::slot_of_identity(*i));
+    }
     if active {
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
         notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
@@ -457,9 +474,11 @@ pub fn write_packed(
 /// (P5, active builds only; [`c2_mods::species::identity`]): resolves
 /// them from `registries` and `addons` (`merged`, the merge's `_RES.TXT`),
 /// with `menu` the hunt menu in slot order and `hidden` the menu names the
-/// instance hides, then the recipe's corrections (`choices`, D42), and
-/// writes each changed `menuSlot` into a new
-/// `_RES.TXT` layer. Nothing else in the game changes.
+/// instance hides, then what the recipe's skin placements imply (D53), its
+/// corrections (D42, which win) and the skins it leaves out (never
+/// picked), and writes each changed `menuSlot` into a new `_RES.TXT`
+/// layer. Nothing else in the game changes.
+#[allow(clippy::too_many_arguments)]
 pub fn apply_identity(
     pack: &mut c2_mods::Pack,
     registries: &[Registry],
@@ -467,8 +486,9 @@ pub fn apply_identity(
     merged: &ResTxt,
     menu: &[String],
     hidden: &[String],
-    choices: &[c2_mods::species::settings::IdentityChoice],
+    settings: &c2_mods::species::settings::SpeciesSettings,
 ) -> Result<c2_mods::species::identity::Resolution> {
+    use c2_mods::species::placement;
     const RES: &str = "HUNTDAT/_RES.TXT";
     let mut res = read_res(&pack.vfs, RES)?;
     let (p, _) = packed_for(&res, registries, addons, merged);
@@ -489,9 +509,15 @@ pub fn apply_identity(
         })
         .collect();
     let mut r = c2_mods::species::identity::resolve(&p, &all, &superseded, &res, menu, hidden);
-    for n in r.choose(&p, choices) {
+    let follows = placement::identity_follows(&p, settings);
+    for n in r
+        .follow(&p, &follows)
+        .into_iter()
+        .chain(r.choose(&p, &settings.identity))
+    {
         tracing::warn!("species registry: {n}");
     }
+    r.exclude(&placement::unused(&p, settings));
     if r.apply(&mut res) > 0 {
         let mut layer = c2_vfs::MemBackend::new();
         layer.insert(RES, res.write().into_bytes());
@@ -607,6 +633,32 @@ pub fn link_hidden(
         tracing::warn!("species registry: {n}");
     }
     Ok(hide)
+}
+
+/// The hunt-menu names of menu species the recipe leaves out entirely
+/// (D53, active builds only; [`c2_mods::species::placement::hidden_names`]).
+pub fn unused_hidden(
+    pack: &c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    settings: &c2_mods::species::settings::SpeciesSettings,
+    menu: &[String],
+) -> Result<Vec<String>> {
+    if !settings
+        .skins()
+        .iter()
+        .any(|c| c.entry == Some(c2_mods::species::settings::Entry::Unused))
+    {
+        return Ok(Vec::new());
+    }
+    let res = read_res(&pack.vfs, "HUNTDAT/_RES.TXT")?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    // Slots as the merge left them: the identity layer has already made
+    // these characters unselectable.
+    Ok(c2_mods::species::placement::hidden_names(
+        &p, settings, merged, menu,
+    ))
 }
 
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is

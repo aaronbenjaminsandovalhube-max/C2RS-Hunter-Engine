@@ -43,7 +43,7 @@ fn a_single_species_sources_unused_model_is_a_skin_with_the_default_entry() {
     );
     let picks = chosen(&[&reg], &SpeciesSettings::default());
     assert_eq!(picks.len(), 1, "{picks:?}");
-    assert!(picks[0].4, "given by default");
+    assert!(picks[0].auto, "given by default");
     let (g, notes) = generate(&p, &picks, &mut res, |_| true);
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(g[0].index, 2);
@@ -92,5 +92,5 @@ fn not_a_skin_opts_out_and_other_sources_need_a_confirmation() {
     s.confirm("sauro:stego_df.car", "sauro:menu:stegosaurus");
     let picks = chosen(&[&reg], &s);
     assert_eq!(picks.len(), 1);
-    assert!(!picks[0].4, "confirmed, not by default");
+    assert!(!picks[0].auto, "confirmed, not by default");
 }

@@ -527,6 +527,7 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
                         aliases: Vec::new(),
                         name: m.name.clone(),
                         file: m.file.clone(),
+                        secret: false,
                     })
                     .collect(),
             })

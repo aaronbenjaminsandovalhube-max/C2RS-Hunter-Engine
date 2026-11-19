@@ -126,6 +126,8 @@ mod tests {
             score: None,
             links,
             confirmed: false,
+            secret: false,
+            before: None,
         }
     }
 
@@ -170,6 +172,8 @@ mod tests {
             models: Vec::new(),
             rarity: None,
             wild: None,
+            named: None,
+            unused: false,
         }
     }
 

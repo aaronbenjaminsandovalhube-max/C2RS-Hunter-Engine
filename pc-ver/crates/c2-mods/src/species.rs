@@ -23,6 +23,7 @@ mod ids;
 pub mod links;
 mod morph;
 pub mod packed;
+pub mod placement;
 pub mod rarity;
 pub mod rebind;
 pub mod report;

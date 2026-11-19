@@ -69,6 +69,10 @@ pub struct Herd {
     /// adds none beyond it, at placement or later. `None` (the PC): the
     /// populations the game's own rules give.
     pub caps: Option<Vec<Option<usize>>>,
+    /// The species registry's skin stream (`variants::SKIN_STREAM`): skin
+    /// draws of registry groups, apart from the main sequence so placement
+    /// is the same with or without them. Set from the hunt's seed.
+    pub skin_rng: Option<crate::rng::MsRand>,
 }
 
 impl Herd {

@@ -58,6 +58,80 @@ pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
         }
     }
     tracing::info!("species registry: {n} characters named for the record and trophies");
+    skin_groups(&p, species);
+}
+
+/// The registry's skin groups (D44): each species' default and the entries
+/// the build gave its model-only skins. Each spawn of the default draws one
+/// of them, equal shares, from the herd's skin stream; the copies never
+/// spawn by their own rules. A default in a legacy `[[variants]]` group is
+/// left to it.
+fn skin_groups(p: &Packed, species: &mut [c2_core::dino::Species]) {
+    use c2_core::dino::variants::{RecordAs, TrophyId, Variant};
+    let mut groups = 0;
+    for sp in p.sources.iter().flat_map(|s| &s.species) {
+        let copies: Vec<(usize, &str)> = sp
+            .models
+            .iter()
+            .filter_map(|m| Some((m.index?, m.id.0.as_str())))
+            .filter(|(i, _)| *i < species.len())
+            .collect();
+        let Some(default) = sp
+            .morphs
+            .iter()
+            .flat_map(|m| &m.variants)
+            .find(|v| v.id == sp.default)
+        else {
+            continue;
+        };
+        let (Some(animal), false) = (&sp.animal, copies.is_empty()) else {
+            continue;
+        };
+        if species
+            .get(default.index)
+            .is_none_or(|s| s.variant.as_ref().is_some_and(|v| !v.registry))
+        {
+            continue;
+        }
+        let members: Vec<usize> = std::iter::once(default.index)
+            .chain(copies.iter().map(|(i, _)| *i))
+            .collect();
+        let share = 1.0 / members.len() as f64;
+        let choices: Vec<(usize, f64)> = members.iter().map(|&i| (i, share)).collect();
+        if let Some(s) = species.get_mut(default.index) {
+            s.variant = Some(Variant {
+                owner: default.index,
+                token: default.token,
+                skin: default.id.0.clone(),
+                choices,
+                registry: true,
+            });
+        }
+        for (i, id) in copies {
+            let token = c2_mods::species::trophy_token(&c2_mods::species::VariantId(id.into()));
+            if let Some(s) = species.get_mut(i) {
+                s.record_as = Some(RecordAs {
+                    animal: animal.clone(),
+                    skin: id.to_string(),
+                });
+                s.trophy_id = Some(TrophyId {
+                    token,
+                    aliases: Vec::new(),
+                });
+                s.variant = Some(Variant {
+                    owner: default.index,
+                    token,
+                    skin: id.to_string(),
+                    choices: Vec::new(),
+                    registry: true,
+                });
+            }
+        }
+        groups += 1;
+    }
+    if groups > 0 {
+        tracing::info!("species registry: {groups} skin groups with generated skin entries");
+    }
 }
 
 /// What the Field Guide calls a variant: its morph's label (else its raw

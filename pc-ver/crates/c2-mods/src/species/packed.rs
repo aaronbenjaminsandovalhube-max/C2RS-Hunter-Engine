@@ -85,6 +85,14 @@ pub struct PackedModel {
     pub id: VariantId,
     /// The combined game's file, under `HUNTDAT/`.
     pub file: String,
+    /// The entry the build gave it (a copy of the default's, D44); none:
+    /// listed only, never spawned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    /// Given by default (its source has one huntable species), not
+    /// confirmed by the user.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

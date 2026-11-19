@@ -20,12 +20,14 @@ fn variant_replacements_and_survival_waves_use_the_same_selector() {
         token: 11,
         skin: String::new(),
         choices: vec![(1, 0.0), (2, 1.0)],
+        registry: false,
     });
     hunt.herd.species[2].variant = Some(Variant {
         owner: 1,
         token: 12,
         skin: String::new(),
         choices: vec![],
+        registry: false,
     });
     hunt.herd.chars.clear();
     hunt.add_secondary_one(&area, 1);

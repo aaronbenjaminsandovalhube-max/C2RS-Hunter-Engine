@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D43) is the full list. In force:
+decision table (D1-D44) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -36,7 +36,7 @@ decision table (D1-D43) is the full list. In force:
 - **Candidates (D36, D38).** The registry offers what no source declares (same-name characters
   without evidence, unused models) as candidates; the user confirms or rejects them in the
   launcher's Variant manager, stored in the recipe. Confirmations change names in the record and the
-  Field Guide only. A confirmed model-only skin is listed and stays `???` until it can spawn (P7).
+  Field Guide; a confirmed model-only skin also spawns (D44).
 - **Merge behaviour kept.** A later add-on still replaces an earlier same-name character; the
   Variant manager reports it (D34). Per-game add-on copies use the copy made for the base (D35).
 - **Hunt setup.** Its preview, portrait fallback and score line use the slot's default variant.
@@ -54,6 +54,10 @@ decision table (D1-D43) is the full list. In force:
 - **Score scaling (D43, P6).** `[[settings.species.score]]` sets a species' score; its skins keep
   the author's ratios (or differences), pins fix one skin. Applied in active builds from the sources'
   values; a recipe using it is written as schema 2 (older builds refuse it), all others stay schema 1.
+- **Skins without entries (D44).** A model-only skin gets a copy of its species' default entry and
+  spawns as that species' skin, sharing its spawns (equal shares, drawn from a separate skin stream so
+  placement is unchanged): by default in a source with one huntable species (an add-on's alternate
+  skins), otherwise once confirmed. "Not a skin" opts out.
 - **Not done.** Custom rarity, cross-mod links, the full Variant Manager on the Add-ons page and
   console packs (P7-P11).
 

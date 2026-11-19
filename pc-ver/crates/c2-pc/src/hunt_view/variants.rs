@@ -100,6 +100,7 @@ pub(super) fn load(huntdat: &Path, map: &Path, species: &mut [Species]) -> Resul
                 } else {
                     Vec::new()
                 },
+                registry: false,
             });
         }
     }

@@ -75,7 +75,9 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, catalog: Option<&Cat
         help(
             ui,
             "Skin candidates: pick the species each is a skin of, or say it is not one. A model \
-             with no entry is listed in the Field Guide but stays ??? (the mod never spawns it).",
+             with no entry gets a copy of its species' default entry and spawns as that species' \
+             skin, sharing its spawns; in a mod with one animal (an add-on's alternate skins) \
+             that happens by default unless you say \"Not a skin\".",
         );
         let mut acts = Vec::new();
         for src in &catalog.species {
@@ -128,9 +130,16 @@ fn source_ui(
                     ui.label(RichText::new(&c.label).color(theme::text()));
                     ui.label(RichText::new(format!("({kind})")).color(theme::dim()));
                     let current = s.confirmed(&c.id);
+                    let by_default = c.kind == Kind::ModelOnly && src.species.len() == 1;
                     let shown = match (current, s.rejected(&c.id)) {
                         (Some(sp), _) => format!("Skin of {}", name_of(sp)),
                         (None, true) => "Not a skin".to_string(),
+                        (None, false) if by_default => src
+                            .species
+                            .first()
+                            .map_or("Skin of…".to_string(), |(_, n)| {
+                                format!("Skin of {n} (by default)")
+                            }),
                         (None, false) => "Skin of…".to_string(),
                     };
                     egui::ComboBox::from_id_salt("skin-of")

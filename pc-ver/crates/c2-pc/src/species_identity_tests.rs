@@ -291,3 +291,70 @@ fn an_active_build_writes_the_recipes_species_score() {
     assert_eq!(basescore(&huntdat, 1), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_confirmed_model_only_skin_gets_the_default_entry_and_joins_its_spawns() {
+    let settings = "[[settings.species.confirm]]\ncandidate = \"base:models/stego_df.car\"\n\
+         species = \"base:menu:stegosaurus\"\n";
+    let (dir, huntdat) = build_with("skin-entry", settings, None, false);
+    let res = ResTxt::parse(&std::fs::read_to_string(huntdat.join("_RES.TXT")).expect("res"))
+        .expect("parse");
+    let chars = res
+        .section("characters")
+        .map(|s| s.blocks.clone())
+        .unwrap_or_default();
+    assert_eq!(chars.len(), 5, "one entry appended");
+    assert_eq!(chars[4].get(&["file"]), Some("'models/stego_df.car'"));
+    assert_eq!(
+        chars[4].get(&["name"]),
+        chars[1].get(&["name"]),
+        "the default's"
+    );
+    let p = crate::species_play::active_registry(&huntdat).expect("registry");
+    let m = p
+        .sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .flat_map(|s| &s.models)
+        .next()
+        .expect("the skin");
+    assert_eq!((m.index, m.auto), (Some(4), false));
+    // At hunt load: one skin group, the default and the copy, equal shares.
+    let car = c2_formats::car::Car {
+        name_raw: [0; 32],
+        mesh: Default::default(),
+        animations: vec![],
+        sounds: vec![],
+        anim_sounds: None,
+        trailing: Vec::new(),
+    };
+    let mut species: Vec<c2_core::dino::Species> = (0..5)
+        .map(|_| {
+            c2_core::dino::Species::new(
+                c2_core::dino::DinoInfo::from_def(&Default::default()),
+                &car,
+            )
+        })
+        .collect();
+    crate::species_play::play_identity(&huntdat, &mut species);
+    let owner = species[1]
+        .variant
+        .clone()
+        .expect("the default owns the group");
+    assert!(owner.registry);
+    assert_eq!(owner.choices, [(1, 0.5), (4, 0.5)]);
+    let copy = species[4].variant.clone().expect("the copy is a member");
+    assert_eq!(
+        (copy.owner, copy.skin.as_str()),
+        (1, "base:models/stego_df.car")
+    );
+    assert_eq!(
+        species[4].record_as.as_ref().map(|r| r.animal.as_str()),
+        Some("Stegosaurus")
+    );
+    assert!(
+        species[2].variant.is_none(),
+        "the male keeps its own spawns"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

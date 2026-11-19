@@ -17,6 +17,7 @@ fn variant_herd(probabilities: [f64; 2]) -> Herd {
             } else {
                 vec![]
             },
+            registry: false,
         });
     }
     herd
@@ -123,6 +124,29 @@ fn trophy_variant_identity_survives_reordering_and_missing_members() {
     assert_eq!(room.bodies[0].variant_token(), 102);
     variants::remap_trophies(&herd.species, &mut room);
     assert_eq!(room.bodies[0].ctype, 1);
+}
+
+#[test]
+fn registry_skin_draws_never_touch_the_main_sequence() {
+    let mut herd = variant_herd([0.5, 0.5]);
+    for sp in herd.species.iter_mut().skip(1) {
+        if let Some(v) = sp.variant.as_mut() {
+            v.registry = true;
+        }
+    }
+    herd.skin_rng = Some(MsRand::new(5));
+    let mut main = MsRand::new(71);
+    let picks: Vec<usize> = (0..400)
+        .filter_map(|_| herd.select_variant(1, &mut main))
+        .collect();
+    assert_eq!(main.rand(), MsRand::new(71).rand(), "main stream untouched");
+    let albino = picks.iter().filter(|&&p| p == 2).count();
+    assert!((120..280).contains(&albino), "both drawn: {albino}");
+    // A recipe card draws from the main stream as before.
+    let mut herd = variant_herd([0.5, 0.5]);
+    let mut main = MsRand::new(71);
+    herd.select_variant(1, &mut main);
+    assert_ne!(main.rand(), MsRand::new(71).rand());
 }
 
 #[test]

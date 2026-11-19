@@ -521,6 +521,7 @@ pub fn build_recipe(
         crate::species_cli::lost_ids(before.as_ref(), &all, &r.settings.species)
     };
     crate::species_cli::print_rebinds(&lost);
+    let mut generated = Vec::new();
     if species == SpeciesMode::Active {
         let menu = names
             .as_ref()
@@ -547,6 +548,14 @@ pub fn build_recipe(
             &r.settings.species.score,
         )
         .context("species registry: species scores")?;
+        generated = crate::species_cli::apply_skins(
+            &mut pack,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species,
+        )
+        .context("species registry: skin entries")?;
     } else if !r.settings.species.score.is_empty() {
         tracing::warn!(
             "{}: species scores ([[settings.species.score]]) need the species registry active; \
@@ -561,9 +570,12 @@ pub fn build_recipe(
             &registries,
             &addons,
             &merged,
-            species == SpeciesMode::Active,
             &r.settings.species,
-            &lost,
+            &crate::species_cli::BuildFacts {
+                active: species == SpeciesMode::Active,
+                lost: &lost,
+                generated: &generated,
+            },
         ) {
             Ok(notes) => {
                 for n in notes.iter().take(20) {

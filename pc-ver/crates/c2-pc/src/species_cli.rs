@@ -389,6 +389,16 @@ fn packed_for(
     (p, notes)
 }
 
+/// What a build found and made that its `SPECIES.TOML` keeps.
+pub struct BuildFacts<'a> {
+    /// The build acts on the registry.
+    pub active: bool,
+    /// Lost variant IDs not yet answered (D21).
+    pub lost: &'a [(String, Vec<rebind::Lost>)],
+    /// Model-only skins given entries (D44).
+    pub generated: &'a [c2_mods::species::skins::Generated],
+}
+
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
 /// registry mapped onto the written `_RES.TXT` ([`packed_for`]). Only an
 /// active build's is read for play. Returns the notes.
@@ -396,16 +406,17 @@ fn packed_for(
 /// `active`: the build acts on the registry, so the file says so for the
 /// record and the Field Guide. `settings`' confirmations are applied to it
 /// ([`c2_mods::species::confirm::apply`]), and each species gets the name
-/// the record and the Field Guide use ([`packed::record_names`]).
+/// the record and the Field Guide use ([`packed::record_names`]). `build`
+/// carries what this build found and made.
 pub fn write_packed(
     out: &Path,
     registries: &[Registry],
     addons: &[AddonSource],
     merged: &ResTxt,
-    active: bool,
     settings: &c2_mods::species::settings::SpeciesSettings,
-    lost: &[(String, Vec<rebind::Lost>)],
+    build: &BuildFacts<'_>,
 ) -> Result<Vec<String>> {
+    let (active, lost, generated) = (build.active, build.lost, build.generated);
     let v = c2_mods::vanilla(&[out.to_path_buf()])?;
     let res = read_res(&v, "HUNTDAT/_RES.TXT")?;
     let (mut p, mut notes) = packed_for(&res, registries, addons, merged);
@@ -420,6 +431,7 @@ pub fn write_packed(
         .chain(addons.iter().map(|a| &a.registry))
         .collect();
     notes.extend(c2_mods::species::confirm::apply(&mut p, &all, settings));
+    c2_mods::species::skins::record(&mut p, generated);
     let menu = c2_mods::standalone::parts(out)
         .map(|parts| parts.huntables)
         .unwrap_or_default();
@@ -524,6 +536,50 @@ pub fn apply_scores(
         pack.vfs.push("species registry: scores", Box::new(layer));
     }
     Ok(written.len())
+}
+
+/// Entries for model-only skins (D44, active builds only;
+/// [`c2_mods::species::skins`]): a copy of each chosen skin's species'
+/// default entry with its model, appended in a new `_RES.TXT` layer.
+pub fn apply_skins(
+    pack: &mut c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    settings: &c2_mods::species::settings::SpeciesSettings,
+) -> Result<Vec<c2_mods::species::skins::Generated>> {
+    use c2_mods::species::skins;
+    const RES: &str = "HUNTDAT/_RES.TXT";
+    let mut res = read_res(&pack.vfs, RES)?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    let all: Vec<&Registry> = registries
+        .iter()
+        .chain(addons.iter().map(|a| &a.registry))
+        .collect();
+    let picks = skins::chosen(&all, settings);
+    let vfs = &pack.vfs;
+    let (generated, notes) = skins::generate(&p, &picks, &mut res, |f| {
+        vfs.resolve(&format!("HUNTDAT/{f}")).is_some()
+    });
+    for n in notes {
+        tracing::warn!("species registry: {n}");
+    }
+    for g in &generated {
+        tracing::info!(
+            "species registry: skin {} of {} given entry #{}{}",
+            g.id,
+            g.species,
+            g.index,
+            if g.auto { " (by default)" } else { "" }
+        );
+    }
+    if !generated.is_empty() {
+        let mut layer = c2_vfs::MemBackend::new();
+        layer.insert(RES, res.write().into_bytes());
+        pack.vfs
+            .push("species registry: skin entries", Box::new(layer));
+    }
+    Ok(generated)
 }
 
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is

@@ -47,8 +47,11 @@ impl Herd {
                 continue;
             };
             self.swim_height(ctx.area, self.chars[i].ctype, &mut pos);
-            let old = &self.chars[i];
-            let Some(ctype) = self.select_variant(old.ctype, ctx.rng) else {
+            let (old_ctype, spawn_group, pack, pack_density) = {
+                let o = &self.chars[i];
+                (o.ctype, o.spawn_group, o.pack, o.pack_density)
+            };
+            let Some(ctype) = self.select_variant(old_ctype, ctx.rng) else {
                 continue;
             };
             let mut c = Character {
@@ -56,9 +59,9 @@ impl Herd {
                 pos,
                 tgx: pos[0],
                 tgz: pos[2],
-                spawn_group: old.spawn_group,
-                pack: old.pack,
-                pack_density: old.pack_density,
+                spawn_group,
+                pack,
+                pack_density,
                 home_zone: self.eco_home(&pos),
                 ..Default::default()
             };

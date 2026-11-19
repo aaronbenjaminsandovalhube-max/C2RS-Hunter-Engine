@@ -4,7 +4,7 @@
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-to D43, §8.10-§8.13 and P6; revision 5 added D36-D39 and §8.9;
+to D44, §8.10-§8.14 and P6; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -74,6 +74,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D41 | Trophies read the registry: a trophy of a registry character stores its variant's token (§3.9) with a registry mark, and a hunt resolves it to whichever character has that token or an alias of it. An original, index-based trophy keeps its index and takes its character's token the first time a registry game loads it. In a game without the registry, registry trophies keep their index, so turning it off hides nothing. Confirmed rebinds are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost ID stays in each build's `SPECIES.TOML` until answered. A legacy `[[variants]]` group's token still wins. |
 | D42 | Manual corrections live in the recipe so they can be shared: `[[settings.species.identity]]` sets a variant's menu identity (`roaming`, `unselectable`, or `{ with = "<SpeciesId>" }` to be picked with that menu species), applied over the registry's resolution in active builds and reported as "chosen by the recipe". The launcher's Variant manager lists the last build's decisions per source, species and variant, with the identity correction and the lost IDs' rebind or dismiss beside each; answers act at the next build. Corrections change `menuSlot` only, never names, stats or spawn tables. |
 | D43 | P6 score scaling is a recipe answer, `[[settings.species.score]]` (species ID, `target`, `policy`, `pins` by variant ID), applied in active builds from source values (§3.7) over any legacy name-keyed Balance score for those variants. A recipe that uses it is written as schema 2, so older builds refuse it instead of silently ignoring a gameplay change (D4); every other recipe stays schema 1. Without the registry active it is not applied (a build warning). The launcher's last-build review edits it and offers to convert a legacy Balance score on a multi-skin species (R30). |
+| D44 | A model-only skin gets a copy of its species' default entry with its model, so it spawns, without custom rarity: by default when its source has one huntable species (an add-on's alternate skins: Saurophaganax Variant A/B/C, Indoraptor `indo_alt`), and whenever the user confirms one into a species. "Not a skin" opts out. The copy keeps the default's name, stats, slot and spawn rules but never spawns by them: the default and its copies form a registry skin group, and each spawn of the default draws its skin, equal shares, from a skin stream separate from the main random sequence, so counts and placement are unchanged (D2, D23). Supersedes D36's "a confirmed model-only skin stays undiscovered until P7". |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1059,3 +1060,25 @@ pins = { "anachronous:models/huntables/albino/aerosteonalb.car" = 150 }
 - **Real data** (`pc-ver/(testing)/species-p5/anach-score`): Anachronous with Aerosteon at 40 differs
   from the active build in three lines: the normal skin 14 → 40, its picked score 20 → 57, the albino
   50 → 143 (the author's 3.57×).
+
+### 8.14 Entries for model-only skins (D44)
+
+| Part | Code | Tests |
+|---|---|---|
+| Which skins, the copies | `c2-mods/src/species/skins.rs` (`chosen`, `generate`, `record`); `PackedModel::index`, `auto` | `skins/tests.rs` (single-species default, the default's stats and slot, no per-area model, missing model, "Not a skin", confirmation needed elsewhere) |
+| Build | `c2-pc/src/species_cli.rs` (`apply_skins`, after scores) | `species_identity_tests.rs` (`a_confirmed_model_only_skin_gets_the_default_entry_and_joins_its_spawns`) |
+| Skin groups at hunt load | `c2-pc/src/species_play.rs` (`skin_groups`) | same |
+| Runtime | `c2-core` `Variant::registry`, `Herd::skin_rng` (`MsRand::fork(SKIN_STREAM)` of the hunt's stream), `select_variant`, `Hunt::record_name`, `add_ship_task` | `dino/tests.rs` (`registry_skin_draws_never_touch_the_main_sequence`) |
+
+- The copies are appended after every other character, so no index moves (trophies, D41).
+- Kills of a copy are kept under the species' record name with the skin's ID (`<source>:<model key>`),
+  so its Field Guide tile unlocks; its trophies carry the skin's registry token.
+- A default already in a recipe `[[variants]]` card is left to the card.
+- **Where it has its own slot.** On a Modder's Edition base or in a combined game, the Saurophaganax
+  add-on takes a slot of its own (§8.8), and its skins share it. On a plain Carnivores 2 base the
+  original engine places animals by AI number, so the add-on still takes over the T-Rex's slot, as its
+  readme says, and its skins share that slot.
+- **Real data** (`pc-ver/(testing)/species-p5/multi-skins`): the mixed recipe gives entries #203-#205
+  to Saurophaganax's `SaurianTarget.car`, `BiggerAl.car` and `crisis.car` and #206 to Indoraptor's
+  `indo_alt.car`, all by default; the hunt log reports "2 skin groups with generated skin entries";
+  the same seed's placement log on area 1 is identical to the build without them.

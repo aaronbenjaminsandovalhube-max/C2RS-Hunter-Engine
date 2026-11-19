@@ -166,6 +166,8 @@ pub fn apply(
                     t.models.push(PackedModel {
                         id: VariantId(c.candidate.clone()),
                         file,
+                        index: None,
+                        auto: false,
                     });
                 }
             }

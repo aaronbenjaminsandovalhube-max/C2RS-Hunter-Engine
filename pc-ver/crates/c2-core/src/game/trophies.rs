@@ -179,7 +179,7 @@ impl Hunt {
             };
             self.room.bodies[t].set_area(self.area_no);
             let sp = &self.herd.species[c.ctype];
-            if let Some(v) = sp.variant.as_ref() {
+            if let Some(v) = sp.variant.as_ref().filter(|v| !v.registry) {
                 self.room.bodies[t].set_variant_token(v.token);
             } else if let Some(id) = sp.trophy_id.as_ref() {
                 self.room.bodies[t].set_registry_token(id.token);

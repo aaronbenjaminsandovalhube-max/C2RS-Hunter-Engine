@@ -25,6 +25,7 @@ pub mod review;
 pub mod score;
 pub mod scores;
 pub mod settings;
+pub mod skins;
 pub mod source;
 
 use c2_formats::res_txt::{c_atoi, Block, ResTxt};

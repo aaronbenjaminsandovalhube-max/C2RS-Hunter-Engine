@@ -14,6 +14,12 @@ impl MsRand {
         Self { seed }
     }
 
+    /// A second stream from this one's state and `salt`, without drawing
+    /// from this one (its sequence stays as it was).
+    pub fn fork(&self, salt: u32) -> MsRand {
+        MsRand::new(self.seed ^ salt)
+    }
+
     pub fn rand(&mut self) -> i32 {
         self.seed = self.seed.wrapping_mul(214_013).wrapping_add(2_531_011);
         ((self.seed >> 16) & 0x7fff) as i32

@@ -61,6 +61,7 @@ impl Hunt {
             return Default::default();
         };
         match (&sp.variant, &sp.record_as) {
+            (Some(v), Some(r)) if v.registry => (r.animal.clone(), r.skin.clone()),
             (Some(v), _) => {
                 let owner = species.get(v.owner).unwrap_or(sp);
                 (owner.info.name.clone(), v.skin.clone())

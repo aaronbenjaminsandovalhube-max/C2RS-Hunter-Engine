@@ -5,6 +5,10 @@ use alloc::vec::Vec;
 use super::Herd;
 use crate::rng::MsRand;
 
+/// The skin stream's salt (`MsRand::fork`) and its seed when the herd was
+/// made without one.
+pub const SKIN_STREAM: u32 = 0x534b_494e;
+
 /// Preserve the saved model identity across pack reorderings. Missing members
 /// stay recorded with ctype -1, and are shown again if their identity returns.
 ///
@@ -84,16 +88,29 @@ pub struct Variant {
     pub skin: alloc::string::String,
     /// Only the owner holds the normalized, eligible candidates.
     pub choices: Vec<(usize, f64)>,
+    /// A species registry skin group (generated skin entries,
+    /// docs/SPECIES-VARIANTS.md D44), not a recipe `[[variants]]` card: its
+    /// draws use the herd's skin stream, so placement is unchanged, and the
+    /// record keeps the registry's names.
+    pub registry: bool,
 }
 
 impl Herd {
-    /// Every spawn path uses this selector. Ordinary species consume no RNG.
-    pub(crate) fn select_variant(&self, ct: usize, rng: &mut MsRand) -> Option<usize> {
+    /// Every spawn path uses this selector. Ordinary species consume no RNG;
+    /// a registry skin group draws from the skin stream ([`Herd::skin_rng`]),
+    /// never from `rng`.
+    pub(crate) fn select_variant(&mut self, ct: usize, rng: &mut MsRand) -> Option<usize> {
         let sp = self.species.get(ct)?;
         let Some(member) = &sp.variant else {
             return Some(ct);
         };
         let group = self.species.get(member.owner)?.variant.as_ref()?;
+        let rng = if group.registry {
+            self.skin_rng
+                .get_or_insert_with(|| MsRand::new(SKIN_STREAM))
+        } else {
+            rng
+        };
         let positive = || group.choices.iter().filter(|(_, p)| *p > 0.0);
         let mut candidates = positive();
         let first = candidates.next()?;

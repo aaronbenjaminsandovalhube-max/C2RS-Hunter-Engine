@@ -155,6 +155,9 @@ fn place_herd(
         species,
         chars: Vec::new(),
         demo_index: None,
+        // Registry skin draws: from the hunt's seed, apart from the main
+        // sequence (docs/SPECIES-VARIANTS.md D44).
+        skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)),
         ..Default::default()
     };
     // Dialect games: the trophy room's spots (where trophies stand, and

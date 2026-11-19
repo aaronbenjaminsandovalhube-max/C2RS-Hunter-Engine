@@ -306,13 +306,18 @@ impl Hunt {
     }
 }
 
-/// The species whose scoring rules a kill uses: a variant's parent's (its
-/// menu animal's), otherwise the species' own.
+/// The species whose scoring rules a kill uses: a recipe card member's
+/// parent's (its menu animal's), otherwise the species' own. A species
+/// registry skin scores by its own rules (docs/SPECIES-VARIANTS.md D16).
 fn scoring_species(
     species: &[crate::dino::Species],
     ctype: usize,
 ) -> Option<&crate::dino::Species> {
     let own = species.get(ctype)?;
-    let owner = own.variant.as_ref().map_or(ctype, |v| v.owner);
+    let owner = own
+        .variant
+        .as_ref()
+        .filter(|v| !v.registry)
+        .map_or(ctype, |v| v.owner);
     species.get(owner)
 }

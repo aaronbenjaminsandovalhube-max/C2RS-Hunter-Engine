@@ -82,6 +82,29 @@ fn a_registry_character_saves_its_token_and_a_legacy_group_wins() {
 }
 
 #[test]
+fn a_registry_skin_scores_by_its_own_rules() {
+    use crate::dino::variants::Variant;
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species.push(hunt.herd.species[1].clone());
+    hunt.herd.species[1].info.base_score = 20.0;
+    hunt.herd.species[2].info.base_score = 50.0;
+    for i in 1..=2 {
+        hunt.herd.species[i].tuning.mee_ai = Some(ai::STEGO);
+        hunt.herd.species[i].variant = Some(Variant {
+            owner: 1,
+            token: 100 + i as u64,
+            skin: String::new(),
+            choices: vec![],
+            registry: true,
+            own_spawns: true,
+        });
+    }
+    hunt.herd.chars[0].ctype = 2;
+    hunt.add_ship_task(&area, 0, &mut Vec::new());
+    assert_eq!(hunt.room.score, 50, "the albino's own score, not the owner's");
+}
+
+#[test]
 fn non_targets_score_half_only_in_the_original() {
     let score = |dialect: bool, targets: Bits, bonus: Bits| {
         let (area, mut hunt, _) = setup(false);

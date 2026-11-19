@@ -1103,6 +1103,9 @@ area = 7
 weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
 ```
 
+- A drawn skin scores by its own rules (`game/trophies.rs`, `scoring_species`), not the group
+  owner's as a recipe card's members do (D16): the albino keeps its 50.
+
 **Real data** (`pc-ver/(testing)/species-p5/anach-rarity`): Aerosteon 50/50 packs as characters #23
 and #58; the game files equal the active build's; the hunt log reports custom rarity for 1 species.
 

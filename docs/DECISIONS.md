@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D50) is the full list. In force:
+decision table (D1-D51) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -73,12 +73,16 @@ decision table (D1-D50) is the full list. In force:
   from the Balance page, from the last build that had it: weights, numbered maps and trophy tokens
   carry over; the differences (skin stream, own scores, whole species, record names) are listed
   before anything changes. Never automatic.
+- **Encounter estimates (D51).** `c2-pc mod estimate` simulates a built game's hunts per map, time and
+  pick, as a hunt places them (registry groups included), with the loop `c2-parity spawns` uses; the
+  launcher's "Estimate encounters" shows each skin's share of simulated hunts, labelled an estimate.
+  Finding: the skin stream's fork seeded nearby seeds alike; it now scrambles the seed.
 - **Consoles (D48, P11).** One hunt-load runtime on every platform (`c2_core::dino::registry`),
   reading a cooked `HUNTDAT/_SPECIES.TXT` that the PC game makes in memory and `c2-cook` writes into
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
   follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
   sets are not cooked; recipe variant cards still refuse to cook.
-- **Not done.** Encounter estimates in the launcher, Android checks (P10).
+- **Not done.** Android checks (P10, hand tests only).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

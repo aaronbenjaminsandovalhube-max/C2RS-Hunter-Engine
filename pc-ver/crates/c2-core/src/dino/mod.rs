@@ -28,6 +28,7 @@ mod dead;
 pub mod eco;
 #[cfg(test)]
 mod eco_tests;
+pub mod estimate;
 pub mod flee;
 #[cfg(test)]
 mod flee_tests;

@@ -15,6 +15,7 @@ pub mod addon;
 pub mod confirm;
 pub mod convert;
 pub mod cooked;
+pub mod estimates;
 mod facts;
 mod group;
 pub mod identity;

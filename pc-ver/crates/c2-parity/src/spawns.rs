@@ -8,8 +8,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use c2_core::area::{Area, TimeOfDay};
-use c2_core::dino::{DinoInfo, Herd, Species};
-use c2_core::rng::MsRand;
+use c2_core::dino::{DinoInfo, Species};
 use c2_formats::bits::Bits;
 use c2_formats::mee::Hunt;
 use c2_formats::{car, map, res_txt::ResTxt, rsc};
@@ -101,25 +100,15 @@ pub struct Column {
     pub label: String,
     pub present: Vec<u32>,
     pub total: Vec<u32>,
-    /// FNV-1a over every placement, seed by seed: each character's type,
-    /// position, heading and scale in placing order. Equal hashes mean the
-    /// same initial placement for every seed (D12, R11).
+    /// `c2_core::dino::estimate::Tally::placement`.
     pub placement: u64,
-}
-
-/// Folds `bytes` into an FNV-1a hash.
-fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
 }
 
 /// `hunts` placements of `res` for hunt `h` on `area`, seeds 1..=hunts:
 /// per character, the hunts it appeared in and its total count. `species`
 /// loads the resolved characters (models read from the game, or test
-/// stand-ins). Deterministic for the same inputs.
+/// stand-ins). The loop is the launcher's encounter estimates' too
+/// (`c2_core::dino::estimate`). Deterministic for the same inputs.
 pub fn simulate(
     area: &Area,
     res: &ResTxt,
@@ -131,42 +120,13 @@ pub fn simulate(
     let mut sp = species(&m.res);
     c2_core::mee::tune(&mut sp, &m.tables);
     let names = sp.iter().map(|s| s.info.name.clone()).collect();
-    let hunter = area
-        .landings
-        .first()
-        .map_or((512.0 * 256.0, 512.0 * 256.0), |l| {
-            (
-                f32::from(l.0) * 256.0 + 128.0,
-                f32::from(l.1) * 256.0 + 128.0,
-            )
-        });
-    let mut herd = Herd {
-        species: sp,
-        ..Default::default()
-    };
-    let n = herd.species.len();
-    let mut col = Column {
+    let t = c2_core::dino::estimate::tally(area, sp, &m.tables, hunts);
+    let col = Column {
         label: format!("a{}t{}", h.area.unwrap_or(0), h.time),
-        present: vec![0; n],
-        total: vec![0; n],
-        placement: 0xcbf2_9ce4_8422_2325,
+        present: t.present,
+        total: t.total,
+        placement: t.placement,
     };
-    for seed in 0..hunts {
-        herd.place_mee(area, hunter, &mut MsRand::new(seed + 1), &m.tables, 128);
-        let mut seen = vec![false; n];
-        col.placement = fnv(col.placement, &seed.to_le_bytes());
-        for c in &herd.chars {
-            col.total[c.ctype] += 1;
-            seen[c.ctype] = true;
-            col.placement = fnv(col.placement, &(c.ctype as u64).to_le_bytes());
-            for v in [c.pos[0], c.pos[1], c.pos[2], c.alpha, c.scale] {
-                col.placement = fnv(col.placement, &v.to_bits().to_le_bytes());
-            }
-        }
-        for (p, s) in col.present.iter_mut().zip(seen) {
-            *p += u32::from(s);
-        }
-    }
     (names, col)
 }
 

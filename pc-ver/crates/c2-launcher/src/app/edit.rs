@@ -144,7 +144,8 @@ impl Launcher {
                 self.importers_ui(ui);
                 ui.add_space(6.0);
                 if let Some(e) = &mut self.ui.recipe_edit {
-                    panel(ui, |ui| e.species_ui(ui, &mut self.job));
+                    let tools = self.cfg.tools.clone();
+                    panel(ui, |ui| e.species_ui(ui, &mut self.job, tools.as_deref()));
                 }
             }
             _ => {

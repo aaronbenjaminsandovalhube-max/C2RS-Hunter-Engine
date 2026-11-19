@@ -446,6 +446,7 @@ impl Extras {
         game: &[PathBuf],
         folders: &BTreeMap<String, PathBuf>,
         handle: &mut crate::jobs::Handle,
+        tools: Option<&std::path::Path>,
     ) {
         if let Some(inst) = instance(r, game, folders).0 {
             self.refresh_catalog(&inst, handle);
@@ -459,6 +460,8 @@ impl Extras {
                 error: self.catalog_error.as_deref(),
             },
             &mut self.variants,
+            handle,
+            tools,
         );
     }
 

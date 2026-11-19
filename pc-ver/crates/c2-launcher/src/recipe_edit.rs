@@ -420,10 +420,21 @@ impl Editor {
     }
 
     /// The Add-ons page's species manager (`instance::species_ui`).
-    pub fn species_ui(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) {
+    pub fn species_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        handle: &mut crate::jobs::Handle,
+        tools: Option<&std::path::Path>,
+    ) {
         let game = self.draft.game_dirs();
-        self.extras
-            .species_ui(ui, &mut self.recipe, &game, &self.draft.folders, handle)
+        self.extras.species_ui(
+            ui,
+            &mut self.recipe,
+            &game,
+            &self.draft.folders,
+            handle,
+            tools,
+        )
     }
 
     /// The Advanced page: the base game's parts, the instance rules

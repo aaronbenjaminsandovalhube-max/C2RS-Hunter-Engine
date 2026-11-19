@@ -119,7 +119,14 @@ fn dino_pick(
 /// The Add-ons page's species manager (D10, P8): per source mod, its skin
 /// candidates, and the last build's species with their menu identity,
 /// score and rarity, all stored in the recipe.
-pub(super) fn species_ui(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
+pub(super) fn species_ui(
+    ui: &mut egui::Ui,
+    r: &mut Recipe,
+    dinos: Dinos,
+    state: &mut Editor,
+    handle: &mut crate::jobs::Handle,
+    tools: Option<&std::path::Path>,
+) {
     ui.label(RichText::new("Species and skins").color(theme::section()));
     help(
         ui,
@@ -131,7 +138,7 @@ pub(super) fn species_ui(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state:
         ui.label(RichText::new("Reading the add-ons…").color(theme::dim()));
     }
     registry::section_ui(ui, r, dinos.catalog);
-    review::section_ui(ui, r, &mut state.review);
+    review::section_ui(ui, r, &mut state.review, handle, tools);
 }
 
 /// The Balance page's cross-mod links (the recipe's `[[variants]]` cards).

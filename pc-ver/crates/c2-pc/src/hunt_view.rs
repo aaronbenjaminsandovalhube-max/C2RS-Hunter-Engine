@@ -53,7 +53,7 @@ mod survival_hud;
 mod touch;
 mod trophy;
 mod update;
-mod variants;
+pub(crate) mod variants;
 
 use picker::{Pick, HOLD_TO_PICK};
 use trophy::Ask;

@@ -20,6 +20,7 @@ use eframe::egui::{self, RichText};
 use crate::app::help;
 use crate::theme;
 
+mod estimates;
 mod links;
 mod rarity;
 
@@ -31,6 +32,7 @@ type Read = (PathBuf, Option<SystemTime>, Result<Option<Review>, String>);
 #[derive(Default)]
 pub(in crate::recipe_edit::instance) struct Cache {
     read: Option<Read>,
+    estimates: estimates::Cache,
 }
 
 impl Cache {
@@ -96,7 +98,13 @@ fn choice_text(c: &MenuChoice, menu: &[(String, String, usize)]) -> String {
 }
 
 /// The panel.
-pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
+pub(super) fn section_ui(
+    ui: &mut egui::Ui,
+    r: &mut Recipe,
+    cache: &mut Cache,
+    handle: &mut crate::jobs::Handle,
+    tools: Option<&Path>,
+) {
     let path = huntdat(r);
     egui::CollapsingHeader::new(
         RichText::new("Last build: what the registry decided").color(theme::sand()),
@@ -136,6 +144,10 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
             .flat_map(|b| &b.animals)
             .filter_map(|i| Some((i.name.clone(), i.score?)))
             .collect();
+        let game = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let est = cache.estimates.get(&game);
+        estimates::section_ui(ui, &game, est, handle, tools);
+        let est = est.0;
         let mut acts = Vec::new();
         links::links_ui(ui, &r.settings.species, &review, &mut acts);
         for src in &review.sources {
@@ -144,6 +156,7 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
                 menu: &review.menu_species,
                 legacy: &legacy,
                 maps: &review.maps,
+                est,
             };
             source_ui(ui, &ctx, src, &mut acts);
         }
@@ -182,6 +195,8 @@ struct Ctx<'a> {
     legacy: &'a [(String, f32)],
     /// The built game's maps.
     maps: &'a [(u32, String)],
+    /// The last build's encounter estimates, if made.
+    est: Option<&'a c2_mods::species::estimates::Estimates>,
 }
 
 fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Vec<Act>) {
@@ -214,9 +229,34 @@ fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Ve
                 });
                 for v in &sp.variants {
                     ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, acts));
+                    estimate_ui(ui, ctx, &v.id);
+                }
+                for (id, file, entry) in &sp.models {
+                    if *entry {
+                        let name = file.rsplit('/').next().unwrap_or(file);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add_space(12.0);
+                            ui.label(
+                                RichText::new(format!("{name} (skin entry)")).color(theme::text()),
+                            );
+                        });
+                        estimate_ui(ui, ctx, id);
+                    }
                 }
             }
         });
+}
+
+/// A skin's encounter estimate, when the build has them.
+fn estimate_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, id: &str) {
+    let Some((short, long)) = ctx.est.and_then(|e| estimates::text(e, id)) else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(24.0);
+        ui.label(RichText::new(short).color(theme::dim()))
+            .on_hover_text(long);
+    });
 }
 
 fn variant_ui(

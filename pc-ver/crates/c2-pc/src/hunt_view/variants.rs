@@ -7,7 +7,7 @@ use c2_mods::variants::{AreaId, Packed};
 
 /// Load before placement, after dialect tuning, so every spawn route shares
 /// the same map-conditioned candidate list and shared target/call identity.
-pub(super) fn load(huntdat: &Path, map: &Path, species: &mut [Species]) -> Result<()> {
+pub(crate) fn load(huntdat: &Path, map: &Path, species: &mut [Species]) -> Result<()> {
     let Some(path) = crate::area_view::find_file(huntdat, "VARIANTS.TOML") else {
         return Ok(());
     };

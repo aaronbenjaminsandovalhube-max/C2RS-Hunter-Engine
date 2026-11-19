@@ -25,6 +25,7 @@ const USAGE: &str = "usage:
   c2-pc mod build  <MOD_DIR>... --base <GAME_DIR> --out <DIR>
   c2-pc mod species [ID=]<GAME_DIR>... [--combined BUILT_GAME_DIR]   (the species registry report; shadow mode)
   c2-pc mod species --base <GAME_DIR> [--overlay DIR]... --mod <ADDON_DIR>...   (the base and its add-ons as sources)
+  c2-pc mod estimate <BUILT_GAME_DIR> [--hunts N]   (simulated encounter estimates for the launcher)
   c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
   c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
@@ -104,6 +105,7 @@ const VALUE_FLAGS: &[&str] = &[
     "manifest",
     "baseline",
     "limit",
+    "hunts",
     // Older launchers' survival choices (read and ignored: survival is
     // always Classic / Modded now).
     "survival-modes",
@@ -386,6 +388,15 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             size: o.value("size").unwrap_or("960x540"),
             inject: o.value("inject"),
         });
+    }
+    // `mod estimate` reads a built game: no --base.
+    if cmd == "mod" && o.positional.first().map(String::as_str) == Some("estimate") {
+        let game = o
+            .positional
+            .get(1)
+            .context("mod estimate needs the built game's folder")?;
+        let hunts = o.value("hunts").map(str::parse).transpose()?.unwrap_or(200);
+        return crate::species_estimate::run(std::path::Path::new(game), hunts);
     }
     // `mod species` reads game folders only: no --base.
     if cmd == "mod" && o.positional.first().map(String::as_str) == Some("species") {

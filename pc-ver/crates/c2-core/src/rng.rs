@@ -15,9 +15,18 @@ impl MsRand {
     }
 
     /// A second stream from this one's state and `salt`, without drawing
-    /// from this one (its sequence stays as it was).
+    /// from this one (its sequence stays as it was). The seed is scrambled
+    /// (MurmurHash3's finalizer): the generator's output skips the state's
+    /// low 16 bits, so streams from nearby seeds would otherwise start with
+    /// nearly the same draws.
     pub fn fork(&self, salt: u32) -> MsRand {
-        MsRand::new(self.seed ^ salt)
+        let mut h = self.seed ^ salt;
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x85eb_ca6b);
+        h ^= h >> 13;
+        h = h.wrapping_mul(0xc2b2_ae35);
+        h ^= h >> 16;
+        MsRand::new(h)
     }
 
     pub fn rand(&mut self) -> i32 {
@@ -60,6 +69,20 @@ mod tests {
         assert_eq!([r.r_rand(5), r.r_rand(5), r.r_rand(5)], [1, 4, 5]);
         let mut r = MsRand::new(7);
         assert_eq!([r.si_rand(3), r.si_rand(3), r.si_rand(3)], [-3, 0, 0]);
+    }
+
+    #[test]
+    fn forks_of_neighbouring_seeds_start_apart() {
+        // Hunts seeded 1, 2, 3...: each skin stream's first draw must not
+        // be nearly the same (it was, before the seed was scrambled).
+        let firsts: Vec<i32> = (1..=200u32)
+            .map(|s| MsRand::new(s).fork(0x534b_494e).rand())
+            .collect();
+        let low = firsts.iter().filter(|&&r| r < 0x4000).count();
+        assert!((60..=140).contains(&low), "{low} of 200 in the lower half");
+        let mut a = MsRand::new(5);
+        let _ = a.fork(1);
+        assert_eq!(a.rand(), MsRand::new(5).rand(), "forking draws nothing");
     }
 
     #[test]

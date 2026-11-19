@@ -1200,3 +1200,14 @@ weights = { "base:menu:stegosaurus/stego" = 70, "base:menu:stegosaurus/moj" = 30
 tokens; the card's build had moved the Tyrannosaurus's files, so it was named through `Known`. The
 converted recipe (`multi-conv.toml`) builds; `SPECIES.TOML` carries the link with the tokens on
 characters #15 and #170.
+
+### 8.21 The skin stream's seed is scrambled
+
+`MsRand::fork` seeded the skin stream with `seed ^ salt`. The generator's output skips the state's
+low 16 bits, so hunts with nearby seeds (1, 2, 3, …) began their skin streams with nearly the same
+draw. Real hunts are seeded from the clock, so this mostly showed with fixed seeds and in
+simulations. In the encounter estimates (§8.22), with seeds 1 to 200 and one Aerosteon per hunt
+when nothing was picked, Anachronous's custom 50/50 Aerosteon came out albino every time. `fork`
+now scrambles the seed (MurmurHash3's finalizer); the main sequence is unchanged (it never reads
+the fork), so placement is the same. `rng::tests::forks_of_neighbouring_seeds_start_apart` fails on
+the old fork.

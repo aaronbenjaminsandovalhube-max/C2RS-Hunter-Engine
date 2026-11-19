@@ -19,6 +19,7 @@ pub mod identity;
 mod ids;
 mod morph;
 pub mod packed;
+pub mod rarity;
 pub mod rebind;
 pub mod report;
 pub mod review;

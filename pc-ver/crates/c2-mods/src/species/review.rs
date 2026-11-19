@@ -38,6 +38,23 @@ pub struct SpeciesReview {
     /// Its default variant's ID (§3.6).
     pub default: String,
     pub variants: Vec<VariantReview>,
+    /// Its model-only skins: `(ID, file, given an entry so it spawns)`.
+    pub models: Vec<(String, String, bool)>,
+}
+
+impl SpeciesReview {
+    /// Every skin custom rarity can weigh: its variants, then the model-only
+    /// skins with an entry, as `(ID, label)`.
+    pub fn skins(&self) -> Vec<(String, String)> {
+        self.variants
+            .iter()
+            .map(|v| (v.id.clone(), v.name.clone()))
+            .chain(self.models.iter().filter(|m| m.2).map(|m| {
+                let label = m.1.rsplit('/').next().unwrap_or(&m.1).to_string();
+                (m.0.clone(), label)
+            }))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +102,11 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                     name,
                     menu_slot: sp.menu_slot,
                     default: sp.default.0.clone(),
+                    models: sp
+                        .models
+                        .iter()
+                        .map(|m| (m.id.0.clone(), m.file.clone(), m.index.is_some()))
+                        .collect(),
                     variants: sp
                         .morphs
                         .iter()

@@ -201,7 +201,7 @@ fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
             )
         })
         .collect();
-    crate::species_play::play_identity(&huntdat, &mut species);
+    crate::species_play::play_identity(&huntdat, &mut species, None);
     let tag = species[2].record_as.clone().expect("the male is named");
     // Its trophies carry its variant's token (§3.9); the hunter has none.
     let token =
@@ -336,7 +336,7 @@ fn a_confirmed_model_only_skin_gets_the_default_entry_and_joins_its_spawns() {
             )
         })
         .collect();
-    crate::species_play::play_identity(&huntdat, &mut species);
+    crate::species_play::play_identity(&huntdat, &mut species, None);
     let owner = species[1]
         .variant
         .clone()
@@ -356,5 +356,74 @@ fn a_confirmed_model_only_skin_gets_the_default_entry_and_joins_its_spawns() {
         species[2].variant.is_none(),
         "the male keeps its own spawns"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build() {
+    let f = "base:stego_f.car";
+    let m = "base:stego_m.car";
+    let settings = format!(
+        "[[settings.species.rarity]]\nspecies = \"base:menu:stegosaurus\"\n\
+         weights = {{ \"{f}\" = 25, \"{m}\" = 75 }}\n\
+         [[settings.species.rarity.maps]]\narea = 1\nweights = {{ \"{f}\" = 100 }}\n"
+    );
+    let (dir, huntdat) = build_with("rarity", &settings, None, false);
+    let car = c2_formats::car::Car {
+        name_raw: [0; 32],
+        mesh: Default::default(),
+        animations: vec![],
+        sounds: vec![],
+        anim_sounds: None,
+        trailing: Vec::new(),
+    };
+    let load = |area: Option<u32>| {
+        let mut species: Vec<c2_core::dino::Species> = (0..4)
+            .map(|_| {
+                c2_core::dino::Species::new(
+                    c2_core::dino::DinoInfo::from_def(&Default::default()),
+                    &car,
+                )
+            })
+            .collect();
+        crate::species_play::play_identity(&huntdat, &mut species, area);
+        species
+    };
+    let sp = load(Some(2));
+    let owner = sp[1].variant.clone().expect("the default owns the group");
+    assert_eq!(owner.choices, [(1, 0.25), (2, 0.75)]);
+    let male = sp[2].variant.clone().expect("a member");
+    assert!(
+        male.own_spawns && male.registry,
+        "its own spawn rules stay active"
+    );
+    assert!(sp[3].variant.is_none(), "Troodon is another species");
+    assert_eq!(
+        load(Some(1))[1].variant.clone().map(|v| v.choices),
+        Some(vec![(1, 1.0)])
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // R13: a distribution not totalling 100 refuses the build, naming it.
+    let wrong = format!(
+        "[[settings.species.rarity]]\nspecies = \"base:menu:stegosaurus\"\n\
+         weights = {{ \"{f}\" = 25 }}\n"
+    );
+    let (dir, path, game) = fixture("rarity-wrong");
+    std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{wrong}")).expect("recipe");
+    let e = build_recipe(
+        &path,
+        &[game],
+        &[],
+        None,
+        &dir.join("out"),
+        true,
+        false,
+        None,
+    )
+    .err()
+    .map(|e| format!("{e:#}"))
+    .unwrap_or_default();
+    assert!(e.contains("must total 100"), "{e}");
     let _ = std::fs::remove_dir_all(&dir);
 }

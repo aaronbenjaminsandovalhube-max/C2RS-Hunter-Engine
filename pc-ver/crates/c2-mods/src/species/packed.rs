@@ -75,6 +75,9 @@ pub struct PackedSpecies {
     /// source.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<PackedModel>,
+    /// Custom rarity (P7), by combined character index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<super::rarity::PackedRarity>,
 }
 
 /// A model-only skin the user confirmed (a model file with no entry).
@@ -295,6 +298,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                 animal: None,
                 menu_slot: None,
                 models: Vec::new(),
+                rarity: None,
             });
         }
         out.sources.push(PackedSource {

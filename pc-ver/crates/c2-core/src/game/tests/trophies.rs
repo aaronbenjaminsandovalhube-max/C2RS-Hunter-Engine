@@ -26,6 +26,7 @@ fn variants_share_call_target_and_trophy_spots_but_save_their_own_model() {
             skin: String::new(),
             choices: vec![],
             registry: false,
+            own_spawns: false,
         });
     }
     hunt.herd.chars[0].ctype = 2;
@@ -72,6 +73,7 @@ fn a_registry_character_saves_its_token_and_a_legacy_group_wins() {
         skin: String::new(),
         choices: vec![],
         registry: false,
+        own_spawns: false,
     });
     hunt.add_ship_task(&area, 0, &mut Vec::new());
     let t = hunt.room.bodies[0];
@@ -432,6 +434,7 @@ fn a_variant_scores_by_its_parents_rules() {
                 skin: String::new(),
                 choices: vec![],
                 registry: false,
+                own_spawns: false,
             });
             sp.tuning.mee_ai = None;
         }

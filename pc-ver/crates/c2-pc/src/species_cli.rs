@@ -432,6 +432,9 @@ pub fn write_packed(
         .collect();
     notes.extend(c2_mods::species::confirm::apply(&mut p, &all, settings));
     c2_mods::species::skins::record(&mut p, generated);
+    if active {
+        notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
+    }
     let menu = c2_mods::standalone::parts(out)
         .map(|parts| parts.huntables)
         .unwrap_or_default();

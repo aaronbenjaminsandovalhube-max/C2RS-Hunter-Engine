@@ -47,6 +47,7 @@ fn striped(hunt: &mut Hunt) {
         skin: "classic".into(),
         choices: vec![(2, 0.5), (1, 0.5)],
         registry: false,
+        own_spawns: false,
     });
     hunt.herd.species.push(owner);
     let sp = &mut hunt.herd.species[1];
@@ -57,6 +58,7 @@ fn striped(hunt: &mut Hunt) {
         skin: "striped".into(),
         choices: vec![],
         registry: false,
+        own_spawns: false,
     });
 }
 

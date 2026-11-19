@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D44) is the full list. In force:
+decision table (D1-D45) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -58,8 +58,11 @@ decision table (D1-D44) is the full list. In force:
   spawns as that species' skin, sharing its spawns (equal shares, drawn from a separate skin stream so
   placement is unchanged): by default in a source with one huntable species (an add-on's alternate
   skins), otherwise once confirmed. "Not a skin" opts out.
-- **Not done.** Custom rarity, cross-mod links, the full Variant Manager on the Add-ons page and
-  console packs (P7-P11).
+- **Custom rarity (D45, P7).** `[[settings.species.rarity]]` sets each skin's share of its species'
+  spawns, per map if wanted. Every variant keeps its own spawn rules; each spawn redraws its skin on the
+  skin stream, so counts and placement stay the mod's. Totals other than 100 refuse the build.
+- **Not done.** Cross-mod links, the full Variant Manager on the Add-ons page and console packs
+  (P8-P11).
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

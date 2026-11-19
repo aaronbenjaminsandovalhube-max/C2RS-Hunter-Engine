@@ -18,6 +18,7 @@ fn variant_herd(probabilities: [f64; 2]) -> Herd {
                 vec![]
             },
             registry: false,
+            own_spawns: false,
         });
     }
     herd

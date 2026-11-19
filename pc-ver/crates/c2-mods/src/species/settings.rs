@@ -21,6 +21,12 @@
 //! target = 100                   # the default skin's new score
 //! policy = "multiplicative"      # or "fixed_difference"
 //! pins = { "anachronous:models/huntables/albino/aerosteonalb.car" = 300 }
+//! [[settings.species.rarity]]    # custom rarity: each spawn's skin by these weights
+//! species = "anachronous:menu:aerosteon"
+//! weights = { "anachronous:models/huntables/aerosteon.car" = 90, "anachronous:models/huntables/albino/aerosteonalb.car" = 10 }
+//! [[settings.species.rarity.maps]]  # one map's own weights (the built game's map number)
+//! area = 7
+//! weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
 //! ```
 //!
 //! Confirmations change what the Field Guide and the hunter's record call
@@ -122,6 +128,29 @@ impl ScoreChoice {
     }
 }
 
+/// One distribution of custom rarity: percentages by variant ID (a model-
+/// only skin's ID too), totalling 100.
+pub type Weights = std::collections::BTreeMap<String, f64>;
+
+/// Custom rarity for one species (§3.5, D5, P7): each spawn of any of its
+/// variants redraws the skin from `weights` (or a map's own). Spawn counts,
+/// placement and stats per skin stay the source's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RarityChoice {
+    pub species: String,
+    pub weights: Weights,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<MapWeights>,
+}
+
+/// One map's own weights: `area` is the built game's map number (1 for
+/// `AREA1`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MapWeights {
+    pub area: u32,
+    pub weights: Weights,
+}
+
 /// A menu identity the user corrected for one variant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IdentityChoice {
@@ -153,6 +182,9 @@ pub struct SpeciesSettings {
     /// Species scores the user set (recipe schema 2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub score: Vec<ScoreChoice>,
+    /// Custom rarity per species (recipe schema 2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rarity: Vec<RarityChoice>,
 }
 
 impl SpeciesSettings {
@@ -251,6 +283,20 @@ impl SpeciesSettings {
         self.score.retain(|c| c.species != choice.species);
         if !choice.is_empty() {
             self.score.push(choice);
+        }
+    }
+
+    /// The custom rarity of `species`, if it has one.
+    pub fn rarity_of(&self, species: &str) -> Option<&RarityChoice> {
+        self.rarity.iter().find(|c| c.species == species)
+    }
+
+    /// Sets `species`' custom rarity (`None`: the source's again, "Restore
+    /// original").
+    pub fn set_rarity(&mut self, species: &str, choice: Option<RarityChoice>) {
+        self.rarity.retain(|c| c.species != species);
+        if let Some(c) = choice {
+            self.rarity.push(c);
         }
     }
 

@@ -93,6 +93,10 @@ pub struct Variant {
     /// draws use the herd's skin stream, so placement is unchanged, and the
     /// record keeps the registry's names.
     pub registry: bool,
+    /// Custom rarity (P7): this member also spawns by its own rules (every
+    /// variant's links stay active), and each spawn redraws its skin from
+    /// the owner's choices. Otherwise only the owner's links spawn.
+    pub own_spawns: bool,
 }
 
 impl Herd {
@@ -133,9 +137,9 @@ impl Herd {
 
     pub(crate) fn variant_owner_enabled(&self, ct: usize) -> bool {
         self.species.get(ct).is_some_and(|sp| {
-            sp.variant
-                .as_ref()
-                .is_none_or(|v| v.owner == ct && v.choices.iter().any(|(_, p)| *p > 0.0))
+            sp.variant.as_ref().is_none_or(|v| {
+                v.own_spawns || v.owner == ct && v.choices.iter().any(|(_, p)| *p > 0.0)
+            })
         })
     }
 }

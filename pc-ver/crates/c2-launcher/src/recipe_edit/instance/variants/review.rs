@@ -12,7 +12,7 @@ use c2_formats::mee::MenuIdentity;
 use c2_mods::recipe::Recipe;
 use c2_mods::species::review::{self, Review, SourceReview, SpeciesReview, VariantReview};
 use c2_mods::species::score::{multiplier_text, Policy};
-use c2_mods::species::settings::{MenuChoice, ScoreChoice, SpeciesSettings};
+use c2_mods::species::settings::{MenuChoice, RarityChoice, ScoreChoice, SpeciesSettings};
 use eframe::egui::{self, RichText};
 
 use crate::app::help;
@@ -58,6 +58,7 @@ fn huntdat(r: &Recipe) -> PathBuf {
 enum Act {
     Identity(String, Option<MenuChoice>),
     Score(ScoreChoice),
+    Rarity(String, Option<RarityChoice>),
     /// A legacy Balance score for an animal name, moved to its species.
     ConvertLegacy(ScoreChoice, String),
     Rebind(String, String),
@@ -141,6 +142,7 @@ pub(super) fn section_ui(ui: &mut egui::Ui, r: &mut Recipe, cache: &mut Cache) {
             let s = &mut r.settings.species;
             match a {
                 Act::Score(c) => s.set_score(c),
+                Act::Rarity(sp, c) => s.set_rarity(&sp, c),
                 Act::ConvertLegacy(c, name) => {
                     s.set_score(c);
                     if let Some(b) = r.settings.balance.as_mut() {
@@ -195,6 +197,7 @@ fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Ve
             for sp in &src.species {
                 ui.label(RichText::new(&sp.name).color(theme::gold()));
                 ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
+                ui.push_id(("rarity", &sp.id), |ui| rarity_ui(ui, ctx.s, sp, acts));
                 for v in &sp.variants {
                     ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, acts));
                 }
@@ -355,6 +358,81 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
     }
     if Some(&c) != current.as_ref() && !(current.is_none() && c.is_empty()) {
         acts.push(Act::Score(c));
+    }
+}
+
+/// Custom rarity (P7): each skin's share of the species' spawns, totalling
+/// 100. Off: the mod's own rarity. Per-map weights are kept as the recipe
+/// has them.
+fn rarity_ui(ui: &mut egui::Ui, s: &SpeciesSettings, sp: &SpeciesReview, acts: &mut Vec<Act>) {
+    let skins = sp.skins();
+    if skins.len() < 2 {
+        return;
+    }
+    let current = s.rarity_of(&sp.id).cloned();
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(12.0);
+        let mut on = current.is_some();
+        if ui.checkbox(&mut on, "Custom rarity").changed() {
+            let choice = on.then(|| {
+                let share = 100.0 / skins.len() as f64;
+                RarityChoice {
+                    species: sp.id.clone(),
+                    weights: skins.iter().map(|(id, _)| (id.clone(), share)).collect(),
+                    maps: Vec::new(),
+                }
+            });
+            acts.push(Act::Rarity(sp.id.clone(), choice));
+        }
+        if current.is_some() {
+            ui.label(
+                RichText::new(
+                    "A spawn the mod made as one skin can now be another. The species' total and \
+                     where it spawns are unchanged, but a skin may now be met where or when the mod \
+                     never put it. Untick to restore the mod's rarity.",
+                )
+                .color(theme::dim()),
+            );
+        }
+    });
+    let Some(mut c) = current.clone() else {
+        return;
+    };
+    for (id, label) in &skins {
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            ui.label(RichText::new(label).color(theme::text()));
+            let w = c.weights.entry(id.clone()).or_insert(0.0);
+            ui.add(
+                egui::DragValue::new(w)
+                    .range(0.0..=100.0)
+                    .speed(1.0)
+                    .suffix(" %"),
+            );
+        });
+    }
+    let total: f64 = c.weights.values().sum();
+    let ok = (total - 100.0).abs() < 0.01;
+    ui.horizontal(|ui| {
+        ui.add_space(24.0);
+        let text = if ok {
+            format!("Total {total:.0} %")
+        } else {
+            format!("Total {total:.1} %: must be 100 or the build is refused")
+        };
+        ui.label(RichText::new(text).color(if ok { theme::dim() } else { theme::gold() }));
+        if !c.maps.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "{} maps have their own weights (in the recipe)",
+                    c.maps.len()
+                ))
+                .color(theme::dim()),
+            );
+        }
+    });
+    if Some(&c) != current.as_ref() {
+        acts.push(Act::Rarity(sp.id.clone(), Some(c)));
     }
 }
 

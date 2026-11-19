@@ -392,6 +392,18 @@ pub fn build_recipe(
         r
     };
     let species = species.unwrap_or(r.settings.species.registry);
+    // Custom rarity that does not total 100 refuses the build (R13).
+    let wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
+    if !wrong.is_empty() {
+        bail!("{}: {}", recipe_path.display(), wrong.join("; "));
+    }
+    if species != SpeciesMode::Active && !r.settings.species.rarity.is_empty() {
+        tracing::warn!(
+            "{}: custom rarity ([[settings.species.rarity]]) needs the species registry active; \
+             not applied",
+            recipe_path.display()
+        );
+    }
     let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");

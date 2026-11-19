@@ -30,7 +30,9 @@ fn has_skins(sp: &packed::PackedSpecies) -> bool {
 /// trophies carry its variant's token (and its rebound IDs' tokens, so
 /// their trophies find it). A legacy variant group's own names and tokens
 /// win. Spawning never reads them.
-pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
+///
+/// `area`: the hunt's map number, for a species' custom rarity on that map.
+pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species], area: Option<u32>) {
     let Some(p) = active_registry(huntdat) else {
         return;
     };
@@ -59,6 +61,63 @@ pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species]) {
     }
     tracing::info!("species registry: {n} characters named for the record and trophies");
     skin_groups(&p, species);
+    custom_groups(&p, species, area);
+}
+
+/// Custom rarity (P7): every variant of the species (and its generated skin
+/// entries) in one registry group owned by its default. Real variants keep
+/// spawning by their own rules (`own_spawns`); generated entries never do.
+/// Each spawn redraws its skin from the map's weights on the skin stream.
+fn custom_groups(p: &Packed, species: &mut [c2_core::dino::Species], area: Option<u32>) {
+    use c2_core::dino::variants::Variant;
+    let mut groups = 0;
+    for sp in p.sources.iter().flat_map(|s| &s.species) {
+        let Some(rarity) = &sp.rarity else { continue };
+        let variants: Vec<&PackedVariant> = sp.morphs.iter().flat_map(|m| &m.variants).collect();
+        let Some(default) = variants.iter().find(|v| v.id == sp.default) else {
+            continue;
+        };
+        if species
+            .get(default.index)
+            .is_none_or(|s| s.variant.as_ref().is_some_and(|v| !v.registry))
+        {
+            continue;
+        }
+        let total: f64 = rarity.on(area).iter().map(|w| w.weight).sum();
+        let choices: Vec<(usize, f64)> = rarity
+            .on(area)
+            .iter()
+            .filter(|w| w.index < species.len() && w.weight > 0.0 && total > 0.0)
+            .map(|w| (w.index, w.weight / total))
+            .collect();
+        let members = variants
+            .iter()
+            .map(|v| (v.index, v.token, v.id.0.clone(), true))
+            .chain(sp.models.iter().filter_map(|m| {
+                let token = c2_mods::species::trophy_token(&m.id);
+                Some((m.index?, token, m.id.0.clone(), false))
+            }));
+        for (i, token, skin, own) in members {
+            if let Some(s) = species.get_mut(i) {
+                s.variant = Some(Variant {
+                    owner: default.index,
+                    token,
+                    skin,
+                    choices: if i == default.index {
+                        choices.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    registry: true,
+                    own_spawns: own,
+                });
+            }
+        }
+        groups += 1;
+    }
+    if groups > 0 {
+        tracing::info!("species registry: custom rarity for {groups} species");
+    }
 }
 
 /// The registry's skin groups (D44): each species' default and the entries
@@ -105,6 +164,7 @@ fn skin_groups(p: &Packed, species: &mut [c2_core::dino::Species]) {
                 skin: default.id.0.clone(),
                 choices,
                 registry: true,
+                own_spawns: false,
             });
         }
         for (i, id) in copies {
@@ -124,6 +184,7 @@ fn skin_groups(p: &Packed, species: &mut [c2_core::dino::Species]) {
                     skin: id.to_string(),
                     choices: Vec::new(),
                     registry: true,
+                    own_spawns: false,
                 });
             }
         }

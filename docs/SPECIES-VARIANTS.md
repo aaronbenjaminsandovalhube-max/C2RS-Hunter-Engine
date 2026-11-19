@@ -4,7 +4,7 @@
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-to D44, §8.10-§8.14 and P6; revision 5 added D36-D39 and §8.9;
+to D45, §8.10-§8.15, P6 and P7; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -75,6 +75,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D42 | Manual corrections live in the recipe so they can be shared: `[[settings.species.identity]]` sets a variant's menu identity (`roaming`, `unselectable`, or `{ with = "<SpeciesId>" }` to be picked with that menu species), applied over the registry's resolution in active builds and reported as "chosen by the recipe". The launcher's Variant manager lists the last build's decisions per source, species and variant, with the identity correction and the lost IDs' rebind or dismiss beside each; answers act at the next build. Corrections change `menuSlot` only, never names, stats or spawn tables. |
 | D43 | P6 score scaling is a recipe answer, `[[settings.species.score]]` (species ID, `target`, `policy`, `pins` by variant ID), applied in active builds from source values (§3.7) over any legacy name-keyed Balance score for those variants. A recipe that uses it is written as schema 2, so older builds refuse it instead of silently ignoring a gameplay change (D4); every other recipe stays schema 1. Without the registry active it is not applied (a build warning). The launcher's last-build review edits it and offers to convert a legacy Balance score on a multi-skin species (R30). |
 | D44 | A model-only skin gets a copy of its species' default entry with its model, so it spawns, without custom rarity: by default when its source has one huntable species (an add-on's alternate skins: Saurophaganax Variant A/B/C, Indoraptor `indo_alt`), and whenever the user confirms one into a species. "Not a skin" opts out. The copy keeps the default's name, stats, slot and spawn rules but never spawns by them: the default and its copies form a registry skin group, and each spawn of the default draws its skin, equal shares, from a skin stream separate from the main random sequence, so counts and placement are unchanged (D2, D23). Supersedes D36's "a confirmed model-only skin stays undiscovered until P7". |
+| D45 | P7 custom rarity is a recipe answer, `[[settings.species.rarity]]` (percentages by variant ID, model-only skins with entries included, per-map overrides by the built game's map number), schema 2. Every variant keeps spawning by its own rules; each spawn redraws its skin from the map's weights on the skin stream, so spawn events, counts and placement stay the source's (R12) and each skin keeps its stats (D5). A distribution not totalling 100 refuses the build, naming the species and map (R13); unticking restores the source's rarity. Eligibility is not narrowed to where the source spawns each skin: the combine renumbers areas, so per-map weights are the tool for that, and the launcher says a skin may now be met where the mod never put it. Weights are per skin, not per morph with the source's sex split (D1): Genesis's 16 entries are weighed one by one. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1082,3 +1083,24 @@ pins = { "anachronous:models/huntables/albino/aerosteonalb.car" = 150 }
   to Saurophaganax's `SaurianTarget.car`, `BiggerAl.car` and `crisis.car` and #206 to Indoraptor's
   `indo_alt.car`, all by default; the hunt log reports "2 skin groups with generated skin entries";
   the same seed's placement log on area 1 is identical to the build without them.
+
+### 8.15 P7: custom rarity (D45)
+
+| Part | Code | Tests |
+|---|---|---|
+| Storage, check | `c2-mods/src/species/settings.rs` (`RarityChoice`, `MapWeights`), `species/rarity.rs` (`check`, `apply`, `PackedRarity::on`); schema 2 | `rarity` tests (totals, map named, map fallback) |
+| Build | `c2-pc/src/mods_cli.rs` (refused on a wrong total), `species_cli.rs` (`write_packed` maps the weights) | `species_identity_tests.rs` (`custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build`) |
+| Runtime | `c2-core` `Variant::own_spawns`, `variant_owner_enabled`; `c2-pc/src/species_play.rs` (`custom_groups`, by map) | same; `registry_skin_draws_never_touch_the_main_sequence` |
+| Launcher | `variants/review.rs` (`rarity_ui`: per-skin %, total, the D5 notice; per-map weights kept as written) | build only |
+
+```toml
+[[settings.species.rarity]]
+species = "anachronous:menu:aerosteon"
+weights = { "anachronous:models/huntables/aerosteon.car" = 90, "anachronous:models/huntables/albino/aerosteonalb.car" = 10 }
+[[settings.species.rarity.maps]]
+area = 7
+weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
+```
+
+**Real data** (`pc-ver/(testing)/species-p5/anach-rarity`): Aerosteon 50/50 packs as characters #23
+and #58; the game files equal the active build's; the hunt log reports custom rarity for 1 species.

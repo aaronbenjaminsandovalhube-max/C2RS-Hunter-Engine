@@ -270,6 +270,27 @@ impl Guide {
     }
 }
 
+/// The cooked registry's skin sets (`HUNTDAT/_SPECIES.TXT`) as the guide
+/// lists them.
+pub fn skin_sets(reg: &c2_formats::species_reg::Registry) -> Vec<SkinSet> {
+    reg.skin_sets
+        .iter()
+        .map(|s| SkinSet {
+            animal: s.animal.clone(),
+            skins: s
+                .skins
+                .iter()
+                .map(|k| Skin {
+                    id: k.id.clone(),
+                    aliases: k.aliases.clone(),
+                    name: k.name.clone(),
+                    file: k.file.clone(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 /// Names compared without case or surrounding spaces.
 fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())

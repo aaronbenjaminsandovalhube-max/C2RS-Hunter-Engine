@@ -14,6 +14,8 @@
 //! member  <index> <token> <flags: o s i, or -> <skin>
 //! weights <index>:<weight> ...
 //! map     <area> <index>:<weight> ...
+//! skins   <animal>
+//! skin    <id> <aliases: a|b or -> <model file> <name>
 //! ```
 //!
 //! `char` names a character for the hunter's record and its trophies.
@@ -21,7 +23,9 @@
 //! members by the weights (a map's own, else the group's) from the herd's
 //! skin stream. Member flags: `o` it also spawns by its own rules, `s` it
 //! takes the owner's menu slot, `i` the record and trophies name it by the
-//! group's animal and its skin.
+//! group's animal and its skin. `skins` starts the Field Guide's skin set
+//! of a species with two or more skins (its `skin` lines in order); a skin
+//! never spawned by its source is listed too (it stays `???`).
 
 #[cfg(not(feature = "std"))]
 use alloc::{
@@ -37,6 +41,27 @@ pub const VERSION: u32 = 1;
 pub struct Registry {
     pub characters: Vec<Character>,
     pub groups: Vec<Group>,
+    /// The Field Guide's skin sets.
+    pub skin_sets: Vec<SkinSet>,
+}
+
+/// A species' skins as the Field Guide lists them, under the record's name
+/// for it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SkinSet {
+    pub animal: String,
+    pub skins: Vec<Skin>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Skin {
+    /// Its variant ID, as the record keeps it.
+    pub id: String,
+    /// IDs it replaced (a rebind): a kill under one finds it.
+    pub aliases: Vec<String>,
+    /// Its model, under `HUNTDAT/`.
+    pub file: String,
+    pub name: String,
 }
 
 /// A character's identity in the hunter's saves.
@@ -117,7 +142,7 @@ fn weights_text(w: &[(usize, f64)]) -> String {
 
 impl Registry {
     pub fn is_empty(&self) -> bool {
-        self.characters.is_empty() && self.groups.is_empty()
+        self.characters.is_empty() && self.groups.is_empty() && self.skin_sets.is_empty()
     }
 
     pub fn to_text(&self) -> String {
@@ -169,6 +194,26 @@ impl Registry {
             out.push_str(&format!("weights{}\n", weights_text(&g.weights)));
             for (area, w) in &g.maps {
                 out.push_str(&format!("map\t{area}{}\n", weights_text(w)));
+            }
+        }
+        for set in &self.skin_sets {
+            out.push_str(&format!("skins\t{}\n", clean(&set.animal)));
+            for s in &set.skins {
+                let aliases = if s.aliases.is_empty() {
+                    "-".to_string()
+                } else {
+                    s.aliases
+                        .iter()
+                        .map(|a| clean(a))
+                        .collect::<Vec<_>>()
+                        .join("|")
+                };
+                out.push_str(&format!(
+                    "skin\t{}\t{aliases}\t{}\t{}\n",
+                    clean(&s.id),
+                    clean(&s.file),
+                    clean(&s.name)
+                ));
             }
         }
         out
@@ -244,6 +289,23 @@ impl Registry {
                         maps: Vec::new(),
                     });
                 }
+                "skins" => out.skin_sets.push(SkinSet {
+                    animal: text(1),
+                    skins: Vec::new(),
+                }),
+                "skin" => {
+                    let set = out.skin_sets.last_mut().ok_or_else(bad)?;
+                    let aliases = match f.get(2) {
+                        Some(&"-") | None => Vec::new(),
+                        Some(a) => a.split('|').map(str::to_string).collect(),
+                    };
+                    set.skins.push(Skin {
+                        id: text(1),
+                        aliases,
+                        file: text(3),
+                        name: text(4),
+                    });
+                }
                 "member" | "weights" | "map" => {
                     let g = out.groups.last_mut().ok_or_else(bad)?;
                     match f[0] {
@@ -316,6 +378,23 @@ mod tests {
                 ],
                 weights: vec![(15, 70.0), (170, 30.5)],
                 maps: vec![(3, vec![(15, 100.0)])],
+            }],
+            skin_sets: vec![SkinSet {
+                animal: "Stegosaurus".into(),
+                skins: vec![
+                    Skin {
+                        id: "base:stego_f.car".into(),
+                        aliases: vec!["base:old_f.car".into(), "base:older.car".into()],
+                        file: "stego_f.car".into(),
+                        name: "stego (F)".into(),
+                    },
+                    Skin {
+                        id: "base:stego_m.car".into(),
+                        file: "stego_m.car".into(),
+                        name: "stego (M)".into(),
+                        ..Default::default()
+                    },
+                ],
             }],
         };
         let text = r.to_text();

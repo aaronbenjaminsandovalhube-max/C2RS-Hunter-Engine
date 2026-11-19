@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use c2_core::dhc::guide::{Skin, SkinSet};
-use c2_mods::species::packed::{Packed, PackedMorph, PackedVariant};
+use c2_core::dhc::guide::SkinSet;
+use c2_mods::species::packed::Packed;
 
 /// The pack's `SPECIES.TOML`, when an active build wrote it.
 pub fn active_registry(huntdat: &Path) -> Option<Packed> {
@@ -52,56 +52,14 @@ pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species], are
     }
 }
 
-/// What the Field Guide calls a variant: its morph's label (else its raw
-/// key, D19) and its sex.
-fn skin_name(m: &PackedMorph, v: &PackedVariant) -> String {
-    let morph = m.label.as_deref().unwrap_or(&m.key);
-    match v.sex {
-        Some(c2_mods::species::Sex::Female) => format!("{morph} (F)"),
-        Some(c2_mods::species::Sex::Male) => format!("{morph} (M)"),
-        None => morph.to_string(),
-    }
-}
-
-/// The Field Guide's skin sets: one per species with two or more skins,
-/// under the record's name for it. Variants come in morph order, then the
-/// confirmed model-only skins (never spawned by the source, so never
-/// found: the guide keeps them as `???`).
+/// The Field Guide's skin sets (`c2_mods::species::cooked::skin_sets`), as
+/// the consoles get them too.
 pub fn guide_skins(p: &Packed) -> Vec<SkinSet> {
-    p.sources
-        .iter()
-        .flat_map(|s| &s.species)
-        .filter(|sp| c2_mods::species::cooked::has_skins(sp))
-        .filter_map(|sp| {
-            let animal = sp.animal.clone()?;
-            let mut skins: Vec<Skin> = sp
-                .morphs
-                .iter()
-                .flat_map(|m| m.variants.iter().map(move |v| (m, v)))
-                .map(|(m, v)| Skin {
-                    id: v.id.0.clone(),
-                    aliases: v.aliases.iter().map(|a| a.0.clone()).collect(),
-                    name: skin_name(m, v),
-                    file: v.file.clone(),
-                })
-                .collect();
-            skins.extend(sp.models.iter().map(|m| {
-                Skin {
-                    id: m.id.0.clone(),
-                    aliases: Vec::new(),
-                    name: m
-                        .file
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or_default()
-                        .trim_end_matches(".car")
-                        .to_string(),
-                    file: m.file.clone(),
-                }
-            }));
-            Some(SkinSet { animal, skins })
-        })
-        .collect()
+    let reg = c2_formats::species_reg::Registry {
+        skin_sets: c2_mods::species::cooked::skin_sets(p),
+        ..Default::default()
+    };
+    c2_core::dhc::guide::skin_sets(&reg)
 }
 
 /// The combined character index of the default variant of the species the

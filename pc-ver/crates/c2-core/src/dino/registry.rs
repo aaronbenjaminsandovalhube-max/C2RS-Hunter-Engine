@@ -177,6 +177,7 @@ mod tests {
                 animal: "Raptor".into(),
                 skin: String::new(),
             }],
+            skin_sets: Vec::new(),
             groups: vec![Group {
                 kind: GroupKind::Skins,
                 owner: 1,

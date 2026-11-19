@@ -4,9 +4,9 @@
 //! it in memory; `c2-cook` writes it into console packs as
 //! `HUNTDAT/_SPECIES.TXT`.
 
-use c2_formats::species_reg::{Character, Group, GroupKind, Member, Registry};
+use c2_formats::species_reg::{Character, Group, GroupKind, Member, Registry, Skin, SkinSet};
 
-use super::packed::{Packed, PackedSpecies, PackedVariant};
+use super::packed::{Packed, PackedMorph, PackedSpecies, PackedVariant};
 use super::{trophy_token, VariantId};
 
 /// Whether a species has two or more skins (its variants and confirmed
@@ -37,11 +37,66 @@ fn member(index: usize, token: u64, skin: &str) -> Member {
     }
 }
 
+/// What the Field Guide calls a variant: its morph's label (else its raw
+/// key, D19) and its sex.
+fn skin_name(m: &PackedMorph, v: &PackedVariant) -> String {
+    let morph = m.label.as_deref().unwrap_or(&m.key);
+    match v.sex {
+        Some(super::Sex::Female) => format!("{morph} (F)"),
+        Some(super::Sex::Male) => format!("{morph} (M)"),
+        None => morph.to_string(),
+    }
+}
+
+/// The Field Guide's skin sets: one per species with two or more skins,
+/// under the record's name for it. Variants come in morph order, then the
+/// model-only skins (never spawned by the source unless the build gave one
+/// an entry; the guide keeps those never found as `???`).
+pub fn skin_sets(p: &Packed) -> Vec<SkinSet> {
+    p.sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .filter(|sp| has_skins(sp))
+        .filter_map(|sp| {
+            let animal = sp.animal.clone()?;
+            let mut skins: Vec<Skin> = sp
+                .morphs
+                .iter()
+                .flat_map(|m| m.variants.iter().map(move |v| (m, v)))
+                .map(|(m, v)| Skin {
+                    id: v.id.0.clone(),
+                    aliases: v.aliases.iter().map(|a| a.0.clone()).collect(),
+                    name: skin_name(m, v),
+                    file: v.file.clone(),
+                })
+                .collect();
+            skins.extend(sp.models.iter().map(|m| {
+                Skin {
+                    id: m.id.0.clone(),
+                    aliases: Vec::new(),
+                    name: m
+                        .file
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or_default()
+                        .trim_end_matches(".car")
+                        .to_string(),
+                    file: m.file.clone(),
+                }
+            }));
+            Some(SkinSet { animal, skins })
+        })
+        .collect()
+}
+
 /// Cooks `p`. Order matters: identities, then every species' generated
 /// skin entries, custom rarity, and links, each replacing the members of
 /// the ones before.
 pub fn cook(p: &Packed) -> Registry {
-    let mut out = Registry::default();
+    let mut out = Registry {
+        skin_sets: skin_sets(p),
+        ..Registry::default()
+    };
     let species = || p.sources.iter().flat_map(|s| &s.species);
     // Identity (D13): kills under the species' name, the variant as the
     // skin when it has two or more; trophies by the variant's token and its

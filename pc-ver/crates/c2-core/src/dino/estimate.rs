@@ -133,6 +133,7 @@ characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
         };
         let reg = Registry {
             characters: Vec::new(),
+            skin_sets: Vec::new(),
             groups: vec![Group {
                 kind: GroupKind::Skins,
                 owner: 1,

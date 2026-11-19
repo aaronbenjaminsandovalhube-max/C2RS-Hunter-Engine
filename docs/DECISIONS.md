@@ -1,5 +1,20 @@
 # Decisions and deviations
 
+## 2026-11-20 — Field Guide search and filters (FG-SEARCH)
+
+- The animals list can be narrowed by text search (PC and Android) and by three filters on all
+  platforms: kind (dinosaurs, aquatic, ambient), status (found, not found) and map. The rules are
+  `c2_core::dhc::filter`; the PC index (`terminal::filter`) lists a view of the guide's items and its
+  rows are positions in that view, so opening a file and Left/Right browsing follow the filtered
+  list. The consoles' Field Guide screens reuse `Filter` without the text search.
+- Search matches revealed names only: an unidentified `???` entry is never matched. For the kind
+  filter an unidentified species counts as a dinosaur, so a filter cannot tell an unidentified
+  aquatic dinosaur from a secret one (its file does not either). Ambient wildlife counts as found.
+  The map filter uses the island rules for catalog animals and the reported areas for the rest.
+  Areas and weapons take the text search only.
+- Keys on the PC index: `/` search, `K` kind, `S` status, `M` map, `X` clear; pointer chips do the
+  same. While typing, only the arrows, Enter and Escape are commands.
+
 ## 2026-11-20 — Add-on merge: a combined game's characters keep their own menu identity
 
 With add-ons merged over combined standalones, the merge wrote `menuSlot` for every character named

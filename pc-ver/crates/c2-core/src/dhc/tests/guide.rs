@@ -123,6 +123,7 @@ fn only_species_and_skins_found_are_on_the_guide() {
     assert_eq!(
         Guide {
             unknown: Vec::new(),
+            listed_found: Vec::new(),
             ..none
         },
         Guide::default()
@@ -235,7 +236,7 @@ fn a_skin_kept_under_a_rebound_id_is_found() {
     assert_eq!(g.slots_of("Tyrannosaurus")[3], Some(3));
 }
 
-fn guided() -> Terminal {
+pub(super) fn guided() -> Terminal {
     let mut t = db();
     t.guide = Guide::of(&t.cat, &candidates(), &[rex_skins()], Some(&record()));
     t

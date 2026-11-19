@@ -9,9 +9,11 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use super::filter::Filter;
 use super::guide::Guide;
 use super::{earnings_factor, Catalog, Limits, Loadout, Rules, Tab};
 
+mod filter;
 mod specimens;
 
 pub use specimens::{Link, INDEX_TABS, SKIN_COLS};
@@ -104,6 +106,17 @@ pub enum Action {
     /// Setup, on the area, targets or arms tab: open the focused item's
     /// file.
     Inspect,
+    /// The field manual index: start typing the search (platforms with a
+    /// keyboard, [`Terminal::index_search`]).
+    Search,
+    /// The search text takes a character / loses its last.
+    Type(char),
+    Erase,
+    /// The index's filters: the next kind, status or map, or all off.
+    CycleKind,
+    CycleStatus,
+    CycleMap,
+    ClearFilters,
 }
 
 /// What the platform must do next.
@@ -203,12 +216,18 @@ pub struct Terminal {
     /// Files show a 3D model (the platform's option), as their retrieval
     /// log says.
     pub specimen_models: bool,
+    /// The index offers a text search (PC and Android); the consoles have
+    /// the filters only.
+    pub index_search: bool,
     /// What the hunter signed in has found beyond the catalog: unlisted
     /// species and skins (the platform sets it from the record).
     pub guide: Guide,
     /// The index's list, and its focused row per list.
     index_tab: Tab,
     index_rows: [usize; 4],
+    /// The index's search and filters; the search text is being typed.
+    index_filter: Filter,
+    searching: bool,
     /// The open files, the one shown last (a file opened from another's
     /// link goes back to it), and the screen the first returns to.
     files: Vec<FileRef>,
@@ -253,9 +272,12 @@ impl Terminal {
             observer: false,
             specimen_db: false,
             specimen_models: false,
+            index_search: false,
             guide: Guide::default(),
             index_tab: Tab::Targets,
             index_rows: [0; 4],
+            index_filter: Filter::default(),
+            searching: false,
             files: Vec::new(),
             file_from: Screen::Specimens,
             screen: if boot { Screen::Boot } else { Screen::Main },

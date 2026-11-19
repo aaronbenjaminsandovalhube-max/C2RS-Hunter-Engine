@@ -121,6 +121,24 @@ impl Geom {
         (self.l, 76.0, self.left_w(), 484.0)
     }
 
+    /// The index's search box (top of its list), the clear button beside
+    /// it, and its three filter chips beneath.
+    pub(in crate::menu) fn index_search(self) -> Rect {
+        let l = self.index_list();
+        (l.0 + 4.0, l.1 + 8.0, l.2 - 8.0 - 28.0 - 4.0, 22.0)
+    }
+
+    pub(in crate::menu) fn index_clear(self) -> Rect {
+        let l = self.index_list();
+        (l.0 + l.2 - 4.0 - 28.0, l.1 + 8.0, 28.0, 22.0)
+    }
+
+    pub(in crate::menu) fn index_chip(self, i: usize) -> Rect {
+        let l = self.index_list();
+        let w = (l.2 - 8.0 - 2.0 * 4.0) / 3.0;
+        (l.0 + 4.0 + i as f32 * (w + 4.0), l.1 + 36.0, w, 22.0)
+    }
+
     pub(in crate::menu) fn index_detail(self) -> Rect {
         let (x, w) = self.right_panel();
         (x, 76.0, w, 484.0)

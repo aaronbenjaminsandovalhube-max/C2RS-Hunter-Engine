@@ -2,8 +2,9 @@
 //! the focused one's picture) and a file's retrieval sequence. The open
 //! file is `file_view.rs`; its model is `viewer.rs`.
 
+use c2_core::dhc::filter::{Kind, Status};
 use c2_core::dhc::specimen::archive;
-use c2_core::dhc::terminal::{Terminal, INDEX_TABS};
+use c2_core::dhc::terminal::{Action, Terminal, INDEX_TABS};
 use c2_core::dhc::Tab;
 
 use super::draw::*;
@@ -11,20 +12,22 @@ use super::*;
 
 /// Index rows.
 const ROW: f32 = 20.0;
+/// The search box and filter chips above the rows.
+const BAR: f32 = 56.0;
 /// Where a fact's value starts after its label.
 pub(super) const VALUE_X: f32 = 124.0;
 pub(super) const LINE_H: f32 = 17.0;
 
 /// The field manual index's rows that fit.
 pub(super) fn index_rows() -> usize {
-    ((484.0 - 16.0) / ROW) as usize
+    ((484.0 - 16.0 - BAR) / ROW) as usize
 }
 
 fn index_rect(list: Rect, first: usize, i: usize) -> Option<Rect> {
     (i >= first && i < first + index_rows()).then(|| {
         (
             list.0 + 4.0,
-            list.1 + 8.0 + (i - first) as f32 * ROW,
+            list.1 + 8.0 + BAR + (i - first) as f32 * ROW,
             list.2 - 8.0,
             ROW,
         )
@@ -70,9 +73,23 @@ impl Menu {
             .iter()
             .enumerate()
             .map(|(i, &t)| (g.tab(i), Hit::Tab(t)));
-        let rows = (0..v.term.guide_len(tab))
+        let rows = (0..v.term.index_view(tab).len())
             .filter_map(|i| Some((index_rect(g.index_list(), first, i)?, Hit::Row(i))));
-        tabs.chain(rows).collect()
+        let mut bar = Vec::new();
+        if v.term.index_search {
+            bar.push((g.index_search(), Hit::Filter(Action::Search)));
+            bar.push((g.index_clear(), Hit::Filter(Action::ClearFilters)));
+        }
+        if tab == Tab::Targets {
+            let chips = [Action::CycleKind, Action::CycleStatus, Action::CycleMap];
+            bar.extend(
+                chips
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &a)| (g.index_chip(i), Hit::Filter(a))),
+            );
+        }
+        tabs.chain(rows).chain(bar).collect()
     }
 
     /// A picture fitted into `w` x `max_h` at (`x`, `y`), framed, or the
@@ -160,18 +177,24 @@ impl Menu {
         let list = g.index_list();
         self.term_box(out, list, PANEL, LINE);
         let focus = t.index_row();
-        let items: Vec<Item> = (0..t.guide_len(kind))
-            .filter_map(|i| t.guide_item(kind, i))
+        self.draw_index_bar(out, v);
+        // The rows are the filtered view's: `at` is the row, `i` the guide
+        // item behind it.
+        let view = t.index_view(kind);
+        let items: Vec<(usize, Item)> = view
+            .iter()
+            .filter_map(|&i| Some((i, t.guide_item(kind, i)?)))
             .collect();
-        for (i, it) in items.iter().enumerate() {
-            let Some(r) = index_rect(list, v.index_first[kind.index()], i) else {
+        for (at, (i, it)) in items.iter().enumerate() {
+            let i = *i;
+            let Some(r) = index_rect(list, v.index_first[kind.index()], at) else {
                 continue;
             };
             let right = match self.tally(t, kind, i) {
                 (_, 0) => String::new(),
                 (what, n) => format!("{n} {what}"),
             };
-            let (c, rc) = if i == focus {
+            let (c, rc) = if at == focus {
                 self.fill(out, r, LO);
                 (INV, INV)
             } else {
@@ -194,14 +217,18 @@ impl Menu {
             self.text(out, r.0 + r.2 - rw - 6.0, r.1 + 4.0, SMALL, rc, &right);
         }
         if items.is_empty() {
-            let s = "NOTHING ON FILE";
-            self.text(out, list.0 + 12.0, list.1 + 12.0, SMALL, LO, s);
+            let s = if t.index_filter().active() {
+                "NOTHING MATCHES"
+            } else {
+                "NOTHING ON FILE"
+            };
+            self.text(out, list.0 + 12.0, list.1 + 12.0 + BAR, SMALL, LO, s);
             return;
         }
         // The focused item: its picture and the file's headline.
         let d = g.index_detail();
         self.term_box(out, d, PANEL, LINE);
-        let Some(it) = items.get(focus) else {
+        let Some((focus, it)) = items.get(focus).map(|(i, it)| (*i, it)) else {
             return;
         };
         let (x, w) = (d.0 + 10.0, d.2 - 20.0);
@@ -238,6 +265,56 @@ impl Menu {
             "[ENTER] OPEN FILE"
         };
         self.text(out, x, d.1 + d.3 - 26.0, SMALL, HI, open);
+    }
+
+    /// The search box and the filter chips over the index's rows.
+    fn draw_index_bar(&self, out: &mut Vec<Sprite>, v: &TermView) {
+        let t = &v.term;
+        let g = self.geom();
+        let f = t.index_filter();
+        let hot = |r: Rect| if inside(self.cursor, r) { HI } else { LINE };
+        if t.index_search {
+            let r = g.index_search();
+            let typing = t.index_searching();
+            self.term_box(out, r, PANEL, if typing { HI } else { hot(r) });
+            let cursor = if typing && ((t.clock() * 2.0) as u32).is_multiple_of(2) {
+                "_"
+            } else {
+                ""
+            };
+            let (text, c) = match (f.query.is_empty(), typing) {
+                (true, false) => ("SEARCH  [/]".to_string(), FAINT),
+                _ => (format!("> {}{cursor}", f.query.to_uppercase()), HI),
+            };
+            self.term_text(out, r.0 + 6.0, r.1 + 5.0, SMALL, c, &text, r.2 - 12.0);
+            let x = g.index_clear();
+            self.term_box(out, x, PANEL, hot(x));
+            let c = if f.active() { MD } else { FAINT };
+            self.text(out, x.0 + 10.0, x.1 + 5.0, SMALL, c, "X");
+        }
+        if t.index_tab() != Tab::Targets {
+            return;
+        }
+        let map = f
+            .map
+            .and_then(|m| t.cat.areas.get(m))
+            .map_or("ALL".to_string(), |a| a.name.to_uppercase());
+        let chips = [
+            ("KIND", f.kind.label().to_string(), f.kind != Kind::All),
+            ("", f.status.label().to_string(), f.status != Status::All),
+            ("MAP", map, f.map.is_some()),
+        ];
+        for (i, (label, value, on)) in chips.iter().enumerate() {
+            let r = g.index_chip(i);
+            self.term_box(out, r, if *on { MD } else { PANEL }, hot(r));
+            let s = if label.is_empty() {
+                value.clone()
+            } else {
+                format!("{label}: {value}")
+            };
+            let c = if *on { INV } else { MD };
+            self.term_text(out, r.0 + 6.0, r.1 + 5.0, SMALL, c, &s, r.2 - 12.0);
+        }
     }
 
     /// The retrieval sequence: its log so far over a progress bar.

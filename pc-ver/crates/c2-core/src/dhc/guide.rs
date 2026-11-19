@@ -129,6 +129,9 @@ pub struct Guide {
     /// Every aquatic dinosaur that may turn up, found or not, with its
     /// areas: a map's "aquatic dinos discovered" line counts them.
     pub aquatics: Vec<Unlisted>,
+    /// Per catalog animal: the hunter found it (the Field Guide's status
+    /// filter).
+    pub listed_found: Vec<bool>,
 }
 
 /// A species' skin places in its variant group's order: `Some(k)` is skin
@@ -172,11 +175,17 @@ impl Guide {
         for u in unlisted.iter().filter(|u| u.kind == Find::Aquatic) {
             merge(&mut aquatics, u);
         }
+        let listed_found = cat
+            .animals
+            .iter()
+            .map(|a| rec.is_some_and(|r| r.found(a.name.trim())))
+            .collect();
         let Some(rec) = rec else {
             return Guide {
                 found,
                 unknown,
                 aquatics,
+                listed_found,
                 ..Guide::default()
             };
         };
@@ -233,6 +242,7 @@ impl Guide {
             skins,
             slots,
             aquatics,
+            listed_found,
         }
     }
 

@@ -244,7 +244,11 @@ impl Terminal {
         self.file_from = from;
         if from == Screen::Specimens {
             self.index_tab = kind;
-            self.index_rows[kind.index()] = i;
+            self.index_rows[kind.index()] = self
+                .index_view(kind)
+                .iter()
+                .position(|&j| j == i)
+                .unwrap_or(0);
         }
         self.go(Screen::Specimen);
     }
@@ -306,15 +310,21 @@ impl Terminal {
             return;
         };
         // A file opened from the setup browses the setup's list.
-        let n = if first && self.file_from == Screen::Setup {
-            self.cat.list(kind).len()
+        // and one opened from the index, the index's (filtered) list.
+        let view: Vec<usize> = if first && self.file_from == Screen::Specimens {
+            self.index_view(kind)
+        } else if first && self.file_from == Screen::Setup {
+            (0..self.cat.list(kind).len()).collect()
         } else {
-            self.guide_len(kind)
+            (0..self.guide_len(kind)).collect()
         };
+        let n = view.len();
         let Some(top) = self.files.last_mut().filter(|_| n >= 2) else {
             return;
         };
-        let i = (top.i as isize + step).rem_euclid(n as isize) as usize;
+        let at = view.iter().position(|&j| j == top.i).unwrap_or(0);
+        let pos = (at as isize + step).rem_euclid(n as isize) as usize;
+        let i = view[pos];
         *top = FileRef {
             kind,
             i,
@@ -324,7 +334,7 @@ impl Terminal {
         };
         if first {
             match self.file_from {
-                Screen::Specimens => self.index_rows[kind.index()] = i,
+                Screen::Specimens => self.index_rows[kind.index()] = pos,
                 Screen::Setup if self.tab == kind => self.rows[kind.index()] = i,
                 _ => {}
             }
@@ -339,8 +349,12 @@ impl Terminal {
     }
 
     pub(super) fn act_specimens(&mut self, a: Action) {
+        if self.act_filter(a) {
+            return;
+        }
         let tab = self.index_tab;
-        let n = self.guide_len(tab);
+        let view = self.index_view(tab);
+        let n = view.len();
         let last = n.saturating_sub(1);
         let row = &mut self.index_rows[tab.index()];
         let at = INDEX_TABS.iter().position(|&t| t == tab).unwrap_or(1);
@@ -351,10 +365,15 @@ impl Terminal {
             Action::Right => self.index_tab = INDEX_TABS[(at + 1) % 3],
             Action::Tab(t) if INDEX_TABS.contains(&t) => self.index_tab = t,
             Action::Focus(i) if i < n => *row = i,
-            Action::Pick(i) => self.open_file(tab, i, Screen::Specimens),
+            Action::Pick(i) => {
+                if let Some(&g) = view.get(i) {
+                    self.open_file(tab, g, Screen::Specimens)
+                }
+            }
             Action::Confirm | Action::Inspect => {
-                let i = (*row).min(last);
-                self.open_file(tab, i, Screen::Specimens)
+                if let Some(&g) = view.get((*row).min(last)) {
+                    self.open_file(tab, g, Screen::Specimens)
+                }
             }
             Action::Back => self.go(Screen::Main),
             _ => {}

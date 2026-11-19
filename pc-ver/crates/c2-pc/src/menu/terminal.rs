@@ -289,6 +289,7 @@ impl Menu {
         term.tranq = self.tranq();
         // The field manual is the specimen database here (PC, Android).
         term.specimen_db = true;
+        term.index_search = true;
         term.specimen_models = self.pc.dhc_models != 0;
         // The accessories the save keeps, and the last area and time.
         let c = &self.choice;
@@ -476,6 +477,28 @@ impl Menu {
                 });
             }
         } else {
+            // The index's search takes the typing: only the arrows, Enter and
+            // Escape (which leave it) are keys then.
+            let searching = t.index_searching();
+            let on_index = t.screen == TScreen::Specimens;
+            if on_index && searching {
+                acts.extend(input.typed.chars().map(Action::Type));
+                if key(KeyCode::Backspace) {
+                    acts.push(Action::Erase);
+                }
+            } else if on_index {
+                for (k, a) in [
+                    (KeyCode::Slash, Action::Search),
+                    (KeyCode::KeyK, Action::CycleKind),
+                    (KeyCode::KeyS, Action::CycleStatus),
+                    (KeyCode::KeyM, Action::CycleMap),
+                    (KeyCode::KeyX, Action::ClearFilters),
+                ] {
+                    if key(k) {
+                        acts.push(a);
+                    }
+                }
+            }
             for (k, a) in [
                 (KeyCode::ArrowUp, Action::Up),
                 (KeyCode::ArrowDown, Action::Down),
@@ -498,19 +521,31 @@ impl Menu {
                     && links == 0
                     && !picker
                     && matches!(k, KeyCode::ArrowUp | KeyCode::ArrowDown);
-                if key(k) && !scrolls && !(pad_file && k == KeyCode::KeyT) {
+                let typing_key = !matches!(
+                    k,
+                    KeyCode::ArrowUp
+                        | KeyCode::ArrowDown
+                        | KeyCode::Enter
+                        | KeyCode::NumpadEnter
+                        | KeyCode::Escape
+                );
+                if key(k)
+                    && !scrolls
+                    && !(pad_file && k == KeyCode::KeyT)
+                    && !(searching && typing_key)
+                {
                     acts.push(a);
                 }
             }
             if pad_file {
                 acts.push(Action::Inspect);
             }
-            if key(KeyCode::Tab) {
+            if key(KeyCode::Tab) && !searching {
                 let back = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);
                 acts.push(if back { Action::Left } else { Action::Right });
             }
             // The setup's tabs, and the field manual's lists (1-3).
-            if matches!(t.screen, TScreen::Setup | TScreen::Specimens) {
+            if matches!(t.screen, TScreen::Setup | TScreen::Specimens) && !searching {
                 for (i, &k) in TAB_KEYS.iter().enumerate() {
                     if key(k) {
                         acts.push(Action::Tab(Tab::ALL[i]));
@@ -553,6 +588,7 @@ impl Menu {
                     Hit::Deploy if input.clicked => acts.push(Action::Deploy),
                     Hit::Back if input.clicked => acts.push(Action::Back),
                     Hit::Skins if input.clicked => acts.push(Action::Inspect),
+                    Hit::Filter(a) if input.clicked => acts.push(a),
                     _ => {}
                 }
             }
@@ -619,7 +655,7 @@ impl Menu {
         }
         if t.screen == TScreen::Specimens {
             let it = t.index_tab();
-            let (vis, n, row) = (files::index_rows(), t.cat.list(it).len(), t.index_row());
+            let (vis, n, row) = (files::index_rows(), t.index_view(it).len(), t.index_row());
             let first = &mut v.index_first[it.index()];
             if (it, row) != index_before || screen_before != TScreen::Specimens {
                 *first = (*first).clamp((row + 1).saturating_sub(vis), row);
@@ -865,4 +901,6 @@ pub(super) enum Hit {
     Back,
     /// The skin box's button (open, or close it).
     Skins,
+    /// The field manual index's search box, filter chip or clear button.
+    Filter(Action),
 }

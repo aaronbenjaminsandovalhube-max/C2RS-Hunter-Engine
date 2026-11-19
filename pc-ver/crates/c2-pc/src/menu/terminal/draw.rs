@@ -149,10 +149,15 @@ impl Menu {
             }
             (TScreen::Manual, false) => "[ESC] BACK   UP/DOWN or wheel  ENTER OPEN FILE",
             (TScreen::Manual, true) => "[B] BACK   D-PAD MOVE   [A] OPEN FILE",
-            (TScreen::Specimens, false) => {
-                "[ESC] BACK   L/R 1-3 LISTS   UP/DOWN or wheel   ENTER OPEN FILE"
+            (TScreen::Specimens, false) if t.index_searching() => {
+                "TYPE TO SEARCH   BACKSPACE ERASE   ENTER or ESC DONE"
             }
-            (TScreen::Specimens, true) => "[B] BACK   [L]/[R] LISTS   D-PAD MOVE   [A] OPEN FILE",
+            (TScreen::Specimens, false) => {
+                "[ESC] BACK  L/R 1-3 LISTS  / SEARCH  K KIND  S STATUS  M MAP  X CLEAR  ENTER OPEN"
+            }
+            (TScreen::Specimens, true) => {
+                "[B] BACK  [L]/[R] LISTS  D-PAD MOVE  [A] OPEN FILE  POINTER: FILTERS"
+            }
             (TScreen::Specimen, _) if t.retrieving() => "ANY KEY: SKIP",
             (TScreen::Specimen, false) if t.skin_picker().is_some() => {
                 "[ESC] CLOSE BOX  ARROWS MOVE  ENTER SHOW SKIN  CLICK A SKIN  V CLOSE"

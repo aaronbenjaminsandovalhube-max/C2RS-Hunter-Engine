@@ -5,7 +5,8 @@ use c2_mods::recipe::Recipe;
 use c2_mods::variants::{distributions, weight_on, Catalog, TOTAL};
 use eframe::egui::{self, RichText};
 
-use super::{label_map, label_member, model};
+use super::cards::{label_map, label_member};
+use super::model;
 use crate::app::help;
 use crate::theme;
 

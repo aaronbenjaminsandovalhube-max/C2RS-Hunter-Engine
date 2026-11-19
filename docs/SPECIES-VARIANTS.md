@@ -1,6 +1,7 @@
 # Species & Variant Manager: research and specification
 
-**Status:** revision 7 (2026-11-19). P1-P4 are implemented in shadow mode (§8). P5-P9 are
+**Status:** revision 8 (2026-11-19). Revision 8 adds D53 and §8.25 (P13, the Variant manager).
+P1-P4 are implemented in shadow mode (§8). P5-P9 are
 implemented behind the active level of the registry gate, set per instance and **active by default**
 on PC (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 7 adds D48
@@ -84,6 +85,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D50 | A recipe `[[variants]]` card converts into a registry link (§4, D9) on the user's request, from the last build that had it: its `VARIANTS.TOML` gives each member's character, trophy token and maps as the built game names them; `SPECIES.TOML` gives species and skin IDs, through the source's known characters (`Known::species`) for a member the card's build moved out of the registry's reach. The link keeps the card's default weights, its map settings as per-map weights where the map is numbered, and its trophy tokens (`trophies`, aliases at hunt load, so trophies taken with the card stay found). Before converting, the launcher lists each difference: skins drawn on the skin stream (placement differs for the same seed), each skin's own score instead of the owner's, every skin of each species joining the link, record names by species. A card whose dinosaurs are one species is refused (custom rarity does that), as is one whose species are in another link. Cards are never converted automatically. |
 | D51 | Encounter estimates (D20) are made on request: `c2-pc mod estimate <BUILT_GAME_DIR> [--hunts N]` places the built game's animals `N` times (seeds 1 to `N`, default 200) on every map, each time of day, with everything and with nothing picked, the way a hunt does (picked roamers' slots, recipe cards, the registry's groups, the skin stream from each seed), through the loop `c2-parity spawns` uses (`c2_core::dino::estimate::tally`). The result is `SPECIES-ESTIMATES.TOML` beside the game's `HUNTDAT`, by character and skin ID. The launcher's "Estimate encounters" runs it as a job and shows, under each skin, the share of simulated hunts it appeared in (averaged over maps and times, with and without picks), the best context on hover, and when the estimates are older than the last build. Labelled estimates; Modder's Edition-style games only (an original-style game places animals around the hunter by its own rules). |
 | D52 | P12: ambient wildlife (AI 1 to 9) and a dialect game's waders and swimmers (AI 30 to 34; its land brachiosaur stays out, as on the consoles) are registry species of their own kind (`Kind::Wild`, IDs `<source>:ambient:<model>` and `<source>:aquatic:<model>`, `wild` in `SPECIES.TOML`), grouped by the roamers' rule (same name and AI sharing a selection), with skins, rarity, links and record names, and never a menu identity (identity resolution skips them, so nothing about them is written). A single-dinosaur add-on's skins stay automatic beside its own wildlife. In the Field Guide (`dhc::guide::Find`): an aquatic dinosaur (worth points) is found like a secret dinosaur (a kill, a death or a binocular sighting) and counted on its own map line, "AQUATIC DINOS DISCOVERED: n OF m", not among the unknown; ambients, aquatic (worth no points) and on land, are listed from the start (land ambients first needed a sighting or a kill; changed before v0.8.0 shipped). Neither ambient kind is counted on a map. A killed ambient is met (a sighting in the record), never a kill or score. Files say CLASS AQUATIC or AMBIENT WILDLIFE. |
+| D53 | P13: the Variant manager replaces "Species and skins" (D46) on the Add-ons page: every hunt-menu entry with its skins beneath it (spawn shares by custom rarity, score, menu identity, Field Guide secrecy, Move and Remove per skin), the skins with issues first (a red mark while any is listed), cross-mod links, and the recipe's variant cards (moved from the Balance page; they keep their behaviour until converted, D9, D50). A skin's place is `[[settings.species.skin]]` (`entry` = a `SpeciesId` of any source or a merge, `own`, `unused` or `pending`; `secret`; `like`/`name` for a model's own entry), replacing `confirm`/`reject`, which still load and are kept as written until that skin's answer changes. A variant placed in another species takes its identity (picked with its slot; a roaming or never-picked species keeps it so) unless `[[identity]]` says otherwise, and keeps its stats, score and spawn rules; placing across sources is allowed only as the user's explicit choice (D24). `own` splits a variant into its own species (identity kept); for a model it adds a roaming entry copied from `like`, which adds spawns (previewed; not a classic hunt menu slot). `unused` keeps the block (indices unchanged) but writes `menuSlot = -2`, adds a cooked `unused` group (never spawned) and leaves it out of the record and the Field Guide; a menu entry with no skin left is hidden; mod files are never touched. `pending` builds as `own` and stays listed. `[[settings.species.merge]]` joins one source's species under `<source>:merge:<name>`, each member's morphs kept and single-sex entries paired by model stem (D1 shape), spawning and identity unchanged (roamers stay roamers). A secret skin has no Field Guide place until found. `version` (the section's format) and `reviewed` (the release reviewed for) are kept apart from the recipe schema; a recipe not reviewed for 0.8.0 lists its last build's registry changes (identities the registry changed, recorded as `before` in `SPECIES.TOML`; automatic model skins; same-source groupings under another name), each answer saved in the recipe, or all kept at once. Schema 2 only for what `confirm`/`reject` could not say (another source's species or a merge, `unused`, an own entry from a template, a merge). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1248,3 +1250,39 @@ Field Guide's VIEW SKINS box and skin tiles by touch, and a skin group's spawns 
 **Real data** (`pc-ver/(testing)/species-p5/p12-multi`): the mixed recipe gains 24 ambient and 12
 aquatic species in `SPECIES.TOML`; its `_RES.TXT` is byte-identical to the build before P12 and its
 menu identities are unchanged (21 changed, as before).
+
+### 8.25 P13: the Variant manager (D53)
+
+| Part | Code | Tests |
+|---|---|---|
+| Recipe answers | `c2-mods/src/species/settings.rs` (`SkinChoice`, `Entry`, `MergeChoice`, `version`, `reviewed`, `skins()`, `changes_gameplay`), `recipe/schema.rs` | `settings/tests.rs` (earlier keys load and are kept; round trip; review marker), `recipe::schema` |
+| Build | `species/placement.rs` (merges, placements, `identity_follows`, `unused`, `hidden_names`, `mark_secrets`), `identity.rs` (`follow`, `exclude`), `skins.rs` (`Pick`: another source's species, own entries), `cooked.rs` (`unused` groups, secret skins), `review.rs` (`before`, `auto`, `unused`, `own_name`); `c2-pc/src/mods_cli.rs`, `species_cli.rs` | `placement/tests.rs` (8), `c2-pc` `species_identity_tests` (placement, unused, secret, `before`) |
+| Runtime | `c2-formats/src/species_reg.rs` (`unused` group, `secret` skin field), `c2-core/src/dino/registry.rs` (`keep_loaded` keeps an empty group empty), `dhc/guide.rs` (secret skins) | `species_reg` round trip, `dino::registry`, `dino::tests`, `dhc::tests::guide::a_secret_skin_has_no_place_until_found` |
+| Launcher | `c2-launcher/src/recipe_edit/instance/variants/manager.rs` (view), `manager/issues.rs`, `manager/picker.rs`, `manager/fix.rs`, `review.rs` (entries), `review/links.rs` (searchable pickers), `cards.rs` (earlier cards); `app/update_notice.rs`, `app/home.rs` (new instances marked reviewed) | `manager` (6), `update_notice` |
+
+```toml
+[[settings.species.merge]]
+id = "base:merge:troodon"
+name = "Troodon"
+species = ["base:roam:models/sec_hunt/troodon_f.car", "base:roam:models/sec_hunt/troodon_m.car"]  # ...
+
+[[settings.species.skin]]
+id = "base:models/main_hunt/stego_df.car"
+entry = "base:menu:stegosaurus"
+secret = true
+
+[[settings.species.skin]]
+id = "base:models/sec_hunt/troo_albm.car"
+entry = "unused"
+```
+
+**Real data** (`pc-ver/(testing)/variant-mgr`, Genesis Redux 2.0 as the base): merging the 16
+Troodon entries gives one species "Troodon" with 8 morphs of F and M (`troodon`, `troo_jade`,
+`troo_sun`, ...), character indices unchanged and menu identities as without the merge (21 changed by
+the registry in both). `stego_df.car` placed in Stegosaurus gets entry #123, marked secret; the left-out
+`troo_albm.car` is a species of its own marked `unused` with `menuSlot = -2`. Against the build without
+these answers, `_RES.TXT` differs only by the appended `stego_df` entry; 0 check mismatches.
+
+**Limits.** The launcher's lists need a build of the instance (the review's species and identities);
+before one, only candidates and the "play or build once" item show. Cross-mod link pickers search and
+label by mod but do not group gendered entries (a link member must be a species of the built game).

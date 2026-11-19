@@ -325,6 +325,8 @@ impl Launcher {
         r.recipe.id = id;
         r.recipe.name = name.trim().to_string();
         r.recipe.version = "1".into();
+        // Made now: nothing from an earlier version to review.
+        r.settings.species.mark_reviewed();
         let made = std::fs::create_dir_all(crate::config::recipes_dir())
             .and_then(|()| std::fs::write(&to, r.to_toml()));
         match made {

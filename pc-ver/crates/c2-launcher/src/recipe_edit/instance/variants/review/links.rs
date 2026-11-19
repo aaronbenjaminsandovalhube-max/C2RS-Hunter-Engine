@@ -49,22 +49,68 @@ fn seeded(review: &Review, l: &LinkChoice) -> Weights {
         .collect()
 }
 
+/// A drop-down of species with a search box at its top; `keep` says which
+/// `(source, species)` it offers. Returns the species ID clicked.
+fn species_combo(
+    ui: &mut egui::Ui,
+    salt: &str,
+    text: &str,
+    width: f32,
+    all: &[(&str, &str, String)],
+    keep: impl Fn(&str, &str) -> bool,
+) -> Option<String> {
+    let mut picked = None;
+    let key = ui.scope_id().with((salt, "search"));
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(text)
+        .width(width)
+        .show_ui(ui, |ui| {
+            let mut search: String = ui.data_mut(|d| d.get_temp(key).unwrap_or_default());
+            ui.add(egui::TextEdit::singleline(&mut search).hint_text("Search"));
+            let needle = search.trim().to_lowercase();
+            egui::ScrollArea::vertical()
+                .max_height(220.0)
+                .show(ui, |ui| {
+                    for (src, id, name) in all {
+                        if !keep(src, id)
+                            || !(needle.is_empty() || name.to_lowercase().contains(&needle))
+                        {
+                            continue;
+                        }
+                        if ui.selectable_label(false, name).clicked() {
+                            picked = Some(id.to_string());
+                        }
+                    }
+                });
+            ui.data_mut(|d| d.insert_temp(key, search));
+        });
+    picked
+}
+
 /// The links: each with its members, weights and maps, then a new link.
+/// `names` gives each source's name: species are `Name (mod)`, the base
+/// game's unlabelled.
 pub(super) fn links_ui(
     ui: &mut egui::Ui,
     s: &SpeciesSettings,
     review: &Review,
+    names: &[(String, String)],
     acts: &mut Vec<Act>,
 ) {
     let all: Vec<(&str, &str, String)> = review
         .sources
         .iter()
         .flat_map(|src| {
-            src.species.iter().map(move |sp| {
+            let label =
+                (src.id != "base").then(|| super::super::manager::source_name(names, &src.id));
+            src.species.iter().filter(|sp| !sp.unused).map(move |sp| {
                 (
                     src.id.as_str(),
                     sp.id.as_str(),
-                    format!("{} ({})", sp.name, src.id),
+                    match &label {
+                        Some(l) => format!("{} ({l})", sp.name),
+                        None => sp.name.clone(),
+                    },
                 )
             })
         })
@@ -96,20 +142,15 @@ pub(super) fn links_ui(
                             ui.label(RichText::new(label(m)).color(theme::text()));
                         }
                         let owner_src = all.iter().find(|(_, id, _)| *id == l.owner).map(|x| x.0);
-                        egui::ComboBox::from_id_salt("add-member")
-                            .selected_text("Add…")
-                            .show_ui(ui, |ui| {
-                                for (src, id, name) in &all {
-                                    if Some(*src) == owner_src || l.members.iter().any(|m| m == id)
-                                    {
-                                        continue;
-                                    }
-                                    if ui.selectable_label(false, name).clicked() {
-                                        l.members.push(id.to_string());
-                                        changed = true;
-                                    }
-                                }
-                            });
+                        let members = l.members.clone();
+                        if let Some(id) =
+                            species_combo(ui, "add-member", "Add…", 240.0, &all, |src, id| {
+                                Some(src) != owner_src && !members.iter().any(|m| m == id)
+                            })
+                        {
+                            l.members.push(id);
+                            changed = true;
+                        }
                         if ui.small_button("Remove link").clicked() {
                             remove = Some(i);
                         }
@@ -152,31 +193,36 @@ pub(super) fn links_ui(
                 links.remove(i);
                 changed = true;
             }
-            egui::ComboBox::from_id_salt("new-link")
-                .selected_text("New link: choose the animal whose spawns are shared…")
-                .width(360.0)
-                .show_ui(ui, |ui| {
-                    for (_, id, name) in &all {
-                        let taken = links
-                            .iter()
-                            .any(|l| l.owner == *id || l.members.iter().any(|m| m == id));
-                        if !taken && ui.selectable_label(false, name).clicked() {
-                            let slug = c2_mods::manifest::slug(name);
-                            let mut lid = format!("link:{slug}");
-                            let mut n = 2;
-                            while links.iter().any(|l| l.id == lid) {
-                                lid = format!("link:{slug}-{n}");
-                                n += 1;
-                            }
-                            links.push(LinkChoice {
-                                id: lid,
-                                owner: id.to_string(),
-                                ..Default::default()
-                            });
-                            changed = true;
-                        }
-                    }
+            let taken: Vec<String> = links
+                .iter()
+                .flat_map(|l| std::iter::once(l.owner.clone()).chain(l.members.clone()))
+                .collect();
+            let new_owner = species_combo(
+                ui,
+                "new-link",
+                "New link: choose the animal whose spawns are shared…",
+                360.0,
+                &all,
+                |_, id| !taken.iter().any(|t| t == id),
+            );
+            if let Some((_, id, name)) = new_owner
+                .as_deref()
+                .and_then(|o| all.iter().find(|(_, i, _)| *i == o))
+            {
+                let slug = c2_mods::manifest::slug(name);
+                let mut lid = format!("link:{slug}");
+                let mut n = 2;
+                while links.iter().any(|l| l.id == lid) {
+                    lid = format!("link:{slug}-{n}");
+                    n += 1;
+                }
+                links.push(LinkChoice {
+                    id: lid,
+                    owner: id.to_string(),
+                    ..Default::default()
                 });
+                changed = true;
+            }
             if links.iter().any(|l| l.members.is_empty()) {
                 ui.label(
                     RichText::new(

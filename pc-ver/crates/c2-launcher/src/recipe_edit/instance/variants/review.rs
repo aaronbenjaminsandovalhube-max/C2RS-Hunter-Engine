@@ -1,9 +1,8 @@
-//! The species registry's decisions in the instance's last build
-//! (docs/SPECIES-VARIANTS.md D42, D21): how each variant is picked from the
-//! hunt menu, with a correction the user can store in the recipe, and the
-//! variant IDs lost since an earlier build, to rebind or dismiss. Answers go
-//! into `[settings.species]` and act at the next build; the panel only
-//! reads the built game.
+//! The Variant manager's entries (docs/SPECIES-VARIANTS.md D42, D53): the
+//! last build's species, each with its skins beneath it, their spawn
+//! shares (custom rarity), score, menu identity and Field Guide secrecy,
+//! and Move or Remove per skin. Answers go into `[settings.species]` and
+//! act at the next build; the panel only reads the built game.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -17,7 +16,6 @@ use c2_mods::species::settings::{
 };
 use eframe::egui::{self, RichText};
 
-use crate::app::help;
 use crate::theme;
 
 mod estimates;
@@ -62,7 +60,13 @@ pub(super) fn huntdat(r: &Recipe) -> PathBuf {
 }
 
 /// A change a row asks for. Applied after the rows are drawn.
-enum Act {
+pub(super) enum Act {
+    /// Whether a skin stays hidden in the Field Guide until found.
+    Secret(String, bool),
+    /// Open the Fix window for a skin: `(ID, label, model only)`.
+    Move(String, String, bool),
+    /// Take a skin out of its species (it waits among the issues).
+    Remove(String),
     Identity(String, Option<MenuChoice>),
     Score(ScoreChoice),
     Rarity(String, Option<RarityChoice>),
@@ -97,94 +101,83 @@ fn choice_text(c: &MenuChoice, menu: &[(String, String, usize)]) -> String {
     }
 }
 
-/// The panel.
-pub(super) fn section_ui(
+/// The last build's registry, reread when its `SPECIES.TOML` changes.
+pub(super) fn read(r: &Recipe, cache: &mut Cache) -> Result<Option<Review>, String> {
+    cache.get(&huntdat(r)).clone()
+}
+
+/// Applies the rows' answers to the recipe; a Move asks for the Fix
+/// window (`fix`).
+pub(super) fn apply(r: &mut Recipe, acts: Vec<Act>, fix: &mut Option<(String, String, bool)>) {
+    for a in acts {
+        let s = &mut r.settings.species;
+        match a {
+            Act::Secret(id, on) => s.set_secret(&id, on),
+            Act::Move(id, label, model) => *fix = Some((id, label, model)),
+            Act::Remove(id) => s.set_entry(&id, Some(c2_mods::species::settings::Entry::Pending)),
+            Act::Score(c) => s.set_score(c),
+            Act::Rarity(sp, c) => s.set_rarity(&sp, c),
+            Act::Links(l) => s.link = l,
+            Act::ConvertLegacy(c, name) => {
+                s.set_score(c);
+                if let Some(b) = r.settings.balance.as_mut() {
+                    for i in b
+                        .animals
+                        .iter_mut()
+                        .filter(|i| i.name.eq_ignore_ascii_case(&name))
+                    {
+                        i.score = None;
+                    }
+                }
+            }
+            Act::Identity(v, c) => s.set_identity(&v, c),
+            Act::Rebind(old, new) => s.rebind(&old, &new),
+            Act::Dismiss(old) => s.dismiss(&old),
+            Act::ForgetLost(old) => s.forget_lost(&old),
+        }
+    }
+}
+
+/// The entries: encounter estimates, cross-mod links, then each source's
+/// species with their skins. `filter` narrows the species by name; `names`
+/// gives each source's name for people.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn entries_ui(
     ui: &mut egui::Ui,
-    r: &mut Recipe,
+    r: &Recipe,
+    review: &Review,
     cache: &mut Cache,
     handle: &mut crate::jobs::Handle,
     tools: Option<&Path>,
+    filter: &str,
+    names: &[(String, String)],
+    acts: &mut Vec<Act>,
 ) {
     let path = huntdat(r);
-    egui::CollapsingHeader::new(
-        RichText::new("Last build: what the registry decided").color(theme::sand()),
-    )
-    .id_salt("species-review")
-    .default_open(false)
-    .show(ui, |ui| {
-        help(
-            ui,
-            "How each animal of the last build is picked from the hunt menu, by source and \
-                 species. Choose another identity where the registry got one wrong; your choice \
-                 is saved in the recipe, so anyone using it gets the same fix, and acts at the \
-                 next build. Lost IDs are skins whose model moved or went away since an earlier \
-                 build: rebind each to its new ID so its trophies and found skins follow.",
-        );
-        let review = match cache.get(&path) {
-            Ok(Some(rv)) => rv.clone(),
-            Ok(None) => {
-                help(
-                    ui,
-                    "No registry in the last build yet: play or rebuild the instance once.",
-                );
-                return;
-            }
-            Err(e) => {
-                ui.label(
-                    RichText::new(format!("Could not read the last build: {e}"))
-                        .color(theme::dim()),
-                );
-                return;
-            }
+    let legacy: Vec<(String, f32)> = r
+        .settings
+        .balance
+        .iter()
+        .flat_map(|b| &b.animals)
+        .filter_map(|i| Some((i.name.clone(), i.score?)))
+        .collect();
+    let game = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let est = cache.estimates.get(&game);
+    estimates::section_ui(ui, &game, est, handle, tools);
+    let est = est.0;
+    links::links_ui(ui, &r.settings.species, review, names, acts);
+    let needle = filter.trim().to_lowercase();
+    for src in &review.sources {
+        let ctx = Ctx {
+            s: &r.settings.species,
+            menu: &review.menu_species,
+            legacy: &legacy,
+            maps: &review.maps,
+            est,
         };
-        let legacy: Vec<(String, f32)> = r
-            .settings
-            .balance
-            .iter()
-            .flat_map(|b| &b.animals)
-            .filter_map(|i| Some((i.name.clone(), i.score?)))
-            .collect();
-        let game = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let est = cache.estimates.get(&game);
-        estimates::section_ui(ui, &game, est, handle, tools);
-        let est = est.0;
-        let mut acts = Vec::new();
-        links::links_ui(ui, &r.settings.species, &review, &mut acts);
-        for src in &review.sources {
-            let ctx = Ctx {
-                s: &r.settings.species,
-                menu: &review.menu_species,
-                legacy: &legacy,
-                maps: &review.maps,
-                est,
-            };
-            source_ui(ui, &ctx, src, &mut acts);
-        }
-        for a in acts {
-            let s = &mut r.settings.species;
-            match a {
-                Act::Score(c) => s.set_score(c),
-                Act::Rarity(sp, c) => s.set_rarity(&sp, c),
-                Act::Links(l) => s.link = l,
-                Act::ConvertLegacy(c, name) => {
-                    s.set_score(c);
-                    if let Some(b) = r.settings.balance.as_mut() {
-                        for i in b
-                            .animals
-                            .iter_mut()
-                            .filter(|i| i.name.eq_ignore_ascii_case(&name))
-                        {
-                            i.score = None;
-                        }
-                    }
-                }
-                Act::Identity(v, c) => s.set_identity(&v, c),
-                Act::Rebind(old, new) => s.rebind(&old, &new),
-                Act::Dismiss(old) => s.dismiss(&old),
-                Act::ForgetLost(old) => s.forget_lost(&old),
-            }
-        }
-    });
+        let name = super::manager::source_name(names, &src.id);
+        source_ui(ui, &ctx, src, &name, &needle, acts);
+    }
 }
 
 /// What every row reads.
@@ -199,52 +192,126 @@ struct Ctx<'a> {
     est: Option<&'a c2_mods::species::estimates::Estimates>,
 }
 
-fn source_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, src: &SourceReview, acts: &mut Vec<Act>) {
+fn source_ui(
+    ui: &mut egui::Ui,
+    ctx: &Ctx<'_>,
+    src: &SourceReview,
+    name: &str,
+    needle: &str,
+    acts: &mut Vec<Act>,
+) {
     let (s, menu) = (ctx.s, ctx.menu);
+    let shown: Vec<&SpeciesReview> = src
+        .species
+        .iter()
+        .filter(|sp| !sp.unused)
+        .filter(|sp| needle.is_empty() || sp.name.to_lowercase().contains(needle))
+        .collect();
+    if shown.is_empty() {
+        return;
+    }
     let chosen = src
         .species
         .iter()
         .flat_map(|sp| &sp.variants)
         .filter(|v| s.identity_of(&v.id).is_some())
         .count();
-    let mut title = format!("{} — {} species", src.id, src.species.len());
+    let mut title = format!("{name} — {} entries", shown.len());
     if chosen > 0 {
-        title.push_str(&format!(", {chosen} corrected"));
+        title.push_str(&format!(", {chosen} menu identities corrected"));
     }
-    if !src.lost.is_empty() {
-        title.push_str(&format!(", {} lost IDs", src.lost.len()));
+    let left_out = src.species.iter().filter(|sp| sp.unused).count();
+    if left_out > 0 {
+        title.push_str(&format!(", {left_out} left out"));
     }
     egui::CollapsingHeader::new(title)
         .id_salt(("species-review-source", &src.id))
-        .default_open(false)
+        .default_open(!needle.is_empty())
         .show(ui, |ui| {
-            for l in &src.lost {
-                lost_ui(ui, s, l, acts);
-            }
-            for sp in &src.species {
-                ui.label(RichText::new(&sp.name).color(theme::gold()));
+            for sp in shown {
+                let skins = sp.variants.len() + sp.models.len();
+                let multi = skins >= 2;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&sp.name).color(theme::gold()));
+                    let kind = match sp.menu_slot {
+                        Some(k) => format!("hunt menu slot {k}"),
+                        None => "roaming or never picked".into(),
+                    };
+                    ui.label(RichText::new(format!("{kind} · {skins} skins")).color(theme::dim()));
+                });
                 ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
                 ui.push_id(("rarity", &sp.id), |ui| {
                     rarity::rarity_ui(ui, ctx.s, sp, ctx.maps, acts)
                 });
                 for v in &sp.variants {
-                    ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, acts));
+                    ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, multi, acts));
                     estimate_ui(ui, ctx, &v.id);
                 }
                 for (id, file, entry) in &sp.models {
-                    if *entry {
-                        let name = file.rsplit('/').next().unwrap_or(file);
+                    let name = file.rsplit('/').next().unwrap_or(file);
+                    ui.push_id(id, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.add_space(12.0);
-                            ui.label(
-                                RichText::new(format!("{name} (skin entry)")).color(theme::text()),
-                            );
+                            let how = if sp.auto.contains(id) {
+                                "model, given an entry by default"
+                            } else if *entry {
+                                "model, given an entry by you"
+                            } else {
+                                "model with no entry (listed only)"
+                            };
+                            ui.label(RichText::new(name).color(theme::text()));
+                            ui.label(RichText::new(format!("({how})")).color(theme::dim()));
+                            skin_buttons(ui, s, id, name, true, multi, acts);
                         });
-                        estimate_ui(ui, ctx, id);
-                    }
+                    });
+                    estimate_ui(ui, ctx, id);
                 }
+                ui.add_space(4.0);
             }
         });
+}
+
+/// Secret, Move… and Remove for one skin.
+fn skin_buttons(
+    ui: &mut egui::Ui,
+    s: &SpeciesSettings,
+    id: &str,
+    label: &str,
+    model: bool,
+    multi: bool,
+    acts: &mut Vec<Act>,
+) {
+    if multi {
+        let mut secret = s.secret(id);
+        if ui
+            .checkbox(&mut secret, "Secret")
+            .on_hover_text(
+                "Must be discovered before it shows as a skin in the Field Guide (no ??? place \
+                 until then).",
+            )
+            .changed()
+        {
+            acts.push(Act::Secret(id.into(), secret));
+        }
+    }
+    if ui
+        .small_button("Move…")
+        .on_hover_text("Add it to another menu entry, give it its own, or leave it out.")
+        .clicked()
+    {
+        acts.push(Act::Move(id.into(), label.into(), model));
+    }
+    if multi
+        && ui
+            .small_button("Remove")
+            .on_hover_text(
+                "Take it out of this entry. It waits among the skins with issues until you \
+                 give it a place; its mod's files are not changed.",
+            )
+            .clicked()
+    {
+        acts.push(Act::Remove(id.into()));
+    }
 }
 
 /// A skin's encounter estimate, when the build has them.
@@ -264,22 +331,27 @@ fn variant_ui(
     s: &SpeciesSettings,
     v: &VariantReview,
     menu: &[(String, String, usize)],
+    multi: bool,
     acts: &mut Vec<Act>,
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.add_space(12.0);
-        let mut name = v.name.clone();
-        if v.confirmed {
-            name.push_str(" (confirmed by you)");
-        }
-        ui.label(RichText::new(name).color(theme::text()));
-        ui.label(RichText::new(identity_text(v.identity, menu)).color(theme::dim()));
+        ui.label(RichText::new(&v.name).color(theme::text()));
+        let origin = if v.confirmed {
+            "placed by you"
+        } else {
+            "by the mod"
+        };
+        ui.label(
+            RichText::new(format!("({origin}; {})", identity_text(v.identity, menu)))
+                .color(theme::dim()),
+        );
         let current = s.identity_of(&v.id);
-        let shown = current.map_or("As decided".to_string(), |c| {
-            format!("{} (next build)", choice_text(c, menu))
+        let shown = current.map_or("Menu: as decided".to_string(), |c| {
+            format!("Menu: {} (next build)", choice_text(c, menu))
         });
         egui::ComboBox::from_id_salt("menu-identity")
-            .width(220.0)
+            .width(200.0)
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 if ui
@@ -297,6 +369,7 @@ fn variant_ui(
                     }
                 }
             });
+        skin_buttons(ui, s, &v.id, &v.name, false, multi, acts);
     });
 }
 
@@ -415,7 +488,7 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
     }
 }
 
-fn lost_ui(
+pub(super) fn lost_ui(
     ui: &mut egui::Ui,
     s: &SpeciesSettings,
     l: &c2_mods::species::rebind::Lost,

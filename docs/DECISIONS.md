@@ -36,7 +36,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P11 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D52) is the full list. In force:
+decision table (D1-D53) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -84,8 +84,8 @@ decision table (D1-D52) is the full list. In force:
 - **Custom rarity (D45, P7).** `[[settings.species.rarity]]` sets each skin's share of its species'
   spawns, per map if wanted. Every variant keeps its own spawn rules; each spawn redraws its skin on the
   skin stream, so counts and placement stay the mod's. Totals other than 100 refuse the build.
-- **Species manager on the Add-ons page (D46, P8).** "Species and skins", by mod; the Balance page
-  keeps the recipe's cross-mod cards and points there.
+- **Species manager on the Add-ons page (D46, P8).** First "Species and skins", by mod; replaced by
+  the Variant manager (D53).
 - **Cross-mod links (D47, P9).** `[[settings.species.link]]` joins species of different mods: the
   members leave the hunt menu and stop spawning on their own; the owner's spawns draw from every linked
   skin (seeded equal shares unless weighted). Each skin keeps its stats, score and record.
@@ -119,6 +119,22 @@ decision table (D1-D52) is the full list. In force:
   permanent dead end. Finding it (kill, death, binocular sighting) replaces the `???` with its file.
   The map counts are unchanged. The consoles' book lists the same entries with no entry index, so
   their screens cannot draw a picture for one.
+- **Variant manager (D53, P13).** The Add-ons page's one view of every hunt-menu entry with its
+  skins, the skins with issues (a red mark while any is listed), cross-mod links and the earlier
+  variant cards, which keep their behaviour until converted. Each skin's place is
+  `[[settings.species.skin]]` (`entry` = a species of any mod or a merge, `own`, `unused`, `pending`;
+  `secret`; `like` and `name` for a model's own entry), replacing `confirm`/`reject`, which still
+  load and are kept as written. `[[settings.species.merge]]` joins one mod's gendered entries into
+  one species, each entry kept as a morph and sex, spawning and menu identity unchanged. A skin
+  placed in a species is picked with it unless `[[identity]]` says otherwise (a roaming species keeps
+  it roaming); its stats, score and spawn rules stay its own. A model's own entry copies a chosen
+  animal's entry, roams, and adds spawns (shown before it is saved; not a classic hunt menu slot).
+  `unused` keeps the block in `_RES.TXT` (indices stay) but never picks, spawns or records it, and
+  hides a menu entry left with no skin; mod files are never touched. Secret skins have no Field Guide
+  place until found. `version` (the section's format) and `reviewed` (the release whose changes the
+  user reviewed) are separate from the recipe schema; a recipe not reviewed for 0.8.0 lists the
+  registry's changes from its last build (identities, automatic skins, groupings), each answer
+  saved. Schema 2 only for what the earlier keys could not say.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
 - **Not done.** The Field Guide on the consoles.

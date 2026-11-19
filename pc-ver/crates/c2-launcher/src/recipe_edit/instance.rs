@@ -420,25 +420,21 @@ impl Extras {
                 }
             });
         }
-        // Kept at the foot of the page; it works without the values read.
-        ui.add_space(8.0);
-        if let Some(inst) = instance(r, game, folders).0 {
-            self.refresh_catalog(&inst, handle);
+        // Recipe variant cards are edited in the Variant manager (Add-ons).
+        if !r.variants.is_empty() {
+            ui.add_space(8.0);
+            help(
+                ui,
+                &format!(
+                    "This recipe has {} variant card(s) from earlier versions. They keep \
+                     working; edit or convert them in the Variant manager on the Add-ons page.",
+                    r.variants.len()
+                ),
+            );
         }
-        variants::section_ui(
-            ui,
-            r,
-            variants::Dinos {
-                catalog: self.catalog.as_ref(),
-                reading: self.catalog_reading,
-                error: self.catalog_error.as_deref(),
-            },
-            &mut self.variants,
-        );
     }
 
-    /// The Add-ons page's species manager (P8): the registry's candidates and
-    /// the last build's decisions, per source mod.
+    /// The Add-ons page's Variant manager (D53).
     pub(super) fn species_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -451,7 +447,7 @@ impl Extras {
         if let Some(inst) = instance(r, game, folders).0 {
             self.refresh_catalog(&inst, handle);
         }
-        variants::species_ui(
+        variants::manager_ui(
             ui,
             r,
             variants::Dinos {

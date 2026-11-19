@@ -19,9 +19,11 @@ const TEXT: &[&str] = &[
     "Instances you made with an earlier version may differ: some animals are now skins of \
      another (and spawn as that species' skins), a few are no longer offered on the hunt \
      menu, and add-on skins without an entry of their own now spawn.",
-    "Check your instances on the Add-ons page (Species and skins) after playing or building \
-     each once. Corrections you make there are saved in the recipe. Variant cards on the \
-     Balance page keep working and can be converted to the new links.",
+    "Check your instances in the Variant manager on the Add-ons page after playing or \
+     building each once: a red mark shows when a skin needs a decision, and an instance made \
+     before 0.8.0 lists what changed in it to keep or answer. Your answers are saved in the \
+     recipe. Variant cards from earlier versions keep working there and can be converted to \
+     cross-mod links.",
 ];
 
 /// Whether a notice with `id` still has to be shown.
@@ -57,6 +59,13 @@ impl super::Launcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notice_points_to_the_variant_manager() {
+        let text = TEXT.concat();
+        assert!(text.contains("Variant manager"));
+        assert!(!text.contains("Species and skins"));
+    }
 
     #[test]
     fn a_notice_shows_until_seen() {

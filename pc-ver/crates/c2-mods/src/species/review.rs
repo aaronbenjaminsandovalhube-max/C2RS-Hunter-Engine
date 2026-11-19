@@ -36,6 +36,9 @@ pub struct SpeciesReview {
     pub id: String,
     /// The record's and the Field Guide's name for it.
     pub name: String,
+    /// Its source's own name for it (several species of a source may share
+    /// one: Genesis's Troodon entries).
+    pub own_name: String,
     pub menu_slot: Option<usize>,
     /// Its default variant's ID (§3.6).
     pub default: String,
@@ -213,6 +216,7 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                 SpeciesReview {
                     id: sp.id.0.clone(),
                     name,
+                    own_name: sp.name.clone(),
                     menu_slot: sp.menu_slot,
                     default: sp.default.0.clone(),
                     models: sp

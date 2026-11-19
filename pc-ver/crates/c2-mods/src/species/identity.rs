@@ -40,6 +40,7 @@ use c2_formats::mee::{MenuIdentity, MENU_SLOT_UNSELECTABLE};
 use c2_formats::res_txt::{c_atoi, Block, Entry, ResTxt};
 
 use super::packed::Packed;
+use super::settings::{IdentityChoice, MenuChoice};
 use super::{Registry, VariantId, HUNTABLE};
 
 /// A huntable's menu identity as the registry resolves it.
@@ -94,6 +95,9 @@ pub struct Resolved {
     pub identity: Identity,
     /// The `menuSlot` the build writes (only where it changes today's).
     pub write: Option<i32>,
+    /// Set by the recipe's `[[settings.species.identity]]` (D42), not
+    /// resolved.
+    pub by_user: bool,
 }
 
 /// Every huntable's resolution, in combined order, then the variants left
@@ -213,6 +217,7 @@ pub fn resolve(
                     today: Some(now),
                     identity,
                     write,
+                    by_user: false,
                 });
             }
         }
@@ -229,6 +234,7 @@ pub fn resolve(
             today: Some(today[i]),
             identity: Identity::Unresolved(Unresolved::NoSource),
             write: None,
+            by_user: false,
         });
     }
     out.entries.sort_by_key(|e| e.index);
@@ -250,6 +256,7 @@ pub fn resolve(
                         today: None,
                         identity: Identity::Disabled(why),
                         write: None,
+                        by_user: false,
                     });
                 }
             }
@@ -259,6 +266,70 @@ pub fn resolve(
 }
 
 impl Resolution {
+    /// Applies the recipe's identity corrections (D42) over the resolution:
+    /// each named variant in the game takes the chosen identity (with a
+    /// species: the slot that species' variants resolved to), marked
+    /// `by_user`. Returns a note for each choice it could not apply (a
+    /// variant not in the game, a species with no slot).
+    pub fn choose(&mut self, packed: &Packed, choices: &[IdentityChoice]) -> Vec<String> {
+        let mut notes = Vec::new();
+        for c in choices {
+            let identity = match &c.menu {
+                MenuChoice::Roaming => Identity::Roaming,
+                MenuChoice::Unselectable => Identity::Unselectable,
+                MenuChoice::With(species) => {
+                    let members: BTreeSet<&VariantId> = packed
+                        .sources
+                        .iter()
+                        .flat_map(|s| &s.species)
+                        .filter(|sp| sp.id.0 == *species)
+                        .flat_map(|sp| sp.morphs.iter().flat_map(|m| &m.variants))
+                        .map(|v| &v.id)
+                        .collect();
+                    let slot = self.entries.iter().find_map(|e| match e.identity {
+                        Identity::Selectable { slot }
+                        | Identity::Disabled(Disabled::Hidden { slot })
+                            if e.variant.as_ref().is_some_and(|v| members.contains(v)) =>
+                        {
+                            Some(slot)
+                        }
+                        _ => None,
+                    });
+                    match slot {
+                        Some(slot) => Identity::Selectable { slot },
+                        None => {
+                            notes.push(format!(
+                                "identity of '{}': '{species}' has no menu slot in the game",
+                                c.variant
+                            ));
+                            continue;
+                        }
+                    }
+                }
+            };
+            let Some(e) = self.entries.iter_mut().find(|e| {
+                e.index.is_some() && e.variant.as_ref().is_some_and(|v| v.0 == c.variant)
+            }) else {
+                notes.push(format!("identity of '{}': not in the game", c.variant));
+                continue;
+            };
+            let target = match identity {
+                Identity::Selectable { slot } => MenuIdentity::Slot(slot),
+                Identity::Unselectable => MenuIdentity::Unselectable,
+                _ => MenuIdentity::Roaming,
+            };
+            let value = match target {
+                MenuIdentity::Slot(k) => k as i32,
+                MenuIdentity::Unselectable => MENU_SLOT_UNSELECTABLE,
+                MenuIdentity::Roaming => c2_formats::mee::MENU_SLOT_ROAMING,
+            };
+            e.write = (e.today != Some(target)).then_some(value);
+            e.identity = identity;
+            e.by_user = true;
+        }
+        notes
+    }
+
     /// `(combined index, menuSlot)` for every character whose identity
     /// changes.
     pub fn writes(&self) -> impl Iterator<Item = (usize, i32)> + '_ {
@@ -378,7 +449,12 @@ impl Resolution {
                 }
                 _ => continue,
             };
-            let _ = writeln!(out, "  {line}");
+            let mark = if e.by_user {
+                " [chosen by the recipe]"
+            } else {
+                ""
+            };
+            let _ = writeln!(out, "  {line}{mark}");
         }
         out
     }

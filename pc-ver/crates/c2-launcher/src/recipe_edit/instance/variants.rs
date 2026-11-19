@@ -6,6 +6,7 @@
 
 mod model;
 mod registry;
+mod review;
 mod window;
 
 use c2_mods::recipe::Recipe;
@@ -20,6 +21,7 @@ use crate::theme;
 #[derive(Default)]
 pub(super) struct Editor {
     maps_open: Option<(String, String)>,
+    review: review::Cache,
 }
 
 /// What the Balance page knows about the instance's dinosaurs and maps.
@@ -134,6 +136,7 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
     );
     ui.add_space(6.0);
     registry::section_ui(ui, r, dinos.catalog);
+    review::section_ui(ui, r, &mut state.review);
     ui.add_space(6.0);
     let Some(catalog) = dinos.catalog else {
         if let Some(e) = dinos.error {

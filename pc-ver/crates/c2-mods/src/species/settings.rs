@@ -13,12 +13,16 @@
 //! [[settings.species.rebind]]    # a moved model: the old ID is now this one
 //! old = "anachronous:models/huntables/aerosteon.car"
 //! new = "anachronous:models/huntables/aero/aerosteon.car"
+//! [[settings.species.identity]]  # a menu identity the user corrected
+//! variant = "anachronous:models/mapexc/carnotaurus.car"
+//! menu = "roaming"               # or "unselectable", or { with = "<species ID>" }
 //! ```
 //!
 //! Confirmations change what the Field Guide and the hunter's record call
 //! an animal; never spawning, menu identity, stats or scores. A rebind
 //! (D21) keeps the old ID as an alias of the new one, so the old ID's
-//! trophies and found skins follow it.
+//! trophies and found skins follow it. An identity correction changes which
+//! hunt-menu slot picks a character (D42); never its stats or spawn tables.
 
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +79,26 @@ pub struct Rebind {
     pub new: String,
 }
 
+/// How the user wants a character picked from the hunt menu (D42).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuChoice {
+    /// No slot picks it; offered as a roaming animal.
+    Roaming,
+    /// Never picked, never offered (`menuSlot = -2`); it still spawns by
+    /// its own rules.
+    Unselectable,
+    /// Picked with this menu species (a `SpeciesId`): its combined slot.
+    With(String),
+}
+
+/// A menu identity the user corrected for one variant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdentityChoice {
+    pub variant: String,
+    pub menu: MenuChoice,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeciesSettings {
@@ -93,6 +117,9 @@ pub struct SpeciesSettings {
     /// stops asking; their trophies stay hidden).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dismiss: Vec<String>,
+    /// Menu identities the user corrected, by variant ID.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub identity: Vec<IdentityChoice>,
 }
 
 impl SpeciesSettings {
@@ -161,6 +188,25 @@ impl SpeciesSettings {
         self.dismiss.push(old.into());
     }
 
+    /// The menu identity the user chose for `variant`, if any.
+    pub fn identity_of(&self, variant: &str) -> Option<&MenuChoice> {
+        self.identity
+            .iter()
+            .find(|c| c.variant == variant)
+            .map(|c| &c.menu)
+    }
+
+    /// Sets `variant`'s menu identity (`None`: the registry's again).
+    pub fn set_identity(&mut self, variant: &str, menu: Option<MenuChoice>) {
+        self.identity.retain(|c| c.variant != variant);
+        if let Some(menu) = menu {
+            self.identity.push(IdentityChoice {
+                variant: variant.into(),
+                menu,
+            });
+        }
+    }
+
     /// Drops any answer for lost variant `old`: it is asked again.
     pub fn forget_lost(&mut self, old: &str) {
         self.rebind.retain(|r| r.old != old);
@@ -203,6 +249,24 @@ mod tests {
         let shadow: SpeciesSettings =
             toml::from_str("registry = \"shadow\"").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(shadow.registry, RegistryMode::Shadow);
+    }
+
+    #[test]
+    fn identity_choices_round_trip_in_the_documented_form() {
+        let text = "[[identity]]\nvariant = \"a:x.car\"\nmenu = \"roaming\"\n\
+                    [[identity]]\nvariant = \"a:y.car\"\nmenu = { with = \"b:menu:carno\" }\n";
+        let mut s: SpeciesSettings = toml::from_str(text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(s.identity_of("a:x.car"), Some(&MenuChoice::Roaming));
+        assert_eq!(
+            s.identity_of("a:y.car"),
+            Some(&MenuChoice::With("b:menu:carno".into()))
+        );
+        s.set_identity("a:x.car", Some(MenuChoice::Unselectable));
+        s.set_identity("a:y.car", None);
+        let back: SpeciesSettings = toml::from_str(&toml::to_string(&s).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(back, s);
+        assert_eq!(back.identity.len(), 1);
     }
 
     #[test]

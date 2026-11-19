@@ -21,6 +21,7 @@ mod morph;
 pub mod packed;
 pub mod rebind;
 pub mod report;
+pub mod review;
 pub mod score;
 pub mod settings;
 pub mod source;

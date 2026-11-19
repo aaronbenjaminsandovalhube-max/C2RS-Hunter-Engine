@@ -4,7 +4,7 @@
 behind the active level of the registry gate, set per instance and **active by default** on PC
 (D40): menu identity (§8.7), the record's variant identity, the Field Guide's skins and the
 launcher's candidate confirmations (§8.9), and trophies with rebinds (§8.10). Revision 6 adds D40
-and D41; revision 5 added D36-D39 and §8.9;
+to D42; revision 5 added D36-D39 and §8.9;
 revision 4 added D30-D35, §8.7 and §8.8. Revision 3 added:
 
 - decisions D18-D24, which resolve revision 2's remaining questions (§0, §7)
@@ -72,6 +72,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D39 | Roamer de-duplication by species is not done: the registry groups roamers only on S3 (same name), and the PC hunt menu already shows one entry per name. Re-slotting the hidden duplicates would renumber roamer pick slots for no visible change. Revisit if confirmed cross-name groupings ever reach the menu. |
 | D40 | The registry is **active by default** on every PC instance (no key = active), Play Vanilla included, so both record kills the same way. `registry = "off"` in the recipe, or `--no-species-registry`, turns it off. A command-line level, when given, wins over the recipe's (replaces D37's "higher wins" and its Play Vanilla off). Spawning stays each mod's own (Original mode), so instances without DHC OS get the same skins as the mods intended; the skin viewer is the DHC OS Field Guide's. Console rebuilds pass `--no-species-registry` until P11 (their cookers read `menuSlot = -2` as roaming). Every PC build now writes `SPECIES.TOML`; R14 becomes "byte-identical apart from `SPECIES.TOML` and the registry's identity lines". |
 | D41 | Trophies read the registry: a trophy of a registry character stores its variant's token (§3.9) with a registry mark, and a hunt resolves it to whichever character has that token or an alias of it. An original, index-based trophy keeps its index and takes its character's token the first time a registry game loads it. In a game without the registry, registry trophies keep their index, so turning it off hides nothing. Confirmed rebinds are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost ID stays in each build's `SPECIES.TOML` until answered. A legacy `[[variants]]` group's token still wins. |
+| D42 | Manual corrections live in the recipe so they can be shared: `[[settings.species.identity]]` sets a variant's menu identity (`roaming`, `unselectable`, or `{ with = "<SpeciesId>" }` to be picked with that menu species), applied over the registry's resolution in active builds and reported as "chosen by the recipe". The launcher's Variant manager lists the last build's decisions per source, species and variant, with the identity correction and the lost IDs' rebind or dismiss beside each; answers act at the next build. Corrections change `menuSlot` only, never names, stats or spawn tables. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -684,7 +685,7 @@ under `pc-ver/(testing)/species-registry/`).
   Modder's Edition, in particular scent detection distances and AI reactions (who notices, from how
   far, and whether they flee or charge), on the same maps and wind.
 - Roamer de-duplication is decided against for now (D39).
-- Rebinds are recipe answers (D41); the launcher's rows for them come with the manual-correction UI.
+- Rebinds and identity corrections are recipe answers, listed in the launcher (D41, D42).
 - The gate is active by default (D40); P5's hand checks (`testing-needed.md`) still need doing.
 - Add-on `ME_Res`-style entries: paired with the Carnivores 2 copy's files on a Modder's Edition
   base (§8.8).
@@ -1005,3 +1006,27 @@ before.
 that one `menuSlot = 26` line (the Saurophaganax lines come from §8.8). The active build reports 0
 unresolved and 14 roaming. Test: `c2-mods/tests/loose.rs`
 (`an_add_on_never_gives_a_combined_roamer_another_games_menu_slot`; it fails without the fix).
+
+### 8.12 Manual corrections in the recipe (D42)
+
+| Part | Code | Tests |
+|---|---|---|
+| Storage | `c2-mods/src/species/settings.rs` (`IdentityChoice`, `MenuChoice`, `identity_of`, `set_identity`) | `settings` (`identity_choices_round_trip_in_the_documented_form`) |
+| Applied in builds | `c2-mods/src/species/identity.rs` (`Resolution::choose`, `Resolved::by_user`); `c2-pc/src/species_cli.rs` (`apply_identity`) | `identity/tests.rs` (`the_recipes_corrections_win_and_are_reported`) |
+| Review | `c2-mods/src/species/review.rs` (reads a built pack's `SPECIES.TOML` and `_RES.TXT`); `c2-launcher/src/recipe_edit/instance/variants/review.rs` | `review` test; launcher build only |
+
+```toml
+[[settings.species.identity]]
+variant = "genesis:models/sec_hunt/troodon_f.car"
+menu = { with = "genesis:menu:stegosaurus" }   # or "roaming", "unselectable"
+```
+
+- A correction names a variant by its registry ID, so it survives renames, reordering and other
+  sources being added (§3.2). One naming a variant the game does not have, or a species with no
+  slot, is skipped with a warning in the build log.
+- `with` takes the slot the named species' variants resolved to in that build, so it follows the
+  combine's renumbering.
+- The launcher reads the instance's last build (`packs/recipe-<id>/HUNTDAT`). It shows each
+  variant's identity in that build and, where the recipe has a correction, the choice with "(next
+  build)". Lost IDs (§8.10) appear at the top of their source with "Rebind to …", "No replacement"
+  and "Undo".

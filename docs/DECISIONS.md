@@ -13,7 +13,7 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 ## 2026-11-19 — Species registry: P1-P5 and the decisions behind them (SPECIES-VARIANTS)
 
 The design, findings and real-data results are in [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md); its
-decision table (D1-D41) is the full list. In force:
+decision table (D1-D42) is the full list. In force:
 
 - **Rollout.** One gate per instance, `[settings.species] registry = active | shadow | off` in the
   recipe, **active by default** (no key = active), Play Vanilla included; a build's
@@ -47,6 +47,10 @@ decision table (D1-D41) is the full list. In force:
   index. Rebinds of moved models are recipe answers (`[[settings.species.rebind]]`, `dismiss`); a lost
   ID is carried in `SPECIES.TOML` until answered, and a rebind's old ID becomes an alias for trophies
   and found skins.
+- **Manual corrections (D42).** Wherever the registry decides wrong, the user's correction is stored
+  in the recipe (`[[settings.species.identity]]`, rebinds, skin confirmations), so a shared recipe
+  carries its fixes. The launcher's Variant manager lists the last build's decisions to check and
+  correct.
 - **Not done.** Score scaling in builds, custom rarity, cross-mod links and console packs
   (P6-P11).
 

@@ -441,7 +441,8 @@ pub fn write_packed(
 /// (P5, active builds only; [`c2_mods::species::identity`]): resolves
 /// them from `registries` and `addons` (`merged`, the merge's `_RES.TXT`),
 /// with `menu` the hunt menu in slot order and `hidden` the menu names the
-/// instance hides, and writes each changed `menuSlot` into a new
+/// instance hides, then the recipe's corrections (`choices`, D42), and
+/// writes each changed `menuSlot` into a new
 /// `_RES.TXT` layer. Nothing else in the game changes.
 pub fn apply_identity(
     pack: &mut c2_mods::Pack,
@@ -450,6 +451,7 @@ pub fn apply_identity(
     merged: &ResTxt,
     menu: &[String],
     hidden: &[String],
+    choices: &[c2_mods::species::settings::IdentityChoice],
 ) -> Result<c2_mods::species::identity::Resolution> {
     const RES: &str = "HUNTDAT/_RES.TXT";
     let mut res = read_res(&pack.vfs, RES)?;
@@ -470,7 +472,10 @@ pub fn apply_identity(
             })
         })
         .collect();
-    let r = c2_mods::species::identity::resolve(&p, &all, &superseded, &res, menu, hidden);
+    let mut r = c2_mods::species::identity::resolve(&p, &all, &superseded, &res, menu, hidden);
+    for n in r.choose(&p, choices) {
+        tracing::warn!("species registry: {n}");
+    }
     if r.apply(&mut res) > 0 {
         let mut layer = c2_vfs::MemBackend::new();
         layer.insert(RES, res.write().into_bytes());

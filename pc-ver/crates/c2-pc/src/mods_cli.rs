@@ -533,6 +533,7 @@ pub fn build_recipe(
             &merged,
             &menu,
             &r.settings.rules.hidden,
+            &r.settings.species.identity,
         )
         .context("species registry: resolving menu identities")?;
         for line in ids.report().lines() {

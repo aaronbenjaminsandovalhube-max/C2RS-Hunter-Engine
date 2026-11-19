@@ -283,3 +283,50 @@ fn an_add_on_character_a_later_add_on_replaced_is_reported() {
         .report()
         .contains("replaced by the later add-on 'second-addon'"));
 }
+
+#[test]
+fn the_recipes_corrections_win_and_are_reported() {
+    use super::super::settings::{IdentityChoice, MenuChoice};
+    let mut res = genesis();
+    let menu = names(&["Stegosaurus"]);
+    let r = reg("base", &res, &menu);
+    let (p, _) = pack(&[(&r, Mapping::Prefix(None))], &res);
+    let choice = |v: &str, menu: MenuChoice| IdentityChoice {
+        variant: v.into(),
+        menu,
+    };
+    // Troodon picked with Stegosaurus after all; the male a roamer.
+    let mut got = resolve(&p, &[&r], &[], &res, &menu, &[]);
+    let notes = got.choose(
+        &p,
+        &[
+            choice(
+                "base:models/troodon.car",
+                MenuChoice::With("base:menu:stegosaurus".into()),
+            ),
+            choice("base:models/stego_m.car", MenuChoice::Roaming),
+            choice("base:models/nothing.car", MenuChoice::Unselectable),
+            choice(
+                "base:models/stego_f.car",
+                MenuChoice::With("base:menu:nothing".into()),
+            ),
+        ],
+    );
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    let t = by_name(&got, "Troodon");
+    assert_eq!(t.identity, Identity::Selectable { slot: 0 });
+    assert_eq!(t.write, None, "today's slot 0 kept: no -2 written");
+    assert!(t.by_user);
+    let m = by_name(&got, "Stegosaurus (M)");
+    assert_eq!((m.identity.clone(), m.write), (Identity::Roaming, Some(-1)));
+    let f = by_name(&got, "Stegosaurus (F)");
+    assert!(!f.by_user, "an unknown species changes nothing");
+    assert!(
+        got.report().contains("[chosen by the recipe]"),
+        "{}",
+        got.report()
+    );
+    got.apply(&mut res);
+    assert_eq!(menu_slot_of(&res, 2), Some("-1"));
+    assert_eq!(menu_slot_of(&res, 3), None);
+}

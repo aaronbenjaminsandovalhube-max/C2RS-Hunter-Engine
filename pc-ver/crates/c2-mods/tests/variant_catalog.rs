@@ -106,3 +106,40 @@ fn catalog_lists_a_standalones_kept_animals_and_maps_by_its_own_names() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn catalog_reports_an_add_on_character_a_later_add_on_replaces() {
+    let root = std::env::temp_dir().join(format!("c2-variant-replaced-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let base =
+        "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n{\n name = 'Para'\n ai = 10\n}\n}\n.\n";
+    write(&root, "base/HUNTDAT/_RES.TXT", base.as_bytes());
+    // Two unrelated add-ons with a same-name animal (the two
+    // Carcharodontosaurus add-ons): the later one is in the game.
+    for (dir, file) in [("first", "carch_a.car"), ("second", "carch_b.car")] {
+        let res = base.replace(
+            "}\n.\n",
+            &format!("{{\n name = 'Carcharodontosaurus'\n ai = 18\n file = '{file}'\n}}\n}}\n.\n"),
+        );
+        write(&root, &format!("{dir}/HUNTDAT/_RES.TXT"), res.as_bytes());
+        write(&root, &format!("{dir}/HUNTDAT/{file}"), b"model");
+    }
+    let bases = vec![root.join("base")];
+    let addons = vec![
+        ("first".to_string(), root.join("first")),
+        ("second".to_string(), root.join("second")),
+    ];
+    let c = catalog(&bases, &[], &addons).expect("catalog");
+    // Both stay listed as their own sources; the earlier is reported.
+    let carch: Vec<&str> = c
+        .dinos
+        .iter()
+        .filter(|d| d.name == "Carcharodontosaurus")
+        .map(|d| d.source.as_str())
+        .collect();
+    assert_eq!(carch, ["first", "second"]);
+    assert_eq!(c.replaced.len(), 1, "{:?}", c.replaced);
+    assert_eq!(c.replaced[0].dino.source, "first");
+    assert_eq!(c.replaced[0].by, "second");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -50,10 +50,23 @@ pub struct MapChoice {
     pub source_name: String,
 }
 
+/// An add-on's dinosaur that a later add-on's same-name character
+/// replaces in the built game (today's merge: the later one wins).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replaced {
+    pub dino: Dino,
+    /// The later add-on: its source ID and its name for people.
+    pub by: String,
+    pub by_name: String,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Catalog {
     pub dinos: Vec<Dino>,
     pub maps: Vec<MapChoice>,
+    /// Add-on dinosaurs not in the built game because a later add-on
+    /// replaced them. Still listed in `dinos`; reported, never changed.
+    pub replaced: Vec<Replaced>,
 }
 
 fn unquote(s: &str) -> String {
@@ -191,8 +204,27 @@ pub fn catalog(
         }
     }
 
-    // Build once: the layers say which sources provide each map.
+    // Build once: the layers say which sources provide each map, and the
+    // merge which add-on characters a later add-on replaced.
     let pack = build(bases, mods)?;
+    let source_name = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
+    let replaced: Vec<Replaced> = crate::species::addon::superseded(&pack)
+        .into_iter()
+        .filter_map(|s| {
+            let dino = dinos
+                .iter()
+                .find(|d| {
+                    d.source.eq_ignore_ascii_case(&s.source)
+                        && canonical(&d.name) == canonical(&s.name)
+                })?
+                .clone();
+            Some(Replaced {
+                by_name: source_name(&s.by),
+                by: s.by,
+                dino,
+            })
+        })
+        .collect();
     let mut found: BTreeMap<(String, String), ()> = BTreeMap::new();
     for (path, res) in pack.vfs.files() {
         let up = path.to_ascii_uppercase();
@@ -252,5 +284,9 @@ pub fn catalog(
         .into_iter()
         .partition(|m: &MapChoice| m.map.source == BASE);
     maps.extend(own.maps.into_iter().chain(rest));
-    Ok(Catalog { dinos, maps })
+    Ok(Catalog {
+        dinos,
+        maps,
+        replaced,
+    })
 }

@@ -184,13 +184,22 @@ fn as_source_res(merged: &ResTxt, blocks: Vec<Block>) -> ResTxt {
     res
 }
 
-/// Every add-on of `pack` as a source, in load order.
-pub fn discover_addons(pack: &Pack) -> Vec<Result<AddonSource, SpeciesError>> {
+/// Each combined `characters` index's owner (mod ID, its change number),
+/// and each mod's character changes with the combined index they target,
+/// replayed from the merge.
+type Replay = (
+    BTreeMap<usize, (String, usize)>,
+    BTreeMap<String, Vec<(Block, usize)>>,
+);
+
+/// Replays the merge's character placement: base characters keep their
+/// indices, a replacement takes the replaced one's, new ones are appended
+/// once per name in load order.
+fn replay(pack: &Pack) -> Replay {
     let base_len = pack
         .vanilla_res
         .section("characters")
         .map_or(0, |s| s.blocks.len());
-    // Replay the merge's character placement: who owns each combined index.
     let mut added: Vec<String> = Vec::new();
     let mut owner: BTreeMap<usize, (String, usize)> = BTreeMap::new();
     let mut per_mod: BTreeMap<String, Vec<(Block, usize)>> = BTreeMap::new();
@@ -219,6 +228,70 @@ pub fn discover_addons(pack: &Pack) -> Vec<Result<AddonSource, SpeciesError>> {
         list.push((block.clone(), at));
         owner.insert(at, (m.clone(), list.len() - 1));
     }
+    (owner, per_mod)
+}
+
+/// A mod's character that a later mod changed, so its block is not in the
+/// combined game (today's merge: the later one wins).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Superseded {
+    /// The mod's source ID (recipe ID, or its folder's).
+    pub source: String,
+    /// The character's name as the mod writes it.
+    pub name: String,
+    /// The later mod's source ID.
+    pub by: String,
+}
+
+/// Every mod character of `pack` a later mod replaced (huntable or not),
+/// in load order. Reported only; the merge is unchanged.
+pub fn superseded(pack: &Pack) -> Vec<Superseded> {
+    let (owner, per_mod) = replay(pack);
+    let id_of = |mod_id: &str| {
+        pack.mods
+            .iter()
+            .find(|m| m.manifest.info.id == mod_id)
+            .map_or_else(
+                || mod_id.to_string(),
+                |m| source_id(&m.variant_origin, &m.manifest.info.id).0,
+            )
+    };
+    let mut out = Vec::new();
+    for m in &pack.mods {
+        let Some(changes) = per_mod.get(&m.manifest.info.id) else {
+            continue;
+        };
+        for (i, (b, at)) in changes.iter().enumerate() {
+            match owner.get(at) {
+                Some((om, oi)) if *om == m.manifest.info.id && *oi == i => {}
+                Some((om, _)) if *om != m.manifest.info.id => {
+                    let s = Superseded {
+                        source: id_of(&m.manifest.info.id),
+                        name: b
+                            .get(&["name"])
+                            .map(|n| n.trim().trim_matches('\'').trim().to_string())
+                            .unwrap_or_default(),
+                        by: id_of(om),
+                    };
+                    // Same-name skins of one mod are one line.
+                    if !out.contains(&s) {
+                        out.push(s);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Every add-on of `pack` as a source, in load order.
+pub fn discover_addons(pack: &Pack) -> Vec<Result<AddonSource, SpeciesError>> {
+    let base_len = pack
+        .vanilla_res
+        .section("characters")
+        .map_or(0, |s| s.blocks.len());
+    let (owner, mut per_mod) = replay(pack);
     let menu = menu_names(pack);
     let areas = areas(pack);
     let layers = pack.vfs.layers();

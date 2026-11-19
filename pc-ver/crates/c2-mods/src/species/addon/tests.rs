@@ -362,3 +362,31 @@ fn a_stats_only_replacement_is_not_also_mapped_to_the_base() {
     assert!(mapped.contains(&("tougher:velo.car", 1)));
     assert!(!mapped.contains(&("base:velo.car", 1)));
 }
+
+#[test]
+fn superseded_lists_the_earlier_add_ons_replaced_character() {
+    let f = fixture();
+    let c = addon(
+        "c",
+        None,
+        "{\n name = 'Saurus'\n file = 'saurus_c.car'\n ai = 15\n health = 40\n}\n",
+        &[("HUNTDAT/SAURUS_C.CAR", b"c")],
+    );
+    let mods = vec![load(&f, &f.a, "addon-a"), load(&f, &c, "addon-c")];
+    let pack = build(std::slice::from_ref(&f.base), mods).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        super::superseded(&pack),
+        [super::Superseded {
+            source: "addon-a".into(),
+            name: "Saurus".into(),
+            by: "addon-c".into(),
+        }]
+    );
+    // One add-on alone replaces nothing of another.
+    let pack = build(
+        std::slice::from_ref(&f.base),
+        vec![load(&f, &f.a, "addon-a")],
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(super::superseded(&pack).is_empty());
+}

@@ -64,7 +64,7 @@ Nothing here is in force until it is recorded in `DECISIONS.md` (§8.4).
 | D31 | The gate has three levels, set per build of an instance: off (default), shadow (`--species-registry`: writes `SPECIES.TOML`, nothing else changes) and active (`--species-registry-active`: also writes the registry's menu identities). Shadow builds are unchanged by P5. The gate stays off by default until P5's regression suite passes. |
 | D32 | Menu identity has five categories: selectable (a slot), roaming (offered as a roamer), unselectable (never picked, never offered, still spawned by its own rules: `menuSlot = -2`), unresolved (today's identity kept) and disabled (left out by the recipe, replaced by a later add-on, or hidden by the instance). Only `menuSlot` is written, and only where the registry's identity differs from today's. |
 | D33 | `callNo` is never treated as species identity. A huntable is unselectable only when its own source is a Modder's Edition dialect game (where `callNo` is just the call it answers), it has no S1/S2 binding, and its `callNo` names one of its own source's menu slots. Every other unbound slot stays unresolved and keeps today's identity. |
-| D34 | Unrelated same-name add-on characters (the two Carcharodontosaurus add-ons) stay separate sources and are never linked automatically. Today's merge, where the later add-on replaces the earlier character, is unchanged and reported. |
+| D34 | Unrelated same-name add-on characters (the two Carcharodontosaurus add-ons) stay separate sources and are never linked automatically. Today's merge, where the later add-on replaces the earlier character, is unchanged and reported: in the build log of an active build, in `c2-pc mod species`, and in the launcher's Variant manager. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -715,7 +715,10 @@ Real data (reports under `pc-ver/(testing)/species-registry/addons/` and `multi/
   add-ons, Dracorex) over Carnivores 2 and over the Modder's Edition: every add-on its own source,
   no source-ID collision, no weak ID, 0 check mismatches.
 - **Two unrelated Carcharodontosaurus add-ons** share the character name, so the merge keeps only
-  the later one; the earlier is reported as superseded. Today's merge behaviour, not changed.
+  the later one; the earlier is reported as superseded. Today's merge behaviour, not changed. The
+  launcher's Variant manager lists such characters above its cards ("Replaced by a later add-on"),
+  from `variants::Catalog::replaced` (`species::addon::superseded`, the same replay of the merge);
+  both stay listed as their own sources and are never linked (D34).
 - On Carnivores 2, original-engine add-ons take over a slot (Saurophaganax replaces the T-Rex,
   Indoraptor the Spinosaurus, Dracorex the Ankylosaurus), reported as replacements.
 - Model-only candidates: Saurophaganax's three variant models, Indoraptor's `indo_alt.car`.

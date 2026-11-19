@@ -45,6 +45,29 @@ fn label_dino(d: &Dino) -> String {
     format!("{} — {}", d.name, d.source_name)
 }
 
+/// Add-on dinosaurs a later add-on's same-name character replaces in the
+/// built game: listed, never changed (today's merge keeps the later one).
+fn replaced_ui(ui: &mut egui::Ui, catalog: &Catalog) {
+    if catalog.replaced.is_empty() {
+        return;
+    }
+    ui.label(
+        RichText::new("Replaced by a later add-on (not in the built game):").color(theme::gold()),
+    );
+    for r in &catalog.replaced {
+        ui.label(
+            RichText::new(format!(
+                "  {} is replaced by {}'s {} (same name; the later add-on in the load order wins)",
+                label_dino(&r.dino),
+                r.by_name,
+                r.dino.name
+            ))
+            .color(theme::dim()),
+        );
+    }
+    ui.add_space(6.0);
+}
+
 /// A member's dinosaur for display: its catalog entry if it has one.
 fn label_member(catalog: &Catalog, m: &c2_mods::variants::Member) -> String {
     let key = model::key_of(m);
@@ -124,6 +147,7 @@ fn body(ui: &mut egui::Ui, r: &mut Recipe, dinos: Dinos, state: &mut Editor) {
         }
         return;
     };
+    replaced_ui(ui, catalog);
     let mut acts = Vec::new();
     for gi in 0..r.variants.len() {
         card(ui, r, gi, catalog, &mut acts);

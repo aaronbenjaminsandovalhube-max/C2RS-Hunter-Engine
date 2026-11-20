@@ -16,7 +16,8 @@ pub struct SurvivalOptions {
     pub kind: SurvivalKind,
     /// Eligible animals (character types) and their menu prices.
     pub roster: Vec<(usize, u32)>,
-    /// Zero selects twice the cheapest eligible price (minimum ten).
+    /// Zero selects twice the cheapest eligible price (minimum ten); a
+    /// configured value below that is raised to it.
     pub starting_budget: u32,
     /// The weapons never run out (every survival, the owner's call).
     pub unlimited: bool,

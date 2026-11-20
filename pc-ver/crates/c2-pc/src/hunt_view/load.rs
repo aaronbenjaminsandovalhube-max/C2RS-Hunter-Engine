@@ -155,7 +155,7 @@ impl HuntView {
         );
         anyhow::ensure!(
             hunt.survival.as_ref().is_none_or(|s| s.opts.budget_ready()),
-            "Survival needs a loaded animal that can attack and fits the configured starting budget"
+            "Survival needs a loaded animal that can attack"
         );
         hunt.ship_anim_ms = dinos.ship_anim_ms();
         if let Some(ms) = weapons.muzzle_ms() {

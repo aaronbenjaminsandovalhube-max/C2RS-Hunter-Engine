@@ -740,7 +740,7 @@ static uint32_t next_hunt_seed(void) {
 static int run_session(void *ui) {
     int session_result = HUNT_EXIT;
     uint32_t hunt_seed = 0;
-    int mounted = 0, added = 0, graphics_ready = 0; void *sim = NULL;
+    int mounted = 0, added = 0, graphics_ready = 0, load_failed = 0; void *sim = NULL;
     static int install_opened;
     HuntChoice menu = {0};
     WHBLogConsoleInit();
@@ -799,7 +799,7 @@ static int run_session(void *ui) {
     startup_checkpoint("Hunt: loading from the install...");
     hunt_seed = next_hunt_seed();
     status = c2_hunt_load(ui, hunt_seed, &sim);
-    if (status) { char checkpoint[64]; snprintf(checkpoint, sizeof(checkpoint), "Hunt load: FAIL %d", (int)status); startup_checkpoint(checkpoint); WHBLogPrint(checkpoint); sim = NULL; goto end_load; }
+    if (status) { char checkpoint[64]; snprintf(checkpoint, sizeof(checkpoint), "Hunt load: FAIL %d", (int)status); startup_checkpoint(checkpoint); WHBLogPrint(checkpoint); sim = NULL; load_failed = 1; goto end_load; }
     {
         /* The console's local time, for the trophies' dates. */
         OSCalendarTime now; OSTicksToCalendarTime(OSGetTime(), &now);
@@ -823,6 +823,13 @@ end_load:
     lifecycle_checkpoint("end_load: console draw (console already freed by the menu handoff)");
     WHBLogConsoleDraw();
     lifecycle_checkpoint("end_load: console draw returned");
+    /* A failed load returns to the title, which shows why (c2_hunt_load
+     * sets its notice); the menu keeps the hunter's picks. */
+    if (!sim && load_failed && !lifecycle_exiting) {
+        WHBGfxShutdown();
+        lifecycle_checkpoint("end_load: hunt load failed; back to the title");
+        return HUNT_MAIN_MENU;
+    }
     if (!sim) { if (graphics_ready) { WHBGfxShutdown(); if (!lifecycle_exiting) WHBLogConsoleInit(); } while (app_running()) { WHBLogConsoleDraw(); OSSleepTicks(OSMillisecondsToTicks(16)); } WHBLogConsoleFree(); return HUNT_EXIT; }
     lifecycle_checkpoint("hunt init: console free");
     WHBLogConsoleFree();

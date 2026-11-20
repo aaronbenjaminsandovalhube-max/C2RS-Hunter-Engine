@@ -65,7 +65,7 @@ const LOCKS: [(Lock, &str, &str, u32); 8] = [
     (
         Lock::SurvivalBudget,
         "Survival starting budget",
-        "Starting survival points (0: from the menu's prices).",
+        "Starting survival points (0: from the menu's prices; never below twice the cheapest attacker).",
         0,
     ),
 ];

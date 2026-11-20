@@ -4801,7 +4801,8 @@ with **Survival starting budget** in PC Game options (Automatic or 10-point
 steps through 2550), or `survival_budget` in `c2rs.cfg` for other integer values.
 Packs can set `survival_start` in the menu script's `prices` section on all
 platforms; zero/absent means automatic. A nonzero PC setting overrides the pack
-value. Nonzero values below 10 clamp to 10.
+value. Any configured value below the automatic B is raised to it (see "Survival starting
+budget floor", 2026-11-20).
 
 Random affordable choices repeat until nothing fits or the platform wave cap
 is reached; unused points do not carry over. This budget never reads or spends
@@ -4811,8 +4812,8 @@ population and model-memory limits still apply;
 the 3DS loads as many candidate species as its memory check permits.
 
 Missing models, non-attacking AIs, dialect attacks with zero kill distance or
-zero running speed, and invalid costs do not qualify. A hunt with no affordable
-first-wave animal reports an error rather than starting an empty survival.
+zero running speed, and invalid costs do not qualify. A hunt with no eligible
+animal reports an error rather than starting an empty survival.
 Movement, health/ammo replenishment, capped wave health, no hunting trophies or
 score rewards, and removal of ordinary wildlife remain unchanged. Legacy wave
 readers remain internally for compatibility tests; Hardcore/Custom/APK-specific
@@ -7735,3 +7736,21 @@ frame time averages 16-18 ms on vanilla and stays near 22 ms at worst on the hea
 Saves and trophies from the flat install are not migrated (start fresh); an archived copy of the original
 flat files is kept outside the repository. The `--rpx` build still reads `wiiu/apps/carnivores-probe/`
 by design, and that path in the README remains correct.
+
+## 2026-11-20 — Survival starting budget floor; a failed Wii U load returns to the title
+
+**Survival starting budget floor.** A configured survival starting budget (the PC option, the pack's
+`survival_start`, or a recipe's `lock survival_budget`) is never below the automatic budget, max(10,
+2 × cheapest eligible price); a lower value is raised to it (`SurvivalOptions::initial_budget`, shared by
+PC, 3DS and Wii U). The automatic budget is the minimum, so the first wave always has an animal it can
+afford. Higher values still apply. This replaces the earlier rule that a configured budget too small for any
+animal stops the survival with an error: a Wii U install whose recipe locked 50 points against a Classic
+roster whose cheapest attacker costs 150 offered Survival and then failed to load (-24). A survival with no
+eligible animal at all still reports an error.
+
+**A failed Wii U hunt load returns to the title.** `c2_hunt_load` puts the reason and the status code on the
+title's notice ("The hunt could not start: ... (-24)"; `hunt_setup::load_error_text`), and `run_session`
+releases the graphics and the SD client and returns `HUNT_MAIN_MENU`, so the menu comes back with the
+hunter's picks. Before, the app stopped on a console screen until HOME. The `end_load:` and `hunt init:`
+checkpoints keep their order; a HOME exit during the load is handled as before.
+

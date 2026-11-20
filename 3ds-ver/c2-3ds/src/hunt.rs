@@ -677,7 +677,7 @@ impl Game {
         }
         anyhow::ensure!(
             hunt.survival.as_ref().is_none_or(|s| s.opts.budget_ready()),
-            "Survival needs an attacking animal within the starting budget"
+            "Survival needs an attacking animal"
         );
         let keys = rules.keys;
         let resupplies = setup.resupplies;

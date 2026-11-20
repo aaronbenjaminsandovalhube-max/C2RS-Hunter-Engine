@@ -254,8 +254,9 @@ built after the change). From the command line: `c2-pc play ... --offer-survival
 Survival offers **Classic** (stock animals; hidden on standalone rosters) and **Modded** (eligible
 stock and installed mod animals). Neither requires an APK. Waves use hunt-menu prices and a separate
 budget that grows 10% per round. The starting budget defaults to twice the cheapest eligible
-dangerous animal's price (minimum 10). PC Game options can override it; packs can set
-`survival_start` in the menu script's `prices` section on all platforms.
+dangerous animal's price (minimum 10). PC Game options can raise it; packs can set
+`survival_start` in the menu script's `prices` section on all platforms. A setting below the
+default is raised to the default, so the first wave always has an animal it can afford.
 
 Choosing Classic or Modded starts immediately on Mount Ravan in the mobile survival ravine, with a
 shotgun only. Waves come from the fixed approach; ordinary map wildlife is removed. A standalone

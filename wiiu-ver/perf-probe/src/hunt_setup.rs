@@ -249,6 +249,21 @@ fn survival_budget(install: &Install) -> u32 {
     }
 }
 
+/// What the title says when `load` fails with `status`.
+pub fn load_error_text(status: i32) -> String {
+    let why = match status {
+        -1 => "no game is installed",
+        -2 => "the map could not be loaded",
+        -10 => "no animal to hunt could be loaded",
+        -11 => "the map has no landing place",
+        -12 => "there is no room to place the animals",
+        -13 => "no weapon could be loaded",
+        -24 => "survival has no animal that can attack",
+        _ => "the game data could not be loaded",
+    };
+    format!("The hunt could not start: {why} ({status})")
+}
+
 pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u32) -> Result<Loaded, i32> {
     let install = install.ok_or(-1)?;
     let mut fixed = *choice;

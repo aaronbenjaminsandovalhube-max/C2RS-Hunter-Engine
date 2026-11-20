@@ -339,13 +339,19 @@ fn masked(sim: &Simulation) -> bool {
 
 /// Loads the hunt the menu picked from the install (its area, animals,
 /// weapons, calls and sounds) into a new simulation in `result`. Returns
-/// 0, or `hunt_setup::load`'s error.
+/// 0, or `hunt_setup::load`'s error, which the title then shows.
 #[no_mangle]
 pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *mut *mut core::ffi::c_void) -> i32 {
     let m = menu_ref(ui);
     let choice = m.choice;
     let room = m.room.clone();
-    let l = match hunt_setup::load(m.install.as_ref(), &choice, &room, seed) { Ok(l) => l, Err(e) => return e };
+    let l = match hunt_setup::load(m.install.as_ref(), &choice, &room, seed) {
+        Ok(l) => l,
+        Err(e) => {
+            m.notice = Some(hunt_setup::load_error_text(e));
+            return e;
+        }
+    };
     let area = l.area;
     // The map and time of day are fixed for the session; object lighting is static.
     let mut object_lights = alloc::vec![0.0; area.map.objects.len()];

@@ -583,7 +583,7 @@ fn survival(vfs: &Vfs, rules: &Rules, kind: SurvivalKind, area: &str) -> bool {
         return true;
     }
     if !o.budget_ready() {
-        println!("  MISSING: an attacking animal within the starting budget");
+        println!("  MISSING: an attacking animal");
         return false;
     }
     let names: Vec<String> = o

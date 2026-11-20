@@ -81,10 +81,16 @@ pub fn price_species(species: &mut [Species], menu: &c2_formats::menu_txt::MenuD
 }
 
 impl SurvivalOptions {
+    /// The first wave's points: the configured starting budget, never below
+    /// the automatic one (twice the cheapest eligible price, minimum ten), so
+    /// a low setting or lock still buys the first wave (docs/DECISIONS.md,
+    /// "Survival starting budget floor").
     pub fn initial_budget(&self) -> u32 {
-        if self.starting_budget != 0 {
-            return self.starting_budget.max(10);
-        }
+        self.starting_budget.max(self.automatic_budget())
+    }
+
+    /// Twice the cheapest eligible price, minimum ten.
+    fn automatic_budget(&self) -> u32 {
         self.roster
             .iter()
             .map(|(_, c)| *c)
@@ -98,7 +104,8 @@ impl SurvivalOptions {
         super::wave_budget(self.initial_budget(), round)
     }
 
-    /// Whether the initial budget can buy at least one loaded animal.
+    /// Whether the initial budget can buy at least one loaded animal (with
+    /// the floor: whether the roster has one and a wave may hold it).
     pub fn budget_ready(&self) -> bool {
         self.max_wave > 0 && self.roster.iter().any(|(_, c)| *c <= self.initial_budget())
     }

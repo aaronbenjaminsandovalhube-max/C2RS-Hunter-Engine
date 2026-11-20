@@ -99,17 +99,55 @@ fn budget_survival_filters_rosters_and_spends_without_touching_hunter_points() {
             && (c.pos[2] - 45230.77).abs() <= 2000.0
             && c.pos[2] < hunt.player.z));
     assert_eq!(hunt.room.score, 987);
-    // Insufficient funds never buy an expensive animal or silently skip a round.
+    // A starting budget below the automatic one is raised to it: the first
+    // wave is always bought.
     hunt.herd.chars.clear();
     let s = hunt.survival.as_mut().unwrap();
     s.wave = 0;
     s.rest_ms = 0;
     s.opts.roster = vec![(3, 31)];
     s.opts.starting_budget = 30;
+    assert_eq!(s.opts.initial_budget(), 62);
+    assert!(s.opts.budget_ready());
+    hunt.survival_step(&area, 10, &mut events);
+    assert_eq!(hunt.wave(), 1);
+    assert!(!hunt.herd.chars.is_empty());
+    // An empty roster never starts a wave or silently skips a round.
+    hunt.herd.chars.clear();
+    let s = hunt.survival.as_mut().unwrap();
+    s.wave = 0;
+    s.rest_ms = 0;
+    s.opts.roster.clear();
     assert!(!s.opts.budget_ready());
     hunt.survival_step(&area, 10, &mut events);
     assert_eq!(hunt.wave(), 0);
     assert!(hunt.herd.chars.is_empty());
+}
+
+/// The handoff's case: a pack locks 50 points and the cheapest attacker
+/// costs 150. The survival starts with the automatic 300; a higher
+/// configured budget is kept.
+#[test]
+fn survival_starting_budget_never_falls_below_the_automatic_one() {
+    let opts = |starting_budget| SurvivalOptions {
+        roster: vec![(2, 150), (3, 360), (4, 1500)],
+        starting_budget,
+        max_wave: 6,
+        ..Default::default()
+    };
+    assert_eq!(opts(0).initial_budget(), 300);
+    assert_eq!(opts(50).initial_budget(), 300);
+    assert!(opts(50).budget_ready());
+    assert_eq!(opts(400).initial_budget(), 400);
+    assert_eq!(opts(400).wave_budget(2), 440);
+    // Free animals: the automatic minimum is ten.
+    let free = SurvivalOptions {
+        roster: vec![(2, 0)],
+        starting_budget: 5,
+        max_wave: 6,
+        ..Default::default()
+    };
+    assert_eq!(free.initial_budget(), 10);
 }
 
 #[test]
@@ -364,7 +402,8 @@ fn survival_menu_prices_override_scores_and_roamers_use_their_ai_donor() {
     assert_eq!(opts.wave_budget(1), 150);
     assert_eq!(opts.wave_budget(2), 165);
     opts.starting_budget = 20;
-    assert!(!opts.budget_ready());
+    assert_eq!(opts.initial_budget(), 100);
+    assert!(opts.budget_ready());
 }
 
 #[test]

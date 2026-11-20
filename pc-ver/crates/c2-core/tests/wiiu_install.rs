@@ -190,3 +190,35 @@ fn installs_open_and_hunt() {
         }
     }
 }
+
+/// A pack whose `_RULES.TXT` locks the survival budget below the cheapest
+/// attacker (a Wii U install failed with -24): the survival starts with the
+/// automatic budget, and a failed load names its reason for the title.
+#[test]
+fn a_locked_survival_budget_below_the_cheapest_attacker_still_starts() {
+    let Some((_, mut inst)) = wiiu_common::original() else {
+        eprintln!("C2_ORIGINAL_HUNTDAT not set: skipped");
+        return;
+    };
+    inst.inst = c2_formats::rules::Rules::parse(b"lock survival_budget 20\n");
+    for kind in 0..2 {
+        let choice = hunt_setup::HuntChoice {
+            mode: hunt_setup::MODE_SURVIVAL,
+            survival: kind,
+            weapons: 1,
+            ..Default::default()
+        };
+        let l = hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 9)
+            .expect("survival with a low locked budget");
+        let opts = &l.hunt.survival.as_ref().expect("survival").opts;
+        let cheapest = opts.roster.iter().map(|(_, c)| *c).min().expect("roster");
+        assert!(
+            cheapest > 20,
+            "the lock must be below the cheapest attacker"
+        );
+        assert_eq!(opts.initial_budget(), (cheapest * 2).max(10));
+        assert!(opts.budget_ready());
+    }
+    let text = hunt_setup::load_error_text(-24);
+    assert!(text.contains("survival") && text.contains("-24"), "{text}");
+}

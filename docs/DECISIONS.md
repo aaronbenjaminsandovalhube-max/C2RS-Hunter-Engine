@@ -7700,3 +7700,12 @@ uniquely named items are unchanged, so existing recipes load as before.
   real (non-symlink) directories named `.c2rs-install-*` or `.c2rs-{Windows,Android}[-old]-<digits>`, and
   re-checks the name at removal time. The scan runs on a thread. Per-instance size is shown as the
   configured build output folders; build outputs shared by several instances are not split.
+
+- **Predation: Custom priority (PRED-CUSTOM, 2026-11-20).** `[settings.predation] priority = "custom"` makes
+  the priority per animal: `[[settings.predation.animals]] prefers_hunter = true` acts as `hunter`
+  (no hunting or scavenging while after the player), an untagged animal as `prey` (hunts what it senses,
+  and goes back to the player when nothing is near). `_PREDATION.TXT` gains `priority custom` and
+  `prefers_hunter <name>`; older readers read `custom` as `hunter` and skip the new key. It is a preference:
+  a tagged carnivore whose straight line to the player is blocked (`check_place_collision`, 64-unit steps,
+  at most 48 samples) is not held by him and hunts near prey. Prey out of reach is not checked, as under `prey`.
+  Launcher: a third "Carnivores go for" option and a "Priority target: hunter" column in the Animals grid.

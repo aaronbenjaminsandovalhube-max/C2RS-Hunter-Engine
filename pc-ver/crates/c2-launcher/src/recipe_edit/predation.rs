@@ -130,8 +130,9 @@ impl Extras {
         ui.label(RichText::new("Carnivores go for").color(theme::text()));
         ui.horizontal_wrapped(|ui| {
             let prey = p.priority.eq_ignore_ascii_case("prey");
+            let custom = p.priority.eq_ignore_ascii_case("custom");
             if ui
-                .radio(!prey, "The hunter first")
+                .radio(!prey && !custom, "The hunter first")
                 .on_hover_text("An animal is hunted only while the carnivore is not after you.")
                 .clicked()
             {
@@ -143,6 +144,17 @@ impl Extras {
                 .clicked()
             {
                 p.priority = "prey".into();
+            }
+            if ui
+                .radio(custom, "Custom")
+                .on_hover_text(
+                    "Choose per animal: those marked \"Priority target: hunter\" go for you \
+                     first, the rest go for other animals first. A preference only: a target \
+                     out of reach does not hold a carnivore while other prey is near.",
+                )
+                .clicked()
+            {
+                p.priority = "custom".into();
             }
         });
         ui.checkbox(&mut p.carnivore_fights, "Carnivore on carnivore violence")
@@ -163,7 +175,8 @@ impl Extras {
         }
         food_chain_ui(ui, p, &list);
         ui.add_space(4.0);
-        tags_ui(ui, p, &list);
+        let custom = p.priority.eq_ignore_ascii_case("custom");
+        tags_ui(ui, p, &list, custom);
     }
 }
 
@@ -264,7 +277,7 @@ fn chain_list_ui(ui: &mut egui::Ui, chain: &mut Vec<String>) {
 }
 
 /// Each animal's diet, scavenger and defensive tags.
-fn tags_ui(ui: &mut egui::Ui, p: &mut Predation, list: &[(String, i32)]) {
+fn tags_ui(ui: &mut egui::Ui, p: &mut Predation, list: &[(String, i32)], custom: bool) {
     ui.label(RichText::new("Animals").color(theme::text()));
     help(
         ui,
@@ -272,14 +285,19 @@ fn tags_ui(ui: &mut egui::Ui, p: &mut Predation, list: &[(String, i32)]) {
          and T-Rex AIs (and modded carnivore AIs) hunt; the rest are herbivores. Scavenger: \
          seeks out dead herbivores it senses, unless it senses a bigger carnivore, eats once \
          and runs off. Defensive (herbivores): charges a carnivore below it for 5 to 10 \
-         seconds and kills it if it catches it, then rests 20 seconds.",
+         seconds and kills it if it catches it, then rests 20 seconds. Priority target: hunter \
+         (Custom only): checked, the carnivore prefers you to other animals; unchecked, it \
+         prefers other animals.",
     );
     egui::Grid::new("predation-animals")
         .striped(true)
-        .num_columns(5)
+        .num_columns(if custom { 6 } else { 5 })
         .show(ui, |ui| {
             for h in ["Animal", "Price", "Diet", "Scavenger", "Defensive"] {
                 ui.label(RichText::new(h).color(theme::sand()));
+            }
+            if custom {
+                ui.label(RichText::new("Priority target: hunter").color(theme::sand()));
             }
             ui.end_row();
             for (name, price) in list {
@@ -304,6 +322,9 @@ fn tags_ui(ui: &mut egui::Ui, p: &mut Predation, list: &[(String, i32)]) {
                     .on_disabled_hover_text("Herbivores only.");
                 if !can_defend {
                     t.defensive = false;
+                }
+                if custom {
+                    ui.checkbox(&mut t.prefers_hunter, "");
                 }
                 ui.end_row();
             }

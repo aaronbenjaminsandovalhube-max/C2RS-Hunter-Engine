@@ -75,6 +75,8 @@ pub struct Kind {
     pub role: Role,
     pub scavenger: bool,
     pub defensive: bool,
+    /// With [`Priority::Custom`]: the hunter comes before other animals.
+    pub prefers_hunter: bool,
     pub drive: Drive,
 }
 
@@ -179,6 +181,7 @@ impl Rules {
                     role,
                     scavenger: tags.is_some_and(|t| t.scavenger) && role != Role::None,
                     defensive: tags.is_some_and(|t| t.defensive) && role == Role::Herbivore,
+                    prefers_hunter: tags.is_some_and(|t| t.prefers_hunter),
                     drive: drive(sp),
                 }
             })

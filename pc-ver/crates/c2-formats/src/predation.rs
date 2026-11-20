@@ -7,7 +7,7 @@
 //! the rest of the line, as `_RES.TXT` names them (case ignored):
 //!
 //! ```text
-//! priority prey          ; or hunter (the default)
+//! priority prey          ; or hunter (the default), or custom
 //! fights 1               ; carnivores hunt cheaper carnivores
 //! apex Tyrannosaurus     ; ignores prices: hunts every other animal
 //! chain Tyrannosaurus    ; the food chain, top first (replaces prices)
@@ -15,6 +15,7 @@
 //! diet herbivore Ceratosaurus
 //! scavenger Velociraptor
 //! defensive Triceratops
+//! prefers_hunter Velociraptor  ; with `priority custom`: goes for him first
 //! ```
 
 #[cfg(not(feature = "std"))]
@@ -31,6 +32,9 @@ pub enum Priority {
     Hunter,
     /// Prey first: a sensed animal is chased even while hunting him.
     Prey,
+    /// Per animal: those tagged `prefers_hunter` act as `Hunter`, the rest as
+    /// `Prey`. A preference: a hunter out of reach does not hold them.
+    Custom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +52,8 @@ pub struct Animal {
     pub scavenger: bool,
     /// A herbivore that charges carnivores below it on the food chain.
     pub defensive: bool,
+    /// With [`Priority::Custom`]: prefers the hunter to other animals.
+    pub prefers_hunter: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -105,10 +111,10 @@ impl Predation {
             }
             match key.to_ascii_lowercase().as_str() {
                 "priority" => {
-                    p.priority = if rest.eq_ignore_ascii_case("prey") {
-                        Priority::Prey
-                    } else {
-                        Priority::Hunter
+                    p.priority = match rest.to_ascii_lowercase().as_str() {
+                        "prey" => Priority::Prey,
+                        "custom" => Priority::Custom,
+                        _ => Priority::Hunter,
                     }
                 }
                 "fights" => {
@@ -130,6 +136,7 @@ impl Predation {
                 }
                 "scavenger" => p.animal_mut(rest).scavenger = true,
                 "defensive" => p.animal_mut(rest).defensive = true,
+                "prefers_hunter" => p.animal_mut(rest).prefers_hunter = true,
                 _ => {}
             }
         }
@@ -143,6 +150,7 @@ impl Predation {
         let prio = match self.priority {
             Priority::Hunter => "hunter",
             Priority::Prey => "prey",
+            Priority::Custom => "custom",
         };
         s += &format!(
             "priority {prio}\nfights {}\n",
@@ -166,6 +174,9 @@ impl Predation {
             if a.defensive {
                 s += &format!("defensive {}\n", a.name);
             }
+            if a.prefers_hunter {
+                s += &format!("prefers_hunter {}\n", a.name);
+            }
         }
         s
     }
@@ -178,7 +189,7 @@ mod tests {
     #[test]
     fn round_trips_through_text() {
         let p = Predation {
-            priority: Priority::Prey,
+            priority: Priority::Custom,
             carnivore_fights: true,
             apex: Some("Tyrannosaurus".into()),
             chain: vec!["Tyrannosaurus".into(), "Velociraptor".into()],
@@ -188,12 +199,14 @@ mod tests {
                     diet: Some(Diet::Carnivore),
                     scavenger: true,
                     defensive: false,
+                    prefers_hunter: true,
                 },
                 Animal {
                     name: "Triceratops".into(),
                     diet: None,
                     scavenger: false,
                     defensive: true,
+                    prefers_hunter: false,
                 },
             ],
         };

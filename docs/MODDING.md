@@ -286,7 +286,8 @@ Wii U, Android and VR it may also cause lag or game-breaking bugs.
 ```toml
 [settings.predation]
 enabled = true
-priority = "prey"            # "hunter" (default): animals only while not after you
+priority = "prey"            # "hunter" (default): animals only while not after you;
+                             # "custom": per animal, see prefers_hunter
 carnivore_fights = true      # carnivores hunt carnivores at least 10% cheaper
 apex = "T-Rex"               # one animal above every other; the rest by price
 # chain = ["T-Rex", "Spinosaurus", "Velociraptor"]   # or the whole order, top first
@@ -299,7 +300,11 @@ scavenger = true             # eats once from dead herbivores it senses, then ru
 name = "Triceratops"
 diet = "herbivore"           # or "carnivore"; omitted: from its AI
 defensive = true             # charges carnivores below it for 5-10 s
+prefers_hunter = true        # with priority = "custom": goes for you before other animals
 ```
+- `priority = "custom"`: an animal with `prefers_hunter` acts as under `hunter`, the rest as under
+  `prey`. It is a preference: a carnivore that cannot walk straight to you (water, a cliff or a
+  boulder in the way) does not hold off prey that is near.
 - The food chain is the hunt-menu price (with any balance edits), unless
   `apex` or `chain` is given. Animals not in `chain` rank below it, by price.
 - A carnivore hunts herbivores at or below it. Within 10% of each other, the

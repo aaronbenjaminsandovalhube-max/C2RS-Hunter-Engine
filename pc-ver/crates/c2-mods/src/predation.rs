@@ -7,7 +7,7 @@
 //! ```toml
 //! [settings.predation]
 //! enabled = true
-//! priority = "prey"            # or "hunter" (default)
+//! priority = "prey"            # or "hunter" (default), or "custom"
 //! carnivore_fights = true
 //! apex = "Tyrannosaurus"       # one animal above all; or:
 //! chain = ["Tyrannosaurus", "Spinosaurus", "Velociraptor"]  # top first
@@ -20,6 +20,7 @@
 //! name = "Triceratops"
 //! diet = "herbivore"           # or "carnivore"; omitted: from its AI
 //! defensive = true
+//! prefers_hunter = true       # with priority = "custom"
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -31,7 +32,7 @@ use c2_vfs::{MemBackend, Vfs};
 #[serde(default)]
 pub struct Predation {
     pub enabled: bool,
-    /// `hunter` (default) or `prey`.
+    /// `hunter` (default), `prey` or `custom` (see `prefers_hunter`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub priority: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -56,12 +57,15 @@ pub struct Animal {
     pub scavenger: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub defensive: bool,
+    /// With `priority = "custom"`: prefers the hunter to other dinosaurs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub prefers_hunter: bool,
 }
 
 impl Animal {
     /// Whether it changes anything (else it need not be kept).
     pub fn is_tagged(&self) -> bool {
-        !self.diet.is_empty() || self.scavenger || self.defensive
+        !self.diet.is_empty() || self.scavenger || self.defensive || self.prefers_hunter
     }
 }
 
@@ -69,10 +73,10 @@ impl Predation {
     /// The settings file's form.
     pub fn to_format(&self) -> fmt::Predation {
         fmt::Predation {
-            priority: if self.priority.eq_ignore_ascii_case("prey") {
-                fmt::Priority::Prey
-            } else {
-                fmt::Priority::Hunter
+            priority: match self.priority.to_ascii_lowercase().as_str() {
+                "prey" => fmt::Priority::Prey,
+                "custom" => fmt::Priority::Custom,
+                _ => fmt::Priority::Hunter,
             },
             carnivore_fights: self.carnivore_fights,
             apex: (!self.apex.trim().is_empty() && self.chain.is_empty())
@@ -91,6 +95,7 @@ impl Predation {
                     },
                     scavenger: a.scavenger,
                     defensive: a.defensive,
+                    prefers_hunter: a.prefers_hunter,
                 })
                 .collect(),
         }
@@ -139,13 +144,17 @@ mod tests {
             defensive = true
             [[animals]]
             name = "Plain"
+            [[animals]]
+            name = "Cat"
+            prefers_hunter = true
             "#,
         )
         .unwrap_or_else(|e| panic!("{e}"));
         let f = p.to_format();
         assert_eq!(f.priority, fmt::Priority::Prey);
         assert_eq!(f.apex.as_deref(), Some("Rex"));
-        assert_eq!(f.animals.len(), 2, "untagged animals are left out");
+        assert!(f.animal("Cat").is_some_and(|a| a.prefers_hunter));
+        assert_eq!(f.animals.len(), 3, "untagged animals are left out");
         let mut vfs = Vfs::new();
         assert!(p.push(&mut vfs));
         let back = fmt::Predation::parse(&vfs.read(fmt::PATH).unwrap_or_default());

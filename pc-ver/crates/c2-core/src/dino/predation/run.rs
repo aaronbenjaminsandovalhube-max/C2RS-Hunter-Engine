@@ -315,7 +315,14 @@ impl Predators {
         let r = &self.rules;
         // A carnivore after the player, with the hunter first, neither
         // hunts nor scavenges.
-        let busy = r.priority == Priority::Hunter && c.aware_hunter && c.state != 0;
+        let after_hunter = c.aware_hunter && c.state != 0;
+        let busy = after_hunter
+            && match r.priority {
+                Priority::Hunter => true,
+                Priority::Prey => false,
+                // A preference only: a hunter out of reach does not hold it.
+                Priority::Custom => k.prefers_hunter && hunter_reachable(c, ctx),
+            };
         let near = Scan::new(i, chars, species, r, ctx.view_r, Wants::for_kind(k, busy));
         // Being charged, or a predator (or a bigger rival) close by.
         if let Some(j) = near.charger {
@@ -571,3 +578,22 @@ fn view(x: f32, y: f32, z: f32) -> HunterView {
         observer: false,
     }
 }
+
+/// Whether `c` could walk straight to the hunter: no blocked step along the
+/// way (as the AI's `CheckPossiblePath` counts them, 64 units apart; a long
+/// line is sampled at most [`REACH_SAMPLES`] times).
+pub(super) fn hunter_reachable(c: &Character, ctx: &Ctx<'_>) -> bool {
+    let (dx, dz) = (ctx.hunter.x - c.pos[0], ctx.hunter.z - c.pos[2]);
+    let d = (dx * dx + dz * dz).sqrt();
+    let n = ((d / 64.0) as usize).clamp(1, REACH_SAMPLES);
+    let mut p = c.pos;
+    (1..=n).all(|s| {
+        let f = s as f32 / n as f32;
+        p[0] = c.pos[0] + dx * f;
+        p[2] = c.pos[2] + dz * f;
+        !crate::dino::check_place_collision(ctx.area, &mut p, true, true)
+    })
+}
+
+/// The most samples [`hunter_reachable`] takes.
+const REACH_SAMPLES: usize = 48;

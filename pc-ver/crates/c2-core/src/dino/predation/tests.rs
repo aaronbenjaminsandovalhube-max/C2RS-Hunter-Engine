@@ -279,6 +279,67 @@ fn hunter_first_predators_drop_prey_for_the_hunter() {
     assert_eq!(h.chars[0].predation.goal, Goal::Hunt(1));
 }
 
+fn custom(prefers: &[&str]) -> Predation {
+    Predation {
+        priority: Priority::Custom,
+        animals: prefers
+            .iter()
+            .map(|n| Animal {
+                name: (*n).into(),
+                prefers_hunter: true,
+                ..Animal::default()
+            })
+            .collect(),
+        ..Predation::default()
+    }
+}
+
+/// A raptor after the hunter, a stego 2500 units on, under `p`.
+fn after_the_hunter(p: &Predation, area: &Area) -> Goal {
+    let mut h = herd(p, area, &[(RAPTOR, 0.0), (STEGO, 2500.0)]);
+    h.chars[0].aware_hunter = true;
+    h.chars[0].state = 1;
+    h.chars[0].afraid_time = 60_000;
+    run(&mut h, area, 1_000, |_| false);
+    h.chars[0].predation.goal
+}
+
+#[test]
+fn custom_priority_follows_the_tag_per_animal() {
+    let area = Area::flat(10);
+    assert_eq!(
+        after_the_hunter(&custom(&["Raptor"]), &area),
+        Goal::None,
+        "tagged: the hunter first"
+    );
+    assert_eq!(
+        after_the_hunter(&custom(&[]), &area),
+        Goal::Hunt(1),
+        "untagged: prey first"
+    );
+    assert_eq!(
+        after_the_hunter(&custom(&["Stego"]), &area),
+        Goal::Hunt(1),
+        "another animal's tag changes nothing"
+    );
+}
+
+#[test]
+fn custom_priority_drops_a_hunter_out_of_reach_for_near_prey() {
+    let mut area = Area::flat(10);
+    // Water across the way to the hunter (west of the animals).
+    for x in 380..440usize {
+        for z in 0..c2_formats::map::MAP_SIZE {
+            area.map.flags[crate::area::idx(x, z)] |= crate::area::cell_flags::WATER;
+        }
+    }
+    assert_eq!(
+        after_the_hunter(&custom(&["Raptor"]), &area),
+        Goal::Hunt(1),
+        "the tagged raptor cannot reach the hunter: it takes the prey"
+    );
+}
+
 #[test]
 fn a_scavenger_eats_from_a_body_once_and_runs() {
     let area = Area::flat(10);

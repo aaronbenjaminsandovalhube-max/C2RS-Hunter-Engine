@@ -7709,3 +7709,11 @@ uniquely named items are unchanged, so existing recipes load as before.
   a tagged carnivore whose straight line to the player is blocked (`check_place_collision`, 64-unit steps,
   at most 48 samples) is not held by him and hunts near prey. Prey out of reach is not checked, as under `prey`.
   Launcher: a third "Carnivores go for" option and a "Priority target: hunter" column in the Animals grid.
+
+## 2026-11-19 — Wii U: the old flat `carnivores-probe` install is retired
+
+The per-title `.wuhb` installs replace the flat `wiiu/apps/carnivores-probe/` layout. Validated in play:
+frame time averages 16-18 ms on vanilla and stays near 22 ms at worst on the heavier modded instances.
+Saves and trophies from the flat install are not migrated (start fresh); an archived copy of the original
+flat files is kept outside the repository. The `--rpx` build still reads `wiiu/apps/carnivores-probe/`
+by design, and that path in the README remains correct.

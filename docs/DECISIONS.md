@@ -25,6 +25,24 @@ that no add-on changed now keeps its own game's identity; a slot by name is writ
 agrees. This restores the source's behaviour and matches builds without add-ons. Details:
 [SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.11.
 
+## 2026-11-19 — Wii U DHC OS: the 3DS approach, TV and GamePad alike
+
+- **Reskin, not a second menu.** The Wii U keeps its own setup steps (`perf-probe/src/menu.rs`)
+  and gains the terminal's palette, square frames, boot log and title layout, as the 3DS did.
+  The PC `Terminal` state machine is not ported; the shared model is `c2_core::dhc` data
+  (`Catalog`, `Rules`, `boot_log`, the book and survey files), which the Wii U already depends on.
+- **Scope: both surfaces.** The TV and the GamePad show the same terminal look; per-surface
+  layouts (TV 1280x720, GamePad) come after the look, with the field guide screens. TV-only and
+  GamePad-only play stay supported.
+- **Switch.** `dhc_terminal` in the Wii U settings, default on as on the 3DS; `dhc_terminal=0`
+  keeps the current menus. Play Vanilla and the stock look are unaffected.
+- **Gate change.** The 2026-11-16 entry made the port wait on CEMU-01 and memory budgets. The
+  look (palette, title, boot) only changes drawing and does not touch the load lifecycle, so it
+  proceeds; later slices keep the CEMU-01 checkpoints and measure memory before adding assets.
+- **PROFILE** is the existing hunter record page (`Id::Record`): the Wii U keeps one hunter, so there
+  is no profiles list. In the terminal title it is the last button, as on the 3DS.
+- Supersedes the "Wii U: not changed" line of the 2026-11-16 launcher entry once slice 1 ships.
+
 ## 2026-11-19 — A one-time launcher notice for recipes made before 0.8.0
 
 - The species registry is on for every instance from 0.8.0 (D40), so recipes made earlier can build

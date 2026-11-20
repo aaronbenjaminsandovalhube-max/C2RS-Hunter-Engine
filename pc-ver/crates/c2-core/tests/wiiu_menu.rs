@@ -30,6 +30,9 @@ mod hunt_setup;
 #[path = "../../../../wiiu-ver/perf-probe/src/ui.rs"]
 mod ui;
 #[allow(dead_code)]
+#[path = "../../../../wiiu-ver/perf-probe/src/dhc_look.rs"]
+mod dhc_look;
+#[allow(dead_code)]
 // The Wii U sources keep their own workspace's style.
 #[rustfmt::skip]
 #[allow(
@@ -74,8 +77,16 @@ fn font() -> ui::Font {
     ui::Font::new(bytes.map(|b| &*Box::leak(b.into_boxed_slice())))
 }
 
-/// The menu with the original game (C2_ORIGINAL_HUNTDAT); `None` without.
+/// The menu with the original game (C2_ORIGINAL_HUNTDAT), in the original
+/// look (hexagons); `None` without.
 fn menu_with_files() -> Option<Menu> {
+    let mut m = terminal_menu()?;
+    m.load_settings("dhc_terminal=0\n");
+    Some(m)
+}
+
+/// The same menu in the DHC OS look (lists); `None` without the game.
+fn terminal_menu() -> Option<Menu> {
     let (_, inst) = wiiu_common::original()?;
     let mut m = Menu::new(font());
     m.set_install(inst);
@@ -186,7 +197,7 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
     assert!(m.loading);
     shot(&m, "7-loading");
     m.open_title();
-    for _ in 0..4 {
+    while m.focus != Id::Settings {
         m.input(DOWN);
     }
     m.input(A);
@@ -204,6 +215,8 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
     assert_eq!(m.action, Action::MainMenu);
 
     // Survival picks its own roster; this page only chooses Classic/Modded.
+    // (The game offers it only when the launcher's switch is on.)
+    m.install.as_mut().unwrap().inst.survival = true;
     m.open_title();
     m.input(DOWN);
     m.input(A);
@@ -387,7 +400,17 @@ fn part_times() {
 // at both sizes, through a walk over every page.
 #[test]
 fn partial_redraws_match_full_draws() {
-    let Some(mut m) = menu_with_files() else {
+    partial_redraws(menu_with_files);
+}
+
+// The same in the DHC OS look, whose lists scroll.
+#[test]
+fn terminal_partial_redraws_match_full_draws() {
+    partial_redraws(terminal_menu);
+}
+
+fn partial_redraws(make: fn() -> Option<Menu>) {
+    let Some(mut m) = make() else {
         return;
     };
     let sizes = [(1920usize, 1080usize), (854, 480)];
@@ -407,10 +430,12 @@ fn partial_redraws_match_full_draws() {
             let pitch = w.next_multiple_of(32);
             m.draw(&mut ui::Canvas::new(&mut kept[k], pitch, w, h));
             let mut full = vec![0u8; pitch * h * 4];
-            let mut fresh = menu_with_files().unwrap();
+            let mut fresh = make().unwrap();
             fresh.page = m.page;
             fresh.focus = m.focus;
             fresh.choice = m.choice;
+            fresh.scroll = m.scroll;
+            fresh.loading = m.loading;
             fresh.draw(&mut ui::Canvas::new(&mut full, pitch, w, h));
             let differ = (0..h)
                 .flat_map(|y| (0..w).map(move |x| (x, y)))
@@ -755,4 +780,73 @@ fn multi_ammo_asks_half_or_full_and_both_settings_are_saved() {
             .1;
         assert!(r.y + r.h <= 586.0);
     }
+}
+
+// The DHC OS look lists areas, animals and weapons as rows that scroll, with
+// the picture and text of the focused row in the info panel.
+#[test]
+fn terminal_lists_scroll_and_pick() {
+    let Some(mut m) = terminal_menu() else {
+        return;
+    };
+    // The title: the 3DS terminal's order, the profile last.
+    let ids: Vec<Id> = m.items().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids.first(), Some(&Id::Play));
+    assert_eq!(ids.last(), Some(&Id::Record));
+    shot(&m, "t1-title");
+    m.input(A);
+    assert_eq!(m.page, Page::Area);
+    let rows = |m: &Menu, f: fn(&Id) -> bool| m.items().iter().filter(|(id, _)| f(id)).count();
+    let areas = |id: &Id| matches!(id, Id::Area(_));
+    assert!(rows(&m, areas) > 1, "no area rows");
+    // Rows are stacked, one per line, with room for the picture panel.
+    let r: Vec<_> = m.items().into_iter().filter(|(id, _)| areas(id)).collect();
+    assert!(r[1].1.y > r[0].1.y && (r[1].1.x - r[0].1.x).abs() < 1.0);
+    assert!(r.iter().all(|(_, b)| b.x + b.w <= 800.0), "rows run under the info panel");
+    // Down walks the rows; the focused row stays on screen as the list scrolls.
+    for _ in 0..40 {
+        m.input(DOWN);
+        if let Id::Area(i) = m.focus {
+            assert!(m.items().iter().any(|(id, _)| *id == Id::Area(i)), "focus {i} scrolled off");
+        }
+    }
+    shot(&m, "t2-area");
+    m.input(R);
+    assert_eq!(m.page, Page::Animals);
+    let count = m.items().iter().filter(|(id, _)| matches!(id, Id::Animal(_))).count();
+    assert!(count > 1);
+    let (first, start) = (m.focus, m.choice.animals);
+    m.input(A);
+    m.input(DOWN);
+    m.input(A);
+    assert_eq!(m.choice.animals ^ start, 0b11, "two rows toggled (focus began on {first:?})");
+    for _ in 0..60 {
+        m.input(DOWN);
+        if let Id::Animal(i) = m.focus {
+            assert!(m.items().iter().any(|(id, _)| *id == Id::Animal(i)), "animal {i} scrolled off");
+        }
+    }
+    shot(&m, "t3-animals");
+    // A tap on a row focuses and toggles it.
+    let (id, row) = m.items().into_iter().find(|(id, _)| matches!(id, Id::Animal(_))).unwrap();
+    let before = m.choice.animals;
+    let (cx, cy) = row.center();
+    assert!(m.touch(cx, cy));
+    assert_eq!(m.focus, id);
+    assert_ne!(m.choice.animals, before);
+    // The scroll strip pages the list.
+    let top = m.scroll[1];
+    // The strip's lower half pages down, the upper half back up.
+    let strip_x = 40.0 + 740.0 - 12.0;
+    assert!(m.touch(strip_x, 96.0 + 500.0));
+    assert!(m.scroll[1] >= top);
+    assert!(m.touch(strip_x, 96.0 + 5.0));
+    assert!(m.scroll[1] <= top.max(1));
+    m.input(R);
+    assert_eq!(m.page, Page::Gear);
+    shot(&m, "t4-gear");
+    m.input(B);
+    m.input(B);
+    m.input(B);
+    assert_eq!(m.page, Page::Title);
 }

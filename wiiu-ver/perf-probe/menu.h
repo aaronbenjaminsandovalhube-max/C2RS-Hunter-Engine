@@ -35,6 +35,7 @@ extern uint32_t c2_menu_action(void *);
 extern void c2_menu_choice(void *, HuntChoice *);
 extern void c2_menu_draw(void *, uint8_t *, uint32_t, uint32_t, uint32_t);
 extern void c2_menu_drawn(void *);
+extern uint32_t c2_menu_tick(void *);
 extern void c2_menu_load_profile(void *, uint32_t, const uint8_t *, uint32_t);
 extern uint32_t c2_menu_profile(void *, uint32_t, uint8_t *, uint32_t);
 /* The hunt overlay: 1024x1024 texture, up to 13 quads of 6 vertices; flags

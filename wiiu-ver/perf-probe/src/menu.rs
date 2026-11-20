@@ -4,6 +4,7 @@
 //! Independent of GX2; C feeds it buttons and touches and shows the canvas.
 //! It also keeps the hunter's save (trophies, score) and record (every kill),
 //! and the install (`install.rs`) whose areas, animals and weapons it lists.
+use crate::dhc_look::Theme;
 use crate::hunt_setup::{HuntChoice, MODE_HUNT, MODE_SURVIVAL, MODE_TROPHY};
 use crate::install::{Install, Pick};
 use c2_core::record::{Mode, Record};
@@ -11,6 +12,13 @@ use c2_formats::sav::{self, Save};
 use crate::ui::{in_hex, measure, rect, Canvas, Clip, Font, Image, Rect, Rgba, TileCache, HEIGHT, WIDTH};
 use core::cell::RefCell;
 use alloc::{format, string::String, vec::Vec};
+use core::sync::atomic::{AtomicBool, Ordering};
+
+/// The terminal's boot log has played this run.
+static BOOTED: AtomicBool = AtomicBool::new(false);
+/// Frames a boot line takes, and the hold after the last (60 fps).
+const BOOT_LINE_FRAMES: u32 = 7;
+const BOOT_HOLD_FRAMES: u32 = 30;
 
 /// The pictures every game has, under `HUNTDAT/MENU/` (by slot); the
 /// areas', animals' and weapons' follow (`Menu::set_install`).
@@ -56,17 +64,9 @@ const SURVIVAL_HELP: [&str; 2] = [
     "All eligible animals. Budget starts at twice the cheapest attacker; +10% per round.",
 ];
 
-const BG: Rgba = [16, 22, 16, 255];
-const PANEL: Rgba = [32, 44, 30, 255];
-const EDGE: Rgba = [90, 110, 68, 255];
-const GOLD: Rgba = [240, 200, 70, 255];
-const TEXT: Rgba = [160, 210, 130, 255];
-const WHITE: Rgba = [255, 255, 255, 255];
-const DIM: Rgba = [120, 128, 112, 255];
-const RED: Rgba = [240, 80, 60, 255];
-const SHADOW: Rgba = [0, 0, 0, 200];
-/// Behind a picture drawn from a model (a roamer's).
-const PORTRAIT_BACK: Rgba = PANEL;
+/// Behind a picture drawn from a model (a roamer's): baked in when the
+/// install opens, so it keeps the original look.
+const PORTRAIT_BACK: Rgba = crate::dhc_look::LEGACY.panel;
 
 /// Buttons, as C passes them (edges, one bit each).
 pub mod button {
@@ -90,6 +90,13 @@ pub enum Action {
     Exit = 2,
     Restart = 3,
     MainMenu = 4,
+}
+
+/// A list row's pick marker: several picks, or one.
+#[derive(Clone, Copy)]
+enum Mark {
+    Check,
+    Radio,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +144,8 @@ pub enum Id {
     MultiAmmo,
     FreeObserver,
     BoundedFlee,
+    /// The DHC OS look (settings row).
+    DhcTerminal,
     Restart,
     MainMenu,
 }
@@ -169,6 +178,12 @@ pub struct Menu {
     /// Multi ammo's question: the gear page's Tranquilizer / Observer
     /// rows read Half tranq / Full tranq until one is picked.
     tranq_ask: bool,
+    /// The DHC OS look is on (`settings.txt` `dhc_terminal`, default on).
+    dhc_terminal: bool,
+    /// The first visible row of the area, animal and weapon lists (DHC OS look).
+    pub scroll: [usize; 3],
+    /// The DHC OS boot log and the frames it has run (`None`: not booting).
+    boot: Option<(Vec<String>, u32)>,
 }
 
 // What decides which parts of the screen an input changed.
@@ -180,6 +195,7 @@ struct Shown {
     message: Option<&'static str>,
     loading: bool,
     tranq_ask: bool,
+    scroll: [usize; 3],
 }
 /// The hunter's files, as C asks for them.
 pub const PROFILE_SAVE: u32 = 0;
@@ -206,7 +222,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     })
 }
 
-const SETTINGS_ROWS: [Id; 13] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee];
+const SETTINGS_ROWS: [Id; 14] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal];
 
 const SQRT3: f32 = 1.732_050_8;
 
@@ -306,7 +322,15 @@ impl Menu {
             full: true,
             dirty: Vec::new(),
             tranq_ask: false,
+            dhc_terminal: true,
+            scroll: [0; 3],
+            boot: None,
         }
+    }
+
+    /// The colours the menu draws in.
+    pub fn theme(&self) -> &'static Theme {
+        Theme::pick(self.dhc_terminal)
     }
 
     /// The game to offer: its lists, and its menu pictures and descriptions
@@ -431,6 +455,43 @@ impl Menu {
         self.action = Action::None;
         self.loading = false;
         self.message = None;
+        // The terminal boots once a run, before the first title.
+        if self.dhc_terminal && self.install.is_some() && !BOOTED.swap(true, Ordering::Relaxed) {
+            self.boot = Some((self.boot_lines(), 0));
+        }
+    }
+
+    /// What the boot log reports: the game's lists and the island rules
+    /// (`c2_core::dhc::terminal::boot_log`).
+    fn boot_lines(&self) -> Vec<String> {
+        use c2_core::dhc::{Catalog, Item, Rules};
+        let Some(n) = self.install.as_ref() else { return Vec::new() };
+        let items = |v: &mut dyn Iterator<Item = &str>| v.map(|s| Item::new(s, 0)).collect::<Vec<_>>();
+        let cat = Catalog {
+            areas: items(&mut n.areas.iter().map(|a| a.name.as_str())),
+            animals: items(&mut n.animals.iter().take(n.menu_animals).map(|a| a.name.as_str())),
+            weapons: items(&mut n.weapons.iter().map(String::as_str)),
+            equipment: items(&mut EQUIPMENT_NAMES.into_iter()),
+        };
+        let rules = Rules { dhc: n.dhc.clone(), limits: Default::default() };
+        c2_core::dhc::terminal::boot_log(&cat, &rules)
+    }
+
+    /// One frame of the boot log: returns whether the screen changed.
+    pub fn tick(&mut self) -> bool {
+        let Some((lines, frames)) = self.boot.as_mut() else { return false };
+        *frames += 1;
+        let shown = *frames / BOOT_LINE_FRAMES;
+        if *frames % BOOT_LINE_FRAMES == 0 && (shown as usize) <= lines.len() {
+            self.full = true;
+            return true;
+        }
+        if *frames >= lines.len() as u32 * BOOT_LINE_FRAMES + BOOT_HOLD_FRAMES {
+            self.boot = None;
+            self.full = true;
+            return true;
+        }
+        false
     }
 
     pub fn open_death(&mut self, shots: u32, kills: u32) {
@@ -501,9 +562,9 @@ impl Menu {
     pub fn settings_text(&self) -> String {
         let c = &self.choice;
         format!(
-            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\n",
+            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
-            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee
+            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32
         )
     }
 
@@ -513,6 +574,12 @@ impl Menu {
         let c = &mut self.choice;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
+            if k.trim() == "dhc_terminal" {
+                if let Ok(v) = v.trim().parse::<u32>() {
+                    self.dhc_terminal = v != 0;
+                }
+                continue;
+            }
             if k.trim() == "animals" {
                 if let Ok(v) = v.trim().parse::<u64>() {
                     c.animals = v;
@@ -570,14 +637,23 @@ impl Menu {
             Page::Title => {
                 // Survival only when the game offers it (the launcher's switch).
                 let offered = self.install.as_ref().is_some_and(|n| n.survival_offered());
-                let ids = [Id::Play, Id::Survival, Id::Trophies, Id::Record, Id::Settings, Id::Exit];
+                // DHC OS: the 3DS terminal's order, the hunter's profile last.
+                let ids = if self.dhc_terminal {
+                    [Id::Play, Id::Survival, Id::Trophies, Id::Settings, Id::Exit, Id::Record]
+                } else {
+                    [Id::Play, Id::Survival, Id::Trophies, Id::Record, Id::Settings, Id::Exit]
+                };
                 for (i, id) in ids.into_iter().filter(|&id| offered || id != Id::Survival).enumerate() {
                     v.push((id, rect(72.0, 258.0 + i as f32 * 64.0, 420.0, 54.0)));
                 }
             }
             Page::Area => {
-                for (i, r) in fit_honeycomb(self.area_count(), rect(40.0, 96.0, 740.0, 410.0), 94.5).into_iter().enumerate() {
-                    v.push((Id::Area(i), r));
+                if self.list_geometry().is_some() {
+                    self.list_items(&mut v, Id::Area);
+                } else {
+                    for (i, r) in fit_honeycomb(self.area_count(), rect(40.0, 96.0, 740.0, 410.0), 94.5).into_iter().enumerate() {
+                        v.push((Id::Area(i), r));
+                    }
                 }
                 for i in 0..3 {
                     // Only the times of day the instance offers.
@@ -589,8 +665,12 @@ impl Menu {
             }
             Page::Animals => {
                 if !self.survival() {
-                    for (i, r) in fit_honeycomb(self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().enumerate() {
-                        v.push((Id::Animal(i), r));
+                    if self.list_geometry().is_some() {
+                        self.list_items(&mut v, Id::Animal);
+                    } else {
+                        for (i, r) in fit_honeycomb(self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().enumerate() {
+                            v.push((Id::Animal(i), r));
+                        }
                     }
                 }
                 if self.survival() {
@@ -601,8 +681,12 @@ impl Menu {
                 }
             }
             Page::Gear => {
-                for (i, r) in fit_honeycomb(self.weapon_count(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().enumerate() {
-                    v.push((Id::Weapon(i), r));
+                if self.list_geometry().is_some() {
+                    self.list_items(&mut v, Id::Weapon);
+                } else {
+                    for (i, r) in fit_honeycomb(self.weapon_count(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().enumerate() {
+                        v.push((Id::Weapon(i), r));
+                    }
                 }
                 let mut gear = alloc::vec![Id::Equip(0), Id::Equip(1), Id::Equip(2), Id::Equip(3), Id::Tranq, Id::Observer];
                 if self.choice.dynamic_time != 0 { gear.extend([Id::Equip(4), Id::Equip(5)]); }
@@ -614,8 +698,8 @@ impl Menu {
                 // Settings the instance fixes aren't shown.
                 let rows = SETTINGS_ROWS.into_iter().filter(|&id| !lock_of(id).is_some_and(|l| self.inst().is_some_and(|r| r.is_locked(l))));
                 for (i, id) in rows.enumerate() {
-                    // Thirteen rows above the help line at 586.
-                    v.push((id, rect(200.0, 92.0 + i as f32 * 37.0, 880.0, 34.0)));
+                    // Fourteen rows above the help line at 586.
+                    v.push((id, rect(200.0, 90.0 + i as f32 * 34.0, 880.0, 31.0)));
                 }
             }
             Page::Death => {
@@ -637,6 +721,92 @@ impl Menu {
         self.choice.mode == MODE_SURVIVAL
     }
 
+    // ---- The DHC OS lists ---------------------------------------------
+    // With the terminal look the area, animal and weapon pages are lists
+    // (as on Android) that scroll, with the picture and text of the focused
+    // row in the info panel beside them; the original look keeps the hexagons.
+
+    /// The page's list: its scroll slot, length, frame and row height.
+    fn list_geometry(&self) -> Option<(usize, usize, Rect, f32)> {
+        if !self.dhc_terminal {
+            return None;
+        }
+        match self.page {
+            Page::Area => Some((0, self.area_count(), rect(40.0, 96.0, 740.0, 396.0), 36.0)),
+            Page::Animals if !self.survival() => Some((1, self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 40.0)),
+            Page::Gear => Some((2, self.weapon_count(), rect(40.0, 96.0, 740.0, 216.0), 36.0)),
+            _ => None,
+        }
+    }
+
+    /// The list slot and row an item stands for.
+    fn list_index(id: Id) -> Option<(usize, usize)> {
+        match id {
+            Id::Area(i) => Some((0, i)),
+            Id::Animal(i) => Some((1, i)),
+            Id::Weapon(i) => Some((2, i)),
+            _ => None,
+        }
+    }
+
+    /// The rows now on screen, as items (`make` is the item's constructor).
+    fn list_items(&self, v: &mut Vec<(Id, Rect)>, make: fn(usize) -> Id) {
+        let Some((kind, count, frame, row)) = self.list_geometry() else { return };
+        let rows = (frame.h / row) as usize;
+        let first = self.scroll[kind].min(count.saturating_sub(rows));
+        for (n, i) in (first..count.min(first + rows)).enumerate() {
+            v.push((make(i), rect(frame.x, frame.y + n as f32 * row, frame.w - 24.0, row - 4.0)));
+        }
+    }
+
+    /// Scroll the focused row into view.
+    fn reveal(&mut self) {
+        let Some((kind, count, frame, row)) = self.list_geometry() else { return };
+        let Some((k, i)) = Self::list_index(self.focus) else { return };
+        if k != kind {
+            return;
+        }
+        let rows = (frame.h / row) as usize;
+        let at = &mut self.scroll[kind];
+        if i < *at {
+            *at = i;
+        } else if i >= *at + rows {
+            *at = i + 1 - rows;
+        }
+        *at = (*at).min(count.saturating_sub(rows));
+    }
+
+    /// Up and down walk the list a row at a time, scrolling as needed;
+    /// false at either end (the geometric move takes over).
+    fn step_list(&mut self, dy: i32) -> bool {
+        let Some((kind, count, _, _)) = self.list_geometry() else { return false };
+        let Some((k, i)) = Self::list_index(self.focus) else { return false };
+        let next = i as i32 + dy;
+        if k != kind || dy == 0 || next < 0 || next as usize >= count {
+            return false;
+        }
+        self.focus = match kind {
+            0 => Id::Area(next as usize),
+            1 => Id::Animal(next as usize),
+            _ => Id::Weapon(next as usize),
+        };
+        self.reveal();
+        true
+    }
+
+    /// A tap on the list's scroll strip pages it; true when it was there.
+    fn scroll_tap(&mut self, x: f32, y: f32) -> bool {
+        let Some((kind, count, frame, row)) = self.list_geometry() else { return false };
+        if !rect(frame.x + frame.w - 24.0, frame.y, 24.0, frame.h).contains(x, y) {
+            return false;
+        }
+        let rows = (frame.h / row) as usize;
+        let page = rows.saturating_sub(1).max(1);
+        let at = &mut self.scroll[kind];
+        *at = if y < frame.y + frame.h * 0.5 { at.saturating_sub(page) } else { (*at + page).min(count.saturating_sub(rows)) };
+        true
+    }
+
     fn hexagonal(id: Id) -> bool {
         matches!(id, Id::Area(_) | Id::Animal(_) | Id::Weapon(_))
     }
@@ -649,6 +819,15 @@ impl Menu {
 
     /// Button edges; returns whether anything changed (redraw).
     pub fn input(&mut self, buttons: u32) -> bool {
+        if self.boot.is_some() {
+            // Any button skips the boot log.
+            if buttons != 0 {
+                self.boot = None;
+                self.full = true;
+                return true;
+            }
+            return false;
+        }
         let before = self.shown();
         let changed = self.input_inner(buttons);
         self.mark(before);
@@ -657,6 +836,11 @@ impl Menu {
 
     /// A GamePad touch in logical coordinates; returns whether it hit.
     pub fn touch(&mut self, x: f32, y: f32) -> bool {
+        if self.boot.is_some() {
+            self.boot = None;
+            self.full = true;
+            return true;
+        }
         let before = self.shown();
         let hit = self.touch_inner(x, y);
         self.mark(before);
@@ -664,7 +848,7 @@ impl Menu {
     }
 
     fn shown(&self) -> Shown {
-        Shown { page: self.page, focus: self.focus, choice: self.choice, message: self.message, loading: self.loading, tranq_ask: self.tranq_ask }
+        Shown { page: self.page, focus: self.focus, choice: self.choice, message: self.message, loading: self.loading, tranq_ask: self.tranq_ask, scroll: self.scroll }
     }
 
     // Record the screen areas that differ from `before`.
@@ -679,7 +863,7 @@ impl Menu {
         }
         let rect_of = |items: &[(Id, Rect)], id: Id| items.iter().find(|(i, _)| *i == id).map(|(_, r)| *r);
         let items = self.items();
-        if now.choice != before.choice || now.tranq_ask != before.tranq_ask {
+        if now.choice != before.choice || now.tranq_ask != before.tranq_ask || now.scroll != before.scroll {
             self.dirty.push(CONTENT);
         }
         for id in [before.focus, now.focus] {
@@ -715,7 +899,7 @@ impl Menu {
             return true;
         }
         for (bit, dir) in [(UP, (0, -1)), (DOWN, (0, 1)), (LEFT, (-1, 0)), (RIGHT, (1, 0))] {
-            if buttons & bit != 0 {
+            if buttons & bit != 0 && !self.step_list(dir.1) {
                 self.move_focus(dir);
             }
         }
@@ -736,6 +920,7 @@ impl Menu {
                 self.go(SETUP[at + 1]);
             }
         }
+        self.reveal();
         true
     }
 
@@ -743,8 +928,12 @@ impl Menu {
         if self.loading {
             return false;
         }
+        if self.scroll_tap(x, y) {
+            return true;
+        }
+        let hexes = !self.dhc_terminal;
         let hit = self.items().into_iter().find(|(id, r)| {
-            if Self::hexagonal(*id) { in_hex(r, x, y) } else { r.contains(x, y) }
+            if hexes && Self::hexagonal(*id) { in_hex(r, x, y) } else { r.contains(x, y) }
         });
         let Some((id, r)) = hit else { return false };
         self.message = None;
@@ -801,6 +990,7 @@ impl Menu {
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
         };
+        self.reveal();
     }
 
     fn back(&mut self) {
@@ -1060,6 +1250,10 @@ impl Menu {
             Id::MultiAmmo => c.multi_ammo ^= 1,
             Id::FreeObserver => c.free_observer ^= 1,
             Id::BoundedFlee => c.bounded_flee ^= 1,
+            Id::DhcTerminal => {
+                self.dhc_terminal = !self.dhc_terminal;
+                self.full = true;
+            }
             Id::Hints => c.hints ^= 1,
             Id::AllHuntable => {
                 c.all_huntable ^= 1;
@@ -1087,7 +1281,17 @@ impl Menu {
     }
 
     fn draw_all(&self, c: &mut Canvas) {
-        c.fill(rect(0.0, 0.0, WIDTH, HEIGHT), BG);
+        let t = self.theme();
+        c.fill(rect(0.0, 0.0, WIDTH, HEIGHT), t.bg);
+        if let Some((lines, frames)) = &self.boot {
+            let shown = (*frames / BOOT_LINE_FRAMES) as usize;
+            for (i, l) in lines.iter().take(shown).enumerate() {
+                let last = i + 1 == lines.len();
+                c.text(&self.font, 96.0, 90.0 + i as f32 * 40.0, 28.0, if last { t.white } else if i == 0 { t.white } else { t.text }, l);
+            }
+            c.text(&self.font, 96.0, 660.0, 20.0, t.dim, "Any button or touch: skip");
+            return;
+        }
         match self.page {
             Page::Title => self.draw_title(c),
             Page::Settings => self.draw_settings(c),
@@ -1103,15 +1307,18 @@ impl Menu {
                 MODE_SURVIVAL => "Loading survival...",
                 _ => "Loading hunt...",
             };
-            c.fill(r, PANEL);
-            c.frame(r, 3.0, GOLD);
-            c.text_centered(&self.font, r, 36.0, GOLD, what);
+            c.fill(r, t.panel);
+            c.frame(r, 3.0, t.gold);
+            c.text_centered(&self.font, r, 36.0, t.gold, what);
         }
     }
 
     fn shadowed(&self, c: &mut Canvas, x: f32, y: f32, size: f32, col: Rgba, s: &str) -> f32 {
+        let t = self.theme();
         let o = (size / 16.0).max(1.5);
-        c.text(&self.font, x + o, y + o, size, SHADOW, s);
+        if t.shadow[3] != 0 {
+            c.text(&self.font, x + o, y + o, size, t.shadow, s);
+        }
         c.text(&self.font, x, y, size, col, s)
     }
 
@@ -1121,21 +1328,24 @@ impl Menu {
     }
 
     fn button(&self, c: &mut Canvas, r: Rect, label: &str, focused: bool, enabled: bool) {
-        c.fill(r, if focused { [52, 70, 44, 255] } else { PANEL });
-        c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { WHITE } else { EDGE });
-        c.text_centered(&self.font, r, 26.0, if enabled { WHITE } else { DIM }, label);
+        let t = self.theme();
+        c.fill(r, if focused { t.focus } else { t.panel });
+        c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { t.white } else { t.edge });
+        c.text_centered(&self.font, r, 26.0, if enabled { t.white } else { t.dim }, label);
     }
 
     fn toggle(&self, c: &mut Canvas, r: Rect, label: &str, on: bool, focused: bool, enabled: bool) {
-        c.fill(r, if focused { [52, 70, 44, 255] } else { PANEL });
-        c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { WHITE } else if on && enabled { GOLD } else { EDGE });
-        c.text(&self.font, r.x + 18.0, r.y + (r.h - 24.0) * 0.5, 24.0, if enabled { WHITE } else { DIM }, label);
+        let t = self.theme();
+        c.fill(r, if focused { t.focus } else { t.panel });
+        c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { t.white } else if on && enabled { t.gold } else { t.edge });
+        c.text(&self.font, r.x + 18.0, r.y + (r.h - 24.0) * 0.5, 24.0, if enabled { t.white } else { t.dim }, label);
         let state = flag(on as u32);
         let w = measure(&self.font, 24.0, state);
-        c.text(&self.font, r.x + r.w - 18.0 - w, r.y + (r.h - 24.0) * 0.5, 24.0, if on && enabled { GOLD } else { DIM }, state);
+        c.text(&self.font, r.x + r.w - 18.0 - w, r.y + (r.h - 24.0) * 0.5, 24.0, if on && enabled { t.gold } else { t.dim }, state);
     }
 
     fn draw_title(&self, c: &mut Canvas) {
+        let t = self.theme();
         if let Some(art) = self.pic(PIC_MENU) {
             // The Spinosaurus from the original title picture: its right
             // part, below the painted logo and clear of the painted buttons.
@@ -1144,13 +1354,28 @@ impl Menu {
             let w = HEIGHT * src.w / src.h;
             c.image_cached(&mut self.tiles.borrow_mut(), PIC_MENU as u32, art, src, rect(WIDTH - w, 0.0, w, HEIGHT), Clip::None, 1.0);
         }
-        c.fill(rect(0.0, 0.0, 540.0, HEIGHT), BG);
-        c.fade_right(rect(540.0, 0.0, 120.0, HEIGHT), BG);
+        c.fill(rect(0.0, 0.0, 540.0, HEIGHT), t.bg);
+        c.fade_right(rect(540.0, 0.0, 120.0, HEIGHT), t.bg);
         let name = self.game_name().to_ascii_uppercase();
         let size = (76.0f32).min(76.0 * 440.0 / measure(&self.font, 76.0, &name).max(1.0));
-        self.shadowed(c, 72.0, 110.0 + (76.0 - size) * 0.5, size, GOLD, &name);
-        self.shadowed(c, 76.0, 200.0, 28.0, TEXT, "Classic, rebuilt for Wii U");
+        self.shadowed(c, 72.0, 110.0 + (76.0 - size) * 0.5, size, t.gold, &name);
+        self.shadowed(c, 76.0, 200.0, 28.0, t.text, "Classic, rebuilt for Wii U");
+        if self.dhc_terminal {
+            self.terminal_header(c);
+        }
         for (id, r) in self.items() {
+            if self.dhc_terminal {
+                let label = match id {
+                    Id::Play => "> PLAY",
+                    Id::Survival => "> SURVIVAL",
+                    Id::Trophies => "> TROPHY ROOM",
+                    Id::Settings => "> SETTINGS",
+                    Id::Record => "> PROFILE",
+                    _ => "> QUIT",
+                };
+                self.terminal_button(c, r, label, self.focus == id);
+                continue;
+            }
             let label = match id {
                 Id::Play => "Hunt",
                 Id::Survival => "Survival",
@@ -1162,37 +1387,102 @@ impl Menu {
             self.button(c, r, label, self.focus == id, true);
         }
         match &self.notice {
-            Some(n) => c.text(&self.font, 72.0, 660.0, 22.0, GOLD, n),
-            None => c.text(&self.font, 72.0, 660.0, 20.0, DIM, "A: select   D-pad: move   or tap the GamePad"),
+            Some(n) => c.text(&self.font, 72.0, 660.0, 22.0, t.gold, n),
+            None => c.text(&self.font, 72.0, 660.0, 20.0, t.dim, "A: select   D-pad: move   or tap the GamePad"),
         };
     }
 
+    /// A DHC OS button: a square frame and a left-aligned label.
+    fn terminal_button(&self, c: &mut Canvas, r: Rect, label: &str, focused: bool) {
+        let t = self.theme();
+        c.fill(r, if focused { t.focus } else { t.panel });
+        c.frame(r, if focused { 3.0 } else { 2.0 }, if focused { t.white } else { t.edge });
+        c.text(&self.font, r.x + 20.0, r.y + (r.h - 26.0) * 0.5, 26.0, if focused { t.white } else { t.text }, label);
+    }
+
+    /// The terminal's title: its header line and the hunter's record
+    /// (rank, score, trophies, kills, longest shot, best kill, wave).
+    fn terminal_header(&self, c: &mut Canvas) {
+        let t = self.theme();
+        c.text(&self.font, 72.0, 36.0, 24.0, t.white, "DINOHUNT CORP // DHC-OS");
+        c.fill(rect(72.0, 70.0, 420.0, 2.0), t.edge);
+        let r = &self.record;
+        let rank = ["BEGINNER", "ADVANCED", "EXPERT"][self.room.rank.clamp(0, 2) as usize];
+        let mut rows: Vec<(&str, String)> = alloc::vec![
+            ("RANK", String::from(rank)),
+            ("SCORE", format!("{}", self.room.score)),
+            ("TROPHIES", format!("{}", self.trophies())),
+            ("KILLS", format!("{}", self.room.total.success)),
+        ];
+        if let Some(k) = r.longest() {
+            rows.push(("LONGEST", format!("{:.0} m", k.range)));
+        }
+        if let Some(k) = r.best() {
+            rows.push(("BEST", format!("{} {}", k.score, k.animal.to_ascii_uppercase())));
+        }
+        if r.best_wave > 0 {
+            rows.push(("WAVE", format!("{}", r.best_wave)));
+        }
+        let panel = rect(820.0, 40.0, 420.0, 76.0 + rows.len() as f32 * 34.0);
+        c.fill(panel, [t.panel[0], t.panel[1], t.panel[2], 225]);
+        c.frame(panel, 2.0, t.edge);
+        let name = self.room.player_name().to_ascii_uppercase();
+        c.text(&self.font, panel.x + 20.0, panel.y + 14.0, 22.0, t.text, "HUNTER RECORD");
+        if !name.is_empty() {
+            let w = measure(&self.font, 22.0, &name);
+            c.text(&self.font, panel.x + panel.w - 20.0 - w, panel.y + 14.0, 22.0, t.dim, &name);
+        }
+        for (i, (k, v)) in rows.iter().enumerate() {
+            let y = panel.y + 56.0 + i as f32 * 34.0;
+            c.fill(rect(panel.x + 20.0, y + 28.0, panel.w - 40.0, 1.0), t.edge);
+            c.text(&self.font, panel.x + 20.0, y, 22.0, t.dim, k);
+            let w = measure(&self.font, 22.0, v);
+            c.text(&self.font, panel.x + panel.w - 20.0 - w, y, 22.0, t.white, v);
+        }
+    }
+
     fn header(&self, c: &mut Canvas, title: &str) {
-        c.gradient(rect(0.0, 0.0, WIDTH, 80.0), [36, 50, 32, 255], [22, 30, 20, 255]);
-        c.fill(rect(0.0, 80.0, WIDTH, 2.0), EDGE);
-        self.shadowed(c, 32.0, 22.0, 34.0, GOLD, title);
+        let t = self.theme();
+        c.gradient(rect(0.0, 0.0, WIDTH, 80.0), t.head_a, t.head_b);
+        c.fill(rect(0.0, 80.0, WIDTH, 2.0), t.edge);
+        self.shadowed(c, 32.0, 22.0, 34.0, t.gold, title);
     }
 
     fn draw_setup(&self, c: &mut Canvas) {
-        self.header(c, if self.survival() { "Choose survival mode" } else { "Hunt setup" });
-        let mut x = 460.0;
+        let t = self.theme();
+        let term = self.dhc_terminal;
+        let title = match (self.survival(), term, self.page) {
+            (true, false, _) => "Choose survival mode",
+            (true, true, _) => "SURVIVAL // SELECT",
+            (false, false, _) => "Hunt setup",
+            (false, true, Page::Area) => "HUNT SETUP // AREA",
+            (false, true, Page::Animals) => "HUNT SETUP // TARGETS",
+            (false, true, _) => "HUNT SETUP // ARMS & GEAR",
+        };
+        self.header(c, title);
+        let mut x = if term { 560.0 } else { 460.0 };
         let animals = if self.survival() { "Waves" } else { "Animals" };
-        for (i, (page, name)) in SETUP.iter().filter(|_| !self.survival()).zip(["Area", animals, "Weapons & gear"]).enumerate() {
+        let names = if term { ["AREA", "TARGETS", "ARMS & GEAR"] } else { ["Area", animals, "Weapons & gear"] };
+        for (i, (page, name)) in SETUP.iter().filter(|_| !self.survival()).zip(names).enumerate() {
             let on = *page == self.page;
-            let label = format!("{}. {name}", i + 1);
-            let w = c.text(&self.font, x, 26.0, 26.0, if on { GOLD } else { DIM }, &label);
+            let label = if term { format!("[{}] {name}", i + 1) } else { format!("{}. {name}", i + 1) };
+            let w = c.text(&self.font, x, 26.0, 26.0, if on { t.gold } else { t.dim }, &label);
             if on {
-                c.fill(rect(x, 60.0, w, 4.0), GOLD);
+                c.fill(rect(x, 60.0, w, 4.0), t.gold);
             }
             x += w + 48.0;
         }
         let ch = &self.choice;
         let survival = self.survival();
         let observer = ch.observer != 0 && !survival;
+        let term = self.list_geometry().is_some();
         for (id, r) in self.items() {
             let focused = self.focus == id;
             let enabled = self.enabled(id);
             match id {
+                Id::Area(i) if term => self.list_row(c, r, self.area_name(i), Mark::Radio, ch.area == i as u32, focused, true),
+                Id::Animal(i) if term => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals & (1 << i) != 0 && enabled, focused, enabled),
+                Id::Weapon(i) if term => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons & (1 << i) != 0, focused, enabled),
                 Id::Area(i) => self.hex_item(c, r, self.bases.pic_area + i, self.area_name(i), ch.area == i as u32, focused, true),
                 Id::Animal(i) => self.hex_item(c, r, self.bases.pic_dino + i, self.animal_name(i), ch.animals & (1 << i) != 0 && enabled, focused, enabled),
                 Id::Weapon(i) => self.hex_item(c, r, self.bases.pic_weapon + i, self.weapon_name(i), ch.weapons & (1 << i) != 0, focused, enabled),
@@ -1211,9 +1501,9 @@ impl Menu {
                 Id::Observer => self.toggle(c, r, "Observer mode", observer, focused, enabled),
                 Id::SurvivalKind(i) => {
                     let on = ch.survival == i as u32;
-                    c.fill(r, if focused { [52, 70, 44, 255] } else { PANEL });
-                    c.frame(r, if focused || on { 4.0 } else { 2.0 }, if focused { WHITE } else if on { GOLD } else { EDGE });
-                    c.text_centered(&self.font, r, 26.0, if on { GOLD } else { WHITE }, SURVIVALS[i]);
+                    c.fill(r, if focused { t.focus } else { t.panel });
+                    c.frame(r, if focused || on { 4.0 } else { 2.0 }, if focused { t.white } else if on { t.gold } else { t.edge });
+                    c.text_centered(&self.font, r, 26.0, if on { t.gold } else { t.white }, SURVIVALS[i]);
                 }
                 Id::Back => self.button(c, r, "Back", focused, true),
                 Id::Next => {
@@ -1223,12 +1513,13 @@ impl Menu {
                 _ => {}
             }
         }
+        self.draw_scroll_strip(c);
         self.draw_info(c);
         // Summary and hints between the bottom buttons.
-        c.fill(rect(0.0, 632.0, WIDTH, 2.0), EDGE);
+        c.fill(rect(0.0, 632.0, WIDTH, 2.0), t.edge);
         let mid = rect(250.0, 642.0, 780.0, 36.0);
         match self.message {
-            Some(m) => c.text_centered(&self.font, mid, 26.0, RED, m),
+            Some(m) => c.text_centered(&self.font, mid, 26.0, t.red, m),
             None => {
                 let animals = if survival { (ch.animals & self.dangerous()).count_ones() } else { ch.animals.count_ones() };
                 let weapons = if observer { String::from("observer") } else { format!("{} weapon{}", ch.weapons.count_ones(), if ch.weapons.count_ones() == 1 { "" } else { "s" }) };
@@ -1237,13 +1528,64 @@ impl Menu {
                 } else {
                     format!("{} - {} - {} animal{} - {}", self.area_name(ch.area as usize), TIMES[ch.time as usize], animals, if animals == 1 { "" } else { "s" }, weapons)
                 };
-                c.text_centered(&self.font, mid, 24.0, TEXT, &s);
+                if self.dhc_terminal {
+                    // The earnings the gear leaves (c2_core::dhc::earnings_factor).
+                    let gear = [ch.camo, ch.radar, ch.scent, ch.double_ammo, ch.night_vision, ch.flashlight];
+                    let names = EQUIPMENT_NAMES.iter().zip(gear).filter(|(_, on)| *on != 0).map(|(n, _)| *n);
+                    let k = c2_core::dhc::earnings_factor(names, ch.tranq != 0 && !survival);
+                    let s = if survival { s.to_ascii_uppercase() } else { format!("{}  //  EARNINGS x{k:.2}", s.to_ascii_uppercase()) };
+                    c.text_centered(&self.font, mid, 24.0, t.text, &s);
+                } else {
+                    c.text_centered(&self.font, mid, 24.0, t.text, &s);
+                }
             }
         }
-        c.text_centered(&self.font, rect(250.0, 682.0, 780.0, 26.0), 18.0, DIM, if survival { "A: start selected mode   B: back" } else { "A: pick   B: back   L/R: page   +: start the hunt" });
+        let hint = match (survival, self.dhc_terminal) {
+            (true, false) => "A: start selected mode   B: back",
+            (true, true) => "A: START SELECTED MODE   B: BACK",
+            (false, false) => "A: pick   B: back   L/R: page   +: start the hunt",
+            (false, true) => "A: PICK   B: BACK   L/R: PAGE   +: DEPLOY",
+        };
+        c.text_centered(&self.font, rect(250.0, 682.0, 780.0, 26.0), 18.0, t.dim, hint);
+    }
+
+    /// One row of a DHC OS list: a pick marker and the name.
+    fn list_row(&self, c: &mut Canvas, r: Rect, name: &str, mark: Mark, on: bool, focused: bool, enabled: bool) {
+        let t = self.theme();
+        c.fill(r, if focused { t.focus } else { t.panel });
+        c.frame(r, if focused { 3.0 } else { 2.0 }, if focused { t.white } else if on && enabled { t.gold } else { t.edge });
+        let marker = match (mark, on) {
+            (Mark::Check, true) => "[X]",
+            (Mark::Check, false) => "[ ]",
+            (Mark::Radio, true) => "(*)",
+            (Mark::Radio, false) => "( )",
+        };
+        let col = if !enabled { t.dim } else if on { t.gold } else { t.white };
+        let size = (r.h * 0.62) as i32 as f32;
+        let y = r.y + (r.h - size) * 0.5;
+        c.text(&self.font, r.x + 14.0, y, size, col, marker);
+        c.text(&self.font, r.x + 14.0 + measure(&self.font, size, "[X] "), y, size, col, name);
+    }
+
+    /// The list's scroll strip: a track and a thumb, only when it scrolls.
+    fn draw_scroll_strip(&self, c: &mut Canvas) {
+        let Some((kind, count, frame, row)) = self.list_geometry() else { return };
+        let rows = (frame.h / row) as usize;
+        if count <= rows {
+            return;
+        }
+        let t = self.theme();
+        let track = rect(frame.x + frame.w - 14.0, frame.y, 8.0, frame.h - 4.0);
+        c.fill(track, t.panel);
+        c.frame(track, 1.0, t.edge);
+        let first = self.scroll[kind].min(count - rows);
+        let h = (track.h * rows as f32 / count as f32).max(24.0);
+        let y = track.y + (track.h - h) * first as f32 / (count - rows) as f32;
+        c.fill(rect(track.x, y, track.w, h), t.gold);
     }
 
     fn hex_item(&self, c: &mut Canvas, r: Rect, pic: usize, name: &str, on: bool, focused: bool, enabled: bool) {
+        let t = self.theme();
         let bright = if !enabled { 0.25 } else if on { 1.0 } else { 0.5 };
         match self.pic(pic) {
             // Weapons and gear are long: the whole picture across the
@@ -1262,38 +1604,40 @@ impl Menu {
                 let src = rect((img.w as f32 - w) * 0.5, (img.h as f32 - h) * 0.5, w, h);
                 c.image_cached(&mut self.tiles.borrow_mut(), pic as u32, img, src, r, Clip::Hex(r), bright);
             }
-            None => c.hex(r, Some(PANEL), 0.0, PANEL),
+            None => c.hex(r, Some(t.panel), 0.0, t.panel),
         }
-        let outline = if focused { WHITE } else if on && enabled { GOLD } else { EDGE };
+        let outline = if focused { t.white } else if on && enabled { t.gold } else { t.edge };
         c.hex(r, None, if focused || on { 5.0 } else { 2.0 }, outline);
         // The label fits the hexagon's flat bottom edge (half its width).
         let size = (if r.w > 180.0 { 20.0 } else { 17.0 } as f32).min(18.0 * r.w * 0.68 / measure(&self.font, 18.0, name).max(1.0));
         let label = rect(r.x, r.y + r.h - size - r.h * 0.12, r.w, size);
-        self.shadowed_centered(c, label, size, if enabled { if on { GOLD } else { WHITE } } else { DIM }, name);
+        self.shadowed_centered(c, label, size, if enabled { if on { t.gold } else { t.white } } else { t.dim }, name);
     }
 
     fn time_item(&self, c: &mut Canvas, r: Rect, which: usize, on: bool, focused: bool) {
-        c.fill(r, if focused { [52, 70, 44, 255] } else { PANEL });
-        c.frame(r, if focused || on { 4.0 } else { 2.0 }, if focused { WHITE } else if on { GOLD } else { EDGE });
+        let t = self.theme();
+        c.fill(r, if focused { t.focus } else { t.panel });
+        c.frame(r, if focused || on { 4.0 } else { 2.0 }, if focused { t.white } else if on { t.gold } else { t.edge });
         let (cx, cy) = (r.x + 58.0, r.y + r.h * 0.5);
         match which {
             0 => {
                 // Dawn: a sun half over the horizon.
                 c.disc(cx, cy + 10.0, 26.0, [250, 150, 60, 255]);
-                c.fill(rect(cx - 36.0, cy + 10.0, 72.0, 30.0), if focused { [52, 70, 44, 255] } else { PANEL });
+                c.fill(rect(cx - 36.0, cy + 10.0, 72.0, 30.0), if focused { t.focus } else { t.panel });
                 c.fill(rect(cx - 36.0, cy + 10.0, 72.0, 3.0), [250, 150, 60, 255]);
             }
             1 => c.disc(cx, cy, 24.0, [255, 220, 90, 255]),
             _ => {
                 c.disc(cx, cy, 24.0, [200, 220, 255, 255]);
-                c.disc(cx + 11.0, cy - 7.0, 21.0, if focused { [52, 70, 44, 255] } else { PANEL });
+                c.disc(cx + 11.0, cy - 7.0, 21.0, if focused { t.focus } else { t.panel });
             }
         }
-        c.text(&self.font, r.x + 104.0, r.y + (r.h - 30.0) * 0.5, 30.0, if on { GOLD } else { WHITE }, TIMES[which]);
+        c.text(&self.font, r.x + 104.0, r.y + (r.h - 30.0) * 0.5, 30.0, if on { t.gold } else { t.white }, TIMES[which]);
     }
 
     // The focused item's original picture and description.
     fn draw_info(&self, c: &mut Canvas) {
+        let t = self.theme();
         let ch = &self.choice;
         let b = self.bases;
         let (pic, title, text): (Option<usize>, &str, usize) = match self.focus {
@@ -1302,20 +1646,20 @@ impl Menu {
             Id::Animal(i) => (Some(b.pic_dino + i), self.animal_name(i), if ch.units_us != 0 { b.txt_dino_us } else { b.txt_dino_metric } + i),
             Id::Weapon(i) => (Some(b.pic_weapon + i), self.weapon_name(i), b.txt_weapon + i),
             Id::Equip(i @ 4..=5) => {
-                c.fill(INFO, [10, 14, 10, 255]); c.frame(INFO, 2.0, EDGE);
-                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, GOLD, EQUIPMENT[i]);
+                c.fill(INFO, t.well); c.frame(INFO, 2.0, t.edge);
+                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, t.gold, EQUIPMENT[i]);
                 let help = if i == 4 { "Dynamic time equipment. Press the right stick to toggle night vision. Uses 150 points of the loadout budget." } else { "Dynamic time equipment. Press the left stick to toggle the flashlight. Uses 15 points of the loadout budget." };
-                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, TEXT, help);
+                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, help);
                 return;
             }
             Id::Equip(i) => (Some(PIC_EQUIP + i), EQUIPMENT[i], TXT_GEAR + i),
             Id::Tranq => (None, "Tranquilizer", TXT_GEAR + 4),
             Id::Observer => (None, "Observer mode", TXT_GEAR + 5),
             Id::SurvivalKind(i) => {
-                c.fill(INFO, [10, 14, 10, 255]);
-                c.frame(INFO, 2.0, EDGE);
-                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, GOLD, &format!("{} survival", SURVIVALS[i]));
-                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, TEXT, SURVIVAL_HELP[i]);
+                c.fill(INFO, t.well);
+                c.frame(INFO, 2.0, t.edge);
+                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, t.gold, &format!("{} survival", SURVIVALS[i]));
+                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, SURVIVAL_HELP[i]);
                 return;
             }
             _ => match self.page {
@@ -1323,8 +1667,8 @@ impl Menu {
                 _ => (None, "", usize::MAX),
             },
         };
-        c.fill(INFO, [10, 14, 10, 255]);
-        c.frame(INFO, 2.0, EDGE);
+        c.fill(INFO, t.well);
+        c.frame(INFO, 2.0, t.edge);
         let mut y = INFO.y + 16.0;
         if let Some(img) = pic.and_then(|p| self.pic(p)) {
             let r = c.image_fit(&mut self.tiles.borrow_mut(), pic.unwrap() as u32, img, rect(INFO.x + 12.0, y, INFO.w - 24.0, 248.0), if self.focus == Id::Time(2) { 0.6 } else { 1.0 });
@@ -1333,7 +1677,7 @@ impl Menu {
         if title.is_empty() {
             return;
         }
-        self.shadowed(c, INFO.x + 20.0, y, 30.0, GOLD, title);
+        self.shadowed(c, INFO.x + 20.0, y, 30.0, t.gold, title);
         y += 44.0;
         let Some(body) = self.texts.get(text) else { return };
         // Drop a first line that only repeats the name ("Weapon : Pistol").
@@ -1343,10 +1687,11 @@ impl Menu {
                 body = rest.trim_start();
             }
         }
-        c.paragraph(&self.font, INFO.x + 20.0, y, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, TEXT, body);
+        c.paragraph(&self.font, INFO.x + 20.0, y, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, body);
     }
 
     fn draw_settings(&self, c: &mut Canvas) {
+        let t = self.theme();
         self.header(c, "Settings");
         let ch = &self.choice;
         for (id, r) in self.items() {
@@ -1364,6 +1709,7 @@ impl Menu {
                 Id::MultiAmmo => ("Multi ammo", String::from(flag(ch.multi_ammo)), "With the tranquilizer: half lethal rounds and half darts (D-pad Left swaps them), or darts only."),
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
+                Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
                     self.button(c, r, "Back", focused, true);
@@ -1371,20 +1717,21 @@ impl Menu {
                 }
                 _ => continue,
             };
-            c.fill(r, if focused { [52, 70, 44, 255] } else { PANEL });
-            c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { WHITE } else { EDGE });
-            c.text(&self.font, r.x + 24.0, r.y + (r.h - 26.0) * 0.5, 26.0, WHITE, label);
+            c.fill(r, if focused { t.focus } else { t.panel });
+            c.frame(r, if focused { 4.0 } else { 2.0 }, if focused { t.white } else { t.edge });
+            c.text(&self.font, r.x + 24.0, r.y + (r.h - 26.0) * 0.5, 26.0, t.white, label);
             let w = measure(&self.font, 26.0, &value);
-            c.text(&self.font, r.x + r.w - 24.0 - w, r.y + (r.h - 26.0) * 0.5, 26.0, GOLD, &value);
+            c.text(&self.font, r.x + r.w - 24.0 - w, r.y + (r.h - 26.0) * 0.5, 26.0, t.gold, &value);
             if focused {
-                c.text_centered(&self.font, SETTINGS_HELP, 22.0, TEXT, help);
+                c.text_centered(&self.font, SETTINGS_HELP, 22.0, t.text, help);
             }
         }
-        c.fill(rect(0.0, 632.0, WIDTH, 2.0), EDGE);
-        c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 18.0, DIM, "A: change   Left/Right: run speed   B: back (settings are saved)");
+        c.fill(rect(0.0, 632.0, WIDTH, 2.0), t.edge);
+        c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 18.0, t.dim, "A: change   Left/Right: run speed   B: back (settings are saved)");
     }
 
     fn draw_record(&self, c: &mut Canvas) {
+        let t = self.theme();
         self.header(c, "Hunter record");
         let r = &self.record;
         let units = |m: f32| if self.choice.units_us != 0 { format!("{:.0} ft", m / 0.3) } else { format!("{m:.0} m") };
@@ -1400,19 +1747,19 @@ impl Menu {
             ("Best kill", best),
         ];
         let panel = rect(40.0, 100.0, 560.0, 520.0);
-        c.fill(panel, PANEL);
-        c.frame(panel, 2.0, EDGE);
+        c.fill(panel, t.panel);
+        c.frame(panel, 2.0, t.edge);
         for (i, (label, value)) in rows.iter().enumerate() {
             let y = panel.y + 20.0 + i as f32 * 70.0;
-            c.text(&self.font, panel.x + 24.0, y, 22.0, TEXT, label);
-            c.text(&self.font, panel.x + 24.0, y + 28.0, 26.0, WHITE, value);
+            c.text(&self.font, panel.x + 24.0, y, 22.0, t.text, label);
+            c.text(&self.font, panel.x + 24.0, y + 28.0, 26.0, t.white, value);
         }
         let list = rect(630.0, 100.0, 610.0, 520.0);
-        c.fill(list, [10, 14, 10, 255]);
-        c.frame(list, 2.0, EDGE);
-        self.shadowed(c, list.x + 20.0, list.y + 16.0, 28.0, GOLD, "Last kills");
+        c.fill(list, t.well);
+        c.frame(list, 2.0, t.edge);
+        self.shadowed(c, list.x + 20.0, list.y + 16.0, 28.0, t.gold, "Last kills");
         if r.kills.is_empty() {
-            c.text(&self.font, list.x + 20.0, list.y + 70.0, 22.0, DIM, "None yet. Leave a hunt with + to keep its trophies.");
+            c.text(&self.font, list.x + 20.0, list.y + 70.0, 22.0, t.dim, "None yet. Leave a hunt with + to keep its trophies.");
         }
         for (i, k) in r.kills.iter().rev().take(11).enumerate() {
             let y = list.y + 62.0 + i as f32 * 40.0;
@@ -1420,32 +1767,33 @@ impl Menu {
                 Mode::Survival => String::from("survival"),
                 Mode::Hunt => format!("{} pts", k.score),
             };
-            c.text(&self.font, list.x + 20.0, y, 22.0, WHITE, &k.animal);
-            c.text(&self.font, list.x + 250.0, y, 22.0, TEXT, &format!("{}, {}", units(k.range), k.weapon));
+            c.text(&self.font, list.x + 20.0, y, 22.0, t.white, &k.animal);
+            c.text(&self.font, list.x + 250.0, y, 22.0, t.text, &format!("{}, {}", units(k.range), k.weapon));
             let w = measure(&self.font, 22.0, &what);
-            c.text(&self.font, list.x + list.w - 20.0 - w, y, 22.0, GOLD, &what);
+            c.text(&self.font, list.x + list.w - 20.0 - w, y, 22.0, t.gold, &what);
         }
-        c.fill(rect(0.0, 632.0, WIDTH, 2.0), EDGE);
+        c.fill(rect(0.0, 632.0, WIDTH, 2.0), t.edge);
         for (id, r) in self.items() {
             if id == Id::Back {
                 self.button(c, r, "Back", self.focus == id, true);
             }
         }
-        c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 18.0, DIM, "Trophies and score are saved when you leave a hunt (+, then A)");
+        c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 18.0, t.dim, "Trophies and score are saved when you leave a hunt (+, then A)");
     }
 
     fn draw_death(&self, c: &mut Canvas) {
+        let t = self.theme();
         let panel = rect(240.0, 120.0, 800.0, 480.0);
-        c.fill(panel, PANEL);
-        c.frame(panel, 3.0, EDGE);
-        self.shadowed_centered(c, rect(panel.x, 160.0, panel.w, 70.0), 64.0, RED, "You were killed");
-        c.text_centered(&self.font, rect(panel.x, 250.0, panel.w, 40.0), 32.0, GOLD, "Your hunt has ended");
+        c.fill(panel, t.panel);
+        c.frame(panel, 3.0, t.edge);
+        self.shadowed_centered(c, rect(panel.x, 160.0, panel.w, 70.0), 64.0, t.red, "You were killed");
+        c.text_centered(&self.font, rect(panel.x, 250.0, panel.w, 40.0), 32.0, t.gold, "Your hunt has ended");
         let stats = if self.death.2 > 0 {
             format!("Survived to wave {}   Shots {}   Kills {}", self.death.2, self.death.0, self.death.1)
         } else {
             format!("Shots {}   Kills {}", self.death.0, self.death.1)
         };
-        c.text_centered(&self.font, rect(panel.x, 316.0, panel.w, 36.0), 28.0, WHITE, &stats);
+        c.text_centered(&self.font, rect(panel.x, 316.0, panel.w, 36.0), 28.0, t.white, &stats);
         for (id, r) in self.items() {
             self.button(c, r, if id == Id::Restart { "Restart hunt" } else { "Main menu" }, self.focus == id, true);
         }

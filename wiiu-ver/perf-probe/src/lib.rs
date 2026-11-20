@@ -1,5 +1,6 @@
 #![no_std]
 extern crate alloc;
+mod dhc_look;
 mod hunt_setup;
 mod install;
 mod static_scene;
@@ -1473,6 +1474,9 @@ pub extern "C" fn c2_teleport(ptr: *mut core::ffi::c_void, x: f32, z: f32) -> u3
 /// changes from here.
 #[no_mangle]
 pub extern "C" fn c2_menu_drawn(ptr: *mut core::ffi::c_void) { menu_ref(ptr).drawn(); }
+/// One menu frame (the DHC OS boot log's clock); 1 if the screen changed.
+#[no_mangle]
+pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).tick() as u32 }
 /// Draw the menu into an RGBA8 surface (`pitch` in pixels): only what changed
 /// since `c2_menu_drawn`, so the surface must keep its previous contents.
 #[no_mangle]

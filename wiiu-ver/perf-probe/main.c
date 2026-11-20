@@ -631,6 +631,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
             }
         }
         if (input && buttons && c2_menu_input(ui, buttons)) dirty = 1;
+        if (c2_menu_tick(ui)) dirty = 1;
         action = c2_menu_action(ui);
 #if C2_AUTOHUNT
         /* Testing without input (Cemu): the title's picks, hunted. */

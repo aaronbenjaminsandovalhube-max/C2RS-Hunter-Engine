@@ -475,22 +475,27 @@ fn menu(
         if l_up {
             l_combo = false;
         }
+        let k = menu::Keys {
+            up: down.contains(KeyPad::DPAD_UP),
+            down: down.contains(KeyPad::DPAD_DOWN),
+            left: down.contains(KeyPad::DPAD_LEFT),
+            right: down.contains(KeyPad::DPAD_RIGHT),
+            a: down.contains(KeyPad::A),
+            b: down.contains(KeyPad::B),
+            x: down.contains(KeyPad::X),
+            y: down.contains(KeyPad::Y),
+            l: l_back,
+            r: down.contains(KeyPad::R),
+            start: down.contains(KeyPad::START),
+            select: down.contains(KeyPad::SELECT) && !held.contains(KeyPad::L),
+        };
         let pick = if m.terminal_active() || m.terminal_booting() {
             // The DHC OS terminal: lists and pages (`menu::terminal`).
-            let k = menu::Keys {
-                up: down.contains(KeyPad::DPAD_UP),
-                down: down.contains(KeyPad::DPAD_DOWN),
-                left: down.contains(KeyPad::DPAD_LEFT),
-                right: down.contains(KeyPad::DPAD_RIGHT),
-                a: down.contains(KeyPad::A),
-                b: down.contains(KeyPad::B),
-                x: down.contains(KeyPad::X),
-                y: down.contains(KeyPad::Y),
-                l: l_back,
-                r: down.contains(KeyPad::R),
-                start: down.contains(KeyPad::START),
-            };
             m.term_input(k, tap)
+        } else if m.guide_active() {
+            // The Field Guide: lists and files (`menu::guide`).
+            m.guide_input(k, tap);
+            None
         } else {
             let mut pick = tap.and_then(|(x, y)| m.tap(x, y));
             if down.contains(KeyPad::A) {

@@ -617,10 +617,20 @@ fn the_console_book_lists_files_surveys_and_skins_with_2d_pictures() {
     // The Velociraptor's 2D picture is its model's; its skins.
     let velo = &book.entries[1];
     assert_eq!(velo.model.as_deref(), Some("VELO"));
+    assert_eq!(velo.file.as_deref(), Some("velo.car"));
+    // Its skins: the one not found is only a place; the albino has the
+    // model its 2D picture is drawn from.
     let skins = book.skins(&g, "Velociraptor");
     assert_eq!(
         skins,
-        [None, Some(("albino".to_string(), "VELO_ALB".to_string()))]
+        [
+            None,
+            Some(super::super::book::SkinTile {
+                name: "albino".into(),
+                model: "VELO_ALB".into(),
+                file: "velo_alb.car".into(),
+            })
+        ]
     );
     let text: Vec<String> = book
         .animal_lines(&cat, &super::rules(), &g, 3, Some(&rec), false)
@@ -647,4 +657,77 @@ fn the_console_book_lists_files_surveys_and_skins_with_2d_pictures() {
             .any(|t| t == "  AQUATIC DINOS DISCOVERED: 0 OF 1"),
         "{ravan:?}"
     );
+}
+
+#[test]
+fn the_console_list_filters_by_kind_status_and_map_without_naming_unknowns() {
+    use super::super::book::{Book, Sources};
+    use super::super::filter::{Filter, Kind, Status};
+    let raw = c2_formats::res_txt::ResTxt::parse(
+        "spawntable {\n spawngroup {\n  spawnmax = 2\n }\n}\n\
+         characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+         {\n name = 'Velociraptor'\n file = 'velo.car'\n ai = 13\n callNo = 1\n}\n\
+         {\n name = 'Mosasaurus'\n file = 'mosa.car'\n ai = 32\n basescore = 40\n\
+          overwrite area2 {\n  spawninfo {\n   spawngroup = 0\n   spawnratio = 1\n  }\n }\n}\n\
+         {\n name = 'Fish'\n file = 'fish.car'\n ai = 31\n}\n}\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let res = raw.to_data();
+    let cat = catalog();
+    let book = Book::build(&Sources {
+        cat: &cat,
+        res: &res,
+        raw: Some(&raw),
+        areas: &[Some(1), Some(2)],
+        secrets: &[vec![], vec!["Ghost Raptor".into()]],
+        registry: None,
+        diet: &|_, _| None,
+    });
+    let mut rec = Record::default();
+    rec.kills.push(Kill {
+        animal: "Velociraptor".into(),
+        ..Kill::default()
+    });
+    let g = book.guide(&cat, Some(&rec));
+    let rules = super::rules();
+    let items = |f: &Filter| -> Vec<usize> {
+        book.rows(&cat, &rules, &g, f)
+            .iter()
+            .map(|r| r.item)
+            .collect()
+    };
+    // Everything: the catalog, the fish, two unidentified species.
+    let all = book.rows(&cat, &rules, &g, &Filter::default());
+    assert_eq!(all.len(), 6, "{all:?}");
+    for r in &all[4..] {
+        assert_eq!((r.name.as_str(), r.entry, r.label), ("???", None, None));
+    }
+    assert!(all[3].found, "ambient wildlife counts as found");
+    assert_eq!(all[3].label, Some("AMBIENT WILDLIFE"));
+    let kind = |k| Filter {
+        kind: k,
+        ..Filter::default()
+    };
+    // The fish (an aquatic ambient) is aquatic; the unidentified
+    // Mosasaurus counts as a dinosaur, so the filter does not give it away.
+    assert_eq!(items(&kind(Kind::Aquatic)), [3]);
+    assert_eq!(items(&kind(Kind::Ambient)), Vec::<usize>::new());
+    assert_eq!(items(&kind(Kind::Dinosaurs)), [0, 1, 2, 4, 5]);
+    let status = |s| Filter {
+        status: s,
+        ..Filter::default()
+    };
+    assert_eq!(items(&status(Status::Found)), [1, 3]);
+    assert_eq!(items(&status(Status::NotFound)), [0, 2, 4, 5]);
+    // Ravan issues only the Velociraptor; both unknowns are reported there.
+    let ravan = Filter {
+        map: Some(1),
+        ..Filter::default()
+    };
+    let on = items(&ravan);
+    assert!(
+        on.contains(&1) && on.contains(&4) && on.contains(&5),
+        "{on:?}"
+    );
+    assert!(!on.contains(&0) && !on.contains(&2), "{on:?}");
 }

@@ -103,6 +103,11 @@ impl Rules {
         self.raw.is_some()
     }
 
+    /// The dialect `_RES.TXT` as written (its spawn tables).
+    pub fn raw(&self) -> Option<&ResTxt> {
+        self.raw.as_ref()
+    }
+
     /// The rules for a hunt in `area` (`AREA3`, `TROPHY`) at `time`, with
     /// `targets` (bit 10 + menu slot) picked.
     pub fn hunt(&self, area: &str, time: TimeOfDay, targets: Targets) -> HuntRules {

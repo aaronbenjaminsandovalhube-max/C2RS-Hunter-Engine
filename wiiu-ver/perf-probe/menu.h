@@ -21,7 +21,7 @@ enum { PROFILE_SAVE = 0, PROFILE_RECORD = 1 };
 static const char *profile_files[2] = {"trophy00.sav", "trophy00.rec"};
 /* Button edges for c2_menu_input (menu.rs `button`). */
 enum { MENU_UP = 1, MENU_DOWN = 2, MENU_LEFT = 4, MENU_RIGHT = 8, MENU_A = 16, MENU_B = 32,
-       MENU_PLUS = 64, MENU_L = 128, MENU_R = 256 };
+       MENU_PLUS = 64, MENU_L = 128, MENU_R = 256, MENU_X = 512, MENU_Y = 1024 };
 /* c2_menu_action (menu.rs `Action`). */
 enum { MENU_NONE = 0, MENU_HUNT = 1, MENU_EXIT = 2, MENU_RESTART = 3, MENU_MAIN = 4 };
 extern void *c2_menu_new(const uint8_t *, uint32_t);
@@ -33,7 +33,9 @@ extern uint32_t c2_menu_input(void *, uint32_t);
 extern uint32_t c2_menu_touch(void *, float, float);
 extern uint32_t c2_menu_action(void *);
 extern void c2_menu_choice(void *, HuntChoice *);
-extern void c2_menu_draw(void *, uint8_t *, uint32_t, uint32_t, uint32_t);
+/* The last argument is the surface: 0 the TV, 1 the GamePad (the Field
+ * Guide shows its lists on the GamePad and the file on the TV). */
+extern void c2_menu_draw(void *, uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t);
 extern void c2_menu_drawn(void *);
 extern uint32_t c2_menu_tick(void *);
 extern void c2_menu_load_profile(void *, uint32_t, const uint8_t *, uint32_t);

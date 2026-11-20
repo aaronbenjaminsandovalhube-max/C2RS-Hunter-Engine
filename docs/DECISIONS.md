@@ -1,5 +1,34 @@
 # Decisions and deviations
 
+## 2026-11-20 — Field Guide on the 3DS and Wii U: 2D pictures, skins from their models
+
+- **Where.** A FIELD GUIDE button on the DHC OS title (DHC look only; the classic title is
+  unchanged). 3DS: the lists on the bottom screen, the focused file's picture and text on the top
+  screen. Wii U: the lists on the GamePad, the file on the TV. Both draw the shared console book
+  (`c2_core::dhc::book`): the hunt menu's animals (those the instance hides are left out and found
+  like secret ones), the species found beyond them, the unidentified `???` entries, and each area's
+  survey.
+- **2D only, no 3D specimen view.** To keep the consoles' menus quick, every picture is 2D: the
+  animal's menu picture, else one drawn from its model (3DS: the portrait `c2-cook` already renders
+  for every cooked model, `C2RS/MENU/R/<model key>.TX`; Wii U: `Image::portrait` from the model file
+  when the entry is focused). The skin viewer works the same way: each skin is its own model, so a
+  found skin's picture is drawn from its model, and a place not found yet shows `???`. Packs and
+  installs gain no data and recipes no setting. One picture is held at a time; the guide is built on
+  entering it and dropped on leaving.
+- **Filters only.** Kind, status and map as on PC (FG-SEARCH), through `Book::rows`; no text search.
+  An unidentified species counts as a dinosaur not found and is never named.
+- **Controls.** 3DS: D-pad Up/Down moves, Left/Right pages, A opens the file (Up/Down scroll,
+  Left/Right browse, X/Y or the middle button step through the skins), B or L leaves the file and
+  then the guide, R switches animals and areas, X/Y/SELECT cycle kind, status and map (L+SELECT stays
+  the screenshot), START returns to the title; tabs, filters, rows and the bar take taps. Wii U: the
+  same, with L for the map filter; the GamePad's and Pro Controller's X and Y now reach the menu
+  (`MENU_X`, `MENU_Y`).
+- **Wii U per-screen draw.** `c2_menu_draw` takes the surface (0 the TV, 1 the GamePad); every other
+  page draws as before on both. The guide redraws both screens whole on any change. This is the
+  per-screen change WIIU-DHC slice 5 needs. The CEMU-01 checkpoints are unchanged.
+- **3DS title.** With survival offered the title has seven buttons and takes the layout's two
+  columns.
+
 ## 2026-11-20 — Field Guide search and filters (FG-SEARCH)
 
 - The animals list can be narrowed by text search (PC and Android) and by three filters on all
@@ -172,7 +201,7 @@ decision table (D1-D54) is the full list. In force:
   `[[skin]]`). Opening, reading or building never rewrites the keys.
 - **Android (P10).** It hosts the PC library, so it has all of the above; the arm64 build passes and
   its touch checks are hand tests.
-- **Not done.** The Field Guide on the consoles.
+- **Consoles.** The Field Guide on the 3DS and Wii U: the 2026-11-20 entry.
 
 ## 2026-11-18 — Field Guide: the skin box (ADV-FIELD)
 

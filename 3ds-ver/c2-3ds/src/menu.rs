@@ -28,6 +28,9 @@ use crate::hunt::{PackInfo, Setup};
 use crate::rules::{Roam, Role, Rules};
 
 mod dhc_screens;
+mod guide;
+mod guide_draw;
+mod guide_layout;
 mod plan;
 mod settings_ui;
 mod terminal;
@@ -220,6 +223,8 @@ enum Step {
     Options,
     /// Pick a hunter, or make one.
     Hunters,
+    /// The Field Guide (DHC OS look).
+    Guide,
 }
 
 struct Item {
@@ -418,6 +423,8 @@ pub struct Menu {
     /// The DHC OS terminal's state (`terminal`), used when its setting is
     /// on.
     term: terminal::Term,
+    /// The Field Guide while it is open (`guide`).
+    guide: Option<Box<guide::FieldGuide>>,
 }
 
 pub(crate) fn title(vfs: &Vfs, file: &str, fallback: String) -> String {
@@ -664,6 +671,7 @@ impl Menu {
             focus: None,
             message: None,
             term: terminal::Term::placeholder(),
+            guide: None,
             settings_tab: 0,
         };
         if m.remaining() < 0 {
@@ -904,7 +912,10 @@ impl Menu {
     /// unless the pack offers survival, so the menus show none.
     /// The title page's buttons as drawn and tapped (`title_layout.rs`).
     fn title_layout(&self) -> Vec<(TitleButton, [f32; 4])> {
-        title_layout::title_layout(!self.survival_modes().is_empty())
+        title_layout::title_layout(
+            !self.survival_modes().is_empty(),
+            self.settings.dhc_terminal,
+        )
     }
 
     /// Whether a title button can be used: the trophy room only when the
@@ -1104,6 +1115,10 @@ impl Menu {
             self.term_sync(vfs);
             return;
         }
+        if self.guide_active() {
+            self.guide_sync(vfs);
+            return;
+        }
         let shown = |m: &Self, step: Step| {
             if m.step == step {
                 m.grid_of(step).cells
@@ -1219,6 +1234,7 @@ impl Menu {
                 }
                 Some(TitleButton::Settings) => self.step = Step::Settings,
                 Some(TitleButton::Profile) => self.step = Step::Hunters,
+                Some(TitleButton::FieldGuide) => self.step = Step::Guide,
                 Some(TitleButton::Quit) => self.quit = true,
                 Some(TitleButton::Trophies) | None => {}
             },
@@ -1233,6 +1249,8 @@ impl Menu {
                 }
             }
             Step::Settings => self.settings_tap(x, y),
+            // Its own input (`guide_input`).
+            Step::Guide => {}
             Step::Area => {
                 if let Some(i) = hit(&self.area_cells()) {
                     self.area = i;
@@ -1387,6 +1405,10 @@ impl Menu {
         }
         self.step = match self.step {
             Step::Title | Step::Settings | Step::Area | Step::Hunters => Step::Title,
+            Step::Guide => {
+                self.guide = None;
+                Step::Title
+            }
             Step::Animals => Step::Area,
             Step::Gear if self.survival.is_some() => Step::Title,
             Step::Gear => Step::Animals,
@@ -1408,7 +1430,7 @@ impl Menu {
     pub fn next(&mut self) -> Option<Setup> {
         match self.step {
             Step::Title => self.step = Step::Area,
-            Step::Settings | Step::Hunters => self.back(),
+            Step::Settings | Step::Hunters | Step::Guide => self.back(),
             Step::Area if !self.trophy() => self.step = Step::Animals,
             Step::Animals => self.step = Step::Gear,
             Step::Gear => self.step = Step::Options,
@@ -1496,6 +1518,10 @@ impl Menu {
         }
         if self.dhc_page() {
             self.draw_dhc_page(gpu);
+            return;
+        }
+        if self.guide_active() {
+            self.draw_guide(gpu);
             return;
         }
         if self.settings.dhc_terminal && self.step == Step::Settings {
@@ -1619,6 +1645,7 @@ impl Menu {
                             TitleButton::Settings => "SETTINGS",
                             TitleButton::Quit => "QUIT",
                             TitleButton::Profile => "PROFILE",
+                            TitleButton::FieldGuide => "FIELD GUIDE",
                         };
                         (r, label, self.title_enabled(b))
                     })
@@ -1657,6 +1684,11 @@ impl Menu {
             }
             Step::Settings => {
                 self.draw_settings(&mut c, gpu, &CLASSIC_LOOK);
+                self.c = c;
+                return;
+            }
+            // Drawn by `draw_guide`.
+            Step::Guide => {
                 self.c = c;
                 return;
             }
@@ -2193,7 +2225,7 @@ impl Menu {
             (Step::Area, _) => ("Pick a place and the time of day".into(), pal.dim),
             (Step::Animals, _) => ("Pick the animals to hunt".into(), pal.dim),
             (Step::Gear, _) => ("Pick weapons and gear".into(), pal.dim),
-            (Step::Title | Step::Settings | Step::Hunters, _) => (String::new(), pal.dim),
+            (Step::Title | Step::Settings | Step::Hunters | Step::Guide, _) => (String::new(), pal.dim),
         };
         c.text(gpu, 8.0, 226.0, 1.0, col, &msg);
         self.c = c;

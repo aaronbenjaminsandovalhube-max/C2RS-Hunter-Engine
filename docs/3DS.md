@@ -116,6 +116,17 @@ hunt options and Survival keep their look. With DHC off, the hexagon menu
 follows the same island rules: barred items are dimmed and can't be picked,
 a barred time of day is not shown, and a hunt with a barred pick is refused.
 
+**Field Guide** (the DHC OS title's FIELD GUIDE): the bottom screen lists the
+animals (the hunt menu's, those found beyond it, and `???` for species reported
+but not identified yet) or, with **R**, the areas' surveys; the top screen shows
+the focused one's picture, status and file. Pictures are 2D: the menu picture,
+else the one the cooker draws from the model; each skin found is shown from its
+own model, a skin not found yet as `???`. D-Pad Up/Down moves, Left/Right pages,
+**A** opens the file (Up/Down scroll, Left/Right browse, **X**/**Y** or the
+middle button step through the skins), **B** or **L** leaves the file and then
+the guide, START returns to the title. On the animals list **X**, **Y** and
+SELECT cycle the kind, status and map filters (the chips also take taps).
+
 Each hexagon shows its price; picks can't cost more than your score, as in
 the original. Leaving a hunt saves your score and trophies to
 `/3ds/c2rs/trophy00.sav` (the original's format; a new hunter starts with

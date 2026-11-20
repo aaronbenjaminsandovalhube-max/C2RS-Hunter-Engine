@@ -1485,10 +1485,12 @@ pub extern "C" fn c2_menu_drawn(ptr: *mut core::ffi::c_void) { menu_ref(ptr).dra
 pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).tick() as u32 }
 /// Draw the menu into an RGBA8 surface (`pitch` in pixels): only what changed
 /// since `c2_menu_drawn`, so the surface must keep its previous contents.
+/// `surface`: 0 the TV, 1 the GamePad (the Field Guide differs between them).
 #[no_mangle]
-pub extern "C" fn c2_menu_draw(ptr: *mut core::ffi::c_void, pixels: *mut u8, pitch: u32, width: u32, height: u32) {
+pub extern "C" fn c2_menu_draw(ptr: *mut core::ffi::c_void, pixels: *mut u8, pitch: u32, width: u32, height: u32, surface: u32) {
     let px = unsafe { core::slice::from_raw_parts_mut(pixels, pitch as usize * height as usize * 4) };
-    menu_ref(ptr).draw(&mut ui::Canvas::new(px, pitch as usize, width as usize, height as usize));
+    let surface = if surface == 1 { menu::Surface::GamePad } else { menu::Surface::Tv };
+    menu_ref(ptr).draw(&mut ui::Canvas::new(px, pitch as usize, width as usize, height as usize), surface);
 }
 
 // The panic's place and message as a C string for the SD log and the error

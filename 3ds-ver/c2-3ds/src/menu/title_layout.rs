@@ -13,6 +13,8 @@ pub enum TitleButton {
     Settings,
     Quit,
     Profile,
+    /// The Field Guide (DHC OS look only).
+    FieldGuide,
 }
 
 /// The buttons stand in y 0..`REGION_H`; the message line below stays put.
@@ -29,13 +31,16 @@ pub fn column_capacity() -> usize {
     ((REGION_H + (PITCH - BUTTON_H)) / PITCH) as usize
 }
 
-/// The buttons shown: survival only when one is offered, the rest always.
-pub fn title_buttons(survival: bool) -> Vec<TitleButton> {
+/// The buttons shown: survival only when one is offered, the Field Guide
+/// only in the DHC OS look (`guide`), the rest always.
+pub fn title_buttons(survival: bool, guide: bool) -> Vec<TitleButton> {
     use TitleButton::*;
-    [Play, Survival, Trophies, Settings, Quit, Profile]
-        .into_iter()
-        .filter(|&b| b != Survival || survival)
-        .collect()
+    [
+        Play, Survival, Trophies, FieldGuide, Settings, Quit, Profile,
+    ]
+    .into_iter()
+    .filter(|&b| (b != Survival || survival) && (b != FieldGuide || guide))
+    .collect()
 }
 
 /// The top of a column of `n` buttons centred in the region.
@@ -65,8 +70,8 @@ pub fn layout(buttons: &[TitleButton]) -> Vec<(TitleButton, [f32; 4])> {
 }
 
 /// The title page as shown: [`title_buttons`] placed by [`layout`].
-pub fn title_layout(survival: bool) -> Vec<(TitleButton, [f32; 4])> {
-    layout(&title_buttons(survival))
+pub fn title_layout(survival: bool, guide: bool) -> Vec<(TitleButton, [f32; 4])> {
+    layout(&title_buttons(survival, guide))
 }
 
 /// The button under a tap at (x, y), if any.
@@ -88,7 +93,7 @@ mod tests {
 
     #[test]
     fn six_buttons_centred_in_order() {
-        let p = title_layout(true);
+        let p = title_layout(true, false);
         let order: Vec<_> = p.iter().map(|&(b, _)| b).collect();
         assert_eq!(order, [Play, Survival, Trophies, Settings, Quit, Profile]);
         assert_eq!(ys(&p), [3.0, 39.0, 75.0, 111.0, 147.0, 183.0]);
@@ -101,7 +106,7 @@ mod tests {
 
     #[test]
     fn without_survival_five_close_up() {
-        let p = title_layout(false);
+        let p = title_layout(false, false);
         assert!(p.iter().all(|&(b, _)| b != Survival));
         assert_eq!(ys(&p), [21.0, 57.0, 93.0, 129.0, 165.0]);
     }
@@ -126,18 +131,38 @@ mod tests {
 
     #[test]
     fn taps_hit_what_is_drawn() {
-        for survival in [true, false] {
-            let p = title_layout(survival);
+        for (survival, guide) in [(true, false), (false, false), (true, true), (false, true)] {
+            let p = title_layout(survival, guide);
             for &(b, r) in &p {
                 assert_eq!(hit(&p, r[0] + 1.0, r[1] + 1.0), Some(b));
                 assert_eq!(hit(&p, r[0] + r[2] - 1.0, r[1] + r[3] - 1.0), Some(b));
             }
             // The gap between two buttons and the margins hit nothing.
             assert_eq!(hit(&p, 160.0, p[0].1[1] + 32.0), None);
-            assert_eq!(hit(&p, 20.0, p[0].1[1] + 5.0), None);
+            assert_eq!(hit(&p, 5.0, p[0].1[1] + 5.0), None);
         }
         // Without survival, the second button is the trophy room.
-        let p = title_layout(false);
+        let p = title_layout(false, false);
         assert_eq!(hit(&p, 160.0, 60.0), Some(Trophies));
+    }
+
+    #[test]
+    fn the_field_guide_follows_the_trophy_room() {
+        // Six with the guide and no survival: one column.
+        let p = title_layout(false, true);
+        let order: Vec<_> = p.iter().map(|&(b, _)| b).collect();
+        assert_eq!(order, [Play, Trophies, FieldGuide, Settings, Quit, Profile]);
+        assert!(p.iter().all(|(_, r)| r[0] == 60.0));
+        // Seven: two columns, the guide closing the left one.
+        let p = title_layout(true, true);
+        let left: Vec<_> = p
+            .iter()
+            .filter(|(_, r)| r[0] == 12.0)
+            .map(|&(b, _)| b)
+            .collect();
+        assert_eq!(left, [Play, Survival, Trophies, FieldGuide]);
+        // Its label fits the half-width button ("> FIELD GUIDE", 8 px a letter).
+        let r = p.iter().find(|&&(b, _)| b == FieldGuide).map(|&(_, r)| r);
+        assert!(r.is_some_and(|r| 8.0 + 13.0 * 8.0 <= r[2]));
     }
 }

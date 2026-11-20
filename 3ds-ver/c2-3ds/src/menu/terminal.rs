@@ -57,6 +57,8 @@ pub struct Keys {
     pub l: bool,
     pub r: bool,
     pub start: bool,
+    /// SELECT without L (L+SELECT is the screenshot).
+    pub select: bool,
 }
 
 /// The terminal's state beside the menu's.

@@ -610,6 +610,8 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
             if (t & VPAD_BUTTON_PLUS) buttons |= MENU_PLUS;
             if (t & VPAD_BUTTON_L) buttons |= MENU_L;
             if (t & VPAD_BUTTON_R) buttons |= MENU_R;
+            if (t & VPAD_BUTTON_X) buttons |= MENU_X;
+            if (t & VPAD_BUTTON_Y) buttons |= MENU_Y;
             VPADTouchData touch = {0}; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &touch, &v.tpNormal);
             int touched = touch.touched && touch.validity == VPAD_VALID;
             if (input && touched && !menu_touch && c2_menu_touch(ui, touch.x, touch.y)) dirty = 1;
@@ -628,6 +630,8 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
                 if (t & WPAD_PRO_BUTTON_PLUS) buttons |= MENU_PLUS;
                 if (t & WPAD_PRO_TRIGGER_L) buttons |= MENU_L;
                 if (t & WPAD_PRO_TRIGGER_R) buttons |= MENU_R;
+                if (t & WPAD_PRO_BUTTON_X) buttons |= MENU_X;
+                if (t & WPAD_PRO_BUTTON_Y) buttons |= MENU_Y;
             }
         }
         if (input && buttons && c2_menu_input(ui, buttons)) dirty = 1;
@@ -645,7 +649,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
             uint64_t took[2], inval[2];
             for (int i = 0; i < 2; ++i) {
                 OSTime start = OSGetTime();
-                c2_menu_draw(ui, tex[i].surface.image, tex[i].surface.pitch, tex[i].surface.width, tex[i].surface.height);
+                c2_menu_draw(ui, tex[i].surface.image, tex[i].surface.pitch, tex[i].surface.width, tex[i].surface.height, (uint32_t)i);
                 OSTime drawn = OSGetTime();
                 GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, tex[i].surface.image, tex[i].surface.imageSize);
                 took[i] = OSTicksToMicroseconds(drawn - start);

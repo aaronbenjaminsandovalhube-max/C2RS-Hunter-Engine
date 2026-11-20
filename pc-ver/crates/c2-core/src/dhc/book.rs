@@ -1,7 +1,10 @@
-//! The Field Guide for the consoles (docs/SPECIES-VARIANTS.md D53): what it
+//! The Field Guide for the consoles (docs/SPECIES-VARIANTS.md D55): what it
 //! lists and says, built from a cooked pack, with 2D pictures only (each
-//! animal's menu picture, else the picture `c2-cook` renders from its
-//! model, `C2RS/MENU/R/<model key>.TX`). The 3DS and Wii U draw it; the
+//! animal's menu picture, else a picture drawn from its model: on the 3DS
+//! the one `c2-cook` renders, `C2RS/MENU/R/<model key>.TX`; on the Wii U
+//! one drawn from the model file). A skin's picture is drawn from its own
+//! model the same way, so the skin viewer needs no 3D view. The 3DS and
+//! Wii U draw it; the
 //! PC game has its own (`c2-pc` `menu::specimens`), which this follows:
 //! the catalog's animals, then the species found beyond them (secret,
 //! aquatic and ambient, `guide::Find`), each with its facts, skins and the
@@ -15,6 +18,7 @@ use c2_formats::predation::Diet;
 use c2_formats::res_txt::{CharacterDef, ResData, ResTxt};
 use c2_formats::species_reg::Registry;
 
+use super::filter::{Facts, Filter, Kind};
 use super::guide::{Find, Guide, SkinSet, Unlisted, UNKNOWN_NAME};
 use super::specimen::{native_areas, unknown_lines, Line, Specimen};
 use super::{survey, Catalog, Rules};
@@ -44,6 +48,38 @@ pub struct Entry {
     /// Its model's key (`c2_formats::cooked::model_key`): the cooked
     /// portrait `C2RS/MENU/R/<key>.TX`, where it has no menu picture.
     pub model: Option<String>,
+    /// Its model file (`_RES.TXT`'s `file`, under `HUNTDAT/`), for a
+    /// platform that draws the picture itself.
+    pub file: Option<String>,
+}
+
+/// One skin place of a species: a found skin's name and model, or `None`
+/// for one not found yet (`???`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkinTile {
+    pub name: String,
+    /// Its model's key: the cooked portrait `C2RS/MENU/R/<key>.TX`.
+    pub model: String,
+    /// Its model file, under `HUNTDAT/`.
+    pub file: String,
+}
+
+/// One row of a console's animals list: what it shows, and the file it
+/// opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// Its place in [`Book::animals`] (for [`Book::animal_lines`]).
+    pub item: usize,
+    /// Its name, [`UNKNOWN_NAME`] while unidentified.
+    pub name: String,
+    /// Its kind's heading (`AQUATIC`, `AMBIENT WILDLIFE`); none for a
+    /// dinosaur or an unidentified species.
+    pub label: Option<&'static str>,
+    /// Its entry in [`Book::entries`]; none while unidentified, so no
+    /// picture or fact of it can be drawn.
+    pub entry: Option<usize>,
+    /// The hunter found it (ambient wildlife counts as found).
+    pub found: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -105,6 +141,7 @@ impl Book {
                 model: d
                     .and_then(|d| d.file.as_deref())
                     .map(c2_formats::cooked::model_key),
+                file: d.and_then(|d| d.file.clone()),
             }
         };
         let mut entries: Vec<Entry> = s
@@ -282,17 +319,75 @@ impl Book {
         survey::lines(cat, rules, a, unknown, g.aquatic_on(a), &identified, rec)
     }
 
-    /// The skin places of the species called `name`: a found skin's name
-    /// and model key, `None` for one not found (`???`). Empty: one skin.
-    pub fn skins(&self, g: &Guide, name: &str) -> Vec<Option<(String, String)>> {
+    /// The skin places of the species called `name`, in its variant
+    /// group's order: a found skin's tile, `None` for one not found
+    /// (`???`). Empty: one skin.
+    pub fn skins(&self, g: &Guide, name: &str) -> Vec<Option<SkinTile>> {
         let found = g.skins_of(name);
         g.slots_of(name)
             .iter()
             .map(|s| {
-                s.and_then(|k| found.get(k))
-                    .map(|k| (k.name.clone(), c2_formats::cooked::model_key(&k.file)))
+                s.and_then(|k| found.get(k)).map(|k| SkinTile {
+                    name: k.name.clone(),
+                    model: c2_formats::cooked::model_key(&k.file),
+                    file: k.file.clone(),
+                })
             })
             .collect()
+    }
+
+    /// The animals a console's list shows through `filter` (its text
+    /// search aside, which the consoles do not offer), in
+    /// [`Book::animals`] order. A catalog animal's map is where the island
+    /// rules issue it; the others' are the areas they are reported on. An
+    /// unidentified species counts as a dinosaur not found, and its name is
+    /// never matched (`dhc::filter`).
+    pub fn rows(&self, cat: &Catalog, rules: &Rules, g: &Guide, filter: &Filter) -> Vec<Row> {
+        let n = cat.animals.len();
+        let first_unknown = n + g.found.len();
+        let mut out = Vec::new();
+        for (item, (name, label, entry)) in self.animals(cat, g).into_iter().enumerate() {
+            let found_wild = item.checked_sub(n).and_then(|k| g.found.get(k));
+            let unknown = item
+                .checked_sub(first_unknown)
+                .and_then(|k| g.unknown.get(k));
+            let kind = match found_wild.map(|f| f.kind) {
+                Some(Find::Aquatic | Find::AquaticAmbient) => Kind::Aquatic,
+                Some(Find::Ambient) => Kind::Ambient,
+                _ => Kind::Dinosaurs,
+            };
+            let found = if item < n {
+                g.listed_found.get(item).copied().unwrap_or(false)
+            } else {
+                found_wild.is_some()
+            };
+            let areas = found_wild.or(unknown).map(|u| &u.areas[..]);
+            let facts = Facts {
+                name: entry.map(|_| name.as_str()),
+                kind,
+                found,
+                areas,
+            };
+            let passes = match filter.map {
+                Some(m) if item < n => {
+                    filter.accepts(&Facts {
+                        areas: None,
+                        ..facts
+                    }) && native_areas(cat, rules, item, None).is_none_or(|a| a.contains(&m))
+                }
+                _ => filter.accepts(&facts),
+            };
+            if passes {
+                out.push(Row {
+                    item,
+                    name,
+                    label,
+                    entry,
+                    found,
+                });
+            }
+        }
+        out
     }
 }
 

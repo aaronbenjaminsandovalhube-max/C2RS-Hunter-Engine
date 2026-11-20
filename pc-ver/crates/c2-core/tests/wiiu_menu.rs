@@ -68,7 +68,7 @@ mod overlay;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 mod wiiu_common;
-use menu::{button::*, Action, Id, Menu, Page};
+use menu::{button::*, Action, Id, Menu, Page, Surface};
 
 fn font() -> ui::Font {
     let bytes = std::env::var("C2_MENU_FONT")
@@ -128,11 +128,14 @@ fn every_animal_has_a_picture() {
 }
 
 fn shot(m: &Menu, name: &str) {
-    for (w, h, tag) in [(1920usize, 1080usize, "tv"), (854, 480, "gamepad")] {
+    for (w, h, tag, surface) in [
+        (1920usize, 1080usize, "tv", Surface::Tv),
+        (854, 480, "gamepad", Surface::GamePad),
+    ] {
         // The GamePad texture's rows are padded, as GX2 pads them.
         let pitch = w.next_multiple_of(32);
         let mut px = vec![0u8; pitch * h * 4];
-        m.draw(&mut ui::Canvas::new(&mut px, pitch, w, h));
+        m.draw(&mut ui::Canvas::new(&mut px, pitch, w, h), surface);
         let Ok(dir) = std::env::var("C2_MENU_SHOTS") else {
             continue;
         };
@@ -337,10 +340,16 @@ fn draw_time() {
     m.input(R);
     let pitch = 1920;
     let mut px = vec![0u8; pitch * 1080 * 4];
-    m.draw(&mut ui::Canvas::new(&mut px, pitch, 1920, 1080));
+    m.draw(
+        &mut ui::Canvas::new(&mut px, pitch, 1920, 1080),
+        Surface::Tv,
+    );
     let t = std::time::Instant::now();
     for _ in 0..20 {
-        m.draw(&mut ui::Canvas::new(&mut px, pitch, 1920, 1080));
+        m.draw(
+            &mut ui::Canvas::new(&mut px, pitch, 1920, 1080),
+            Surface::Tv,
+        );
     }
     eprintln!(
         "TV draw: {:.1} ms",
@@ -428,7 +437,12 @@ fn partial_redraws(make: fn() -> Option<Menu>) {
         }
         for (k, &(w, h)) in sizes.iter().enumerate() {
             let pitch = w.next_multiple_of(32);
-            m.draw(&mut ui::Canvas::new(&mut kept[k], pitch, w, h));
+            let surface = if k == 0 {
+                Surface::Tv
+            } else {
+                Surface::GamePad
+            };
+            m.draw(&mut ui::Canvas::new(&mut kept[k], pitch, w, h), surface);
             let mut full = vec![0u8; pitch * h * 4];
             let mut fresh = make().unwrap();
             fresh.page = m.page;
@@ -436,7 +450,7 @@ fn partial_redraws(make: fn() -> Option<Menu>) {
             fresh.choice = m.choice;
             fresh.scroll = m.scroll;
             fresh.loading = m.loading;
-            fresh.draw(&mut ui::Canvas::new(&mut full, pitch, w, h));
+            fresh.draw(&mut ui::Canvas::new(&mut full, pitch, w, h), surface);
             let differ = (0..h)
                 .flat_map(|y| (0..w).map(move |x| (x, y)))
                 .filter(|&(x, y)| {
@@ -849,4 +863,53 @@ fn terminal_lists_scroll_and_pick() {
     m.input(B);
     m.input(B);
     assert_eq!(m.page, Page::Title);
+}
+
+/// The Field Guide (DHC OS title only): the GamePad lists the animals and
+/// areas, the TV shows the focused file; the filters narrow the list, B
+/// steps back to the list and then to the title.
+#[test]
+fn field_guide_lists_on_the_gamepad_and_files_on_the_tv() {
+    let Some(classic) = menu_with_files() else {
+        return;
+    };
+    assert!(!classic.items().iter().any(|(id, _)| *id == Id::FieldGuide));
+    let Some(mut m) = terminal_menu() else {
+        return;
+    };
+    let title = m.items();
+    let (_, guide) = *title.iter().find(|(id, _)| *id == Id::FieldGuide).unwrap();
+    // Every title button ends above the footer's text (y 660).
+    assert!(title.iter().all(|(_, r)| r.y + r.h <= 660.0), "{title:?}");
+    // A tap on FIELD GUIDE opens it.
+    let (x, y) = guide.center();
+    m.touch(x, y);
+    assert_eq!(m.page, Page::Guide);
+    shot(&m, "guide-1-list");
+    // The two screens differ: the lists and the file.
+    let draw = |m: &Menu, s: Surface| {
+        let pitch = 864;
+        let mut px = vec![0u8; pitch * 480 * 4];
+        m.draw(&mut ui::Canvas::new(&mut px, pitch, 854, 480), s);
+        px
+    };
+    assert_ne!(draw(&m, Surface::Tv), draw(&m, Surface::GamePad));
+    m.input(DOWN);
+    m.input(A);
+    shot(&m, "guide-2-file");
+    m.input(DOWN);
+    m.input(B);
+    assert_eq!(m.page, Page::Guide, "B leaves the file first");
+    m.input(X);
+    shot(&m, "guide-3-kind-filter");
+    m.input(X);
+    m.input(X);
+    m.input(X);
+    m.input(R);
+    m.input(A);
+    shot(&m, "guide-4-area");
+    m.input(B);
+    m.input(B);
+    assert_eq!(m.page, Page::Title);
+    assert_eq!(m.focus, Id::FieldGuide);
 }

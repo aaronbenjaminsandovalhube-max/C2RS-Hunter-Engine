@@ -100,6 +100,7 @@ impl Menu {
                 TitleButton::Settings => "> SETTINGS",
                 TitleButton::Quit => "> QUIT",
                 TitleButton::Profile => "> PROFILE",
+                TitleButton::FieldGuide => "> FIELD GUIDE",
             };
             Self::dhc_button(c, gpu, r, label, self.title_enabled(b), false);
         }

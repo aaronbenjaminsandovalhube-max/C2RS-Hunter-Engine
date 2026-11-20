@@ -46,6 +46,11 @@ mod rules;
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]
 mod title_layout;
+/// The 3DS Field Guide's places and file layout, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/guide_layout.rs"]
+#[allow(dead_code)]
+mod guide_layout;
 mod wiiu;
 
 const USAGE: &str = "usage:

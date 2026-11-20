@@ -141,6 +141,14 @@ cached between redraws.
   only roam their own maps).
 - Controls: D-pad or left stick moves, A picks, B goes back, L/R change the
   setup page, + starts the hunt; or tap the GamePad.
+- Field Guide (DHC OS title, 2026-11-20): the animals' and areas' lists on the
+  GamePad, the focused file on the TV (its 2D picture, name, status, skin and
+  text; skins are pictures drawn from their models). D-pad moves, A opens the
+  file (Up/Down scroll, Left/Right browse, X/Y skins), B leaves the file and
+  then the guide, R switches animals and areas, X/Y/L cycle the kind, status
+  and map filters; or tap the GamePad. `c2_menu_draw` takes the surface (0 TV,
+  1 GamePad) so the guide can differ between them; other pages draw the same
+  on both.
 
 The picks and settings are saved to `settings.txt` beside the app when the
 menu closes and read at start. Night hunts use the night sky, light map and

@@ -79,7 +79,22 @@ pub mod button {
     pub const PLUS: u32 = 64;
     pub const L: u32 = 128;
     pub const R: u32 = 256;
+    pub const X: u32 = 512;
+    pub const Y: u32 = 1024;
 }
+
+/// The screen a draw is for (`c2_menu_draw`): most pages are the same on
+/// both; the Field Guide puts its lists on the GamePad and the file on the TV.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Tv,
+    GamePad,
+}
+
+/// The Field Guide's screens (a child module: it draws with the menu's
+/// font, pictures and theme).
+#[path = "guide.rs"]
+mod guide;
 
 /// What the menu asks C to do.
 #[repr(u32)]
@@ -109,6 +124,8 @@ pub enum Page {
     Death,
     /// The hunter's score, trophies and kills.
     Record,
+    /// The Field Guide (DHC OS look): lists on the GamePad, files on the TV.
+    Guide,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +136,8 @@ pub enum Id {
     Record,
     Settings,
     Exit,
+    /// The Field Guide (DHC OS title).
+    FieldGuide,
     /// Classic or Modded.
     SurvivalKind(usize),
     Area(usize),
@@ -184,6 +203,8 @@ pub struct Menu {
     pub scroll: [usize; 3],
     /// The DHC OS boot log and the frames it has run (`None`: not booting).
     boot: Option<(Vec<String>, u32)>,
+    /// The Field Guide while it is open.
+    guide: Option<alloc::boxed::Box<guide::FieldGuide>>,
 }
 
 // What decides which parts of the screen an input changed.
@@ -325,6 +346,7 @@ impl Menu {
             dhc_terminal: true,
             scroll: [0; 3],
             boot: None,
+            guide: None,
         }
     }
 
@@ -638,13 +660,17 @@ impl Menu {
                 // Survival only when the game offers it (the launcher's switch).
                 let offered = self.install.as_ref().is_some_and(|n| n.survival_offered());
                 // DHC OS: the 3DS terminal's order, the hunter's profile last.
-                let ids = if self.dhc_terminal {
-                    [Id::Play, Id::Survival, Id::Trophies, Id::Settings, Id::Exit, Id::Record]
+                // The Field Guide follows the trophy room (DHC OS only).
+                let ids: &[Id] = if self.dhc_terminal {
+                    &[Id::Play, Id::Survival, Id::Trophies, Id::FieldGuide, Id::Settings, Id::Exit, Id::Record]
                 } else {
-                    [Id::Play, Id::Survival, Id::Trophies, Id::Record, Id::Settings, Id::Exit]
+                    &[Id::Play, Id::Survival, Id::Trophies, Id::Record, Id::Settings, Id::Exit]
                 };
-                for (i, id) in ids.into_iter().filter(|&id| offered || id != Id::Survival).enumerate() {
-                    v.push((id, rect(72.0, 258.0 + i as f32 * 64.0, 420.0, 54.0)));
+                let ids: Vec<Id> = ids.iter().copied().filter(|&id| offered || id != Id::Survival).collect();
+                // Seven buttons close up to stay above the footer (630).
+                let pitch = if ids.len() > 6 { 54.0 } else { 64.0 };
+                for (i, id) in ids.into_iter().enumerate() {
+                    v.push((id, rect(72.0, 258.0 + i as f32 * pitch, 420.0, pitch - 10.0)));
                 }
             }
             Page::Area => {
@@ -706,7 +732,8 @@ impl Menu {
                 v.push((Id::Restart, rect(430.0, 420.0, 420.0, 64.0)));
                 v.push((Id::MainMenu, rect(430.0, 500.0, 420.0, 64.0)));
             }
-            Page::Record => {}
+            // Its own places (`guide::FieldGuide::hit`).
+            Page::Record | Page::Guide => {}
         }
         if SETUP.contains(&self.page) || matches!(self.page, Page::Settings | Page::Record) {
             v.push((Id::Back, BACK));
@@ -893,6 +920,9 @@ impl Menu {
             return false;
         }
         self.message = None;
+        if self.page == Page::Guide {
+            return self.guide_input(buttons);
+        }
         if self.focus == Id::RunSpeed && buttons & (LEFT | RIGHT) != 0 {
             let step = if buttons & LEFT != 0 { -10 } else { 10 };
             self.choice.run_pct = (self.choice.run_pct as i32 + step).clamp(50, 100) as u32;
@@ -927,6 +957,9 @@ impl Menu {
     fn touch_inner(&mut self, x: f32, y: f32) -> bool {
         if self.loading {
             return false;
+        }
+        if self.page == Page::Guide {
+            return self.guide_touch(x, y);
         }
         if self.scroll_tap(x, y) {
             return true;
@@ -989,6 +1022,7 @@ impl Menu {
             Page::Settings => Id::RunSpeed,
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
+            Page::Guide => Id::FieldGuide,
         };
         self.reveal();
     }
@@ -1008,6 +1042,7 @@ impl Menu {
             Page::Animals if self.survival() => self.go(Page::Title),
             Page::Animals => self.go(Page::Area),
             Page::Gear => self.go(Page::Animals),
+            Page::Guide => self.close_guide(),
             Page::Title | Page::Death => {}
         }
     }
@@ -1179,6 +1214,7 @@ impl Menu {
                 self.loading = true;
             }
             Id::Record => self.go(Page::Record),
+            Id::FieldGuide => self.open_guide(),
             Id::SurvivalKind(i) => {
                 c.survival = i as u32;
                 let area = self.install.as_ref().and_then(Install::survival_area);
@@ -1266,21 +1302,22 @@ impl Menu {
 
     // ---- Drawing ------------------------------------------------------
 
-    /// Draw what changed since `drawn` (everything the first time).
-    pub fn draw(&self, c: &mut Canvas) {
+    /// Draw what changed since `drawn` (everything the first time) for
+    /// `surface`.
+    pub fn draw(&self, c: &mut Canvas, surface: Surface) {
         if self.full || self.dirty.is_empty() {
             c.set_clip(None);
-            self.draw_all(c);
+            self.draw_all(c, surface);
         } else {
             for r in &self.dirty {
                 c.set_clip(Some(*r));
-                self.draw_all(c);
+                self.draw_all(c, surface);
             }
             c.set_clip(None);
         }
     }
 
-    fn draw_all(&self, c: &mut Canvas) {
+    fn draw_all(&self, c: &mut Canvas, surface: Surface) {
         let t = self.theme();
         c.fill(rect(0.0, 0.0, WIDTH, HEIGHT), t.bg);
         if let Some((lines, frames)) = &self.boot {
@@ -1297,6 +1334,7 @@ impl Menu {
             Page::Settings => self.draw_settings(c),
             Page::Death => self.draw_death(c),
             Page::Record => self.draw_record(c),
+            Page::Guide => self.draw_guide(c, surface),
             _ => self.draw_setup(c),
         }
         if self.loading {
@@ -1371,6 +1409,7 @@ impl Menu {
                     Id::Trophies => "> TROPHY ROOM",
                     Id::Settings => "> SETTINGS",
                     Id::Record => "> PROFILE",
+                    Id::FieldGuide => "> FIELD GUIDE",
                     _ => "> QUIT",
                 };
                 self.terminal_button(c, r, label, self.focus == id);

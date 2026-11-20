@@ -3,6 +3,7 @@
 mod ammo_kinds;
 mod aquatic;
 mod awareness;
+mod behavior;
 mod binoculars;
 mod combat;
 mod death;

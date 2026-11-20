@@ -54,16 +54,25 @@ pub struct Names {
     pub areas: Vec<String>,
     pub animals: Vec<String>,
     pub weapons: Vec<String>,
+    /// Each animal's AI number and hunt price, by the index in `animals`
+    /// (empty: unknown, and the food chain is not checked).
+    pub animal_facts: Vec<(Option<i32>, i32)>,
 }
 
 impl Names {
     pub fn read(vfs: &Vfs) -> Result<Self, ModError> {
         let b = crate::balance::read(vfs)?;
         let names = |items: Vec<crate::balance::Item>| items.into_iter().map(|i| i.name).collect();
+        let animal_facts = b
+            .animals
+            .iter()
+            .map(|i| (i.ai, i.price.unwrap_or(0)))
+            .collect();
         Ok(Names {
             areas: names(b.areas),
             animals: names(b.animals),
             weapons: names(b.weapons),
+            animal_facts,
         })
     }
 }
@@ -83,6 +92,9 @@ pub fn validate(r: &Recipe, names: Option<&Names>, platform: Platform) -> Vec<Wa
     dhc_values(r, &mut warn);
     if let Some(n) = names {
         unknown_names(r, n, &mut warn);
+    }
+    if let Some(b) = &r.settings.behavior {
+        crate::behavior::check(b, r.settings.predation.as_ref(), names, &mut warn);
     }
     if let Some(w) = &r.settings.world {
         crate::world::check(w, names.map(|n| n.areas.as_slice()), &mut warn);
@@ -112,34 +124,6 @@ fn ranges(r: &Recipe, warn: &mut impl FnMut(String, String)) {
                     l.retrigger_lockout,
                     flee_fmt::LOCKOUT_RANGE,
                 ),
-            ] {
-                if let Some(v) = v.filter(|v| !(lo..=hi).contains(v)) {
-                    warn(
-                        format!("{at}.{key}"),
-                        format!("{v} is outside {lo}..={hi}; {} is used", v.clamp(lo, hi)),
-                    );
-                }
-            }
-        }
-    }
-    if let Some(a) = s.behavior.as_ref().and_then(|b| b.awareness.as_ref()) {
-        use c2_formats::behavior as b;
-        let at = "settings.behavior.awareness";
-        let all = std::iter::once((at.to_string(), a.values())).chain(
-            a.animals
-                .iter()
-                .enumerate()
-                .map(|(i, x)| (format!("{at}.animals[{i}]"), x.values())),
-        );
-        for (at, v) in all {
-            for (key, v, (lo, hi)) in [
-                ("suspicion", v.suspicion, b::SUSPICION_RANGE),
-                (
-                    "investigate_after",
-                    v.investigate_after,
-                    b::INVESTIGATE_RANGE,
-                ),
-                ("search", v.search, b::SEARCH_RANGE),
             ] {
                 if let Some(v) = v.filter(|v| !(lo..=hi).contains(v)) {
                     warn(
@@ -306,16 +290,6 @@ fn unknown_names(r: &Recipe, n: &Names, warn: &mut impl FnMut(String, String)) {
             check(
                 format!("settings.flee.animals[{i}].name"),
                 &a.name,
-                &n.animals,
-                "animal",
-            );
-        }
-    }
-    if let Some(a) = s.behavior.as_ref().and_then(|b| b.awareness.as_ref()) {
-        for (i, x) in a.animals.iter().enumerate() {
-            check(
-                format!("settings.behavior.awareness.animals[{i}].name"),
-                &x.name,
                 &n.animals,
                 "animal",
             );
@@ -495,17 +469,30 @@ fn platform_support(r: &Recipe, p: Platform, warn: &mut impl FnMut(String, Strin
             ),
         );
     }
-    // Awareness is read by the PC game (and its Android build).
-    if r.settings.behavior.as_ref().is_some_and(|b| b.is_active())
-        && matches!(p, Platform::ThreeDs | Platform::WiiU | Platform::Vr)
-    {
-        warn(
-            "settings.behavior.awareness".into(),
-            format!(
-                "{} does not apply awareness yet; animals notice and chase there as in the original",
-                p.name()
-            ),
-        );
+    // Advanced behavior is read by the PC game (and its Android build).
+    if matches!(p, Platform::ThreeDs | Platform::WiiU | Platform::Vr) {
+        let b = r.settings.behavior.as_ref();
+        if b.and_then(|b| b.awareness.as_ref())
+            .is_some_and(|a| a.enabled)
+        {
+            warn(
+                "settings.behavior.awareness".into(),
+                format!(
+                    "{} does not apply awareness yet; animals notice and chase there as in the original",
+                    p.name()
+                ),
+            );
+        }
+        if b.is_some_and(|b| b.enabled) {
+            warn(
+                "settings.behavior".into(),
+                format!(
+                    "{} does not apply creature behavior yet (archetypes, senses, friends, \
+                     foes and herds); animals behave there as in the original",
+                    p.name()
+                ),
+            );
+        }
     }
     // The spawn ecosystem is read by the PC game (and its Android build).
     if r.settings
@@ -608,6 +595,7 @@ mod tests {
             areas: s(&["Vengar Peninsula", "Manya Jungle"]),
             animals: s(&["Velociraptor", "Tyrannosaurus Rex"]),
             weapons: s(&["Pistol"]),
+            ..Names::default()
         }
     }
 
@@ -671,7 +659,84 @@ mod tests {
         let k = keys(&r, Platform::Pc);
         assert!(!k.contains(&at), "{k:?}");
         assert!(k.contains(&format!("{at}.search")), "{k:?}");
-        assert!(k.contains(&format!("{at}.animals[0].suspicion")), "{k:?}");
+        // Older per-animal rows are checked where they now live.
+        assert!(
+            k.contains(&"settings.behavior.animals[0].suspicion".to_string()),
+            "{k:?}"
+        );
+        assert!(
+            k.contains(&"settings.behavior.animals[0].name".to_string()),
+            "{k:?}"
+        );
+    }
+
+    #[test]
+    fn creature_behavior_values_names_and_relations() {
+        let r = parse(
+            "[settings.behavior]\nenabled = true\n\
+             [[settings.behavior.animals]]\nname = \"Velociraptor\"\narchetype = \"lurker\"\n\
+             capabilities = { teleport = true, stalk = true, search = false }\n\
+             senses = { sight = 9.0, smell_range = 0 }\n\
+             friends = [\"Tyrannosaurus Rex\", \"Dodo\"]\n\
+             foes = [\"Tyrannosaurus Rex\", \"Velociraptor\"]\n\
+             [[settings.behavior.animals]]\nname = \"Tyrannosaurus Rex\"\n\
+             friends = [\"Velociraptor\"]\n",
+        );
+        let at = "settings.behavior.animals";
+        let want: Vec<String> = [
+            "[0].archetype",
+            "[0].capabilities.stalk",
+            "[0].capabilities.teleport",
+            "[0].senses.sight",
+            "[0].senses.smell_range",
+            "[0].friends[1]",
+            "[0].foes[0]",
+            "[0].foes[1]",
+            "[1].friends[0]",
+        ]
+        .iter()
+        .map(|k| format!("{at}{k}"))
+        .collect();
+        assert_eq!(keys(&r, Platform::Pc), want);
+        let k = keys(&r, Platform::ThreeDs);
+        assert!(k.contains(&"settings.behavior".to_string()), "{k:?}");
+    }
+
+    #[test]
+    fn creature_values_with_the_part_off_are_reported() {
+        let r = parse(
+            "[settings.behavior.awareness]\nenabled = true\n\
+             [[settings.behavior.animals]]\nname = \"Velociraptor\"\narchetype = \"apex\"\n",
+        );
+        assert_eq!(keys(&r, Platform::Pc), ["settings.behavior.enabled"]);
+    }
+
+    #[test]
+    fn friends_on_the_food_chain_are_reported() {
+        let r = parse(
+            "[settings.predation]\nenabled = true\n\
+             [settings.behavior]\nenabled = true\n\
+             [[settings.behavior.animals]]\nname = \"Stegosaurus\"\n\
+             friends = [\"Velociraptor\", \"Ankylosaurus\"]\n",
+        );
+        let n = Names {
+            animals: ["Velociraptor", "Stegosaurus", "Ankylosaurus"]
+                .map(String::from)
+                .to_vec(),
+            animal_facts: vec![(Some(15), 10), (Some(12), 5), (Some(11), 8)],
+            ..Names::default()
+        };
+        let k: Vec<String> = validate(&r, Some(&n), Platform::Pc)
+            .into_iter()
+            .map(|w| w.key)
+            .collect();
+        assert_eq!(k, ["settings.behavior.animals[0].friends[0]"]);
+        // Predation off: no food chain to break.
+        let mut off = r.clone();
+        if let Some(p) = off.settings.predation.as_mut() {
+            p.enabled = false;
+        }
+        assert!(validate(&off, Some(&n), Platform::Pc).is_empty());
     }
 
     #[test]

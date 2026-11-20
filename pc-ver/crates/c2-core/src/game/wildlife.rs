@@ -96,6 +96,9 @@ impl Hunt {
     /// the shot (`heardShot`).
     pub fn make_noise(&mut self, pos: [f32; 3], range: f32) {
         let flee = self.herd.flee.as_deref();
+        // Creature behavior's hearing (a setting; `None`: the original's).
+        let behavior = self.herd.behavior.as_deref();
+        let heard = |ctype: usize, r: f32| behavior.map_or(r, |b| b.senses(ctype).heard_within(r));
         for c in &mut self.herd.chars {
             if c.health == 0 {
                 continue;
@@ -106,7 +109,7 @@ impl Hunt {
             .sqrt();
             let sp = self.herd.species.get(c.ctype);
             if let Some(sp) = sp.filter(|s| s.mee.is_some()) {
-                if l > range * sp.info.hear_k * 2.0 {
+                if l > heard(c.ctype, range * sp.info.hear_k * 2.0) {
                     continue;
                 }
                 if c.ai == ai::TREX {
@@ -133,7 +136,7 @@ impl Hunt {
                 c.heard_shot = true;
                 continue;
             }
-            if l > range {
+            if l > heard(c.ctype, range) {
                 continue;
             }
             if c.ai == ai::TREX {
@@ -163,7 +166,7 @@ impl Hunt {
                 let k = sp
                     .filter(|s| s.mee.is_some())
                     .map_or(1.0, |s| s.info.hear_k * 2.0);
-                if c.health != 0 && c.state != 0 && l <= range * k {
+                if c.health != 0 && c.state != 0 && l <= heard(c.ctype, range * k) {
                     c.aware.heard(pos[0], pos[2]);
                 }
             }
@@ -293,6 +296,9 @@ impl Hunt {
             k_look *= 2.0;
         }
         k_look /= sp.info.look_k.max(1e-3);
+        // Creature behavior's sight and smell (a setting).
+        let senses = self.herd.senses(c.ctype);
+        k_look = senses.sight_k(k_look, rl);
         let eye = [c.pos[0], c.pos[1] + 220.0, c.pos[2]];
         if k_look < 1.0 {
             let (blocked, n) = trace_look(area, eye, [ppos[0], ppos[1] + head_y / 2.0, ppos[2]]);
@@ -318,6 +324,7 @@ impl Hunt {
             k_smell *= 2.0;
         }
         k_smell /= sp.info.smell_k.max(1e-3);
+        k_smell = senses.smell_k(k_smell, rl);
 
         let k_res = k_look.min(k_smell);
         Some((

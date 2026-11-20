@@ -180,6 +180,92 @@ impl Predation {
         }
         s
     }
+
+    /// The food chain position of the animal called `name` (smaller:
+    /// higher): its place on the explicit chain (unlisted animals below
+    /// it), else 0 for the apex and 1 for the rest. Prices decide within
+    /// one position.
+    pub fn chain_pos(&self, name: &str) -> usize {
+        let is = |n: &String| n.trim().eq_ignore_ascii_case(name.trim());
+        if !self.chain.is_empty() {
+            self.chain.iter().position(is).unwrap_or(self.chain.len())
+        } else if self.apex.as_ref().is_some_and(is) {
+            0
+        } else {
+            1
+        }
+    }
+}
+
+/// A species as the food chain sees it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Link {
+    /// `None`: it takes no part (ambients, flyers, fish, brachiosaurs).
+    pub diet: Option<Diet>,
+    /// A herbivore that charges carnivores below it.
+    pub defensive: bool,
+    /// [`Predation::chain_pos`].
+    pub pos: usize,
+    /// Its hunt price (0 when unpriced).
+    pub price: i32,
+}
+
+/// How one species treats another on the food chain alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Relation {
+    #[default]
+    Ignore,
+    /// It hunts the other.
+    Hunts,
+    /// A defensive herbivore charges the other.
+    Charges,
+    /// The cheaper of two close carnivores backs off from the other.
+    Yields,
+}
+
+/// Whether `a` hunts `b` by the food chain ([`relation`]).
+pub fn chain_hunts(a: Link, b: Link, fights: bool) -> bool {
+    relation(a, b, fights) == Relation::Hunts
+}
+
+/// How `a` treats `b` (two different species) by the food chain:
+///
+/// - A carnivore hunts a herbivore at or below it.
+/// - With carnivore `fights`, it hunts a carnivore priced at least 10%
+///   lower (any lower one on an explicit chain or under an apex). Within
+///   10%, the cheaper one backs off; at the same price they ignore each
+///   other.
+/// - A defensive herbivore charges a carnivore strictly below it.
+pub fn relation(a: Link, b: Link, fights: bool) -> Relation {
+    let (Some(da), Some(db)) = (a.diet, b.diet) else {
+        return Relation::Ignore;
+    };
+    let ((pa, ca), (pb, cb)) = ((a.pos, a.price), (b.pos, b.price));
+    // Higher on the chain, then by price.
+    let above = pa < pb || (pa == pb && ca > cb);
+    let at_or_above = pa < pb || (pa == pb && ca >= cb);
+    match (da, db) {
+        (Diet::Carnivore, Diet::Herbivore) if at_or_above => Relation::Hunts,
+        (Diet::Herbivore, Diet::Carnivore) if a.defensive && above => Relation::Charges,
+        (Diet::Carnivore, Diet::Carnivore) if fights => {
+            if pa != pb {
+                return if pa < pb {
+                    Relation::Hunts
+                } else {
+                    Relation::Ignore
+                };
+            }
+            // Strict: two unpriced carnivores (0 and 0) ignore each other.
+            if cb < ca && cb as f32 <= ca as f32 * 0.9 {
+                Relation::Hunts
+            } else if ca < cb && (ca as f32) > cb as f32 * 0.9 {
+                Relation::Yields
+            } else {
+                Relation::Ignore
+            }
+        }
+        _ => Relation::Ignore,
+    }
 }
 
 #[cfg(test)]

@@ -293,10 +293,11 @@ by git, for your own.
 
 An advanced instance setting (launcher: the recipe editor's Advanced tab)
 for animal behavior beyond the original game. Every part is opt-in; with
-none turned on the animals behave exactly as in the original. Predation
-and awareness, below, are the parts implemented today. The planned parts
-(archetypes, senses, needs and migration, herds, species relationships,
-player trust) are specified in [BEHAVIOR.md](BEHAVIOR.md).
+none turned on the animals behave exactly as in the original. Predation,
+awareness and creature behavior (archetypes, senses, friends and foes),
+below, are the parts implemented today. The planned parts (herds, the
+remaining predator capabilities, needs and migration, player trust, auto
+mode) are specified in [BEHAVIOR.md](BEHAVIOR.md).
 
 #### Predation (carnivores hunt herbivores)
 
@@ -360,10 +361,15 @@ suspicion = 160          # half-notices up to this percent of its alarm threshol
 investigate_after = 2    # seconds of suspicion before it comes to look (0-30; default 2)
 search = 20              # seconds a predator searches; the longest a look lasts (0-300; default 20)
 
-[[settings.behavior.awareness.animals]]
+[[settings.behavior.animals]]
 name = "Velociraptor"
 search = 40              # unset keys inherit the global value, then the default
 ```
+
+Per-animal values share the `[[settings.behavior.animals]]` list with
+creature behavior (below). Recipes that kept them in
+`[[settings.behavior.awareness.animals]]` still load and are saved in the
+new place.
 
 - **Suspicious:** a calm animal whose sight or smell comes close to its
   alarm threshold, without reaching it, half-notices the hunter. Standing
@@ -390,6 +396,87 @@ search = 40              # unset keys inherit the global value, then the default
   flyers and brachiosaurs, and a survival wave's animals, behave as before.
 - Names are `_RES.TXT` names, case ignored. The built game gets
   `HUNTDAT/_BEHAVIOR.TXT`. The 3DS, Wii U and VR do not read it yet.
+- With creature behavior on, an animal's `investigate` and `search`
+  capabilities (below) can switch the look or the search off for it; an
+  animal without `search` calms when it reaches the place it lost the
+  hunter.
+
+#### Creature behavior (archetypes, senses, friends, foes and herds)
+
+Per-animal behavior on top of the original AIs (experimental; PC and
+Android). Off unless the recipe turns it on; Play Vanilla leaves it out.
+An animal with nothing set behaves as the original.
+
+```toml
+[settings.behavior]
+enabled = true
+
+[[settings.behavior.animals]]
+name = "Velociraptor"
+archetype = "pursuit_predator"
+capabilities = { scavenge = false }        # explicit switches beat the archetype's
+senses = { sight = 1.2, hearing = 1.5, smell_range = 30 }
+friends = ["Velociraptor"]
+foes = ["Gallimimus"]
+
+[[settings.behavior.animals]]
+name = "Parasaurolophus"
+archetype = "herd_grazer"                  # herd, juveniles and circle on
+juveniles = ["Para Juvenile"]              # species that are its young
+juvenile_scale = 85                        # its members under 85% of its largest size are young
+```
+
+- **Archetypes** are named sets of default capabilities: `grazer`,
+  `herd_grazer`, `defender`, `pursuit_predator`, `pack_hunter`,
+  `ambush_predator`, `apex`, `ice_age_grazer`, `ice_age_predator` (the
+  table is in [BEHAVIOR.md](BEHAVIOR.md#archetypes)). An archetype never
+  changes what the animal eats or which AI it runs.
+- **Capabilities** in effect today: `investigate` and `search` (need
+  awareness on), `scavenge` (eats from herbivore bodies, as predation's
+  scavenger tag), `defend` (a herbivore charges carnivores below it and
+  its foes, as predation's defensive tag), and the herd capabilities
+  below. A value is resolved as: the animal's explicit switch, then a
+  predation tag, then the archetype, then the original behavior. The other
+  capability names (`stalk`, `ambush`, `listen`, `hesitate`, `retreat`,
+  `needs`) are kept for later phases and do nothing yet.
+- **Senses** multiply the animal's own `_RES.TXT` sight, hearing and smell
+  (0.25 to 4; above 1 it senses farther) and can cap how far each reaches,
+  in cells (1 to 255). They apply to noticing the hunter, to hearing shots
+  and calls, and to predation's sensing of other animals.
+- **Friends** are never hunted, charged or fled from, and an animal shares
+  the alarms of the friends it lists (it runs when they run). **Foes** are
+  hunted by a carnivore, charged by a defensive herbivore and fled from by
+  other herbivores, even with predation's food chain off. A listing applies
+  only to the animal that lists it.
+- **Herds** (`herd`): animals of one species, of two species that list
+  each other as friends and both herd, and an animal's listed juveniles,
+  form a herd when they are within 16 cells of each other. Members wander
+  near their leader's goal, a lone member walks over to the nearest kin
+  within 48 cells, and an alarm (the hunter, or a predator with predation
+  on) reaches every member within 16 cells, so the herd runs together.
+  Dialect packs keep their own leader and alarms and take no part.
+- **Juveniles** (`juveniles`, with `herd`): the species in `juveniles`,
+  and with `juvenile_scale` (10 to 99) the animal's own members under that
+  share of its largest size, are its young. Young herbivores keep near an
+  adult and, when alarmed, run to behind it, away from the threat.
+- **Circle defense** (`circle`): when a threat comes within 30 cells of a
+  herd's young, its adults walk a ring round them (the young walk a small
+  ring inside) instead of running. The ring breaks into flight, and a
+  defender's charge, when the threat comes within 11 cells, an adult dies
+  or is wounded, or 20 seconds pass; the herd then waits 30 seconds before
+  ringing again. The original herbivores have no guard pose, so they walk.
+- **Coordinated pursuit** (`coordinate`, carnivores with `herd`):
+  packmates take up each other's attack on the hunter, share prey instead
+  of leaving it to one predator, and close in from different sides.
+- The launcher shows a guessed archetype beside each animal, from its AI;
+  it is only used if you pick it. Validation warns about unknown names,
+  archetypes and capabilities, a name listed as both friend and foe, a
+  friend that lists the animal as a foe, friends one of which hunts the
+  other on predation's food chain, an animal listed as its own juvenile,
+  and a `juvenile_scale` out of range.
+- With DHC OS, a herding species' Field Guide file shows the species it
+  herds with and its young; a species the hunter has not identified shows
+  as `???`.
 
 ### Instance rules (times of day, locked settings, spawn rules)
 

@@ -133,6 +133,14 @@ impl Menu {
                     find: t.guide_find(i).unwrap_or_default(),
                     skins: t.file_skins().to_vec(),
                     skin_shown: t.file_skin(),
+                    // A herd names only species the hunter has identified.
+                    herding: f.herding.as_ref().map(|h| {
+                        h.masked(|n| {
+                            let same = |x: &str| x.trim().eq_ignore_ascii_case(n.trim());
+                            t.cat.animals.iter().any(|a| same(&a.name))
+                                || t.guide.found.iter().any(|u| same(&u.name))
+                        })
+                    }),
                     ..f.clone()
                 };
                 // An unlisted species is licensed nowhere: no island lists it.

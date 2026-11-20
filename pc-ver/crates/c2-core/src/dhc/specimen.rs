@@ -54,6 +54,42 @@ pub struct Specimen {
     /// its model shows (none: its own).
     pub skins: Vec<Skin>,
     pub skin_shown: Option<usize>,
+    /// The herd it keeps, when creature behavior has it herd (PC and
+    /// Android; `Behavior::herd_of`). Names the hunter has not identified
+    /// are masked before the file is shown ([`Herding::masked`]).
+    pub herding: Option<Herding>,
+}
+
+/// The herd a species keeps, as its file shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Herding {
+    /// The species it herds with (its own name for its kind).
+    pub mates: Vec<String>,
+    /// The species that are its young.
+    pub young: Vec<String>,
+}
+
+impl Herding {
+    /// The same herd with every name `known` refuses shown as
+    /// [`super::guide::UNKNOWN_NAME`], so no file names a species the
+    /// hunter has not identified.
+    pub fn masked(&self, known: impl Fn(&str) -> bool) -> Herding {
+        let mask = |v: &[String]| {
+            v.iter()
+                .map(|n| {
+                    if known(n) {
+                        n.clone()
+                    } else {
+                        super::guide::UNKNOWN_NAME.to_string()
+                    }
+                })
+                .collect()
+        };
+        Herding {
+            mates: mask(&self.mates),
+            young: mask(&self.young),
+        }
+    }
 }
 
 /// One line of a specimen's file.
@@ -336,6 +372,29 @@ impl Specimen {
             v.push(Line::Item("EVERY AREA".into()));
         } else {
             v.extend(self.appears.iter().map(|a| Line::Item(name(a))));
+        }
+        if let Some(h) = &self.herding {
+            v.push(Line::Blank);
+            v.push(Line::Head("HERDING"));
+            let own = self.name.trim();
+            let names = |list: &[String]| {
+                list.iter()
+                    .map(|n| {
+                        if n.trim().eq_ignore_ascii_case(own) {
+                            "OWN KIND".to_string()
+                        } else {
+                            n.trim().to_uppercase()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            if !h.mates.is_empty() {
+                v.push(Line::Fact("HERDS WITH", names(&h.mates)));
+            }
+            if !h.young.is_empty() {
+                v.push(Line::Fact("YOUNG", names(&h.young)));
+            }
         }
         v.push(Line::Blank);
         v.push(Line::Head("HUNTER RECORDS"));

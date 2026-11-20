@@ -15,6 +15,7 @@ use crate::portable_math::FloatMath;
 
 use super::run::{menace, Goal, Predators};
 use super::{Kind, Rel, Role, Rules};
+use crate::dino::behave::Senses;
 use crate::dino::{Character, Species};
 
 /// The nearest character of one kind so far: index and squared distance.
@@ -89,8 +90,10 @@ impl Scan {
                 (false, false, false, false, false);
             if alive {
                 let m = menace(i, t);
-                predator = rules.rel(t.ctype, c.ctype) == Rel::Hunts && d2 < m * m;
                 let rel = rules.rel(c.ctype, t.ctype);
+                // It hunts this animal, or this animal is a foe it runs from.
+                predator =
+                    (rules.rel(t.ctype, c.ctype) == Rel::Hunts || rel == Rel::Flees) && d2 < m * m;
                 yielder = rel == Rel::Yields;
                 charged = wants.charged && rel == Rel::Charges;
                 prey = wants.prey && rel == Rel::Hunts;
@@ -104,7 +107,7 @@ impl Scan {
             // Out of reach of every sense (a margin left for rounding: the
             // exact test is `senses`').
             let dy = t.pos[1] - c.pos[1];
-            if d2 + dy * dy > reach2 * 1.01 || !senses(c, t, sp, view_r) {
+            if d2 + dy * dy > reach2 * 1.01 || !senses(c, t, sp, rules.senses(c.ctype), view_r) {
                 continue;
             }
             for (want, near) in [
@@ -162,8 +165,9 @@ fn reach(view_r: i32) -> f32 {
     3.0 * 256.0 * (32.0 + view_r as f32 / 2.0) / 2.0
 }
 
-/// Whether `o` notices `t` (alive), or smells `t`'s body.
-pub(super) fn senses(o: &Character, t: &Character, sp: &Species, view_r: i32) -> bool {
+/// Whether `o` notices `t` (alive), or smells `t`'s body. `k`: `o`'s
+/// senses under creature behavior.
+pub(super) fn senses(o: &Character, t: &Character, sp: &Species, k: Senses, view_r: i32) -> bool {
     let d = [
         t.pos[0] - o.pos[0],
         t.pos[1] - o.pos[1],
@@ -181,7 +185,7 @@ pub(super) fn senses(o: &Character, t: &Character, sp: &Species, view_r: i32) ->
     let face = (klook + 3.0) / 3.0;
     let i = &sp.info;
     if t.health == 0 {
-        return kr * 0.75 / i.smell_k.max(1e-3) < 1.0;
+        return k.smell_k(kr * 0.75 / i.smell_k.max(1e-3), rl) < 1.0;
     }
     let mut k_look = kr * face * 0.7;
     if klook > 0.3 {
@@ -190,10 +194,10 @@ pub(super) fn senses(o: &Character, t: &Character, sp: &Species, view_r: i32) ->
     if klook > 0.8 {
         k_look *= 2.0;
     }
-    k_look /= i.look_k.max(1e-3);
-    let k_smell = kr * face / i.smell_k.max(1e-3);
-    let k_hear = if t.state != 0 {
-        kr * 2.0 / i.hear_k.max(1e-3)
+    k_look = k.sight_k(k_look / i.look_k.max(1e-3), rl);
+    let k_smell = k.smell_k(kr * face / i.smell_k.max(1e-3), rl);
+    let k_hear = if t.state != 0 && rl <= k.hearing_range {
+        kr * 2.0 / i.hear_k.max(1e-3) / k.hearing
     } else {
         f32::INFINITY
     };

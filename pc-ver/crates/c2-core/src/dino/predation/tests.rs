@@ -14,7 +14,7 @@ use crate::dino::{
 };
 use crate::rng::MsRand;
 
-fn species(name: &str, ai_id: i32, price: i32) -> Species {
+pub(crate) fn species(name: &str, ai_id: i32, price: i32) -> Species {
     let car = Car {
         name_raw: [0; 32],
         mesh: Default::default(),
@@ -500,6 +500,7 @@ fn a_charging_herbivore_gores_without_its_kill_clip() {
     assert_eq!(h.chars[1].predation.eat_phase, None);
 }
 
+mod behavior;
 mod bench;
 mod regressions;
 mod respawn;

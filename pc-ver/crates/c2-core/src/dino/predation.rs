@@ -17,6 +17,11 @@
 //!   other.
 //! - A defensive herbivore charges a carnivore strictly below it.
 //!
+//! Creature behavior (`_BEHAVIOR.TXT`, [`super::behave`]) adds its friend
+//! and foe lists and its `scavenge` and `defend` capabilities on top
+//! ([`Rules::with_behavior`]); with only those lists, and no predation
+//! settings, no food chain applies.
+//!
 //! The animals keep their own AI: [`run`] gives each one a target other than
 //! the player ([`crate::dino::Target`]), as survival's waypoints do.
 
@@ -34,14 +39,26 @@ pub mod run;
 mod scan;
 pub mod step;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use run::{Goal, Track};
 
 /// The settings file's `bytes` resolved for `species` (whose menu prices
 /// must be set, `game::price_species`). `None` when it changes nothing.
 pub fn load(bytes: &[u8], species: &[Species]) -> Option<alloc::boxed::Box<run::Predators>> {
-    let rules = Rules::new(&Predation::parse(bytes), species);
+    load_with(Some(bytes), None, species)
+}
+
+/// [`load`] with creature behavior's friends, foes and capabilities
+/// folded in ([`Rules::with_behavior`]). `bytes`: the predation settings
+/// file's, `None` when it is missing (only behavior's lists apply).
+pub fn load_with(
+    bytes: Option<&[u8]>,
+    behavior: Option<&super::behave::Rules>,
+    species: &[Species],
+) -> Option<alloc::boxed::Box<run::Predators>> {
+    let p = bytes.map(Predation::parse);
+    let rules = Rules::with_behavior(p.as_ref(), behavior, species);
     rules
         .any()
         .then(|| alloc::boxed::Box::new(run::Predators::new(rules)))
@@ -68,6 +85,8 @@ pub enum Rel {
     Charges,
     /// `a` is the cheaper of two close carnivores and backs off from `b`.
     Yields,
+    /// A herbivore `a` lists `b` as a foe and runs from it.
+    Flees,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -102,10 +121,12 @@ pub struct Rules {
     rel: Vec<Rel>,
     /// Chain position (smaller: higher) and price per species, for contests.
     level: Vec<(usize, i32)>,
+    /// Creature behavior's senses per species (empty: the original's).
+    senses: Vec<super::behave::Senses>,
 }
 
 /// The role a species' AI implies.
-fn auto_role(sp: &Species) -> Role {
+pub(crate) fn auto_role(sp: &Species) -> Role {
     ai_role(sp.mee.as_ref().map(|m| m.ai), sp.runs_as())
 }
 
@@ -164,86 +185,122 @@ fn drive(sp: &Species) -> Drive {
 
 impl Rules {
     pub fn new(p: &Predation, species: &[Species]) -> Self {
+        Self::with_behavior(Some(p), None, species)
+    }
+
+    /// The rules from the predation settings `p` (`None`: predation is off,
+    /// and no food chain applies) with creature behavior's friend and foe
+    /// lists and capabilities `b` folded in (`docs/BEHAVIOR.md`).
+    ///
+    /// Resolution for a capability: behavior's explicit switch, then
+    /// predation's tag, then the archetype. A friend is never hunted,
+    /// charged or fled from; a foe is hunted by a carnivore, charged by a
+    /// defensive herbivore and fled from by the other herbivores. Each
+    /// listing applies only to the side that lists it.
+    pub fn with_behavior(
+        p: Option<&Predation>,
+        b: Option<&super::behave::Rules>,
+        species: &[Species],
+    ) -> Self {
+        use c2_formats::behavior::Capability;
         let n = species.len();
-        let name_is =
-            |sp: &Species, name: &str| sp.info.name.trim().eq_ignore_ascii_case(name.trim());
+        let fallback = Predation::default();
+        let chain = p.unwrap_or(&fallback);
         let kinds: Vec<Kind> = species
             .iter()
-            .map(|sp| {
-                let tags = p.animal(&sp.info.name);
+            .enumerate()
+            .map(|(ctype, sp)| {
+                let tags = p.and_then(|p| p.animal(&sp.info.name));
                 let role = match (auto_role(sp), tags.and_then(|t| t.diet)) {
                     (Role::None, _) => Role::None,
                     (_, Some(Diet::Herbivore)) => Role::Herbivore,
                     (_, Some(Diet::Carnivore)) => Role::Carnivore,
                     (r, None) => r,
                 };
+                let cap = |c: Capability, tagged: bool| match b {
+                    Some(b) => b.resolve(ctype, c, tagged),
+                    None => tagged,
+                };
                 Kind {
                     role,
-                    scavenger: tags.is_some_and(|t| t.scavenger) && role != Role::None,
-                    defensive: tags.is_some_and(|t| t.defensive) && role == Role::Herbivore,
+                    scavenger: cap(Capability::Scavenge, tags.is_some_and(|t| t.scavenger))
+                        && role != Role::None,
+                    defensive: cap(Capability::Defend, tags.is_some_and(|t| t.defensive))
+                        && role == Role::Herbivore,
                     prefers_hunter: tags.is_some_and(|t| t.prefers_hunter),
                     drive: drive(sp),
                 }
             })
             .collect();
-        // Chain position: the explicit list, else the apex first, else all
-        // level (prices decide).
         let level: Vec<(usize, i32)> = species
             .iter()
             .map(|sp| {
-                let pos = if !p.chain.is_empty() {
-                    p.chain
-                        .iter()
-                        .position(|c| name_is(sp, c))
-                        .unwrap_or(p.chain.len())
-                } else if p.apex.as_deref().is_some_and(|a| name_is(sp, a)) {
-                    0
-                } else {
-                    1
-                };
-                (pos, sp.hunt_price.unwrap_or(0).max(0))
+                (
+                    chain.chain_pos(&sp.info.name),
+                    sp.hunt_price.unwrap_or(0).max(0),
+                )
             })
             .collect();
         let mut rules = Self {
-            priority: p.priority,
+            priority: chain.priority,
             kinds,
             rel: vec![Rel::Ignore; n * n],
             level,
+            senses: b.map_or_else(Vec::new, |b| (0..n).map(|i| b.senses(i)).collect()),
         };
         for a in 0..n {
-            for b in 0..n {
-                rules.rel[a * n + b] = rules.relation(a, b, p.carnivore_fights);
+            for bb in 0..n {
+                let mut r = match p {
+                    Some(p) => rules.relation(a, bb, p.carnivore_fights),
+                    None => Rel::Ignore,
+                };
+                if let Some(tie) = b.and_then(|b| b.tie(a, bb)) {
+                    r = rules.listed(a, bb, tie, r);
+                }
+                rules.rel[a * n + bb] = r;
             }
         }
         rules
     }
 
-    fn relation(&self, a: usize, b: usize, fights: bool) -> Rel {
+    /// `a`'s relation to `b` once `a` lists `b` as a friend (`true`) or a
+    /// foe; `chain` is the food chain's.
+    fn listed(&self, a: usize, b: usize, friend: bool, chain: Rel) -> Rel {
         let (ka, kb) = (self.kinds[a], self.kinds[b]);
         if a == b || ka.role == Role::None || kb.role == Role::None {
+            return chain;
+        }
+        match (friend, ka.role) {
+            (true, _) => Rel::Ignore,
+            (false, Role::Carnivore) => Rel::Hunts,
+            (false, _) if ka.defensive => Rel::Charges,
+            (false, _) => Rel::Flees,
+        }
+    }
+
+    fn relation(&self, a: usize, b: usize, fights: bool) -> Rel {
+        use c2_formats::predation::{relation, Link, Relation};
+        if a == b {
             return Rel::Ignore;
         }
-        let ((pa, ca), (pb, cb)) = (self.level[a], self.level[b]);
-        // Higher on the chain, then by price.
-        let above = pa < pb || (pa == pb && ca > cb);
-        let at_or_above = pa < pb || (pa == pb && ca >= cb);
-        match (ka.role, kb.role) {
-            (Role::Carnivore, Role::Herbivore) if at_or_above => Rel::Hunts,
-            (Role::Herbivore, Role::Carnivore) if ka.defensive && above => Rel::Charges,
-            (Role::Carnivore, Role::Carnivore) if fights => {
-                if pa != pb {
-                    return if pa < pb { Rel::Hunts } else { Rel::Ignore };
-                }
-                // Strict: two unpriced carnivores (0 and 0) ignore each other.
-                if cb < ca && cb as f32 <= ca as f32 * 0.9 {
-                    Rel::Hunts
-                } else if ca < cb && (ca as f32) > cb as f32 * 0.9 {
-                    Rel::Yields
-                } else {
-                    Rel::Ignore
-                }
+        let link = |i: usize| {
+            let k = self.kinds[i];
+            Link {
+                diet: match k.role {
+                    Role::None => None,
+                    Role::Herbivore => Some(Diet::Herbivore),
+                    Role::Carnivore => Some(Diet::Carnivore),
+                },
+                defensive: k.defensive,
+                pos: self.level[i].0,
+                price: self.level[i].1,
             }
-            _ => Rel::Ignore,
+        };
+        match relation(link(a), link(b), fights) {
+            Relation::Ignore => Rel::Ignore,
+            Relation::Hunts => Rel::Hunts,
+            Relation::Charges => Rel::Charges,
+            Relation::Yields => Rel::Yields,
         }
     }
 
@@ -254,6 +311,11 @@ impl Rules {
             return Rel::Ignore;
         }
         self.rel[a * n + b]
+    }
+
+    /// Species `ctype`'s senses (its own without creature behavior).
+    pub fn senses(&self, ctype: usize) -> super::behave::Senses {
+        self.senses.get(ctype).copied().unwrap_or_default()
     }
 
     pub fn kind(&self, ctype: usize) -> Kind {

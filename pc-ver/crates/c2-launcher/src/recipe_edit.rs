@@ -13,6 +13,7 @@ mod dhc;
 mod ecosystem;
 pub use base_tab::BaseAsk;
 mod behavior;
+mod creature;
 mod entries;
 mod flee;
 mod hunt;

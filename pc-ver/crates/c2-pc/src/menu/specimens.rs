@@ -95,6 +95,13 @@ impl Specimens {
         )
         .and_then(|p| std::fs::read(p).ok())
         .map(|b| c2_formats::predation::Predation::parse(&b));
+        // Creature behavior's herds, for each file's herding line.
+        let behavior = find_file(
+            huntdat,
+            c2_formats::behavior::PATH.trim_start_matches("HUNTDAT/"),
+        )
+        .and_then(|p| std::fs::read(p).ok())
+        .map(|b| c2_formats::behavior::Behavior::parse(&b));
         // An active species registry names each species' default variant
         // (its model and facts); else the first character with the name.
         let registry = crate::species_play::active_registry(huntdat);
@@ -354,6 +361,17 @@ impl Specimens {
                 ..Specimen::default()
             });
             models.push(def.and_then(|d| d.file.clone()));
+        }
+        if let Some(b) = behavior.as_ref().filter(|b| b.enabled) {
+            let all: Vec<String> = facts.iter().map(|f| f.name.clone()).collect();
+            for f in &mut facts {
+                f.herding = b
+                    .herd_of(&f.name, &all)
+                    .map(|h| c2_core::dhc::specimen::Herding {
+                        mates: h.mates,
+                        young: h.young,
+                    });
+            }
         }
         Specimens {
             measured: vec![false; facts.len()],

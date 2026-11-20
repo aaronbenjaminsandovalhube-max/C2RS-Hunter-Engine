@@ -20,6 +20,7 @@ use alloc::{
 
 mod angles;
 pub mod aware;
+pub mod behave;
 mod brachi;
 mod carnivore;
 mod character;
@@ -35,6 +36,7 @@ mod flee_tests;
 mod flyer;
 mod herbivore;
 mod herd;
+pub mod herding;
 pub mod hesitate;
 mod huntable;
 pub mod mee;

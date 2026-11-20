@@ -384,6 +384,7 @@ impl Extras {
             areas: list(&values.areas),
             animals: list(&values.animals),
             weapons: list(&values.weapons),
+            ..Names::default()
         };
         let ids: Vec<String> = w.missions.iter().map(|m| m.id.trim().to_string()).collect();
         let (spawns, extractions) = (w.spawns.clone(), w.extractions.clone());
@@ -520,6 +521,7 @@ mod tests {
             areas: vec!["Ravan".into()],
             animals: vec!["Rex".into()],
             weapons: vec!["Pistol".into()],
+            ..Names::default()
         };
         let ids = vec!["mission-1".to_string()];
         let offer = Offer {

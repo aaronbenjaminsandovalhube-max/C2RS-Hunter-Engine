@@ -491,6 +491,7 @@ mod tests {
             areas: vec!["Vengar".into(), "Ravan".into()],
             animals: vec!["Tyrannosaurus Rex".into(), "Velociraptor".into()],
             weapons: vec!["Pistol".into()],
+            ..Names::default()
         };
         let mut w = section();
         w.missions[0].time = "dusk".into();

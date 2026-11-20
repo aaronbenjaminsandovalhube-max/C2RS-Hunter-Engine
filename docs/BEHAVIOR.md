@@ -3,10 +3,13 @@
 The launcher's advanced instance setting **Advanced Dinosaur Behavior and
 AI** (recipe editor, Advanced tab) collects every animal behavior that goes
 beyond the original game. Its first part, predation, is implemented
-([MODDING.md](MODDING.md#predation-carnivores-hunt-herbivores)), and so is
+([MODDING.md](MODDING.md#predation-carnivores-hunt-herbivores)), and so are
 awareness, a slice of phase 3 that came first
 ([MODDING.md](MODDING.md#awareness-suspicion-investigating-searching);
-see "Awareness" under Phases). Everything
+see "Awareness" under Phases), phase 1, creature behavior
+([MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-and-herds);
+see "Phase 1 as implemented" under Phases), and phase 2, herds (see
+"Phase 2 as implemented"). Everything
 else here is a plan: nothing below is implemented unless it says so. Status
 is tracked in [ROADMAP.md](ROADMAP.md); decisions go in
 [DECISIONS.md](DECISIONS.md).
@@ -50,7 +53,13 @@ is tracked in [ROADMAP.md](ROADMAP.md); decisions go in
 `[settings.predation]` keeps its name and format, so existing recipes keep
 loading; it is the predation part of this setting. The new parts go in
 `[settings.behavior]`, written into the built game as
-`HUNTDAT/_BEHAVIOR.TXT`. A draft (names may change before phase 1 lands):
+`HUNTDAT/_BEHAVIOR.TXT`. The design draft below covers every phase;
+the keys as implemented are in [MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-and-herds)
+(`senses` uses `sight`, `hearing`, `smell` and `*_range`; `capabilities`
+takes the names in the capability list; the `herd` table became
+`juveniles` and `juvenile_scale` keys, with membership from `friends` and
+circle defense from the `circle` capability; `needs`, `habitat` and
+`hunter` are not read yet):
 
 ```toml
 [settings.behavior]
@@ -300,6 +309,79 @@ Missing values keep the original reaction.
 
 Each phase lands on PC first, with its regression tests, before console
 support.
+
+### Phase 1 as implemented
+
+`[settings.behavior] enabled` turns creature behavior on (awareness keeps
+its own switch); `_BEHAVIOR.TXT` gains `behavior 1` and, per animal,
+`archetype`, `can <capability> 0|1`, `sight`/`hearing`/`smell` (percent),
+`*_range` (cells), `friend` and `foe` lines (`c2_formats::behavior`,
+`c2_mods::behavior`, `c2_core::dino::behave`).
+
+- Archetypes are data (`behavior::archetype`): each is a capability set.
+  Capabilities with an engine are `investigate` and `search` (awareness)
+  and `scavenge` and `defend` (predation's tags); the rest parse and
+  round-trip for later phases.
+- Senses scale the original detection values (`Hunt::notice`,
+  `MakeNoise`, predation's animal-to-animal check) and cap their reach.
+- Friend and foe lists are folded into predation's relation table: a
+  friend is ignored, a foe is hunted (carnivore), charged (defensive
+  herbivore) or fled from (`Rel::Flees`). With no predation settings only
+  the lists apply. The food-chain rule is shared by the engine and the
+  recipe check (`c2_formats::predation::relation`).
+- The launcher's Advanced tab has a per-animal grid (archetype, senses,
+  capabilities, friends, foes) and shows the auto guess beside each animal
+  (`Archetype::guess`, from the AI number), read-only until phase 6.
+- Not in phase 1: friends sharing alarms, herding and fleeing together
+  (phase 2); the 3DS, Wii U and VR (the launcher warns).
+
+### Phase 2 as implemented
+
+Herding (`c2_core::dino::herding`) runs on PC and Android when creature
+behavior is on and a species has `herd` (or lists a friend). No AI is
+changed: every 300 ms the herds are regrouped and calm members' wander
+targets, alarms and predation goals are set; each step a ring member is
+walked round its ring as a calm wanderer and an alarmed juvenile is shown
+where to run.
+
+- **Membership:** the design's `herd.with` is the friend list: two
+  species herd together when both list each other as friends and both
+  have `herd` (one-sided listings only share alarms). A species also herds
+  with the species it lists in `juveniles` (needs `juveniles`). Herd-kin
+  animals within 16 cells form a herd, chained; there is no placement
+  change, so herds form as animals meet, and a lone member walks to the
+  nearest kin within 48 cells. Dialect packs keep their own leader and
+  alarms and take no part.
+- **Cohesion:** the leader (the first adult by index) wanders as its AI
+  does; followers' wander targets are kept 3 to 6 cells from the leader's,
+  a juvenile's 2 to 3 cells from its guardian's (the nearest adult).
+- **Shared alarms:** an animal alarmed by the hunter alarms calm herdmates
+  within 16 cells, and calm animals that list it as a friend, as a noise
+  does (bounded fleeing's lockout applies). Only an alarm an animal sensed
+  itself is passed on, so two herdmates cannot keep alarming each other.
+  A carnivore takes up an attack only with `coordinate`. With predation,
+  herdmates and friend-listers with no goal flee what a member flees.
+- **Juveniles:** the listed species, and members under `juvenile_scale`
+  percent of the species' largest size; herbivores only. An alarmed
+  juvenile runs to 2 cells behind its guardian, away from the threat.
+- **Circle defense:** a threat between 11 and 30 cells from a herd's young
+  makes the adults with `circle` walk a 5-cell ring round them (the young
+  a 2-cell ring), calm. The original herbivores have no guard pose or hold
+  state, so ring members walk rather than stand facing the threat. The
+  ring breaks into flight (and predation's charge for defenders) when the
+  threat comes within 11 cells, an adult dies or a member is wounded; it
+  ends quietly when the threat leaves or after 20 seconds. Then the herd
+  waits 30 seconds before ringing again.
+- **Coordinated pursuit:** carnivores with `herd` and `coordinate` in one
+  herd share prey (predation's one-predator-per-prey rule skips
+  packmates) and come at prey or the hunter from spread angles (0, then
+  ±0.8 rad, ±1.6 rad, aimed 3 cells off the target until 4 cells away).
+- **Field Guide:** with DHC OS, a herding species' file has a HERDING
+  section (`Behavior::herd_of`): the species it herds with and its young,
+  unidentified species masked as `???`. Whether a herd accepts a quiet
+  hunter waits for phase 5.
+- Not in phase 2: the 3DS, Wii U and VR (the launcher warns); herd
+  membership from placement (herds form as animals meet).
 
 ### Awareness (implemented ahead of phase 1)
 

@@ -322,3 +322,30 @@ fn height_is_measured_against_the_longer_side() {
     assert_eq!(used_points(&stray, &[]).len(), 4, "no faces: all of them");
     assert_eq!(height_ratio(&[[0.0, 0.0, 0.0], [5.0, 0.0, 5.0]]), None);
 }
+
+/// Herding shows only when creature behavior has the species herd, and
+/// never names a species the hunter has not identified.
+#[test]
+fn a_file_shows_its_herd_without_naming_unidentified_species() {
+    use crate::dhc::guide::UNKNOWN_NAME;
+    use crate::dhc::specimen::Herding;
+    let areas = vec!["Fern Valley".to_string()];
+    assert!(!text(&rex().lines(&areas, None, None, false))
+        .iter()
+        .any(|l| l == "HERDING"));
+    let herd = Herding {
+        mates: vec!["Tyrannosaurus".into(), "Secretosaurus".into()],
+        young: vec!["Rex Juvenile".into()],
+    };
+    let masked = herd.masked(|n| n != "Secretosaurus");
+    assert_eq!(masked.mates[1], UNKNOWN_NAME);
+    let s = Specimen {
+        herding: Some(masked),
+        ..rex()
+    };
+    let t = text(&s.lines(&areas, None, None, false));
+    let i = t.iter().position(|l| l == "HERDING").unwrap_or(0);
+    assert_eq!(t[i + 1], "HERDS WITH OWN KIND, ???");
+    assert_eq!(t[i + 2], "YOUNG REX JUVENILE");
+    assert!(!t.iter().any(|l| l.to_uppercase().contains("SECRETOSAURUS")));
+}

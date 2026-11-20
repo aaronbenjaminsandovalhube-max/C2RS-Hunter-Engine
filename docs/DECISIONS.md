@@ -7832,3 +7832,81 @@ about 5x, keeps the six-vertex draw, the `fmReverse` triangulation and the fragm
 leaves VR's `vs_ground` alone. An indexed shared-vertex mesh needs a per-chunk index buffer (triangulation
 varies per cell) and per-pixel cell lookups with explicit texture gradients, a larger change. A smaller
 Android detail radius is the cheapest knob but would coarsen ground inside the original's view range.
+
+
+## 2026-11-20 — Creature behavior: archetypes, senses, friends and foes (BEHAVIOR phase 1)
+
+Phase 1 of Advanced Dinosaur Behavior and AI (`docs/BEHAVIOR.md`) is implemented on PC and Android.
+
+- **One section, two switches.** `[settings.behavior] enabled` turns creature behavior on;
+  `[settings.behavior.awareness] enabled` keeps switching awareness alone, so recipes written for
+  awareness load unchanged. The file gains `behavior 1`; awareness-only files are written exactly as
+  before. Per-animal values of both parts share `[[settings.behavior.animals]]`; the older
+  `[[settings.behavior.awareness.animals]]` rows still load (a serde `from` conversion) and are saved in
+  the shared list.
+- **Archetypes are data in `c2_formats::behavior::archetype`**, not in `c2-core`, because the launcher
+  (which does not link the core) shows them and the guess. An archetype is only a capability set; it
+  never changes diet or AI. Capabilities with an engine today: `investigate` and `search` (awareness),
+  `scavenge` and `defend` (predation's tags). The other names in the design parse, round-trip and warn
+  "not implemented yet" in validation, so recipes written for later phases keep loading.
+- **Resolution.** Explicit switch, then a predation tag (`scavenger`, `defensive`; tags can only say
+  yes), then the archetype, then the original behavior. `apex` follows the design table literally: no
+  retreat and no lost-target search, so an apex T-Rex with awareness calms where it lost the hunter.
+- **Senses** divide the original's detection values by the multiplier (percent in the file, float in the
+  recipe) and treat anything past a range cap as unsensed; hearing scales and caps `MakeNoise`'s reach.
+  The original's `kr > 3` cut-off and the clamp of an alarming value to `kr` stay, so a keener sense
+  never reaches beyond the original's maximum range and below the alarm threshold the value is the
+  original's. The same factors apply to predation's animal-to-animal check. With the part off or an
+  animal unset, every factor is exactly 1 and every cap infinite (the vanilla tests compare values).
+- **Friends and foes fold into predation's relation table** (`Rules::with_behavior`). A friend is
+  ignored; a foe is hunted by a carnivore, charged by a defensive herbivore, and fled from by other
+  herbivores (new `Rel::Flees`; the scan treats it like being hunted). One-sided, as the design says.
+  An animal cannot be its own foe. Lists or archetype scavengers alone turn predation's run on with no
+  food chain (`Predation` absent: only the lists apply), so listing one foe does not switch on the whole
+  chain. Friends herding, sharing alarms and fleeing together wait for phase 2.
+- **The food-chain rule moved to `c2_formats::predation::relation`** so the engine and the recipe check
+  share it. Validation reports friends one of which hunts the other on the chain, using the game's AI
+  numbers and prices (`Names::animal_facts`); a friend-and-foe pair is treated as a friend.
+- **Auto mode's guess** (`Archetype::guess`, from the AI number and a predation herbivore tag) is shown
+  beside each animal in the launcher with a "use it" button. The engine never applies it in phase 1. It
+  never guesses a predator for a herbivore AI or tag.
+- **Unknown lines** in `_BEHAVIOR.TXT` are skipped as before; `Behavior::parse_report` lists them and
+  the PC logs them at hunt start.
+- **Not done:** the 3DS, Wii U and VR (validation warns); price- and size-based guesses (phase 6).
+
+## 2026-11-20 — Herds, juveniles, circle defense and coordinated pursuit (BEHAVIOR phase 2)
+
+Phase 2 of Advanced Dinosaur Behavior and AI (`docs/BEHAVIOR.md`, "Phase 2 as implemented") is
+implemented on PC and Android in `c2_core::dino::herding`. It also unblocks the Field Guide's herding
+line (spec §13.2, ADV-FIELD).
+
+- **Membership comes from the friend list.** The design draft had both `herd.with` and `friends`, and
+  its Relationships section already says friends herd together. Keeping one list avoids two places that
+  must agree: cross-species herds need a mutual friend listing and `herd` on both species. One-sided
+  listings share alarms only, which keeps "a listing applies only to the side that lists it".
+- **Flat keys instead of the `herd` table.** `juveniles = [...]` and `juvenile_scale = N` per animal
+  (file: `juvenile <name>`, `juvenile_scale N`, 10 to 99 percent of the largest size); circle defense is
+  the existing `circle` capability, not a `defense = "circle"` key. Phase 1's recipes load unchanged.
+- **No placement change.** Herds form as herd-kin animals come within 16 cells; a lone member walks to
+  the nearest kin within 48 cells. Placing herd members together at spawn would change the original's
+  placement draws, a larger deviation than steering wander targets.
+- **Steered, not replaced.** As with predation and awareness, herding sets wander targets, alarms and
+  predation goals; no AI function changed. Followers' targets are pulled near the leader's at the
+  300 ms think, on a rotating offset so a follower that reaches its point gets a new one rather than
+  oscillating against the AI's own retarget.
+- **Shared alarms are passed on once.** Only an alarm an animal sensed itself is shared; otherwise two
+  herdmates re-alarm each other indefinitely as each calms (found in review; regression test
+  `a_shared_alarm_is_not_passed_back`).
+- **Circle defense walks.** The original herbivores have no guard clip and no hold state: a calm one
+  that reaches its target picks a new random one, and an alarmed one always runs. Ring members are
+  therefore held calm and walked round the ring on a waypoint ahead of them (beyond the AI's 456-unit
+  retarget distance). The ring breaks at 11 cells, outside the 4-cell distance at which the original's
+  herbivores bolt from the hunter on their own, so the AI never fights the hold.
+- **Coordinated pursuit** exempts packmates from predation's one-predator-per-prey contest
+  (`Predators::set_allies`) and aims each at a point turned off the straight line until 4 cells out.
+  A carnivore takes up a herdmate's attack on the hunter only with `coordinate`.
+- **Field Guide:** `Behavior::herd_of` (format level, since the PC menus read files, not a hunt) mirrors
+  the engine's kin rule apart from the herbivore-only rule for juveniles. Names the hunter has not
+  identified are masked as `???` (FG-SECRETS). The "accepts the hunter when quiet" half waits for the
+  hunter relationship (phase 5).
+- **Not done:** the 3DS, Wii U and VR (validation warns, as for phase 1).

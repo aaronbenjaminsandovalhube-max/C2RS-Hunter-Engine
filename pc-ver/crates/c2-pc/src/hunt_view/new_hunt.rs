@@ -295,24 +295,51 @@ fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup
         .parent()
         .and_then(|p| p.parent())
         .unwrap_or(Path::new("."));
-    hunt.herd.predation = find_file(
-        huntdat,
-        c2_formats::predation::PATH.trim_start_matches("HUNTDAT/"),
-    )
-    .and_then(|p| std::fs::read(p).ok())
-    .and_then(|b| c2_core::dino::predation::load(&b, &hunt.herd.species));
-    if hunt.herd.predation.is_some() {
-        tracing::info!("predation on");
-    }
-    // Awareness (`_BEHAVIOR.TXT`, when the instance turns it on).
-    hunt.herd.awareness = find_file(
-        huntdat,
-        c2_formats::behavior::PATH.trim_start_matches("HUNTDAT/"),
-    )
-    .and_then(|p| std::fs::read(p).ok())
-    .and_then(|b| c2_core::dino::aware::Rules::load(&b, &hunt.herd.species));
-    if hunt.herd.awareness.is_some() {
-        tracing::info!("awareness on");
+    // Advanced behavior (`_BEHAVIOR.TXT`, when the instance turns a part
+    // on): awareness, and creature behavior's senses, capabilities and
+    // friend and foe lists.
+    let read = |path: &str| {
+        find_file(huntdat, path.trim_start_matches("HUNTDAT/")).and_then(|p| std::fs::read(p).ok())
+    };
+    let behavior = read(c2_formats::behavior::PATH).map(|b| {
+        let (file, skipped) = c2_formats::behavior::Behavior::parse_report(&b);
+        for s in skipped {
+            tracing::warn!("{}: {s}", c2_formats::behavior::PATH);
+        }
+        file
+    });
+    let species = &hunt.herd.species;
+    hunt.herd.behavior = behavior
+        .as_ref()
+        .and_then(|f| c2_core::dino::behave::Rules::from_file(f, species));
+    hunt.herd.awareness = behavior
+        .as_ref()
+        .and_then(|f| c2_core::dino::aware::Rules::from_file(f, species));
+    // Predation (`_PREDATION.TXT`, when the recipe turns it on), with
+    // creature behavior folded in.
+    hunt.herd.predation = c2_core::dino::predation::load_with(
+        read(c2_formats::predation::PATH).as_deref(),
+        hunt.herd.behavior.as_deref(),
+        species,
+    );
+    // Herding (creature behavior, phase 2): herds, juveniles, circle
+    // defense and coordinated pursuit, for species that opt in.
+    hunt.herd.herding = hunt.herd.behavior.as_deref().and_then(|b| {
+        c2_core::dino::herding::Herding::new(
+            b,
+            species,
+            hunt.herd.predation.as_deref().map(|p| &p.rules),
+        )
+    });
+    for (on, what) in [
+        (hunt.herd.predation.is_some(), "predation"),
+        (hunt.herd.awareness.is_some(), "awareness"),
+        (hunt.herd.behavior.is_some(), "creature behavior"),
+        (hunt.herd.herding.is_some(), "herding"),
+    ] {
+        if on {
+            tracing::info!("{what} on");
+        }
     }
     // Bounded fleeing, when the player turned it on: the instance's limits
     // (`_FLEE.TXT`), else the built-in ones.

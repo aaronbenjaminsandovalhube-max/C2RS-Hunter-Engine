@@ -27,6 +27,8 @@ fn aware(predator: bool) -> (Area, Hunt) {
         suspicion: 1.6,
         investigate_ms: 2000,
         search_ms: SEARCH_MS,
+        investigate: true,
+        search: true,
     };
     hunt.herd.awareness = Some(Box::new(Rules {
         per_species: vec![None, Some(entry)],
@@ -269,4 +271,59 @@ fn the_lost_predator_runs_to_the_place_in_a_hunt() {
     let left = ((pos[0] - last.0).powi(2) + (pos[2] - last.1).powi(2)).sqrt();
     assert!(left < 2900.0, "closing on it: {left}");
     assert_eq!(run().1, pos);
+}
+
+/// Creature behavior's `search` switched off: the lost predator calms once
+/// it would have begun to search.
+#[test]
+fn without_the_search_capability_a_lost_predator_calms() {
+    let (area, mut hunt, _) = lost_raptor();
+    if let Some(r) = hunt.herd.awareness.as_deref_mut() {
+        for e in r.per_species.iter_mut().flatten() {
+            e.search = false;
+        }
+    }
+    checks(&mut hunt, &area, LOSE_MS - 100);
+    assert_eq!(level(&hunt), Level::Pursuing);
+    checks(&mut hunt, &area, 200);
+    let c = &hunt.herd.chars[0];
+    assert_eq!((c.state, c.aware.level), (0, Level::Unaware));
+}
+
+/// Creature behavior's `investigate` switched off: suspicion never turns
+/// into a look.
+#[test]
+fn without_the_investigate_capability_suspicion_stays() {
+    let (area, mut hunt) = aware(false);
+    if let Some(r) = hunt.herd.awareness.as_deref_mut() {
+        for e in r.per_species.iter_mut().flatten() {
+            e.investigate = false;
+        }
+    }
+    let d = distance_for(&mut hunt, &area, 1.2);
+    stand(&mut hunt, d);
+    checks(&mut hunt, &area, 5000);
+    let c = &hunt.herd.chars[0];
+    assert_eq!((c.aware.level, c.state), (Level::Suspicious, 0));
+}
+
+/// The capabilities come from the settings file: explicit, then the
+/// archetype, else on (awareness's own behavior).
+#[test]
+fn the_capabilities_resolve_from_the_file() {
+    let (_, mut hunt) = aware(true);
+    hunt.herd.species[1].info.name = "Raptor".into();
+    let entry = |text: &str| {
+        let f = c2_formats::behavior::Behavior::parse(text.as_bytes());
+        Rules::from_file(&f, &hunt.herd.species).and_then(|r| r.entry(1))
+    };
+    let e = entry("awareness 1\n").expect("takes part");
+    assert!(e.search && e.investigate);
+    let e = entry("awareness 1\nbehavior 1\nanimal Raptor\narchetype apex\n").expect("takes part");
+    assert!(!e.search, "an apex does not search");
+    let e = entry("awareness 1\nbehavior 1\nanimal Raptor\narchetype apex\ncan search 1\n")
+        .expect("takes part");
+    assert!(e.search, "explicit beats the archetype");
+    let e = entry("awareness 1\nanimal Raptor\narchetype apex\n").expect("takes part");
+    assert!(e.search, "creature behavior off: the archetype is ignored");
 }

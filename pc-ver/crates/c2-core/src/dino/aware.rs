@@ -20,7 +20,9 @@
 //! No AI is changed: [`Hunt::check_afraid`] feeds [`Rules::sense`] the
 //! original's detection value, and [`Herd::step`] hands a predator that has
 //! lost the hunter the place to go as a waypoint (chased, never struck).
-//! Nothing here draws from the random stream. Design: `docs/BEHAVIOR.md`.
+//! Nothing here draws from the random stream. With creature behavior on,
+//! a species' `investigate` and `search` capabilities can switch the look
+//! and the search off ([`Rules::from_file`]). Design: `docs/BEHAVIOR.md`.
 //!
 //! [`Hunt::check_afraid`]: crate::game::Hunt
 //! [`Herd::step`]: super::Herd::step
@@ -31,7 +33,7 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::{boxed::Box, vec::Vec};
 
-use c2_formats::behavior as fmt;
+use c2_formats::behavior::{self as fmt, Capability};
 
 use super::{ai, mee, Character, HunterView, Species, Target, TargetKind};
 use crate::collide::{WALK_MAX, WALK_MIN};
@@ -102,6 +104,13 @@ pub struct Entry {
     pub suspicion: f32,
     pub investigate_ms: i32,
     pub search_ms: i32,
+    /// Creature behavior's `investigate`: suspicion turns into going to
+    /// look (on unless switched off).
+    pub investigate: bool,
+    /// Creature behavior's `search`: a predator that loses the hunter
+    /// searches; without it, it calms once it reaches the last-known place
+    /// (on unless switched off).
+    pub search: bool,
 }
 
 /// Every species' values (index = `Character::ctype`; `None`: it takes no
@@ -135,19 +144,29 @@ impl Rules {
     /// The rules from the settings file's bytes. `None` when awareness is
     /// off in it.
     pub fn load(bytes: &[u8], species: &[Species]) -> Option<Box<Self>> {
-        let file = fmt::Behavior::parse(bytes);
+        Self::from_file(&fmt::Behavior::parse(bytes), species)
+    }
+
+    /// The rules from the parsed settings file, with creature behavior's
+    /// `investigate` and `search` capabilities when that part is on.
+    /// `None` when awareness is off in it.
+    pub fn from_file(file: &fmt::Behavior, species: &[Species]) -> Option<Box<Self>> {
         if !file.awareness {
             return None;
         }
         let per_species = species
             .iter()
             .map(|sp| {
-                let [suspicion, look, search] = file.for_animal(&sp.info.name);
+                let name = &sp.info.name;
+                let [suspicion, look, search] = file.for_animal(name);
+                let can = |c: Capability| file.capability(name, c, None).unwrap_or(true);
                 part(sp).map(|predator| Entry {
                     predator,
                     suspicion: suspicion as f32 / 100.0,
                     investigate_ms: look as i32 * 1000,
                     search_ms: search as i32 * 1000,
+                    investigate: can(Capability::Investigate),
+                    search: can(Capability::Search),
                 })
             })
             .collect();
@@ -200,20 +219,28 @@ impl Rules {
         if a.level == Level::Pursuing {
             a.lost_ms += dt;
             if a.lost_ms >= LOSE_MS || dist(here, a.at) < REACHED {
-                a.enter(Level::Searching);
+                if e.search {
+                    a.enter(Level::Searching);
+                } else {
+                    give_up(c);
+                }
             }
         } else {
             a.ms += dt;
             if a.ms >= e.search_ms {
-                // Given up: calm, by the timer and nothing else.
-                c.state = 0;
-                c.afraid_time = 0;
-                c.aware_hunter = false;
-                c.heard_shot = false;
-                c.aware = Aware::default();
+                give_up(c);
             }
         }
     }
+}
+
+/// A predator gives up on the hunter: calm, by the timer and nothing else.
+fn give_up(c: &mut Character) {
+    c.state = 0;
+    c.afraid_time = 0;
+    c.aware_hunter = false;
+    c.heard_shot = false;
+    c.aware = Aware::default();
 }
 
 /// A calm animal: half-noticing, then going to look.
@@ -232,7 +259,7 @@ fn calm(c: &mut Character, e: Entry, k: Option<f32>, hunter: (f32, f32), dt: i32
         Level::Suspicious if half => {
             a.ms += dt;
             a.at = hunter;
-            if a.ms >= e.investigate_ms {
+            if a.ms >= e.investigate_ms && e.investigate {
                 a.enter(Level::Investigating);
             }
         }

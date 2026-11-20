@@ -61,6 +61,13 @@ pub struct Herd {
     pub eco: Option<eco::State>,
     /// Awareness, when the game turns it on (`None`: the original's alarm).
     pub awareness: Option<Box<super::aware::Rules>>,
+    /// Creature behavior's senses, when the game turns it on (`None`: the
+    /// original's). Its capabilities and friend and foe lists live in
+    /// `predation` and `awareness`.
+    pub behavior: Option<Box<super::behave::Rules>>,
+    /// Creature behavior's herds (phase 2), when a species herds or a
+    /// friend shares alarms (`None`: no herding).
+    pub herding: Option<Box<super::herding::Herding>>,
     /// Predator hesitation, when the hardcore hunt ruleset turns it on
     /// (`None`: the original's attack).
     pub hesitation: Option<Box<super::hesitate::Hesitation>>,
@@ -76,6 +83,15 @@ pub struct Herd {
 }
 
 impl Herd {
+    /// Species `ctype`'s senses under creature behavior (its own when that
+    /// is off).
+    pub fn senses(&self, ctype: usize) -> super::behave::Senses {
+        self.behavior
+            .as_deref()
+            .map(|b| b.senses(ctype))
+            .unwrap_or_default()
+    }
+
     /// Bounded fleeing's limits for species `ctype` (`None`: it is off).
     pub fn flee_limits(&self, ctype: usize) -> Option<flee::FleeLimits> {
         self.flee.as_deref().map(|t| t.limits(ctype))
@@ -134,6 +150,12 @@ impl Herd {
         if let Some(h) = self.hesitation.as_deref_mut() {
             h.forget(index);
         }
+        if let Some(h) = self.herding.as_deref_mut() {
+            h.forget(index);
+        }
+        if let Some(p) = self.predation.as_deref_mut() {
+            p.forget_ally(index);
+        }
     }
 
     /// `AnimateCharacters`.
@@ -166,6 +188,16 @@ impl Herd {
             p.think(&mut self.chars, &self.species, ctx);
             self.respawn_kills(ctx);
         }
+        if let Some(h) = self.herding.as_deref_mut() {
+            h.think(
+                &mut self.chars,
+                self.predation.as_deref_mut(),
+                hunter,
+                self.flee.as_deref(),
+                self.awareness.is_some(),
+                base_dt,
+            );
+        }
         for i in 0..self.chars.len() {
             ctx.dt = base_dt;
             ctx.run_k = base_run_k;
@@ -175,6 +207,11 @@ impl Herd {
                 .predation
                 .as_deref()
                 .and_then(|p| p.steer(i, &mut self.chars, &self.species));
+            // Herding: an alarmed juvenile runs to behind its guardian.
+            let young = self
+                .herding
+                .as_deref()
+                .and_then(|h| h.steer(i, &self.chars, hunter));
             // A pack whose leader died follows the next living member.
             if let Some(p) = self.chars[i].pack.and_then(|p| self.packs.get_mut(p)) {
                 if self.chars[i].health != 0
@@ -271,16 +308,34 @@ impl Herd {
                 continue;
             }
             ctx.flee = self.flee.as_deref().map(|t| t.limits(c.ctype));
-            ctx.target = target_of(c, hunter, steer);
+            // Herding: a member of a defense ring walks round it, calm.
+            let held = self.herding.as_deref().is_some_and(|h| h.hold(i, c));
+            ctx.target = if held {
+                Target::hunter(hunter, c)
+            } else {
+                target_of(c, hunter, steer)
+            };
+            // Herding: a coordinating packmate comes at the hunter from
+            // its own side.
+            if let Some(h) = self.herding.as_deref().filter(|_| !held) {
+                if steer.is_none() && c.lure.is_none() {
+                    if let Some(t) = h.flank_hunter(i, c, hunter) {
+                        ctx.target = t;
+                    }
+                }
+            }
             // Awareness: a predator that has lost the hunter heads for
             // where it last sensed him, or round it.
-            if self.awareness.is_some() && steer.is_none() && c.lure.is_none() {
+            if self.awareness.is_some() && steer.is_none() && c.lure.is_none() && !held {
                 if let Some(t) = super::aware::target(c, i, hunter) {
                     ctx.target = t;
                 }
             }
+            if let Some(t) = young.filter(|_| !held) {
+                ctx.target = t;
+            }
             // Hesitation: a waypoint round the hunter while it circles.
-            if let Some(h) = self.hesitation.as_deref_mut() {
+            if let Some(h) = self.hesitation.as_deref_mut().filter(|_| !held) {
                 let free = steer.is_none() && c.lure.is_none();
                 let s = h.steer(i, c, sp, hunter, base_dt, free);
                 if let (Some(t), true) = (s.target, free) {

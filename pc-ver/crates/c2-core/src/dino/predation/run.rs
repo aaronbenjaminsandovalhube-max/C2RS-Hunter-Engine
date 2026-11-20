@@ -140,6 +140,10 @@ impl Steer {
 pub struct Predators {
     pub rules: Rules,
     since: i32,
+    /// Herding's coordinated packs (creature behavior): per character, its
+    /// herd and flank angle. Packmates share prey instead of contesting it
+    /// and close in from their own sides ([`super::super::herding`]).
+    allies: Vec<Option<(usize, f32)>>,
 }
 
 /// The clip a carnivore eats a kill with: the ground-feeding one the
@@ -198,7 +202,31 @@ impl Track {
 
 impl Predators {
     pub fn new(rules: Rules) -> Self {
-        Self { rules, since: 0 }
+        Self {
+            rules,
+            since: 0,
+            allies: Vec::new(),
+        }
+    }
+
+    /// Herding's coordinated packs, per character (`None`: no pack).
+    pub fn set_allies(&mut self, allies: Vec<Option<(usize, f32)>>) {
+        self.allies = allies;
+    }
+
+    /// Character `removed` left the herd: its pack entry goes.
+    pub fn forget_ally(&mut self, removed: usize) {
+        if removed < self.allies.len() {
+            self.allies.remove(removed);
+        }
+    }
+
+    fn ally(&self, i: usize) -> Option<(usize, f32)> {
+        self.allies.get(i).copied().flatten()
+    }
+
+    fn packmates(&self, i: usize, j: usize) -> bool {
+        matches!((self.ally(i), self.ally(j)), (Some(a), Some(b)) if a.0 == b.0)
     }
 
     /// Character `removed` left the herd: renumber every goal.
@@ -230,7 +258,11 @@ impl Predators {
         for i in 0..chars.len() {
             let Goal::Hunt(p) = next[i] else { continue };
             for j in 0..chars.len() {
-                if i == j || next[j] != Goal::Hunt(p) || next[i] != Goal::Hunt(p) {
+                if i == j
+                    || next[j] != Goal::Hunt(p)
+                    || next[i] != Goal::Hunt(p)
+                    || self.packmates(i, j)
+                {
                     continue;
                 }
                 let (a, b) = (chars[i].ctype, chars[j].ctype);
@@ -293,7 +325,7 @@ impl Predators {
     }
 
     /// Whether `c` takes no part right now.
-    pub(super) fn idle(c: &Character) -> bool {
+    pub(crate) fn idle(c: &Character) -> bool {
         c.health == 0 || c.state_f == 0xff || c.wave > 0 || c.lure.is_some()
     }
 
@@ -427,11 +459,19 @@ impl Predators {
             let d = (dx * dx + dz * dz).sqrt().max(1.0);
             view(p[0] + dx / d * l, p[1] + 160.0, p[2] + dz / d * l)
         };
+        let flank = self.ally(i).map(|a| a.1);
         let (v, kind) = match c.predation.goal {
             Goal::None => return None,
             Goal::Hunt(j) | Goal::Charge(j) => {
                 let t = chars.get(j)?.pos;
-                (toward(t[0], t[2], t[1] + 160.0), TargetKind::Animal(j))
+                // A coordinating packmate comes at the prey from its side.
+                let side = flank
+                    .filter(|_| matches!(c.predation.goal, Goal::Hunt(_)))
+                    .and_then(|f| crate::dino::herding::flank_point([p[0], p[2]], [t[0], t[2]], f));
+                match side {
+                    Some((x, z)) => (toward(x, z, t[1] + 160.0), TargetKind::Place),
+                    None => (toward(t[0], t[2], t[1] + 160.0), TargetKind::Animal(j)),
+                }
             }
             Goal::Scavenge(j) => {
                 let t = chars.get(j)?.pos;

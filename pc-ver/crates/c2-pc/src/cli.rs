@@ -37,6 +37,7 @@ const USAGE: &str = "usage:
   c2-pc scene-review --manifest FILE --out NEW_DIR   (private native scene/sky diagnostic)
   c2-pc model <file.car|file.3df|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
+              [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
               [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png]   (--touch: an APK game's phone buttons, as after a touch)
 
@@ -62,6 +63,7 @@ const VALUE_FLAGS: &[&str] = &[
     "time",
     "yaw",
     "shot",
+    "bench",
     "cam",
     "view",
     "foliage",
@@ -840,6 +842,17 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
     };
     if o.has("touch") {
         let _ = app::SHOT_TOUCH.set(true);
+    }
+    // --bench FRAMES [--size WxH]: GPU time per frame offscreen, the ground
+    // drawn each way (src/bench.rs).
+    if let Some(frames) = o.value("bench") {
+        let frames = frames.parse().context("--bench FRAMES")?;
+        return crate::bench::run(
+            crate::regress::size(o.value("size").unwrap_or("1280x720"))?,
+            frames,
+            make,
+        )
+        .map(|_| ());
     }
     match shot {
         Some(out) => app::screenshot((1280, 720), &out, make),

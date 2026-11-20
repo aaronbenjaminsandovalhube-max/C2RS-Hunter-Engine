@@ -51,7 +51,7 @@ fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
         })
 }
 
-fn size(v: &str) -> Result<(u32, u32)> {
+pub fn size(v: &str) -> Result<(u32, u32)> {
     let (w, h) = v.split_once('x').context("--size WxH")?;
     Ok((w.parse()?, h.parse()?))
 }

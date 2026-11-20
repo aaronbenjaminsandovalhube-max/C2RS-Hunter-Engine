@@ -948,7 +948,7 @@ impl ModelRenderer {
 mod frustum;
 pub use frustum::Frustum;
 mod outline;
-mod terrain;
+pub mod terrain;
 pub use terrain::TerrainRenderer;
 
 #[cfg(test)]

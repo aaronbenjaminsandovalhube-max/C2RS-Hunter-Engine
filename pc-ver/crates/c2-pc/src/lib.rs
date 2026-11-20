@@ -9,6 +9,7 @@ mod app_desktop;
 mod area_layers;
 mod area_view;
 mod audio;
+mod bench;
 mod camera;
 mod classic;
 #[cfg(test)]

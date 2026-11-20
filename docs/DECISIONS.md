@@ -7754,3 +7754,29 @@ releases the graphics and the SD client and returns `HUNT_MAIN_MENU`, so the men
 hunter's picks. Before, the app stopped on a console screen until HOME. The `end_load:` and `hunt init:`
 checkpoints keep their order; a HOME exit during the load is handled as before.
 
+
+## 2026-11-20 — Android ground vertex cost: measured, parked (ANDROID-TERRAIN)
+
+The 2026-11-06 Android performance entry left the ground's vertex work open (six unshared vertices per
+cell; options: a smaller full-detail radius on Android, or shared vertices with the per-cell texture and
+rotation moved to the fragment shader). It is parked: the Retroid Pocket 5 now holds 60 fps a little above
+medium render distance, and only the highest settings fall below it, which is acceptable for that hardware.
+
+**Measuring tool.** `c2-pc area <AREA.MAP> --bench FRAMES [--size WxH]` (also `hunt`; `src/bench.rs`)
+renders the scene offscreen, waits for each frame, and prints and logs the median, mean and best frame
+time with the ground drawn and with it skipped (`render::terrain::GroundProbe`, a switch only the bench
+sets). A tiny `--size` (for example `64x36`) leaves the vertex work and removes most of the pixel work, so
+the two sizes separate the ground's vertex and fragment shares. On Android it runs from `files/args.txt`
+and writes to `c2rs.log`.
+
+**Desktop result.** On a desktop GPU the ground is a small share of the frame: at 128 cells, about
+0.04 ms of a 0.19 ms frame at 1280x720 and 0.01 ms at 64x36; full detail out to 1024 cells adds about
+0.03 ms. Desktop numbers do not carry over to a tiled phone GPU, where the vertex shader runs in both the
+binning and the rendering passes, so any later work starts with the bench on the device.
+
+**If it is reopened.** Prefer precomputing each visible chunk's 17x17 shared vertices (height, light with
+cloud shadow, zone fog) in a compute pass and having `vs_ground` read them: it cuts the full per-vertex work
+about 5x, keeps the six-vertex draw, the `fmReverse` triangulation and the fragment shader unchanged, and
+leaves VR's `vs_ground` alone. An indexed shared-vertex mesh needs a per-chunk index buffer (triangulation
+varies per cell) and per-pixel cell lookups with explicit texture gradients, a larger change. A smaller
+Android detail radius is the cheapest knob but would coarsen ground inside the original's view range.

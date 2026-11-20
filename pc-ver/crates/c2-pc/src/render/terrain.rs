@@ -21,6 +21,42 @@ struct TerrainParams {
     pad: u32,
 }
 
+/// How the ground pass draws, switched by `--bench` (src/bench.rs) to time
+/// the ground's share of a frame. Always [`GroundProbe::Drawn`] otherwise.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GroundProbe {
+    /// As the game draws it.
+    Drawn,
+    /// No ground (the water and everything else as usual).
+    Skipped,
+}
+
+impl GroundProbe {
+    pub const ALL: [Self; 2] = [Self::Drawn, Self::Skipped];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Drawn => "drawn",
+            Self::Skipped => "skipped",
+        }
+    }
+}
+
+static GROUND_PROBE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_ground_probe(p: GroundProbe) {
+    let i = GroundProbe::ALL.iter().position(|&q| q == p).unwrap_or(0);
+    GROUND_PROBE.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn ground_probe() -> GroundProbe {
+    let i = GROUND_PROBE.load(std::sync::atomic::Ordering::Relaxed) as usize;
+    GroundProbe::ALL
+        .get(i)
+        .copied()
+        .unwrap_or(GroundProbe::Drawn)
+}
+
 /// Half-width, in cells, of the full-detail square when the ground is
 /// drawn in levels; each level out doubles it and its cells' size.
 pub const LOD_FINE_CELLS: u32 = 128;
@@ -425,6 +461,9 @@ impl TerrainRenderer {
     }
 
     pub fn draw_ground(&self, pass: &mut wgpu::RenderPass<'_>, globals: &Globals) {
+        if ground_probe() == GroundProbe::Skipped {
+            return;
+        }
         self.draw(pass, globals, &self.ground, 0..self.ground_chunks);
     }
 

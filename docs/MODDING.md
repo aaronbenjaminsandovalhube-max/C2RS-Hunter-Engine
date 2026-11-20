@@ -1003,18 +1003,26 @@ or by hand:
 ```toml
 [[settings.dhc.map_groups]]
 name = "Anachronous"          # the World's name in the menus
+color = "#46d9ff"             # its hologram's colour (unset: green)
 game = "anachronous"          # optional: a combined standalone's id (or
                               # "base"); its maps join the World
 maps = ["Vengar Peninsula"]   # more maps: area names or map names (AREA2)
 animals = ["Velociraptor"]    # only on this World's maps
 weapons = ["Crossbow"]        # only on this World's maps
 game_animals = true           # with game: all its hunt-menu animals too
+
+[settings.dhc]
+other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
 ```
 - A map belongs to one World. A map listed in two stays in the first, an
   animal or weapon claimed by two is the first's, and a World without maps
   hides nothing. The build warns about each.
 - The build writes them into `_DHC.TXT` as `group` and `map` lines, with
   `hide animal` / `hide weapon` lines on each map outside the World. Hidden
-  items can't be picked on any platform that applies the island rules. The
-  World list in the Advanced DHC OS UI, and leaving hidden items out of the
-  drawn lists, are still to come; until then they show as restricted.
+  items can't be picked on any platform that applies the island rules.
+- In the Advanced DHC OS UI (PC and Android) the hunt preparation opens on
+  the Worlds: a carousel of the same holographic globe in each World's
+  colour, its maps and exclusives beside it. Choosing one limits the map
+  carousel to its maps, and the dinosaur and gun carousels leave out what
+  the chosen map hides. The original menus, the plain terminal and the
+  3DS and Wii U still list hidden items as restricted.

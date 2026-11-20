@@ -3,6 +3,7 @@
 //! exclusive to their maps. "World" is the players' name; the code says map
 //! group (CLAUDE.md, "Terminology").
 
+use c2_formats::dhc::{color_text, parse_color, WORLD_GREEN};
 use c2_mods::map_group::MapGroup;
 use c2_mods::variants::BASE;
 use eframe::egui::{self, RichText};
@@ -51,23 +52,51 @@ fn game_ui(ui: &mut egui::Ui, i: usize, g: &mut MapGroup, standalones: &[String]
     }
 }
 
-/// The table: a row per World, then the button that adds one.
-pub(super) fn map_groups_ui(ui: &mut egui::Ui, groups: &mut Vec<MapGroup>, l: &Lists) {
+/// A World's hologram colour: a swatch that opens a picker, and Default
+/// (back to green, the key left out) once one is set. `color` is the
+/// recipe's `#rrggbb` text; empty or unreadable shows green.
+fn color_ui(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, color: &mut String) {
+    ui.push_id(salt, |ui| {
+        ui.horizontal(|ui| {
+            let mut rgb = parse_color(color).unwrap_or(WORLD_GREEN);
+            if ui
+                .color_edit_button_srgb(&mut rgb)
+                .on_hover_text("The World's hologram colour")
+                .changed()
+            {
+                *color = color_text(rgb);
+            }
+            if !color.is_empty() && ui.small_button("Default").clicked() {
+                color.clear();
+            }
+        });
+    });
+}
+
+/// The table: a row per World, then the button that adds one, then the
+/// colour of the automatic "Other maps" World (`other_color`).
+pub(super) fn map_groups_ui(
+    ui: &mut egui::Ui,
+    groups: &mut Vec<MapGroup>,
+    other_color: &mut String,
+    l: &Lists,
+) {
     help(
         ui,
         "A World is a named set of maps, usually one modpack's. Animals and weapons made \
          exclusive to a World are left out of every other map's lists; the rest are offered \
          everywhere. Maps in no World are listed under \"Other maps\". A map belongs to one \
-         World.",
+         World. Each World's hologram takes its colour; without one it is green.",
     );
     let mut remove = None;
     egui::Grid::new("map-groups")
         .striped(true)
-        .num_columns(6)
+        .num_columns(7)
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
             for (i, g) in groups.iter_mut().enumerate() {
                 ui.add(egui::TextEdit::singleline(&mut g.name).desired_width(140.0));
+                color_ui(ui, ("map-group-color", i), &mut g.color);
                 if l.standalones.is_empty() {
                     ui.label(RichText::new("No standalones").color(theme::dim()));
                 } else {
@@ -109,6 +138,10 @@ pub(super) fn map_groups_ui(ui: &mut egui::Ui, groups: &mut Vec<MapGroup>, l: &L
             ..MapGroup::default()
         });
     }
+    ui.horizontal(|ui| {
+        ui.label("Other maps (the maps in no World):");
+        color_ui(ui, "map-group-other-color", other_color);
+    });
 }
 
 #[cfg(test)]
@@ -147,9 +180,11 @@ mod tests {
             MapGroup {
                 name: "Mine".into(),
                 maps: s(&["Ravan"]),
+                color: "#46d9ff".into(),
                 ..MapGroup::default()
             },
         ];
+        let mut other = String::new();
         let before = groups.clone();
         let ctx = egui::Context::default();
         for standalones in [&games[..], &[]] {
@@ -160,10 +195,11 @@ mod tests {
                 standalones,
             };
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                map_groups_ui(ui, &mut groups, &l)
+                map_groups_ui(ui, &mut groups, &mut other, &l)
             });
             out.textures_delta.clear();
         }
         assert_eq!(groups, before);
+        assert!(other.is_empty(), "showing green writes nothing");
     }
 }

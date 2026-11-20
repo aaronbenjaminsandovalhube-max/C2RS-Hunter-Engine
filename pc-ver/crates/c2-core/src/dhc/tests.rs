@@ -221,7 +221,8 @@ fn grouped() -> (Catalog, Rules) {
     cat.areas.push(area("Lost Isle", "AREA3", 0));
     let d = Dhc::parse(
         b"island AREA1\nhide animal Velociraptor\nhide weapon Shotgun\n\
-          group Lost World\nmap AREA2\nmap Lost Isle\ngroup Unbuilt\nmap AREA9\n",
+          other_color #102030\ngroup Lost World\ncolor #46d9ff\nmap AREA2\nmap Lost Isle\n\
+          group Unbuilt\nmap AREA9\n",
     );
     let rules = Rules {
         dhc: Some(d),
@@ -240,6 +241,14 @@ fn map_groups_list_their_areas_then_other_maps() {
         [("Lost World", &[1usize, 2][..]), (OTHER_MAPS, &[0][..])],
         "a group with no area in the catalog is left out"
     );
+    assert_eq!(g[0].color, [0x46, 0xd9, 0xff]);
+    assert_eq!(
+        (g[1].color, g[1].other, g[0].other),
+        ([0x10, 0x20, 0x30], true, false)
+    );
+    assert_eq!(r.exclusives(&cat, &g[0], Tab::Targets), [1]);
+    assert_eq!(r.exclusives(&cat, &g[0], Tab::Arms), [1]);
+    assert!(r.exclusives(&cat, &g[1], Tab::Targets).is_empty());
     assert!(Rules::default().groups(&cat).is_empty());
     assert!(
         rules().groups(&catalog()).is_empty(),

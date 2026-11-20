@@ -12,6 +12,8 @@
 //! (phase D), the same carousel with each weapon's model less the hunter's
 //! hands; and the equipment stage (phase E), a list with the score
 //! multiplier and the launch buttons (`prep_gear.rs`, `prep_bar.rs`).
+//! With Worlds (map groups) the World stage comes first: a carousel of
+//! holographic globes in each World's colour (`prep_world.rs`).
 
 use c2_core::dhc::prep::{launch, PrepAction, Stage};
 use c2_core::dhc::terminal::{Action, Screen as TScreen};
@@ -191,7 +193,9 @@ impl Menu {
             let Some((_, hit)) = found else { continue };
             match *hit {
                 PrepHit::Item(i) => acts.push(PrepAction::Highlight(i)),
-                PrepHit::Use if stage == Stage::Map => acts.push(PrepAction::Commit),
+                PrepHit::Use if matches!(stage, Stage::World | Stage::Map) => {
+                    acts.push(PrepAction::Commit)
+                }
                 PrepHit::Use => acts.push(PrepAction::Add),
                 PrepHit::Continue => acts.push(PrepAction::Commit),
                 PrepHit::Row(i) => acts.extend([PrepAction::Highlight(i), PrepAction::Add]),
@@ -235,8 +239,8 @@ impl Menu {
     pub(in crate::menu) fn prep_previews(&mut self, gpu: &Gpu, dt: f32) {
         let Some(v) = &mut self.term else { return };
         let t = &v.term;
-        let tab = v.prep.stage.tab();
-        let n = t.cat.list(tab).len();
+        let stage = v.prep.stage;
+        let tab = stage.tab();
         let files = &self.areas;
         let (specimens, huntdat) = (&self.specimens, &self.huntdat);
         let path = |i: usize| {
@@ -255,18 +259,32 @@ impl Menu {
             };
             Some((tab, item, source))
         };
-        let shown = t.screen == TScreen::Setup && v.prep.stage != Stage::Gear;
-        let h = v.prep.highlight(t, v.prep.stage);
+        let shown = t.screen == TScreen::Setup && stage != Stage::Gear;
         let mut order: Vec<usize> = Vec::new();
-        if shown && n > 0 {
-            let mut seen: Vec<(usize, f32)> = (0..n)
-                .map(|i| (i, v.prep.offset(v.prep.stage, n, i)))
+        if shown && stage == Stage::World {
+            // The highlighted World's maps are built ahead, for the map
+            // carousel that follows.
+            let w = v.prep.highlight(t, stage);
+            if let Some(g) = v.prep.groups(t).get(w) {
+                order.extend(g.areas.iter().take(3));
+            }
+        } else if shown {
+            let ring = v.prep.ring(t, stage);
+            let n = ring.len();
+            let h = v.prep.highlight(t, stage);
+            let at = v.prep.place(t, stage).unwrap_or(0);
+            let mut seen: Vec<(usize, f32)> = v
+                .prep
+                .placed(t, stage)
+                .into_iter()
                 .filter(|(_, o)| o.abs() < 2.0)
                 .collect();
             seen.sort_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
             order.push(h);
             order.extend(seen.into_iter().map(|(i, _)| i));
-            order.extend([(h + 1) % n, (h + n - 1) % n]);
+            if n > 0 {
+                order.extend([ring[(at + 1) % n], ring[(at + n - 1) % n]]);
+            }
             let mut done = Vec::new();
             order.retain(|i| {
                 let fresh = !done.contains(i);
@@ -276,7 +294,8 @@ impl Menu {
         }
         let want: Vec<_> = order.into_iter().filter_map(path).collect();
         // The highlighted animal walks; its neighbours hold still.
-        let live = (v.prep.stage == Stage::Dinos)
+        let h = v.prep.highlight(t, stage);
+        let live = (stage == Stage::Dinos)
             .then(|| v.map[tab.index()].get(h).copied())
             .flatten();
         v.previews.update(gpu, dt, &want, live);

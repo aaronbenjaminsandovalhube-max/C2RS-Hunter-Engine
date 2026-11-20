@@ -1,5 +1,27 @@
 # Decisions and deviations
 
+## 2026-11-20 — The World stage: hologram carousel and colours (ADV-WORLDS UI)
+
+- **Stage.** With Worlds, the Advanced DHC OS preparation (PC and Android) opens on a World stage
+  before the map (`c2_core::dhc::prep::Stage::World`). Without Worlds it opens on the map stage,
+  as before. Back from the map stage returns to the Worlds; choosing a World limits the map
+  carousel to its maps (`Prep::ring`). The loadout record shows the World in its colour, and the
+  stage list in the title gains WORLD.
+- **Holograms.** Every World is the same projected globe (wireframe, land, orbit ring, projector
+  beam), told apart only by its colour and name, so players see character without making art.
+  The centred one turns with a slight flicker; the neighbours hold still, as on the dinosaur
+  carousel. Drawn as dots like the hologram stand (`prep_world.rs`), no assets.
+- **Colours.** `color = "#rrggbb"` on each `[[settings.dhc.map_groups]]` and `other_maps_color`
+  under `[settings.dhc]` (the automatic "Other maps" World); either unset is the terminal's green
+  (`WORLD_GREEN`, `#5cff9d`). Written as `color` in each `group` section and `other_color` in
+  `_DHC.TXT`. The launcher sets them with a colour picker per World, and Default clears one.
+- **Hidden, on the carousels.** The dinosaur and gun carousels leave out what the committed map
+  hides (another World's exclusives). A highlight left on a hidden item moves to the ring's first.
+  The survey panel lists a World's maps with their menu pictures and its exclusives
+  (`Rules::exclusives`).
+- **Not yet.** The original menus, the plain terminal, the 3DS and the Wii U still show hidden
+  items as restricted.
+
 ## 2026-11-20 — Map groups ("Worlds"): the recipe schema and exclusivity (ADV-WORLDS data)
 
 - **Schema.** `[[settings.dhc.map_groups]]`, inside the DHC OS terminal rules (`c2_mods::map_group`):
@@ -26,9 +48,7 @@
   cook refuses recipes that combine standalones and takes the PC-built game instead.
 - **Field Guide.** NATIVE TO and AUTHORISED AREAS already list where island rules allow an item,
   so an exclusive species or weapon now lists its group's maps (ADV-FIELD gating bullet).
-- **Not done (UI stage).** The World list before the map carousel (Advanced DHC OS, PC and
-  Android), and leaving hidden entries out of the drawn lists. Until then they still show as
-  restricted, in the original menus, the terminal, the 3DS and the Wii U.
+- **UI stage.** Done the same day (the World stage entry above).
 
 ## 2026-11-20 — Field Guide pictures: modders' own, and menu pictures for the model they show (D56)
 

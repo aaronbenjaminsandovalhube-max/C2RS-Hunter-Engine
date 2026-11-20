@@ -8,6 +8,7 @@
 //! ```toml
 //! [[settings.dhc.map_groups]]
 //! name = "Anachronous"          # the World's name in the menus
+//! color = "#46d9ff"             # the World's hologram (unset: green)
 //! game = "anachronous"          # optional: a combined standalone's id (or
 //!                               # "base"); its maps join the group
 //! maps = ["Vengar Peninsula"]   # more maps: area names or map names (AREA2)
@@ -32,6 +33,9 @@ use crate::variants::Resident;
 #[serde(default)]
 pub struct MapGroup {
     pub name: String,
+    /// The World's hologram colour, `#rrggbb` (empty: the terminal's green).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
     /// A combined standalone's recipe ID, or `base`: its maps join.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub game: String,
@@ -76,6 +80,7 @@ fn push_new(list: &mut Vec<String>, name: &str) {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Resolved {
     name: String,
+    color: Option<[u8; 3]>,
     maps: Vec<String>,
     animals: Vec<String>,
     weapons: Vec<String>,
@@ -92,6 +97,7 @@ fn resolve(groups: &[MapGroup], g: &Game) -> Vec<Resolved> {
     for group in groups.iter().filter(|x| !x.name.trim().is_empty()) {
         let mut r = Resolved {
             name: group.name.trim().into(),
+            color: fmt::parse_color(&group.color),
             ..Resolved::default()
         };
         let game = (!group.game.trim().is_empty())
@@ -164,6 +170,7 @@ pub fn apply(groups: &[MapGroup], g: &Game, file: &mut fmt::Dhc) {
         file.groups.push(fmt::MapGroup {
             name: r.name,
             maps: r.maps,
+            color: r.color,
         });
     }
 }
@@ -186,6 +193,12 @@ pub fn check(groups: &[MapGroup], standalones: &[&str], warn: &mut impl FnMut(St
             warn(
                 format!("{at}.name"),
                 format!("{:?} names another map group too", g.name),
+            );
+        }
+        if !g.color.trim().is_empty() && fmt::parse_color(&g.color).is_none() {
+            warn(
+                format!("{at}.color"),
+                format!("{:?} is not a #rrggbb colour; green is used", g.color),
             );
         }
         let game = g.game.trim();
@@ -247,9 +260,10 @@ mod tests {
 
     fn groups() -> Vec<MapGroup> {
         toml::from_str::<toml::Table>(
-            r#"
+            r##"
             [[g]]
             name = "Lost World"
+            color = "#46D9FF"
             game = "lost"
             maps = ["Ravan"]
             animals = ["Raptor"]
@@ -262,7 +276,8 @@ mod tests {
             [[g]]
             name = " "
             maps = ["area1"]
-            "#,
+            color = "teal"
+            "##,
         )
         .ok()
         .and_then(|t| t.get("g").cloned())
@@ -330,6 +345,8 @@ mod tests {
             "a nameless group is skipped; maps already taken and unknown maps are not added"
         );
         assert!(f.group_of("AREA1").is_none() && f.group_of("area5").is_none());
+        assert_eq!(f.groups[0].color, Some([0x46, 0xd9, 0xff]));
+        assert_eq!(f.groups[1].color, None, "unset: the menus use green");
     }
 
     #[test]
@@ -361,15 +378,17 @@ mod tests {
 
     #[test]
     fn a_recipe_reads_and_saves_its_map_groups_and_play_vanilla_drops_them() {
-        let text = r#"
+        let text = r##"
             [recipe]
             id = "groups"
             name = "Groups"
             base = "c2-vanilla"
             [settings.dhc]
             enabled = true
+            other_maps_color = "#ffffff"
             [[settings.dhc.map_groups]]
             name = "Lost World"
+            color = "#46d9ff"
             game = "lost"
             maps = ["Ravan"]
             animals = ["Raptor"]
@@ -377,13 +396,20 @@ mod tests {
             [[settings.dhc.map_groups]]
             name = "Plain"
             maps = ["Hunt"]
-        "#;
+        "##;
         let r = crate::recipe::Recipe::parse(text).unwrap_or_else(|e| panic!("{e}"));
         let groups = r.settings.dhc.as_ref().map(|d| d.map_groups.clone());
         let groups = groups.unwrap_or_default();
         assert_eq!(groups.len(), 2);
         assert!(groups[0].game_animals && groups[0].game == "lost");
         assert!(!groups[1].game_animals && groups[1].game.is_empty());
+        assert_eq!(
+            (groups[0].color.as_str(), groups[1].color.as_str()),
+            ("#46d9ff", "")
+        );
+        let d = r.settings.dhc.clone().unwrap_or_default();
+        let file = d.to_format(&[]);
+        assert_eq!(file.other_color, Some([255, 255, 255]));
         assert_eq!(
             crate::recipe::Recipe::parse(&r.to_toml()).ok(),
             Some(r.clone())
@@ -405,7 +431,10 @@ mod tests {
             has("map_groups[1].maps[1]") && has("map_groups[1].animals[0]"),
             "{w:?}"
         );
-        assert!(has("map_groups[2].name"), "{w:?}");
+        assert!(
+            has("map_groups[2].name") && has("map_groups[2].color"),
+            "{w:?}"
+        );
         let mut w = Vec::new();
         check(&groups(), &["lost"], &mut |k, m| {
             w.push(format!("{k}: {m}"))

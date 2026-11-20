@@ -12,8 +12,10 @@
 //! map entirely: the menus leave it out rather than mark it restricted.
 //! The launcher writes them for map groups' exclusive animals and weapons,
 //! on every map outside the group. `group` names a map group (a "World" to
-//! players) and the `map` lines after it are its maps; a map is in at most
-//! one group.
+//! players) and the `map` lines after it are its maps, with an optional
+//! `color` (the World's hologram, `#rrggbb`); a map is in at most one group.
+//! `other_color` colours the automatic World of the maps no group holds.
+//! A World without a colour is [`WORLD_GREEN`].
 //!
 //! ```text
 //! discovery sighting       ; default: off, sighting, scan or kill
@@ -26,7 +28,9 @@
 //! equipment Radar
 //! time day
 //! hide animal Velociraptor
+//! other_color #5cff9d
 //! group Anachronous
+//! color #46d9ff
 //! map AREA7
 //! map AREA8
 //! ```
@@ -108,12 +112,33 @@ pub struct Island {
     pub hidden_weapons: Vec<String>,
 }
 
+/// A World's hologram colour when none is set: the terminal's green.
+pub const WORLD_GREEN: [u8; 3] = [0x5c, 0xff, 0x9d];
+
+/// `#rrggbb` (or `rrggbb`) as its three bytes.
+pub fn parse_color(s: &str) -> Option<[u8; 3]> {
+    let h = s.trim();
+    let h = h.strip_prefix('#').unwrap_or(h);
+    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+    Some([byte(0)?, byte(2)?, byte(4)?])
+}
+
+/// The three bytes as `#rrggbb`.
+pub fn color_text(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
 /// A named set of maps (a "World" to players).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MapGroup {
     pub name: String,
     /// Map names (`AREA7`), in the recipe's order.
     pub maps: Vec<String>,
+    /// The hologram's colour (none: [`WORLD_GREEN`]).
+    pub color: Option<[u8; 3]>,
 }
 
 impl MapGroup {
@@ -181,6 +206,9 @@ pub struct Dhc {
     pub animals: Vec<Animal>,
     pub islands: Vec<Island>,
     pub groups: Vec<MapGroup>,
+    /// The hologram colour of the maps no group holds (none:
+    /// [`WORLD_GREEN`]).
+    pub other_color: Option<[u8; 3]>,
 }
 
 impl Default for Dhc {
@@ -191,6 +219,7 @@ impl Default for Dhc {
             animals: Vec::new(),
             islands: Vec::new(),
             groups: Vec::new(),
+            other_color: None,
         }
     }
 }
@@ -312,9 +341,15 @@ impl Dhc {
                     at = In::Group;
                     d.groups.push(MapGroup {
                         name: rest.into(),
-                        maps: Vec::new(),
+                        ..MapGroup::default()
                     })
                 }
+                "color" if at == In::Group => {
+                    if let Some(g) = d.groups.last_mut() {
+                        g.color = parse_color(rest);
+                    }
+                }
+                "other_color" => d.other_color = parse_color(rest),
                 "map" if at == In::Group => {
                     if let Some(g) = d.groups.last_mut() {
                         g.maps.push(rest.into());
@@ -363,6 +398,9 @@ impl Dhc {
             self.discovery.key(),
             self.licence_cost
         );
+        if let Some(c) = self.other_color {
+            s += &format!("other_color {}\n", color_text(c));
+        }
         for a in &self.animals {
             if let Some(m) = a.discovery {
                 s += &format!("discover {} {}\n", m.key(), a.name);
@@ -395,6 +433,9 @@ impl Dhc {
         }
         for g in &self.groups {
             s += &format!("group {}\n", g.name);
+            if let Some(c) = g.color {
+                s += &format!("color {}\n", color_text(c));
+            }
             for m in &g.maps {
                 s += &format!("map {m}\n");
             }
@@ -447,12 +488,14 @@ mod tests {
                 MapGroup {
                     name: "Lost World".into(),
                     maps: vec!["AREA1".into(), "AREA2".into()],
+                    color: Some([0x46, 0xd9, 0xff]),
                 },
                 MapGroup {
                     name: "Empty".into(),
-                    maps: Vec::new(),
+                    ..MapGroup::default()
                 },
             ],
+            other_color: Some([1, 2, 3]),
         }
     }
 
@@ -503,6 +546,20 @@ mod tests {
             Some("Lost World")
         );
         assert!(d.group_of("AREA3").is_none());
+    }
+
+    #[test]
+    fn colors_read_as_hex_and_bad_ones_are_unset() {
+        assert_eq!(parse_color("#46D9ff"), Some([0x46, 0xd9, 0xff]));
+        assert_eq!(parse_color(" 5cff9d "), Some(WORLD_GREEN));
+        for bad in ["", "#fff", "#12345g", "#1234567", "green"] {
+            assert_eq!(parse_color(bad), None, "{bad}");
+        }
+        assert_eq!(color_text([0, 0xab, 0xff]), "#00abff");
+        let d = Dhc::parse(b"color #ffffff\ngroup G\ncolor nope\ngroup H\ncolor #010203\n");
+        assert_eq!(d.groups[0].color, None, "a bad colour is unset");
+        assert_eq!(d.groups[1].color, Some([1, 2, 3]));
+        assert_eq!(d.other_color, None, "`color` outside a group is skipped");
     }
 
     #[test]

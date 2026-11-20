@@ -22,8 +22,11 @@
 //! equipment = ["Radar"]
 //! times = ["dawn", "day"]
 //!
+//! other_maps_color = "#5cff9d"  # the automatic "Other maps" World
+//!
 //! [[settings.dhc.map_groups]]   # crate::map_group
 //! name = "Anachronous"
+//! color = "#46d9ff"
 //! maps = ["AREA7", "AREA8"]
 //! animals = ["Velociraptor"]
 //! ```
@@ -53,6 +56,10 @@ pub struct Dhc {
     /// Map groups ("Worlds") and their exclusives (`crate::map_group`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub map_groups: Vec<crate::map_group::MapGroup>,
+    /// The hologram colour of the "Other maps" World, `#rrggbb` (empty: the
+    /// terminal's green).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub other_maps_color: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +155,7 @@ impl Dhc {
                 })
                 .collect(),
             groups: Vec::new(),
+            other_color: fmt::parse_color(&self.other_maps_color),
         }
     }
 

@@ -10,9 +10,11 @@
 //!
 //! No rendering, no I/O, no randomness: previewing never touches the hunt.
 
+use alloc::vec::Vec;
+
 use super::beep::Beep;
 use super::terminal::{Action, Screen, Terminal};
-use super::Tab;
+use super::{Group, Tab};
 
 /// How fast a carousel catches up with its highlight (per second): about
 /// a quarter of a second to settle.
@@ -23,10 +25,12 @@ const SNAP: f32 = 0.002;
 /// second to settle.
 const SLIDE_EASE: f32 = 9.0;
 
-/// The preparation's stages, in order. Worlds (map groups) come first
-/// when an instance defines them; they are not built yet.
+/// The preparation's stages, in order. The World stage (map groups,
+/// spec §14) shows only when the instance defines Worlds; without them
+/// the preparation opens on the map stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
+    World,
     Map,
     Dinos,
     Guns,
@@ -34,12 +38,19 @@ pub enum Stage {
 }
 
 impl Stage {
-    pub const ALL: [Stage; 4] = [Stage::Map, Stage::Dinos, Stage::Guns, Stage::Gear];
+    pub const ALL: [Stage; 5] = [
+        Stage::World,
+        Stage::Map,
+        Stage::Dinos,
+        Stage::Guns,
+        Stage::Gear,
+    ];
 
-    /// The terminal list the stage picks from.
+    /// The terminal list the stage picks from. The World stage picks no
+    /// item: it narrows the areas, so its list is theirs.
     pub fn tab(self) -> Tab {
         match self {
-            Stage::Map => Tab::Area,
+            Stage::World | Stage::Map => Tab::Area,
             Stage::Dinos => Tab::Targets,
             Stage::Guns => Tab::Arms,
             Stage::Gear => Tab::Gear,
@@ -75,14 +86,16 @@ pub enum PrepAction {
     /// The carousel's previous / next item (it wraps round).
     Prev,
     Next,
-    /// Highlight item `i` (a click on a neighbour).
+    /// Highlight item `i` (a click on a neighbour): a catalog index of the
+    /// stage's list, or on the World stage a World's (`Rules::groups`).
     Highlight(usize),
     /// Enter, the pad's R, a click on the centre or the action button: on
-    /// the map stage, use the highlighted map; on the equipment stage,
+    /// the World stage, choose the highlighted World; on the map stage,
+    /// use the highlighted map; on the equipment stage,
     /// pick the row; on the others, go on to the next stage.
     Commit,
     /// Space, the pad's A: add the highlighted item to the hunt, or take
-    /// it out again. On the map stage it commits.
+    /// it out again. On the World and map stages it commits.
     Add,
     /// Take item `i` of list `tab` out of the hunt (the loadout record).
     Remove(Tab, usize),
@@ -90,23 +103,31 @@ pub enum PrepAction {
     Back,
 }
 
-/// The preparation's own state: the stage shown and each carousel's
-/// scroll, in items (fractional while it moves).
+/// The preparation's own state: the stage shown, each carousel's
+/// scroll, in places round its ring (fractional while it moves), and the
+/// World chosen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prep {
     pub stage: Stage,
-    scroll: [f32; 4],
+    scroll: [f32; 5],
     /// Where the stages' slide has got to, in stages (fractional while
     /// one moves out and the next comes in).
     slide: f32,
+    /// The World highlighted on the World stage (`Rules::groups` index).
+    world_row: usize,
+    /// The World chosen; the map carousel shows only its maps. None: not
+    /// chosen yet, or the instance has no Worlds.
+    pub world: Option<usize>,
 }
 
 impl Default for Prep {
     fn default() -> Self {
         Prep {
             stage: Stage::Map,
-            scroll: [0.0; 4],
-            slide: 0.0,
+            scroll: [0.0; 5],
+            slide: Stage::Map.index() as f32,
+            world_row: 0,
+            world: None,
         }
     }
 }
@@ -157,35 +178,123 @@ pub fn launch(term: &mut Terminal, observer: bool) -> Option<Beep> {
 }
 
 impl Prep {
-    /// The preparation opening on `term`'s setup: the map stage, its
-    /// highlight on the committed map, every carousel at rest on its
-    /// highlight.
+    /// The preparation opening on `term`'s setup: the World stage when the
+    /// instance has Worlds (the committed map's highlighted), else the map
+    /// stage; every carousel at rest on its highlight.
     pub fn enter(&mut self, term: &mut Terminal) {
-        self.stage = Stage::Map;
-        self.slide = 0.0;
+        let groups = self.groups(term);
+        self.world = None;
+        self.world_row = groups
+            .iter()
+            .position(|g| g.areas.contains(&term.area))
+            .unwrap_or(0);
+        self.stage = if groups.is_empty() {
+            Stage::Map
+        } else {
+            Stage::World
+        };
+        self.slide = self.stage.index() as f32;
         term.rows[Tab::Area.index()] = term.area;
         if term.screen == Screen::Setup {
             term.act(Action::Tab(Tab::Area));
         }
         for s in Stage::ALL {
-            self.scroll[s.index()] = term.rows[s.tab().index()] as f32;
+            self.keep_highlight(term, s);
+            self.scroll[s.index()] = self.place(term, s).unwrap_or(0) as f32;
         }
     }
 
-    /// The highlighted item of `stage`.
+    /// The Worlds of `term`'s rules, then "Other maps" (empty: none).
+    pub fn groups(&self, term: &Terminal) -> Vec<Group> {
+        term.rules.groups(&term.cat)
+    }
+
+    /// The items `stage`'s carousel shows, in order: catalog indices of its
+    /// list (on the World stage, Worlds). The map stage shows the chosen
+    /// World's maps; the dinosaur and gun stages leave out what the
+    /// committed map hides (another World's exclusives).
+    pub fn ring(&self, term: &Terminal, stage: Stage) -> Vec<usize> {
+        let (cat, tab) = (&term.cat, stage.tab());
+        let all = 0..cat.list(tab).len();
+        match stage {
+            Stage::World => (0..self.groups(term).len()).collect(),
+            Stage::Map => match self
+                .world
+                .and_then(|w| self.groups(term).into_iter().nth(w))
+            {
+                Some(g) => g.areas,
+                None => all.collect(),
+            },
+            Stage::Dinos | Stage::Guns => all
+                .filter(|&i| !term.rules.hides(cat, term.area, tab, i))
+                .collect(),
+            Stage::Gear => all.collect(),
+        }
+    }
+
+    /// The highlighted item of `stage` (on the World stage, a World).
     pub fn highlight(&self, term: &Terminal, stage: Stage) -> usize {
-        term.rows[stage.tab().index()]
+        match stage {
+            Stage::World => self.world_row,
+            _ => term.rows[stage.tab().index()],
+        }
+    }
+
+    fn set_highlight(&mut self, term: &mut Terminal, stage: Stage, i: usize) {
+        match stage {
+            Stage::World => self.world_row = i,
+            _ => term.rows[stage.tab().index()] = i,
+        }
+    }
+
+    /// The highlight's place round `stage`'s ring (none: not on it).
+    pub fn place(&self, term: &Terminal, stage: Stage) -> Option<usize> {
+        let h = self.highlight(term, stage);
+        self.ring(term, stage).iter().position(|&i| i == h)
+    }
+
+    /// Moves `stage`'s highlight onto its ring when it is off it (a World
+    /// chosen without it, a map that hides it): to the committed map on
+    /// the map stage when it is there, else the ring's first item.
+    fn keep_highlight(&mut self, term: &mut Terminal, stage: Stage) {
+        let ring = self.ring(term, stage);
+        let h = self.highlight(term, stage);
+        if ring.is_empty() || ring.contains(&h) {
+            return;
+        }
+        let to = if stage == Stage::Map && ring.contains(&term.area) {
+            term.area
+        } else {
+            ring[0]
+        };
+        self.set_highlight(term, stage, to);
+        self.scroll[stage.index()] = self.place(term, stage).unwrap_or(0) as f32;
+    }
+
+    /// Each item `stage`'s carousel shows, with how far it sits from the
+    /// centre, in places (negative: to the left).
+    pub fn placed(&self, term: &Terminal, stage: Stage) -> Vec<(usize, f32)> {
+        let ring = self.ring(term, stage);
+        let n = ring.len();
+        let at = self.scroll(stage);
+        ring.into_iter()
+            .enumerate()
+            .map(|(k, i)| (i, ring_delta(at, k as f32, n)))
+            .collect()
+    }
+
+    /// How far item `i` of `stage` sits from the carousel's centre (none:
+    /// not on its ring).
+    pub fn offset(&self, term: &Terminal, stage: Stage, i: usize) -> Option<f32> {
+        self.placed(term, stage)
+            .into_iter()
+            .find(|(x, _)| *x == i)
+            .map(|(_, o)| o)
     }
 
     /// Where `stage`'s carousel has scrolled to, in items.
     pub fn scroll(&self, stage: Stage) -> f32 {
         self.scroll[stage.index()]
-    }
-
-    /// How far item `i` of `stage`'s ring of `n` sits from the carousel's
-    /// centre, in items (negative: to the left).
-    pub fn offset(&self, stage: Stage, n: usize, i: usize) -> f32 {
-        ring_delta(self.scroll(stage), i as f32, n)
     }
 
     /// How far `stage` sits from the middle of the screen while the
@@ -223,8 +332,8 @@ impl Prep {
 
     /// Whether `stage`'s carousel is at rest on its highlight.
     pub fn settled(&self, term: &Terminal, stage: Stage) -> bool {
-        let n = term.cat.list(stage.tab()).len();
-        let h = self.highlight(term, stage) as f32;
+        let n = self.ring(term, stage).len();
+        let h = self.place(term, stage).unwrap_or(0) as f32;
         ring_delta(self.scroll(stage), h, n).abs() < SNAP
     }
 
@@ -239,8 +348,8 @@ impl Prep {
             self.slide + d * (1.0 - libm::expf(-SLIDE_EASE * dt.max(0.0)))
         };
         for s in Stage::ALL {
-            let n = term.cat.list(s.tab()).len();
-            let h = self.highlight(term, s) as f32;
+            let n = self.ring(term, s).len();
+            let h = self.place(term, s).unwrap_or(0) as f32;
             let pos = &mut self.scroll[s.index()];
             let d = ring_delta(*pos, h, n);
             *pos = if d.abs() < SNAP {
@@ -267,24 +376,35 @@ impl Prep {
         if term.screen != Screen::Setup {
             return None;
         }
-        let tab = self.stage.tab();
-        let n = term.cat.list(tab).len();
-        let h = self.highlight(term, self.stage);
+        let stage = self.stage;
+        let tab = stage.tab();
+        let ring = self.ring(term, stage);
+        let n = ring.len();
+        let h = self.highlight(term, stage);
+        let at = ring.iter().position(|&i| i == h).unwrap_or(0);
         match a {
             PrepAction::Prev | PrepAction::Next if n > 1 => {
                 let to = if a == PrepAction::Next {
-                    (h + 1) % n
+                    (at + 1) % n
                 } else {
-                    (h + n - 1) % n
+                    (at + n - 1) % n
                 };
-                term.rows[tab.index()] = to;
+                self.set_highlight(term, stage, ring[to]);
                 Some(Beep::Tick)
             }
-            PrepAction::Highlight(i) if i < n && i != h => {
-                term.rows[tab.index()] = i;
+            PrepAction::Highlight(i) if ring.contains(&i) && i != h => {
+                self.set_highlight(term, stage, i);
                 Some(Beep::Tick)
             }
-            PrepAction::Commit | PrepAction::Add if self.stage == Stage::Map => {
+            PrepAction::Commit | PrepAction::Add if stage == Stage::World => {
+                if n == 0 {
+                    return None;
+                }
+                self.world = Some(h);
+                self.go(term, Stage::Map);
+                Some(Beep::Select)
+            }
+            PrepAction::Commit | PrepAction::Add if stage == Stage::Map => {
                 if n == 0 {
                     return None;
                 }
@@ -297,17 +417,18 @@ impl Prep {
             }
             // The equipment stage is a list with no stage after it: Enter
             // picks the highlighted row, as Space does.
-            PrepAction::Commit if self.stage == Stage::Gear => self.act(term, PrepAction::Add),
+            PrepAction::Commit if stage == Stage::Gear => self.act(term, PrepAction::Add),
             PrepAction::Commit => {
-                let next = self.stage.next()?;
+                let next = stage.next()?;
                 self.go(term, next);
                 Some(Beep::Select)
             }
-            PrepAction::Add if h < n => self.pick(term, tab, h).or(Some(Beep::Select)),
+            PrepAction::Add if n > 0 => self.pick(term, tab, h).or(Some(Beep::Select)),
             PrepAction::Remove(t, i) if t != Tab::Area && term.picked(t, i) => {
                 self.pick(term, t, i).or(Some(Beep::Back))
             }
-            PrepAction::Back => match self.stage.prev() {
+            PrepAction::Back => match stage.prev() {
+                Some(Stage::World) if self.groups(term).is_empty() => term.act_beep(Action::Back),
                 Some(s) => {
                     self.go(term, s);
                     Some(Beep::Back)
@@ -332,5 +453,6 @@ impl Prep {
     fn go(&mut self, term: &mut Terminal, s: Stage) {
         self.stage = s;
         term.act(Action::Tab(s.tab()));
+        self.keep_highlight(term, s);
     }
 }

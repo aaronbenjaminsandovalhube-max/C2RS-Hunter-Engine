@@ -20,8 +20,9 @@ impl Menu {
         pg: PrepGeom,
         stage: Stage,
     ) {
-        match stage.tab() {
-            Tab::Area => self.prep_info_map(out, v, pg),
+        match stage {
+            Stage::World => self.prep_info_world(out, v, pg),
+            _ if stage.tab() == Tab::Area => self.prep_info_map(out, v, pg),
             _ => self.prep_info_item(out, v, pg, stage),
         }
     }

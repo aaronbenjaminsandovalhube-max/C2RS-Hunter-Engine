@@ -150,7 +150,7 @@ impl PrepGeom {
     pub(super) fn button(self, stage: Stage) -> Rect {
         let b = self.bottom;
         let (w, right) = match stage {
-            Stage::Map => (BUTTON_W, 0.0),
+            Stage::World | Stage::Map => (BUTTON_W, 0.0),
             Stage::Dinos | Stage::Guns => (BUTTON_W, NEXT_W + 8.0),
             Stage::Gear => (HUNT_W, PROBE_W + 8.0),
         };
@@ -161,7 +161,7 @@ impl PrepGeom {
     pub(super) fn side_button(self, stage: Stage) -> Option<Rect> {
         let b = self.bottom;
         let w = match stage {
-            Stage::Map => return None,
+            Stage::World | Stage::Map => return None,
             Stage::Dinos | Stage::Guns => NEXT_W,
             Stage::Gear => PROBE_W,
         };
@@ -192,7 +192,7 @@ impl Menu {
             (pg.prev(), PrepHit::Prev),
             (pg.next(), PrepHit::Next),
         ];
-        out.extend(self.record_hits(t, pg.record));
+        out.extend(self.record_hits(v, pg.record));
         if let Some(r) = pg.side_button(stage) {
             out.push((
                 r,
@@ -208,11 +208,10 @@ impl Menu {
             out.extend(self.gear_hits(v, pg));
             return out;
         }
-        let n = t.cat.list(stage.tab()).len();
         let h = v.prep.highlight(t, stage);
         let c = pg.carousel;
-        for i in 0..n {
-            let Some((r, _)) = pg.item(v.prep.offset(stage, n, i)) else {
+        for (i, off) in v.prep.placed(t, stage) {
+            let Some((r, _)) = pg.item(off) else {
                 continue;
             };
             let (x0, x1) = (r.0.max(c.0), (r.0 + r.2).min(c.0 + c.2));
@@ -240,7 +239,7 @@ impl Menu {
         let c = pg.carousel;
         let mut out = Vec::new();
         for (stage, d) in v.prep.shown() {
-            if stage == Stage::Gear {
+            if matches!(stage, Stage::Gear | Stage::World) {
                 continue;
             }
             let (x0, x1) = pg.slid_clip(d);
@@ -249,9 +248,7 @@ impl Menu {
             }
             let clip = (ox + x0 * s, ox + x1 * s);
             let tab = stage.tab();
-            let n = v.term.cat.list(tab).len();
-            let mut order: Vec<(usize, f32)> =
-                (0..n).map(|i| (i, v.prep.offset(stage, n, i))).collect();
+            let mut order = v.prep.placed(&v.term, stage);
             order.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
             for (i, off) in order {
                 let Some(&item) = v.map[tab.index()].get(i) else {
@@ -356,6 +353,8 @@ impl Menu {
             if stage == Stage::Gear {
                 self.prep_gear(out, v, pg);
                 self.prep_motion(out, start, (0.0, d * 70.0), fade, pg.carousel);
+            } else if stage == Stage::World {
+                self.prep_worlds(out, v, pg, d);
             } else {
                 self.prep_carousel(out, v, pg, stage, d);
             }
@@ -363,14 +362,18 @@ impl Menu {
             self.prep_info(out, v, pg, stage);
             self.prep_motion(out, start, (0.0, -d.abs() * 48.0), fade, pg.info);
         }
-        self.prep_record(out, t, pg.record);
-        self.prep_bottom(out, t, pg);
+        self.prep_record(out, v, pg.record);
+        self.prep_bottom(out, t, pg, prep.stage);
         // With the button hints on (Options), each button carries its
         // key and the status bar keeps only Back.
         let pad = self.pad_used;
         let hints = match (self.pc.hints != 0, prep.stage, pad) {
             (true, _, true) => "[B] BACK",
             (true, _, false) => "[ESC] BACK",
+            (false, Stage::World, true) => "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS WORLD",
+            (false, Stage::World, false) => {
+                "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS WORLD"
+            }
             (false, Stage::Map, true) => "[B] BACK   D-PAD BROWSE   [A]/[R] USE THIS MAP",
             (false, Stage::Map, false) => {
                 "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP"
@@ -390,8 +393,13 @@ impl Menu {
     fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
         let corp = "DINOHUNT CORP // DHC-OS";
         let mut x = g.l + self.text_width(PX, corp) + 24.0;
+        let worlds = !prep.groups(t).is_empty();
         for s in Stage::ALL {
+            if s == Stage::World && !worlds {
+                continue;
+            }
             let label = match s {
+                Stage::World => "WORLD",
                 Stage::Map => "MAP",
                 Stage::Dinos => "DINOSAURS",
                 Stage::Guns => "GUNS",
@@ -425,10 +433,10 @@ impl Menu {
         let (t, prep) = (&v.term, &v.prep);
         let c = pg.carousel;
         let tab = stage.tab();
-        let n = t.cat.list(tab).len();
+        let mut order = prep.placed(t, stage);
+        let n = order.len();
         let x = c.0 + c.2 / 2.0;
         let clip = pg.slid_clip(d);
-        let mut order: Vec<(usize, f32)> = (0..n).map(|i| (i, prep.offset(stage, n, i))).collect();
         order.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
         let h = prep.highlight(t, stage);
         let settled = prep.settled(t, stage);
@@ -460,7 +468,7 @@ impl Menu {
             }
         }
         let start = out.len();
-        let head = format!("{}/{}", prep.highlight(t, stage) + 1, n);
+        let head = format!("{}/{}", prep.place(t, stage).unwrap_or(0) + 1, n);
         self.text(
             out,
             x - self.text_width(SMALL, &head) / 2.0,
@@ -485,7 +493,11 @@ impl Menu {
         // Under the centred item: its name (a dinosaur's in blue), and
         // whether it is in the record.
         let mid = pg.centre();
-        let name = t.cat.list(tab)[h.min(n - 1)].name.trim().to_uppercase();
+        let name = t
+            .cat
+            .list(tab)
+            .get(h)
+            .map_or(String::new(), |it| it.name.trim().to_uppercase());
         let name_colour = if stage == Stage::Dinos { BLUE } else { WHITE };
         let y = mid.1 + mid.3 + 12.0;
         self.term_text(
@@ -539,7 +551,7 @@ impl Menu {
     /// fading in or out of its panel.
     /// Whatever then starts outside `panel` is dropped, so text slides
     /// out of its panel's edge instead of over its neighbours.
-    fn prep_motion(
+    pub(super) fn prep_motion(
         &self,
         out: &mut Vec<Sprite>,
         start: usize,
@@ -564,15 +576,23 @@ impl Menu {
         });
     }
 
-    /// The loadout record: map, dinosaurs (blue), guns (white), equipment.
-    /// A red x before each dinosaur and gun takes it out of the hunt.
-    fn prep_record(&self, out: &mut Vec<Sprite>, t: &Terminal, r: Rect) {
+    /// The loadout record: the World (in its colour, when the instance has
+    /// Worlds), map, dinosaurs (blue), guns (white), equipment. A red x
+    /// before each dinosaur and gun takes it out of the hunt.
+    fn prep_record(&self, out: &mut Vec<Sprite>, v: &TermView, r: Rect) {
+        let t = &v.term;
         self.fill(out, r, BG);
         self.term_panel(out, r);
         let (x, w) = (r.0 + 10.0, r.2 - 20.0);
         self.text(out, x, r.1 + 8.0, SMALL, LO, "LOADOUT RECORD");
-        for line in record_lines(t, r) {
+        let world = record_world(v);
+        for line in record_lines(t, r, world.as_ref()) {
             match line.kind {
+                Line::World => {
+                    if let Some((name, c)) = &world {
+                        self.term_text(out, x, line.y, SMALL, *c, name, w);
+                    }
+                }
                 Line::Rule => self.fill(out, (x, line.y, w, 1.0), LINE),
                 Line::Head(h) => self.text(out, x, line.y, SMALL, LO, h),
                 Line::Pending => self.text(out, x, line.y, SMALL, FAINT, "Pending"),
@@ -597,8 +617,8 @@ impl Menu {
 
     /// The loadout record's red x targets (a full row's width, so a
     /// finger finds it).
-    fn record_hits(&self, t: &Terminal, r: Rect) -> Vec<(Rect, PrepHit)> {
-        record_lines(t, r)
+    fn record_hits(&self, v: &TermView, r: Rect) -> Vec<(Rect, PrepHit)> {
+        record_lines(&v.term, r, record_world(v).as_ref())
             .into_iter()
             .filter_map(|l| match l.kind {
                 Line::Name(tab, i, _) if removable(tab) => {
@@ -621,6 +641,8 @@ fn removable(tab: Tab) -> bool {
 }
 
 enum Line {
+    /// The chosen World's name.
+    World,
     Rule,
     Head(&'static str),
     Pending,
@@ -634,10 +656,46 @@ struct RecordLine {
     kind: Line,
 }
 
+/// The record's World line: none without Worlds; the chosen World's name
+/// and colour, or Pending (faint) before one is chosen.
+fn record_world(v: &TermView) -> Option<(String, [f32; 4])> {
+    let groups = v.prep.groups(&v.term);
+    if groups.is_empty() {
+        return None;
+    }
+    Some(match v.prep.world.and_then(|w| groups.get(w)) {
+        Some(g) => (g.name.clone(), world_colour(g.color, 1.0)),
+        None => ("Pending".into(), FAINT),
+    })
+}
+
+/// A World's hologram colour as RGBA, at `a`.
+pub(super) fn world_colour(c: [u8; 3], a: f32) -> [f32; 4] {
+    let f = |b: u8| b as f32 / 255.0;
+    [f(c[0]), f(c[1]), f(c[2]), a]
+}
+
 /// The record's lines top to bottom, for drawing and for hit-testing.
-fn record_lines(t: &Terminal, r: Rect) -> Vec<RecordLine> {
+fn record_lines(t: &Terminal, r: Rect, world: Option<&(String, [f32; 4])>) -> Vec<RecordLine> {
     let mut lines = Vec::new();
     let mut y = r.1 + 30.0;
+    if world.is_some() {
+        lines.push(RecordLine {
+            y,
+            kind: Line::Head("WORLD"),
+        });
+        y += ROW;
+        lines.push(RecordLine {
+            y,
+            kind: Line::World,
+        });
+        y += ROW + 4.0;
+        lines.push(RecordLine {
+            y,
+            kind: Line::Rule,
+        });
+        y += 8.0;
+    }
     let sections: [(&'static str, Tab, [f32; 4]); 4] = [
         ("MAP", Tab::Area, WHITE),
         ("DINOSAURS", Tab::Targets, BLUE),
@@ -744,7 +802,7 @@ mod tests {
             assert!(c.1 + c.3 < b.1 && b.1 + b.3 <= 568.0);
             let mid = pg.centre();
             assert!(mid.0 > c.0 && mid.0 + mid.2 < c.0 + c.2 && mid.1 + mid.3 + 40.0 < c.1 + c.3);
-            for stage in Stage::ALL {
+            for stage in Stage::ALL.into_iter().filter(|s| *s != Stage::World) {
                 let btn = pg.button(stage);
                 assert!(btn.0 > b.0 && btn.0 + btn.2 <= b.0 + b.2);
                 assert!(btn.1 >= b.1 && btn.1 + btn.3 <= b.1 + b.3);

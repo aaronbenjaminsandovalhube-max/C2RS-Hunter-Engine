@@ -33,6 +33,7 @@ mod prep_draw;
 mod prep_gear;
 mod prep_info;
 mod prep_stand;
+mod prep_world;
 mod previews;
 pub(super) mod relief;
 mod skin_box;

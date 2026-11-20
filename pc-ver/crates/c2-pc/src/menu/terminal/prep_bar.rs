@@ -20,7 +20,13 @@ const PROBE_HI: [f32; 4] = [0.72, 0.55, 0.12, 1.0];
 impl Menu {
     /// The points remaining (orange towards red as the balance is spent),
     /// the permits and earnings, the last refusal, and the buttons.
-    pub(super) fn prep_bottom(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
+    pub(super) fn prep_bottom(
+        &self,
+        out: &mut Vec<Sprite>,
+        t: &Terminal,
+        pg: PrepGeom,
+        stage: Stage,
+    ) {
         let b = pg.bottom;
         self.term_panel(out, b);
         let left = t.remaining();
@@ -37,7 +43,7 @@ impl Menu {
         let line = format!("PERMITS -{}   EARNINGS x{k:.2}", t.spent());
         self.text(out, b.0 + 12.0, b.1 + 32.0, SMALL, WHITE, &line);
         if let Some(n) = t.notice {
-            let room = pg.buttons_left(Stage::of(t.tab)) - b.0 - 24.0;
+            let room = pg.buttons_left(stage) - b.0 - 24.0;
             self.term_text(
                 out,
                 b.0 + 12.0,
@@ -48,13 +54,12 @@ impl Menu {
                 room,
             );
         }
-        self.prep_actions(out, t, pg);
+        self.prep_actions(out, t, pg, stage);
     }
 
     /// The bar's buttons. With the button hints on, each shows its key (the
     /// pad's button while a pad is in use) in parentheses under its label.
-    fn prep_actions(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom) {
-        let stage = Stage::of(t.tab);
+    fn prep_actions(&self, out: &mut Vec<Sprite>, t: &Terminal, pg: PrepGeom, stage: Stage) {
         let h = t.rows[t.tab.index()];
         let (allowed, afford, picked) = (
             t.allowed(t.tab, h),
@@ -64,6 +69,10 @@ impl Menu {
         let pad = self.pad_used;
         let key = |kb: &'static str, pd: &'static str| if pad { pd } else { kb };
         match stage {
+            Stage::World => {
+                let hint = key("(ENTER)", "(A)");
+                self.prep_button(out, pg.button(stage), true, "USE THIS WORLD", hint);
+            }
             Stage::Map => {
                 let hint = key("(ENTER)", "(A)");
                 let b = pg.button(stage);

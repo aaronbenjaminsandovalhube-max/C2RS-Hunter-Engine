@@ -91,8 +91,8 @@ fn a_carousel_eases_onto_its_highlight_the_short_way() {
     assert!(!p.settled(&t, Stage::Dinos));
     p.step(&t, 2.0);
     assert!(p.settled(&t, Stage::Dinos));
-    assert_eq!(p.offset(Stage::Dinos, 3, 0), 1.0);
-    assert_eq!(p.offset(Stage::Dinos, 3, 1), -1.0);
+    assert_eq!(p.offset(&t, Stage::Dinos, 0), Some(1.0));
+    assert_eq!(p.offset(&t, Stage::Dinos, 1), Some(-1.0));
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn previewing_changes_nothing_but_the_highlights() {
     for _ in 0..3 {
         p.act(&mut t, P::Back);
     }
-    for stage in Stage::ALL {
+    for stage in Stage::ALL.into_iter().filter(|s| *s != Stage::World) {
         let n = t.cat.list(stage.tab()).len();
         for a in [P::Next, P::Prev, P::Next, P::Next, P::Prev] {
             for _ in 0..n {
@@ -344,4 +344,94 @@ fn secret_species_stay_off_the_carousel_and_unnamed() {
             .all(|s| !s.to_uppercase().contains("SPINOSAURUS")),
         "{said:?}"
     );
+}
+
+/// Spec §14: with Worlds, the preparation opens on them; choosing one
+/// limits the map carousel to its maps, and Back returns to the Worlds.
+#[test]
+fn the_world_stage_comes_first_and_narrows_the_maps() {
+    let (cat, rules) = grouped();
+    let mut t = Terminal::new(cat, rules, 1000, false);
+    t.act(Action::Confirm);
+    let mut p = Prep::default();
+    p.enter(&mut t);
+    // Fern Valley (area 0) is committed: its World, Other maps, is lit.
+    assert_eq!(p.stage, Stage::World);
+    assert_eq!(p.ring(&t, Stage::World), [0, 1]);
+    assert_eq!(p.highlight(&t, Stage::World), 1);
+    assert_eq!(p.stage_offset(Stage::World), 0.0);
+    assert_eq!(p.act(&mut t, P::Next), Some(Beep::Tick));
+    assert_eq!(p.highlight(&t, Stage::World), 0, "wraps round");
+    assert_eq!((t.area, t.spent()), (0, 0), "browsing commits nothing");
+    assert_eq!(p.act(&mut t, P::Commit), Some(Beep::Select));
+    assert_eq!((p.stage, p.world), (Stage::Map, Some(0)));
+    assert_eq!(p.ring(&t, Stage::Map), [1, 2]);
+    assert_eq!(
+        p.highlight(&t, Stage::Map),
+        1,
+        "moved onto the World's maps"
+    );
+    p.act(&mut t, P::Next);
+    p.act(&mut t, P::Next);
+    assert_eq!(
+        p.highlight(&t, Stage::Map),
+        1,
+        "the carousel keeps to the World"
+    );
+    assert_eq!(p.act(&mut t, P::Highlight(0)), None, "another World's map");
+    assert_eq!(p.act(&mut t, P::Back), Some(Beep::Back));
+    assert_eq!(p.stage, Stage::World);
+    assert_eq!(p.act(&mut t, P::Back), Some(Beep::Back));
+    assert_eq!(t.screen, Screen::Main);
+}
+
+/// Hide, don't strike: on a map outside a World, its exclusives never come
+/// round the dinosaur and gun carousels; on its own maps they do.
+#[test]
+fn another_worlds_exclusives_stay_off_the_carousels() {
+    let (cat, rules) = grouped();
+    let mut t = Terminal::new(cat, rules, 1000, false);
+    t.act(Action::Confirm);
+    let mut p = Prep::default();
+    p.enter(&mut t);
+    // Other maps: Fern Valley, where the raptor and the shotgun are hidden.
+    p.act(&mut t, P::Commit);
+    assert_eq!(p.ring(&t, Stage::Map), [0]);
+    p.act(&mut t, P::Commit);
+    assert_eq!((p.stage, t.area), (Stage::Dinos, 0));
+    assert_eq!(p.ring(&t, Stage::Dinos), [0, 2]);
+    assert_eq!(p.ring(&t, Stage::Guns), [0]);
+    for _ in 0..4 {
+        p.act(&mut t, P::Next);
+        assert_ne!(p.highlight(&t, Stage::Dinos), 1);
+    }
+    assert_eq!(p.act(&mut t, P::Highlight(1)), None);
+    // Back to the Worlds, Lost World, its map: the raptor is offered.
+    p.act(&mut t, P::Back);
+    p.act(&mut t, P::Back);
+    p.act(&mut t, P::Prev);
+    p.act(&mut t, P::Commit);
+    p.act(&mut t, P::Commit);
+    assert_eq!((p.stage, t.area), (Stage::Dinos, 1));
+    assert_eq!(p.ring(&t, Stage::Dinos), [0, 1, 2]);
+    p.act(&mut t, P::Highlight(1));
+    assert_eq!(p.act(&mut t, P::Add), Some(Beep::Select));
+    assert!(t.picked(Tab::Targets, 1));
+}
+
+/// A highlight left on an item the new map hides moves onto the ring.
+#[test]
+fn a_highlight_on_a_hidden_item_moves_onto_the_ring() {
+    let (cat, rules) = grouped();
+    let mut t = Terminal::new(cat, rules, 1000, false);
+    t.act(Action::Confirm);
+    t.rows[Tab::Targets.index()] = 1;
+    let mut p = Prep::default();
+    p.enter(&mut t);
+    assert_eq!(
+        p.highlight(&t, Stage::Dinos),
+        0,
+        "the raptor is hidden on Fern Valley"
+    );
+    assert!(p.settled(&t, Stage::Dinos));
 }

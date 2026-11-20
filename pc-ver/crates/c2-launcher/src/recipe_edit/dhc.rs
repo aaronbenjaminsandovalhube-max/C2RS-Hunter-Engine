@@ -286,7 +286,12 @@ impl Extras {
                         weapons: &weapons,
                         standalones: &standalones,
                     };
-                    super::map_groups::map_groups_ui(ui, &mut d.map_groups, &lists);
+                    super::map_groups::map_groups_ui(
+                        ui,
+                        &mut d.map_groups,
+                        &mut d.other_maps_color,
+                        &lists,
+                    );
                 });
             }
         }

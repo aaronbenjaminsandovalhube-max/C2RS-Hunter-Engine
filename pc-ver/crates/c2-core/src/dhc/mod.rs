@@ -14,7 +14,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub use c2_formats::dhc::{Dhc, Discovery, Island, MapGroup};
+pub use c2_formats::dhc::{Dhc, Discovery, Island, MapGroup, WORLD_GREEN};
 
 pub mod armoury;
 pub mod beep;
@@ -142,12 +142,16 @@ pub fn island_hides(island: Option<&Island>, tab: Tab, name: &str) -> bool {
 /// The World the menus list maps no group holds under, last.
 pub const OTHER_MAPS: &str = "Other maps";
 
-/// A map group as the menus list it: its name and its areas (catalog
-/// indices, in the catalog's order).
+/// A map group as the menus list it: its name, its areas (catalog
+/// indices, in the catalog's order) and its hologram's colour.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
     pub areas: Vec<usize>,
+    /// The recipe's colour, or [`WORLD_GREEN`].
+    pub color: [u8; 3],
+    /// The automatic World of the maps no group holds ([`OTHER_MAPS`]).
+    pub other: bool,
 }
 
 /// Whether a hunt start breaks `island`'s rules: an animal, weapon or
@@ -226,10 +230,14 @@ impl Rules {
             .map(|g| Group {
                 name: g.name.clone(),
                 areas: Vec::new(),
+                color: g.color.unwrap_or(WORLD_GREEN),
+                other: false,
             })
             .chain(core::iter::once(Group {
                 name: OTHER_MAPS.into(),
                 areas: Vec::new(),
+                color: dhc.other_color.unwrap_or(WORLD_GREEN),
+                other: true,
             }))
             .collect();
         let other = v.len() - 1;
@@ -238,6 +246,20 @@ impl Rules {
         }
         v.retain(|g| !g.areas.is_empty());
         v
+    }
+
+    /// The items of `tab` (dinosaurs or guns) exclusive to World `g`: hidden
+    /// on some map outside it and on none of its own.
+    pub fn exclusives(&self, cat: &Catalog, g: &Group, tab: Tab) -> Vec<usize> {
+        let outside: Vec<usize> = (0..cat.areas.len())
+            .filter(|a| !g.areas.contains(a))
+            .collect();
+        (0..cat.list(tab).len())
+            .filter(|&i| {
+                outside.iter().any(|&a| self.hides(cat, a, tab, i))
+                    && !g.areas.iter().any(|&a| self.hides(cat, a, tab, i))
+            })
+            .collect()
     }
 
     /// The island of area `area`, when the rules name one.

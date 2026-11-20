@@ -435,6 +435,15 @@ fn dhc_values(r: &Recipe, warn: &mut impl FnMut(String, String)) {
     };
     let standalones: Vec<&str> = r.standalones.iter().map(|m| m.id.as_str()).collect();
     crate::map_group::check(&s.map_groups, &standalones, warn);
+    if !s.other_maps_color.trim().is_empty() && d::parse_color(&s.other_maps_color).is_none() {
+        warn(
+            "settings.dhc.other_maps_color".into(),
+            format!(
+                "{:?} is not a #rrggbb colour; green is used",
+                s.other_maps_color
+            ),
+        );
+    }
     mode("settings.dhc.discovery".into(), &s.discovery, "off", warn);
     cost("settings.dhc.licence_cost".into(), s.licence_cost, warn);
     for (i, a) in s.animals.iter().enumerate() {

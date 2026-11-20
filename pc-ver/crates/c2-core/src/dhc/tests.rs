@@ -38,6 +38,7 @@ fn rules() -> Rules {
                 weapons: vec!["Shotgun".into()],
                 equipment: vec!["Camouflage".into()],
                 times: 0b100,
+                ..Island::default()
             }],
             ..Dhc::default()
         }),
@@ -210,6 +211,91 @@ fn islands_match_by_map_or_area_name() {
         d.islands[0].area = "ravan".into();
     }
     assert!(!r.allows(&catalog(), 1, Tab::Arms, 0));
+}
+
+/// Three maps: "Lost World" holds AREA2 and AREA3 (named by its area
+/// name), with the raptor and the shotgun exclusive to it; AREA1 is in no
+/// group. As the launcher writes it: AREA1 hides the exclusives.
+fn grouped() -> (Catalog, Rules) {
+    let mut cat = catalog();
+    cat.areas.push(area("Lost Isle", "AREA3", 0));
+    let d = Dhc::parse(
+        b"island AREA1\nhide animal Velociraptor\nhide weapon Shotgun\n\
+          group Lost World\nmap AREA2\nmap Lost Isle\ngroup Unbuilt\nmap AREA9\n",
+    );
+    let rules = Rules {
+        dhc: Some(d),
+        limits: Limits::default(),
+    };
+    (cat, rules)
+}
+
+#[test]
+fn map_groups_list_their_areas_then_other_maps() {
+    let (cat, r) = grouped();
+    let g = r.groups(&cat);
+    let got: Vec<(&str, &[usize])> = g.iter().map(|g| (g.name.as_str(), &g.areas[..])).collect();
+    assert_eq!(
+        got,
+        [("Lost World", &[1usize, 2][..]), (OTHER_MAPS, &[0][..])],
+        "a group with no area in the catalog is left out"
+    );
+    assert!(Rules::default().groups(&cat).is_empty());
+    assert!(
+        rules().groups(&catalog()).is_empty(),
+        "no groups: no World stage"
+    );
+}
+
+#[test]
+fn a_groups_exclusives_are_hidden_elsewhere_and_free_items_stay_everywhere() {
+    let (cat, r) = grouped();
+    // AREA1, outside the group: the raptor and the shotgun are hidden (and
+    // so not allowed); the rest stays.
+    assert!(r.hides(&cat, 0, Tab::Targets, 1) && !r.allows(&cat, 0, Tab::Targets, 1));
+    assert!(r.hides(&cat, 0, Tab::Arms, 1) && !r.allows(&cat, 0, Tab::Arms, 1));
+    for (tab, i) in [
+        (Tab::Targets, 0),
+        (Tab::Targets, 2),
+        (Tab::Arms, 0),
+        (Tab::Gear, 1),
+    ] {
+        assert!(
+            !r.hides(&cat, 0, tab, i) && r.allows(&cat, 0, tab, i),
+            "{tab:?} {i}"
+        );
+    }
+    // The group's own maps offer everything.
+    for a in [1, 2] {
+        for tab in Tab::ALL {
+            for i in 0..cat.list(tab).len() {
+                assert!(!r.hides(&cat, a, tab, i) && r.allows(&cat, a, tab, i));
+            }
+        }
+    }
+    // A pick made on the group's map is dropped on arrival elsewhere.
+    let mut t = Terminal::new(cat.clone(), r.clone(), 1000, false);
+    t.act(Action::Confirm);
+    t.act(Action::Tab(Tab::Area));
+    t.act(Action::Pick(2));
+    t.act(Action::Tab(Tab::Targets));
+    t.act(Action::Pick(1));
+    t.act(Action::Tab(Tab::Area));
+    t.act(Action::Pick(0));
+    assert!(
+        t.loadout().animals.is_empty(),
+        "the raptor stays on its World"
+    );
+    // The Field Guide's NATIVE TO and AUTHORISED AREAS list the group's maps.
+    assert_eq!(
+        super::specimen::native_areas(&cat, &r, 1, None),
+        Some(vec![1, 2])
+    );
+    assert_eq!(super::specimen::native_areas(&cat, &r, 0, None), None);
+    assert_eq!(
+        super::specimen::areas_allowing(&cat, &r, Tab::Arms, 1, None),
+        Some(vec![1, 2])
+    );
 }
 
 #[test]

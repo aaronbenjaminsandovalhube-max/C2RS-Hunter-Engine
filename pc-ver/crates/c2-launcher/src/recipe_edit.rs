@@ -10,6 +10,7 @@
 
 mod base_tab;
 mod dhc;
+mod map_groups;
 mod ecosystem;
 pub use base_tab::BaseAsk;
 mod behavior;

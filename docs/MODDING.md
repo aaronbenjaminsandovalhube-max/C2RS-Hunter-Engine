@@ -990,3 +990,31 @@ times = ["dawn", "day"]      # empty: every time the instance offers
   the area drops what the new one doesn't issue, and a hunt with a barred
   pick or time is refused. Wii U and VR have no terminal; VR ignores the
   rules, and the build warns for both.
+
+#### Worlds (map groups)
+
+A **World** is a named set of maps, usually one modpack's. Animals and
+weapons can be made exclusive to a World's maps: on every other map they
+are left out of the lists altogether (not shown as restricted). Animals and
+weapons no World claims are offered on every map. Maps in no World are
+listed under an automatic last World, **Other maps**. Set Worlds up in the
+recipe editor's Advanced page (**Worlds**, under the DHC OS terminal rules)
+or by hand:
+```toml
+[[settings.dhc.map_groups]]
+name = "Anachronous"          # the World's name in the menus
+game = "anachronous"          # optional: a combined standalone's id (or
+                              # "base"); its maps join the World
+maps = ["Vengar Peninsula"]   # more maps: area names or map names (AREA2)
+animals = ["Velociraptor"]    # only on this World's maps
+weapons = ["Crossbow"]        # only on this World's maps
+game_animals = true           # with game: all its hunt-menu animals too
+```
+- A map belongs to one World. A map listed in two stays in the first, an
+  animal or weapon claimed by two is the first's, and a World without maps
+  hides nothing. The build warns about each.
+- The build writes them into `_DHC.TXT` as `group` and `map` lines, with
+  `hide animal` / `hide weapon` lines on each map outside the World. Hidden
+  items can't be picked on any platform that applies the island rules. The
+  World list in the Advanced DHC OS UI, and leaving hidden items out of the
+  drawn lists, are still to come; until then they show as restricted.

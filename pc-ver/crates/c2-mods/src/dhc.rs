@@ -21,6 +21,11 @@
 //! weapons = ["Pistol", "Shotgun"]
 //! equipment = ["Radar"]
 //! times = ["dawn", "day"]
+//!
+//! [[settings.dhc.map_groups]]   # crate::map_group
+//! name = "Anachronous"
+//! maps = ["AREA7", "AREA8"]
+//! animals = ["Velociraptor"]
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use c2_formats::dhc as fmt;
 use c2_vfs::{MemBackend, Vfs};
 
+use crate::variants::Resident;
 use crate::ModError;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +50,9 @@ pub struct Dhc {
     pub animals: Vec<Animal>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub islands: Vec<Island>,
+    /// Map groups ("Worlds") and their exclusives (`crate::map_group`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub map_groups: Vec<crate::map_group::MapGroup>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,31 +143,49 @@ impl Dhc {
                         weapons: clean(&i.weapons),
                         equipment: clean(&i.equipment),
                         times: if times == 7 { 0 } else { times },
+                        ..fmt::Island::default()
                     })
                 })
                 .collect(),
+            groups: Vec::new(),
         }
     }
 
     /// The layer to put over the built game in `vfs`, when the section is
-    /// on.
-    pub fn layer(&self, vfs: &Vfs) -> Result<Option<MemBackend>, ModError> {
+    /// on. `residents`: the base and the combined standalones
+    /// (`standalone::Built::residents`; empty when none are combined), for
+    /// map groups naming a `game`.
+    pub fn layer(&self, vfs: &Vfs, residents: &[Resident]) -> Result<Option<MemBackend>, ModError> {
         if !self.enabled {
             return Ok(None);
         }
-        let maps = if self.islands.is_empty() {
+        let maps = if self.islands.is_empty() && self.map_groups.is_empty() {
             Vec::new()
         } else {
             crate::balance::area_maps(vfs)?
         };
+        let mut file = self.to_format(&maps);
+        if !self.map_groups.is_empty() {
+            let menu_animals = if self.map_groups.iter().any(|g| g.game_animals) {
+                crate::validate::Names::read(vfs)?.animals
+            } else {
+                Vec::new()
+            };
+            let game = crate::map_group::Game {
+                maps: &maps,
+                menu_animals: &menu_animals,
+                residents,
+            };
+            crate::map_group::apply(&self.map_groups, &game, &mut file);
+        }
         let mut m = MemBackend::new();
-        m.insert(fmt::PATH, self.to_format(&maps).to_text().into_bytes());
+        m.insert(fmt::PATH, file.to_text().into_bytes());
         Ok(Some(m))
     }
 
     /// Puts the layer over `vfs` (nothing when off). True when it did.
-    pub fn push(&self, vfs: &mut Vfs) -> Result<bool, ModError> {
-        Ok(match self.layer(vfs)? {
+    pub fn push(&self, vfs: &mut Vfs, residents: &[Resident]) -> Result<bool, ModError> {
+        Ok(match self.layer(vfs, residents)? {
             Some(l) => {
                 vfs.push("dhc", Box::new(l));
                 true
@@ -218,14 +245,14 @@ mod tests {
         let vfs = Vfs::new();
         let mut d = section();
         d.enabled = false;
-        assert!(matches!(d.layer(&vfs), Ok(None)));
+        assert!(matches!(d.layer(&vfs, &[]), Ok(None)));
         let d = Dhc {
             enabled: true,
             ..Dhc::default()
         };
         assert_eq!(d.to_format(&[]).licence_cost, 200);
         let mut vfs = Vfs::new();
-        assert!(d.push(&mut vfs).unwrap_or(false));
+        assert!(d.push(&mut vfs, &[]).unwrap_or(false));
         let back = fmt::Dhc::parse(&vfs.read(fmt::PATH).unwrap_or_default());
         assert_eq!(back, fmt::Dhc::default());
     }

@@ -14,7 +14,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub use c2_formats::dhc::{Dhc, Discovery, Island};
+pub use c2_formats::dhc::{Dhc, Discovery, Island, MapGroup};
 
 pub mod armoury;
 pub mod beep;
@@ -128,6 +128,28 @@ pub fn island_allows(island: Option<&Island>, tab: Tab, name: &str) -> bool {
     }
 }
 
+/// Whether the item called `name` from list `tab` is left out of
+/// `island`'s lists altogether (another map group's exclusive), rather than
+/// listed as restricted. A hidden item is never allowed either.
+pub fn island_hides(island: Option<&Island>, tab: Tab, name: &str) -> bool {
+    match (tab, island) {
+        (Tab::Targets, Some(isl)) => isl.hides_animal(name),
+        (Tab::Arms, Some(isl)) => isl.hides_weapon(name),
+        _ => false,
+    }
+}
+
+/// The World the menus list maps no group holds under, last.
+pub const OTHER_MAPS: &str = "Other maps";
+
+/// A map group as the menus list it: its name and its areas (catalog
+/// indices, in the catalog's order).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    pub areas: Vec<usize>,
+}
+
 /// Whether a hunt start breaks `island`'s rules: an animal, weapon or
 /// piece of gear it does not list, or a time it does not offer. The
 /// original menus refuse such a start (picks kept from another area, or a
@@ -175,6 +197,47 @@ impl Rules {
     pub fn allows_time(&self, cat: &Catalog, area: usize, t: usize) -> bool {
         let inst = self.limits.times == 0 || (t < 8 && self.limits.times & (1 << t) != 0);
         inst && self.island(cat, area).is_none_or(|i| i.allows_time(t))
+    }
+
+    /// Whether item `i` of `tab` is left out of area `area`'s lists (see
+    /// [`island_hides`]).
+    pub fn hides(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
+        cat.list(tab)
+            .get(i)
+            .is_some_and(|item| island_hides(self.island(cat, area), tab, &item.name))
+    }
+
+    /// The map groups ("Worlds") with the areas the catalog has of each,
+    /// in the rules' order, then [`OTHER_MAPS`] with the areas no group
+    /// holds. Groups with no area in the catalog are left out. Empty when
+    /// the rules define no groups: the menus list the maps as they are.
+    pub fn groups(&self, cat: &Catalog) -> Vec<Group> {
+        let Some(dhc) = self.dhc.as_ref().filter(|d| !d.groups.is_empty()) else {
+            return Vec::new();
+        };
+        let group_of = |a: &Item| {
+            dhc.groups
+                .iter()
+                .position(|g| g.has(&a.stem) || g.has(&a.name))
+        };
+        let mut v: Vec<Group> = dhc
+            .groups
+            .iter()
+            .map(|g| Group {
+                name: g.name.clone(),
+                areas: Vec::new(),
+            })
+            .chain(core::iter::once(Group {
+                name: OTHER_MAPS.into(),
+                areas: Vec::new(),
+            }))
+            .collect();
+        let other = v.len() - 1;
+        for (i, a) in cat.areas.iter().enumerate() {
+            v[group_of(a).unwrap_or(other)].areas.push(i);
+        }
+        v.retain(|g| !g.areas.is_empty());
+        v
     }
 
     /// The island of area `area`, when the rules name one.

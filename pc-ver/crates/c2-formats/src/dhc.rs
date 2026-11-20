@@ -8,6 +8,12 @@
 //! them (case ignored). Areas are map names (`AREA1`, a `.c2map`'s stem).
 //! `island` starts an island; the `animal`, `weapon`, `equipment` and
 //! `time` lines after it are its allow-lists (none of a kind: every one).
+//! `hide animal` and `hide weapon` lines on an island take an item off that
+//! map entirely: the menus leave it out rather than mark it restricted.
+//! The launcher writes them for map groups' exclusive animals and weapons,
+//! on every map outside the group. `group` names a map group (a "World" to
+//! players) and the `map` lines after it are its maps; a map is in at most
+//! one group.
 //!
 //! ```text
 //! discovery sighting       ; default: off, sighting, scan or kill
@@ -19,6 +25,10 @@
 //! weapon Pistol
 //! equipment Radar
 //! time day
+//! hide animal Velociraptor
+//! group Anachronous
+//! map AREA7
+//! map AREA8
 //! ```
 
 #[cfg(not(feature = "std"))]
@@ -92,22 +102,54 @@ pub struct Island {
     pub equipment: Vec<String>,
     /// Bit per [`TIMES`] entry; 0: every time.
     pub times: u8,
+    /// Animals left out on this map (another map group's exclusives).
+    pub hidden_animals: Vec<String>,
+    /// Weapons left out on this map (another map group's exclusives).
+    pub hidden_weapons: Vec<String>,
+}
+
+/// A named set of maps (a "World" to players).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MapGroup {
+    pub name: String,
+    /// Map names (`AREA7`), in the recipe's order.
+    pub maps: Vec<String>,
+}
+
+impl MapGroup {
+    pub fn has(&self, stem: &str) -> bool {
+        self.maps
+            .iter()
+            .any(|m| m.trim().eq_ignore_ascii_case(stem.trim()))
+    }
+}
+
+fn named(list: &[String], name: &str) -> bool {
+    list.iter()
+        .any(|n| n.trim().eq_ignore_ascii_case(name.trim()))
 }
 
 fn listed(list: &[String], name: &str) -> bool {
-    list.is_empty()
-        || list
-            .iter()
-            .any(|n| n.trim().eq_ignore_ascii_case(name.trim()))
+    list.is_empty() || named(list, name)
 }
 
 impl Island {
+    /// Listed (or no list) and not hidden.
     pub fn allows_animal(&self, name: &str) -> bool {
-        listed(&self.animals, name)
+        listed(&self.animals, name) && !self.hides_animal(name)
     }
 
     pub fn allows_weapon(&self, name: &str) -> bool {
-        listed(&self.weapons, name)
+        listed(&self.weapons, name) && !self.hides_weapon(name)
+    }
+
+    /// Whether the animal is left out of this map's lists altogether.
+    pub fn hides_animal(&self, name: &str) -> bool {
+        named(&self.hidden_animals, name)
+    }
+
+    pub fn hides_weapon(&self, name: &str) -> bool {
+        named(&self.hidden_weapons, name)
     }
 
     pub fn allows_equipment(&self, name: &str) -> bool {
@@ -125,6 +167,8 @@ impl Island {
             && self.weapons.is_empty()
             && self.equipment.is_empty()
             && self.times == 0
+            && self.hidden_animals.is_empty()
+            && self.hidden_weapons.is_empty()
     }
 }
 
@@ -136,6 +180,7 @@ pub struct Dhc {
     pub licence_cost: u32,
     pub animals: Vec<Animal>,
     pub islands: Vec<Island>,
+    pub groups: Vec<MapGroup>,
 }
 
 impl Default for Dhc {
@@ -145,6 +190,7 @@ impl Default for Dhc {
             licence_cost: DEFAULT_LICENCE_COST,
             animals: Vec::new(),
             islands: Vec::new(),
+            groups: Vec::new(),
         }
     }
 }
@@ -180,6 +226,11 @@ impl Dhc {
             .find(|i| i.area.trim().eq_ignore_ascii_case(stem))
     }
 
+    /// The map group map `stem` belongs to (none: ungrouped).
+    pub fn group_of(&self, stem: &str) -> Option<&MapGroup> {
+        self.groups.iter().find(|g| g.has(stem))
+    }
+
     fn animal_mut(&mut self, name: &str) -> &mut Animal {
         let i = match self
             .animals
@@ -199,10 +250,18 @@ impl Dhc {
     }
 
     /// Reads the file. Unknown keys and bad values are skipped, so a newer
-    /// file still loads; island lines before any `island` are skipped too.
+    /// file still loads; island lines outside an island and `map` lines
+    /// outside a group are skipped too.
     pub fn parse(bytes: &[u8]) -> Self {
+        #[derive(PartialEq)]
+        enum In {
+            Top,
+            Island,
+            Group,
+        }
         let text = String::from_utf8_lossy(bytes);
         let mut d = Self::default();
+        let mut at = In::Top;
         for line in text.lines() {
             let line = line.split(';').next().unwrap_or("").trim();
             let Some((key, rest)) = line.split_once(char::is_whitespace) else {
@@ -242,11 +301,39 @@ impl Dhc {
                         d.animal_mut(name.trim()).licence_cost = Some(c);
                     }
                 }
-                "island" => d.islands.push(Island {
-                    area: rest.into(),
-                    ..Island::default()
-                }),
-                k @ ("animal" | "weapon" | "equipment" | "time") => {
+                "island" => {
+                    at = In::Island;
+                    d.islands.push(Island {
+                        area: rest.into(),
+                        ..Island::default()
+                    })
+                }
+                "group" => {
+                    at = In::Group;
+                    d.groups.push(MapGroup {
+                        name: rest.into(),
+                        maps: Vec::new(),
+                    })
+                }
+                "map" if at == In::Group => {
+                    if let Some(g) = d.groups.last_mut() {
+                        g.maps.push(rest.into());
+                    }
+                }
+                "hide" if at == In::Island => {
+                    let (Some(island), Some((kind, name))) =
+                        (d.islands.last_mut(), rest.split_once(char::is_whitespace))
+                    else {
+                        continue;
+                    };
+                    let name = name.trim().into();
+                    match kind.to_ascii_lowercase().as_str() {
+                        "animal" => island.hidden_animals.push(name),
+                        "weapon" => island.hidden_weapons.push(name),
+                        _ => {}
+                    }
+                }
+                k @ ("animal" | "weapon" | "equipment" | "time") if at == In::Island => {
                     let Some(island) = d.islands.last_mut() else {
                         continue;
                     };
@@ -300,6 +387,17 @@ impl Dhc {
                     s += &format!("time {name}\n");
                 }
             }
+            for (kind, list) in [("animal", &i.hidden_animals), ("weapon", &i.hidden_weapons)] {
+                for n in list {
+                    s += &format!("hide {kind} {n}\n");
+                }
+            }
+        }
+        for g in &self.groups {
+            s += &format!("group {}\n", g.name);
+            for m in &g.maps {
+                s += &format!("map {m}\n");
+            }
         }
         s
     }
@@ -332,10 +430,27 @@ mod tests {
                     weapons: vec!["Pistol".into(), "Shotgun".into()],
                     equipment: vec!["Radar".into()],
                     times: 0b011,
+                    ..Island::default()
                 },
                 Island {
                     area: "AREA2".into(),
                     ..Island::default()
+                },
+                Island {
+                    area: "AREA3".into(),
+                    hidden_animals: vec!["Velociraptor".into()],
+                    hidden_weapons: vec!["Crossbow".into()],
+                    ..Island::default()
+                },
+            ],
+            groups: vec![
+                MapGroup {
+                    name: "Lost World".into(),
+                    maps: vec!["AREA1".into(), "AREA2".into()],
+                },
+                MapGroup {
+                    name: "Empty".into(),
+                    maps: Vec::new(),
                 },
             ],
         }
@@ -373,6 +488,37 @@ mod tests {
         let a2 = d.island("AREA2").unwrap_or_else(|| panic!("AREA2"));
         assert!(a2.is_open() && a2.allows_animal("Anything") && a2.allows_time(2));
         assert!(d.island("AREA9").is_none());
+    }
+
+    #[test]
+    fn hidden_items_are_not_allowed_and_groups_find_their_maps() {
+        let d = sample();
+        let a3 = d.island("AREA3").unwrap_or_else(|| panic!("AREA3"));
+        assert!(!a3.is_open());
+        assert!(a3.hides_animal(" velociraptor") && !a3.allows_animal("Velociraptor"));
+        assert!(a3.hides_weapon("CROSSBOW") && !a3.allows_weapon("Crossbow"));
+        assert!(a3.allows_animal("Trike") && !a3.hides_animal("Trike"));
+        assert_eq!(
+            d.group_of("area2").map(|g| g.name.as_str()),
+            Some("Lost World")
+        );
+        assert!(d.group_of("AREA3").is_none());
+    }
+
+    #[test]
+    fn group_and_island_lines_keep_to_their_own_section() {
+        // `map` outside a group and island lines after a group are skipped;
+        // `hide` before any island too.
+        let d = Dhc::parse(
+            b"hide animal Rex\nmap AREA9\nisland AREA1\nhide animal Raptor\nhide gadget X\n\
+              group G\nmap AREA1\nanimal Trike\nhide weapon Pistol\nisland AREA2\nmap AREA3\n",
+        );
+        assert_eq!(d.islands.len(), 2);
+        assert_eq!(d.islands[0].hidden_animals, ["Raptor"]);
+        assert!(d.islands[0].animals.is_empty() && d.islands[0].hidden_weapons.is_empty());
+        assert!(d.islands[1].is_open());
+        assert_eq!(d.groups.len(), 1);
+        assert_eq!(d.groups[0].maps, ["AREA1"]);
     }
 
     #[test]

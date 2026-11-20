@@ -16,6 +16,7 @@ pub mod item_keys;
 pub mod legacy;
 pub mod loose;
 pub mod manifest;
+pub mod map_group;
 pub mod mission;
 pub mod mobile;
 mod mobile_anims;

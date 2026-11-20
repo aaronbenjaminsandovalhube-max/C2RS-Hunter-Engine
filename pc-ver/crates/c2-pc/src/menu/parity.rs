@@ -106,6 +106,7 @@ fn island_rules(stem: &str, animal: &str, weapon: &str) -> Dhc {
             weapons: vec![weapon.into()],
             equipment: vec!["Camouflage".into()],
             times: 0b100,
+            ..Island::default()
         }],
         ..Dhc::default()
     }

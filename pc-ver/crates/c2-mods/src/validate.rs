@@ -52,6 +52,9 @@ impl Platform {
 #[derive(Debug, Clone, Default)]
 pub struct Names {
     pub areas: Vec<String>,
+    /// Each area's map name (`area1`, a `.c2map`'s stem), which map groups
+    /// accept as well (empty: unknown).
+    pub map_names: Vec<String>,
     pub animals: Vec<String>,
     pub weapons: Vec<String>,
     /// Each animal's AI number and hunt price, by the index in `animals`
@@ -68,8 +71,13 @@ impl Names {
             .iter()
             .map(|i| (i.ai, i.price.unwrap_or(0)))
             .collect();
+        let map_names = crate::balance::area_maps(vfs)?
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect();
         Ok(Names {
             areas: names(b.areas),
+            map_names,
             animals: names(b.animals),
             weapons: names(b.weapons),
             animal_facts,
@@ -328,6 +336,23 @@ fn unknown_names(r: &Recipe, n: &Names, warn: &mut impl FnMut(String, String)) {
                 );
             }
         }
+        for (i, g) in d.map_groups.iter().enumerate() {
+            let maps: Vec<String> = n.areas.iter().chain(&n.map_names).cloned().collect();
+            for (key, list, known, what) in [
+                ("maps", &g.maps, &maps, "area"),
+                ("animals", &g.animals, &n.animals, "animal"),
+                ("weapons", &g.weapons, &n.weapons, "weapon"),
+            ] {
+                for (j, x) in list.iter().enumerate() {
+                    check(
+                        format!("settings.dhc.map_groups[{i}].{key}[{j}]"),
+                        x,
+                        known,
+                        what,
+                    );
+                }
+            }
+        }
     }
     if let Some(h) = &s.hunt {
         for (i, a) in h.predators.iter().enumerate() {
@@ -408,6 +433,8 @@ fn dhc_values(r: &Recipe, warn: &mut impl FnMut(String, String)) {
             warn(key, format!("{v} is outside {lo}..={hi}; {hi} is used"));
         }
     };
+    let standalones: Vec<&str> = r.standalones.iter().map(|m| m.id.as_str()).collect();
+    crate::map_group::check(&s.map_groups, &standalones, warn);
     mode("settings.dhc.discovery".into(), &s.discovery, "off", warn);
     cost("settings.dhc.licence_cost".into(), s.licence_cost, warn);
     for (i, a) in s.animals.iter().enumerate() {
@@ -597,6 +624,31 @@ mod tests {
             weapons: s(&["Pistol"]),
             ..Names::default()
         }
+    }
+
+    #[test]
+    fn map_groups_take_area_or_map_names_and_unknown_ones_warn() {
+        let r = Recipe::parse(
+            "[recipe]\nid = \"t\"\nname = \"t\"\n[settings.dhc]\nenabled = true\n\
+             [[settings.dhc.map_groups]]\nname = \"North\"\n\
+             maps = [\"Vengar Peninsula\", \"AREA2\", \"Nowhere\"]\n\
+             animals = [\"Velociraptor\", \"Moa\"]\nweapons = [\"Pistol\", \"Laser\"]\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let mut n = names();
+        n.map_names = vec!["area1".into(), "area2".into()];
+        let k: Vec<String> = validate(&r, Some(&n), Platform::Pc)
+            .into_iter()
+            .map(|w| w.key)
+            .collect();
+        assert_eq!(
+            k,
+            [
+                "settings.dhc.map_groups[0].maps[2]",
+                "settings.dhc.map_groups[0].animals[1]",
+                "settings.dhc.map_groups[0].weapons[1]",
+            ]
+        );
     }
 
     fn keys(r: &Recipe, p: Platform) -> Vec<String> {

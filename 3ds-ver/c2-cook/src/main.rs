@@ -573,7 +573,8 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         }
         // The DHC OS terminal's rules (an Advanced setting): `_DHC.TXT`.
         if let Some(d) = &recipe.settings.dhc {
-            d.push(&mut vfs)?;
+            // No standalones here (refused above), so no residents.
+            d.push(&mut vfs, &[])?;
         }
         // World zones, player starts and extraction points: `_WORLD.TXT`.
         if let Some(w) = &recipe.settings.world {

@@ -1,5 +1,35 @@
 # Decisions and deviations
 
+## 2026-11-20 — Map groups ("Worlds"): the recipe schema and exclusivity (ADV-WORLDS data)
+
+- **Schema.** `[[settings.dhc.map_groups]]`, inside the DHC OS terminal rules (`c2_mods::map_group`):
+  `name` (the World's name in the menus), `game` (optional: a combined standalone's recipe ID, or
+  `base`; its maps join the group), `maps` (area names or map names), `animals` and `weapons`
+  (exclusive to the group's maps) and `game_animals` (with `game`: that game's hunt-menu animals are
+  exclusive too). Kept under `[settings.dhc]` because spec §14 names the island rules as the
+  mechanism and the World stage is part of DHC OS. Play Vanilla drops groups with the rest of the
+  DHC rules, and no new top-level section was needed.
+- **Hidden, not restricted.** An exclusive animal or weapon is left out of every other map's lists
+  altogether. It is not listed as RESTRICTED, so large modpacks don't fill the lists with
+  entries that can't be picked. Animals and weapons no group claims stay on every map.
+- **Built file.** The build resolves the groups against the game and writes `group NAME` / `map
+  STEM` lines and, on each map outside a group, `hide animal` / `hide weapon` lines on that map's
+  island (made when the rules have none) in `_DHC.TXT`. A hidden item is never allowed
+  (`Island::allows_*`), so every platform that applies island rules (PC, Android, 3DS, Wii U)
+  refuses or drops it today, with no per-platform change. Readers before this ignore the new lines.
+- **Ungrouped maps.** Maps in no group are listed under an automatic last World, "Other maps"
+  (`c2_core::dhc::OTHER_MAPS`; `Rules::groups`). Groups with no map in the game are left out.
+- **Conflicts.** A map in two groups stays in the first; an item claimed by two groups is the
+  first's; a group left without maps hides nothing (its exclusives would be offered nowhere).
+  Validation warns about each, about unknown names, and about `game` naming no standalone of the
+  recipe. `game` resolves only in the PC build (`standalone::Built::residents`), because the console
+  cook refuses recipes that combine standalones and takes the PC-built game instead.
+- **Field Guide.** NATIVE TO and AUTHORISED AREAS already list where island rules allow an item,
+  so an exclusive species or weapon now lists its group's maps (ADV-FIELD gating bullet).
+- **Not done (UI stage).** The World list before the map carousel (Advanced DHC OS, PC and
+  Android), and leaving hidden entries out of the drawn lists. Until then they still show as
+  restricted, in the original menus, the terminal, the 3DS and the Wii U.
+
 ## 2026-11-20 — Field Guide pictures: modders' own, and menu pictures for the model they show (D56)
 
 - **Modders' pictures.** A mod can ship a picture for any of its models, named like the model in
@@ -291,8 +321,8 @@ decision table (D1-D54) is the full list. In force:
   Both settings are advanced recipe settings (`[[settings.weapon_restrictions]]`,
   `[settings.dhc]` islands). A specimen's NATIVE TO already showed only when the island rules or a
   Modder's Edition game's spawn tables restrict it. Those spawn tables are the game's own data, not a
-  setting, and they stay. Map-group exclusivity (ADV-WORLDS) does not exist yet. When it does, its
-  maps belong in the same list.
+  setting, and they stay. Map-group exclusivity (ADV-WORLDS) is written as island rules, so its
+  maps appear in the same list (2026-11-20, map groups entry).
 - **Not done: herding.** The spec's herding likes and dislikes need the "likes and dislikes" part of
   Advanced Dinosaur Behavior (`BEHAVIOR.md` phases 1, 2 and 5). It is not implemented, so the Field
   Guide has nothing to show.

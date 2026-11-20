@@ -274,6 +274,20 @@ impl Extras {
                         );
                         islands_ui(ui, &mut d, &areas, &animals, &weapons);
                     });
+                let standalones: Vec<String> = r.standalones.iter().map(|m| m.id.clone()).collect();
+                egui::CollapsingHeader::new(
+                    "Worlds: map groups and their exclusive animals and weapons",
+                )
+                .id_salt("dhc-map-groups-header")
+                .show(ui, |ui| {
+                    let lists = super::map_groups::Lists {
+                        areas: &areas,
+                        animals: &animals,
+                        weapons: &weapons,
+                        standalones: &standalones,
+                    };
+                    super::map_groups::map_groups_ui(ui, &mut d.map_groups, &lists);
+                });
             }
         }
         if d != before {

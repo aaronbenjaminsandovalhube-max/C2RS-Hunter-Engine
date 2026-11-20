@@ -532,6 +532,9 @@ pub fn prepare_build(
     } else {
         Vec::new()
     };
+    // The base and each combined standalone's parts in the built game (for
+    // map groups naming a `game`); empty when no standalones are combined.
+    let mut residents = Vec::new();
     let mut pack = if r.standalones.is_empty() {
         let v = vanilla(bases)?;
         let (sources, opts) = c2_mods::recipe::prepare(recipe_path, &r, &found.mods, &v)?;
@@ -557,6 +560,7 @@ pub fn prepare_build(
         let v = vanilla(std::slice::from_ref(&games_dir))?;
         let (sources, mut opts) = c2_mods::recipe::prepare(recipe_path, &r, &found.mods, &v)?;
         opts.residents = built.residents(&ids);
+        residents.clone_from(&opts.residents);
         add_on_sources(&games_dir, sources, &built, &o, &opts)?
     };
     // The base game's own parts left out (they come first in the combined
@@ -591,7 +595,7 @@ pub fn prepare_build(
         }
     }
     if let Some(d) = &r.settings.dhc {
-        if d.push(&mut pack.vfs)? {
+        if d.push(&mut pack.vfs, &residents)? {
             pack.notes.push("DHC terminal rules applied".into());
         }
     }

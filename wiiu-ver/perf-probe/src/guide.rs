@@ -12,7 +12,7 @@
 use alloc::{format, string::String, vec::Vec};
 
 use c2_core::area::TimeOfDay;
-use c2_core::dhc::book::{line_text, Book, Row, SkinTile, Sources};
+use c2_core::dhc::book::{line_text, picture_files, Book, Row, SkinTile, Sources};
 use c2_core::dhc::filter::{Filter, Kind};
 use c2_core::dhc::guide::Guide;
 use c2_core::dhc::{Catalog, Item, Rules as DhcRules};
@@ -71,7 +71,9 @@ enum Pic {
 enum PicKey {
     None,
     Menu(usize),
-    Model(String),
+    /// A model's own picture files, best first (D56), and its file, to
+    /// draw one from when it has none.
+    Model(Vec<String>, String),
 }
 
 pub struct FieldGuide {
@@ -373,9 +375,9 @@ impl FieldGuide {
             (Shelf::Areas, _) => PicKey::Menu(area_pic(self.focus())),
             (_, Some(r)) => match (r.entry, self.skin) {
                 (None, _) => PicKey::None,
-                (_, Some(k)) => self.skins().get(k).cloned().flatten().map_or(PicKey::None, |t| PicKey::Model(t.file)),
+                (_, Some(k)) => self.skins().get(k).cloned().flatten().map_or(PicKey::None, |t| PicKey::Model(t.pictures(), t.file)),
                 (Some(_), None) if r.item < self.cat.animals.len() => PicKey::Menu(menu_pic(r.item)),
-                (Some(e), None) => self.book.entries.get(e).and_then(|e| e.file.clone()).map_or(PicKey::None, PicKey::Model),
+                (Some(e), None) => self.book.entries.get(e).and_then(|e| e.file.clone()).map_or(PicKey::None, |f| PicKey::Model(picture_files(&f, None), f)),
             },
             _ => PicKey::None,
         };
@@ -386,9 +388,15 @@ impl FieldGuide {
         self.pic = match &want {
             PicKey::None => Pic::None,
             PicKey::Menu(i) => Pic::Menu(*i),
-            PicKey::Model(file) => {
-                let car = n.vfs.read(&format!("HUNTDAT/{file}")).ok();
-                match car.and_then(|d| Image::portrait(&d, PORTRAIT_BACK)) {
+            PicKey::Model(pictures, file) => {
+                // An empty frame (Triassic's 10th menu picture) is no picture.
+                let own = pictures.iter().find_map(|p| {
+                    let d = n.vfs.read(p).ok()?;
+                    let t = c2_formats::tga::parse(&d).ok()?;
+                    (!c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height)).then(|| Image::from_tga(&d)).flatten()
+                });
+                let drawn = || n.vfs.read(&format!("HUNTDAT/{file}")).ok().and_then(|d| Image::portrait(&d, PORTRAIT_BACK));
+                match own.or_else(drawn) {
                     Some(img) => {
                         self.pic_count = self.pic_count.wrapping_add(1);
                         Pic::Drawn(PIC_IDS | (self.pic_count & 0xffff), img)

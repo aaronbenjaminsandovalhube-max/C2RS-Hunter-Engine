@@ -1,5 +1,28 @@
 # Decisions and deviations
 
+## 2026-11-20 — Field Guide pictures: modders' own, and menu pictures for the model they show (D56)
+
+- **Modders' pictures.** A mod can ship a picture for any of its models, named like the model in
+  its `MENU/PICS/SKINS/` (`DINOS/VELO_ALB.CAR` -> `MENU/PICS/SKINS/VELO_ALB.TGA`). The build
+  (`c2-pc`, and `c2-cook` for a game it merges itself) matches each to its model
+  (`c2_mods::skin_pictures`): by name, or a merge's renamed `<prefix>_<name>`, the deepest folder
+  first, so a combined standalone's pictures go with its own models under `MODS/<id>/`. Each is
+  copied to `HUNTDAT/MENU/PICS/SKINS/<model key>.TGA` (`species_reg::picture_path`), where every
+  platform reads it. A file that is not a readable TGA is left out with a warning. Chosen over a
+  recipe key so a mod's author can ship pictures with the mod; no recipe schema change.
+- **Menu pictures.** A hunt menu picture (`DINOn.TGA`) belongs to the model it was drawn for: the
+  default variant of that menu species, worked out from the merge's `_RES.TXT` before the recipe's
+  placements (`packed::menu_pictures`, `PackedVariant::menu` in `SPECIES.TOML`). It stays with
+  that variant when the recipe places it in another species, so an add-on animal turned into a
+  skin keeps its own picture. The entry's other skins never borrow it. A slot two species' defaults
+  answer to gives its picture to neither. The cooked registry carries it as `menu=<slot>` after a
+  `skin` line's name (readers before it ignore the field).
+- **Order.** A skin's picture is the modder's, then the menu picture drawn for its model, then one
+  drawn from the model (`dhc::book::picture_files`); empty frames are skipped. Species beyond the
+  hunt menu (secret, aquatic, ambient) use a modder's picture when there is one. The 3DS cook
+  writes the chosen picture to `C2RS/MENU/S/<model key>.TX`, which the guide reads before the drawn
+  `R`; the Wii U reads the files when the entry is focused; the PC's skin box tiles use them too.
+
 ## 2026-11-20 — Field Guide on the 3DS and Wii U: 2D pictures, skins from their models
 
 - **Where.** A FIELD GUIDE button on the DHC OS title (DHC look only; the classic title is

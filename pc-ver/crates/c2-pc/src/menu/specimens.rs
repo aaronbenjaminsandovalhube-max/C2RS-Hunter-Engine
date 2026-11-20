@@ -528,6 +528,7 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
                         name: m.name.clone(),
                         file: m.file.clone(),
                         secret: false,
+                        menu: None,
                     })
                     .collect(),
             })

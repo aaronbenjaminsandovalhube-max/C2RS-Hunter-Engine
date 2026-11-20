@@ -27,6 +27,32 @@ pub(super) fn model_picture(hud: &mut Hud, gpu: &Gpu, huntdat: &Path, file: &str
     Some(hud.add_image_filtered(gpu, w as u32, h as u32, &rgba, true))
 }
 
+/// A skin's tile picture: the one a modder supplied for its model or the
+/// menu picture drawn for it (D56, `dhc::book::picture_files`), else one
+/// drawn from its model.
+pub(super) fn skin_picture(
+    hud: &mut Hud,
+    gpu: &Gpu,
+    huntdat: &Path,
+    file: &str,
+    menu: Option<usize>,
+) -> Option<usize> {
+    let own = c2_core::dhc::book::picture_files(file, menu)
+        .into_iter()
+        .find_map(|p| {
+            let t = read_tga(huntdat, p.trim_start_matches("HUNTDAT/"))?;
+            // An empty frame (Triassic's 10th menu picture) is no picture.
+            (!c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height)).then_some(t)
+        });
+    match own {
+        Some(t) => {
+            let rgba = c2_core::color::image_to_rgba8(&t.pixels, false);
+            Some(hud.add_image_filtered(gpu, t.width as u32, t.height as u32, &rgba, true))
+        }
+        None => model_picture(hud, gpu, huntdat, file),
+    }
+}
+
 pub(super) fn read_tga(dir: &Path, name: &str) -> Option<c2_formats::tga::Picture> {
     let p = find_file(dir, name)?;
     match c2_formats::tga::parse(&std::fs::read(&p).ok()?) {

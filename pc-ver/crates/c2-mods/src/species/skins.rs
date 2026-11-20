@@ -291,6 +291,7 @@ pub fn record(packed: &mut Packed, generated: &[Generated]) {
                         confirmed: true,
                         secret: false,
                         before: None,
+                        menu: None,
                     }],
                 }],
                 animal: None,

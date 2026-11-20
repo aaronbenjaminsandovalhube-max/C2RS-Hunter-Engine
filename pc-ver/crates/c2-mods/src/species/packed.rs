@@ -166,6 +166,12 @@ pub struct PackedVariant {
     /// what 0.8.0 changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<i32>,
+    /// The combined hunt menu slot whose picture (`MENU/PICS/DINO<n + 1>.TGA`)
+    /// was drawn for this variant's model: the default of that menu
+    /// species before the recipe's placements (D56, [`menu_pictures`]). It
+    /// stays with the variant wherever the recipe places it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<usize>,
 }
 
 impl Packed {
@@ -300,6 +306,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         confirmed: false,
                         secret: false,
                         before: None,
+                        menu: None,
                     });
                 }
                 if !variants.is_empty() {
@@ -361,6 +368,61 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
 /// already has (sources in build order: the base, standalones, add-ons) is
 /// followed by ` (<source>)`, then ` (<source> 2)` and so on, so unrelated
 /// species never share a record or a Field Guide file (R4).
+/// Gives each menu species' default variant the combined menu slot whose
+/// picture was drawn for it (`PackedVariant::menu`, D56), from `merged`
+/// (the merge's `_RES.TXT`, before the registry's menu identities). Call it
+/// before the recipe's placements move variants. A slot more than one
+/// species' default answers to gives its picture to none of them.
+pub fn menu_pictures(packed: &mut Packed, merged: &ResTxt) {
+    let blocks: &[Block] = merged.section("characters").map_or(&[], |s| &s.blocks);
+    let dialect = c2_formats::mee::is_dialect(merged);
+    let mut by_slot: std::collections::BTreeMap<usize, Vec<VariantId>> = Default::default();
+    for sp in packed.sources.iter().flat_map(|s| &s.species) {
+        if sp.slot.is_none() {
+            continue;
+        }
+        let Some(d) = sp
+            .morphs
+            .iter()
+            .flat_map(|m| &m.variants)
+            .find(|v| v.id == sp.default)
+        else {
+            continue;
+        };
+        let Some(b) = blocks.get(d.index) else {
+            continue;
+        };
+        let slot = if dialect {
+            match super::identity::today_of(b) {
+                c2_formats::mee::MenuIdentity::Slot(k) => Some(k),
+                _ => None,
+            }
+        } else {
+            // An original-engine game: the slot is the AI - 10
+            // (`Characters.cpp`).
+            b.get(&["ai"])
+                .map(c2_formats::res_txt::c_atoi)
+                .and_then(|ai| usize::try_from(ai - 10).ok())
+                .filter(|k| *k < 20)
+        };
+        if let Some(k) = slot {
+            by_slot.entry(k).or_default().push(d.id.clone());
+        }
+    }
+    for v in packed
+        .sources
+        .iter_mut()
+        .flat_map(|s| &mut s.species)
+        .flat_map(|sp| &mut sp.morphs)
+        .flat_map(|m| &mut m.variants)
+    {
+        v.menu = by_slot
+            .iter()
+            .find(|(_, ids)| ids.len() == 1 && ids[0] == v.id)
+            .map(|(k, _)| *k);
+    }
+}
+
 pub fn record_names(packed: &mut Packed, combined: &ResTxt, menu: &[String]) {
     let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
     let name_of = |i: usize| {

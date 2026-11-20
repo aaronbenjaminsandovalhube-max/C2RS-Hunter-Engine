@@ -148,7 +148,8 @@ cached between redraws.
   then the guide, R switches animals and areas, X/Y/L cycle the kind, status
   and map filters; or tap the GamePad. `c2_menu_draw` takes the surface (0 TV,
   1 GamePad) so the guide can differ between them; other pages draw the same
-  on both.
+  on both. A skin's picture is its mod's own, else its menu picture, else
+  one drawn from its model (`dhc::book::picture_files`, docs/MODDING.md).
 
 The picks and settings are saved to `settings.txt` beside the app when the
 menu closes and read at start. Night hunts use the night sky, light map and

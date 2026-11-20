@@ -730,6 +730,16 @@ pub fn prepare_build(
             recipe_path.display()
         );
     }
+    // The Field Guide pictures modders supply for their models (D56).
+    let pictures = c2_mods::skin_pictures::layer(&pack.vfs);
+    for n in &pictures.skipped {
+        tracing::warn!("skin picture left out: {n}");
+    }
+    if pictures.copied > 0 {
+        tracing::info!("{} skin pictures for the Field Guide", pictures.copied);
+        pack.vfs
+            .push("field guide: skin pictures", Box::new(pictures.layer));
+    }
     Ok(Prepared {
         r,
         pack,

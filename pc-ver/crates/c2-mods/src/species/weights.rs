@@ -128,6 +128,7 @@ mod tests {
             confirmed: false,
             secret: false,
             before: None,
+            menu: None,
         }
     }
 

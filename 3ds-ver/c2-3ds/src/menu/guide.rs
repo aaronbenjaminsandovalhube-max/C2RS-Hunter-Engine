@@ -60,8 +60,9 @@ pub(super) struct FieldGuide {
     pub skin: Option<usize>,
     /// The open file's lines, wrapped, and which file they are.
     pub file: Option<(FileKey, Vec<(String, bool)>)>,
-    /// The picture shown: its path (none: no picture) and texture.
-    pub pic: Option<(Option<String>, Option<Texture>)>,
+    /// The picture shown: its files, best first (none: no picture), and
+    /// the texture of the first one there.
+    pub pic: Option<(Vec<String>, Option<Texture>)>,
 }
 
 impl FieldGuide {
@@ -167,19 +168,38 @@ impl FieldGuide {
 
     /// The picture for the focused row and skin: `None` for none (an
     /// unidentified species, a skin not found yet).
-    fn pic_path(&self, areas: &[String]) -> Option<String> {
-        let portrait = |key: &str| format!("C2RS/MENU/R/{key}.TX");
+    /// The picture files for the focused row and skin, best first; empty
+    /// for none (an unidentified species, a skin not found yet). A model's
+    /// own picture (`S`, D56: supplied, or the menu picture drawn for it)
+    /// comes before the one drawn from it (`R`).
+    fn pic_paths(&self, areas: &[String]) -> Vec<String> {
+        let model = |key: &str| {
+            vec![
+                format!("C2RS/MENU/S/{key}.TX"),
+                format!("C2RS/MENU/R/{key}.TX"),
+            ]
+        };
         match self.shelf {
-            Shelf::Areas => areas.get(self.focus()).cloned(),
+            Shelf::Areas => areas.get(self.focus()).cloned().into_iter().collect(),
             Shelf::Animals => {
-                let r = self.row()?;
-                let entry = r.entry?;
+                let Some((r, Some(entry))) = self.row().map(|r| (r, r.entry)) else {
+                    return Vec::new();
+                };
                 if let Some(k) = self.skin {
-                    return self.skins().get(k)?.as_ref().map(|t| portrait(&t.model));
+                    return self
+                        .skins()
+                        .get(k)
+                        .and_then(Option::as_ref)
+                        .map_or(Vec::new(), |t| model(&t.model));
                 }
                 match self.pics.get(r.item) {
-                    Some(p) => Some(p.clone()),
-                    None => self.book.entries.get(entry)?.model.as_deref().map(portrait),
+                    Some(p) => vec![p.clone()],
+                    None => self
+                        .book
+                        .entries
+                        .get(entry)
+                        .and_then(|e| e.model.as_deref())
+                        .map_or(Vec::new(), model),
                 }
             }
         }
@@ -378,12 +398,12 @@ impl Menu {
             });
             g.top = 0;
         }
-        let path = g.pic_path(&areas);
-        if g.pic.as_ref().map(|(p, _)| p) != Some(&path) {
+        let paths = g.pic_paths(&areas);
+        if g.pic.as_ref().map(|(p, _)| p) != Some(&paths) {
             // The old picture goes before the new one loads.
             g.pic = None;
-            let tex = path.as_deref().and_then(|p| load(vfs, p));
-            g.pic = Some((path, tex));
+            let tex = paths.iter().find_map(|p| load(vfs, p));
+            g.pic = Some((paths, tex));
         }
     }
 }

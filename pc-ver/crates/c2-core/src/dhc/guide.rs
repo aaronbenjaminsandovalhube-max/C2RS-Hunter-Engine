@@ -88,6 +88,8 @@ pub struct Skin {
     pub file: String,
     /// Not even a place in the guide until the hunter finds it (D53).
     pub secret: bool,
+    /// The hunt menu slot whose picture was drawn for its model (D56).
+    pub menu: Option<usize>,
 }
 
 impl Skin {
@@ -299,6 +301,7 @@ pub fn skin_sets(reg: &c2_formats::species_reg::Registry) -> Vec<SkinSet> {
                     name: k.name.clone(),
                     file: k.file.clone(),
                     secret: k.secret,
+                    menu: k.menu,
                 })
                 .collect(),
         })

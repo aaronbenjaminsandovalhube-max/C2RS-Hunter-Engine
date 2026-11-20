@@ -303,3 +303,77 @@ fn a_lost_id_is_kept_until_answered_and_a_rebind_makes_it_an_alias() {
         assert_eq!(apply(&mut p, &[&after], &s).len(), 1, "{o} -> {n}");
     }
 }
+
+#[test]
+fn a_menu_picture_stays_with_the_model_it_was_drawn_for() {
+    // Two games' Stegosaurus, slots 0 and 1; the second's female is placed
+    // as a skin of the first (D53, D56).
+    let (res1, r1) = setup();
+    let second = RES
+        .replace("file = 'models/", "file = 'mods/g2/models/")
+        .replace("callNo = 0", "callNo = 1");
+    let res2 = ResTxt::parse(&second).unwrap_or_else(|e| panic!("{e}"));
+    let mut combined = res1.clone();
+    if let (Some(s), Some(more)) = (
+        combined
+            .sections
+            .iter_mut()
+            .find(|s| s.name.eq_ignore_ascii_case("characters")),
+        res2.section("characters").map(|s| s.blocks.clone()),
+    ) {
+        s.blocks.extend(more.into_iter().skip(1));
+    }
+    let r2 = discover(&Source {
+        id: "g2",
+        res: &ResTxt::parse(RES).unwrap_or_else(|e| panic!("{e}")),
+        menu: &["Stegosaurus".to_string()],
+        areas: &[1, 2],
+        loose_models: &[],
+        model: None,
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let (mut p, _) = pack(
+        &[
+            (&r1, Mapping::Prefix(None)),
+            (&r2, Mapping::Prefix(Some("mods/g2"))),
+        ],
+        &combined,
+    );
+    super::super::packed::menu_pictures(&mut p, &combined);
+    let menu_of = |p: &Packed, id: &str| {
+        p.sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .flat_map(|sp| &sp.morphs)
+            .flat_map(|m| &m.variants)
+            .find(|v| v.id.0 == id)
+            .map(|v| v.menu)
+    };
+    let defaults: Vec<String> = p
+        .sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .filter(|sp| sp.slot.is_some())
+        .map(|sp| sp.default.0.clone())
+        .collect();
+    assert_eq!(defaults.len(), 2, "{defaults:?}");
+    assert_eq!(menu_of(&p, &defaults[0]), Some(Some(0)));
+    assert_eq!(menu_of(&p, &defaults[1]), Some(Some(1)));
+    // The entry's other skin has no menu picture of its own.
+    let other = if defaults[0].ends_with("stego_f.car") {
+        "genesis:models/stego_m.car"
+    } else {
+        "genesis:models/stego_f.car"
+    };
+    assert_eq!(menu_of(&p, other), Some(None));
+    // Placed in the first game's Stegosaurus, the second's default keeps
+    // its own picture.
+    let mut s = SpeciesSettings::default();
+    s.confirm(&defaults[1], "genesis:menu:stegosaurus");
+    apply(&mut p, &[&r1, &r2], &s);
+    assert_eq!(
+        species_of(&p, &defaults[1]).id.0,
+        "genesis:menu:stegosaurus"
+    );
+    assert_eq!(menu_of(&p, &defaults[1]), Some(Some(1)));
+}

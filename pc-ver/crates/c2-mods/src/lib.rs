@@ -27,6 +27,7 @@ pub mod recipe;
 pub mod res_merge;
 pub mod resolve;
 pub mod rules;
+pub mod skin_pictures;
 pub mod species;
 pub mod standalone;
 mod triassic;

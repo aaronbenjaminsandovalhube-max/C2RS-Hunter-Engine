@@ -457,6 +457,8 @@ pub fn final_packed(
     let (active, lost, generated) = (build.active, build.lost, build.generated);
     let (mut p, mut notes) = packed_for(res, registries, addons, merged);
     p.active = active;
+    // Before the placements move variants: whose menu picture is whose.
+    packed::menu_pictures(&mut p, merged);
     for s in &mut p.sources {
         if let Some((_, l)) = lost.iter().find(|(id, _)| *id == s.id) {
             s.lost = l.clone();

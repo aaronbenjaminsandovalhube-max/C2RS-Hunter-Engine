@@ -69,6 +69,7 @@ pub fn skin_sets(p: &Packed) -> Vec<SkinSet> {
                     name: skin_name(m, v),
                     file: v.file.clone(),
                     secret: v.secret,
+                    menu: v.menu,
                 })
                 .collect();
             skins.extend(sp.models.iter().map(|m| {
@@ -84,6 +85,7 @@ pub fn skin_sets(p: &Packed) -> Vec<SkinSet> {
                         .to_string(),
                     file: m.file.clone(),
                     secret: m.secret,
+                    menu: None,
                 }
             }));
             Some(SkinSet { animal, skins })

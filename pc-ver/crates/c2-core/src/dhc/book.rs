@@ -2,10 +2,11 @@
 //! lists and says, built from a cooked pack, with 2D pictures only (each
 //! animal's menu picture, else a picture drawn from its model: on the 3DS
 //! the one `c2-cook` renders, `C2RS/MENU/R/<model key>.TX`; on the Wii U
-//! one drawn from the model file). A skin's picture is drawn from its own
-//! model the same way, so the skin viewer needs no 3D view. The 3DS and
-//! Wii U draw it; the
-//! PC game has its own (`c2-pc` `menu::specimens`), which this follows:
+//! one drawn from the model file). A skin's picture is the one its mod
+//! ships, else the menu picture drawn for its model, else one drawn from
+//! its model ([`picture_files`], D56), so the skin viewer needs no 3D view.
+//! The 3DS and Wii U draw it; the PC game has its own (`c2-pc`
+//! `menu::specimens`), which this follows:
 //! the catalog's animals, then the species found beyond them (secret,
 //! aquatic and ambient, `guide::Find`), each with its facts, skins and the
 //! hunter's figures, then the unidentified ones as `???` (their areas
@@ -62,6 +63,29 @@ pub struct SkinTile {
     pub model: String,
     /// Its model file, under `HUNTDAT/`.
     pub file: String,
+    /// The hunt menu slot whose picture was drawn for its model (D56).
+    pub menu: Option<usize>,
+}
+
+impl SkinTile {
+    /// Its picture files, best first ([`picture_files`]).
+    pub fn pictures(&self) -> Vec<String> {
+        picture_files(&self.file, self.menu)
+    }
+}
+
+/// The picture files of the model `file` (under `HUNTDAT/`), best first
+/// (D56): the picture a modder supplied for it, then the hunt menu picture
+/// drawn for it (`menu`, a menu slot). With neither, a platform draws one
+/// from the model. A menu picture goes only with the model it was drawn
+/// for (its menu entry's default variant), never with the entry's other
+/// skins.
+pub fn picture_files(file: &str, menu: Option<usize>) -> Vec<String> {
+    let mut v = alloc::vec![c2_formats::species_reg::picture_path(file)];
+    if let Some(k) = menu {
+        v.push(alloc::format!("HUNTDAT/MENU/PICS/DINO{}.TGA", k + 1));
+    }
+    v
 }
 
 /// One row of a console's animals list: what it shows, and the file it
@@ -331,6 +355,7 @@ impl Book {
                     name: k.name.clone(),
                     model: c2_formats::cooked::model_key(&k.file),
                     file: k.file.clone(),
+                    menu: k.menu,
                 })
             })
             .collect()

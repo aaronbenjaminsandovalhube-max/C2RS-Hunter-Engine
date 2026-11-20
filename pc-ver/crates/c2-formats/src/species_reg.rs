@@ -15,7 +15,7 @@
 //! weights <index>:<weight> ...
 //! map     <area> <index>:<weight> ...
 //! skins   <animal>
-//! skin    <id> <aliases: a|b or -> <model file> <name> [secret]
+//! skin    <id> <aliases: a|b or -> <model file> <name> [secret] [menu=<slot>]
 //! ```
 //!
 //! `char` names a character for the hunter's record and its trophies.
@@ -26,7 +26,9 @@
 //! group's animal and its skin. `skins` starts the Field Guide's skin set
 //! of a species with two or more skins (its `skin` lines in order); a skin
 //! never spawned by its source is listed too (it stays `???`); a `secret`
-//! skin is left out of the set until found. An `unused` group is a
+//! skin is left out of the set until found; `menu=<slot>` names the hunt
+//! menu slot whose picture (`MENU/PICS/DINO<slot + 1>.TGA`) was drawn for
+//! the skin's model (D56). Readers before it ignore the field. An `unused` group is a
 //! character the recipe left out (D53): its owner never spawns (no weights,
 //! no member with `o`).
 
@@ -39,6 +41,16 @@ use alloc::{
 
 pub const PATH: &str = "HUNTDAT/_SPECIES.TXT";
 pub const VERSION: u32 = 1;
+
+/// Where a built game keeps the Field Guide pictures modders supply for
+/// their models (D56), one per model: [`picture_path`].
+pub const PICTURES: &str = "HUNTDAT/MENU/PICS/SKINS";
+
+/// The supplied picture of the model `file` (`_RES.TXT`'s `file`, under
+/// `HUNTDAT/`) in a built game, by its model key.
+pub fn picture_path(file: &str) -> String {
+    format!("{PICTURES}/{}.TGA", crate::cooked::model_key(file))
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Registry {
@@ -67,6 +79,9 @@ pub struct Skin {
     pub name: String,
     /// Left out of the Field Guide's set until the hunter finds it (D53).
     pub secret: bool,
+    /// The hunt menu slot whose picture was drawn for this skin's model
+    /// (D56): the default variant of that menu entry.
+    pub menu: Option<usize>,
 }
 
 /// A character's identity in the hunter's saves.
@@ -216,8 +231,9 @@ impl Registry {
                         .collect::<Vec<_>>()
                         .join("|")
                 };
+                let menu = s.menu.map_or(String::new(), |k| format!("\tmenu={k}"));
                 out.push_str(&format!(
-                    "skin\t{}\t{aliases}\t{}\t{}{}\n",
+                    "skin\t{}\t{aliases}\t{}\t{}{}{menu}\n",
                     clean(&s.id),
                     clean(&s.file),
                     clean(&s.name),
@@ -309,12 +325,19 @@ impl Registry {
                         Some(&"-") | None => Vec::new(),
                         Some(a) => a.split('|').map(str::to_string).collect(),
                     };
+                    let flags = f.get(5..).unwrap_or_default();
+                    let menu = flags
+                        .iter()
+                        .find_map(|t| t.strip_prefix("menu="))
+                        .map(|k| k.parse::<usize>().map_err(|_| bad()))
+                        .transpose()?;
                     set.skins.push(Skin {
                         id: text(1),
                         aliases,
                         file: text(3),
                         name: text(4),
-                        secret: f.get(5) == Some(&"secret"),
+                        secret: flags.contains(&"secret"),
+                        menu,
                     });
                 }
                 "member" | "weights" | "map" => {
@@ -415,12 +438,14 @@ mod tests {
                         file: "stego_f.car".into(),
                         name: "stego (F)".into(),
                         secret: false,
+                        menu: Some(4),
                     },
                     Skin {
                         id: "base:stego_m.car".into(),
                         file: "stego_m.car".into(),
                         name: "stego (M)".into(),
                         secret: true,
+                        menu: Some(11),
                         ..Default::default()
                     },
                 ],
@@ -431,6 +456,25 @@ mod tests {
         assert_eq!(r.groups[0].weights_on(Some(3)), &[(15, 100.0)]);
         assert_eq!(r.groups[0].weights_on(Some(1)).len(), 2);
         assert_eq!(r.groups[0].weights_on(None).len(), 2);
+    }
+
+    #[test]
+    fn a_skins_menu_slot_is_optional_and_after_its_name() {
+        let r = Registry::parse(
+            "version\t1\nskins\tRaptor\n\
+             skin\ta:v.car\t-\tv.car\tRaptor one\n\
+             skin\ta:w.car\t-\tw.car\tRaptor two\tmenu=3\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let skins = &r.skin_sets[0].skins;
+        assert_eq!((skins[0].menu, skins[0].secret), (None, false));
+        assert_eq!((skins[1].menu, skins[1].secret), (Some(3), false));
+        assert_eq!(skins[1].name, "Raptor two");
+        assert!(Registry::parse("version\t1\nskins\tR\nskin\ta\t-\tv\tR\tmenu=x\n").is_err());
+        assert_eq!(
+            picture_path("DINOS\\Velo_Alb.car"),
+            "HUNTDAT/MENU/PICS/SKINS/DINOS_VELO_ALB.TGA"
+        );
     }
 
     #[test]

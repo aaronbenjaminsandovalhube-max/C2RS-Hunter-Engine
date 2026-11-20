@@ -1,7 +1,8 @@
 //! The Field Guide's skin box: under an animal's model a VIEW SKINS button
 //! opens a box of every skin place of the species. A skin found is a
-//! picture drawn from its model (`board::model_picture`), one never found
-//! a large question mark; its name stays hidden until it is found. A tap
+//! picture (`board::skin_picture`: a modder's or its menu picture, else one
+//! drawn from its model), one never found a large question mark; its name
+//! stays hidden until it is found. A tap
 //! or click on a found skin shows it in the file's 3D view, and the pad's
 //! D-pad (or the arrows) moves a focus over the tiles, a strip under them
 //! saying which skin it is on. The box takes the lower left panel (the
@@ -235,17 +236,20 @@ impl Menu {
         if v.term.skin_picker().is_none() {
             return;
         }
-        let todo: Vec<String> = v
+        let todo: Vec<(String, Option<usize>)> = v
             .term
             .file_slots()
             .iter()
             .flatten()
-            .filter_map(|&k| Some(v.term.file_skins().get(k)?.file.clone()))
-            .filter(|f| !v.skin_pics.iter().any(|(g, _)| g == f))
+            .filter_map(|&k| {
+                let s = v.term.file_skins().get(k)?;
+                Some((s.file.clone(), s.menu))
+            })
+            .filter(|(f, _)| !v.skin_pics.iter().any(|(g, _)| g == f))
             .take(PICS_PER_FRAME)
             .collect();
-        for f in todo {
-            let id = board::model_picture(&mut self.hud, gpu, &self.huntdat, &f);
+        for (f, menu) in todo {
+            let id = board::skin_picture(&mut self.hud, gpu, &self.huntdat, &f, menu);
             if let Some(v) = &mut self.term {
                 v.skin_pics.push((f, id));
             }

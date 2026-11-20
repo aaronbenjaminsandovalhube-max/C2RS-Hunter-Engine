@@ -28,6 +28,7 @@ fn skin(id: &str, name: &str) -> Skin {
         name: name.into(),
         file: alloc::format!("DINO/{id}.CAR"),
         secret: false,
+        menu: None,
     }
 }
 
@@ -629,7 +630,17 @@ fn the_console_book_lists_files_surveys_and_skins_with_2d_pictures() {
                 name: "albino".into(),
                 model: "VELO_ALB".into(),
                 file: "velo_alb.car".into(),
+                menu: None,
             })
+        ]
+    );
+    // The default skin carries the menu picture drawn for its model; a
+    // modder's own picture for the model comes first.
+    assert_eq!(
+        super::super::book::picture_files("velo.car", Some(1)),
+        [
+            "HUNTDAT/MENU/PICS/SKINS/VELO.TGA".to_string(),
+            "HUNTDAT/MENU/PICS/DINO2.TGA".to_string()
         ]
     );
     let text: Vec<String> = book

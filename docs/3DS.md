@@ -126,6 +126,8 @@ own model, a skin not found yet as `???`. D-Pad Up/Down moves, Left/Right pages,
 middle button step through the skins), **B** or **L** leaves the file and then
 the guide, START returns to the title. On the animals list **X**, **Y** and
 SELECT cycle the kind, status and map filters (the chips also take taps).
+A skin shows the picture its mod ships for it, else the menu picture drawn
+for its model, else one drawn from the model ([Modding](MODDING.md#field-guide-pictures-for-skins)).
 
 Each hexagon shows its price; picks can't cost more than your score, as in
 the original. Leaving a hunt saves your score and trophies to

@@ -357,6 +357,15 @@ fn merged(a: &Args, game: &Path) -> Result<Vfs> {
     if let Some(layer) = species_registry(&vfs)? {
         vfs.push("species registry", Box::new(layer));
     }
+    // The Field Guide pictures modders supply (D56), when the game was not
+    // built by `c2-pc` (which places them already).
+    let pictures = c2_mods::skin_pictures::layer(&vfs);
+    for n in &pictures.skipped {
+        eprintln!("  skin picture left out: {n}");
+    }
+    if pictures.copied > 0 {
+        vfs.push("skin pictures", Box::new(pictures.layer));
+    }
     if let Some(f) = &a.balance {
         let b = c2_mods::balance::Balance::load(f)?;
         let layer = c2_mods::balance::apply(&vfs, &b)
@@ -838,16 +847,22 @@ impl Cooker {
     /// A menu picture (357x208 in the original) fitted to `w` wide, on a
     /// `w` x `w` canvas.
     fn menu_picture(&mut self, vfs: &Vfs, file: &str, name: &str, w: usize) {
+        self.picture_at(vfs, &format!("HUNTDAT/MENU/PICS/{file}"), name, w);
+    }
+
+    /// [`Cooker::menu_picture`] from any `path`; whether it was read.
+    fn picture_at(&mut self, vfs: &Vfs, path: &str, name: &str, w: usize) -> bool {
         let Some(p) = vfs
-            .read(&format!("HUNTDAT/MENU/PICS/{file}"))
+            .read(path)
             .ok()
             .and_then(|d| c2_formats::tga::parse(&d).ok())
         else {
-            return;
+            return false;
         };
         let px = image_to_rgba8(&p.pixels, false);
         let h = (w * p.height / p.width.max(1)).min(w);
         self.picture(name, &fit(&px, p.width, p.height, w, h, w, w), w, w);
+        true
     }
 
     /// A menu picture of a model (as `menu_picture` lays one out: 128 wide,
@@ -1348,6 +1363,46 @@ fn main() -> Result<()> {
         c.scope = "menu".into();
         c.portrait(&vfs, &path, &format!("C2RS/MENU/R/{key}.TX"));
         c.scope = format!("m:{key}");
+    }
+    // The Field Guide's pictures (D56), `C2RS/MENU/S/<key>.TX`: a model's
+    // supplied picture, else the menu picture drawn for it (a registry
+    // skin's `menu`); the guide falls back to the drawn one (`R`). A skin
+    // the registry lists but no character uses gets its drawn one here.
+    c.scope = "menu".into();
+    let skins: Vec<c2_formats::species_reg::Skin> = c2_core::load::species_registry(&vfs)
+        .and_then(Result::ok)
+        .map(|r| r.skin_sets.into_iter().flat_map(|s| s.skins).collect())
+        .unwrap_or_default();
+    let mut pictured: Vec<(String, String, Option<usize>)> = rules
+        .models
+        .iter()
+        .map(|(key, (file, _))| (key.clone(), file.clone(), None))
+        .collect();
+    for k in &skins {
+        let key = c2_formats::cooked::model_key(&k.file);
+        match pictured.iter_mut().find(|(x, _, _)| *x == key) {
+            Some(p) => p.2 = p.2.or(k.menu),
+            None => {
+                if vfs.resolve(&format!("HUNTDAT/{}", k.file)).is_some() {
+                    c.portrait(&vfs, &format!("HUNTDAT/{}", k.file), &format!("C2RS/MENU/R/{key}.TX"));
+                }
+                pictured.push((key, k.file.clone(), k.menu));
+            }
+        }
+    }
+    for (key, file, menu) in pictured {
+        let name = format!("C2RS/MENU/S/{key}.TX");
+        let blank = |n: usize| {
+            vfs.read(&format!("HUNTDAT/MENU/PICS/DINO{}.TGA", n + 1))
+                .ok()
+                .and_then(|d| c2_formats::tga::parse(&d).ok())
+                .is_none_or(|t| c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
+        };
+        for path in c2_core::dhc::book::picture_files(&file, menu.filter(|&n| !blank(n))) {
+            if c.picture_at(&vfs, &path, &name, 128) {
+                break;
+            }
+        }
     }
     // Calls by menu slot n (call id n + 9; in the original the slot is the
     // AI - 10): MENU/PICS/CALLn.TGA, SOUNDFX/CALLS/CALLn_*.WAV.

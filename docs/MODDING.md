@@ -109,6 +109,27 @@ cargo run --release -p c2-parity -- spawns GAME_DIR [--areas 1,2|all] [--times 0
 A `-` means the character never spawned there: a map-exclusive skin shows
 `-` in every other area's column.
 
+### Field Guide pictures for skins
+The Field Guide shows each skin it lists as a picture. On the 3DS and Wii U
+pictures are all it shows. For a skin, the guide uses the first of these it
+finds:
+1. **A picture you ship for the model:** a TGA named like the model, in
+   `MENU/PICS/SKINS/` of your mod (`DINOS/VELO_ALB.CAR` ->
+   `MENU/PICS/SKINS/VELO_ALB.TGA`). Make it like a menu picture (357x208,
+   16, 24 or 32 bits, RLE or not). A combined standalone's pictures apply to
+   its own models (those under its folder) first.
+2. **The menu picture drawn for the model:** a menu entry's `DINOn.TGA`
+   belongs to that entry's default skin only. When a recipe places your
+   animal in another species as a skin, its own menu picture goes with it.
+   The entry's other skins never borrow it.
+3. **A picture drawn from the model**, as for roaming add-ons in the menu.
+
+The same pictures are used for species the hunt menu does not list (secret,
+aquatic and ambient animals) when you ship one for the model. A build
+copies each picture to `HUNTDAT/MENU/PICS/SKINS/<model key>.TGA` (the
+model's path with `/` as `_` and no `.CAR`), where every platform reads it;
+a file that is not a readable TGA is left out with a warning.
+
 ## Playing with mods
 ```
 cd pc-ver

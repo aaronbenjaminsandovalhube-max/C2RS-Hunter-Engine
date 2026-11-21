@@ -10,11 +10,15 @@
 //! `-` and `_`. A `tags` line belongs to the zone before it. A `mission`
 //! line starts a mission ([`crate::mission`]), whose own lines follow it.
 //! `eco` lines after a zone, and `max_animals` and `species_max`, are the
-//! spawn ecosystem ([`crate::ecosystem`]).
+//! spawn ecosystem ([`crate::ecosystem`]). Right after an `area` line,
+//! `fixed_start <id>` makes every hunt there begin at that player start and
+//! a bare `fixed_exit` limits pickup to the area's extraction points.
 //!
 //! ```text
 //! min_extraction_gap 0.25      ; fraction of the map's side
 //! area area1
+//! fixed_start beach
+//! fixed_exit
 //! zone marsh circle 512 300.5 40
 //! tags no_spawn
 //! zone ridge polygon 100 100 200 100 150 220
@@ -77,11 +81,18 @@ pub struct Area {
     pub spawns: Vec<Marker>,
     pub extractions: Vec<Marker>,
     pub missions: Vec<Mission>,
+    /// A hunt here always begins at this player start (its id), instead of
+    /// at one of the area's starts chosen at random.
+    pub fixed_start: Option<String>,
+    /// The hunter may be picked up only at the area's extraction points.
+    pub fixed_exit: bool,
 }
 
 impl Area {
     pub fn is_empty(&self) -> bool {
-        self.zones.is_empty()
+        self.fixed_start.is_none()
+            && !self.fixed_exit
+            && self.zones.is_empty()
             && self.spawns.is_empty()
             && self.extractions.is_empty()
             && self.missions.is_empty()
@@ -210,6 +221,12 @@ impl World {
         for line in text.lines() {
             let line = line.split(';').next().unwrap_or("").trim();
             let Some((key, rest)) = line.split_once(char::is_whitespace) else {
+                // `fixed_exit` alone on its line.
+                if let (true, Some(map)) =
+                    (line.eq_ignore_ascii_case("fixed_exit"), current.as_deref())
+                {
+                    w.area_mut(map).fixed_exit = true;
+                }
                 continue;
             };
             let (key, rest) = (key.to_ascii_lowercase(), rest.trim());
@@ -290,6 +307,11 @@ impl World {
                     }
                 }
                 "area" => current = (!rest.is_empty()).then(|| rest.into()),
+                "fixed_start" => {
+                    if let (Some(map), true) = (current.as_deref(), valid_id(rest)) {
+                        w.area_mut(map).fixed_start = Some(rest.into());
+                    }
+                }
                 "zone" => {
                     let words: Vec<&str> = rest.split_whitespace().collect();
                     let (Some(map), [id, kind, nums @ ..]) = (current.as_deref(), &words[..])
@@ -346,6 +368,12 @@ impl World {
         self.safety.write(&mut s);
         for a in self.areas.iter().filter(|a| !a.is_empty()) {
             s.push_str(&format!("area {}\n", a.map));
+            if let Some(id) = &a.fixed_start {
+                s.push_str(&format!("fixed_start {id}\n"));
+            }
+            if a.fixed_exit {
+                s.push_str("fixed_exit\n");
+            }
             for z in &a.zones {
                 match &z.shape {
                     Shape::Circle { center, radius } => s.push_str(&format!(
@@ -457,6 +485,8 @@ mod tests {
                         at: [300.25, 400.0],
                     }],
                     missions: Vec::new(),
+                    fixed_start: Some("beach".into()),
+                    fixed_exit: true,
                 },
                 Area {
                     map: "Lost Valley".into(),
@@ -467,6 +497,8 @@ mod tests {
                     }],
                     extractions: Vec::new(),
                     missions: Vec::new(),
+                    fixed_start: None,
+                    fixed_exit: false,
                 },
             ],
         }

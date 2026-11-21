@@ -14,8 +14,8 @@ use crate::theme;
 const REACH: f32 = 8.0;
 /// The picture's largest side on the page, points.
 const MAX_SIDE: f32 = 640.0;
-const START: Color32 = Color32::from_rgb(90, 220, 110);
-const EXIT: Color32 = Color32::from_rgb(110, 190, 255);
+pub(super) const START: Color32 = Color32::from_rgb(90, 220, 110);
+pub(super) const EXIT: Color32 = Color32::from_rgb(110, 190, 255);
 
 /// The picture with the area's entries over it, and the pointer's edits.
 pub(super) fn map_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
@@ -27,6 +27,30 @@ pub(super) fn map_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
         side,
     };
     let painter = ui.painter_at(rect);
+    paint_picture(&painter, rect, s);
+    pointer(s, w, view, &resp);
+    if s.tool == Tool::Select {
+        show_hold(s, w, view, &resp);
+    }
+    draw_entries(&painter, s, w, view);
+    let at = resp
+        .hover_pos()
+        .map(|p| edit::tidy(view.to_cell([p.x, p.y])));
+    ui.horizontal(|ui| {
+        match at {
+            Some(c) => ui.monospace(format!("cell x {:6.1}  z {:6.1}", c[0], c[1])),
+            None => ui.monospace("cell x    -    z    -  "),
+        };
+        if s.error.as_ref().is_some_and(|(of, _)| of.1 == s.area)
+            && ui.small_button("Try again").clicked()
+        {
+            s.error = None;
+        }
+    });
+}
+
+/// The area's picture, or why there is none yet, over `rect`.
+pub(super) fn paint_picture(painter: &egui::Painter, rect: egui::Rect, s: &State) {
     let shown = s
         .picture
         .as_ref()
@@ -52,25 +76,6 @@ pub(super) fn map_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
             );
         }
     }
-    pointer(s, w, view, &resp);
-    if s.tool == Tool::Select {
-        show_hold(s, w, view, &resp);
-    }
-    draw_entries(&painter, s, w, view);
-    let at = resp
-        .hover_pos()
-        .map(|p| edit::tidy(view.to_cell([p.x, p.y])));
-    ui.horizontal(|ui| {
-        match at {
-            Some(c) => ui.monospace(format!("cell x {:6.1}  z {:6.1}", c[0], c[1])),
-            None => ui.monospace("cell x    -    z    -  "),
-        };
-        if s.error.as_ref().is_some_and(|(of, _)| of.1 == s.area)
-            && ui.small_button("Try again").clicked()
-        {
-            s.error = None;
-        }
-    });
 }
 
 fn pointer(s: &mut State, w: &mut World, view: View, resp: &egui::Response) {
@@ -211,6 +216,8 @@ fn draw_entries(painter: &egui::Painter, s: &State, w: &World, view: View) {
             label(pos(*first), &z.id, color);
         }
     }
+    // The start every hunt here begins at, ringed in gold.
+    let fixed = super::area_rules::rule_of(w, &s.area).fixed_start;
     for (list, spawn) in [(&w.spawns, true), (&w.extractions, false)] {
         for (i, m) in list.iter().enumerate() {
             let (true, Some(at)) = (edit::same_area(&m.area, &s.area), m.at) else {
@@ -227,6 +234,13 @@ fn draw_entries(painter: &egui::Painter, s: &State, w: &World, view: View) {
             } else {
                 Color32::BLACK
             };
+            if spawn
+                && fixed
+                    .as_deref()
+                    .is_some_and(|f| f.eq_ignore_ascii_case(m.id.trim()))
+            {
+                painter.circle_stroke(pos(at), 9.0, Stroke::new(2.0, theme::gold()));
+            }
             painter.circle(pos(at), 5.0, color, Stroke::new(1.5, ring));
             label(pos(at), &m.id, color);
         }

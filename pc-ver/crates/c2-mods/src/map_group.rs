@@ -175,6 +175,36 @@ pub fn apply(groups: &[MapGroup], g: &Game, file: &mut fmt::Dhc) {
     }
 }
 
+/// The animals of `all` that the groups leave on `area`: every one but those
+/// exclusive to a group whose maps do not include it. The editors use this
+/// to offer only what can appear on a map, so a zone's or mission's list
+/// never contradicts the recipe's World rules. Only what the recipe lists is
+/// known here (`maps` and `animals`); a group's `game` and `game_animals`
+/// are resolved against the built game and are not applied.
+pub fn animals_on(groups: &[MapGroup], area: &str, all: &[String]) -> Vec<String> {
+    let mut claimed: Vec<(&str, usize)> = Vec::new();
+    for (i, g) in groups.iter().enumerate() {
+        for a in &g.animals {
+            if !claimed.iter().any(|(x, _)| same(x, a)) {
+                claimed.push((a.as_str(), i));
+            }
+        }
+    }
+    all.iter()
+        .filter(|a| {
+            let Some((_, i)) = claimed.iter().find(|(x, _)| same(x, a)) else {
+                return true;
+            };
+            let g = &groups[*i];
+            // A group without a name or maps hides nothing, as in `apply`.
+            g.name.trim().is_empty()
+                || g.maps.iter().all(|m| m.trim().is_empty())
+                || g.maps.iter().any(|m| same(m, area))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Validation of the groups' own shape (names are checked against the
 /// game with the rest of the recipe's names): `standalones` are the
 /// recipe's combined standalones' IDs.
@@ -257,6 +287,28 @@ pub fn check(groups: &[MapGroup], standalones: &[&str], warn: &mut impl FnMut(St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exclusive_animal_is_offered_only_on_its_groups_maps() {
+        let s = |l: &[&str]| -> Vec<String> { l.iter().map(|x| x.to_string()).collect() };
+        let groups = vec![
+            MapGroup {
+                name: "Lost".into(),
+                maps: s(&["Ravan"]),
+                animals: s(&["Rex"]),
+                ..MapGroup::default()
+            },
+            MapGroup {
+                name: "Empty".into(),
+                animals: s(&["Deer"]),
+                ..MapGroup::default()
+            },
+        ];
+        let all = s(&["Rex", "Deer", "Rapt"]);
+        assert_eq!(animals_on(&groups, " ravan", &all), all);
+        assert_eq!(animals_on(&groups, "Vengar", &all), s(&["Deer", "Rapt"]));
+        assert_eq!(animals_on(&[], "Vengar", &all), all);
+    }
 
     fn groups() -> Vec<MapGroup> {
         toml::from_str::<toml::Table>(

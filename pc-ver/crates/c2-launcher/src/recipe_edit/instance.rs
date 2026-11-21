@@ -42,6 +42,8 @@ pub(super) struct Extras {
     addon_names: Option<(Instance, Vec<(String, String)>)>,
     /// The map editor (`super::world`).
     pub(super) world: super::world::State,
+    /// The mission editor's own map (`super::mission_map`).
+    pub(super) mission_map: super::world::State,
 }
 
 /// The game folder in `dir` (the folder as given, if none is found).
@@ -137,11 +139,12 @@ impl Extras {
 
     /// The instance's values or the map editor's picture are being read.
     pub(super) fn reading(&self) -> bool {
-        self.reading || self.world.reading()
+        self.reading || self.world.reading() || self.mission_map.reading()
     }
 
     /// Reads the instance's values and parts again on the next frame.
     pub(super) fn refresh_list(&mut self) {
+        crate::jobs::balance::forget_game();
         self.read_for = None;
         self.error = None;
         self.parts.clear();
@@ -239,6 +242,7 @@ impl Extras {
             self.catalog_reading = false;
         }
         self.world.failed(error);
+        self.mission_map.failed(error);
         if self.reading {
             self.error = Some(error.into());
             self.values = None;

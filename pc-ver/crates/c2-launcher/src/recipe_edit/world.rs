@@ -15,12 +15,14 @@ use c2_mods::recipe::Recipe;
 use c2_mods::world::{Marker, World, Zone};
 use eframe::egui::{self, RichText};
 
+use super::area_rules::{area_rules_ui, fixed_start_ui, tidy as tidy_area_rules};
 use super::instance::{instance, Extras};
 use super::world_edit::{self as edit, Carry, Grip, Target, SIDE};
 use super::world_map::map_ui;
 use crate::app::help;
 use crate::jobs::balance::Instance;
 use crate::theme;
+use c2_formats::world::valid_id;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Tool {
@@ -102,7 +104,7 @@ impl State {
         }
     }
 
-    fn read(&mut self, area: String, rgba: Vec<u8>) {
+    pub(super) fn read(&mut self, area: String, rgba: Vec<u8>) {
         if self.wanted.as_ref().is_some_and(|(_, a)| *a == area) && rgba.len() == SIZE * SIZE * 4 {
             self.arrived = Some(rgba);
         } else {
@@ -110,8 +112,9 @@ impl State {
         }
     }
 
-    /// Asks for the picture of `of` unless it is shown, on its way or failed.
-    fn want(&mut self, of: &(Instance, String), handle: &mut crate::jobs::Handle) {
+    /// Asks for the picture of `of` unless it is shown, on its way or
+    /// failed.
+    pub(super) fn want(&mut self, of: &(Instance, String), handle: &mut crate::jobs::Handle) {
         let have = |x: Option<&(Instance, String)>| x == Some(of);
         if have(self.picture.as_ref().map(|p| &p.of))
             || have(self.error.as_ref().map(|e| &e.0))
@@ -129,13 +132,18 @@ impl State {
         }
     }
 
-    /// Turns pixels that arrived into the picture shown.
-    fn show_arrived(&mut self, ctx: &egui::Context) {
-        let (Some(rgba), Some(of)) = (self.arrived.take(), self.wanted.take()) else {
+    /// Turns pixels that arrived into the picture shown, as texture `name`.
+    pub(super) fn show_arrived(&mut self, ctx: &egui::Context, name: &str) {
+        // Not a tuple of both `take`s: while the read is still going,
+        // `arrived` is empty and `wanted` must stay.
+        let Some(rgba) = self.arrived.take() else {
+            return;
+        };
+        let Some(of) = self.wanted.take() else {
             return;
         };
         let image = egui::ColorImage::from_rgba_unmultiplied([SIZE, SIZE], &rgba);
-        let texture = ctx.load_texture("world-map", image, egui::TextureOptions::LINEAR);
+        let texture = ctx.load_texture(name, image, egui::TextureOptions::LINEAR);
         self.picture = Some(Picture { of, texture });
     }
 
@@ -146,8 +154,40 @@ impl State {
 }
 
 impl Extras {
+    /// A picture arrived: for the map editor or the mission map, whichever
+    /// asked (only one asks at a time, see [`Self::want_picture`]).
     pub(super) fn overview_read(&mut self, area: String, rgba: Vec<u8>) {
-        self.world.read(area, rgba);
+        if self.world.reading() {
+            self.world.read(area, rgba);
+        } else {
+            self.mission_map.read(area, rgba);
+        }
+    }
+
+    /// Asks for a picture for the mission map (`mission`) or the map
+    /// editor, unless the other one is waiting for its own: one read at a
+    /// time, so an arriving picture has one owner.
+    pub(super) fn want_picture(
+        &mut self,
+        mission: bool,
+        of: &(Instance, String),
+        handle: &mut crate::jobs::Handle,
+    ) {
+        let (this, other) = if mission {
+            (&mut self.mission_map, &self.world)
+        } else {
+            (&mut self.world, &self.mission_map)
+        };
+        if !other.reading() {
+            this.want(of, handle);
+        }
+    }
+
+    /// Shows pictures that arrived, whichever map asked and whether or not
+    /// it is on screen (a closed section must not hold the other back).
+    pub(super) fn show_pictures(&mut self, ctx: &egui::Context) {
+        self.world.show_arrived(ctx, "world-map");
+        self.mission_map.show_arrived(ctx, "mission-map");
     }
 
     /// The Advanced page's map editor.
@@ -169,8 +209,9 @@ impl Extras {
         help(
             ui,
             "Draw zones, player starts and extraction points on an area's map. They are saved \
-             in the recipe, in map cells, and built into the game. Hunts do not use them yet: \
-             the planned spawn rules, flee limits and missions will refer to them by id.",
+             in the recipe, in map cells, and built into the game. Select a zone to choose \
+             which animals spawn in it (only those the map allows); the area's own rules fix \
+             where hunts begin and end. Missions use the starts and extraction points too.",
         );
         ui.checkbox(&mut w.enabled, "Build these into the game");
         gap_ui(ui, &mut w);
@@ -197,6 +238,13 @@ impl Extras {
             return;
         };
         let areas: Vec<String> = values.areas.iter().map(|a| a.name.clone()).collect();
+        let animals: Vec<String> = values.animals.iter().map(|a| a.name.clone()).collect();
+        let groups = r
+            .settings
+            .dhc
+            .as_ref()
+            .map(|d| d.map_groups.clone())
+            .unwrap_or_default();
         let s = &mut self.world;
         if !areas.contains(&s.area) {
             s.area = areas.first().cloned().unwrap_or_default();
@@ -228,16 +276,21 @@ impl Extras {
         }
         tools_ui(ui, s, w);
         if let (Some(i), _) = instance(r, game, folders) {
-            s.want(&(i, s.area.clone()), handle);
+            let of = (i, s.area.clone());
+            self.want_picture(false, &of, handle);
         }
-        s.show_arrived(ui.ctx());
+        self.show_pictures(ui.ctx());
+        let s = &mut self.world;
         map_ui(ui, s, w);
         if let Some(n) = &s.note {
             ui.label(RichText::new(n).color(theme::gold()));
         }
         ui.add_space(4.0);
+        area_rules_ui(ui, w, &s.area.clone());
+        ui.add_space(4.0);
         list_ui(ui, s, w);
-        selected_ui(ui, s, w);
+        let allowed = c2_mods::map_group::animals_on(&groups, &s.area, &animals);
+        selected_ui(ui, s, w, &allowed);
         let elsewhere = w
             .zones
             .iter()
@@ -382,6 +435,7 @@ fn list_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
     }
     if let Some(t) = gone {
         edit::remove(w, t);
+        tidy_area_rules(w);
         s.selected = None;
         s.drop_drawing();
     }
@@ -400,7 +454,7 @@ fn point_ui(ui: &mut egui::Ui, p: &mut [f64; 2]) {
 }
 
 /// The selected entry's id, tags and numbers.
-fn selected_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
+fn selected_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World, allowed: &[String]) {
     let Some(t) = s.selected else { return };
     ui.separator();
     let id_ui = |ui: &mut egui::Ui, id: &mut String| {
@@ -427,6 +481,7 @@ fn selected_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
                 }
             });
             zone_numbers_ui(ui, z);
+            super::ecosystem::zone_rule_ui(ui, w, i, allowed);
         }
         Target::Spawn(i) | Target::Extraction(i) => {
             let list = if matches!(t, Target::Spawn(_)) {
@@ -439,6 +494,10 @@ fn selected_ui(ui: &mut egui::Ui, s: &mut State, w: &mut World) {
                 id_ui(ui, &mut m.id);
                 point_ui(ui, m.at.get_or_insert([0.0, 0.0]));
             });
+            let (area, id) = (m.area.clone(), m.id.trim().to_string());
+            if matches!(t, Target::Spawn(_)) && valid_id(&id) {
+                fixed_start_ui(ui, w, &area, &id);
+            }
         }
     }
 }
@@ -505,7 +564,7 @@ mod tests {
             tools_ui(ui, s, w);
             map_ui(ui, s, w);
             list_ui(ui, s, w);
-            selected_ui(ui, s, w);
+            selected_ui(ui, s, w, &[]);
         });
         out.textures_delta.clear();
     }
@@ -743,7 +802,7 @@ mod tests {
         );
         s.wanted = Some((i("a"), AREA.into()));
         s.read(AREA.into(), vec![0; SIZE * SIZE * 4]);
-        s.show_arrived(&ctx);
+        s.show_arrived(&ctx, "test");
         ctx.run_ui(Default::default(), |_| {})
             .textures_delta
             .clear();
@@ -759,5 +818,35 @@ mod tests {
             s.error.as_ref().map(|e| e.1.as_str()),
             Some("no such folder")
         );
+    }
+
+    /// While the read is going, drawing a frame must not forget it: the
+    /// picture that arrives later is dropped if `wanted` was cleared, and
+    /// the read then starts over, forever.
+    #[test]
+    fn a_frame_while_reading_keeps_the_read_wanted() {
+        let i = Instance {
+            bases: vec!["a".into()],
+            base_skip: Default::default(),
+            standalones: vec![],
+            standalone_ids: vec![],
+            unlisted: vec![],
+            mods: vec![],
+            mod_ids: vec![],
+            random_ambients: false,
+            scratch: PathBuf::new(),
+        };
+        let ctx = egui::Context::default();
+        let mut s = state(Tool::Select);
+        s.wanted = Some((i.clone(), AREA.into()));
+        s.show_arrived(&ctx, "test");
+        s.show_arrived(&ctx, "test");
+        assert!(s.reading(), "still waiting for the picture");
+        s.read(AREA.into(), vec![0; SIZE * SIZE * 4]);
+        s.show_arrived(&ctx, "test");
+        ctx.run_ui(Default::default(), |_| {})
+            .textures_delta
+            .clear();
+        assert!(!s.reading() && s.picture.is_some());
     }
 }

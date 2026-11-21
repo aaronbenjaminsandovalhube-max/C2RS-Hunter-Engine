@@ -146,7 +146,13 @@ fn caps_ui(ui: &mut egui::Ui, e: &mut Ecosystem, animals: &[String]) {
     }
 }
 
-fn zone_ui(ui: &mut egui::Ui, k: usize, rule: &mut ZoneRule, tagged: bool, animals: &[String]) {
+pub(super) fn zone_ui(
+    ui: &mut egui::Ui,
+    k: usize,
+    rule: &mut ZoneRule,
+    tagged: bool,
+    animals: &[String],
+) {
     ui.checkbox(&mut rule.avoid, "Wandering and fleeing animals keep out")
         .on_hover_text(
             "They do not head into the zone. One already inside may leave, and a chase may \
@@ -227,6 +233,42 @@ fn zone_ui(ui: &mut egui::Ui, k: usize, rule: &mut ZoneRule, tagged: bool, anima
             name: String::new(),
             weight: 2.0,
         });
+    }
+}
+
+/// The spawn rule of zone `i` of `w`, for the map editor: the same rule the
+/// ecosystem panel shows, with `animals` (the ones allowed on the zone's
+/// map) to pick from. A rule that does something turns the ecosystem on.
+pub(super) fn zone_rule_ui(ui: &mut egui::Ui, w: &mut World, i: usize, animals: &[String]) {
+    let Some(z) = w.zones.get(i) else { return };
+    let id = z.id.trim().to_string();
+    if id.is_empty() {
+        return;
+    }
+    let tagged = z.tags.iter().any(|t| same(t, NO_SPAWN_TAG));
+    let mut e = w.ecosystem.clone().unwrap_or_default();
+    let mut rule = rule_of(&e, &id);
+    let was = rule.clone();
+    let ruled = !is_blank(&rule) || tagged;
+    let title = format!("Which animals spawn here{}", if ruled { "  ●" } else { "" });
+    egui::CollapsingHeader::new(RichText::new(title).color(theme::text()))
+        .id_salt(("map-zone-rule", i))
+        .default_open(ruled)
+        .show(ui, |ui| {
+            help(
+                ui,
+                "Lock this zone to certain animals, cap how many live in it, or stop spawning                  in it. Only animals this map allows are offered. Saved with the spawn                  ecosystem below.",
+            );
+            zone_ui(ui, i, &mut rule, tagged, animals);
+        });
+    if rule != was {
+        let on = !is_blank(&rule);
+        set_rule(&mut e, rule);
+        if on {
+            e.enabled = true;
+            w.enabled = true;
+        }
+        w.ecosystem = (e != Ecosystem::default()).then_some(e);
     }
 }
 
@@ -430,6 +472,12 @@ impl Extras {
                 "No zones yet: draw one in the map editor above to give it a rule.",
             );
         }
+        let groups = r
+            .settings
+            .dhc
+            .as_ref()
+            .map(|d| d.map_groups.clone())
+            .unwrap_or_default();
         for k in 0..w.zones.len() {
             let (id, area) = (w.zones[k].id.trim().to_string(), w.zones[k].area.clone());
             let tagged = w.zones[k].tags.iter().any(|t| same(t, NO_SPAWN_TAG));
@@ -440,7 +488,9 @@ impl Extras {
             egui::CollapsingHeader::new(RichText::new(title).color(theme::text()))
                 .id_salt(("eco-zone", k))
                 .show(ui, |ui| {
-                    zone_ui(ui, k, &mut rule, tagged, &animals);
+                    // Only what the zone's map allows (the Worlds' exclusives).
+                    let here = c2_mods::map_group::animals_on(&groups, &area, &animals);
+                    zone_ui(ui, k, &mut rule, tagged, &here);
                     if let Some(i) = e.zones.iter().position(|z| same(&z.zone, &id)) {
                         let prefix = format!("settings.world.ecosystem.zones[{i}]");
                         for f in faults(&w, &animals, &prefix) {
@@ -506,6 +556,32 @@ impl Extras {
 
 #[cfg(test)]
 mod tests {
+    /// The map editor's zone rule is laid out for a zone and changes
+    /// nothing until something is set.
+    #[test]
+    fn the_map_editors_zone_rule_is_laid_out_without_changing_the_world() {
+        let mut w = World {
+            zones: vec![Zone {
+                id: "ridge".into(),
+                area: "Ravan".into(),
+                shape: "circle".into(),
+                center: Some([10.0, 10.0]),
+                radius: Some(5.0),
+                ..Zone::default()
+            }],
+            ..World::default()
+        };
+        let before = w.clone();
+        let ctx = egui::Context::default();
+        let animals = vec!["Rex".to_string()];
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            zone_rule_ui(ui, &mut w, 0, &animals);
+            zone_rule_ui(ui, &mut w, 9, &animals);
+        });
+        out.textures_delta.clear();
+        assert_eq!(w, before);
+    }
+
     use super::*;
     use c2_mods::world::Zone;
 

@@ -37,6 +37,13 @@
 //! at = [300.0, 400.0]
 //! ```
 //!
+//! ```toml
+//! [[settings.world.areas]]     # where hunts on a course-style map begin and end
+//! area = "Vengar Peninsula"
+//! fixed_start = "beach"        # always begin at this player start
+//! fixed_exit = true            # pick up only at the extraction points
+//! ```
+//!
 //! `[[settings.world.missions]]` (fixed challenges that use these points)
 //! is in [`crate::mission`]; `[settings.world.ecosystem]` (which animals
 //! appear in which zone) is in [`crate::ecosystem`].
@@ -64,12 +71,39 @@ pub struct World {
     pub spawns: Vec<Marker>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extractions: Vec<Marker>,
+    /// Per-area rules for where hunts begin and end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<AreaRule>,
     /// Fixed challenges ([`crate::mission`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missions: Vec<crate::mission::Mission>,
     /// Spawn rules by zone ([`crate::ecosystem`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ecosystem: Option<crate::ecosystem::Ecosystem>,
+}
+
+/// Where hunts on one area begin and end. Community maps built as a
+/// course (the same start every time, a maze to get through) use these to
+/// play as their author meant.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AreaRule {
+    /// The area's name, as the balance editor lists it.
+    pub area: String,
+    /// Every hunt begins at this player start (its id); unset: one of the
+    /// area's starts, chosen at random.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed_start: Option<String>,
+    /// The hunter may be picked up only at the area's extraction points.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_exit: bool,
+}
+
+impl AreaRule {
+    /// Whether the rule changes nothing.
+    pub fn is_blank(&self) -> bool {
+        self.fixed_start.is_none() && !self.fixed_exit
+    }
 }
 
 /// A zone as the recipe holds it. One plain table (not an enum by shape) so
@@ -153,6 +187,7 @@ impl World {
     pub fn is_active(&self) -> bool {
         self.enabled
             && (!self.zones.is_empty()
+                || self.areas.iter().any(|a| !a.is_blank())
                 || !self.spawns.is_empty()
                 || !self.extractions.is_empty()
                 || !self.missions.is_empty()
@@ -213,6 +248,21 @@ impl World {
                     a.extractions.push(marker);
                 }
             }
+        }
+        for r in self.areas.iter().filter(|r| !r.is_blank()) {
+            let Some(m) = map(&r.area) else { continue };
+            let start = r
+                .fixed_start
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| fmt::valid_id(id))
+                .map(String::from);
+            let a = w.area_mut(&m);
+            // Only a start the area has: the file would name a point that
+            // is not there.
+            a.fixed_start =
+                start.filter(|id| a.spawns.iter().any(|s| s.id.eq_ignore_ascii_case(id)));
+            a.fixed_exit = r.fixed_exit && !a.extractions.is_empty();
         }
         crate::mission::to_format(self, &mut w, map);
         crate::ecosystem::to_format(self, &mut w);
@@ -352,6 +402,30 @@ pub(crate) fn check(w: &World, areas: Option<&[String]>, warn: &mut dyn FnMut(St
             }
         }
     }
+    for (i, r) in w.areas.iter().enumerate() {
+        let at = format!("{AT}.areas[{i}]");
+        area(format!("{at}.area"), &r.area, warn);
+        let on = |m: &&Marker| m.area.trim().eq_ignore_ascii_case(r.area.trim());
+        if let Some(id) = r.fixed_start.as_deref() {
+            if !w
+                .spawns
+                .iter()
+                .filter(on)
+                .any(|m| m.id.trim().eq_ignore_ascii_case(id.trim()))
+            {
+                warn(
+                    format!("{at}.fixed_start"),
+                    format!("{id:?} is not a player start on this area; hunts start anywhere"),
+                );
+            }
+        }
+        if r.fixed_exit && !w.extractions.iter().any(|m| on(&m)) {
+            warn(
+                format!("{at}.fixed_exit"),
+                "the area has no extraction point to pick up at; ignored".into(),
+            );
+        }
+    }
     // The gap rule: each area with both kinds of point needs one pair far
     // enough apart, or no hunt there can satisfy it.
     let Some(gap) = w
@@ -471,6 +545,52 @@ mod tests {
         let vengar = f.area("area1").unwrap_or_else(|| panic!("no area1"));
         assert_eq!(vengar.extractions[0].id, "beach");
         assert_eq!(fmt::World::parse(f.to_text().as_bytes()), f);
+    }
+
+    #[test]
+    fn an_area_rule_fixes_the_start_and_the_exit_when_the_points_exist() {
+        let mut w = section();
+        w.areas = vec![
+            AreaRule {
+                area: "ravan".into(),
+                fixed_start: Some("beach".into()),
+                fixed_exit: true,
+            },
+            AreaRule {
+                area: "Vengar".into(),
+                fixed_start: Some("beach".into()),
+                fixed_exit: true,
+            },
+        ];
+        let f = w.to_format(&maps());
+        let ravan = f.area("area2").unwrap_or_else(|| panic!("no area2"));
+        assert_eq!(ravan.fixed_start.as_deref(), Some("beach"));
+        assert!(!ravan.fixed_exit, "Ravan has no extraction point");
+        let vengar = f.area("area1").unwrap_or_else(|| panic!("no area1"));
+        assert!(vengar.fixed_start.is_none(), "Vengar has no such start");
+        assert!(vengar.fixed_exit);
+        assert_eq!(fmt::World::parse(f.to_text().as_bytes()), f);
+        let areas: Vec<String> = maps().into_iter().map(|(n, _)| n).collect();
+        let found = keys(&w, Some(&areas));
+        for k in [
+            "settings.world.areas[0].fixed_exit",
+            "settings.world.areas[1].fixed_start",
+        ] {
+            assert!(found.iter().any(|f| f == k), "{k}: {found:?}");
+        }
+        // A rule alone is enough to build the section; a blank one is not.
+        let only = World {
+            enabled: true,
+            areas: vec![w.areas[0].clone()],
+            ..World::default()
+        };
+        assert!(only.is_active());
+        let blank = World {
+            enabled: true,
+            areas: vec![AreaRule::default()],
+            ..World::default()
+        };
+        assert!(!blank.is_active());
     }
 
     #[test]

@@ -151,6 +151,18 @@ pub(super) fn grip_at(w: &World, area: &str, at: [f64; 2], reach: f64) -> Option
         .map(|(g, _)| g)
 }
 
+/// The nearest player start or extraction point within `reach` cells of
+/// `at` (zones are not considered): what the mission map picks.
+pub(super) fn nearest_point(w: &World, area: &str, at: [f64; 2], reach: f64) -> Option<Grip> {
+    grips(w, area)
+        .into_iter()
+        .filter(|(g, _)| matches!(g, Grip::Spawn(_) | Grip::Extraction(_)))
+        .map(|(g, p)| (g, distance(p, at)))
+        .filter(|(_, d)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(g, _)| g)
+}
+
 /// Moves a grip to `to` (kept on the map; a rim sets the radius).
 pub(super) fn move_grip(w: &mut World, g: Grip, to: [f64; 2]) {
     let to = tidy(to);

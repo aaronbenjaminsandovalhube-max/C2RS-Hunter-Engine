@@ -7960,3 +7960,26 @@ line (spec §13.2, ADV-FIELD).
   identified are masked as `???` (FG-SECRETS). The "accepts the hunter when quiet" half waits for the
   hunter relationship (phase 5).
 - **Not done:** the 3DS, Wii U and VR (validation warns, as for phase 1).
+
+## 2026-11-20 — Map editor: spawn locks per zone, fixed start and exit, mission map
+
+The map editor edits more than shapes now; each addition keeps its data in the recipe and its file in
+`_WORLD.TXT`.
+
+- **Zone spawn locks reuse the ecosystem rule.** Selecting a zone shows the same rule the Spawn ecosystem
+  panel edits (`ZoneRule`: no spawn, cap, containment, allow list, weights), not a second store. Setting a
+  rule that does something turns the ecosystem and the world section on; it is never half-enabled.
+- **A map offers only the animals it allows.** `map_group::animals_on` leaves out animals exclusive to a
+  World whose maps do not include the area, so a zone's allow list, the ecosystem panel and a mission's
+  animals cannot contradict the Worlds. It sees only what the recipe lists (`maps`, `animals`); a group's
+  `game` and `game_animals` are resolved at build time and are not applied in the editors.
+- **Fixed start and exit are per-area rules**, `[[settings.world.areas]]` (`fixed_start = "<start id>"`,
+  `fixed_exit = true`), written as `fixed_start <id>` and a bare `fixed_exit` after the `area` line. They
+  serve community maps built as courses. A start that is not drawn, or `fixed_exit` without an extraction
+  point, is left out of the file and warned about; deleting the point in the editor frees the rule.
+  Hunts do not read them yet (no engine loader, as for starts and extractions generally).
+- **The mission map is a second view of the same points.** A mission still names its entries and exits by
+  id; the map picks them by click and can add a start or extraction point (which then also exists on the
+  map editor). It has its own picture slot; one picture is read at a time so an arriving picture has one
+  owner, and pictures are shown each frame whether or not their section is open.
+

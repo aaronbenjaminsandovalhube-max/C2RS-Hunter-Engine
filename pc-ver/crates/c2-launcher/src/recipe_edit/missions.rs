@@ -15,13 +15,15 @@ use c2_formats::mission as fmt;
 use c2_formats::rules::TIMES;
 use c2_formats::world::valid_id;
 use c2_mods::dhc::EQUIPMENT;
+use c2_mods::map_group::{animals_on, MapGroup};
 use c2_mods::mission::{Kill, Mission};
 use c2_mods::recipe::Recipe;
 use c2_mods::validate::Names;
 use c2_mods::world::{Marker, World};
 use eframe::egui::{self, RichText};
 
-use super::instance::Extras;
+use super::instance::{instance, Extras};
+use super::mission_map::mission_map_ui;
 use super::pick::names_menu;
 use super::rules::with_missing;
 use super::world_edit::same_area;
@@ -196,9 +198,14 @@ struct Offer<'a> {
     ids: &'a [String],
     spawns: &'a [Marker],
     extractions: &'a [Marker],
+    /// The recipe's Worlds: they decide which animals a map allows.
+    groups: &'a [MapGroup],
 }
 
 fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
+    // Only what the mission's area allows: an exclusive animal of another
+    // World never appears here, so the mission must not ask for it.
+    let animals_here = animals_on(o.groups, &m.area, &o.names.animals);
     let equipment: Vec<String> = EQUIPMENT.iter().map(|e| e.to_string()).collect();
     egui::Grid::new(("mission-grid", k))
         .num_columns(2)
@@ -262,7 +269,7 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
                 ui,
                 ("mission-animals", k),
                 &mut m.animals,
-                &o.names.animals,
+                &animals_here,
                 "none",
             );
             ui.end_row();
@@ -322,7 +329,7 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
             );
             ui.end_row();
         });
-    kills_ui(ui, k, m, &o.names.animals);
+    kills_ui(ui, k, m, &animals_here);
 }
 
 impl Extras {
@@ -388,7 +395,15 @@ impl Extras {
         };
         let ids: Vec<String> = w.missions.iter().map(|m| m.id.trim().to_string()).collect();
         let (spawns, extractions) = (w.spawns.clone(), w.extractions.clone());
+        let groups = r
+            .settings
+            .dhc
+            .as_ref()
+            .map(|d| d.map_groups.clone())
+            .unwrap_or_default();
+        let inst = instance(r, game, folders).0;
         let offer = Offer {
+            groups: &groups,
             names: &names,
             ids: &ids,
             spawns: &spawns,
@@ -397,7 +412,7 @@ impl Extras {
         let (mut gone, mut copy) = (None, None);
         for k in 0..w.missions.len() {
             let found = faults(&w, &names, k);
-            let m = &mut w.missions[k];
+            let mut m = w.missions[k].clone();
             let label = if m.name.trim().is_empty() {
                 m.id.clone()
             } else {
@@ -412,7 +427,16 @@ impl Extras {
             egui::CollapsingHeader::new(title)
                 .id_salt(("mission", k))
                 .show(ui, |ui| {
-                    mission_ui(ui, k, m, &offer);
+                    mission_ui(ui, k, &mut m, &offer);
+                    egui::CollapsingHeader::new(RichText::new("Map").color(theme::text()))
+                        .id_salt(("mission-map", k))
+                        .show(ui, |ui| {
+                            if let Some(i) = &inst {
+                                let of = (i.clone(), m.area.clone());
+                                self.want_picture(true, &of, handle);
+                            }
+                            mission_map_ui(ui, &mut self.mission_map, &mut w, &mut m);
+                        });
                     for f in &found {
                         ui.label(RichText::new(f).color(theme::gold()));
                     }
@@ -425,7 +449,9 @@ impl Extras {
                         }
                     });
                 });
+            w.missions[k] = m;
         }
+        self.show_pictures(ui.ctx());
         if let Some(k) = copy {
             duplicate(&mut w, k);
         }
@@ -529,6 +555,7 @@ mod tests {
             ids: &ids,
             spawns: &w.spawns.clone(),
             extractions: &w.extractions.clone(),
+            groups: &[],
         };
         let ctx = egui::Context::default();
         let before = w.missions.clone();

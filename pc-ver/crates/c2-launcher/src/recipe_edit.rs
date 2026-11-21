@@ -8,10 +8,11 @@
 //! advanced recipe section). The recipe (shareable: credits, links, hashes) is written
 //! over its file on save; the folders (`Draft`) are kept by the launcher.
 
+mod area_rules;
 mod base_tab;
 mod dhc;
-mod map_groups;
 mod ecosystem;
+mod map_groups;
 pub use base_tab::BaseAsk;
 mod behavior;
 mod creature;
@@ -19,6 +20,7 @@ mod entries;
 mod flee;
 mod hunt;
 mod instance;
+mod mission_map;
 mod missions;
 mod pick;
 mod predation;

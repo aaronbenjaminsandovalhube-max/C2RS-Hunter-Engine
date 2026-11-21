@@ -44,7 +44,33 @@ pub(crate) struct Instance {
 /// The instance's game: its standalones combined (as Play does, with
 /// their parts left out), the add-ons over that, the base's own parts left
 /// out.
-fn game(i: Instance) -> Result<c2_vfs::Vfs, String> {
+/// The last game built and the instance it was built for. Opening the map
+/// editor reads the values and the picture of one instance; a standalone
+/// build rewrites gigabytes, so it is done once.
+static LAST: std::sync::Mutex<Option<(Instance, std::sync::Arc<c2_vfs::Vfs>)>> =
+    std::sync::Mutex::new(None);
+
+/// Drops the built game, so the next read builds it again (the add-ons'
+/// files may have changed).
+pub(crate) fn forget_game() {
+    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn game(i: Instance) -> Result<std::sync::Arc<c2_vfs::Vfs>, String> {
+    use std::sync::Arc;
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((of, vfs)) = &*last {
+        if *of == i {
+            return Ok(vfs.clone());
+        }
+    }
+    *last = None;
+    let vfs = Arc::new(build_game(i.clone())?);
+    *last = Some((i, vfs.clone()));
+    Ok(vfs)
+}
+
+fn build_game(i: Instance) -> Result<c2_vfs::Vfs, String> {
     if i.standalones.is_empty() {
         return plain(&i.bases, &i.mods, &i.base_skip);
     }
@@ -67,17 +93,30 @@ fn game(i: Instance) -> Result<c2_vfs::Vfs, String> {
 
 /// The instance's values (areas, animals and weapons with their prices).
 pub(crate) fn read_instance(i: Instance) -> Result<super::Completion, String> {
-    let values = c2_mods::balance::read(&game(i)?).map_err(|e| e.to_string())?;
+    let values = c2_mods::balance::read(&*game(i)?).map_err(|e| e.to_string())?;
     Ok(super::Completion::RecipeBalance(Box::new(values)))
 }
 
 /// The overview picture of the instance's area called `area` (as the
 /// balance editor names it), for the map editor: RGBA8,
-/// [`c2_formats::overview::SIZE`] a side.
+/// [`c2_formats::overview::SIZE`] a side. It is the map screen's picture,
+/// drawn from the area's own `.MAP` and `.RSC` in whichever folder has the
+/// area (each standalone, then the base game with its add-ons), so the
+/// combined game need not be built.
 pub(crate) fn read_overview(i: Instance, area: String) -> Result<super::Completion, String> {
-    let vfs = game(i)?;
-    let rgba = overview(&vfs, &area)?;
-    Ok(super::Completion::AreaOverview(Box::new((area, rgba))))
+    let mut error = format!("the game has no area named {area:?}");
+    let sources = i
+        .standalones
+        .iter()
+        .map(|(dir, _)| c2_mods::vanilla(std::slice::from_ref(dir)).map_err(|e| e.to_string()))
+        .chain(std::iter::once(plain(&i.bases, &i.mods, &Skip::default())));
+    for vfs in sources {
+        match vfs.and_then(|v| overview(&v, &area)) {
+            Ok(rgba) => return Ok(super::Completion::AreaOverview(Box::new((area, rgba)))),
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
 }
 
 fn overview(vfs: &c2_vfs::Vfs, area: &str) -> Result<Vec<u8>, String> {
@@ -110,4 +149,36 @@ pub(crate) fn read_catalog(i: Instance) -> Result<super::Completion, String> {
     let catalog =
         c2_mods::variants::catalog(&i.bases, &standalones, &addons).map_err(|e| e.to_string())?;
     Ok(super::Completion::VariantCatalog(Box::new(catalog)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The overview comes from the area's own files, with no build.
+    #[test]
+    fn overview_reads_without_building_the_game() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source/c2-original");
+        let Some(game) = c2_mods::pack::find_game_root(&root) else {
+            return; // the local game is not available
+        };
+        let i = Instance {
+            bases: vec![game],
+            base_skip: Skip::default(),
+            standalones: Vec::new(),
+            standalone_ids: Vec::new(),
+            unlisted: Vec::new(),
+            mods: Vec::new(),
+            mod_ids: Vec::new(),
+            random_ambients: false,
+            scratch: PathBuf::from("/nonexistent/never-written"),
+        };
+        let v = plain(&i.bases, &i.mods, &i.base_skip).unwrap();
+        let (name, _) = c2_mods::balance::area_maps(&v).unwrap().remove(0);
+        let Ok(super::super::Completion::AreaOverview(p)) = read_overview(i, name) else {
+            panic!("no picture");
+        };
+        assert_eq!(p.1.len(), c2_formats::overview::SIZE.pow(2) * 4);
+    }
 }

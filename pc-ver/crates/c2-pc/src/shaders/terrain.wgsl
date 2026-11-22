@@ -25,18 +25,20 @@ struct Params {
     _pad: u32,
 };
 
-// cells[i].x = height | light << 8 | water << 16 | water phase << 24
-// cells[i].y = texture1 | flags << 16
-// cells[i].z = dawn light | day light << 8 | night light << 16
-// cells[i].w = RandomMap here | RandomMap at (x + 7, y + 11) << 16 (0..1023)
-@group(1) @binding(0) var<storage, read> cells: array<vec4<u32>>;
-// waters[i] = (level * 64, texture index, RSC transparency coefficient, 0)
-@group(1) @binding(1) var<storage, read> waters: array<vec4<f32>>;
+// The map data, read through functions a prelude defines with its bindings
+// 0, 1 and 5 (the PC's terrain_data.wgsl, textures; the headset's
+// terrain_vr.wgsl, storage buffers):
+// cell_at(x, y): the map cell's record (x, y in 0..MAP):
+//   .x = height | light << 8 | water << 16 | water phase << 24
+//   .y = texture1 | flags << 16
+//   .z = dawn light | day light << 8 | night light << 16
+//   .w = RandomMap here | RandomMap at (x + 7, y + 11) << 16 (0..1023)
+// water_count(), water_at(i): the RSC's waters, (level * 64, texture index,
+//   RSC transparency coefficient, 0)
+// sky_at(x, y): the RSC's 128x128 cloud map, repeating (0..255)
 @group(1) @binding(2) var<uniform> params: Params;
 @group(1) @binding(3) var tex: texture_2d_array<f32>;
 @group(1) @binding(4) var samp: sampler;
-// The RSC's 128x128 cloud map, 4 bytes per u32.
-@group(1) @binding(5) var<storage, read> sky_map: array<u32>;
 // The world mirrored in the water (render/reflection.rs), read by fs_water
 // only.
 @group(2) @binding(0) var mirror_tex: texture_2d<f32>;
@@ -68,10 +70,6 @@ fn degenerate() -> VOut {
     return o;
 }
 
-fn cell_at(x: i32, y: i32) -> vec4<u32> {
-    return cells[u32(y * MAP + x)];
-}
-
 // Corner (dx, dy) of each of the 6 vertices, for the two triangulations.
 fn corner(k: u32, reverse: bool) -> vec2<i32> {
     var n = array<vec2<i32>, 6>(vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
@@ -90,11 +88,6 @@ fn rotate_uv(d: vec2<f32>, dir: u32) -> vec2<f32> {
         case 3u: { return vec2<f32>(1.0 - d.y, d.x); }
         default: { return d; }
     }
-}
-
-fn sky_at(x: i32, y: i32) -> i32 {
-    let i = u32((y & 127) * 128 + (x & 127));
-    return i32((sky_map[i / 4u] >> ((i % 4u) * 8u)) & 0xffu);
 }
 
 // Hunt2.cpp: cloud shadow for map vertex (x, y). The cloud map scrolls one
@@ -252,10 +245,10 @@ fn vs_water(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> V
             break;
         }
     }
-    if (w >= arrayLength(&waters)) {
+    if (w >= water_count()) {
         return degenerate();
     }
-    let wt = waters[w];
+    let wt = water_at(w);
     // ProcessMapW: all four corners must be water cells. A coarser cell
     // (high-end view) spans water narrower than itself, so it also takes
     // dry corners whose drawn ground is above the water: that ground hides

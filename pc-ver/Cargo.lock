@@ -652,6 +652,7 @@ dependencies = [
  "font8x8",
  "glam",
  "kira",
+ "naga",
  "png",
  "pollster 1.0.1",
  "raw-window-handle",

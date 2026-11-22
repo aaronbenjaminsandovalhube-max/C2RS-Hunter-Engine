@@ -187,6 +187,16 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
     {
         *ask = Ask::PlayVr(p());
     }
+    if mode == crate::Mode::Full
+        && ui
+            .button("Weapon hands...")
+            .on_hover_text(
+                "Choose which parts of each weapon model are the hunter's arms, hidden where the                  gun is shown alone (the DHC OS armoury, guns held in VR). Click a part to hide                  or show it; your choices are saved at once, for every instance, and go into                  Android builds.",
+            )
+            .clicked()
+    {
+        *ask = Ask::WeaponHands(p());
+    }
     ui.separator();
     if ui
         .button(RichText::new("Delete").color(theme::red()))

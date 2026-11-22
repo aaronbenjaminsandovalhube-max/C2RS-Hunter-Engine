@@ -38,3 +38,7 @@ font8x8.workspace = true
 winit = { workspace = true, features = ["android-native-activity"] }
 android-activity = { version = "0.6.1", features = ["native-activity"] }
 raw-window-handle = "0.6"
+
+# The PC's shaders parsed and checked without a GPU (render_shader_tests.rs).
+[dev-dependencies]
+naga.workspace = true

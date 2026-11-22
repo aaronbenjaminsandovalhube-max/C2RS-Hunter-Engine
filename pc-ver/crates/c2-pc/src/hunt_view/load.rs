@@ -49,7 +49,13 @@ impl HuntView {
         }
     }
 
-    pub fn load(gpu: &Gpu, mut setup: HuntSetup) -> Result<Self> {
+    /// A shader or resource the driver cannot build fails the load with a
+    /// message (`Gpu::guarded`) rather than aborting the game.
+    pub fn load(gpu: &Gpu, setup: HuntSetup) -> Result<Self> {
+        gpu.guarded("the hunt", || Self::build(gpu, setup))
+    }
+
+    fn build(gpu: &Gpu, mut setup: HuntSetup) -> Result<Self> {
         if let Some(kind) = setup.survival {
             survival_setup(&mut setup, kind)?;
         }

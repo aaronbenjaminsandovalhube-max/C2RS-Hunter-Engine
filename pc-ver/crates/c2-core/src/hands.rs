@@ -126,6 +126,34 @@ pub fn pieces(mesh: &Mesh) -> Vec<u32> {
     out
 }
 
+/// `rules` for `mesh` with piece `piece` turned over (the hands editor's
+/// click): hidden, if any of its faces showed; else shown. Earlier rules
+/// for that piece are replaced, and none is added when the rest of the
+/// rules already give it the new state. `piece_of` is [`pieces`]`(mesh)`.
+pub fn toggle_piece(mesh: &Mesh, piece_of: &[u32], rules: &[Rule], piece: u32) -> Vec<Rule> {
+    let faces: Vec<usize> = (0..piece_of.len())
+        .filter(|&k| piece_of[k] == piece)
+        .collect();
+    let mask = HandMask::with_rules(mesh, rules);
+    let hide = !faces.iter().all(|&k| mask.hides(k));
+    let mut out: Vec<Rule> = rules
+        .iter()
+        .copied()
+        .filter(|r| {
+            !matches!(r, Rule::Drop(Part::Piece(p)) | Rule::Keep(Part::Piece(p)) if *p == piece)
+        })
+        .collect();
+    let mask = HandMask::with_rules(mesh, &out);
+    if !faces.iter().all(|&k| mask.hides(k) == hide) {
+        out.push(if hide {
+            Rule::Drop(Part::Piece(piece))
+        } else {
+            Rule::Keep(Part::Piece(piece))
+        });
+    }
+    out
+}
+
 /// Which faces of a weapon model a gun-only view hides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandMask {
@@ -146,8 +174,13 @@ impl HandMask {
     /// `keep owner`; a face is hidden when all its vertices belong to
     /// hidden bones, or its piece is dropped, unless its piece is kept.
     pub fn new(mesh: &Mesh, id: &str, overrides: &Hands) -> Self {
-        let hands = vanilla_hands(mesh);
         let rules: Vec<Rule> = overrides.rules_for(id).copied().collect();
+        Self::with_rules(mesh, &rules)
+    }
+
+    /// The mask of `mesh` under its own `rules` (as [`HandMask::new`]).
+    pub fn with_rules(mesh: &Mesh, rules: &[Rule]) -> Self {
+        let hands = vanilla_hands(mesh);
         let keep_all = rules.contains(&Rule::KeepAll);
         let mut owners: Vec<i16> = if keep_all {
             Vec::new()
@@ -158,7 +191,7 @@ impl HandMask {
                 .collect()
         };
         let (mut drop_pieces, mut keep_pieces) = (Vec::new(), Vec::new());
-        for r in &rules {
+        for r in rules {
             match *r {
                 Rule::Drop(Part::Owner(o)) => owners.push(o),
                 Rule::Drop(Part::Piece(p)) => drop_pieces.push(p),

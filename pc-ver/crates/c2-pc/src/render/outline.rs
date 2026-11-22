@@ -7,7 +7,7 @@
 use c2_core::game::Outline;
 
 use super::{
-    model_buffers, pipeline, pipeline_layout, shader, Blend, Globals, GpuModel, Instance,
+    model_buffers, model_shader, pipeline, pipeline_layout, Blend, Globals, GpuModel, Instance,
     ModelRenderer, PipelineDesc,
 };
 use crate::gpu::Gpu;
@@ -26,7 +26,7 @@ impl ModelRenderer {
     /// This renderer, able to draw outlines ([`ModelRenderer::draw_outlined`]).
     pub fn with_outlines(mut self, gpu: &Gpu, globals: &Globals) -> Self {
         let layout = pipeline_layout(gpu, "model outline", &[&globals.layout, &self.tex_layout]);
-        let module = shader(gpu, "model", include_str!("../shaders/model.wgsl"));
+        let module = model_shader(gpu);
         let buffers = model_buffers();
         let desc = |label, fs| PipelineDesc {
             label,

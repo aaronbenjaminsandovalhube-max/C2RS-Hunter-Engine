@@ -558,15 +558,17 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
         .collect()
 }
 
-/// The game's weapon hand overrides (`_HANDS.TXT`; none: empty).
+/// The game's weapon hand overrides (`_HANDS.TXT`; none: empty) under the
+/// player's own (`c2-pc hands`).
 fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
-    find_file(
+    let game = find_file(
         huntdat,
         c2_formats::hands::PATH.trim_start_matches("HUNTDAT/"),
     )
     .and_then(|p| std::fs::read(p).ok())
     .map(|b| c2_formats::hands::Hands::parse(&b))
-    .unwrap_or_default()
+    .unwrap_or_default();
+    crate::hands_edit::with_user(&game)
 }
 
 /// Area `map`'s relief for its survey's 3D view (none: its `.MAP` or

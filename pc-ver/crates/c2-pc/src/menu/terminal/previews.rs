@@ -144,8 +144,8 @@ impl Previews {
             return;
         }
         if self.inline {
-            match subject(&source) {
-                Some(s) => self.keep(gpu, key, s),
+            match subject(&source).and_then(|s| Viewer::new(gpu, s)) {
+                Some(v) => self.keep(key, v),
                 None => self.failed.push(key),
             }
             return;
@@ -175,16 +175,15 @@ impl Previews {
         };
         let key = b.key;
         self.build = None;
-        match got {
-            Some(s) => self.keep(gpu, key, s),
+        match got.and_then(|s| Viewer::new(gpu, s)) {
+            Some(v) => self.keep(key, v),
             None => self.failed.push(key),
         }
     }
 
     /// Keeps a built preview, dropping the least recently used past KEEP.
-    fn keep(&mut self, gpu: &Gpu, key: Key, subject: Subject) {
+    fn keep(&mut self, key: Key, mut viewer: Viewer) {
         self.built += 1;
-        let mut viewer = Viewer::new(gpu, subject);
         // The whole island, or the whole animal, in the carousel's box.
         viewer.back_off(if key.0 == Tab::Area { 1.45 } else { 1.25 });
         if self.cache.len() >= KEEP {

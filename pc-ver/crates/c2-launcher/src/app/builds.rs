@@ -402,6 +402,12 @@ impl Launcher {
                 Step::Task(Box::new(move |job| {
                     crate::windows::package(&work, &exe, &out, launch)
                         .map_err(|e| e.to_string())?;
+                    let game = out.join("game");
+                    match crate::hands::bake(&game, &crate::hands::player()) {
+                        Ok(0) => {}
+                        Ok(n) => job.log(format!("Your weapon hands for {n} model(s) go with it")),
+                        Err(e) => return Err(format!("{}: {e}", game.display())),
+                    }
                     job.log(format!("Windows package ready: {}", out.display()));
                     Ok(())
                 })),

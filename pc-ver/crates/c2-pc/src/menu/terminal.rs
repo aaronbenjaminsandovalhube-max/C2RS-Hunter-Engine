@@ -762,7 +762,7 @@ impl Menu {
                 None => self.specimens.model(&self.huntdat, k),
             };
             if let Some(car) = car {
-                self.viewer = Some(viewer::Viewer::new(gpu, viewer::Subject::Animal(car)));
+                self.viewer = viewer::Viewer::new(gpu, viewer::Subject::Animal(car));
             }
         }
         if opened {
@@ -784,7 +784,7 @@ impl Menu {
                     .map(viewer::Subject::Terrain),
                 _ => None,
             };
-            self.viewer = subject.map(|s| viewer::Viewer::new(gpu, s));
+            self.viewer = subject.and_then(|s| viewer::Viewer::new(gpu, s));
         }
         if let Some(w) = self.viewer.as_mut().filter(|_| !retrieving) {
             w.update(gpu, dt, input, over);

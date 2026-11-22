@@ -18,6 +18,7 @@ mod behavior;
 mod creature;
 mod entries;
 mod flee;
+mod hands;
 mod hunt;
 mod instance;
 mod mission_map;
@@ -443,7 +444,7 @@ impl Editor {
     }
 
     /// The Advanced page: the base game's parts, the instance rules
-    /// (`rules`), weapon restrictions (`weapons`), "Advanced Dinosaur
+    /// (`rules`), weapon restrictions (`weapons`), weapon hands (`hands`), "Advanced Dinosaur
     /// Behavior and AI" (`predation`, `behavior`), the custom flee limits (`flee`), the
     /// hardcore hunt ruleset (`hunt`), the map editor for world zones
     /// (`world`), the spawn ecosystem (`ecosystem`), the DHC OS terminal's
@@ -476,6 +477,8 @@ impl Editor {
         panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
+        ui.add_space(6.0);
+        panel(ui, |ui| hands::hands_ui(ui, r, &game));
         ui.add_space(6.0);
         panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);

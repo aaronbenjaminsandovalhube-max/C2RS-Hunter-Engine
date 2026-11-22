@@ -34,6 +34,108 @@ weapons, sound, scent and history remain for the rest of phase 5.
 - **Not done:** the 3DS, Wii U and VR (the launcher warns, as for phases 1 and 2); persistence across
   hunts (needs a save format change).
 
+## 2026-11-21 — Weapon hands editor: pieces picked by hand, the player's own file
+
+`c2-pc hands <GAME_DIR|HUNTDAT|dir|file.car>` (`hands_edit.rs`), or an
+instance's **Options > Weapon hands...** in the launcher, shows each weapon model with the faces gun-only views hide tinted red; a click on a mesh
+piece hides or shows it. This is the editor the 2026-11-17 entry left for later.
+
+- **The player's own file.** Edits go to `hands.txt` in the user data folder
+  (`c2_formats::hands::USER_FILE`), the same form as `_HANDS.TXT`. A model the
+  player's file names takes its rules from there alone
+  (`Hands::with_user`): adding them to the game's would let a mod's `keep piece`
+  undo a player's hide. An entry with no rules means "what is recognised"; when
+  the edits come back to the game's rules, the entry is removed. The DHC OS
+  armoury file and PC VR read both files (VR finds the data folder as `c2-pc`
+  does; it doesn't depend on `c2-pc`). Saved on every click: there is nothing
+  to lose and no save step to forget.
+- **A click turns a piece over** (`hands::toggle_piece`): hidden when any of
+  its faces showed, otherwise shown. Earlier rules for that piece are replaced,
+  and none is written when the other rules already give the new state, so
+  undoing a click leaves no rule behind. A piece partly hidden by bone rules is
+  hidden whole.
+- **For modders**, each change prints the model's block (with the file as its
+  note) ready for a mod's `_HANDS.TXT`. Notes are the path below the folder the
+  editor was opened on, so no personal paths are written.
+- **Picking** is on the CPU: a ray from the cursor against the posed
+  triangles, nearest hit, both sides; the preview (`H`, hidden faces left out)
+  picks only what it draws. The animation starts paused on its first frame.
+  `--click 'X,Y;...'` clicks on the first frame, for scripts and screenshots.
+- **The launcher** opens the editor with Play's own arguments (`play` renamed
+  `hands`; `cli::game_dir`, shared with `play`), so it edits the instance's
+  combined game, mods' weapons included, with no second way of finding it.
+- **Packages carry the player's rules.** An Android or Windows package has
+  no copy of the player's data folder, so the launcher writes `hands.txt` into
+  the packaged game's `HUNTDAT/_HANDS.TXT`, over the game's own by the same
+  rule (`c2-launcher` `hands::bake`). The phone, a standalone headset on the
+  Android build, or another PC then hides the same parts. The PC's own build
+  folder is not written: the player's file applies there directly, and a
+  copy baked in would outlive a later reset. An edit after a package is
+  built needs a new build.
+- **No skin-colour guess.** It took a wooden stock and missed camouflage
+  sleeves in the 2026-11-17 probe. Left out: the editor covers what it was for.
+- The editor itself is desktop only (mouse picking).
+- **Recipes carry them** (`[[settings.hands]]`, `c2_mods::hands`): rules
+  written by the recipe's author, keyed by the `.CAR`'s SHA-256 as
+  `[[mods]] files` are, so they fit the recipe rules (no mod content). The
+  build puts them over the game's `_HANDS.TXT` (mods' rules < recipe's <
+  player's `hands.txt`), so every platform that builds the recipe, and every
+  Export, gets them. Lists per rule kind (`drop_pieces = [..]`) rather than
+  the file's line syntax, so the recipe editor and TOML readers see fields.
+  No schema bump: an older build ignores the key with a warning and only
+  loses the hiding. Play Vanilla keeps them (no hunt changes). The recipe
+  editor's **Add my weapon hands** copies only the player's entries for
+  models the instance uses (its add-ons' listed `.CAR` hashes and its base
+  game's `.CAR`s), so a recipe never carries rules for unrelated models.
+
+Tests: `c2_formats::hands::tests` (`written_rules_read_back_the_same`,
+`the_players_entry_replaces_the_games`), `c2-core` `hands::tests`
+(`turning_a_piece_over_writes_the_least_rules`,
+`a_partly_hidden_piece_is_hidden_whole`), `c2-pc` `hands_edit::tests`
+(ray hits from both sides, tint keeps alpha), `c2-launcher`
+`hands::tests::the_players_rules_go_over_the_packaged_games` and
+`app::play::tests::the_hands_editor_opens_the_game_play_would`,
+`c2-mods` `hands::tests` (TOML and rules-file round trip, saving keeps
+comments, the build's layer over the game's file), `c2-launcher`
+`recipe_edit::hands::tests` (only the instance's models are added; the
+instance's models from add-ons and game).
+
+## 2026-11-21 — Drivers without vertex-stage storage: map data in textures
+
+- **Cause.** The terrain (three storage bindings), the fog-zone globals and the model light read
+  storage buffers in the vertex stage. A reported PC on Linux with an AMD Turks GPU (Terascale 2,
+  Mesa r600) exposes zero vertex-stage storage blocks. wgpu's GL backend then fails to build the
+  terrain shader ("Too many vertex shader storage blocks (3/0)"), and the default fatal error
+  handler aborts the game with exit code 101. The menu builds none of these, so it still runs.
+- **Decision.** The PC and Android renderer reads this data from textures with `textureLoad`,
+  which every backend allows in the vertex stage, on every GPU (one path, no fallback):
+  terrain cells `Rgba32Uint` 1024x1024, waters `Rgba32Float` n x 1, cloud map `R8Uint`
+  128x128, `FogsMap` `R8Uint` 512x512, model ground light `Rgba8Uint` 1024x1024
+  (`Gpu::data_texture`). `terrain.wgsl` and `model.wgsl` call accessors (`cell_at`,
+  `water_at`, `sky_at`, `ground_cell`) that a prelude defines: `terrain_data.wgsl` and
+  `model_data.wgsl` on PC, storage-buffer versions in c2-vr's `terrain_vr.wgsl` and
+  `model_vr.wgsl`. VR keeps storage buffers, since Vulkan always has them, so its descriptor
+  sets are unchanged. The 3DS and Wii U use separate renderers and are not affected.
+- **Errors.** `Gpu::guarded` runs a build inside wgpu error scopes (validation and internal) and
+  returns the first error, naming the driver. `HuntView::load` and the menu's 3D model viewer
+  use it, so a shader or limit a driver lacks fails the hunt with a message, or leaves the
+  viewer's panel empty, instead of aborting. The adapter-flag check that refused hunts is gone.
+- **GL texture arrays.** wgpu-hal's GL backend picks a texture's GL target from its layer count:
+  one layer makes `TEXTURE_2D`, a square with 6k layers a cube map. A 2D array view reads
+  neither, so on GL (llvmpipe here, and any driver without Vulkan) those models drew black or
+  with another bound texture. `Gpu`'s texture arrays get one unused layer in those cases; the
+  model viewers' hand-made second layer is removed.
+- **Regression comparison.** 31 offscreen shots (five areas by day, night and with every PC
+  view option; hunts plain, modern and under water; a model) from the build before the change
+  and after, on Vulkan: identical apart from the sky, which scrolls with wall-clock time and
+  differs between runs of one build, and ±1 rounding on a few ground pixels. On wgpu's GL
+  backend (llvmpipe), area 2, which has no 6k-layer arrays, matched the old build exactly;
+  the other shots now match the Vulkan pictures, where the old build drew broken models.
+  `render_shader_tests.rs` parses and validates the PC's world shaders with naga and fails if
+  one declares a storage buffer.
+- **Minimum requirements.** A GL driver without vertex-stage storage should now run hunts. That
+  is not confirmed on the reported hardware; the README's notice stays until it is.
+
 ## 2026-11-20 — The World stage: hologram carousel and colours (ADV-WORLDS UI)
 
 - **Stage.** With Worlds, the Advanced DHC OS preparation (PC and Android) opens on a World stage

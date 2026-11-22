@@ -23,12 +23,20 @@
 //! An owner is a vertex's bone (`Vertex::owner`). A piece is a connected
 //! part of the mesh, numbered from 0 by its first face
 //! (`c2_core::hands::pieces`).
+//!
+//! The player's own file (`hands.txt` in the user data folder, written by
+//! `c2-pc hands`) has the same form. A model it names takes its rules from
+//! there only ([`Hands::with_user`]), so a player's choice is not added to
+//! the game's.
 
 #[cfg(not(feature = "std"))]
-use alloc::{string::String, vec::Vec};
+use alloc::{format, string::String, vec::Vec};
 
 /// The path the rules are read from.
 pub const PATH: &str = "HUNTDAT/_HANDS.TXT";
+
+/// The name of the player's own rules file, in the user data folder.
+pub const USER_FILE: &str = "hands.txt";
 
 /// A part of a model a rule names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +61,9 @@ pub enum Rule {
 pub struct Model {
     /// `sha256:<hex>`, lower case.
     pub id: String,
+    /// The comment on the `model` line (by convention the model's file),
+    /// kept when the file is written again.
+    pub note: String,
     pub rules: Vec<Rule>,
 }
 
@@ -75,16 +86,13 @@ impl Hands {
         let text = String::from_utf8_lossy(bytes);
         let mut h = Self::default();
         for line in text.lines() {
-            let words: Vec<&str> = line
-                .split(';')
-                .next()
-                .unwrap_or("")
-                .split_whitespace()
-                .collect();
+            let (body, note) = line.split_once(';').unwrap_or((line, ""));
+            let words: Vec<&str> = body.split_whitespace().collect();
             let lower = |i: usize| words.get(i).map(|w| w.to_ascii_lowercase());
             match (lower(0).as_deref(), lower(1).as_deref()) {
                 (Some("model"), Some(id)) => h.models.push(Model {
                     id: id.into(),
+                    note: note.trim().into(),
                     rules: Vec::new(),
                 }),
                 (Some("keep"), Some("all")) => {
@@ -131,6 +139,117 @@ impl Hands {
             .filter(move |m| m.id.eq_ignore_ascii_case(id))
             .flat_map(|m| m.rules.iter())
     }
+
+    /// Whether any `model` line names `id` (even one with no rules).
+    pub fn names(&self, id: &str) -> bool {
+        let id = id.trim();
+        self.models.iter().any(|m| m.id.eq_ignore_ascii_case(id))
+    }
+
+    /// These rules under the player's: each model `user` names takes its
+    /// rules from `user` alone (none, if its entry is empty), the others
+    /// keep these.
+    pub fn with_user(&self, user: &Hands) -> Hands {
+        let mut models: Vec<Model> = self
+            .models
+            .iter()
+            .filter(|m| !user.names(&m.id))
+            .cloned()
+            .collect();
+        models.extend(user.models.iter().cloned());
+        Hands { models }
+    }
+
+    /// Sets model `id`'s rules to `rules` (one entry, replacing any before),
+    /// keeping its note unless `note` is given.
+    pub fn set(&mut self, id: &str, note: Option<&str>, rules: Vec<Rule>) {
+        let id = id.trim();
+        let old = self
+            .models
+            .iter()
+            .find(|m| m.id.eq_ignore_ascii_case(id))
+            .map(|m| m.note.clone());
+        self.remove(id);
+        self.models.push(Model {
+            id: id.to_ascii_lowercase(),
+            note: note.map(String::from).or(old).unwrap_or_default(),
+            rules,
+        });
+    }
+
+    /// Drops every entry for model `id`.
+    pub fn remove(&mut self, id: &str) {
+        let id = id.trim();
+        self.models.retain(|m| !m.id.eq_ignore_ascii_case(id));
+    }
+
+    /// The file's text: `header` (each line made a comment), then each
+    /// model's line and its rules, numbers joined into ranges. Reading it
+    /// back gives the same rules (each model's in a fixed order: `keep
+    /// all`, drops, keeps).
+    pub fn write(&self, header: &str) -> String {
+        let mut out = String::new();
+        for line in header.lines() {
+            out.push_str(&if line.is_empty() {
+                ";\n".into()
+            } else {
+                format!("; {line}\n")
+            });
+        }
+        for m in &self.models {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&format!("model {}", m.id));
+            if !m.note.is_empty() {
+                out.push_str(&format!("  ; {}", m.note));
+            }
+            out.push('\n');
+            if m.rules.contains(&Rule::KeepAll) {
+                out.push_str("keep all\n");
+            }
+            for (verb, keep) in [("drop", false), ("keep", true)] {
+                for (kind, owner) in [("owner", true), ("piece", false)] {
+                    let mut ns: Vec<i64> = m
+                        .rules
+                        .iter()
+                        .filter_map(|r| match (*r, keep, owner) {
+                            (Rule::Drop(Part::Owner(o)), false, true)
+                            | (Rule::Keep(Part::Owner(o)), true, true) => Some(i64::from(o)),
+                            (Rule::Drop(Part::Piece(p)), false, false)
+                            | (Rule::Keep(Part::Piece(p)), true, false) => Some(i64::from(p)),
+                            _ => None,
+                        })
+                        .collect();
+                    ns.sort_unstable();
+                    ns.dedup();
+                    if !ns.is_empty() {
+                        out.push_str(&format!("{verb} {kind} {}\n", ranges(&ns)));
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Sorted, distinct numbers as `a-b` runs and single numbers.
+fn ranges(ns: &[i64]) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < ns.len() {
+        let mut j = i;
+        while j + 1 < ns.len() && ns[j + 1] == ns[j] + 1 {
+            j += 1;
+        }
+        parts.push(if j == i {
+            format!("{}", ns[i])
+        } else {
+            format!("{}-{}", ns[i], ns[j])
+        });
+        i = j + 1;
+    }
+    parts.join(" ")
 }
 
 #[cfg(test)]
@@ -178,6 +297,62 @@ mod tests {
         );
         assert_eq!(h.rules_for("sha256:000").count(), 0);
         assert_eq!(Hands::parse(b""), Hands::default());
+    }
+
+    #[test]
+    fn written_rules_read_back_the_same() {
+        let text = b"model sha256:AB ; WEAPONS/RIFLE.CAR\n\
+            drop piece 7 3 4 5\n\
+            keep owner 2\n\
+            drop owner 1-23 26\n\
+            keep all\n\
+            model sha256:cd\n";
+        let h = Hands::parse(text);
+        let out = h.write("The player's weapon hands.\n\nWritten by c2-pc hands.");
+        assert!(out.starts_with("; The player's weapon hands.\n;\n; Written by c2-pc hands.\n"));
+        assert!(out.contains("model sha256:ab  ; WEAPONS/RIFLE.CAR\nkeep all\n"));
+        assert!(out.contains("drop owner 1-23 26\ndrop piece 3-5 7\nkeep owner 2\n"));
+        let back = Hands::parse(out.as_bytes());
+        assert_eq!(back.models.len(), 2);
+        assert_eq!(back.models[0].note, "WEAPONS/RIFLE.CAR");
+        assert!(back.names("sha256:cd"), "an empty entry is kept");
+        assert_eq!(back.rules_for("sha256:cd").count(), 0);
+        let sorted = |h: &Hands| {
+            let mut r: Vec<Rule> = h.rules_for("sha256:ab").copied().collect();
+            r.sort_by_key(|r| alloc::format!("{r:?}"));
+            r
+        };
+        assert_eq!(sorted(&back), sorted(&h));
+    }
+
+    #[test]
+    fn the_players_entry_replaces_the_games() {
+        let game = Hands::parse(b"model sha256:aa\ndrop piece 1\nmodel sha256:bb\ndrop owner 3\n");
+        let mut user = Hands::default();
+        user.set(
+            "SHA256:AA",
+            Some("PISTOL.CAR"),
+            vec![Rule::Keep(Part::Piece(2))],
+        );
+        user.set("sha256:cc", None, Vec::new());
+        let both = game.with_user(&user);
+        let aa: Vec<Rule> = both.rules_for("sha256:aa").copied().collect();
+        assert_eq!(
+            aa,
+            vec![Rule::Keep(Part::Piece(2))],
+            "not added to the game's"
+        );
+        assert_eq!(
+            both.rules_for("sha256:bb").count(),
+            1,
+            "others keep the game's"
+        );
+        assert!(both.names("sha256:cc"));
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        assert_eq!(user.models.len(), 2, "set replaces");
+        assert_eq!(user.models[1].note, "PISTOL.CAR", "and keeps the note");
+        user.remove("sha256:AA");
+        assert!(!user.names("sha256:aa"));
     }
 
     #[test]

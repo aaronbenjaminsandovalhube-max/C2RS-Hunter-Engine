@@ -393,6 +393,12 @@ impl Launcher {
                 };
                 crate::android::package(&work, &base, &apk, balance.as_deref(), &app_id, &out)
                     .map_err(|e| e.to_string())?;
+                let game = out.join("files/game");
+                match crate::hands::bake(&game, &crate::hands::player()) {
+                    Ok(0) => {}
+                    Ok(n) => job.log(format!("Your weapon hands for {n} model(s) go with it")),
+                    Err(e) => return Err(format!("{}: {e}", game.display())),
+                }
                 job.log(format!("Android package ready: {}", out.display()));
                 Ok(())
             })),

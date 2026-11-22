@@ -205,3 +205,56 @@ fn overrides_by_content_add_and_remove_parts() {
     assert_eq!(hidden(&mask, &one), arm.collect::<Vec<_>>());
     assert_eq!(mask.apply(&one).faces.len(), g.len());
 }
+
+#[test]
+fn turning_a_piece_over_writes_the_least_rules() {
+    use c2_formats::hands::{Part, Rule};
+    let (m, hand, gun) = rifle();
+    let piece_of = pieces(&m);
+    let (hand_piece, gun_piece) = (piece_of[hand.start], piece_of[gun.start]);
+    let faces_of =
+        |p: u32| -> Vec<usize> { (0..m.faces.len()).filter(|&k| piece_of[k] == p).collect() };
+    // The recognised hand shown again: a keep.
+    let rules = toggle_piece(&m, &piece_of, &[], hand_piece);
+    assert_eq!(rules, vec![Rule::Keep(Part::Piece(hand_piece))]);
+    assert_eq!(HandMask::with_rules(&m, &rules).hidden_faces(), 0);
+    // And hidden once more: no rule needed, back to what was recognised.
+    let rules = toggle_piece(&m, &piece_of, &rules, hand_piece);
+    assert!(rules.is_empty());
+    // A gun part hidden: a drop, and only its faces.
+    let rules = toggle_piece(&m, &piece_of, &rules, gun_piece);
+    assert_eq!(rules, vec![Rule::Drop(Part::Piece(gun_piece))]);
+    let mask = HandMask::with_rules(&m, &rules);
+    assert!(faces_of(gun_piece).iter().all(|&k| mask.hides(k)));
+    assert_eq!(
+        mask.hidden_faces(),
+        m.faces.len(),
+        "the hand still hidden too"
+    );
+    // Under `keep all`, hiding the hand needs its own drop.
+    let rules = toggle_piece(&m, &piece_of, &[Rule::KeepAll], hand_piece);
+    assert_eq!(
+        rules,
+        vec![Rule::KeepAll, Rule::Drop(Part::Piece(hand_piece))]
+    );
+}
+
+#[test]
+fn a_partly_hidden_piece_is_hidden_whole() {
+    use c2_formats::hands::{Part, Rule};
+    let (m, _, gun) = rifle();
+    let piece_of = pieces(&m);
+    let p = piece_of[gun.start];
+    // One bone of the gun's strip hidden: the piece shows in part.
+    let rules = vec![Rule::KeepAll, Rule::Drop(Part::Owner(24))];
+    let before = HandMask::with_rules(&m, &rules);
+    assert!(gun.clone().any(|k| before.hides(k)) && !gun.clone().all(|k| before.hides(k)));
+    let rules = toggle_piece(&m, &piece_of, &rules, p);
+    let after = HandMask::with_rules(&m, &rules);
+    assert!(gun.clone().all(|k| after.hides(k)));
+    // Turned over again: all of it shows, the bone rule notwithstanding.
+    let rules = toggle_piece(&m, &piece_of, &rules, p);
+    assert!(rules.contains(&Rule::Keep(Part::Piece(p))));
+    let shown = HandMask::with_rules(&m, &rules);
+    assert!(gun.clone().all(|k| !shown.hides(k)));
+}

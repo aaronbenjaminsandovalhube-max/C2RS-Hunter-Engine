@@ -221,6 +221,65 @@ impl Gpu {
         self.adapter.get_info()
     }
 
+    /// Runs `build` and returns the first GPU error it raised (a shader the
+    /// driver cannot build, a limit it lacks) as an error naming the driver,
+    /// in place of wgpu's default handler, which aborts the process.
+    pub fn guarded<T>(&self, what: &str, build: impl FnOnce() -> Result<T>) -> Result<T> {
+        let internal = self.device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let built = build();
+        let error = pollster::block_on(validation.pop()).or(pollster::block_on(internal.pop()));
+        if let Some(e) = error {
+            return Err(anyhow!(
+                "{what} needs a feature this graphics driver ({}) lacks: {e}",
+                self.adapter_info().name
+            ));
+        }
+        built
+    }
+
+    /// A 2D texture of map data for `textureLoad`, the vertex shaders' way
+    /// to read it: some drivers (Mesa's r600 for Terascale 2 GPUs) have no
+    /// storage buffers in the vertex stage, and every driver has textures
+    /// there. `data` fills rows of `width` texels of `format`; a short last
+    /// row is padded with zeros, and no data makes one zero texel.
+    pub fn data_texture(
+        &self,
+        label: &str,
+        format: wgpu::TextureFormat,
+        width: u32,
+        data: &[u8],
+    ) -> wgpu::TextureView {
+        use wgpu::util::DeviceExt as _;
+        // Uncompressed colour formats only, which all have a texel size.
+        let texel = format.block_copy_size(None).unwrap_or(4) as usize;
+        let texels = data.len() / texel;
+        let width = width.clamp(1, texels.max(1) as u32);
+        let height = texels.div_ceil(width as usize).max(1) as u32;
+        let mut bytes = data[..texels * texel].to_vec();
+        bytes.resize((width * height) as usize * texel, 0);
+        let tex = self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &bytes,
+        );
+        tex.create_view(&wgpu::TextureViewDescriptor::default())
+    }
+
     pub fn offscreen(size: (u32, u32)) -> Result<(Self, Target)> {
         let instance = instance(None);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -338,7 +397,16 @@ impl Gpu {
         layers: &[&[u8]],
         mips: bool,
     ) -> wgpu::TextureView {
-        let n = (layers.len() as u32).clamp(1, self.max_layers);
+        let mut n = (layers.len() as u32).clamp(1, self.max_layers);
+        // wgpu's GL backend picks a texture's kind from its layer count
+        // (wgpu-hal gles: `get_info_from_desc`): one layer makes a plain 2D
+        // texture, and 6k layers on a square a cube map. A 2D array view
+        // reads neither, so those models drew black or with another bound
+        // texture. One unused layer more keeps it an array; the shaders never
+        // index it.
+        if n == 1 || (width == height && n.is_multiple_of(6)) {
+            n = (n + 1).min(self.max_layers);
+        }
         let size = wgpu::Extent3d {
             width,
             height,

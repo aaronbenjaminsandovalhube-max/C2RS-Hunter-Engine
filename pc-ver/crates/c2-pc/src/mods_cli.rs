@@ -605,6 +605,9 @@ pub fn prepare_build(
         }
     }
     c2_mods::weapon_rules::push(&mut pack.vfs, &r.settings.weapon_restrictions)?;
+    if c2_mods::hands::push(&mut pack.vfs, &r.settings.hands)? {
+        pack.notes.push("weapon hand rules applied".into());
+    }
     if r.settings.push_rules(&mut pack.vfs)? {
         pack.notes.push("instance rules applied".into());
     }

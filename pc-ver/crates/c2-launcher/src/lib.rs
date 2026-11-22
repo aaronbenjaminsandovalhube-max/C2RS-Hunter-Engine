@@ -12,6 +12,7 @@ mod cia;
 mod config;
 mod console;
 mod game_cfg;
+mod hands;
 mod instances;
 mod jobs;
 mod publish;

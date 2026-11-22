@@ -1,6 +1,6 @@
-// VR's fragment entries for the PC's models (appended to common.wgsl and
-// c2-pc's model.wgsl): `fs_opaque` and `fs_blend` with the sRGB transfer
-// undone, as in terrain_vr.wgsl.
+// VR's fragment entries and ground light for the PC's models (appended to
+// common.wgsl and c2-pc's model.wgsl): `fs_opaque` and `fs_blend` with the
+// sRGB transfer undone, as in terrain_vr.wgsl.
 
 fn to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
@@ -37,4 +37,14 @@ fn zone_glow(world: vec3<f32>, a: f32) -> vec3<f32> {
 
 fn zone_fog_under_water() -> bool {
     return false;
+}
+
+// model.wgsl's ground light in the headset: a storage buffer, one cell per
+// word, dawn/day/night light in its low three bytes (the PC reads a texture,
+// c2-pc model_data.wgsl).
+@group(1) @binding(2) var<storage, read> ground: array<u32>;
+
+fn ground_cell(x: i32, y: i32) -> vec3<u32> {
+    let w = ground[min(u32(y * 1024 + x), arrayLength(&ground) - 1u)];
+    return vec3<u32>(w & 255u, (w >> 8u) & 255u, (w >> 16u) & 255u);
 }

@@ -203,6 +203,13 @@ fn random(area: &c2_core::area::Area, x: usize, y: usize) -> u32 {
     r.unwrap_or(0).clamp(0, 1023) as u32
 }
 
+/// `terrain.wgsl` with its map data (`terrain_data.wgsl`).
+pub(super) const TERRAIN_WGSL: &str = concat!(
+    include_str!("../shaders/terrain_data.wgsl"),
+    "\n",
+    include_str!("../shaders/terrain.wgsl")
+);
+
 pub struct TerrainRenderer {
     ground: wgpu::RenderPipeline,
     water: wgpu::RenderPipeline,
@@ -251,8 +258,10 @@ impl TerrainRenderer {
                 [level, w.texture_index as f32, w.transp.max(0.0), 0.0]
             })
             .collect();
+        // A water's index is a cell's byte, 255 for none.
+        waters.truncate(255);
         if waters.is_empty() {
-            waters.push([0.0; 4]); // storage buffers can't be empty
+            waters.push([0.0; 4]); // textures can't be empty
         }
         let rgba: Vec<Vec<u8>> = area
             .rsc
@@ -270,18 +279,13 @@ impl TerrainRenderer {
         let mut sky_map = area.rsc.sky_map.clone();
         sky_map.resize(128 * 128, 0);
 
-        let mk = |label, contents: &[u8], usage| {
-            gpu.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents,
-                    usage,
-                })
-        };
-        let storage = wgpu::BufferUsages::STORAGE;
-        let cell_buf = mk("cells", bytemuck::cast_slice(&cells), storage);
-        let water_buf = mk("waters", bytemuck::cast_slice(&waters), storage);
-        let sky_buf = mk("sky map", &sky_map, storage);
+        // Read in the vertex shader with `textureLoad` (terrain_data.wgsl).
+        use wgpu::TextureFormat as F;
+        let size = c2_formats::map::MAP_SIZE as u32;
+        let cells = gpu.data_texture("cells", F::Rgba32Uint, size, bytemuck::cast_slice(&cells));
+        let n = waters.len() as u32;
+        let waters = gpu.data_texture("waters", F::Rgba32Float, n, bytemuck::cast_slice(&waters));
+        let sky_map = gpu.data_texture("sky map", F::R8Uint, 128, &sky_map);
         let params = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("terrain params"),
             size: std::mem::size_of::<TerrainParams>() as u64,
@@ -294,12 +298,12 @@ impl TerrainRenderer {
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("terrain"),
                 entries: &[
-                    storage_entry(0),
-                    storage_entry(1),
+                    data_entry(0, DataKind::Uint, wgpu::ShaderStages::VERTEX),
+                    data_entry(1, DataKind::Float, wgpu::ShaderStages::VERTEX),
                     uniform_entry(2, wgpu::ShaderStages::VERTEX),
                     t0,
                     t1,
-                    storage_entry(5),
+                    data_entry(5, DataKind::Uint, wgpu::ShaderStages::VERTEX),
                 ],
             });
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -308,11 +312,11 @@ impl TerrainRenderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: cell_buf.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&cells),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: water_buf.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&waters),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -328,12 +332,12 @@ impl TerrainRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: sky_buf.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&sky_map),
                 },
             ],
         });
         let pl = pipeline_layout(gpu, "terrain", &[&globals.layout, &layout]);
-        let module = shader(gpu, "terrain", include_str!("../shaders/terrain.wgsl"));
+        let module = shader(gpu, "terrain", TERRAIN_WGSL);
         let buffers = [Some(wgpu::VertexBufferLayout {
             array_stride: std::mem::size_of::<[i32; 4]>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,

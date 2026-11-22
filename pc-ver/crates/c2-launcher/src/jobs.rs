@@ -250,7 +250,8 @@ impl Job {
                 // prevents an import/rebuild from replacing data the game uses.
                 if let Some(err) = child.stderr.take() {
                     for line in BufReader::new(err).lines().map_while(Result::ok) {
-                        if line.contains("Error") || line.contains("ERROR") {
+                        // Case-insensitive: wgpu's abort line reads "wgpu error:".
+                        if line.to_ascii_lowercase().contains("error") {
                             self.log(line);
                         }
                     }

@@ -65,6 +65,26 @@ impl Launcher {
         }
     }
 
+    /// The weapon hands editor (`c2-pc hands`) on the game Play would
+    /// start: the same arguments, so it opens the instance's combined game.
+    pub(super) fn weapon_hands(&mut self) {
+        if !self.can_start_operation() {
+            return;
+        }
+        let Some(pc) = find_tool("c2-pc", self.cfg.tools.as_deref()) else {
+            self.ui.note = Some((
+                "c2-pc not found: set the tools folder in Settings.".into(),
+                theme::red(),
+            ));
+            return;
+        };
+        let steps = vec![Step::Launch {
+            program: pc,
+            args: hands_args(self.play_args()),
+        }];
+        self.start_job("Weapon hands editor", steps);
+    }
+
     /// The same game in a VR headset (`c2-vr`, README M17): it checks the
     /// OpenXR runtime and the game, its findings in the log. A first draft:
     /// it shows a test scene in the headset, not the game yet; run and
@@ -85,5 +105,22 @@ impl Launcher {
             args: self.play_args(),
         }];
         self.start_job("Starting the game in VR", steps);
+    }
+}
+
+/// `play`'s arguments for the hands editor: the command renamed.
+fn hands_args(mut play: Vec<String>) -> Vec<String> {
+    if let Some(cmd) = play.first_mut() {
+        *cmd = "hands".into();
+    }
+    play
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_hands_editor_opens_the_game_play_would() {
+        let args = super::hands_args(vec!["play".into(), "GAME".into(), "--recipe".into()]);
+        assert_eq!(args, ["hands", "GAME", "--recipe"]);
     }
 }

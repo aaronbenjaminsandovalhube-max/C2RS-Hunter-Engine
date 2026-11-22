@@ -959,10 +959,50 @@ keep piece 2              ; show these pieces, whatever else says
 A piece is a connected part of the mesh: faces that share a vertex, or
 have vertices at exactly the same place, numbered from 0 by their first
 face. `c2-pc` logs each weapon's digest, what decided its mask and how many
-faces were hidden when its armoury file opens. There is no tool for picking
-pieces yet, so a mod gun's pieces are found by hand for now. Two mods that
-both ship `_HANDS.TXT` don't merge: the later one's file wins, as with any
-file.
+faces were hidden when its armoury file opens. Two mods that both ship
+`_HANDS.TXT` don't merge: the later one's file wins, as with any file.
+
+**The hands editor** picks pieces by clicking them. In the launcher it is an
+instance's **Options > Weapon hands...** (that instance's game, mods' weapons
+included); from a terminal:
+
+```
+c2-pc hands <GAME_DIR|HUNTDAT|WEAPONS dir|file.car>
+```
+
+Hidden parts are tinted red. Click a piece to hide or show it; `H` shows the
+gun alone as the armoury draws it; `R` goes back to the game's rules for that
+model; `[` `]` change file; `N`/`P` and `Space` choose and play animations;
+drag to orbit, wheel to zoom. The window title names the piece under the
+cursor and its bones. Each change is saved at once to the player's own
+`hands.txt` in the data folder (`~/.local/share/c2rs` on Linux, `%APPDATA%\c2rs`
+on Windows), whose entry for a model replaces the game's `_HANDS.TXT` rules
+for it. Android and Windows packages built by the launcher carry these
+choices in their game's `_HANDS.TXT` (rebuild the package after editing).
+The editor also prints the model's lines; paste them into your mod's
+`HUNTDAT/_HANDS.TXT` to ship them.
+
+**In a recipe.** To share your choices with an instance, open its recipe
+editor's Advanced page, **Weapon hands**, and press **Add my weapon hands**:
+it copies your rules for the weapon models this instance uses (its add-ons'
+and its base game's) into the recipe, where each entry can be removed again.
+Everyone who builds or imports the recipe gets them on every platform, and
+**Export...** shares them. By hand:
+
+```toml
+[[settings.hands]]
+model = "sha256:<hex digest of the .CAR>"   # as in [[mods]] files
+note = "HUNTDAT/WEAPONS/LEVER.CAR"          # for readers only
+keep_all = false                            # ignore what was recognised
+drop_pieces = [3, 4]
+keep_pieces = [1]
+drop_owners = []                            # bones, as `drop owner`
+keep_owners = []
+```
+
+The build writes these into the game's `_HANDS.TXT`. For a model it names,
+the recipe's rules replace the mods' own; a player's `hands.txt` still goes
+over both. They change no hunt, so Play Vanilla keeps them.
 
 ### DHC OS terminal rules
 

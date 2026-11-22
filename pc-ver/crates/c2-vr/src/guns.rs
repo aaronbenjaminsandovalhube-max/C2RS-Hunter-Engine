@@ -1,8 +1,8 @@
 //! Guns held in VR (GAMEPLAN "Hands-on hunting"): each weapon's `.CAR`
 //! drawn without the hunter's arms, which the tracked hands replace. The
 //! arms are found by `c2_core::hands` (the original hand rig, or the
-//! game's `_HANDS.TXT` overrides) and left out of a copy of the mesh; the
-//! game's file and the flat game's first-person weapon are untouched. A
+//! game's `_HANDS.TXT` overrides under the player's) and left out of a
+//! copy of the mesh; the game's file and the flat game's first-person weapon are untouched. A
 //! gun whose arms aren't found is not holdable: drawn whole, its arms would
 //! float in front of the player's own hands.
 //!
@@ -79,15 +79,38 @@ impl HeldGun {
     }
 }
 
+/// The player's own rules file (`c2-pc hands` writes it): `hands.txt` in
+/// the user data folder, found as `c2-pc`'s `save::data_dir` finds it.
+fn user_hands() -> Hands {
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        env("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
+    };
+    base.map(|b| b.join("c2rs").join(c2_formats::hands::USER_FILE))
+        .and_then(|p| std::fs::read(p).ok())
+        .map(|b| Hands::parse(&b))
+        .unwrap_or_default()
+}
+
 /// The game's weapons (`res`'s, in order) as held guns, read from the
 /// first of `huntdat` (overlays first) that has each file; the overrides
-/// from the first `_HANDS.TXT`. None where a weapon's model doesn't load.
+/// from the first `_HANDS.TXT`, under the player's own. None where a
+/// weapon's model doesn't load.
 pub fn load(huntdat: &[PathBuf], res: &ResData) -> Vec<Option<HeldGun>> {
     let find = |name: &str| huntdat.iter().find_map(|d| crate::hunt::find_file(d, name));
     let overrides = find(c2_formats::hands::PATH.trim_start_matches("HUNTDAT/"))
         .and_then(|p| std::fs::read(p).ok())
         .map(|b| Hands::parse(&b))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .with_user(&user_hands());
     res.weapons
         .iter()
         .map(|d| {

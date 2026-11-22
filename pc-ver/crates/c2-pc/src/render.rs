@@ -14,12 +14,31 @@ fn shader(gpu: &Gpu, label: &str, body: &str) -> wgpu::ShaderModule {
     gpu.device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(label),
-            source: wgpu::ShaderSource::Wgsl(format!("{COMMON}\n{FOG_ZONES}\n{body}").into()),
+            source: wgpu::ShaderSource::Wgsl(shader_source(body).into()),
         })
+}
+
+/// A shader's whole source: `body` after the shared globals and fog zones.
+fn shader_source(body: &str) -> String {
+    format!("{COMMON}\n{FOG_ZONES}\n{body}")
 }
 
 /// Zones in `fog_zones.wgsl` (`FogsMap` entries are bytes).
 const FOG_ZONE_SLOTS: usize = 256;
+
+/// `FogsMap` cells per side (one per 2x2 map cells).
+const FOG_MAP_SIZE: u32 = 512;
+
+/// `model.wgsl` with its ground light (`model_data.wgsl`).
+const MODEL_WGSL: &str = concat!(
+    include_str!("shaders/model_data.wgsl"),
+    "\n",
+    include_str!("shaders/model.wgsl")
+);
+
+fn model_shader(gpu: &Gpu) -> wgpu::ShaderModule {
+    shader(gpu, "model", MODEL_WGSL)
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -104,15 +123,12 @@ impl Globals {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let mut cells = map.to_vec();
-        cells.resize(cells.len().next_multiple_of(4).max(4), 0);
-        let cells = gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("fog zone map"),
-                contents: &cells,
-                usage: wgpu::BufferUsages::STORAGE,
-            });
+        let cells = gpu.data_texture(
+            "fog zone map",
+            wgpu::TextureFormat::R8Uint,
+            FOG_MAP_SIZE,
+            map,
+        );
         let zones = gpu
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -120,15 +136,13 @@ impl Globals {
                 contents: bytemuck::cast_slice(&fog_zone_data(fogs)),
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
-        let mut cells_entry = storage_entry(1);
-        cells_entry.visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let layout = gpu
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("globals"),
                 entries: &[
                     uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
-                    cells_entry,
+                    data_entry(1, DataKind::Uint, wgpu::ShaderStages::VERTEX_FRAGMENT),
                     uniform_entry(2, wgpu::ShaderStages::VERTEX_FRAGMENT),
                 ],
             });
@@ -142,7 +156,7 @@ impl Globals {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: cells.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&cells),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -273,14 +287,30 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
     }
 }
 
-fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+/// The texel type of a [`data_entry`].
+#[derive(Clone, Copy)]
+enum DataKind {
+    Uint,
+    Float,
+}
+
+/// Map data the vertex shader reads with `textureLoad` (`Gpu::data_texture`).
+fn data_entry(
+    binding: u32,
+    kind: DataKind,
+    visibility: wgpu::ShaderStages,
+) -> wgpu::BindGroupLayoutEntry {
+    let sample_type = match kind {
+        DataKind::Uint => wgpu::TextureSampleType::Uint,
+        DataKind::Float => wgpu::TextureSampleType::Float { filterable: false },
+    };
     wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::VERTEX,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: false,
-            min_binding_size: None,
+        visibility,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
         },
         count: None,
     }
@@ -716,7 +746,7 @@ const INSTANCE_ATTRS: [wgpu::VertexAttribute; 5] =
 impl ModelRenderer {
     /// `textures`: one 256x256 RGBA8 texture per model, indexed by `Instance::layer`.
     pub fn new(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
-        Self::with_entry(gpu, globals, textures, "vs", &[0; 4])
+        Self::with_entry(gpu, globals, textures, "vs", &[])
     }
 
     /// For an area's objects: `light_map` (1024x1024) lights instances with
@@ -728,24 +758,21 @@ impl ModelRenderer {
         textures: &[&[u8]],
         light_map: &[[u8; 3]],
     ) -> Self {
-        let mut packed: Vec<u8> = light_map
+        let packed: Vec<u8> = light_map
             .iter()
             .flat_map(|v| [v[0], v[1], v[2], 0])
             .collect();
-        if packed.is_empty() {
-            packed.resize(4, 0);
-        }
         Self::with_entry(gpu, globals, textures, "vs", &packed)
     }
 
     /// For the first-person weapon (always in front of the world).
     pub fn near(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
-        Self::with_entry(gpu, globals, textures, "vs_near", &[0; 4])
+        Self::with_entry(gpu, globals, textures, "vs_near", &[])
     }
 
     /// Additive, depth-tested (water rings).
     pub fn additive(gpu: &Gpu, globals: &Globals, textures: &[&[u8]]) -> Self {
-        let mut r = Self::with_entry(gpu, globals, textures, "vs", &[0; 4]);
+        let mut r = Self::with_entry(gpu, globals, textures, "vs", &[]);
         r.opaque = r.blend_variant(gpu, globals, "fs_add", Blend::AdditiveDepth);
         r.cutout = r.blend_variant(gpu, globals, "fs_add", Blend::AdditiveDepth);
         r.blend = r.blend_variant(gpu, globals, "fs_add", Blend::AdditiveDepth);
@@ -760,7 +787,7 @@ impl ModelRenderer {
         blend: Blend,
     ) -> wgpu::RenderPipeline {
         let layout = pipeline_layout(gpu, "model", &[&globals.layout, &self.tex_layout]);
-        let module = shader(gpu, "model", include_str!("shaders/model.wgsl"));
+        let module = model_shader(gpu);
         let buffers = model_buffers();
         pipeline(
             gpu,
@@ -790,15 +817,20 @@ impl ModelRenderer {
             .device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("model tex"),
-                entries: &[t0, t1, storage_entry(2)],
+                entries: &[
+                    t0,
+                    t1,
+                    data_entry(2, DataKind::Uint, wgpu::ShaderStages::VERTEX),
+                ],
             });
-        let ground = gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("ground light"),
-                contents: ground,
-                usage: wgpu::BufferUsages::STORAGE,
-            });
+        // One texel per map cell (`model_data.wgsl`); one dark texel for
+        // models that are not ground-lit.
+        let ground = gpu.data_texture(
+            "ground light",
+            wgpu::TextureFormat::Rgba8Uint,
+            c2_formats::map::MAP_SIZE as u32,
+            ground,
+        );
         let sampler = gpu.sampler(crate::gpu::world_linear(), false);
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("model tex"),
@@ -814,12 +846,12 @@ impl ModelRenderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: ground.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&ground),
                 },
             ],
         });
         let layout = pipeline_layout(gpu, "model", &[&globals.layout, &tex_layout]);
-        let module = shader(gpu, "model", include_str!("shaders/model.wgsl"));
+        let module = model_shader(gpu);
         let buffers = model_buffers();
         let desc = |label, fs, blend| PipelineDesc {
             label,
@@ -962,6 +994,10 @@ mod water_tests;
 #[cfg(test)]
 #[path = "render_fog_tests.rs"]
 mod fog_tests;
+
+#[cfg(test)]
+#[path = "render_shader_tests.rs"]
+mod shader_tests;
 
 mod sky;
 pub use sky::SkyRenderer;

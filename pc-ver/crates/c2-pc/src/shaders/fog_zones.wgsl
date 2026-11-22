@@ -18,8 +18,10 @@ struct FogZones {
     shape: array<vec4<f32>, 256>,
 };
 
-// `FogsMap`, four entries per word.
-@group(0) @binding(1) var<storage, read> fog_cells: array<u32>;
+// `FogsMap`: 512x512 R8Uint (1x1 zero for none), read with `textureLoad`,
+// which every driver allows in the vertex shader (Mesa's r600 has no
+// vertex-stage storage buffers).
+@group(0) @binding(1) var fog_cells: texture_2d<u32>;
 @group(0) @binding(2) var<uniform> fog_zones: FogZones;
 
 // The camera is under water with the original's fog on.
@@ -36,11 +38,11 @@ fn fog_zone_at(x: f32, z: f32) -> u32 {
     if (cx >= 512u || cz >= 512u) {
         return 0u;
     }
-    let i = cz * 512u + cx;
-    if (i / 4u >= arrayLength(&fog_cells)) {
+    let c = vec2<u32>(cx, cz);
+    if (any(c >= textureDimensions(fog_cells))) {
         return 0u;
     }
-    let zone = (fog_cells[i / 4u] >> ((i % 4u) * 8u)) & 0xffu;
+    let zone = textureLoad(fog_cells, c, 0).r;
     return select(0u, zone, fog_zones.shape[zone].z > 0.5);
 }
 

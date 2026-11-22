@@ -2,11 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+
+- PC, Android: hunts and the 3D model viewers no longer need storage buffers in
+  the vertex shader, which some older drivers lack (Mesa's r600, for Radeon HD
+  5000 and 6000 series GPUs on Linux). The terrain, fog zones and model light
+  read their map data from textures. A shader or limit the driver lacks now
+  ends the hunt's loading with a message instead of closing the game.
+- PC, Android (OpenGL backend): texture arrays with one layer, or with a
+  multiple of six on a square texture, were taken for plain or cube textures,
+  so some models drew black or with another model's texture.
+
 ## 0.8.0 — 2026-11-18
 
-The Advanced DHC OS UI (map, dinosaur and gun carousels), the Field Guide with
-hunter records and tallies, Android on a PC base, and a launcher storage view.
-Notes: `docs/releases/v0.8.0.md`.
+The Advanced DHC OS UI (map, dinosaur and gun carousels) with Worlds (map
+groups), a species registry and the Variant manager, creature behavior phases 1
+and 2, the Field Guide with hunter records, tallies and console support, Android
+on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
 
 ### Added
 
@@ -26,6 +38,45 @@ Notes: `docs/releases/v0.8.0.md`.
   menus.
 - Launcher: Settings > Storage shows data and build-output sizes and removes
   known leftover install and backup folders after confirmation.
+- Species registry (PC, Android, 3DS, Wii U; on by default on PC, set with
+  `[settings.species] registry = "off" | "shadow" | "active"`): one list of
+  species and skins across the base game, standalones and add-ons, with
+  stable variant IDs. A recipe can place, merge or leave out skins, set scores
+  and spawn shares (`[[settings.species.rarity]]`) and link species across
+  mods (`[[settings.species.link]]`). A model-only skin spawns with a copy of
+  its species' entry. Recipes that use scores, rarity or links are written as
+  schema 2. Hunter records, the Field Guide and trophies use the registry's
+  names, so each skin is recorded and unlocked on its own.
+- Variant manager (launcher, Add-ons page): every hunt-menu entry with its
+  skins, spawn shares, score and menu identity, with a preview of what a build
+  would change. Variant cards from earlier recipes convert to links, and
+  add-on characters that a later add-on replaces are listed.
+- `c2-pc mod estimate` and the launcher's species panel show each skin's share
+  of simulated hunts, labelled as estimates.
+- Field Guide: search and filters for kind, status and map; a skin box for
+  animals with several skins; unidentified species listed as "???" with the
+  maps they are reported on; ambient and aquatic animals; herds and young shown
+  in a file. A mod can ship a picture per model in `MENU/PICS/SKINS/`.
+- Field Guide on the 3DS and Wii U: filtered lists, 2D pictures, and skins drawn
+  from their models. The Wii U gains the DHC OS look (Settings: `dhc_terminal`,
+  on by default), with a boot log and setup lists.
+- Worlds (map groups): `[[settings.dhc.map_groups]]` names a set of maps, with
+  animals and weapons exclusive to it. Maps outside every group fall under an
+  automatic "Other maps" World, and hidden items are refused by every platform.
+  The Advanced DHC OS UI (PC, Android) opens on a World stage with a coloured
+  globe per World; choosing one limits the map carousel to its maps. The
+  launcher has a colour picker per World.
+- Creature behavior (`[settings.behavior] enabled`, PC and Android): per-animal
+  archetypes, sense multipliers and friend and foe lists; herds that wander near
+  their leader; juveniles that follow a guardian; adults that circle young
+  against a threat; and packs that share prey and close in from spread angles.
+  The launcher's Advanced tab has a per-animal grid. Existing AI is unchanged.
+- Predation: a "Custom" priority (`[settings.predation] priority = "custom"`)
+  gives a per-animal preference for the hunter.
+- Launcher: a one-time notice that recipes made before 0.8.0 can behave
+  differently.
+- `c2-pc area|hunt --bench FRAMES` times frames with the ground drawn and
+  skipped.
 
 ### Changed
 
@@ -36,6 +87,10 @@ Notes: `docs/releases/v0.8.0.md`.
 - Dependencies: toml 1.1.8, toml_edit 0.25.19, glam 0.34.3, kira 0.12.6, wgpu
   and naga 30.0.2.
 - Dev builds use `debug = "line-tables-only"`.
+- Wii U: the flat `carnivores-probe` install is retired; installs are per
+  title. Saves and trophies are not migrated.
+- Wii U: a failed hunt load shows its reason and code on the title and returns
+  to the menu with the hunter's picks, instead of stopping until HOME.
 
 ### Fixed
 
@@ -45,6 +100,29 @@ Notes: `docs/releases/v0.8.0.md`.
   would close it off. Details in `docs/DECISIONS.md`.
 - `_PREDATION.TXT`: the fights flag is read without regard to case, so `True`
   or `On` no longer turns carnivore fights off.
+- Survival: the starting budget never falls below the automatic one (the
+  larger of 10 and twice the cheapest eligible price). A Wii U install locking
+  50 points against a Classic roster failed to load with error -24.
+- Add-on merge: a combined game's characters keep their own menu identity. An
+  add-on no longer gives Anachronous's area-9 Carnotaurus, a roamer, the
+  Genesis Carnotaurus slot, which brought it to every map as a target.
+- Dialect animals read the Modder's Edition `smellK` key as their smell
+  factor, as the original engine does, so they smell the hunter again. Console
+  packs need rebuilding to pick this up.
+- Add-ons with one copy per game (`C+`, `C2`, `ME_Res`, as in Saurophaganax)
+  use the copy made for each base, so the result no longer depends on the
+  folder the add-on was added from.
+- Species registry: a species whose call number names another entry's menu slot
+  (Genesis Troodon) is marked unselectable in active builds, so it is never
+  picked as that entry and still spawns and calls by its own rules.
+- Hunts with nearby seeds no longer start their skin streams with nearly the
+  same draw.
+
+### Internal
+
+- `c2-parity --picked` takes plain menu slots; a slot past the last is refused.
+- The Field Guide's shared 2D book (`c2_core::dhc::book`) serves the 3DS and
+  Wii U.
 
 ## 0.7.1 — 2026-11-17
 

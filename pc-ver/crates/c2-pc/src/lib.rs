@@ -18,6 +18,7 @@ pub mod cli;
 mod dinos;
 mod effects_view;
 mod gpu;
+mod hands_edit;
 mod hud;
 mod hunt_kit;
 mod hunt_view;

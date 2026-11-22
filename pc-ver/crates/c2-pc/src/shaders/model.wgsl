@@ -3,13 +3,14 @@
 
 @group(1) @binding(0) var tex: texture_2d_array<f32>;
 @group(1) @binding(1) var samp: sampler;
-// One cell per word: dawn/day/night light in its low three bytes (objects only).
-@group(1) @binding(2) var<storage, read> ground: array<u32>;
+// The ground light, read through `ground_cell(x, y)` (dawn, day and night
+// light of a map cell; objects only), which a prelude defines with its
+// binding 2: the PC's model_data.wgsl (a texture), the headset's
+// model_vr.wgsl (a storage buffer).
 
 fn cell_light(x: i32, y: i32) -> f32 {
-    let i = u32(clamp(y, 0, 1023) * 1024 + clamp(x, 0, 1023));
-    let w = ground[min(i, arrayLength(&ground) - 1u)];
-    return dot(vec3<f32>(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u)), g.daylight.xyz);
+    let c = ground_cell(clamp(x, 0, 1023), clamp(y, 0, 1023));
+    return dot(vec3<f32>(c), g.daylight.xyz);
 }
 
 // Game.cpp: GetLandLt2: the light at (x, z), bilinear between every other

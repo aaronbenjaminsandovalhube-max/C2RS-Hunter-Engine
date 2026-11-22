@@ -133,14 +133,7 @@ impl ModelView {
                 // Characters get no CalcLights in the original (commented out in
                 // LoadCharacterInfo), so they are unlit here too.
                 let gpu_model = GpuModel::new(gpu, &prepared, Vec::new());
-                // GLES infers a one-layer texture as D2 even though the shader
-                // samples D2Array. Two identical layers retain layer 0's pixels
-                // while ensuring a real array allocation on that backend.
-                let renderer = ModelRenderer::new(
-                    gpu,
-                    &self.globals,
-                    &[&prepared.texture_rgba, &prepared.texture_rgba],
-                );
+                let renderer = ModelRenderer::new(gpu, &self.globals, &[&prepared.texture_rgba]);
                 if car.as_ref().is_none_or(|c| self.anim >= c.animations.len()) {
                     self.anim = 0;
                 }

@@ -51,7 +51,15 @@ pub(in crate::menu) struct Viewer {
 }
 
 impl Viewer {
-    pub(in crate::menu) fn new(gpu: &Gpu, subject: Subject) -> Self {
+    /// `None` (logged) if the graphics driver cannot build it
+    /// (`Gpu::guarded`): the panel then shows no model.
+    pub(in crate::menu) fn new(gpu: &Gpu, subject: Subject) -> Option<Self> {
+        gpu.guarded("the 3D model viewer", || Ok(Self::build(gpu, subject)))
+            .map_err(|e| tracing::warn!("{e:#}"))
+            .ok()
+    }
+
+    fn build(gpu: &Gpu, subject: Subject) -> Self {
         // An area is seen from higher up, and framed closer: its square's
         // corners are what the diagonal measures, not its outline.
         let (prepared, anim, pitch, frame) = match subject {
@@ -62,13 +70,7 @@ impl Viewer {
         let globals = Globals::new(gpu);
         // Characters are unlit, as in the hunt (`model_view.rs`).
         let gpu_model = GpuModel::new(gpu, &prepared, Vec::new());
-        // Two identical layers: a one-layer array is a plain 2D texture
-        // on GLES (`model_view.rs`).
-        let renderer = ModelRenderer::new(
-            gpu,
-            &globals,
-            &[&prepared.texture_rgba, &prepared.texture_rgba],
-        );
+        let renderer = ModelRenderer::new(gpu, &globals, &[&prepared.texture_rgba]);
         let posed = anim
             .as_ref()
             .and_then(|c| pose_car(c.animations.first()?, c.mesh.vertices.len(), 0))

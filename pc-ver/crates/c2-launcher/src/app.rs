@@ -522,10 +522,14 @@ impl eframe::App for Launcher {
             if destination == crate::instances::Destination::PlayVanilla {
                 self.play_vanilla();
             }
+            if destination == crate::instances::Destination::WeaponHands {
+                self.weapon_hands();
+            }
             self.ui.tab = match destination {
                 crate::instances::Destination::Play
                 | crate::instances::Destination::PlayVr
-                | crate::instances::Destination::PlayVanilla => Tab::Instances,
+                | crate::instances::Destination::PlayVanilla
+                | crate::instances::Destination::WeaponHands => Tab::Instances,
                 crate::instances::Destination::Windows => Tab::Windows,
                 crate::instances::Destination::Android => Tab::Android,
                 crate::instances::Destination::ThreeDs => Tab::ThreeDs,

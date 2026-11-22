@@ -101,6 +101,8 @@ Mobile conversion and mixed-mod compatibility still need gameplay testing. See t
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
 4. Choose **New instance**, select your own game folder (the one that contains `HUNTDAT/`), save, then press **Play**.
 
+> **Older graphics cards:** hunts on some older GPUs and drivers, such as the Radeon HD 6630M on Linux (AMD Turks, Mesa r600), are newly supported and not yet confirmed on that hardware. If a hunt cannot start, the game reports why instead of closing.
+
 The download contains no game or mod files. Installation details, the launcher, the command line, controls and PC options are in [Playing on PC](docs/PLAYING.md). Windows specifics are in [Windows builds](docs/WINDOWS.md).
 
 To build from source, install stable Rust and run `cargo run --release -p c2-launcher --bin c2-launcher` from `pc-ver/`. Linux needs the ALSA and udev development packages; see [Playing on PC](docs/PLAYING.md#build-from-source).

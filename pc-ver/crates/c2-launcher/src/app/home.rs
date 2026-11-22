@@ -40,6 +40,7 @@ impl Launcher {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),
             Ask::PlayVr(p) => self.start(p, Destination::PlayVr),
+            Ask::WeaponHands(p) => self.start(p, Destination::WeaponHands),
             Ask::PlayVanilla(p) => self.start(p, Destination::PlayVanilla),
             Ask::Build(p) => {
                 // One platform: straight to it.

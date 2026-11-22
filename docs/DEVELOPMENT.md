@@ -107,6 +107,8 @@ cargo run --release -p c2-pc -- model ../source/c2-original/HUNTDAT            #
 cargo run --release -p c2-pc -- area  ../source/c2-original/HUNTDAT/AREAS/AREA1.MAP [--dusk|--night]
 ```
 Model viewer: drag to orbit, wheel to zoom, `[` `]` previous/next file, `N`/`P` animation, `Space` pause.
+Weapon hands editor: `cargo run --release -p c2-pc -- hands ../source/c2-original` — as the model viewer, plus
+click a mesh piece to hide or show it in gun-only views, `H` gun only, `R` the game's rules (docs/MODDING.md).
 Area viewer: `WASD` + `Q`/`E` to fly, drag to look, wheel = speed, `Shift` = fast, `+`/`-` view distance.
 Playing, the gamepad layout, the launchers and `.cia` builds: see the [README](../README.md).
 

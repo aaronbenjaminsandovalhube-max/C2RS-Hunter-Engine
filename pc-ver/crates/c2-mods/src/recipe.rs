@@ -99,6 +99,10 @@ pub struct Settings {
     /// Per-weapon ammo and trophy eligibility, matched by resource name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub weapon_restrictions: Vec<crate::weapon_rules::WeaponRule>,
+    /// Weapon hand rules by model (`[[settings.hands]]`, `crate::hands`):
+    /// written into the built game's `_HANDS.TXT`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hands: Vec<crate::hands::ModelHands>,
     /// Hunt pictures: the phone's or the PC's.
     #[serde(skip_serializing_if = "Pictures::is_auto")]
     pub pictures: Pictures,

@@ -1,7 +1,7 @@
 //! The `c2-pc` command line: `play` and the viewers and mod tools.
 
 use crate::{app, area_view, menu, mods_cli, save, scene};
-use crate::{hunt_view, model_view, settings};
+use crate::{hands_edit, hunt_view, model_view, settings};
 use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
@@ -36,12 +36,16 @@ const USAGE: &str = "usage:
   c2-pc texture-review --manifest FILE --out NEW_DIR [--baseline RUN_DIR] [--limit N] [--keep-models]
   c2-pc scene-review --manifest FILE --out NEW_DIR   (private native scene/sky diagnostic)
   c2-pc model <file.car|file.3df|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
+  c2-pc hands <GAME_DIR|HUNTDAT|dir|file.car> [play's game options] [--click 'X,Y;X,Y'] [--shot out.png]
+                                        (weapon hands editor: the player's hands.txt)
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
               [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png]   (--touch: an APK game's phone buttons, as after a touch)
 
 model: drag to orbit, wheel zoom, [ ] next/prev file, N/P next/prev animation, Space pause
+hands: as model; click a piece to hide or show it in gun-only views (saved at once), H gun only,
+       R back to the game's rules for this model; each change prints the model's _HANDS.TXT lines
 area:  WASD/QE move, drag to look, wheel = speed, Shift = fast, +/- view distance
 play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus those add-on mods,
        combined into the data dir (see MERGE_REPORT.md there); --balance applies a balance file's
@@ -59,6 +63,7 @@ hunt:  click to capture mouse; keys follow the player's bindings (default WASD m
 /// Flags followed by a value (`--flag VALUE`).
 const VALUE_FLAGS: &[&str] = &[
     "layer",
+    "click",
     "anim",
     "time",
     "yaw",
@@ -210,6 +215,89 @@ fn time_of_day(o: &Opts) -> TimeOfDay {
 }
 
 /// Runs one `c2-pc` command (`arguments` without the program name).
+/// The game folder `play` (and `hands`) open for `path` and the options:
+/// `path` itself, or the combined game built from it with the overlays,
+/// standalones, recipe, mods and balance file.
+fn game_dir(o: &Opts, path: PathBuf) -> Result<PathBuf> {
+    // --mod DIR (repeatable): play a combined game from the data dir.
+    let mods: Vec<PathBuf> = o
+        .values("mod")
+        .into_iter()
+        .flat_map(|m| c2_mods::expand_addons(std::path::Path::new(m)))
+        .collect();
+    let recipe = o.value("recipe").map(PathBuf::from);
+    anyhow::ensure!(
+        recipe.is_some() || !o.has("classic"),
+        "--classic plays a recipe without its enhanced rules: give --recipe RECIPE.toml"
+    );
+    // --overlay DIR (repeatable): files copied over the game first
+    // (the Modder's Edition release over the original game).
+    let overlays = o.values("overlay");
+    let bases = mods_cli::bases(o.positional.first().map(String::as_str), &overlays)?;
+    // --balance FILE: the player's prices and scores over the game.
+    let balance = o.value("balance").map(std::path::Path::new);
+    // --standalone DIR (repeatable): standalone games beside the base.
+    let standalones: Vec<PathBuf> = o
+        .values("standalone")
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    Ok(if !standalones.is_empty() {
+        let out = mods_cli::combined_dir(&standalones, &mods);
+        mods_cli::build_combined(
+            &bases,
+            &standalones,
+            &mods,
+            balance,
+            ambients(o)?,
+            skips(o, standalones.len())?,
+            &out,
+        )?;
+        out
+    } else if let Some(r) = recipe {
+        let mods: Vec<PathBuf> = o.values("mods").into_iter().map(PathBuf::from).collect();
+        let mods = mods_cli::mods_dirs(&c2_mods::recipe::Recipe::load(&r)?, &mods)?;
+        // --classic: Play Vanilla, the instance without its enhanced
+        // rules, in its own pack folder and with the same saves.
+        let classic = o.has("classic");
+        if classic {
+            crate::classic::enable();
+        }
+        let out = mods_cli::recipe_pack_dir(&r, classic);
+        mods_cli::build_recipe(
+            &r,
+            &bases,
+            &mods,
+            balance,
+            &out,
+            o.has("accept-base"),
+            classic,
+            mods_cli::species_mode(
+                o.has("species-registry"),
+                o.has("species-registry-active"),
+                o.has("no-species-registry"),
+            ),
+        )?;
+        out
+    } else if mods.is_empty()
+        && overlays.is_empty()
+        && balance.is_none()
+        && !mods_cli::is_ice_age(&path)
+    {
+        path
+    } else {
+        // Ice Age alone: its rules are rewritten (named after it).
+        let named = if mods_cli::is_ice_age(&path) {
+            &bases[..]
+        } else {
+            &bases[1..]
+        };
+        let out = mods_cli::pack_dir(named, &mods);
+        mods_cli::build_pack(&bases, &mods, balance, &out)?;
+        out
+    })
+}
+
 pub fn run(arguments: Vec<String>) -> Result<()> {
     let mut args = arguments.into_iter();
     let cmd = args.next().unwrap_or_default();
@@ -484,6 +572,27 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 )
             })
         }
+        "hands" => {
+            // The same game `play` would open with these options.
+            let path = game_dir(&o, path)?;
+            let files = hands_edit::list_weapons(&path)?;
+            // --click 'X,Y;X,Y': window pixels clicked on the first frame.
+            let clicks = o
+                .value("click")
+                .unwrap_or("")
+                .split(';')
+                .filter(|c| !c.trim().is_empty())
+                .map(|c| {
+                    let (x, y) = c.split_once(',').context("--click X,Y")?;
+                    Ok((x.trim().parse()?, y.trim().parse()?))
+                })
+                .collect::<Result<Vec<(f32, f32)>>>()
+                .context("--click 'X,Y;X,Y'")?;
+            Box::new(move |g| {
+                Ok(Box::new(hands_edit::HandsEdit::new(g, path, files, clicks))
+                    as Box<dyn scene::Scene>)
+            })
+        }
         "hunt" => {
             let time = time_of_day(&o);
             // --weapon N (1-based): draw that weapon; --bino: binoculars up.
@@ -697,87 +806,11 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             }
             // --script: canvas clicks / typing / keys, applied before the shot.
             let script = o.value("script").map(str::to_owned);
-            // --mod DIR (repeatable): play a combined game from the data dir.
-            let mods: Vec<PathBuf> = o
-                .values("mod")
-                .into_iter()
-                .flat_map(|m| c2_mods::expand_addons(std::path::Path::new(m)))
-                .collect();
-            let recipe = o.value("recipe").map(PathBuf::from);
-            anyhow::ensure!(
-                recipe.is_some() || !o.has("classic"),
-                "--classic plays a recipe without its enhanced rules: give --recipe RECIPE.toml"
-            );
-            // --overlay DIR (repeatable): files copied over the game first
-            // (the Modder's Edition release over the original game).
-            let overlays = o.values("overlay");
-            let bases = mods_cli::bases(o.positional.first().map(String::as_str), &overlays)?;
-            // --balance FILE: the player's prices and scores over the game.
-            let balance = o.value("balance").map(std::path::Path::new);
             // Ice Age's hunters are its own.
             if mods_cli::is_ice_age(&path) {
                 let _ = save::PROFILE.set("ice-age");
             }
-            // --standalone DIR (repeatable): standalone games beside the base.
-            let standalones: Vec<PathBuf> = o
-                .values("standalone")
-                .into_iter()
-                .map(PathBuf::from)
-                .collect();
-            let path = if !standalones.is_empty() {
-                let out = mods_cli::combined_dir(&standalones, &mods);
-                mods_cli::build_combined(
-                    &bases,
-                    &standalones,
-                    &mods,
-                    balance,
-                    ambients(&o)?,
-                    skips(&o, standalones.len())?,
-                    &out,
-                )?;
-                out
-            } else if let Some(r) = recipe {
-                let mods: Vec<PathBuf> = o.values("mods").into_iter().map(PathBuf::from).collect();
-                let mods = mods_cli::mods_dirs(&c2_mods::recipe::Recipe::load(&r)?, &mods)?;
-                // --classic: Play Vanilla, the instance without its enhanced
-                // rules, in its own pack folder and with the same saves.
-                let classic = o.has("classic");
-                if classic {
-                    crate::classic::enable();
-                }
-                let out = mods_cli::recipe_pack_dir(&r, classic);
-                mods_cli::build_recipe(
-                    &r,
-                    &bases,
-                    &mods,
-                    balance,
-                    &out,
-                    o.has("accept-base"),
-                    classic,
-                    mods_cli::species_mode(
-                        o.has("species-registry"),
-                        o.has("species-registry-active"),
-                        o.has("no-species-registry"),
-                    ),
-                )?;
-                out
-            } else if mods.is_empty()
-                && overlays.is_empty()
-                && balance.is_none()
-                && !mods_cli::is_ice_age(&path)
-            {
-                path
-            } else {
-                // Ice Age alone: its rules are rewritten (named after it).
-                let named = if mods_cli::is_ice_age(&path) {
-                    &bases[..]
-                } else {
-                    &bases[1..]
-                };
-                let out = mods_cli::pack_dir(named, &mods);
-                mods_cli::build_pack(&bases, &mods, balance, &out)?;
-                out
-            };
+            let path = game_dir(&o, path)?;
             Box::new(move |g| {
                 let mut m = menu::Menu::new(g, &path, None)?;
                 if let Some(s) = &screen {

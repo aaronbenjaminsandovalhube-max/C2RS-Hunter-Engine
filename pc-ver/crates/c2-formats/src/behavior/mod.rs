@@ -37,6 +37,11 @@
 //! animal Parasaurolophus
 //! juvenile Para Juvenile ; a species that is its young (one per line)
 //! juvenile_scale 85      ; members below this percent of its largest size are young
+//! hunter_start wary      ; the hunter relationship: wary, trusted or friendly
+//! hunter_eligible 1      ; quiet company moves it up (coexistence trust)
+//! hunter_time 300        ; seconds of quiet company to friendly (trusted at half)
+//! hunter_reset reset     ; what a threat does: reset, pause or decay
+//! hunter_predator_ok 0   ; a carnivore needs this as well
 //! ```
 
 #[cfg(not(feature = "std"))]
@@ -66,6 +71,136 @@ pub const SENSE_RANGE: (u32, u32) = (25, 400);
 pub const DETECT_RANGE: (u32, u32) = (1, 255);
 /// Juvenile size threshold, percent of the species' largest size.
 pub const JUVENILE_SCALE_RANGE: (u32, u32) = (10, 99);
+/// Seconds of quiet company to friendly (trusted at half).
+pub const HUNTER_TIME_RANGE: (u32, u32) = (10, 3600);
+pub const DEFAULT_HUNTER_TIME: u32 = 300;
+
+/// How an animal stands toward the hunter (`docs/BEHAVIOR.md` 2.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// The original behavior.
+    #[default]
+    Wary,
+    /// Quiet company alone no longer alarms it; it keeps near him.
+    Trusted,
+    /// Standing or walking near it does not alarm it either; it keeps closer.
+    Friendly,
+}
+
+impl Level {
+    pub const ALL: [Level; 3] = [Level::Wary, Level::Trusted, Level::Friendly];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Wary => "wary",
+            Level::Trusted => "trusted",
+            Level::Friendly => "friendly",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Self> {
+        let s = s.trim();
+        Self::ALL
+            .into_iter()
+            .find(|l| l.name().eq_ignore_ascii_case(s))
+    }
+}
+
+/// What a threat action does to the trust an animal has built up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Reset {
+    /// Back to its starting level, progress lost.
+    #[default]
+    Reset,
+    /// Progress and level kept.
+    Pause,
+    /// A quarter of the time to friendly lost.
+    Decay,
+}
+
+impl Reset {
+    pub const ALL: [Reset; 3] = [Reset::Reset, Reset::Pause, Reset::Decay];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Reset::Reset => "reset",
+            Reset::Pause => "pause",
+            Reset::Decay => "decay",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Self> {
+        let s = s.trim();
+        Self::ALL
+            .into_iter()
+            .find(|r| r.name().eq_ignore_ascii_case(s))
+    }
+}
+
+/// One animal's relationship with the hunter (`hunter_*` keys); `None`:
+/// the default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hunter {
+    /// Its level at the start of a hunt (default wary).
+    pub start: Option<Level>,
+    /// Quiet company moves it up (coexistence trust).
+    pub eligible: Option<bool>,
+    /// A carnivore may be trusted or friendly at all.
+    pub predator_ok: Option<bool>,
+    /// Seconds of quiet company to friendly.
+    pub time: Option<u32>,
+    pub reset: Option<Reset>,
+}
+
+impl Hunter {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Values brought into their accepted ranges.
+    pub fn clamped(self) -> Hunter {
+        let (lo, hi) = HUNTER_TIME_RANGE;
+        Hunter {
+            time: self.time.map(|t| t.clamp(lo, hi)),
+            ..self
+        }
+    }
+
+    /// The level it starts at when it has any relationship with the hunter
+    /// at all: `None` unless it is eligible for coexistence or starts above
+    /// wary, and for a `carnivore` only with `predator_ok`. The engine and
+    /// the Field Guide share this rule.
+    pub fn accepts(&self, carnivore: bool) -> Option<Level> {
+        let start = self.start.unwrap_or_default();
+        let any = self.eligible == Some(true) || start > Level::Wary;
+        (any && (!carnivore || self.predator_ok == Some(true))).then_some(start)
+    }
+
+    /// Seconds of quiet company to friendly.
+    pub fn time_s(&self) -> u32 {
+        self.time.unwrap_or(DEFAULT_HUNTER_TIME)
+    }
+
+    fn lines(&self, out: &mut String) {
+        if let Some(l) = self.start {
+            out.push_str(&format!("hunter_start {}\n", l.name()));
+        }
+        for (key, v) in [
+            ("hunter_eligible", self.eligible),
+            ("hunter_predator_ok", self.predator_ok),
+        ] {
+            if let Some(v) = v {
+                out.push_str(&format!("{key} {}\n", u8::from(v)));
+            }
+        }
+        if let Some(t) = self.time {
+            out.push_str(&format!("hunter_time {t}\n"));
+        }
+        if let Some(r) = self.reset {
+            out.push_str(&format!("hunter_reset {}\n", r.name()));
+        }
+    }
+}
 
 /// One animal's awareness values: `None` inherits.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -221,6 +356,8 @@ pub struct Animal {
     /// Its own members below this percent of its largest size count as
     /// juveniles (`juveniles` capability).
     pub juvenile_scale: Option<u32>,
+    /// Its relationship with the hunter.
+    pub hunter: Hunter,
 }
 
 impl Animal {
@@ -245,6 +382,7 @@ impl Animal {
             || !self.foes.is_empty()
             || !self.juveniles.is_empty()
             || self.juvenile_scale.is_some()
+            || !self.hunter.is_empty()
     }
 
     /// Its explicit switch for `cap`.
@@ -298,6 +436,7 @@ impl Animal {
         if let Some(v) = self.juvenile_scale {
             out.push_str(&format!("juvenile_scale {v}\n"));
         }
+        self.hunter.lines(out);
     }
 
     /// Whether it lists `other` as one of its juvenile species.
@@ -374,6 +513,15 @@ impl Behavior {
         match self.animal(name) {
             Some(a) if self.enabled => a.senses,
             _ => Senses::default(),
+        }
+    }
+
+    /// The hunter relationship of the animal called `name` (phase 5; the
+    /// default with the creature behavior part off).
+    pub fn hunter(&self, name: &str) -> Hunter {
+        match self.animal(name) {
+            Some(a) if self.enabled => a.hunter,
+            _ => Hunter::default(),
         }
     }
 
@@ -480,6 +628,20 @@ impl Behavior {
                         }
                         continue;
                     }
+                    "hunter_start" => {
+                        match Level::from_name(rest) {
+                            Some(l) => a.hunter.start = Some(l),
+                            None => skip("unknown hunter level"),
+                        }
+                        continue;
+                    }
+                    "hunter_reset" => {
+                        match Reset::from_name(rest) {
+                            Some(r) => a.hunter.reset = Some(r),
+                            None => skip("unknown hunter reset"),
+                        }
+                        continue;
+                    }
                     _ => {}
                 }
             }
@@ -508,6 +670,18 @@ impl Behavior {
                             a.juvenile_scale = Some(v);
                             true
                         }
+                        None if key == "hunter_eligible" => {
+                            a.hunter.eligible = Some(v != 0);
+                            true
+                        }
+                        None if key == "hunter_predator_ok" => {
+                            a.hunter.predator_ok = Some(v != 0);
+                            true
+                        }
+                        None if key == "hunter_time" => {
+                            a.hunter.time = Some(v);
+                            true
+                        }
                         None => a.awareness.set(&key, v),
                     }
                 }
@@ -522,6 +696,7 @@ impl Behavior {
             a.senses = a.senses.clamped();
             let (lo, hi) = JUVENILE_SCALE_RANGE;
             a.juvenile_scale = a.juvenile_scale.map(|v| v.clamp(lo, hi));
+            a.hunter = a.hunter.clamped();
         }
         f.animals.retain(|a| !a.is_empty());
         (f, skipped)

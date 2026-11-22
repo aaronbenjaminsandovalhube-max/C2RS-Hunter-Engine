@@ -401,7 +401,7 @@ new place.
   animal without `search` calms when it reaches the place it lost the
   hunter.
 
-#### Creature behavior (archetypes, senses, friends, foes and herds)
+#### Creature behavior (archetypes, senses, friends, foes, herds and the hunter)
 
 Per-animal behavior on top of the original AIs (experimental; PC and
 Android). Off unless the recipe turns it on; Play Vanilla leaves it out.
@@ -424,6 +424,7 @@ name = "Parasaurolophus"
 archetype = "herd_grazer"                  # herd, juveniles and circle on
 juveniles = ["Para Juvenile"]              # species that are its young
 juvenile_scale = 85                        # its members under 85% of its largest size are young
+hunter = { eligible = true, time = 300 }   # quiet company makes it trusted, then friendly
 ```
 
 - **Archetypes** are named sets of default capabilities: `grazer`,
@@ -468,15 +469,34 @@ juvenile_scale = 85                        # its members under 85% of its larges
 - **Coordinated pursuit** (`coordinate`, carnivores with `herd`):
   packmates take up each other's attack on the hunter, share prey instead
   of leaving it to one predator, and close in from different sides.
+- **The hunter relationship** (`hunter`): how the animal stands toward
+  the hunter. `start` is `wary` (the original, default), `trusted` or
+  `friendly`. With `eligible = true`, crouching quietly 6 to 24 cells
+  from it (not running, no shots or calls, the animal calm) for half of
+  `time` seconds (10 to 3600, default 300) makes it trusted, and for all
+  of it friendly. A trusted animal is not alarmed by a crouched hunter
+  nearby and keeps 10 to 20 cells from him; a friendly one is not alarmed
+  by him standing or walking either and keeps closer (8 to 14). Running,
+  shots and wounds alarm both as usual. A shot it hears, a call, or
+  standing up or running inside 6 cells applies `reset`: `reset` (back to
+  its start level, default), `pause` (progress kept) or `decay` (a quarter
+  of `time` lost). Hitting or killing it or a herdmate makes the herd
+  hostile for the rest of the hunt: wary, never trusting again, and quicker
+  to notice you. A carnivore takes part only with `predator_ok = true`.
+  Kills score as usual. A trusted herd leader brings its herd along; the
+  followers keep to the herd.
 - The launcher shows a guessed archetype beside each animal, from its AI;
   it is only used if you pick it. Validation warns about unknown names,
   archetypes and capabilities, a name listed as both friend and foe, a
   friend that lists the animal as a foe, friends one of which hunts the
   other on predation's food chain, an animal listed as its own juvenile,
-  and a `juvenile_scale` out of range.
+  a `juvenile_scale` out of range, and an unknown `hunter` level or reset
+  or a `time` out of range. The Hunter column sets the start level,
+  coexistence and a carnivore's opt-in; `time` and `reset` are recipe keys.
 - With DHC OS, a herding species' Field Guide file shows the species it
-  herds with and its young; a species the hunter has not identified shows
-  as `???`.
+  herds with and its young (a species the hunter has not identified shows
+  as `???`), and whether it accepts the hunter: WHEN QUIET, or TRUSTED or
+  FRIENDLY FROM THE START.
 
 ### Instance rules (times of day, locked settings, spawn rules)
 

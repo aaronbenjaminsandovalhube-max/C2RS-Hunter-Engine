@@ -331,11 +331,21 @@ fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup
             hunt.herd.predation.as_deref().map(|p| &p.rules),
         )
     });
+    // The hunter relationship (creature behavior, phase 5): species that
+    // accept the hunter's quiet company.
+    hunt.herd.trust = hunt.herd.behavior.as_deref().and_then(|b| {
+        c2_core::dino::trust::Trust::new(
+            b,
+            species,
+            hunt.herd.predation.as_deref().map(|p| &p.rules),
+        )
+    });
     for (on, what) in [
         (hunt.herd.predation.is_some(), "predation"),
         (hunt.herd.awareness.is_some(), "awareness"),
         (hunt.herd.behavior.is_some(), "creature behavior"),
         (hunt.herd.herding.is_some(), "herding"),
+        (hunt.herd.trust.is_some(), "the hunter relationship"),
     ] {
         if on {
             tracing::info!("{what} on");

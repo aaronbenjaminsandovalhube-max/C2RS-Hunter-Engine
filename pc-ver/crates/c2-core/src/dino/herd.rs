@@ -68,6 +68,9 @@ pub struct Herd {
     /// Creature behavior's herds (phase 2), when a species herds or a
     /// friend shares alarms (`None`: no herding).
     pub herding: Option<Box<super::herding::Herding>>,
+    /// The hunter relationship (phase 5), when a species accepts the
+    /// hunter (`None`: every animal wary, as in the original).
+    pub trust: Option<Box<super::trust::Trust>>,
     /// Predator hesitation, when the hardcore hunt ruleset turns it on
     /// (`None`: the original's attack).
     pub hesitation: Option<Box<super::hesitate::Hesitation>>,
@@ -153,6 +156,9 @@ impl Herd {
         if let Some(h) = self.herding.as_deref_mut() {
             h.forget(index);
         }
+        if let Some(t) = self.trust.as_deref_mut() {
+            t.forget(index);
+        }
         if let Some(p) = self.predation.as_deref_mut() {
             p.forget_ally(index);
         }
@@ -197,6 +203,9 @@ impl Herd {
                 self.awareness.is_some(),
                 base_dt,
             );
+        }
+        if let Some(t) = self.trust.as_deref_mut() {
+            t.think(&mut self.chars, hunter, self.herding.as_deref(), base_dt);
         }
         for i in 0..self.chars.len() {
             ctx.dt = base_dt;

@@ -104,6 +104,10 @@ impl Hunt {
             return;
         }
         self.call_lock = 1024 * 3;
+        // The hunter relationship: a call is a threat action.
+        if let Some(t) = self.herd.trust.as_deref_mut() {
+            t.note_call();
+        }
         self.next_call = (self.next_call + (self.real_time % 2) + 1) % 3;
         out.push(GameEvent::Call {
             call: self.target_call,

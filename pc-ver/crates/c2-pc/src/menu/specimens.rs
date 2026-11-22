@@ -365,11 +365,15 @@ impl Specimens {
         if let Some(b) = behavior.as_ref().filter(|b| b.enabled) {
             let all: Vec<String> = facts.iter().map(|f| f.name.clone()).collect();
             for f in &mut facts {
+                let hunter = b.hunter(&f.name);
+                let carnivore = f.diet == Some(c2_formats::predation::Diet::Carnivore);
                 f.herding = b
                     .herd_of(&f.name, &all)
                     .map(|h| c2_core::dhc::specimen::Herding {
                         mates: h.mates,
                         young: h.young,
+                        accepts: hunter.accepts(carnivore),
+                        coexists: hunter.eligible == Some(true),
                     });
             }
         }

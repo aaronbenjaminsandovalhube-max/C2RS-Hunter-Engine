@@ -16,6 +16,7 @@ pub use c2_formats::predation::Diet;
 use super::guide::Skin;
 use super::{island_allows, Catalog, Rules, Tab};
 use crate::record::{Kill, Mode, Record, SkinFigures};
+use c2_formats::behavior::Level;
 
 /// Seconds a file's retrieval sequence runs before the file shows.
 pub const RETRIEVE_S: f32 = 1.4;
@@ -67,6 +68,12 @@ pub struct Herding {
     pub mates: Vec<String>,
     /// The species that are its young.
     pub young: Vec<String>,
+    /// Whether it accepts the hunter (the hunter relationship, phase 5):
+    /// its starting level, `None` when it never does
+    /// (`behavior::Hunter::accepts`).
+    pub accepts: Option<Level>,
+    /// Quiet company moves it up (coexistence trust).
+    pub coexists: bool,
 }
 
 impl Herding {
@@ -88,6 +95,7 @@ impl Herding {
         Herding {
             mates: mask(&self.mates),
             young: mask(&self.young),
+            ..*self
         }
     }
 }
@@ -394,6 +402,15 @@ impl Specimen {
             }
             if !h.young.is_empty() {
                 v.push(Line::Fact("YOUNG", names(&h.young)));
+            }
+            let accepts = match (h.accepts, h.coexists) {
+                (Some(Level::Friendly), _) => Some("FRIENDLY FROM THE START"),
+                (Some(Level::Trusted), _) => Some("TRUSTED FROM THE START"),
+                (Some(Level::Wary), true) => Some("WHEN QUIET"),
+                _ => None,
+            };
+            if let Some(a) = accepts {
+                v.push(Line::Fact("ACCEPTS HUNTER", a.into()));
             }
         }
         v.push(Line::Blank);

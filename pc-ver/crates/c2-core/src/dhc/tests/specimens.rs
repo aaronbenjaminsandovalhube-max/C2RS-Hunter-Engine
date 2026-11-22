@@ -336,6 +336,7 @@ fn a_file_shows_its_herd_without_naming_unidentified_species() {
     let herd = Herding {
         mates: vec!["Tyrannosaurus".into(), "Secretosaurus".into()],
         young: vec!["Rex Juvenile".into()],
+        ..Herding::default()
     };
     let masked = herd.masked(|n| n != "Secretosaurus");
     assert_eq!(masked.mates[1], UNKNOWN_NAME);
@@ -348,4 +349,40 @@ fn a_file_shows_its_herd_without_naming_unidentified_species() {
     assert_eq!(t[i + 1], "HERDS WITH OWN KIND, ???");
     assert_eq!(t[i + 2], "YOUNG REX JUVENILE");
     assert!(!t.iter().any(|l| l.to_uppercase().contains("SECRETOSAURUS")));
+}
+
+/// Whether a herd accepts the quiet hunter (the hunter relationship) shows
+/// under HERDING only when the species does.
+#[test]
+fn a_file_says_whether_the_herd_accepts_the_hunter() {
+    use crate::dhc::specimen::Herding;
+    use c2_formats::behavior::Level;
+    let areas = vec!["Fern Valley".to_string()];
+    let line = |accepts: Option<Level>, coexists: bool| {
+        let s = Specimen {
+            herding: Some(Herding {
+                mates: vec!["Tyrannosaurus".into()],
+                accepts,
+                coexists,
+                ..Herding::default()
+            }),
+            ..rex()
+        };
+        text(&s.lines(&areas, None, None, false))
+            .into_iter()
+            .find(|l| l.starts_with("ACCEPTS HUNTER"))
+    };
+    assert_eq!(
+        line(Some(Level::Wary), true).as_deref(),
+        Some("ACCEPTS HUNTER WHEN QUIET")
+    );
+    assert_eq!(
+        line(Some(Level::Trusted), false).as_deref(),
+        Some("ACCEPTS HUNTER TRUSTED FROM THE START")
+    );
+    assert_eq!(
+        line(Some(Level::Friendly), true).as_deref(),
+        Some("ACCEPTS HUNTER FRIENDLY FROM THE START")
+    );
+    assert_eq!(line(None, false), None, "it never accepts him");
 }

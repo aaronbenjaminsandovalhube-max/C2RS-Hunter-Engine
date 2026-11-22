@@ -8,8 +8,9 @@ awareness, a slice of phase 3 that came first
 ([MODDING.md](MODDING.md#awareness-suspicion-investigating-searching);
 see "Awareness" under Phases), phase 1, creature behavior
 ([MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-and-herds);
-see "Phase 1 as implemented" under Phases), and phase 2, herds (see
-"Phase 2 as implemented"). Everything
+see "Phase 1 as implemented" under Phases), phase 2, herds (see
+"Phase 2 as implemented"), and the trust slice of phase 5, the hunter
+relationship (see "Phase 5 (trust slice) as implemented"). Everything
 else here is a plan: nothing below is implemented unless it says so. Status
 is tracked in [ROADMAP.md](ROADMAP.md); decisions go in
 [DECISIONS.md](DECISIONS.md).
@@ -58,8 +59,9 @@ the keys as implemented are in [MODDING.md](MODDING.md#creature-behavior-archety
 (`senses` uses `sight`, `hearing`, `smell` and `*_range`; `capabilities`
 takes the names in the capability list; the `herd` table became
 `juveniles` and `juvenile_scale` keys, with membership from `friends` and
-circle defense from the `circle` capability; `needs`, `habitat` and
-`hunter` are not read yet):
+circle defense from the `circle` capability; `hunter` is read as in
+"Phase 5 (trust slice) as implemented"; `needs` and `habitat` are not read
+yet):
 
 ```toml
 [settings.behavior]
@@ -378,10 +380,58 @@ where to run.
   ±0.8 rad, ±1.6 rad, aimed 3 cells off the target until 4 cells away).
 - **Field Guide:** with DHC OS, a herding species' file has a HERDING
   section (`Behavior::herd_of`): the species it herds with and its young,
-  unidentified species masked as `???`. Whether a herd accepts a quiet
-  hunter waits for phase 5.
+  unidentified species masked as `???`, and, with the hunter relationship,
+  ACCEPTS HUNTER (see "Phase 5 (trust slice) as implemented").
 - Not in phase 2: the 3DS, Wii U and VR (the launcher warns); herd
   membership from placement (herds form as animals meet).
+
+### Phase 5 (trust slice) as implemented
+
+The hunter relationship (`c2_core::dino::trust`) runs on PC and Android
+when creature behavior is on and a species accepts the hunter. Per animal,
+`_BEHAVIOR.TXT` takes `hunter_start wary|trusted|friendly`,
+`hunter_eligible 0|1`, `hunter_predator_ok 0|1`, `hunter_time <s>` (10 to
+3600, default 300) and `hunter_reset reset|pause|decay`; the recipe's
+`hunter = { start, eligible, predator_ok, time, reset }`. A species takes
+part when it is eligible or starts above wary (`Hunter::accepts`); a
+carnivore also needs `predator_ok`. Flyers, fish and ambients never take
+part. No AI is changed, nothing draws from the random stream, and scoring
+is untouched.
+
+- **Coexistence:** every 300 ms an eligible animal's timer runs while the
+  hunter is 6 to 24 cells away, crouched (head at or below 180, the
+  original's crouch test), not running, with no shot or call since the
+  last check, and the animal calm (not alarmed, no predation goal) and not
+  hostile. Trusted at half the time, friendly at all of it.
+- **Threat actions:** a shot the animal hears (its hearing, as `MakeNoise`),
+  any call, and standing up or running inside 6 cells. `reset` goes back
+  to the species' start level with no progress; `pause` keeps both;
+  `decay` loses a quarter of the time and the level is worked out again
+  (never below the start).
+- **Aggression:** hitting or killing an animal makes it and its herdmates
+  (the herd from herding, when it runs) wary and hostile for the rest of
+  the hunt, whatever the reset. A hostile animal never gains trust again,
+  and its detection values are halved (it notices the hunter at about
+  twice the distance, and flees or, as a defender, charges sooner).
+- **Effects:** a trusted animal is not alarmed by the sight or smell of a
+  crouched hunter who is not running; a friendly one is not alarmed by him
+  standing or walking either. Running alarms both. Shots and wounds alarm
+  them as usual.
+- **Attraction:** a calm trusted or friendly animal that leads its herd
+  (or has none), with the hunter within 32 cells, gets wander targets 10
+  to 20 cells from him (friendly: 8 to 14). Herd followers keep following
+  their leader, so a herd comes along only as far as its own rules allow.
+  After a flight, an animal settles near a hunter who kept within 32
+  cells; one he did not follow wanders where it ended up.
+- **Field Guide:** a herding species' HERDING section adds ACCEPTS HUNTER:
+  WHEN QUIET (eligible, starting wary), TRUSTED FROM THE START or FRIENDLY
+  FROM THE START.
+- **Launcher:** the creature grid has a Hunter column (start level,
+  coexistence, and for carnivores the opt-in); time and reset mode are
+  recipe keys.
+- Not yet: the responses to stance, weapons, sound, scent and history
+  (per-species multipliers), persistence across hunts, and the 3DS, Wii U
+  and VR (the launcher warns).
 
 ### Awareness (implemented ahead of phase 1)
 

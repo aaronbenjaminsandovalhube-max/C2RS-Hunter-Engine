@@ -154,6 +154,25 @@ impl Hunt {
                 c.aware_hunter = true;
             }
         }
+        // The hunter relationship (a setting): a shot an animal hears is a
+        // threat action.
+        if let Some(t) = self.herd.trust.as_deref_mut() {
+            for (i, c) in self.herd.chars.iter().enumerate() {
+                let l = ((c.pos[0] - pos[0]).powi(2)
+                    + (c.pos[1] - pos[1]).powi(2)
+                    + (c.pos[2] - pos[2]).powi(2))
+                .sqrt();
+                let k = self
+                    .herd
+                    .species
+                    .get(c.ctype)
+                    .filter(|s| s.mee.is_some())
+                    .map_or(1.0, |s| s.info.hear_k * 2.0);
+                if c.health != 0 && l <= heard(c.ctype, range * k) {
+                    t.threat(i, c);
+                }
+            }
+        }
         // Awareness (a setting): an alarmed animal in earshot takes the
         // hunter to be where the noise came from.
         if self.herd.awareness.is_some() {
@@ -215,7 +234,14 @@ impl Hunt {
                     )
             });
             let skip = skip || (locked && self.herd.awareness.is_none());
-            let noticed = if skip {
+            // The hunter relationship (a setting): a trusted or friendly
+            // animal is not alarmed by the sight or smell of him.
+            let calm = self
+                .herd
+                .trust
+                .as_deref()
+                .is_some_and(|t| t.calm_toward(i, c, self.player.head_y));
+            let noticed = if skip || calm {
                 None
             } else {
                 self.notice(area, i, false)
@@ -246,7 +272,9 @@ impl Hunt {
                     .as_deref()
                     .is_some_and(|r| r.tracks(c.ctype));
                 // An alarmed predator is tested again without the crouch.
-                let k = if c.state != 0 && tracks {
+                let k = if calm {
+                    None
+                } else if c.state != 0 && tracks {
                     self.notice(area, i, true)
                 } else {
                     noticed
@@ -325,6 +353,11 @@ impl Hunt {
         }
         k_smell /= sp.info.smell_k.max(1e-3);
         k_smell = senses.smell_k(k_smell, rl);
+        // The hunter relationship: a hostile animal notices him sooner.
+        if self.herd.trust.as_deref().is_some_and(|t| t.hostile(i)) {
+            k_look *= 0.5;
+            k_smell *= 0.5;
+        }
 
         let k_res = k_look.min(k_smell);
         Some((

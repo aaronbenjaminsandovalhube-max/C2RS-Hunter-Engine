@@ -29,6 +29,9 @@
 //! archetype = "herd_grazer" # herds, with juveniles and circle defense
 //! juveniles = ["Para Juvenile"]  # species that are its young
 //! juvenile_scale = 85       # its members below 85% of its largest size are young
+//! # The hunter relationship: quiet company (crouched, nearby, no shots or
+//! # calls) for `time` seconds makes it friendly, trusted at half.
+//! hunter = { start = "wary", eligible = true, time = 300, reset = "reset" }
 //! ```
 //!
 //! Recipes written before creature behavior kept their per-animal awareness
@@ -80,6 +83,46 @@ impl Senses {
     }
 }
 
+/// One animal's relationship with the hunter (phase 5): `hunter = { ... }`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HunterRel {
+    /// `wary` (default), `trusted` or `friendly`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    /// Quiet company moves it up (coexistence trust).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eligible: Option<bool>,
+    /// A carnivore needs this to be trusted or friendly at all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub predator_ok: Option<bool>,
+    /// Seconds of quiet company to friendly (trusted at half).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time: Option<u32>,
+    /// What a threat does: `reset` (default), `pause` or `decay`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset: Option<String>,
+}
+
+impl HunterRel {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The settings file's form (unknown names left out; validation
+    /// reports them).
+    pub fn values(&self) -> fmt::Hunter {
+        fmt::Hunter {
+            start: self.start.as_deref().and_then(fmt::Level::from_name),
+            eligible: self.eligible,
+            predator_ok: self.predator_ok,
+            time: self.time,
+            reset: self.reset.as_deref().and_then(fmt::Reset::from_name),
+        }
+        .clamped()
+    }
+}
+
 /// One animal's settings; absent keys inherit.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -105,6 +148,9 @@ pub struct Animal {
     /// size are young.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub juvenile_scale: Option<u32>,
+    /// Creature behavior: its relationship with the hunter (phase 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hunter: Option<HunterRel>,
     /// Awareness.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suspicion: Option<u32>,
@@ -158,6 +204,11 @@ impl Animal {
         out.juveniles = names(&self.juveniles);
         let (lo, hi) = fmt::JUVENILE_SCALE_RANGE;
         out.juvenile_scale = self.juvenile_scale.map(|v| v.clamp(lo, hi));
+        out.hunter = self
+            .hunter
+            .as_ref()
+            .map(HunterRel::values)
+            .unwrap_or_default();
     }
 
     /// Whether it sets anything of the creature behavior part.
@@ -169,6 +220,7 @@ impl Animal {
             || !self.foes.is_empty()
             || !self.juveniles.is_empty()
             || self.juvenile_scale.is_some()
+            || self.hunter.as_ref().is_some_and(|h| !h.is_empty())
     }
 }
 
@@ -375,8 +427,8 @@ pub fn check(
     if !b.enabled && b.animals.iter().any(Animal::has_creature) {
         warn(
             format!("{root}.enabled"),
-            "creature behavior is off; archetypes, capabilities, senses, friends, foes and \
-             juveniles are ignored"
+            "creature behavior is off; archetypes, capabilities, senses, friends, foes, \
+             juveniles and the hunter relationship are ignored"
                 .into(),
         );
     }
@@ -476,6 +528,9 @@ pub fn check(
                 );
             }
         }
+        if let Some(h) = &x.hunter {
+            check_hunter(h, &format!("{at}.hunter"), warn);
+        }
         for (j, n) in x.foes.iter().enumerate() {
             if x.friends.iter().any(|f| same(f, n)) {
                 warn(
@@ -507,6 +562,35 @@ pub fn check(
                     ),
                 );
             }
+        }
+    }
+}
+
+/// The checks for one animal's `hunter` table.
+fn check_hunter(h: &HunterRel, at: &str, warn: &mut dyn FnMut(String, String)) {
+    if let Some(s) = h.start.as_deref() {
+        if fmt::Level::from_name(s).is_none() {
+            warn(
+                format!("{at}.start"),
+                format!("{s:?} is not a level (wary, trusted, friendly); wary is used"),
+            );
+        }
+    }
+    if let Some(r) = h.reset.as_deref() {
+        if fmt::Reset::from_name(r).is_none() {
+            warn(
+                format!("{at}.reset"),
+                format!("{r:?} is not a reset (reset, pause, decay); reset is used"),
+            );
+        }
+    }
+    if let Some(t) = h.time {
+        let (lo, hi) = fmt::HUNTER_TIME_RANGE;
+        if !(lo..=hi).contains(&t) {
+            warn(
+                format!("{at}.time"),
+                format!("{t} is outside {lo}..={hi} s; {} is used", t.clamp(lo, hi)),
+            );
         }
     }
 }
@@ -655,6 +739,47 @@ mod tests {
         let mut warned = Vec::new();
         check(&off, None, None, &mut |at, _| warned.push(at));
         assert!(warned.contains(&"settings.behavior.enabled".to_string()));
+    }
+
+    #[test]
+    fn the_hunter_relationship_reaches_the_file_and_bad_names_are_reported() {
+        let b = parse(
+            r#"
+            enabled = true
+            [[animals]]
+            name = "Para"
+            hunter = { eligible = true, time = 60, reset = "decay" }
+            [[animals]]
+            name = "Rex"
+            hunter = { start = "fond", reset = "forget", time = 5 }
+            "#,
+        );
+        let f = b.to_format();
+        let para = f.hunter("para");
+        assert_eq!(para.eligible, Some(true));
+        assert_eq!(para.time, Some(60));
+        assert_eq!(para.reset, Some(fmt::Reset::Decay));
+        let rex = f.hunter("rex");
+        assert_eq!(
+            (rex.start, rex.reset),
+            (None, None),
+            "unknown names dropped"
+        );
+        assert_eq!(rex.time, Some(fmt::HUNTER_TIME_RANGE.0));
+        assert_eq!(fmt::Behavior::parse(f.to_text().as_bytes()), f);
+        let mut warned = Vec::new();
+        check(&b, None, None, &mut |at, _| warned.push(at));
+        assert_eq!(
+            warned,
+            [
+                "settings.behavior.animals[1].hunter.start",
+                "settings.behavior.animals[1].hunter.reset",
+                "settings.behavior.animals[1].hunter.time",
+            ]
+        );
+        let back: Behavior = toml::from_str(&toml::to_string(&b).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(back, b, "the recipe round trip");
     }
 
     #[test]

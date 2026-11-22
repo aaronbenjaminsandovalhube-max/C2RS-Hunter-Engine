@@ -106,6 +106,8 @@ pub struct Rules {
     pub juveniles: Vec<Vec<usize>>,
     /// Its own members below this percent of its largest size are young.
     pub juvenile_scale: Vec<Option<u32>>,
+    /// Each species' relationship with the hunter (phase 5; `dino::trust`).
+    pub hunter: Vec<fmt::Hunter>,
 }
 
 impl Rules {
@@ -150,12 +152,17 @@ impl Rules {
             .iter()
             .map(|sp| own(sp).and_then(|a| a.juvenile_scale))
             .collect();
+        let hunter = species
+            .iter()
+            .map(|sp| file.hunter(&sp.info.name))
+            .collect();
         Some(Box::new(Self {
             per_species,
             caps,
             ties,
             juveniles,
             juvenile_scale,
+            hunter,
         }))
     }
 

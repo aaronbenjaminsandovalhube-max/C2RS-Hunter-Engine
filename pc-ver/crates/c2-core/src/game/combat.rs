@@ -247,6 +247,11 @@ impl Hunt {
             return;
         }
         self.tally.hit(weapon, shot);
+        // The hunter relationship: hitting an animal makes it and its herd
+        // hostile (scoring is unchanged).
+        if let Some(t) = self.herd.trust.as_deref_mut() {
+            t.aggression(index, &self.herd.chars, self.herd.herding.as_deref());
+        }
         let c = &mut self.herd.chars[index];
         // The dialect's `registerDamage` also marks the animal hurt and
         // aware of the hunter.

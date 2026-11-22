@@ -192,3 +192,58 @@ fn the_herd_an_animal_keeps() {
     };
     assert_eq!(off.herd_of("Stego", &all), None, "the part off");
 }
+
+#[test]
+fn the_hunter_relationship_round_trips() {
+    let (f, skipped) = Behavior::parse_report(
+        b"behavior 1\nanimal Para\nhunter_start trusted\nhunter_eligible 1\nhunter_time 5\n\
+          hunter_reset decay\nanimal Rex\nhunter_eligible 1\nhunter_predator_ok 1\n\
+          hunter_time 9999\nanimal Bad\nhunter_start fond\nhunter_reset forget\n",
+    );
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    let para = f.hunter("para");
+    assert_eq!(para.start, Some(Level::Trusted));
+    assert_eq!(para.eligible, Some(true));
+    assert_eq!(para.time, Some(HUNTER_TIME_RANGE.0), "clamped up");
+    assert_eq!(para.reset, Some(Reset::Decay));
+    assert_eq!(
+        f.hunter("Rex").time,
+        Some(HUNTER_TIME_RANGE.1),
+        "clamped down"
+    );
+    assert!(f.animal("Bad").is_none(), "nothing valid: dropped");
+    let text = f.to_text();
+    assert!(text.contains("hunter_start trusted\n"), "{text}");
+    assert!(text.contains("hunter_reset decay\n"), "{text}");
+    assert!(text.contains("hunter_predator_ok 1\n"), "{text}");
+    assert_eq!(Behavior::parse(text.as_bytes()), f);
+    let off = Behavior {
+        enabled: false,
+        ..f
+    };
+    assert_eq!(off.hunter("Para"), Hunter::default(), "the part off");
+}
+
+#[test]
+fn who_accepts_the_hunter() {
+    let h = |start, eligible, predator_ok| Hunter {
+        start,
+        eligible,
+        predator_ok,
+        ..Hunter::default()
+    };
+    assert_eq!(Hunter::default().accepts(false), None, "wary, not eligible");
+    assert_eq!(h(None, Some(true), None).accepts(false), Some(Level::Wary));
+    assert_eq!(
+        h(Some(Level::Friendly), None, None).accepts(false),
+        Some(Level::Friendly)
+    );
+    assert_eq!(h(None, Some(true), None).accepts(true), None, "a carnivore");
+    assert_eq!(
+        h(None, Some(true), Some(true)).accepts(true),
+        Some(Level::Wary),
+        "a carnivore with the opt-in"
+    );
+    assert_eq!(h(None, Some(false), Some(true)).accepts(true), None);
+    assert_eq!(Hunter::default().time_s(), DEFAULT_HUNTER_TIME);
+}

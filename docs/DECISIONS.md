@@ -1,5 +1,39 @@
 # Decisions and deviations
 
+## 2026-11-22 — The hunter relationship: trust slice (BEHAVIOR phase 5)
+
+Phase 5's trust slice (`docs/BEHAVIOR.md`, "Phase 5 (trust slice) as implemented") is implemented on PC
+and Android in `c2_core::dino::trust`. It completes the Field Guide's herding section (spec §13.2,
+ADV-FIELD): ACCEPTS HUNTER needed the behavior it describes. The per-species responses to stance,
+weapons, sound, scent and history remain for the rest of phase 5.
+
+- **Flat keys.** `hunter_start`, `hunter_eligible`, `hunter_predator_ok`, `hunter_time`, `hunter_reset`
+  in `_BEHAVIOR.TXT`, as phase 2 flattened the herd table; the recipe keeps the design's
+  `hunter = { ... }` table. One rule, `Hunter::accepts`, decides who takes part for both the engine and
+  the Field Guide.
+- **`reset` returns to the start level**, not always to wary: a species configured to start trusted
+  is never dropped below the level its modder chose by a threat. Aggression is the exception and
+  always ends at wary.
+- **`decay` loses a quarter of the time per threat action.** The design left "a set rate" open; a
+  fixed share is deterministic, needs no extra key, and four threats undo a full build-up.
+- **Hostile means halved detection values.** "Flees or charges sooner" is done through the existing
+  sense path: a hostile animal notices the hunter at about twice the distance, and its own AI then
+  flees or charges as it does. No AI changed.
+- **Effects go through `CheckAfraid` only.** A trusted or friendly animal's sight or smell of the
+  hunter is not turned into an alarm (and awareness gets no suspicion from it); shots (`MakeNoise`)
+  and wounds alarm it exactly as before, as the design requires.
+- **Attraction steers wander targets**, as herding does: leaders and lone animals only, within 32
+  cells of the hunter. Herd followers keep following their leader, which is how "takes its herd along
+  only as far as the herd's own rules allow" is met. The 32-cell limit is also the "danger" rule: after
+  a flight an animal settles near a hunter who kept up, and wanders where it is otherwise. No separate
+  follow-in-flight state was needed.
+- **A call is a threat to every bonded animal.** Calls have no hearing range in the original (the
+  answer comes from the map at large), so none is invented here.
+- **The Field Guide line sits in HERDING only**, as the spec places it; a species with trust but no
+  herd shows no line.
+- **Not done:** the 3DS, Wii U and VR (the launcher warns, as for phases 1 and 2); persistence across
+  hunts (needs a save format change).
+
 ## 2026-11-20 — The World stage: hologram carousel and colours (ADV-WORLDS UI)
 
 - **Stage.** With Worlds, the Advanced DHC OS preparation (PC and Android) opens on a World stage

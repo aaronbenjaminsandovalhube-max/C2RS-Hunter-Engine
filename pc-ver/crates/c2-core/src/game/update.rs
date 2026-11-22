@@ -67,6 +67,14 @@ impl Hunt {
             let mut controls = input.controls;
             controls.run &= self.weapons.state == WeaponState::Hidden
                 || self.weapons.mee().is_some_and(|m| m.can_run);
+            // The hunter relationship: running is a threat near an animal.
+            if let Some(t) = self.herd.trust.as_deref_mut() {
+                let moving = controls.forward
+                    || controls.backward
+                    || controls.strafe_left
+                    || controls.strafe_right;
+                t.running = controls.run && moving;
+            }
             // Kept on the hunter across teleports and respawns.
             self.player.scuba = self.opts.scuba;
             if !self.fly_step(area, input, dt) {

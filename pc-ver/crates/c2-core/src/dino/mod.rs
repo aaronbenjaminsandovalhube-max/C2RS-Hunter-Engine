@@ -55,6 +55,7 @@ mod species;
 #[cfg(test)]
 mod tests;
 mod trex;
+pub mod trust;
 pub mod variants;
 
 use crate::area::Area;

@@ -1,24 +1,12 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- PC, Android: hunts and the 3D model viewers no longer need storage buffers in
-  the vertex shader, which some older drivers lack (Mesa's r600, for Radeon HD
-  5000 and 6000 series GPUs on Linux). The terrain, fog zones and model light
-  read their map data from textures. A shader or limit the driver lacks now
-  ends the hunt's loading with a message instead of closing the game.
-- PC, Android (OpenGL backend): texture arrays with one layer, or with a
-  multiple of six on a square texture, were taken for plain or cube textures,
-  so some models drew black or with another model's texture.
-
 ## 0.8.0 — 2026-11-18
 
 The Advanced DHC OS UI (map, dinosaur and gun carousels) with Worlds (map
-groups), a species registry and the Variant manager, creature behavior phases 1
-and 2, the Field Guide with hunter records, tallies and console support, Android
-on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
+groups), a species registry and the Variant manager, creature behavior with the
+hunter's trust, a weapon hands editor, a map editor for zone spawns, the Field
+Guide with hunter records, tallies and console support, Android on a PC base,
+and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
 
 ### Added
 
@@ -43,7 +31,9 @@ on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
   species and skins across the base game, standalones and add-ons, with
   stable variant IDs. A recipe can place, merge or leave out skins, set scores
   and spawn shares (`[[settings.species.rarity]]`) and link species across
-  mods (`[[settings.species.link]]`). A model-only skin spawns with a copy of
+  mods (`[[settings.species.link]]`), correct a variant's menu identity
+  (`[[settings.species.identity]]`) and rebind an old ID
+  (`[[settings.species.rebind]]`). A model-only skin spawns with a copy of
   its species' entry. Recipes that use scores, rarity or links are written as
   schema 2. Hunter records, the Field Guide and trophies use the registry's
   names, so each skin is recorded and unlocked on its own.
@@ -71,10 +61,33 @@ on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
   their leader; juveniles that follow a guardian; adults that circle young
   against a threat; and packs that share prey and close in from spread angles.
   The launcher's Advanced tab has a per-animal grid. Existing AI is unchanged.
+- Creature behavior, hunter relationship (PC and Android): `_BEHAVIOR.TXT` and
+  the recipe's `hunter = { ... }` table set each species' starting stance toward
+  the hunter (wary, trusted or friendly), whether it can be trusted, and the
+  trust timings. Quiet company (a crouched hunter 6 to 24 cells away, with no
+  shots or calls) makes an eligible animal trusted, then friendly; a shot, a
+  call, or standing up or running close resets it. The launcher's creature grid
+  has a Hunter column, and the Field Guide's HERDING section shows whether a
+  species accepts the hunter. Stance, weapon, sound and scent responses to the
+  hunter are still to come, and no scores change.
 - Predation: a "Custom" priority (`[settings.predation] priority = "custom"`)
   gives a per-animal preference for the hunter.
 - Launcher: a one-time notice that recipes made before 0.8.0 can behave
   differently.
+- Weapon hands editor, for mod authors: so a gun model's arms and other parts
+  that gun-only views should hide can be removed, and the weapon works in the
+  DHC OS armoury carousel. `c2-pc hands <game|HUNTDAT|dir|file.car>`, or Options >
+  Weapon hands... on an instance's launcher page, shows each weapon model with
+  the faces those views hide tinted red; a click hides or shows a mesh piece.
+  Edits go to the author's own `hands.txt`, which overrides `_HANDS.TXT` for the
+  models it names, and each change prints a block to ship in a mod's
+  `HUNTDAT/_HANDS.TXT`. A recipe can carry the rules as `[[settings.hands]]`, and
+  its Advanced page can copy the author's rules for the instance's weapons.
+- Map editor: selecting a zone shows its spawn rule, offering only the animals
+  its map allows. Per-area `fixed_start` and `fixed_exit` points
+  (`[[settings.world.areas]]`, written to `_WORLD.TXT`) are set in the editor,
+  with a gold ring on the fixed start; hunts do not read them yet. The mission
+  editor has its own map section to pick, and add, entry and exit points.
 - `c2-pc area|hunt --bench FRAMES` times frames with the ground drawn and
   skipped.
 
@@ -85,7 +98,8 @@ on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
 - 3DS and Wii U now record deploys, rounds and scans as the PC does; on the 3DS
   a death or a restart at the exit prompt records the hunt (no trophies).
 - Dependencies: toml 1.1.8, toml_edit 0.25.19, glam 0.34.3, kira 0.12.6, wgpu
-  and naga 30.0.2.
+  and naga 30.0.2. `url` 2.5.9 fixes RUSTSEC-2026-0592 (a stack overflow in
+  `Url::origin()` on nested `blob:` URLs), which failed the audit workflow.
 - Dev builds use `debug = "line-tables-only"`.
 - Wii U: the flat `carnivores-probe` install is retired; installs are per
   title. Saves and trophies are not migrated.
@@ -94,6 +108,14 @@ on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
 
 ### Fixed
 
+- PC, Android: hunts and the 3D model viewers no longer need storage buffers in
+  the vertex shader, which some older drivers lack (Mesa's r600, for Radeon HD
+  5000 and 6000 series GPUs on Linux). The terrain, fog zones and model light
+  read their map data from textures. A shader or limit the driver lacks now
+  ends the hunt's loading with a message instead of closing the game.
+- PC, Android (OpenGL backend): texture arrays with one layer, or with a
+  multiple of six on a square texture, were taken for plain or cube textures,
+  so some models drew black or with another model's texture.
 - Survival: "Survival spawn blocked; retrying" on Mount Ravan (AREA5). Routing
   round trees and rocks walled off the spawn box, so no wave animal could
   be placed. The box now falls back to terrain-only routing when objects
@@ -117,12 +139,18 @@ on a PC base, and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
   picked as that entry and still spawns and calls by its own rules.
 - Hunts with nearby seeds no longer start their skin streams with nearly the
   same draw.
+- Species registry: a drawn skin scores by its own rules. Kill scores used the
+  group owner's rules for every variant, so a custom-rarity albino scored as the
+  normal skin.
 
 ### Internal
 
 - `c2-parity --picked` takes plain menu slots; a slot past the last is refused.
 - The Field Guide's shared 2D book (`c2_core::dhc::book`) serves the 3DS and
   Wii U.
+- `c2-parity spawns --hash` prints a per-seed placement fingerprint.
+- Shader checks run without a GPU (`c2-pc` `render_shader_tests.rs`, with naga
+  as a dev-dependency).
 
 ## 0.7.1 — 2026-11-17
 

@@ -14,7 +14,7 @@ extern crate alloc;
 mod static_scene;
 use c2_core::area::{Area, TimeOfDay};
 use static_scene::{
-    visible_sphere, water_cell, DrawRange, ResidentTerrain, TerrainCache, BLOCK_COUNT,
+    visible_sphere, water_cell, water_marker, DrawRange, ResidentTerrain, TerrainCache, BLOCK_COUNT,
 };
 
 const VERTICES: usize = 148 * 148 * 6;
@@ -109,7 +109,8 @@ fn legacy_water(area: &Area, eye: [f32; 3], yaw: f32, pitch: f32, cell: (i32, i3
                 let v = ((tex / 16) as f32 * 128.0 + 0.9465 + oz as f32 * 126.107) / 2048.0;
                 out.push((
                     project(&p, eye, yaw, pitch),
-                    [u, v, 1.0, 0.0].map(f32::to_bits),
+                    // The light slot carries the shimmer marker, as in c2_water_vertices.
+                    [u, v, water_marker(area, x + ox, z + oz), 0.0].map(f32::to_bits),
                 ));
             }
         }

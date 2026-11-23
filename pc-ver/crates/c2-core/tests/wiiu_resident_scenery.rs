@@ -19,6 +19,9 @@ use c2_core::{
 use static_scene::{DrawRange, ResidentObject, ResidentScenery, SceneryCandidates};
 
 #[test]
+// The golden hashes were captured with a yaw of 3.14, not PI; changing the
+// view changes which objects pass the cull.
+#[allow(clippy::approx_constant)]
 fn resident_scenery_preserves_original_visible_streams() {
     let Ok(root) = std::env::var("C2_ORIGINAL_HUNTDAT") else {
         return;
@@ -117,12 +120,7 @@ fn resident_scenery_preserves_original_visible_streams() {
                 area.map.height[cell.1 as usize * 1024 + cell.0 as usize] as f32 * 64.0 + 200.5,
                 cell.1 as f32 * 256.0 + 67.75,
             ];
-            for (yaw, pitch) in [
-                (0.0, 0.0),
-                (0.7, 0.4),
-                (-2.1, -0.6),
-                (core::f32::consts::PI, 1.2),
-            ] {
+            for (yaw, pitch) in [(0.0, 0.0), (0.7, 0.4), (-2.1, -0.6), (3.14, 1.2)] {
                 let mut ranges = vec![DrawRange::default(); objects.len()];
                 let (range_count, visible) =
                     static_scene::resident_ranges(&objects, eye, yaw, pitch, &mut ranges);

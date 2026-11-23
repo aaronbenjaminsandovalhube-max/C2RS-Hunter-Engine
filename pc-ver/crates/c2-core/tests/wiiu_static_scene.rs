@@ -16,6 +16,9 @@ use c2_core::area::{Area, TimeOfDay};
 use static_scene::{SceneryCandidates, TerrainCache};
 
 #[test]
+// The golden hashes were captured with a yaw of 3.14, not PI; changing the
+// view changes which cells pass the cull.
+#[allow(clippy::approx_constant)]
 fn original_maps_preserve_terrain_streams_and_scenery_order() {
     let Ok(root) = std::env::var("C2_ORIGINAL_HUNTDAT") else {
         return;
@@ -62,12 +65,7 @@ fn original_maps_preserve_terrain_streams_and_scenery_order() {
                 area.map.height[cell.1 as usize * 1024 + cell.0 as usize] as f32 * 64.0 + 200.5,
                 cell.1 as f32 * 256.0 + 67.75,
             ];
-            for (yaw, pitch) in [
-                (0.0, 0.0),
-                (0.7, 0.4),
-                (-2.1, -0.6),
-                (core::f32::consts::PI, 1.2),
-            ] {
+            for (yaw, pitch) in [(0.0, 0.0), (0.7, 0.4), (-2.1, -0.6), (3.14, 1.2)] {
                 // Extra sentinels detect writes beyond the documented capacity.
                 let capacity = positions.len();
                 positions.push(f32::from_bits(0x12345678));

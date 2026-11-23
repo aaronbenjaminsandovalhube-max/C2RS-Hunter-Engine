@@ -816,33 +816,54 @@ fn terminal_lists_scroll_and_pick() {
     // Rows are stacked, one per line, with room for the picture panel.
     let r: Vec<_> = m.items().into_iter().filter(|(id, _)| areas(id)).collect();
     assert!(r[1].1.y > r[0].1.y && (r[1].1.x - r[0].1.x).abs() < 1.0);
-    assert!(r.iter().all(|(_, b)| b.x + b.w <= 800.0), "rows run under the info panel");
+    assert!(
+        r.iter().all(|(_, b)| b.x + b.w <= 800.0),
+        "rows run under the info panel"
+    );
     // Down walks the rows; the focused row stays on screen as the list scrolls.
     for _ in 0..40 {
         m.input(DOWN);
         if let Id::Area(i) = m.focus {
-            assert!(m.items().iter().any(|(id, _)| *id == Id::Area(i)), "focus {i} scrolled off");
+            assert!(
+                m.items().iter().any(|(id, _)| *id == Id::Area(i)),
+                "focus {i} scrolled off"
+            );
         }
     }
     shot(&m, "t2-area");
     m.input(R);
     assert_eq!(m.page, Page::Animals);
-    let count = m.items().iter().filter(|(id, _)| matches!(id, Id::Animal(_))).count();
+    let count = m
+        .items()
+        .iter()
+        .filter(|(id, _)| matches!(id, Id::Animal(_)))
+        .count();
     assert!(count > 1);
     let (first, start) = (m.focus, m.choice.animals);
     m.input(A);
     m.input(DOWN);
     m.input(A);
-    assert_eq!(m.choice.animals ^ start, 0b11, "two rows toggled (focus began on {first:?})");
+    assert_eq!(
+        m.choice.animals ^ start,
+        0b11,
+        "two rows toggled (focus began on {first:?})"
+    );
     for _ in 0..60 {
         m.input(DOWN);
         if let Id::Animal(i) = m.focus {
-            assert!(m.items().iter().any(|(id, _)| *id == Id::Animal(i)), "animal {i} scrolled off");
+            assert!(
+                m.items().iter().any(|(id, _)| *id == Id::Animal(i)),
+                "animal {i} scrolled off"
+            );
         }
     }
     shot(&m, "t3-animals");
     // A tap on a row focuses and toggles it.
-    let (id, row) = m.items().into_iter().find(|(id, _)| matches!(id, Id::Animal(_))).unwrap();
+    let (id, row) = m
+        .items()
+        .into_iter()
+        .find(|(id, _)| matches!(id, Id::Animal(_)))
+        .unwrap();
     let before = m.choice.animals;
     let (cx, cy) = row.center();
     assert!(m.touch(cx, cy));

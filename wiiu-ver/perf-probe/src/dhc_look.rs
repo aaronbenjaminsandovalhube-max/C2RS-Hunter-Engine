@@ -68,7 +68,11 @@ pub const TERMINAL: Theme = Theme {
 
 impl Theme {
     pub const fn pick(terminal: bool) -> &'static Theme {
-        if terminal { &TERMINAL } else { &LEGACY }
+        if terminal {
+            &TERMINAL
+        } else {
+            &LEGACY
+        }
     }
 }
 

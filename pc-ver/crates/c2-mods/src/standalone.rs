@@ -76,6 +76,10 @@ pub struct Placed {
     /// Its characters: name in the game (`variants::canonical`) -> name in
     /// the combined game (renamed on a clash, or an [`Unlisted`] rename).
     pub characters: Vec<(String, String)>,
+    /// Provenance, by index: `(its own `characters` index, the combined
+    /// game's)` for each character the combine placed. Names and models
+    /// may repeat in a game (same-model twins); these never do.
+    pub indices: Vec<(usize, usize)>,
     /// Its kept areas: own stem (`area2`) -> stem in the combined game.
     pub areas: Vec<(String, String)>,
 }
@@ -434,6 +438,8 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
             .filter_map(|b| b.get(&["name"]).map(unquote))
             .map(|n| (crate::variants::canonical(&n), n))
             .collect(),
+        // The base keeps its place: character n is combined character n.
+        indices: (0..base_chars).map(|i| (i, i)).collect(),
         areas: (1..=base_area_count)
             .map(|n| (format!("area{n}"), format!("area{n}")))
             .collect(),

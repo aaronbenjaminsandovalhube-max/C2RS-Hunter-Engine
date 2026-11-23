@@ -368,6 +368,9 @@ fn packed_for(
             kept
         })
         .collect();
+    // A combined standalone's characters are where the combiner put them
+    // (its provenance, carried to the written game); the base, and a
+    // source with none, by file prefix and source order.
     let prefixes: Vec<Option<String>> = registries
         .iter()
         .map(|r| {
@@ -378,10 +381,32 @@ fn packed_for(
             }
         })
         .collect();
+    let placed: Vec<Option<Vec<(usize, usize)>>> = registries
+        .iter()
+        .map(|r| {
+            let (kept, lost) = c2_mods::species::addon::follow(r.combined.as_deref()?, merged, res);
+            for c in lost {
+                notes.push(format!(
+                    "{}: character {c} is not in the written game",
+                    r.source
+                ));
+            }
+            Some(kept)
+        })
+        .collect();
     let sources: Vec<(&Registry, packed::Mapping<'_>)> = registries
         .iter()
-        .zip(&prefixes)
-        .map(|(r, s)| (r, packed::Mapping::Prefix(s.as_deref())))
+        .zip(prefixes.iter().zip(&placed))
+        .map(|(r, (s, placed))| match placed {
+            Some(indices) => (
+                r,
+                packed::Mapping::Combined {
+                    prefix: s.as_deref(),
+                    indices,
+                },
+            ),
+            None => (r, packed::Mapping::Prefix(s.as_deref())),
+        })
         .chain(
             addons
                 .iter()
@@ -405,6 +430,9 @@ pub struct BuildFacts<'a> {
     /// Menu identities the registry itself changed: `(variant ID, its
     /// identity before)`, kept in `SPECIES.TOML` for the launcher's review.
     pub changed: &'a [(String, c2_formats::mee::MenuIdentity)],
+    /// `(variant ID, declared slot)`: identity answers that depart from
+    /// the slot the animal's source declares.
+    pub overridden: &'a [(String, usize)],
 }
 
 /// Writes `HUNTDAT/SPECIES.TOML` into the built pack at `out`: the
@@ -427,7 +455,14 @@ pub fn write_packed(
     let text = p.to_toml().map_err(anyhow::Error::msg)?;
     let path = out.join(packed::PATH);
     std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
-    let check = packed::check(&p, &res);
+    let all: Vec<&Registry> = registries
+        .iter()
+        .chain(addons.iter().map(|a| &a.registry))
+        .collect();
+    let check = packed::check_sources(&p, &all, &res);
+    for m in check.mismatches.iter().take(20) {
+        tracing::warn!("species registry: check: {m}");
+    }
     tracing::info!(
         "species registry: {} variants written to {}, {} check mismatches",
         check.variants,
@@ -484,12 +519,32 @@ pub fn final_packed(
             .find(|(id, _)| *id == v.id.0)
             .map(|(_, i)| c2_mods::species::review::slot_of_identity(*i));
     }
+    for (id, slot) in build.overridden {
+        if let Some(v) = p
+            .sources
+            .iter_mut()
+            .flat_map(|s| &mut s.species)
+            .flat_map(|sp| &mut sp.morphs)
+            .flat_map(|m| &mut m.variants)
+            .find(|v| v.id.0 == *id)
+        {
+            v.declared = Some(*slot);
+            v.declared_name = menu.get(*slot).cloned();
+            let declared = menu
+                .get(*slot)
+                .map_or(format!("slot {slot}"), |n| n.clone());
+            notes.push(format!(
+                "{}: your menu answer differs from its source's ({declared}); your answer is kept",
+                v.name
+            ));
+        }
+    }
     if active {
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
         notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
     }
     packed::record_names(&mut p, res, menu);
-    (p, notes)
+    (p, c2_mods::species::orphans::collapse(notes))
 }
 
 /// The registry's menu identities for the game `pack` is about to write
@@ -532,11 +587,9 @@ pub fn apply_identity(
         .collect();
     let mut r = c2_mods::species::identity::resolve(&p, &all, &superseded, &res, menu, hidden);
     let follows = placement::identity_follows(&p, settings);
-    for n in r
-        .follow(&p, &follows)
-        .into_iter()
-        .chain(r.choose(&p, &settings.identity))
-    {
+    let mut notes = r.follow(&p, &follows);
+    notes.extend(r.choose(&p, &settings.identity));
+    for n in c2_mods::species::orphans::collapse(notes) {
         tracing::warn!("species registry: {n}");
     }
     r.exclude(&placement::unused(&p, settings));

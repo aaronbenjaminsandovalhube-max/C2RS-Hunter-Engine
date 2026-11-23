@@ -117,10 +117,16 @@ fn preview(
             lost: &p.lost,
             generated: &p.generated,
             changed: &p.changed,
+            overridden: &p.overridden,
         },
     );
     status.warnings.extend(notes);
-    let check = c2_mods::species::packed::check(&packed, &res);
+    let all: Vec<&c2_mods::species::Registry> = p
+        .registries
+        .iter()
+        .chain(p.addons.iter().map(|a| &a.registry))
+        .collect();
+    let check = c2_mods::species::packed::check_sources(&packed, &all, &res);
     if !check.mismatches.is_empty() {
         status.problems.push(format!(
             "{} of {} variants do not map onto the combined game",

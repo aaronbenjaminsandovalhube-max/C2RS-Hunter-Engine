@@ -92,6 +92,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D54 | The Variant manager needs no build: `c2-pc recipe preview` runs a build's steps on the pack in memory and writes only the registry into the launcher's cache, its mod files found by name (contents checked at build) and its status listing what leaves it incomplete; the launcher runs it on a thread from the recipe as edited, after changes settle, with a time limit, and never shows an incomplete preview as resolved. An earlier `[[confirm]]` keeps its pre-D53 meaning (record and Field Guide names only; never menu identity or spawning): D53's implied identity applies to `[[skin]]` placements only. The Variant manager lists each confirmed animal whose identity a conversion would change, with every difference, and offers Keep original behaviour (`legacy_confirm = "kept"`) or Convert (recipe backed up, keys moved into `[[skin]]`); nothing is rewritten by opening, reading or building. |
 | D55 | The Field Guide on the 3DS and Wii U (`c2_core::dhc::book`) has no 3D view: each species' picture is its menu picture, else one drawn from its model (the 3DS reads the portrait `c2-cook` renders for every cooked model, `C2RS/MENU/R/<model key>.TX`; the Wii U draws it from the model file). Skins are shown the same way, each from its own model, so the console skin viewer needs no new pack data or recipe setting; a skin place not found yet shows `???`. The lists take the kind, status and map filters (`Book::rows`), no text search. DECISIONS.md 2026-11-20. |
 | D56 | Field Guide pictures: a mod can ship a picture per model in its `MENU/PICS/SKINS/` (named like the model), which the build copies to `HUNTDAT/MENU/PICS/SKINS/<model key>.TGA`. A hunt menu picture belongs to the model it was drawn for, its menu species' default variant before the recipe's placements (`PackedVariant::menu`; `menu=<slot>` on the cooked `skin` line), and stays with that variant wherever it is placed; the entry's other skins never use it. A skin's picture: the modder's, then its own menu picture, then one drawn from the model, on every platform. DECISIONS.md 2026-11-20. |
+| D57 | A packed variant is the source character the combiner placed, never a name or model lookalike. The standalone combine records `(source character index, combined index)` for every character it places (`standalone::Placed::indices`; the dialect conversion's dropped blocks are accounted for), a build carries them to the written game (`addon::follow`) and `packed::Mapping::Combined` maps by them. A block must still have its variant's model and, for a dialect source, top-level AI, else the variant is left out with a note and never searched for. Sources that keep their order (the base, a single source) map in source order (`Mapping::Prefix`), also requiring the model and AI. `packed::check_sources` compares each variant with its source registry (character, model, AI) and rejects one combined character claimed twice. `SpeciesId`/`VariantId` values, `SPECIES.TOML`'s fields and `VERSION`, recipes and saved answers are unchanged; no record or trophy is reinterpreted. DECISIONS.md 2026-11-23. |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -684,6 +685,14 @@ under `pc-ver/(testing)/species-registry/`).
 - **Genesis inside a nested combined game:** its menu entries (`Stegosaurus`, listed twice) resolve
   by name to the base game's characters, so its Field Guide model, preview and score line come from
   another source.
+- **Fallen Kings Beta 3.35** (standalone, local install; measures and fixes in §8.27): 113 characters,
+  87 huntable, 91 species. It exposed four detection limits, all fixed: repeated `/` in model paths
+  (`A//b.car`), 61 characters sharing the `blank.car` placeholder, skins that exist only on areas the
+  game lacks, and hunt menus declared as categories (`callNo = -5`, no species-owned slot), which
+  left 64 identities unresolved (now 6). Candidates 152 → 53, 44 of them model-only files no character
+  names, which are optional content rather than defects. Eleven blocks change name, AI or model per
+  area (VM-CONTEXT, not done); that mods ship models no entry uses is a property of the mod, not a
+  detection error.
 - **Determinism (D12):** the same seeds give identical placement with and without `SPECIES.TOML`
   (Anachronous, area 1, seeds 3 and 11).
 - **Engine reads (fixed separately, D28):** `CharacterDef` read `smell` but not `smellK`, which the
@@ -1264,7 +1273,7 @@ menu identities are unchanged (21 changed, as before).
 | Recipe answers | `c2-mods/src/species/settings.rs` (`SkinChoice`, `Entry`, `MergeChoice`, `version`, `reviewed`, `skins()`, `changes_gameplay`), `recipe/schema.rs` | `settings/tests.rs` (earlier keys load and are kept; round trip; review marker), `recipe::schema` |
 | Build | `species/placement.rs` (merges, placements, `identity_follows`, `unused`, `hidden_names`, `mark_secrets`), `identity.rs` (`follow`, `exclude`), `skins.rs` (`Pick`: another source's species, own entries), `cooked.rs` (`unused` groups, secret skins), `review.rs` (`before`, `auto`, `unused`, `own_name`); `c2-pc/src/mods_cli.rs`, `species_cli.rs` | `placement/tests.rs` (8), `c2-pc` `species_identity_tests` (placement, unused, secret, `before`) |
 | Runtime | `c2-formats/src/species_reg.rs` (`unused` group, `secret` skin field), `c2-core/src/dino/registry.rs` (`keep_loaded` keeps an empty group empty), `dhc/guide.rs` (secret skins) | `species_reg` round trip, `dino::registry`, `dino::tests`, `dhc::tests::guide::a_secret_skin_has_no_place_until_found` |
-| Launcher | `c2-launcher/src/recipe_edit/instance/variants/manager.rs` (view), `manager/issues.rs`, `manager/picker.rs`, `manager/fix.rs`, `review.rs` (entries), `review/links.rs` (searchable pickers), `cards.rs` (earlier cards); `app/update_notice.rs`, `app/home.rs` (new instances marked reviewed) | `manager` (6), `update_notice` |
+| Launcher | `c2-launcher/src/recipe_edit/instance/variants/manager.rs` (view), `manager/tree.rs` (source → dinosaur → skins, filters, Add variant list), `manager/tree_ui.rs` (rows, Add variant window), `manager/needs.rs` (Needs review cards: Make secret, Separate option, Move), `manager/issues.rs`, `manager/picker.rs`, `manager/fix.rs`, `review.rs` (per-species advanced controls), `review/links.rs` (searchable pickers), `cards.rs` (earlier cards); `app/update_notice.rs`, `app/home.rs` (new instances marked reviewed) | `manager` (6), `manager::tree` (6), `manager::needs` (4), `update_notice` |
 
 ```toml
 [[settings.species.merge]]
@@ -1315,3 +1324,83 @@ standalones, four add-ons, no `[settings.species]`) previews complete in 8.4 s (
 species in 7 sources, 29 with two or more skins, Genesis's gendered groups (Troodon, Amargasaurus,
 Gigantoraptor, Pteranodon). Its `SPECIES.TOML` and `_RES.TXT` equal a build's byte for byte; the
 build took 70 s, 62 of them hashing.
+
+### 8.27 Variant manager detection and review fixes (VM-*)
+
+Measured on the local Fallen Kings Beta 3.35 and Genesis Redux 2.0 installs (separate measures).
+Fallen Kings: 113 characters, 87 huntable, 91 species. Candidates 152 → 53 (9 probable, 44
+model-only, none referenced by a character). Unresolved menu identities 64 → 6 in `recipe preview`
+(60 selectable, 23 roaming).
+
+| Fix | Code | Tests |
+|---|---|---|
+| Repeated `/` compared as one; `hunters/` and `blank.car` never candidates; a skin only on areas the game lacks is no probable | `ids.rs` (`disk_key`), `facts.rs` (`only_on_missing_areas`) | `species::tests` |
+| Category hunt menus: a huntable with no `menuSlot`/`callNo` whose `radar` marks name a slot no species binds keeps that slot as `category`; identity `Selectable`, no write; species stay per animal | `group.rs` (`Char::category`), `identity.rs` | `identity::tests::category_menu_entries_are_source_declared_identity_only` |
+| An identity answer that departs from a slot the source declares: `Resolved::declared` (set by `Resolution::choose`, the one comparison) → `BuildFacts::overridden` → `PackedVariant::declared`, `declared_name` (`SPECIES.TOML`) → `VariantReview::declared`; shown as a preview warning and under "Answers to check" (`cautions::existing`, `Caution::IdentityDiffers`, menu names); the answer stays | `identity.rs`, `species_cli.rs` (`final_packed`), `cautions.rs` | `identity::tests::the_recipes_corrections_win_and_are_reported`, `species_identity_tests::an_identity_answer_against_the_sources_binding_shows_in_the_preview_and_the_manager` (also: a matching answer is quiet; preview leaves the recipe and the game files byte-identical), `species_identity_tests::a_category_override_warns_for_that_animal_only` (two animals in one category, one overridden: one warning, naming the category; both keep their own species; the other keeps its category binding) |
+| Picker labels: base game labelled, same-name species told apart by default model, then `#n` | `manager/picker.rs` | `picker::tests` |
+| Answers for a removed source: one note per source | `species/orphans.rs` | `orphans::tests` |
+| Placement cautions: another source, another animal of one source, a repeat (blocked); "Do not use" says it writes `menuSlot = -2`; saved answers listed, never changed | `species/cautions.rs`, `manager/fix.rs`, `manager/tree_ui.rs`, `manager.rs` | `cautions::tests`, `fix::tests` |
+| Source eligibility and picked score of category animals: "picked" uses the species' menu slot, else the category slot (`pick = slot.or(category)`); the report says "source spawn tables", counts "with menu slot N picked" only where a slot picks the species, and says "(no menu slot picks it)" otherwise | `species.rs` (`pick`), `report.rs` (`cells`) | `species::tests::category_animals_are_eligible_when_their_declared_slot_is_picked`, `species::tests::category_animals_have_a_picked_score` (menu species unchanged: `species::tests` Anachronous case) |
+
+**Remaining unresolved in Fallen Kings (6):** two Hadrosaurus and two Baryonyx blocks that change
+per area, and two animals no registry source has. Per-context identity is VM-CONTEXT (not done).
+Their in-game effect is code-derived, not tested in game.
+
+**UI checks.** Cautions are shown as text in the window (Fix) or under the row (Add), not on
+hover, and name mods by their names. A repeat is red and blocks; mixes are in the accent colour and
+never block. The launcher is a desktop egui app: mouse and keyboard only, with no controller or
+touch layout; every control is an ordinary focusable widget.
+
+**Source eligibility, measured** (`c2-pc mod species`, Fallen Kings, 111 variants with spawn tables).
+Eligibility and the picked score describe the *original mod*: its tables read with the species' menu
+slot or its declared category slot picked. They do not include recipe answers (identity overrides,
+placements, merges); effective eligibility under a recipe is not computed anywhere, and the launcher
+does not show these counts.
+
+| | Before | After |
+|---|---|---|
+| Variants at 0/21 with their slot picked | 111 | 0 |
+| Variants with a pick context | 0 | 60 (58 at 21/21, one 4/21, one 2/21) |
+| Variants with no pick context (no "picked" count given) | n/a | 51 |
+| `, picked N` score lines | 0 | 60 |
+| Creosaurus (two skins) | 0/21 picked | 21/21 picked (slot 7), score 80 either way |
+
+Genesis Redux Beta 1.1 (no category menu): the 50 variants with a pick context print identical
+numbers; only the 16 with no pick context lose their "0/24 picked".
+
+The 51 variants without a pick context, mutually exclusive by registry character index:
+- **9 conditioned on a `charN` pick with no declared slot** (#17, #18, #38, #45, #46, #48, #96, #98,
+  #106). #96 and #98 (Baryonyx) share one species through spawn group 1 while declaring different
+  slots (6 and 7), so no single category is assigned; the others are ambient or aquatic species,
+  which are never given a category. See VM-CATEGORY-GROUPING and VM-CATEGORY-WILD (TODO.md).
+- **17 ambient or aquatic, no `charN` condition** (#1-5, #12-14, #21, #23, #24, #50, #104, #105, #107,
+  #110, #111): not menu animals.
+- **5 huntable, never live** (#22, #25, #26, #27, #35): ratio 0, or only `area9`.
+- **20 huntable roamers live without a pick** (#6-9, #11, #19, #20, #40, #43, #49, #51, #57, #58, #91,
+  #101-103, #108, #109, #112).
+
+**Confirmed (code and data):** the engine picks category animals through `mee::menu_slot`
+(`c2-core/src/mee.rs`), so gameplay already treats the declared slot as the animal's pick; the
+numbers above are registry reporting only. **Not verified in game:** how records, the Field Guide,
+menu pictures, hidden menu entries and the hunt-setup portrait treat a category animal (those paths
+read the species-owned slot, `SpeciesEntry::slot`, which a category animal does not have); and whether
+the seven "charN"-conditioned ambient and aquatic animals appear when a category is picked.
+
+
+**Review states and grouping (VM-REVIEW, presentation only).** `manager/issues.rs` and
+`manager/issues/groups.rs` (launcher; no registry or recipe-schema change):
+
+| State | What it is | Shown as |
+|---|---|---|
+| Needs a decision | probable skin the mod does not declare; a skin taken out (`pending`); an own entry without a template; a lost ID | "Skins with issues (N)", counted in the red "!" and the tree filter |
+| Optional | a model no entry uses (`Unplaced`, model-only): source-faithful to leave | "N unused models in <source> (optional)", closed, uncounted, "Place…" opens the Fix window |
+| User exclusion | `entry = "unused"` | not listed; "N models left out by this recipe" |
+| 0.8.0 change | identity, grouped, automatic skin | "Changes since earlier versions" |
+
+`dedupe_models` makes one physical model one row: a model-only candidate whose source, case-folded
+`/`-collapsed model key a probable skin of the same source already names is dropped; repeated
+model-only rows of one file keep the first. The recipe is untouched. `groups::{decisions, unused,
+changes}` group by root cause (probables suggested for one species, a source's unused models, skins
+moved into one species); a cause of one is not a group; every issue is in exactly one group. Still
+open: the explicit unresolved/deferred answer (a recipe schema change, proposed in TODO.md for
+approval) and per-cause bulk answers.

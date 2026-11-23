@@ -435,6 +435,7 @@ pub fn build_recipe(
         lost,
         generated,
         changed,
+        overridden,
         ..
     } = p;
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
@@ -450,6 +451,7 @@ pub fn build_recipe(
                 lost: &lost,
                 generated: &generated,
                 changed: &changed,
+                overridden: &overridden,
             },
         ) {
             Ok(notes) => {
@@ -482,6 +484,9 @@ pub struct Prepared {
     pub lost: Vec<(String, Vec<c2_mods::species::rebind::Lost>)>,
     pub generated: Vec<c2_mods::species::skins::Generated>,
     pub changed: Vec<(String, c2_formats::mee::MenuIdentity)>,
+    /// `(variant ID, declared slot)` for identity answers that pick an
+    /// animal otherwise than its source declares.
+    pub overridden: Vec<(String, usize)>,
     /// Registry sources that could not be read: without them the registry
     /// is incomplete.
     pub unread: Vec<String>,
@@ -519,7 +524,7 @@ pub fn prepare_build(
     // The species registry, read from each source's own files, and the
     // previous build's, read before it is replaced (warnings only, never
     // fatal).
-    let registries = if species != SpeciesMode::Off {
+    let mut registries = if species != SpeciesMode::Off {
         let games: Vec<(String, PathBuf)> = r
             .standalones
             .iter()
@@ -557,6 +562,13 @@ pub fn prepare_build(
         let games_dir = games_dir.to_path_buf();
         let built = build(bases, &games, &games_dir, &o)?;
         print!("{}", built.report);
+        // Where the combine put each standalone's characters, for the
+        // registry's mapping onto the written game.
+        for (id, placed) in ids.iter().zip(&built.games) {
+            if let Some(reg) = registries.iter_mut().find(|r| r.source == *id) {
+                reg.combined = Some(placed.indices.clone());
+            }
+        }
         let v = vanilla(std::slice::from_ref(&games_dir))?;
         let (sources, mut opts) = c2_mods::recipe::prepare(recipe_path, &r, &found.mods, &v)?;
         opts.residents = built.residents(&ids);
@@ -637,6 +649,7 @@ pub fn prepare_build(
     crate::species_cli::print_rebinds(&lost);
     let mut generated = Vec::new();
     let mut changed = Vec::new();
+    let mut overridden = Vec::new();
     if species == SpeciesMode::Active {
         let menu = names
             .as_ref()
@@ -672,6 +685,7 @@ pub fn prepare_build(
             .filter(|e| e.write.is_some() && !e.by_user)
             .filter_map(|e| Some((e.variant.as_ref()?.0.clone(), e.today?)))
             .collect();
+        overridden = ids.overrides();
         crate::species_cli::apply_scores(
             &mut pack,
             &registries,
@@ -756,6 +770,7 @@ pub fn prepare_build(
         lost,
         generated,
         changed,
+        overridden,
         unread,
         unresolved,
     })

@@ -24,6 +24,9 @@ struct Game {
     name: String,
     root: PathBuf,
     res: ResTxt,
+    /// Per character of `res`: its index in the game's own `_RES.TXT`
+    /// (they differ when reading it as a dialect game left blocks out).
+    origin: Vec<usize>,
     /// Its menu file, or its `_RES.TXT` when it has none.
     menu: ResTxt,
 }
@@ -167,7 +170,7 @@ impl Combined<'_> {
 
         let (new_weapons, shared) = self.weapons(&g, skip, &mut num);
         self.place_files(&g, &num, w0);
-        let (added, renames, characters) = self.add_res(&g, &num, &gone, &new_weapons);
+        let (added, renames, characters, indices) = self.add_res(&g, &num, &gone, &new_weapons);
         if let Some(u) = gone
             .hidden
             .keys()
@@ -194,6 +197,7 @@ impl Combined<'_> {
         }
         self.placed.push(Placed {
             characters,
+            indices,
             areas: num
                 .kept_areas
                 .iter()
@@ -305,6 +309,7 @@ impl Combined<'_> {
         let own_menu = g_res.clone();
         // Made for the original engine (or another without spawn tables:
         // nothing of it would be placed).
+        let mut origin: Vec<usize> = (0..blocks(&g_res, "characters").len()).collect();
         let spawns = g_res
             .sections
             .iter()
@@ -316,8 +321,9 @@ impl Combined<'_> {
                     .and_then(|p| std::fs::read(p).ok())
                     .and_then(|d| c2_formats::car::parse(&d).ok())
             };
-            let (converted, notes) = to_dialect(&g_res, &self.base_res, &model);
+            let (converted, notes, from) = to_dialect(&g_res, &self.base_res, &model);
             g_res = converted;
+            origin = from;
             self.report.push_str(&format!(
                 "- **{name}**: made for the original engine; its animals take the base's same-AI animals' animations and spawns{}\n",
                 if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) }
@@ -331,6 +337,7 @@ impl Combined<'_> {
                 None => own_menu,
             },
             res: g_res,
+            origin,
             root,
         })
     }
@@ -469,7 +476,12 @@ impl Combined<'_> {
         num: &Numbers,
         gone: &Gone,
         new_weapons: &[(usize, Block)],
-    ) -> (usize, HashMap<String, String>, Vec<(String, String)>) {
+    ) -> (
+        usize,
+        HashMap<String, String>,
+        Vec<(String, String)>,
+        Vec<(usize, usize)>,
+    ) {
         let (hunter_map, own_hunter) = self.merge_hunter(g);
         let hunter_file = own_hunter
             .as_ref()
@@ -503,10 +515,12 @@ impl Combined<'_> {
         // Names already in the game get the game's name after them.
         let mut renames: HashMap<String, String> = HashMap::new();
         let mut characters = Vec::new();
+        let mut indices = Vec::new();
         let mut added = 0;
-        for b in blocks(&g.res, "characters")
+        for (at, b) in blocks(&g.res, "characters")
             .iter()
-            .filter(|b| b.get(&["ai"]).map(c_atoi).unwrap_or(0) != 0)
+            .enumerate()
+            .filter(|(_, b)| b.get(&["ai"]).map(c_atoi).unwrap_or(0) != 0)
         {
             let mut b = b.clone();
             let left_out = b
@@ -541,6 +555,9 @@ impl Combined<'_> {
             if let Some(f) = &hunter_file {
                 set(&mut b, "hunterFile", format!("'{f}'"));
             }
+            // Where this character went: its own index and its combined one.
+            let combined = section_mut(&mut self.res, "characters").blocks.len();
+            indices.push((g.origin.get(at).copied().unwrap_or(at), combined));
             section_mut(&mut self.res, "characters").blocks.push(b);
             added += 1;
         }
@@ -552,7 +569,7 @@ impl Combined<'_> {
             weapon_files(&mut b, &g.slug);
             section_mut(&mut self.res, "weapons").blocks.push(b);
         }
-        (added, renames, characters)
+        (added, renames, characters, indices)
     }
 
     /// The game's menu entries appended: huntables, new weapons, its kept

@@ -23,24 +23,35 @@ use super::{blocks, header, is_condition, section_mut, set, unquote, Result};
 /// names in its model (`model` reads one by its `file`); its own numbers
 /// (health, mass, scores, senses) stay. The original's brachiosaur (AI 6;
 /// the dialect's 6 is the pig) takes the base's brachiosaur's.
-/// Returns the notes (what was decided, animals left out).
+/// Returns the notes (what was decided, animals left out) and, for each
+/// character written, its index among `g`'s own characters (the
+/// combiner's provenance: blocks without a name or left out shift the
+/// numbers).
 pub fn to_dialect(
     g: &ResTxt,
     base: &ResTxt,
     model: &dyn Fn(&str) -> Option<c2_formats::car::Car>,
-) -> (ResTxt, Vec<String>) {
+) -> (ResTxt, Vec<String>, Vec<usize>) {
     // Entries without a name (stray blocks) aren't animals.
     let mut g = g.clone();
     let mut notes = Vec::new();
+    let mut named: Vec<usize> = Vec::new();
     if let Some(sec) = g
         .sections
         .iter_mut()
         .find(|s| s.name.eq_ignore_ascii_case("characters"))
     {
         let before = sec.blocks.len();
+        let mut i = 0;
         sec.blocks.retain(|b| {
-            b.get(&["name"])
-                .is_some_and(|n| !unquote(n).trim().is_empty())
+            let keep = b
+                .get(&["name"])
+                .is_some_and(|n| !unquote(n).trim().is_empty());
+            if keep {
+                named.push(i);
+            }
+            i += 1;
+            keep
         });
         if sec.blocks.len() < before {
             notes.push(format!(
@@ -61,12 +72,15 @@ pub fn to_dialect(
             .position(|h| h.name.eq_ignore_ascii_case(&n))
     };
     let mut chars = Vec::new();
-    for b in blocks(g, "characters") {
+    let mut origin = Vec::new();
+    for (k, b) in blocks(g, "characters").iter().enumerate() {
+        let from = named.get(k).copied().unwrap_or(k);
         let mut b = b.clone();
         let ai = ai_of(&b);
         // The hunter (AI 0) as it is.
         if ai.unwrap_or(0) == 0 {
             chars.push(b);
+            origin.push(from);
             continue;
         }
         let name = b.get(&["name"]).map(unquote).unwrap_or_default();
@@ -84,6 +98,7 @@ pub fn to_dialect(
                 Ok((e, note)) => {
                     notes.push(note);
                     chars.push(e);
+                    origin.push(from);
                 }
                 Err(why) => notes.push(format!("'{name}' left out: {why}")),
             }
@@ -118,6 +133,7 @@ pub fn to_dialect(
             b.subs.push(s);
         }
         chars.push(b);
+        origin.push(from);
     }
     section_mut(&mut out, "characters").blocks = chars;
     for name in ["spawntable", "packtable"] {
@@ -131,7 +147,7 @@ pub fn to_dialect(
             out.sections.push(s.clone());
         }
     }
-    (out, notes)
+    (out, notes, origin)
 }
 
 /// The layer [`spawn_layer`] makes.
@@ -354,4 +370,27 @@ fn by_names(
             b.get(&["ai"]).unwrap_or("?").trim()
         ),
     ))
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    /// The combiner's provenance (D57): a block without a name, and an
+    /// animal no base animal can stand in for, leave gaps in the converted
+    /// game; each character written still says where it was.
+    #[test]
+    fn converted_characters_keep_their_own_indices() {
+        let g = ResTxt::parse(
+            "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n file = 'stray.car'\n ai = 0\n}\n\
+             {\n name = 'Second hunter'\n ai = 0\n}\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let base = ResTxt::parse("characters {\n{\n name = 'Hunter'\n ai = 0\n}\n}\n")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (out, notes, origin) = to_dialect(&g, &base, &|_| None);
+        assert_eq!(origin, [0, 2], "{notes:?}");
+        assert_eq!(blocks(&out, "characters").len(), origin.len());
+    }
 }

@@ -3,6 +3,10 @@
 //! recipe's weapon restrictions both resolve names through this module so
 //! they agree on which entry a key means.
 
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
 /// One unique key per name, in order. A generated `Name #k` skips any
 /// number that another entry already uses as its raw name or key.
 pub fn unique_keys<S: AsRef<str>>(names: &[S]) -> Vec<String> {
@@ -31,6 +35,34 @@ pub fn unique_keys<S: AsRef<str>>(names: &[S]) -> Vec<String> {
         keys.push(key);
     }
     keys
+}
+
+/// The key of entry `i` alone, the same as `unique_keys(names)[i]` without
+/// building every key (the menus ask per item, per frame).
+pub fn key_at<S: AsRef<str>>(names: &[S], i: usize) -> String {
+    let Some(name) = names.get(i).map(|n| n.as_ref()) else {
+        return String::new();
+    };
+    let earlier = names[..i]
+        .iter()
+        .filter(|p| p.as_ref().eq_ignore_ascii_case(name))
+        .count();
+    if earlier == 0 {
+        return name.to_string();
+    }
+    // The `earlier`-th number from 2 up that no entry already uses.
+    let mut left = earlier;
+    let mut k = 2;
+    loop {
+        let cand = format!("{name} #{k}");
+        if !names.iter().any(|n| n.as_ref().eq_ignore_ascii_case(&cand)) {
+            left -= 1;
+            if left == 0 {
+                return cand;
+            }
+        }
+        k += 1;
+    }
 }
 
 /// The index of the entry `key` names, or `None` when it names no entry.
@@ -83,5 +115,22 @@ mod tests {
         assert_eq!(unique_keys(&n), ["Raptor", "Raptor #3", "Raptor #2"]);
         assert_eq!(resolve(&n, "Raptor #2"), Some(2));
         assert_eq!(resolve(&n, "Raptor #3"), Some(1));
+    }
+
+    #[test]
+    fn key_at_agrees_with_unique_keys() {
+        let n = [
+            "Raptor",
+            "Rifle",
+            "Raptor",
+            "Raptor #2",
+            "rifle",
+            "Raptor",
+            "RAPTOR",
+        ];
+        let all = unique_keys(&n);
+        for (i, k) in all.iter().enumerate() {
+            assert_eq!(&key_at(&n, i), k, "{i}");
+        }
     }
 }

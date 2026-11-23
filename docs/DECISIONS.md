@@ -1,5 +1,50 @@
 # Decisions and deviations
 
+## 2026-11-23 — Advanced DHC OS UI: island lists hide instead of restricting
+
+On the Advanced UI's dinosaur and gun carousels, a map whose `[[settings.dhc.islands]]` lists
+`animals` or `weapons` now offers only those; the rest are left off the ring, not listed as
+RESTRICTED (`Rules::offers`, used by `Prep::ring`). Before, only another World's exclusives were
+hidden, so a per-map restriction left every dinosaur visible with a RESTRICTED line. This follows
+the Advanced UI spec ("lists the permitted weapons") and extends "Hidden, not restricted" (2026-11-20)
+from World exclusives to island lists. The equipment stage, the original menus, the plain terminal,
+the 3DS and the Wii U are unchanged and still show restricted items; the built `_DHC.TXT` is the same.
+
+## 2026-11-22 — Variant manager: source → dinosaur → skins
+
+The launcher's Variant manager (D53) lists the build's species as a hierarchy instead of a flat
+list of every entry with its skins: each source mod, then each menu dinosaur, then its skins.
+Presentation only; the registry, `[settings.species]` and the preview are unchanged and remain the one
+source of truth. Old recipes load and build as before.
+
+- **Hierarchy.** `manager/tree.rs` builds it per frame from the preview's `Review`, the recipe's
+  answers and the issue list. A source's dinosaurs are its species; a gendered pair of one source
+  (`Troodon (F)` / `Troodon (M)`) is one dinosaur, as the species picker already offers it. A skin's
+  source is the prefix of its stable ID; the dinosaur it is listed under is where it spawns. Placing a
+  skin across sources shows a "from <mod>" mark and never changes its source.
+- **Closed by default.** Sources and dinosaurs are collapsed (egui draws nothing for a closed body);
+  a search or a filter opens them. Filters: All, Needs review, Modified. Search covers dinosaurs,
+  skins and source names. More than six skins show "Show N more".
+- **Add variant** opens a searchable list of every detected skin: unassigned first, then those needing
+  review, then those in other dinosaurs ("Move here", with a mark when that empties its dinosaur),
+  and those already there last and not selectable. It saves through the Fix logic, so a group is
+  merged first and IDs, never names, identify skins.
+- **Remove** keeps its old meaning (`entry = "pending"`): the skin stays in its mod and waits under
+  Needs review. The last skin of a dinosaur cannot be removed from it.
+- **Needs review** (bottom of the page) has one card per skin without a place, with the corrections
+  the registry supports. Secret and placement are independent in the recipe (`secret` is kept when
+  `entry` changes), so the three actions are radio choices applied with Apply, not exclusive states:
+  *Make secret* sets `secret = true` and keeps the skin where the registry puts it (a candidate with
+  that mark is no longer listed; a skin taken out of its entry also becomes `own`, so it is not left
+  pending); *Separate option* is `own` (a model-only skin asks for the animal to copy, in the Fix
+  window); *Move to existing menu entry* is a placement to a searchable species list, the registry's
+  suggestion preselected. "More options…" still opens the Fix window for "Do not use".
+- **Advanced.** Score, custom rarity, menu identity, secrets, Move, estimates, cross-mod links, the
+  registry level and the earlier variant cards are unchanged; they moved under each dinosaur's
+  Advanced section and the page's Advanced section.
+- **Not done:** controller navigation of the launcher (it is a mouse and keyboard egui window; Tab
+  and Enter reach every control).
+
 ## 2026-11-22 — The hunter relationship: trust slice (BEHAVIOR phase 5)
 
 Phase 5's trust slice (`docs/BEHAVIOR.md`, "Phase 5 (trust slice) as implemented") is implemented on PC
@@ -8119,9 +8164,98 @@ The map editor edits more than shapes now; each addition keeps its data in the r
   map editor). It has its own picture slot; one picture is read at a time so an arriving picture has one
   owner, and pictures are shown each frame whether or not their section is open.
 
+
+## 2026-11-23 — Island lists tell same-named items apart
+
+The recipe keys items that share a name by occurrence (`Rifle`, `Rifle #2`; see `item_keys`), but the island lists in `_DHC.TXT` were matched by plain name, so `Rifle` allowed both rifles and `Rifle #2` matched nothing. Menus now match entry `i` of its list by its unique key (`Island::allows_*_at`, `c2_core::dhc::island_allows_at`); `item_keys` moved to `c2-formats` (re-exported by `c2-mods`). The PC menus, the Advanced DHC OS UI and the 3DS terminal use it; the Wii U probe still matches by name.
+
 ## 2026-11-23 — Candidate detection: repeated slashes, placeholders, missing areas
 
 - **Repeated `/` in `file =` is compared as one.** Windows reads `A//B` as `A/B`, and 95 of Fallen Kings' 174 `file` values use it. The used-model check against the disk list compares `disk_key` (`model_key` with repeated `/` collapsed). IDs, answers and trophy tokens keep the key as written, so existing answers stay valid.
 - **Loose models that are not animals are not offered.** `hunters/` models and `blank.car` placeholders are left out of the model-only candidates.
 - **A skin that can only spawn on areas the game lacks is not a probable.** Every link of the character sits under `overwrite areaN` with N outside the game's areas (`facts::only_on_missing_areas`). Zero spawn eligibility alone is not used: real animals show 0/21. A character without links is not inert.
 - Fallen Kings candidates: 152 → 58 (paths) → 53 (assets): 9 probable, 44 model-only, all models no character references.
+
+## 2026-11-23 — Category menu entries are source-declared identity
+
+A source can name hunt-menu entries after classes ("Large Carnivores") and let animals join one through `overwrite charN { radar = TRUE }` with `callNo = -5`; `c2_formats::mee::menu_slot` already reads this. The registry bound by name only, so those animals were `UnboundSlot` ("could not decide").
+
+- `Char::category` holds the engine's reading for a character with no `menuSlot` or `callNo` of its own. A roaming species whose members all declare the same slot, and where no menu species binds that slot, gets `SpeciesEntry::category` (`PackedSpecies::category`, optional in saved data).
+- Identity resolves it as `Selectable { slot }` with no write: the source's own binding is kept. It is identity only. Species stay per animal; a category is not a species, and nothing is grouped by it.
+- Existing `[[identity]]` answers are never rewritten. `Resolution::choose` adds a note when an answer departs from a slot the source itself declares ("differs from the game's own"); the answer is still applied.
+- Fallen Kings, `recipe preview`: unresolved menu identities 64 → 6 (two Hadrosaurus and two Baryonyx blocks that change per context, two animals no registry source has); 60 selectable, 23 roaming.
+
+## 2026-11-23 — Picker labels and orphaned answers
+
+- **Picker labels** (`manager/picker.rs`): the base game is labelled "base game"; species of one source that share a label are told apart by their default model (`Proceratosaurus (Fallen Kings, tartaurus)`), then by `#n` if still equal. Labels only: IDs and answers are unchanged.
+- **Answers for a removed source** (`species/orphans.rs`): "not in the game" notes are collapsed to one per source ("N answers kept for <source>, not in this recipe"); a lone note stays as written. The answers are kept in the recipe.
+
+## 2026-11-23 — Placement cautions (VM-ANSWERS)
+
+`c2_mods::species::cautions` works out, from the last build's review, what to tell the user about a placement. It explains and never forbids, except a repeat.
+
+- **Another source** (target or template from a different source than the skin) and **another animal in the same source** (a variant moved to a species of a different name; sexes of one name are not different): shown with both sides named. Intended mixes stay possible. A model-only skin has no species of its own, so nothing is guessed from its file name.
+- **Repeat:** a species that already uses the model (a variant, or a listed model, compared by `disk_key`, so `A//b.car` equals `A/b.car`) blocks a new placement in the Fix window (Apply disabled) and in the Add window (no button). A template (`like`) may use the model.
+- **"Do not use"** states that it writes `menuSlot = -2`: never picked, never spawned, and that leaving a skin unanswered is how to decide later.
+- **Saved answers** are never changed. `cautions::existing` lists those that would raise a caution under "Answers to check" in the manager.
+- **Builds are unchanged.** A saved repeat answer for a model a species already uses no longer finds a model-only candidate since VM-PATHS (the model counts as used), so the build reports "not in the game" for it and ignores it; a variant already in its target is a no-op. No saved recipe fails to build.
+
+## 2026-11-23 — Identity overrides are shown in the preview and the manager
+
+The comparison in `Resolution::choose` (an answer against the slot the source itself declares) is the only one; it now also sets `Resolved::declared`. That reaches `SPECIES.TOML` as `declared` on the variant (optional; older files read as none), the review, a preview warning, and "Answers to check" with menu names. A matching answer sets nothing. The answer is applied as saved and never removed. Preview and manager only read.
+- **One warning.** `Resolution::choose` keeps the single comparison and records `declared`, but no longer pushes its own note; the registry (`final_packed`) reports it once, with menu names. A build logs it once, as an info note with the other registry notes.
+- **Category names.** A category slot has no species to name it, so `SPECIES.TOML` also keeps `declared_name` (the menu entry's name; optional, additive). The recipe schema is unchanged.
+
+## 2026-11-23 — Eligibility of category animals
+
+`"N/21 picked"` counted a variant's spawn tables with its species' *menu* slot picked, so a category animal (no species slot; its slot declared by `radar` marks) always showed 0/21. `Eligibility::cells` now takes `slot.or(category)`: the same slot `c2_formats::mee::menu_slot` gives it (radar mark, else the lowest `charN` condition). Animals stay separate species with their own links and conditions.
+
+- **Reporting only.** It changes `VariantEntry::eligible`, shown by `c2-pc mod species`; no spawn, identity, ID or recipe changes. `discover` reads only the source, so recipe answers (a roaming override) do not enter it; effective eligibility under answers is not computed anywhere yet.
+- **Measured** (`c2-pc mod species`, Fallen Kings Beta 3.35, 111 variants with spawn tables): variants at 0/21 picked 111 → 51; 58 at 21/21, one at 4/21 and one at 2/21 (map-restricted). Creosaurus (two skins): 0/21 → 21/21 picked, 21/21 unpicked as before. Genesis Redux Beta 1.1 (no category): report byte-identical.
+- **Limits.** 51 variants still show 0/21 picked: no declared slot, or no live link when picked. The score contexts (`ScoreFacts::picked`) still use the species slot only. Blocks that change per area or `charN` (VM-CONTEXT) are read at top level, so their numbers are for the top-level animal.
+
+## 2026-11-23 — Picked score and report wording for category animals
+
+- `ScoreFacts::picked` and the eligibility cells share one slot (`pick = species slot or category`, `species.rs`). Fallen Kings: `, picked N` score lines 0 → 60; Creosaurus now reads `score 80 (unpicked 80, picked 80)`. Genesis Redux Beta 1.1: the 50 variants with a pick context are identical. Display only: `scores.rs` still rescales from the source's base score and the game reads its own tables.
+- The report now says "source spawn tables" and gives a picked count only where a slot picks the species ("with menu slot N picked"); otherwise "(no menu slot picks it)". 51 of 111 Fallen Kings variants have no pick context.
+- The earlier split of those 51 was wrong in prose (the two Baryonyx were counted twice). Exclusive by character index: 9 charN-conditioned (#17, #18, #38, #45, #46, #48, #96, #98, #106), 17 ambient/aquatic, 5 inert huntables, 20 huntable roamers live without a pick (details in SPECIES-VARIANTS §8.27).
+- Follow-ups recorded, not implemented: VM-CATEGORY-GROUPING, VM-CATEGORY-DOWNSTREAM, VM-CATEGORY-WILD (TODO.md).
+
+
+## 2026-11-23 — Variant manager review states and grouping
+
+Presentation only; no registry, recipe or identity change, no answer rewritten.
+- **States.** A model no entry uses is optional (source-faithful to leave) and is listed apart, uncounted by the "!" and the tree's review flag; probable skins, taken-out skins, own entries without a template and lost IDs still need a decision. An `unused` answer is a user exclusion: not listed, only counted.
+- **One cause, one row.** `dedupe_models` folds a model-only candidate into a probable skin that names the same file (same source, case and `/` collapsed); `groups` puts candidates for one species, a source's unused models and skins moved into one species under one line. Grouping never answers for its members, and suggestions stay advisory (no filename, rig or `tropgroup` association is applied).
+- **Not done.** The deferred/unresolved answer needs a recipe schema change and waits for approval (proposal in TODO.md).
+
+
+## 2026-11-23 — Category identity in combined builds (VM-CATEGORY-MERGE)
+
+- **Root cause.** `PackedSpecies::category` holds the slot the source's `radar` marks declare, in the source's numbering. `identity::resolve` compared it with the combined block's slot (`today_of`). The standalone combine renumbers `charN` (`standalone.rs`, `Moves`), so every category animal of a combined source read "bound to none" (Fallen Kings after the base game: 66 unresolved, 60 of them false). Reporting only: unresolved keeps today's identity and nothing was written.
+- **Fix, in the registry's resolution, not in the combine.** `identity::category_slots` maps each source category slot to the combined slot its own members read today (their marks, renumbered by the combine). Per source, so overlapping source slots, reordered sources and removed menu entries translate independently. No fixed offset. See "Safeguards" below for the rules a mapping must meet; the registry, `SpeciesId`/`VariantId`, the recipe schema, spawning and eligibility are unchanged. Eligibility and `ScoreFacts::picked` describe the source as authored and keep its own numbering.
+- **Measured** (`c2-pc recipe preview`, throwaway recipes in a scratch directory, game and mod files and saved recipes hashed before and after: unchanged): Fallen Kings alone 6 unresolved; base + Fallen Kings 66 → 6; base + Fallen Kings + Genesis Redux 2.0, either order, 6 (Genesis' 21 Troodon/Stegosaurus-type changes as before). The six are the same in each: two Hadrosaurus and two Baryonyx blocks that change per context, and two animals no registry source has.
+- **Tests** (`species/identity/tests.rs`, `category_a`–`category_f`, synthetic): standalone baseline; base + category mod; two category mods with overlapping source slots and a removed menu entry, reordered; override reporting against the combined slot (`declared`); Genesis beside a category mod; inputs untouched. B–E fail on the previous code.
+- **Limits.** Per-variant bindings (VM-CATEGORY-GROUPING) and context animals (VM-CONTEXT) are not addressed.
+
+### Safeguards (adversarial review follow-up)
+
+- **Unanimity, not majority.** A source slot is mapped only when every variant of every category species declaring it reads the same combined slot. One disagreeing member (or one that reads no slot) leaves the whole slot unmapped, so a tie or a single wrong block never decides.
+- **One destination.** If two source slots of a source read the same combined slot, neither is mapped (checked before the name test).
+- **Same menu name.** The combined menu entry at the destination must have the source's own name for the slot (`Registry::unbound_menu`, compared as `variants::canonical`). The combine keeps menu names (`standalone/game.rs` `add_menu` copies the block), changing one only when it equals a character name already in the game (`renames`); then the check fails and the slot stays unresolved, never guessed. Source names inside one source are unique (`discover` rejects duplicates), so name equality cannot pair two entries of one source.
+- **Unmapped means unresolved** (`UnboundSlot`, today's identity kept, nothing written).
+- **Tests added.** `species/identity/tests.rs`, `category_safeguard_*`: disagreement, 2-2 tie, 3-1 split, duplicate destination, renamed/short/spaced menu names, placement into a category species takes the merged slot (and keeps its own identity when the target is unresolved), source registry unchanged when combined. `tests/category_combine.rs`: the real `standalone::build` combine of two category games beside a base, in both orders, with overlapping source slots; every animal keeps its class, nothing is written, none unresolved.
+- **Measured again** (same throwaway recipes; game, mod and recipe files hashed before and after: unchanged): Fallen Kings alone, base + Fallen Kings, and base + Fallen Kings + Genesis in both orders each give the same six unresolved (two Hadrosaurus, two Baryonyx, Juravenator and Thalassocnus with no registry source); no newly unresolved identity.
+- **Not touched:** `radar = FALSE` handling, out-of-range `charN`, VM-CONTEXT.
+- **Remaining limit.** Eligibility/picked reporting needs no change: the registry is read from each source alone. The new test checks that equality, not a combined-game simulation.
+
+## 2026-11-23 — Packed variants follow the combiner's own indices (VM-PACK-INDEX, D57)
+
+- **Defect.** `packed::pack` placed a variant by searching the combined `_RES.TXT` for the first unclaimed block with its model whose name starts with its own, visiting variants in registry species order. Same-name, same-model twins (an ambient and a huntable of one model) were handed each other's blocks: in a base + Fallen Kings build Juravenator #1/#6 and Thalassocnus #50/#51 were packed onto each other's block (`SPECIES.TOML` indices 16/21 and 65/66 swapped). `check` copied the block's name and file into the variant, so it could not see it. Recorded kills, trophy tokens and identity followed the wrong animal; #6 and #51 reported no registry source.
+- **Fix.** Provenance, not a better search. `standalone::Placed::indices` holds (source `characters` index, combined index) for each character the combine places (`standalone/game.rs` `add_res`; `to_dialect` returns each written block's own index, since it drops nameless and unmatched blocks). `prepare_build` stores it on `Registry::combined`; `species_cli::packed_for` follows it through the add-on merge to the written game (`addon::follow`) and packs with `Mapping::Combined`. The block there must have the variant's model (under the source's prefix) and, for a dialect source, its top-level AI; a mismatch or a block already claimed leaves the variant out with a note. Names are not compared (a recipe may rename).
+- **Single source and the base.** `Mapping::Prefix` now walks variants in source-character order, from after the last block taken, requires the model and AI, and prefers a name match; twins keep their own blocks without provenance (review path, base).
+- **Validation.** `packed::check_sources` (used by `write_packed` and the preview) adds, from each source's own registry: the source character, model and AI of every non-add-on variant, and that no combined character is two variants'. Add-on sources are placed by the merge, which may change their blocks, and keep the plain check.
+- **Compatibility.** `SpeciesId`/`VariantId` unchanged (they come from the registry); `SPECIES.TOML` fields and `VERSION` unchanged, recipes, source assets, answers and spawning unchanged; no stored record or trophy is reinterpreted (development data filed under the ambient's ID stays as written). The combined `_RES.TXT` of a Fallen Kings build is byte-identical to before.
+- **Measured** (`c2-pc recipe preview`, base + Fallen Kings, throwaway recipe, every variant compared with the source's own `_RES.TXT` by source index: model under the prefix and AI): 4 of 111 variants moved, 0 mismatches after (4 before). Juravenator #1 21→16, #6 16→21; Thalassocnus #50 66→65, #51 65→66. Base + Fallen Kings + Genesis Redux 2.0, either order: Fallen Kings 0 mismatches, Genesis 0; Genesis alone byte-identical. Unresolved identities fall from six to four: Hadrosaurus ×2 and Baryonyx ×2 (blocks that change per context, VM-CONTEXT).
+- **Tests.** `species/mapping_tests.rs` (twins in source order; two combined sources with identical names and models in reversed order; wrong block left out; swapped index flagged by `check_sources` and not by `check`; a combined character claimed twice; IDs unchanged), `tests/combine_provenance.rs` (the real combine), `standalone/dialect.rs` `origin_tests`.
+- **Not touched.** Context animals, radar, recipe schema, the Variant manager's presentation, existing saved answers.

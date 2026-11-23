@@ -12,6 +12,7 @@
 //! names, rigs, models or spawn slots across sources never group anything.
 
 pub mod addon;
+pub mod cautions;
 pub mod confirm;
 pub mod convert;
 pub mod cooked;
@@ -22,6 +23,7 @@ pub mod identity;
 mod ids;
 pub mod links;
 mod morph;
+pub mod orphans;
 pub mod packed;
 pub mod placement;
 pub mod preview;
@@ -129,6 +131,10 @@ pub struct Registry {
     pub candidates: Vec<Candidate>,
     /// Menu entries no character binds to: `(slot, name)`.
     pub unbound_menu: Vec<(usize, String)>,
+    /// Where a combine put each character: `(index in `characters`, index in
+    /// the combined game)`, by the combiner's own provenance. Set by a build
+    /// that combined this source as a standalone; none otherwise.
+    pub combined: Option<Vec<(usize, usize)>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +170,10 @@ pub struct SpeciesEntry {
     /// The source's menu name, or the default variant's name for a roamer.
     pub display_name: String,
     pub ai: i32,
+    /// A roamer's menu slot declared by its source through `radar` marks
+    /// (a category entry such as "Large Carnivores"): identity only, never
+    /// a species binding.
+    pub category: Option<usize>,
     pub morphs: Vec<Morph>,
     /// §3.6.
     pub default: VariantId,
@@ -366,13 +376,18 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
             Kind::Menu { slot } => Some(slot),
             Kind::Roaming | Kind::Wild(_) => None,
         };
+        // Eligibility and the picked score read the source's own tables:
+        // "picked" is the species' menu slot, or the category slot its
+        // `radar` marks declare (the engine's reading, `mee::menu_slot`).
+        // Recipe answers do not change either.
+        let pick = slot.or(d.category);
         let mut variants: Vec<VariantEntry> = d
             .members
             .iter()
             .map(|(i, binding)| {
                 let c = &chars[*i];
                 let raw = &blocks[*i];
-                let (unpicked, picked) = facts::contexts(raw, slot);
+                let (unpicked, picked) = facts::contexts(raw, pick);
                 VariantEntry {
                     id: assigned[*i].id.clone(),
                     character: *i,
@@ -383,7 +398,7 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
                     binding: binding.clone(),
                     support: Vec::new(),
                     rules: c.links.clone(),
-                    eligible: elig.cells(*i, raw, slot),
+                    eligible: elig.cells(*i, raw, pick),
                     score: ScoreFacts::read(raw, &unpicked, picked.as_ref()),
                     fingerprint: characters[*i].fingerprint,
                     trophy_token: trophy_token(&assigned[*i].id),
@@ -430,6 +445,7 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
             kind: d.kind,
             display_name: d.display_name.clone(),
             ai: chars[d_char].ai,
+            category: d.category,
             default,
             grouping,
         });
@@ -469,6 +485,7 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
         species,
         candidates,
         unbound_menu: grouped.unbound_menu,
+        combined: None,
     })
 }
 
@@ -545,5 +562,7 @@ fn ai_of(b: &Block) -> i32 {
     b.get(&["ai"]).map_or(0, c_atoi)
 }
 
+#[cfg(test)]
+mod mapping_tests;
 #[cfg(test)]
 mod tests;

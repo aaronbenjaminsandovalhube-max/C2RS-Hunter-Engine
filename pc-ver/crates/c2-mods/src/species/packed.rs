@@ -62,6 +62,10 @@ pub struct PackedSpecies {
     /// The source's own menu slot; none for a roamer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<usize>,
+    /// The menu slot its source declares for a roamer through `radar`
+    /// marks (a category entry): identity only, never a species binding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<usize>,
     pub name: String,
     pub default: VariantId,
     pub morphs: Vec<PackedMorph>,
@@ -166,6 +170,14 @@ pub struct PackedVariant {
     /// what 0.8.0 changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<i32>,
+    /// The menu slot its source declares for it when the recipe's identity
+    /// answer picks it otherwise (kept as answered, shown for review).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<usize>,
+    /// The hunt-menu entry's name at that slot (a category such as "Large
+    /// Carnivores" has no species to name it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_name: Option<String>,
     /// The combined hunt menu slot whose picture (`MENU/PICS/DINO<n + 1>.TGA`)
     /// was drawn for this variant's model: the default of that menu
     /// species before the recipe's placements (D56, [`menu_pictures`]). It
@@ -196,8 +208,9 @@ fn unquote(s: &str) -> String {
 }
 
 /// The combined characters that came from under `prefix` (or from the
-/// base when `None`): `(index, model key relative to the source, name)`.
-fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, String)> {
+/// base when `None`): `(index, model key relative to the source, name,
+/// top-level AI)`.
+fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, String, i32)> {
     blocks
         .iter()
         .enumerate()
@@ -211,7 +224,8 @@ fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, St
                 None => file,
             };
             let name = b.get(&["name"]).map(unquote).unwrap_or_default();
-            Some((i, rel, name))
+            let ai = b.get(&["ai"]).map(c2_formats::res_txt::c_atoi).unwrap_or(0);
+            Some((i, rel, name, ai))
         })
         .collect()
 }
@@ -219,20 +233,58 @@ fn combined_of(blocks: &[Block], prefix: Option<&str>) -> Vec<(usize, String, St
 /// How a source's characters are found in the combined game.
 #[derive(Debug, Clone, Copy)]
 pub enum Mapping<'a> {
-    /// By model key under the combine's file prefix (`None`: unprefixed,
-    /// the base game), as standalones are combined.
+    /// A source whose characters keep their order in the combined game
+    /// (the base, or a single source being reviewed), under the combine's
+    /// file prefix (`None`: unprefixed). Its variants take blocks in
+    /// *source* order, and a block must have the variant's model and
+    /// top-level AI, so same-model twins keep their own blocks.
     Prefix(Option<&'a str>),
     /// `(source character, combined index)` from the merge itself (add-ons,
     /// [`super::addon::AddonSource::indices`]).
     Indices(&'a [(usize, usize)]),
+    /// `(source character, combined index)` from the combiner's own
+    /// provenance ([`Registry::combined`], carried to the written game), for
+    /// a standalone under `prefix`. The block there must have the
+    /// variant's model and top-level AI (the independent source facts);
+    /// one that does not is left out with a note, never searched for.
+    Combined {
+        prefix: Option<&'a str>,
+        indices: &'a [(usize, usize)],
+    },
+}
+
+/// Why `block` (combined character `at`) cannot be `v` of `reg`, or none:
+/// its model (relative to `prefix`) and top-level AI are the source's own.
+/// An original-engine source's AI is converted by the combine, so only its
+/// model is compared.
+fn source_facts(
+    reg: &Registry,
+    v: &super::VariantEntry,
+    block: &Block,
+    prefix: Option<&str>,
+) -> Option<String> {
+    let file = block.get(&["file"]).map(model_key).unwrap_or_default();
+    let rel = match prefix {
+        Some(p) => file.strip_prefix(&format!("{}/", p.to_ascii_lowercase())),
+        None => Some(file.as_str()),
+    };
+    if rel != Some(model_key(&v.model).as_str()) {
+        return Some(format!("its model is '{file}', the source's '{}'", v.model));
+    }
+    let ai = block.get(&["ai"]).map(c2_formats::res_txt::c_atoi);
+    let own = reg.characters.get(v.character).map(|c| c.ai);
+    if reg.dialect && ai != own {
+        return Some(format!("its AI is {ai:?}, the source's {own:?}"));
+    }
+    None
 }
 
 /// Maps `sources` onto the combined `_RES.TXT`. Indices from the merge are
 /// claimed first, so a replaced base character is never also mapped to the
-/// base. A prefixed source's variant then takes the first unclaimed
-/// combined character with its model key under its prefix, preferring one
-/// whose name starts with the source name (the combine appends ` (game)`
-/// to clashes). A variant with none is left out and named in the notes.
+/// base. A combined standalone's characters are placed by the combiner's own
+/// source-to-combined indices ([`Mapping::Combined`]); the others by
+/// [`Mapping`]'s rules. A variant with no block, or whose block disagrees
+/// with the source's model or AI, is left out and named in the notes.
 pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed, Vec<String>) {
     let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
     let mut notes = Vec::new();
@@ -255,38 +307,89 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
     for (reg, mapping) in sources {
         let pool = match mapping {
             Mapping::Prefix(prefix) => combined_of(blocks, *prefix),
-            Mapping::Indices(_) => Vec::new(),
+            _ => Vec::new(),
         };
+        // Each variant's combined index, found in source order (twins of
+        // one model keep their own blocks) and claimed.
+        let mut order: Vec<&super::VariantEntry> = reg
+            .species
+            .iter()
+            .flat_map(|s| &s.morphs)
+            .flat_map(|m| &m.subvariants)
+            .collect();
+        order.sort_by_key(|v| v.character);
+        let mut at_of: std::collections::BTreeMap<usize, usize> = Default::default();
+        let mut refused: std::collections::BTreeMap<usize, String> = Default::default();
+        let mut cursor = 0;
+        for v in order {
+            let found = match mapping {
+                Mapping::Indices(list) => list
+                    .iter()
+                    .find(|(c, _)| *c == v.character)
+                    .map(|&(_, at)| at)
+                    .filter(|&at| at < blocks.len()),
+                Mapping::Combined { prefix, indices } => {
+                    let at = indices
+                        .iter()
+                        .find(|(c, _)| *c == v.character)
+                        .map(|&(_, at)| at);
+                    match at.and_then(|at| blocks.get(at).map(|b| (at, b))) {
+                        None => None,
+                        Some((at, b)) => match source_facts(reg, v, b, *prefix) {
+                            Some(why) => {
+                                refused.insert(
+                                    v.character,
+                                    format!("combined character {at} is not it ({why})"),
+                                );
+                                None
+                            }
+                            None if claimed[at] => {
+                                refused.insert(
+                                    v.character,
+                                    format!("combined character {at} is already another's"),
+                                );
+                                None
+                            }
+                            None => Some(at),
+                        },
+                    }
+                }
+                Mapping::Prefix(_) => {
+                    let key = model_key(&v.model);
+                    let canon = crate::variants::canonical(&v.name);
+                    let own_ai = reg.characters.get(v.character).map(|c| c.ai);
+                    let fits = |j: usize, by_name: bool| {
+                        !claimed[pool[j].0]
+                            && pool[j].1 == key
+                            && (!reg.dialect || Some(pool[j].3) == own_ai)
+                            && (!by_name
+                                || crate::variants::canonical(&pool[j].2).starts_with(&canon))
+                    };
+                    // In source order: from after the last block taken,
+                    // then anywhere (a block the combine removed).
+                    let ahead = |by_name: bool| (cursor..pool.len()).find(|&j| fits(j, by_name));
+                    let any = |by_name: bool| (0..pool.len()).find(|&j| fits(j, by_name));
+                    let j = ahead(true).or_else(|| any(true)).or_else(|| ahead(false));
+                    j.inspect(|&j| cursor = j + 1).map(|j| pool[j].0)
+                }
+            };
+            if let Some(at) = found {
+                claimed[at] = true;
+                at_of.insert(v.character, at);
+            }
+        }
         let mut species = Vec::new();
         for s in &reg.species {
             let mut morphs = Vec::new();
             for m in &s.morphs {
                 let mut variants = Vec::new();
                 for v in &m.subvariants {
-                    let found = match mapping {
-                        Mapping::Indices(list) => list
-                            .iter()
-                            .find(|(c, _)| *c == v.character)
-                            .map(|&(_, at)| at)
-                            .filter(|&at| at < blocks.len()),
-                        Mapping::Prefix(_) => {
-                            let key = model_key(&v.model);
-                            let canon = crate::variants::canonical(&v.name);
-                            let fits = |j: usize, by_name: bool| {
-                                !claimed[pool[j].0]
-                                    && pool[j].1 == key
-                                    && (!by_name
-                                        || crate::variants::canonical(&pool[j].2)
-                                            .starts_with(&canon))
-                            };
-                            (0..pool.len())
-                                .find(|&j| fits(j, true))
-                                .or_else(|| (0..pool.len()).find(|&j| fits(j, false)))
-                                .map(|j| pool[j].0)
-                        }
-                    };
+                    let found = at_of.get(&v.character).copied();
                     let Some(index) = found else {
-                        notes.push(format!("{}: not in the combined game", v.id));
+                        notes.push(match refused.get(&v.character) {
+                            Some(why) => format!("{}: {why}; left out", v.id),
+                            None => format!("{}: not in the combined game", v.id),
+                        });
                         continue;
                     };
                     claimed[index] = true;
@@ -306,6 +409,8 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         confirmed: false,
                         secret: false,
                         before: None,
+                        declared: None,
+                        declared_name: None,
                         menu: None,
                     });
                 }
@@ -328,6 +433,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                     Kind::Menu { slot } => Some(slot),
                     Kind::Roaming | Kind::Wild(_) => None,
                 },
+                category: s.category,
                 name: s.display_name.clone(),
                 default: s.default.clone(),
                 morphs,
@@ -346,7 +452,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
         out.sources.push(PackedSource {
             id: reg.source.clone(),
             prefix: match mapping {
-                Mapping::Prefix(p) => p.map(str::to_string),
+                Mapping::Prefix(p) | Mapping::Combined { prefix: p, .. } => p.map(str::to_string),
                 Mapping::Indices(_) => None,
             },
             from_merge: matches!(mapping, Mapping::Indices(_)),
@@ -520,6 +626,61 @@ pub fn infer_prefix(reg: &Registry, combined: &ResTxt) -> Option<String> {
 pub struct Check {
     pub variants: usize,
     pub mismatches: Vec<String>,
+}
+
+/// [`check`], and each variant also against its source's own facts
+/// (`regs`: the registries it was packed from, which no combined block
+/// supplied): the source character it claims, its model and top-level AI,
+/// and that no combined character is two variants'. Add-on sources are
+/// placed by the merge (their blocks may be changed by it) and keep the
+/// plain check.
+pub fn check_sources(packed: &Packed, regs: &[&Registry], combined: &ResTxt) -> Check {
+    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
+    let mut out = check(packed, combined);
+    let mut seen: std::collections::BTreeMap<usize, &VariantId> = Default::default();
+    for s in &packed.sources {
+        let reg = regs.iter().find(|r| r.source == s.id);
+        for sp in &s.species {
+            for v in sp.morphs.iter().flat_map(|m| &m.variants) {
+                if let Some(other) = seen.insert(v.index, &v.id) {
+                    out.mismatches.push(format!(
+                        "{}: combined character {} is also {other}'s",
+                        v.id, v.index
+                    ));
+                }
+                let (Some(reg), false) = (reg, s.from_merge) else {
+                    continue;
+                };
+                let Some(entry) = reg
+                    .species
+                    .iter()
+                    .flat_map(|s| &s.morphs)
+                    .flat_map(|m| &m.subvariants)
+                    .find(|e| e.id == v.id)
+                else {
+                    out.mismatches
+                        .push(format!("{}: not in its source's registry", v.id));
+                    continue;
+                };
+                if entry.character != v.source_index {
+                    out.mismatches.push(format!(
+                        "{}: source character {} packed as {}",
+                        v.id, entry.character, v.source_index
+                    ));
+                    continue;
+                }
+                if let Some(b) = blocks.get(v.index) {
+                    if let Some(why) = source_facts(reg, entry, b, s.prefix.as_deref()) {
+                        out.mismatches.push(format!(
+                            "{}: character {} is not its source's character {} ({why})",
+                            v.id, v.index, v.source_index
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Checks `packed` against the combined `_RES.TXT` a hunt loaded: each

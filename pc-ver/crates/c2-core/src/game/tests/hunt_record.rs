@@ -9,7 +9,7 @@ use crate::game::{Hunt, HuntEnd, HuntKill};
 use crate::portable_math::FloatMath;
 use crate::record::{Mode, Record};
 #[cfg(not(feature = "std"))]
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{string::String, string::ToString, vec, vec::Vec};
 
 fn weapon(i: usize) -> String {
     ["Rifle", "Pistol"].get(i).copied().unwrap_or("").into()

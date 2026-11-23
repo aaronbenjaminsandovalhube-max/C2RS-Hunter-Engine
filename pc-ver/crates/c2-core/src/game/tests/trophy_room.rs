@@ -6,7 +6,7 @@ use crate::game::trophy_room::{
 };
 use crate::rng::MsRand;
 #[cfg(not(feature = "std"))]
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use c2_formats::sav::TrophyItem;
 
 const BUDGET: Budget = Budget {

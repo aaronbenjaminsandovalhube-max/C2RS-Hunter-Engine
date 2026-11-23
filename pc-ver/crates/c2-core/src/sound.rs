@@ -3,6 +3,7 @@
 //! each ear (`CalcLRVolumes`). The front ends own the samples and the mixer.
 
 #[cfg(not(feature = "std"))]
+#[allow(unused_imports)] // Shadowed by std's inherent methods in test builds.
 use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;

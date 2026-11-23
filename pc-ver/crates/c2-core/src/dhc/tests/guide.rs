@@ -1,7 +1,7 @@
 //! The Field Guide's finds: unlisted species found by a kill, a death or a
 //! binocular scan, and the skins of a species found the same way.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 

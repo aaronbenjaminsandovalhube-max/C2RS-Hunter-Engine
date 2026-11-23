@@ -5,7 +5,7 @@ use super::support::setup;
 use crate::area::{cell_flags, Area};
 use crate::game::{HuntInput, MAX_HEALTH, SCUBA_SCORE};
 #[cfg(not(feature = "std"))]
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use c2_formats::map::MAP_SIZE;
 
 /// Deep water over the hunter's cells of `area`.

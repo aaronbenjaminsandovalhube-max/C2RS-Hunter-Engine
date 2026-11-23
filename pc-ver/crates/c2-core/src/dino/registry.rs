@@ -160,6 +160,8 @@ pub fn remap_room(reg: &Registry, room: &mut c2_formats::sav::Save) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::vec;
     use c2_formats::species_reg::{Character, Group, Member};
 
     fn species(n: usize) -> Vec<Species> {

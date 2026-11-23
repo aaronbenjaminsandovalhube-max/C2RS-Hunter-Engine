@@ -1,7 +1,7 @@
 //! The hunter relationship (phase 5): synthetic species, timers and
 //! attraction run directly (no AI steps, so nobody moves).
 
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec, vec::Vec};
 
 use c2_formats::behavior::Behavior;
 

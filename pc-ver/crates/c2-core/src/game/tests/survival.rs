@@ -5,7 +5,7 @@ use crate::game::{
     WAVE_HEALTH,
 };
 #[cfg(not(feature = "std"))]
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 
 #[test]
 fn variant_replacements_and_survival_waves_use_the_same_selector() {

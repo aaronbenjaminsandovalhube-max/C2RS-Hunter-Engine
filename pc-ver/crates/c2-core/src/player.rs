@@ -451,6 +451,8 @@ fn dt_steps(dt: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::vec;
 
     fn run(p: &mut Player, area: &Area, c: &Controls, ms: u32) -> Vec<PlayerEvent> {
         let mut ev = Vec::new();

@@ -4,7 +4,7 @@
 #[allow(unused_imports)]
 use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{string::String, vec::Vec};
 
 use super::{Hunt, HuntInput, WeaponState};
 use crate::area::Area;

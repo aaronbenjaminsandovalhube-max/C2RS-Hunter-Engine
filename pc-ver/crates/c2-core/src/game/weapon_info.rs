@@ -91,6 +91,8 @@ impl WeaponInfo {
 #[cfg(test)]
 mod restriction_tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::vec;
     use c2_formats::res_txt::{Block, Entry};
     #[test]
     fn weapon_restrictions_default_to_allowed_and_load_custom_keys() {

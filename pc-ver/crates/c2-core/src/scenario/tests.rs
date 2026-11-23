@@ -5,7 +5,7 @@ use crate::area::Area;
 use crate::dino::{DinoInfo, Species};
 use crate::game::{GameEvent, WeaponAnims, WeaponInfo};
 #[cfg(not(feature = "std"))]
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{format, string::String, vec, vec::Vec};
 use c2_formats::car::{Animation, Car};
 use c2_formats::sav::{Save, TrophyItem};
 

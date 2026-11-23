@@ -8,7 +8,7 @@ use crate::player::Player;
 use crate::rng::MsRand;
 use crate::ship::ShipEvent;
 #[cfg(not(feature = "std"))]
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use c2_formats::bits::Bits;
 use c2_formats::sav::TrophyItem;
 

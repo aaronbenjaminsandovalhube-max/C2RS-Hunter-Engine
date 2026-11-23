@@ -52,6 +52,8 @@ impl MsRand {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::vec::Vec;
 
     #[test]
     fn matches_msvc_sequence() {

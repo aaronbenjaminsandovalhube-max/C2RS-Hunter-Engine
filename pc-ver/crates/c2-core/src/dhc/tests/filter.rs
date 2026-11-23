@@ -1,5 +1,6 @@
 //! The Field Guide index's search and filters (FG-SEARCH).
 
+use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use super::super::filter::{Kind, Status};

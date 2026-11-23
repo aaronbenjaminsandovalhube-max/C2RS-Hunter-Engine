@@ -7,6 +7,8 @@ use crate::game::Hunt;
 #[allow(unused_imports)]
 use crate::portable_math::FloatMath;
 use crate::CELL;
+#[cfg(not(feature = "std"))]
+use alloc::{vec, vec::Vec};
 
 fn target_at(hunt: &mut Hunt, distance: f32) {
     let (eye, alpha, _) = hunt.camera();

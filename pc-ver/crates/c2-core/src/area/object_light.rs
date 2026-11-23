@@ -86,6 +86,8 @@ pub fn sprite_light(terms: Option<ObjectLight>, w: [f32; 3]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "std"))]
+    use alloc::vec;
 
     #[test]
     fn cell_light_blends_then_truncates_like_light_at() {

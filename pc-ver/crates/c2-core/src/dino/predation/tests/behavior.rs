@@ -1,7 +1,7 @@
 //! Creature behavior's friend and foe lists and capabilities folded into
 //! the relation table (`docs/BEHAVIOR.md`, phase 1).
 
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec};
 
 use c2_formats::behavior::Behavior;
 use c2_formats::predation::{Animal, Predation};

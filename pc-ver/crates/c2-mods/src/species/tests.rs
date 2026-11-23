@@ -565,3 +565,90 @@ spawninfo{{\n spawngroup = 30\n spawnratio = {ratio}\n}}\n}}\n\
         ["anachronous:models/huntables/albino/aerosteonalb.car: spawn links differ from the source's"]
     );
 }
+
+#[test]
+fn a_model_referenced_with_a_doubled_slash_is_not_model_only() {
+    let res = parse(
+        "characters {\n{\n name = 'Sauro'\n file = 'Dir//sauro.car'\n ai = 15\n callNo = 0\n}\n}\n",
+    );
+    let read = |_: &str| -> Option<Vec<u8>> { None };
+    let r = discover(&Source {
+        id: "add",
+        res: &res,
+        menu: &names(&["Sauro"]),
+        areas: &[],
+        loose_models: &names(&["Dir/sauro.car", "Dir/other.car"]),
+        model: Some(&read),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        r.candidates,
+        [Candidate::ModelOnly {
+            file: "Dir/other.car".into()
+        }]
+    );
+}
+
+#[test]
+fn placeholders_and_hunter_models_are_not_model_only_candidates() {
+    let res = parse(
+        "characters {\n{\n name = 'Sauro'\n file = 'a/sauro.car'\n ai = 15\n callNo = 0\n}\n}\n",
+    );
+    let read = |_: &str| -> Option<Vec<u8>> { None };
+    let r = discover(&Source {
+        id: "add",
+        res: &res,
+        menu: &names(&["Sauro"]),
+        areas: &[],
+        loose_models: &names(&[
+            "a/sauro.car",
+            "a/blank.car",
+            "Hunters/hunter4.car",
+            "a/real.car",
+        ]),
+        model: Some(&read),
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        r.candidates,
+        [Candidate::ModelOnly {
+            file: "a/real.car".into()
+        }]
+    );
+}
+
+#[test]
+fn a_skin_only_on_a_missing_area_is_not_a_probable_but_zero_eligibility_alone_is() {
+    let body = |n: &str, area: u32| {
+        format!(
+            "{{\n name = 'Proc'\n file = 'p{n}.car'\n ai = 13\n overwrite area{area} {{\n spawninfo {{\n spawngroup = 1\n spawnratio = 1\n}}\n}}\n}}\n"
+        )
+    };
+    let res = parse(&format!(
+        "characters {{\n{{\n name = 'Proc'\n file = 'p0.car'\n ai = 13\n callNo = 0\n}}\n{}{}}}\n",
+        body("1", 9),
+        body("2", 1)
+    ));
+    let r = discover(&Source {
+        id: "add",
+        res: &res,
+        menu: &names(&["Proc"]),
+        areas: &[1, 2, 3],
+        loose_models: &[],
+        model: None,
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let probable: Vec<_> = r
+        .candidates
+        .iter()
+        .filter(|c| matches!(c, Candidate::Probable { .. }))
+        .collect();
+    // p1 (area 9) is never offered; p2 (area 1) is, as before.
+    assert!(
+        probable
+            .iter()
+            .all(|c| !format!("{c:?}").contains("p1.car")),
+        "{probable:?}"
+    );
+    assert_eq!(probable.len(), 1, "{probable:?}");
+}

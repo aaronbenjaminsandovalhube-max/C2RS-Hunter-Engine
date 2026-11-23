@@ -108,6 +108,19 @@ pub fn model_key(file: &str) -> String {
     }
 }
 
+/// A model key with repeated `/` collapsed (Windows reads `A//B` as `A/B`).
+/// For comparing against the disk only: IDs keep the key as written.
+pub fn disk_key(file: &str) -> String {
+    let mut out = String::new();
+    for part in model_key(file).split('/').filter(|p| !p.is_empty()) {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(part);
+    }
+    out
+}
+
 /// A placeholder model a source replaces per area (`blank.car`).
 pub fn is_placeholder(key: &str) -> bool {
     key.rsplit('/').next() == Some("blank.car")

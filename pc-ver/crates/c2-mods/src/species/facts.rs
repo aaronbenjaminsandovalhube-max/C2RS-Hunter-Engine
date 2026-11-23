@@ -41,6 +41,23 @@ pub fn links(b: &Block) -> Vec<SourceLink> {
     out
 }
 
+/// Whether every link of a character applies only on areas the game lacks
+/// (`overwrite area9` in a game of 7 areas): it can never spawn. A
+/// character without links is not inert; zero spawn eligibility alone says
+/// nothing.
+pub fn only_on_missing_areas(links: &[SourceLink], areas: &[u32]) -> bool {
+    let dead = |condition: &str| {
+        condition.split(" / ").any(|part| {
+            let n: Vec<u32> = part
+                .split_whitespace()
+                .filter_map(|t| t.to_ascii_lowercase().strip_prefix("area")?.parse().ok())
+                .collect();
+            !n.is_empty() && n.iter().all(|a| !areas.contains(a))
+        })
+    };
+    !areas.is_empty() && !links.is_empty() && links.iter().all(|l| dead(&l.condition))
+}
+
 fn walk(b: &Block, condition: &str, out: &mut Vec<SourceLink>) {
     for s in &b.subs {
         let name = s.name.trim().to_ascii_lowercase();

@@ -8119,3 +8119,9 @@ The map editor edits more than shapes now; each addition keeps its data in the r
   map editor). It has its own picture slot; one picture is read at a time so an arriving picture has one
   owner, and pictures are shown each frame whether or not their section is open.
 
+## 2026-11-23 — Candidate detection: repeated slashes, placeholders, missing areas
+
+- **Repeated `/` in `file =` is compared as one.** Windows reads `A//B` as `A/B`, and 95 of Fallen Kings' 174 `file` values use it. The used-model check against the disk list compares `disk_key` (`model_key` with repeated `/` collapsed). IDs, answers and trophy tokens keep the key as written, so existing answers stay valid.
+- **Loose models that are not animals are not offered.** `hunters/` models and `blank.car` placeholders are left out of the model-only candidates.
+- **A skin that can only spawn on areas the game lacks is not a probable.** Every link of the character sits under `overwrite areaN` with N outside the game's areas (`facts::only_on_missing_areas`). Zero spawn eligibility alone is not used: real animals show 0/21. A character without links is not inert.
+- Fallen Kings candidates: 152 → 58 (paths) → 53 (assets): 9 probable, 44 model-only, all models no character references.

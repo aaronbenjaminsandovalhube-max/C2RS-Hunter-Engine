@@ -39,7 +39,7 @@ pub mod weights;
 use c2_formats::res_txt::{c_atoi, Block, ResTxt};
 
 pub use facts::{links, Cell, LinkKind, ScoreFacts, SourceLink};
-pub use ids::{is_placeholder, model_key, trophy_token, MorphId, SpeciesId, VariantId};
+pub use ids::{disk_key, is_placeholder, model_key, trophy_token, MorphId, SpeciesId, VariantId};
 pub use morph::{KeyFrom, Sex};
 
 /// Huntable land animals have AI 10 to 29 (as `variants::catalog`).
@@ -438,6 +438,8 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
     let mut candidates: Vec<Candidate> = grouped
         .probable
         .iter()
+        // Spawns only on areas the game lacks: never seen, nothing to place.
+        .filter(|p| !facts::only_on_missing_areas(&chars[p.character].links, src.areas))
         .filter_map(|p| {
             let target = species.get(p.species)?;
             let d = target.default_variant()?.character;
@@ -453,7 +455,10 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
         files(b, &mut used);
     }
     for f in src.loose_models {
-        if !used.contains(&model_key(f)) {
+        if is_non_species(f) {
+            continue;
+        }
+        if !used.contains(&disk_key(f)) {
             candidates.push(Candidate::ModelOnly { file: f.clone() });
         }
     }
@@ -467,10 +472,17 @@ pub fn discover(src: &Source<'_>) -> Result<Registry, SpeciesError> {
     })
 }
 
+/// A loose model that is no animal: the player's hunters or a `blank.car`
+/// placeholder a source replaces per area.
+fn is_non_species(file: &str) -> bool {
+    let key = disk_key(file);
+    key.starts_with("hunters/") || is_placeholder(&key)
+}
+
 /// Every `file` a block names, its conditions' too, as model keys.
 fn files(b: &Block, out: &mut std::collections::BTreeSet<String>) {
     for f in b.all("file") {
-        out.insert(model_key(f));
+        out.insert(disk_key(f));
     }
     for s in &b.subs {
         files(&s.block, out);

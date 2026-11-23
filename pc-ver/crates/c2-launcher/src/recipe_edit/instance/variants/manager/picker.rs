@@ -1,11 +1,12 @@
 //! Choosing a species (docs/SPECIES-VARIANTS.md D53): a search box over
 //! every species of the last build, each labelled with its mod in
-//! parentheses (the base game unlabelled). A source's gendered entries
+//! parentheses (the base game as "base game"; same-named species of one
+//! source told apart by their default model). A source's gendered entries
 //! (Genesis's `Troodon (F)` and `Troodon (M)`) are one gender-neutral
 //! choice, `Troodon (Genesis)`; choosing it merges them into one species
 //! (`[[settings.species.merge]]`), each entry kept as its own morph and sex.
 
-use c2_mods::species::review::Review;
+use c2_mods::species::review::{Review, SpeciesReview};
 use c2_mods::species::settings::{MergeChoice, SpeciesSettings};
 use eframe::egui::{self, RichText};
 
@@ -23,14 +24,52 @@ pub(crate) struct Choice {
     pub merge: Option<MergeChoice>,
 }
 
-/// A source's name as the picker shows it: none for the base game.
+/// A source's name as the picker shows it; the base game is "base game".
 pub(crate) fn source_label(names: &[(String, String)], source: &str) -> Option<String> {
-    (source != "base").then(|| {
+    Some(if source == "base" {
+        "base game".to_string()
+    } else {
         names
             .iter()
             .find(|(id, _)| id == source)
             .map_or_else(|| source.to_string(), |(_, n)| n.clone())
     })
+}
+
+/// A species' default model's file name without its extension.
+fn model_stem(sp: &SpeciesReview) -> String {
+    let file = sp
+        .variants
+        .iter()
+        .find(|v| v.id == sp.default)
+        .or(sp.variants.first())
+        .map_or("", |v| v.file.as_str());
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    name.rsplit_once('.').map_or(name, |(s, _)| s).to_string()
+}
+
+/// Tells equal labels apart: `name (source, model)`, then `#n` for any
+/// still equal.
+fn tell_apart(out: &mut [Choice], hints: &[String]) {
+    let labels: Vec<String> = out.iter().map(|c| c.label.clone()).collect();
+    for i in 0..out.len() {
+        if labels.iter().filter(|l| **l == labels[i]).count() < 2 || hints[i].is_empty() {
+            continue;
+        }
+        out[i].label = match labels[i].strip_suffix(')') {
+            Some(head) => format!("{head}, {})", hints[i]),
+            None => format!("{} ({})", labels[i], hints[i]),
+        };
+    }
+    let labels: Vec<String> = out.iter().map(|c| c.label.clone()).collect();
+    let mut seen: std::collections::BTreeMap<&str, usize> = Default::default();
+    for (i, l) in labels.iter().enumerate() {
+        let n = seen.entry(l).or_insert(0);
+        *n += 1;
+        if *n > 1 {
+            out[i].label = format!("{l} #{n}");
+        }
+    }
 }
 
 /// `name (source)`, or `name` for the base game.
@@ -62,6 +101,7 @@ pub(crate) fn choices(
     names: &[(String, String)],
 ) -> Vec<Choice> {
     let mut out: Vec<Choice> = Vec::new();
+    let mut hints: Vec<String> = Vec::new();
     for src in &review.sources {
         let label = source_label(names, &src.id);
         let live: Vec<_> = src.species.iter().filter(|sp| !sp.unused).collect();
@@ -84,6 +124,7 @@ pub(crate) fn choices(
                     source: src.id.clone(),
                     merge: None,
                 });
+                hints.push(model_stem(sp));
                 continue;
             }
             // The group, once, where its first member is.
@@ -108,13 +149,15 @@ pub(crate) fn choices(
                 label: labelled(&neutral, label.as_deref()),
                 source: src.id.clone(),
             });
+            hints.push(model_stem(sp));
         }
     }
+    tell_apart(&mut out, &hints);
     out
 }
 
 /// `Troodon (F)` -> `Troodon`, keeping the name's own case.
-fn neutral_name(name: &str) -> String {
+pub(super) fn neutral_name(name: &str) -> String {
     let n = name.trim();
     for suffix in [
         "(F)", "(M)", "(f)", "(m)", " F", " M", " f", " m", "_F", "_M", "_f", "_m",
@@ -217,7 +260,11 @@ mod tests {
         let labels: Vec<&str> = c.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(
             labels,
-            ["T-Rex", "Stegosaurus (Genesis)", "Troodon (Genesis)"]
+            [
+                "T-Rex (base game)",
+                "Stegosaurus (Genesis)",
+                "Troodon (Genesis)"
+            ]
         );
         let troodon = &c[2];
         assert_eq!(troodon.id, "genesis:merge:troodon");
@@ -237,5 +284,51 @@ mod tests {
         let c = choices(&review(), &s, &names);
         assert_eq!(c[2].id, "genesis:merge:troodon");
         assert!(c[2].merge.is_none());
+    }
+
+    #[test]
+    fn same_named_species_are_told_apart_by_their_model() {
+        use c2_mods::species::review::VariantReview;
+        let two = |id: &str, file: &str| {
+            let mut s = sp(id, "Proceratosaurus");
+            s.default = format!("{id}-v");
+            s.variants = vec![VariantReview {
+                id: s.default.clone(),
+                name: "Proceratosaurus".into(),
+                file: file.into(),
+                identity: c2_formats::mee::MenuIdentity::Roaming,
+                confirmed: false,
+                secret: false,
+                before: None,
+                declared: None,
+                declared_name: None,
+                source_score: None,
+                built_score: 0.0,
+            }];
+            s
+        };
+        let r = Review {
+            sources: vec![SourceReview {
+                id: "fk".into(),
+                species: vec![
+                    two("fk:a", "ANIMALS/X//proc.car"),
+                    two("fk:b", "ANIMALS/Y/tartaurus.car"),
+                    two("fk:c", "ANIMALS/Y/tartaurus.car"),
+                ],
+                lost: Vec::new(),
+            }],
+            ..Default::default()
+        };
+        let names = [("fk".to_string(), "Fallen Kings".to_string())];
+        let c = choices(&r, &SpeciesSettings::default(), &names);
+        let labels: Vec<&str> = c.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Proceratosaurus (Fallen Kings, proc)",
+                "Proceratosaurus (Fallen Kings, tartaurus)",
+                "Proceratosaurus (Fallen Kings, tartaurus) #2"
+            ]
+        );
     }
 }

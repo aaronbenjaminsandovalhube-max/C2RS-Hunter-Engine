@@ -264,6 +264,8 @@ mod tests {
             confirmed: true,
             secret: false,
             before: None,
+            declared: None,
+            declared_name: None,
             source_score: None,
             built_score: 0.0,
         }

@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use c2_formats::mee::MenuIdentity;
 use c2_mods::recipe::Recipe;
-use c2_mods::species::review::{self, Review, SourceReview, SpeciesReview, VariantReview};
+use c2_mods::species::review::{self, Review, SpeciesReview, VariantReview};
 use c2_mods::species::score::{multiplier_text, Policy};
 use c2_mods::species::settings::{
     LinkChoice, MenuChoice, RarityChoice, ScoreChoice, SpeciesSettings,
@@ -138,22 +138,35 @@ pub(super) fn apply(r: &mut Recipe, acts: Vec<Act>, fix: &mut Option<(String, St
     }
 }
 
-/// The entries: encounter estimates, cross-mod links, then each source's
-/// species with their skins. `filter` narrows the species by name; `names`
-/// gives each source's name for people.
+/// The advanced sections: encounter estimates and cross-mod links.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn entries_ui(
+pub(super) fn advanced_ui(
     ui: &mut egui::Ui,
     r: &Recipe,
     review: &Review,
     cache: &mut Cache,
     handle: &mut crate::jobs::Handle,
     tools: Option<&Path>,
-    filter: &str,
     names: &[(String, String)],
     acts: &mut Vec<Act>,
 ) {
-    let path = huntdat(r);
+    let game = huntdat(r)
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let est = cache.estimates.get(&game);
+    estimates::section_ui(ui, &game, est, handle, tools);
+    links::links_ui(ui, &r.settings.species, review, names, acts);
+}
+
+/// Runs `f` with what every row reads: the recipe's answers, the build's
+/// menu, maps and estimates.
+pub(super) fn with_ctx<T>(
+    r: &Recipe,
+    review: &Review,
+    cache: &mut Cache,
+    f: impl FnOnce(&Ctx<'_>) -> T,
+) -> T {
     let legacy: Vec<(String, f32)> = r
         .settings
         .balance
@@ -161,27 +174,22 @@ pub(super) fn entries_ui(
         .flat_map(|b| &b.animals)
         .filter_map(|i| Some((i.name.clone(), i.score?)))
         .collect();
-    let game = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let est = cache.estimates.get(&game);
-    estimates::section_ui(ui, &game, est, handle, tools);
-    let est = est.0;
-    links::links_ui(ui, &r.settings.species, review, names, acts);
-    let needle = filter.trim().to_lowercase();
-    for src in &review.sources {
-        let ctx = Ctx {
-            s: &r.settings.species,
-            menu: &review.menu_species,
-            legacy: &legacy,
-            maps: &review.maps,
-            est,
-        };
-        let name = super::manager::source_name(names, &src.id);
-        source_ui(ui, &ctx, src, &name, &needle, acts);
-    }
+    let game = huntdat(r)
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let est = cache.estimates.get(&game).0;
+    f(&Ctx {
+        s: &r.settings.species,
+        menu: &review.menu_species,
+        legacy: &legacy,
+        maps: &review.maps,
+        est,
+    })
 }
 
 /// What every row reads.
-struct Ctx<'a> {
+pub(super) struct Ctx<'a> {
     s: &'a SpeciesSettings,
     menu: &'a [(String, String, usize)],
     /// The recipe's legacy Balance scores, by animal name.
@@ -192,83 +200,46 @@ struct Ctx<'a> {
     est: Option<&'a c2_mods::species::estimates::Estimates>,
 }
 
-fn source_ui(
+/// One species' detailed controls: score, custom rarity, and per skin the
+/// menu identity, Field Guide secrecy, Move and Remove.
+pub(super) fn species_advanced_ui(
     ui: &mut egui::Ui,
     ctx: &Ctx<'_>,
-    src: &SourceReview,
-    name: &str,
-    needle: &str,
+    sp: &SpeciesReview,
     acts: &mut Vec<Act>,
 ) {
     let (s, menu) = (ctx.s, ctx.menu);
-    let shown: Vec<&SpeciesReview> = src
-        .species
-        .iter()
-        .filter(|sp| !sp.unused)
-        .filter(|sp| needle.is_empty() || sp.name.to_lowercase().contains(needle))
-        .collect();
-    if shown.is_empty() {
-        return;
+    let skins = sp.variants.len() + sp.models.len();
+    let multi = skins >= 2;
+    ui.label(RichText::new(&sp.name).color(theme::gold()));
+    ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
+    ui.push_id(("rarity", &sp.id), |ui| {
+        rarity::rarity_ui(ui, ctx.s, sp, ctx.maps, acts)
+    });
+    for v in &sp.variants {
+        ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, multi, acts));
+        estimate_ui(ui, ctx, &v.id);
     }
-    let chosen = src
-        .species
-        .iter()
-        .flat_map(|sp| &sp.variants)
-        .filter(|v| s.identity_of(&v.id).is_some())
-        .count();
-    let mut title = format!("{name} — {} entries", shown.len());
-    if chosen > 0 {
-        title.push_str(&format!(", {chosen} menu identities corrected"));
-    }
-    let left_out = src.species.iter().filter(|sp| sp.unused).count();
-    if left_out > 0 {
-        title.push_str(&format!(", {left_out} left out"));
-    }
-    egui::CollapsingHeader::new(title)
-        .id_salt(("species-review-source", &src.id))
-        .default_open(!needle.is_empty())
-        .show(ui, |ui| {
-            for sp in shown {
-                let skins = sp.variants.len() + sp.models.len();
-                let multi = skins >= 2;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&sp.name).color(theme::gold()));
-                    let kind = match sp.menu_slot {
-                        Some(k) => format!("hunt menu slot {k}"),
-                        None => "roaming or never picked".into(),
-                    };
-                    ui.label(RichText::new(format!("{kind} · {skins} skins")).color(theme::dim()));
-                });
-                ui.push_id(("score", &sp.id), |ui| score_ui(ui, ctx, sp, acts));
-                ui.push_id(("rarity", &sp.id), |ui| {
-                    rarity::rarity_ui(ui, ctx.s, sp, ctx.maps, acts)
-                });
-                for v in &sp.variants {
-                    ui.push_id(&v.id, |ui| variant_ui(ui, s, v, menu, multi, acts));
-                    estimate_ui(ui, ctx, &v.id);
-                }
-                for (id, file, entry) in &sp.models {
-                    let name = file.rsplit('/').next().unwrap_or(file);
-                    ui.push_id(id, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add_space(12.0);
-                            let how = if sp.auto.contains(id) {
-                                "model, given an entry by default"
-                            } else if *entry {
-                                "model, given an entry by you"
-                            } else {
-                                "model with no entry (listed only)"
-                            };
-                            ui.label(RichText::new(name).color(theme::text()));
-                            ui.label(RichText::new(format!("({how})")).color(theme::dim()));
-                            skin_buttons(ui, s, id, name, true, multi, acts);
-                        });
-                    });
-                    estimate_ui(ui, ctx, id);
-                }
-                ui.add_space(4.0);
-            }
+    for (id, file, entry) in &sp.models {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        ui.push_id(id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(12.0);
+                let how = if sp.auto.contains(id) {
+                    "model, given an entry by default"
+                } else if *entry {
+                    "model, given an entry by you"
+                } else {
+                    "model with no entry (listed only)"
+                };
+                ui.label(RichText::new(name).color(theme::text()));
+                ui.label(RichText::new(format!("({how})")).color(theme::dim()));
+                skin_buttons(ui, s, id, name, true, multi, acts);
+            });
         });
+        estimate_ui(ui, ctx, id);
+    }
+    ui.add_space(4.0);
 }
 
 /// Secret, Move… and Remove for one skin.

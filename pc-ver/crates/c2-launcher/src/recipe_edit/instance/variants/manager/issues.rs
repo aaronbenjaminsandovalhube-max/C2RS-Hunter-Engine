@@ -9,6 +9,12 @@
 //! - Skins taken out of a species (`pending`), and own entries for a model
 //!   that still need a template.
 //! - Lost IDs not rebound or dismissed.
+//! - Not every entry is a defect: a model no entry uses is optional content
+//!   (leaving it out is what the source does), listed apart and not counted
+//!   as needing a decision ([`Issue::optional`]); one physical model is one
+//!   row however many candidates name it ([`dedupe_models`]); answers the
+//!   recipe already holds are never listed ([`left_out`] counts the models
+//!   it excludes). Grouping by cause is in [`groups`].
 //! - For a recipe not yet reviewed for 0.8.0 (`[settings.species]
 //!   reviewed`): each change the registry made in the last build that the
 //!   recipe has no answer for. Each answer is saved in the recipe.
@@ -65,6 +71,72 @@ pub(crate) struct Issue {
     pub why: Why,
 }
 
+impl Issue {
+    /// A model no entry uses, in a source of several species: optional
+    /// content. Leaving it is source-faithful, so it is not a defect and
+    /// does not ask for a decision.
+    pub(crate) fn optional(&self) -> bool {
+        self.model_only && matches!(self.why, Why::Unplaced { .. })
+    }
+
+    /// Needs the user's decision (everything but optional models).
+    pub(crate) fn needs_decision(&self) -> bool {
+        !self.optional()
+    }
+}
+
+/// A skin ID's physical model: its source and model key without case,
+/// repeated `/` or the `|qualifier` of a character that shares it. Two
+/// candidates with the same one are the same file.
+fn physical(id: &str) -> (String, String) {
+    let (src, rest) = id.split_once(':').unwrap_or(("", id));
+    let key = rest.split_once('|').map_or(rest, |(m, _)| m);
+    let mut out = String::new();
+    for c in key.to_lowercase().replace('\\', "/").chars() {
+        if c == '/' && out.ends_with('/') {
+            continue;
+        }
+        out.push(c);
+    }
+    (src.to_string(), out)
+}
+
+/// One row per physical model: a model-only candidate whose file a probable
+/// skin of the same source already names is that skin's model, not a second
+/// issue; repeated model-only rows of one file keep the first. Answers are
+/// untouched (placing the probable skin uses the model).
+fn dedupe_models(out: &mut Vec<Issue>) {
+    let named: Vec<(String, String)> = out
+        .iter()
+        .filter(|i| !i.model_only && matches!(i.why, Why::Unplaced { .. }))
+        .map(|i| physical(&i.id))
+        .collect();
+    let mut seen: Vec<(String, String)> = Vec::new();
+    out.retain(|i| {
+        if !i.optional() {
+            return true;
+        }
+        let k = physical(&i.id);
+        if named.contains(&k) || seen.contains(&k) {
+            return false;
+        }
+        seen.push(k);
+        true
+    });
+}
+
+/// How many models this recipe leaves out on purpose (`entry = "unused"`),
+/// for a note beside the list: an explicit decision, not an issue.
+pub(crate) fn left_out(s: &SpeciesSettings, catalog: Option<&Catalog>) -> usize {
+    catalog.map_or(0, |c| {
+        c.species
+            .iter()
+            .flat_map(|src| &src.candidates)
+            .filter(|c| s.skin_of(&c.id).and_then(|a| a.entry.clone()) == Some(Entry::Unused))
+            .count()
+    })
+}
+
 /// A name without case, spacing or a sex suffix (`Troodon (F)`,
 /// `Troodon F`): what grouping compares.
 pub(crate) fn base_name(name: &str) -> (String, bool) {
@@ -104,6 +176,10 @@ pub(crate) fn issues(
     for src in catalog.map_or(&[][..], |c| &c.species[..]) {
         for c in &src.candidates {
             let model_only = c.kind == Kind::ModelOnly;
+            // Made secret where the registry puts it: answered.
+            if super::needs::kept_secret(s, &c.id) {
+                continue;
+            }
             let why = match s.skin_of(&c.id).and_then(|a| a.entry.clone()) {
                 Some(Entry::Pending) => Why::Pending,
                 Some(Entry::Own)
@@ -131,6 +207,7 @@ pub(crate) fn issues(
             });
         }
     }
+    dedupe_models(&mut out);
     // Skins taken out of a species in the last build's view (not
     // candidates: those are listed above).
     for c in s.skins() {
@@ -246,6 +323,8 @@ pub(crate) fn issues(
     }
     out
 }
+
+pub(crate) mod groups;
 
 #[cfg(test)]
 mod tests;

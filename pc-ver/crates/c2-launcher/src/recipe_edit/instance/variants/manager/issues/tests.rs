@@ -59,6 +59,8 @@ fn variant(id: &str, name: &str, before: Option<MenuIdentity>) -> VariantReview 
         confirmed: false,
         secret: false,
         before,
+        declared: None,
+        declared_name: None,
         source_score: None,
         built_score: 0.0,
     }
@@ -223,4 +225,133 @@ fn sex_suffixes_are_not_part_of_the_name() {
     assert_eq!(base_name("Troodon M"), ("troodon".into(), true));
     assert_eq!(base_name(" Raptor "), ("raptor".into(), false));
     assert_eq!(base_name("(F)"), ("(f)".into(), false));
+}
+
+fn one_source(candidates: Vec<CandidateView>) -> Catalog {
+    Catalog {
+        species: vec![SourceSpecies {
+            source: "genesis".into(),
+            source_name: "Genesis".into(),
+            species: vec![
+                ("genesis:menu:stego".into(), "Stegosaurus".into()),
+                ("genesis:menu:rex".into(), "Rex".into()),
+            ],
+            candidates,
+        }],
+        ..Default::default()
+    }
+}
+
+fn reviewed() -> SpeciesSettings {
+    let mut s = SpeciesSettings::default();
+    s.mark_reviewed();
+    s
+}
+
+#[test]
+fn an_unused_model_is_optional_and_a_probable_skin_needs_a_decision() {
+    let list = issues(&reviewed(), Some(&catalog()), Some(&review()));
+    let (probable, model) = (&list[0], &list[1]);
+    assert!(probable.needs_decision() && !probable.optional());
+    assert!(model.optional() && !model.needs_decision());
+    // A model the user already took out of a species is not optional: it
+    // waits for a place.
+    let mut s = reviewed();
+    s.set_entry("genesis:models/stego_df.car", Some(Entry::Pending));
+    let list = issues(&s, Some(&catalog()), Some(&review()));
+    let pending = list
+        .iter()
+        .find(|i| i.why == Why::Pending)
+        .expect("pending");
+    assert!(pending.needs_decision());
+}
+
+#[test]
+fn one_physical_model_is_one_row() {
+    // A probable skin and a model-only candidate for the same file, spelled
+    // with different case and a doubled slash.
+    let cat = one_source(vec![
+        candidate(
+            "genesis:models/Troo_x.car",
+            Kind::Probable,
+            Some("genesis:menu:rex"),
+        ),
+        candidate("genesis:models//troo_x.car", Kind::ModelOnly, None),
+        candidate("genesis:models/other.car", Kind::ModelOnly, None),
+        candidate("genesis:models/Other.car", Kind::ModelOnly, None),
+    ]);
+    let list = issues(&reviewed(), Some(&cat), None);
+    let ids: Vec<&str> = list.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["genesis:models/Troo_x.car", "genesis:models/other.car"]
+    );
+    // The kept rows are the skin that needs placing and one optional model;
+    // no answer in the recipe was touched.
+    assert!(list[0].needs_decision() && list[1].optional());
+}
+
+#[test]
+fn causes_group_candidates_and_unused_models() {
+    use groups::Cause;
+    let cat = one_source(vec![
+        candidate("genesis:a_f.car", Kind::Probable, Some("genesis:menu:rex")),
+        candidate("genesis:a_m.car", Kind::Probable, Some("genesis:menu:rex")),
+        candidate("genesis:b.car", Kind::Probable, Some("genesis:menu:stego")),
+        candidate("genesis:models/m1.car", Kind::ModelOnly, None),
+        candidate("genesis:models/m2.car", Kind::ModelOnly, None),
+        candidate("genesis:models/m3.car", Kind::ModelOnly, None),
+    ]);
+    let list = issues(&reviewed(), Some(&cat), None);
+    let d = groups::decisions(&list);
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0].cause, Cause::Match("genesis:menu:rex".into()));
+    assert_eq!(d[0].members.len(), 2);
+    assert_eq!(d[1].cause, Cause::Alone, "a cause of one is not a group");
+    let u = groups::unused(&list);
+    assert_eq!(u.len(), 1, "one row for the source, not one per model");
+    assert_eq!((u[0].cause.clone(), u[0].members.len()), (Cause::Unused, 3));
+    // Every issue is in exactly one group.
+    let n: usize = d.iter().chain(&u).map(|g| g.members.len()).sum();
+    assert_eq!(n, list.len());
+}
+
+#[test]
+fn skins_moved_into_one_species_are_one_cause() {
+    use groups::Cause;
+    let s = SpeciesSettings::default();
+    let mut rv = review();
+    // A second albino under Aerosteon.
+    rv.sources[1].species[0].variants.push(variant(
+        "anach:aerosteonred.car",
+        "Aerosteon Red",
+        None,
+    ));
+    let list = issues(&s, Some(&catalog()), Some(&rv));
+    let c = groups::changes(&list);
+    let moved = c
+        .iter()
+        .find(|g| matches!(g.cause, Cause::Moved { auto: false, .. }))
+        .expect("moved");
+    assert_eq!(moved.members.len(), 2);
+    assert!(c.iter().any(|g| g.cause == Cause::Alone), "identity change");
+}
+
+#[test]
+fn leaving_a_model_out_is_counted_not_listed() {
+    let cat = catalog();
+    let mut s = reviewed();
+    s.set_entry("genesis:models/stego_df.car", Some(Entry::Unused));
+    assert_eq!(left_out(&s, Some(&cat)), 1);
+    let list = issues(&s, Some(&cat), Some(&review()));
+    assert!(!list.iter().any(|i| i.id == "genesis:models/stego_df.car"));
+    assert_eq!(left_out(&reviewed(), Some(&cat)), 0);
+}
+
+#[test]
+fn nothing_is_applied_by_listing() {
+    let before = reviewed();
+    let s = before.clone();
+    let _ = issues(&s, Some(&catalog()), Some(&review()));
+    assert_eq!(s, before, "listing and grouping never change an answer");
 }

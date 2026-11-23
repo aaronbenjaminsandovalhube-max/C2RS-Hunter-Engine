@@ -4,6 +4,7 @@
 //! changes for spawning, score, the hunt menu and the record.
 
 use c2_formats::mee::MenuIdentity;
+use c2_mods::species::cautions::{self, Caution};
 use c2_mods::species::review::{Review, SpeciesReview, VariantReview};
 use c2_mods::species::settings::{Entry, SpeciesSettings};
 use eframe::egui::{self, RichText};
@@ -114,6 +115,25 @@ fn targets<'a>(r: &'a Review, c: &Choice) -> Vec<&'a SpeciesReview> {
         .flat_map(|s| &s.species)
         .filter(|sp| ids.contains(&sp.id.as_str()))
         .collect()
+}
+
+/// What to tell the user before the answer is saved: another source or
+/// animal, a placement that repeats what the species already has, and
+/// what "Do not use" writes. The first two explain; only the repeat
+/// blocks.
+pub(crate) fn cautions(f: &Fix, r: Option<&Review>) -> Vec<Caution> {
+    let Some(r) = r else { return Vec::new() };
+    let (choice, template) = match f.mode {
+        Mode::Entry => (f.target.as_ref(), false),
+        Mode::Own if f.model_only => (f.like.as_ref(), true),
+        _ => return Vec::new(),
+    };
+    let Some(c) = choice else { return Vec::new() };
+    let ids: Vec<&str> = match &c.merge {
+        Some(m) => m.species.iter().map(String::as_str).collect(),
+        None => vec![c.id.as_str()],
+    };
+    cautions::placement(r, &f.id, &ids, template)
 }
 
 /// How the hunt menu picks an animal, in words.
@@ -298,6 +318,7 @@ pub(crate) fn window(
     all: &[Choice],
     r: Option<&Review>,
     s: &SpeciesSettings,
+    names: &[(String, String)],
 ) -> Option<Outcome> {
     let mut out = None;
     egui::Window::new(format!("Fix: {}", f.label))
@@ -348,6 +369,25 @@ pub(crate) fn window(
                 _ => {}
             }
             ui.separator();
+            let warn = cautions(f, r);
+            for c in &warn {
+                let color = if c.blocks() {
+                    theme::red()
+                } else {
+                    theme::sand()
+                };
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(c.text(&|id| super::source_name(names, id))).color(color),
+                    )
+                    .wrap(),
+                );
+            }
+            if f.mode == Mode::Unused {
+                ui.add(
+                    egui::Label::new(RichText::new(cautions::DONT_USE).color(theme::sand())).wrap(),
+                );
+            }
             ui.label(RichText::new("What changes").color(theme::section()));
             egui::Grid::new(("fix-preview", &f.id))
                 .num_columns(2)
@@ -365,7 +405,10 @@ pub(crate) fn window(
             );
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(f.ready(), egui::Button::new("Apply"))
+                    .add_enabled(
+                        f.ready() && !warn.iter().any(Caution::blocks),
+                        egui::Button::new("Apply"),
+                    )
                     .clicked()
                 {
                     out = Some(Outcome::Apply);
@@ -448,5 +491,74 @@ mod tests {
         let p = preview(&f, None, &s);
         assert!(p[0].1.contains("more animals"), "{p:?}");
         assert!(p[2].1.contains("not a new classic hunt menu slot"));
+    }
+
+    #[test]
+    fn the_window_warns_before_apply_and_blocks_only_a_repeat() {
+        use c2_formats::mee::MenuIdentity;
+        use c2_mods::species::review::{SourceReview, VariantReview};
+        let var = |id: &str, file: &str| VariantReview {
+            id: id.into(),
+            name: id.into(),
+            file: file.into(),
+            identity: MenuIdentity::Roaming,
+            confirmed: false,
+            secret: false,
+            before: None,
+            declared: None,
+            declared_name: None,
+            source_score: None,
+            built_score: 0.0,
+        };
+        let species = |id: &str, name: &str, v: VariantReview| SpeciesReview {
+            id: id.into(),
+            name: name.into(),
+            own_name: name.into(),
+            default: v.id.clone(),
+            variants: vec![v],
+            ..Default::default()
+        };
+        let r = Review {
+            sources: vec![
+                SourceReview {
+                    id: "base".into(),
+                    species: vec![species(
+                        "base:menu:rex",
+                        "T-Rex",
+                        var("base:rex.car", "rex.car"),
+                    )],
+                    lost: Vec::new(),
+                },
+                SourceReview {
+                    id: "fk".into(),
+                    species: vec![species("fk:roam:a", "Proc", var("fk:x//p.car", "X//p.car"))],
+                    lost: Vec::new(),
+                },
+            ],
+            ..Default::default()
+        };
+        let all = [
+            choice("base:menu:rex", "T-Rex", None),
+            choice("fk:roam:a", "Proc (Fallen Kings)", None),
+        ];
+        // Another source: explained, not blocked.
+        let mut f = Fix::new(
+            "fk:models/new.car",
+            "new.car",
+            true,
+            Some("base:menu:rex"),
+            &all,
+        );
+        let w = cautions(&f, Some(&r));
+        assert!(matches!(w[..], [Caution::CrossSource { .. }]), "{w:?}");
+        assert!(f.ready() && !w.iter().any(Caution::blocks));
+        // Its own species, spelled with one slash: a repeat, blocked.
+        f.id = "fk:x/p.car".into();
+        f.target = Some(all[1].clone());
+        assert!(cautions(&f, Some(&r)).iter().any(Caution::blocks));
+        // Nothing to say without a review, or for "Do not use".
+        assert!(cautions(&f, None).is_empty());
+        f.mode = Mode::Unused;
+        assert!(cautions(&f, Some(&r)).is_empty());
     }
 }

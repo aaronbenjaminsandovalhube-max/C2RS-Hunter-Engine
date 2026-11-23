@@ -70,10 +70,13 @@ impl Menu {
         if col == 0 || self.choice.survival.is_some() {
             return true;
         }
-        let Some(name) = self.columns.get(col).and_then(|c| c.names.get(r)) else {
+        let Some(names) = self.columns.get(col).map(|c| &c.names) else {
             return true;
         };
-        c2_core::dhc::island_allows(self.island(), c2_core::dhc::Tab::ALL[col.min(3)], name)
+        if r >= names.len() {
+            return true;
+        }
+        c2_core::dhc::island_allows_at(self.island(), c2_core::dhc::Tab::ALL[col.min(3)], names, r)
     }
 
     /// Whether time of day `t` (0 dawn, 1 day, 2 night) is offered: by
@@ -91,24 +94,17 @@ impl Menu {
         if self.choice.survival.is_some() {
             return false;
         }
-        let names = |col: usize| -> Vec<&str> {
+        let Some(isl) = self.island() else {
+            return false;
+        };
+        // An observer carries no weapons.
+        let barred = |col: usize| {
             let mask = self.picked_mask(col);
             let skip = col == 2 && self.choice.observer;
-            self.columns[col]
-                .names
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| !skip && mask.has(i))
-                .map(|(_, n)| n.as_str())
-                .collect()
+            (0..self.columns[col].names.len())
+                .any(|i| !skip && mask.has(i) && !self.island_allows(col, i))
         };
-        c2_core::dhc::island_forbids(
-            self.island(),
-            &names(1),
-            &names(2),
-            &names(3),
-            self.choice.time,
-        )
+        !isl.allows_time(self.choice.time) || (1..=3).any(barred)
     }
 
     /// Drops the picks the area's island does not allow and moves the

@@ -158,7 +158,40 @@ fn listed(list: &[String], name: &str) -> bool {
     list.is_empty() || named(list, name)
 }
 
+/// Whether `list` names entry `i` of `names`, by its unique key (the
+/// second "Rifle" is `Rifle #2`, see [`crate::item_keys`]).
+fn named_at<S: AsRef<str>>(list: &[String], names: &[S], i: usize) -> bool {
+    !list.is_empty() && named(list, &crate::item_keys::key_at(names, i))
+}
+
+/// [`listed`] for entry `i` of `names`.
+fn listed_at<S: AsRef<str>>(list: &[String], names: &[S], i: usize) -> bool {
+    list.is_empty() || named_at(list, names, i)
+}
+
 impl Island {
+    /// [`Self::allows_animal`] for entry `i` of the menu's `names`, which
+    /// tells same-named entries apart.
+    pub fn allows_animal_at<S: AsRef<str>>(&self, names: &[S], i: usize) -> bool {
+        listed_at(&self.animals, names, i) && !self.hides_animal_at(names, i)
+    }
+
+    pub fn allows_weapon_at<S: AsRef<str>>(&self, names: &[S], i: usize) -> bool {
+        listed_at(&self.weapons, names, i) && !self.hides_weapon_at(names, i)
+    }
+
+    pub fn allows_equipment_at<S: AsRef<str>>(&self, names: &[S], i: usize) -> bool {
+        listed_at(&self.equipment, names, i)
+    }
+
+    pub fn hides_animal_at<S: AsRef<str>>(&self, names: &[S], i: usize) -> bool {
+        named_at(&self.hidden_animals, names, i)
+    }
+
+    pub fn hides_weapon_at<S: AsRef<str>>(&self, names: &[S], i: usize) -> bool {
+        named_at(&self.hidden_weapons, names, i)
+    }
+
     /// Listed (or no list) and not hidden.
     pub fn allows_animal(&self, name: &str) -> bool {
         listed(&self.animals, name) && !self.hides_animal(name)

@@ -212,7 +212,8 @@ impl Prep {
     /// The items `stage`'s carousel shows, in order: catalog indices of its
     /// list (on the World stage, Worlds). The map stage shows the chosen
     /// World's maps; the dinosaur and gun stages leave out what the
-    /// committed map hides (another World's exclusives).
+    /// committed map hides (another World's exclusives) or does not issue
+    /// (its island's animal and weapon lists).
     pub fn ring(&self, term: &Terminal, stage: Stage) -> Vec<usize> {
         let (cat, tab) = (&term.cat, stage.tab());
         let all = 0..cat.list(tab).len();
@@ -226,7 +227,7 @@ impl Prep {
                 None => all.collect(),
             },
             Stage::Dinos | Stage::Guns => all
-                .filter(|&i| !term.rules.hides(cat, term.area, tab, i))
+                .filter(|&i| term.rules.offers(cat, term.area, tab, i))
                 .collect(),
             Stage::Gear => all.collect(),
         }

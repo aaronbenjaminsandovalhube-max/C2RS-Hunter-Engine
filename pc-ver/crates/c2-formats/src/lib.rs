@@ -26,6 +26,7 @@ pub mod ecosystem;
 pub mod flee;
 pub mod hands;
 pub mod hardcore;
+pub mod item_keys;
 pub mod map;
 pub mod mee;
 pub mod menu_txt;

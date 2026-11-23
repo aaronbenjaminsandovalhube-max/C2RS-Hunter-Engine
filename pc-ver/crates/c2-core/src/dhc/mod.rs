@@ -65,6 +65,12 @@ pub struct Item {
     pub stem: String,
 }
 
+impl AsRef<str> for Item {
+    fn as_ref(&self) -> &str {
+        &self.name
+    }
+}
+
 impl Item {
     pub fn new(name: &str, price: i32) -> Self {
         Item {
@@ -128,6 +134,37 @@ pub fn island_allows(island: Option<&Island>, tab: Tab, name: &str) -> bool {
     }
 }
 
+/// [`island_allows`] for entry `i` of the menu's `names` (items or plain
+/// names), which tells same-named entries apart: the rules' `Rifle #2` is
+/// the second "Rifle".
+pub fn island_allows_at<S: AsRef<str>>(
+    island: Option<&Island>,
+    tab: Tab,
+    names: &[S],
+    i: usize,
+) -> bool {
+    match (tab, island) {
+        (Tab::Area, _) | (_, None) => true,
+        (Tab::Targets, Some(isl)) => isl.allows_animal_at(names, i),
+        (Tab::Arms, Some(isl)) => isl.allows_weapon_at(names, i),
+        (Tab::Gear, Some(isl)) => isl.allows_equipment_at(names, i),
+    }
+}
+
+/// [`island_hides`] for entry `i` of the menu's `names`.
+pub fn island_hides_at<S: AsRef<str>>(
+    island: Option<&Island>,
+    tab: Tab,
+    names: &[S],
+    i: usize,
+) -> bool {
+    match (tab, island) {
+        (Tab::Targets, Some(isl)) => isl.hides_animal_at(names, i),
+        (Tab::Arms, Some(isl)) => isl.hides_weapon_at(names, i),
+        _ => false,
+    }
+}
+
 /// Whether the item called `name` from list `tab` is left out of
 /// `island`'s lists altogether (another map group's exclusive), rather than
 /// listed as restricted. A hidden item is never allowed either.
@@ -188,13 +225,13 @@ pub struct Rules {
 impl Rules {
     /// Whether item `i` of `tab` may be picked on area `area`.
     pub fn allows(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
-        let Some(item) = cat.list(tab).get(i) else {
+        if i >= cat.list(tab).len() {
             return false;
-        };
+        }
         if tab == Tab::Gear && self.limits.barred_equipment.contains(&i) {
             return false;
         }
-        island_allows(self.island(cat, area), tab, &item.name)
+        island_allows_at(self.island(cat, area), tab, cat.list(tab), i)
     }
 
     /// Whether time `t` (0 dawn, 1 day, 2 night) is offered on `area`.
@@ -203,12 +240,22 @@ impl Rules {
         inst && self.island(cat, area).is_none_or(|i| i.allows_time(t))
     }
 
+    /// Whether the Advanced UI's carousels list item `i` of `tab` on area
+    /// `area`: not hidden and issued by the map's island lists. What the
+    /// map does not issue is left out there instead of listed as
+    /// restricted (the hardcore hunt's barred gear is not this rule's).
+    pub fn offers(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
+        let (isl, names) = (self.island(cat, area), cat.list(tab));
+        i < names.len()
+            && !island_hides_at(isl, tab, names, i)
+            && island_allows_at(isl, tab, names, i)
+    }
+
     /// Whether item `i` of `tab` is left out of area `area`'s lists (see
     /// [`island_hides`]).
     pub fn hides(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
-        cat.list(tab)
-            .get(i)
-            .is_some_and(|item| island_hides(self.island(cat, area), tab, &item.name))
+        let names = cat.list(tab);
+        i < names.len() && island_hides_at(self.island(cat, area), tab, names, i)
     }
 
     /// The map groups ("Worlds") with the areas the catalog has of each,

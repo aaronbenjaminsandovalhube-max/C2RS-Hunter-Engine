@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::dhc::beep::Beep;
+use crate::dhc::island_allows_at;
 use crate::dhc::prep::{points_left, ring_delta, Prep, PrepAction as P, Stage};
 
 fn prep(score: i32, rules: Rules) -> (Prep, Terminal) {
@@ -122,12 +123,8 @@ fn adding_and_removing_go_through_the_terminal() {
     let (mut p, mut t) = prep(1000, rules());
     p.act(&mut t, P::Highlight(1));
     p.act(&mut t, P::Commit); // Ravan: only the Velociraptor, the Shotgun
-    p.act(&mut t, P::Highlight(0));
-    assert_eq!(
-        p.act(&mut t, P::Add),
-        Some(Beep::Refuse),
-        "not on this island"
-    );
+                              // What the island does not issue is not on the carousel at all.
+    assert_eq!(p.act(&mut t, P::Highlight(0)), None, "not on this island");
     p.act(&mut t, P::Highlight(1));
     assert_eq!(p.act(&mut t, P::Add), Some(Beep::Select));
     assert!(t.picked(Tab::Targets, 1));
@@ -434,4 +431,46 @@ fn a_highlight_on_a_hidden_item_moves_onto_the_ring() {
         "the raptor is hidden on Fern Valley"
     );
     assert!(p.settled(&t, Stage::Dinos));
+}
+
+/// An island's animal and weapon lists leave the rest off the carousels
+/// instead of listing it as restricted; a map with no lists offers all.
+#[test]
+fn an_islands_lists_leave_the_rest_off_the_carousels() {
+    let (mut p, mut t) = prep(1000, rules());
+    t.area = 0;
+    assert_eq!(p.ring(&t, Stage::Dinos), [0, 1, 2]);
+    assert_eq!(p.ring(&t, Stage::Guns), [0, 1]);
+    t.area = 1;
+    assert_eq!(
+        p.ring(&t, Stage::Dinos),
+        [1],
+        "AREA2 issues only the raptor"
+    );
+    assert_eq!(p.ring(&t, Stage::Guns), [1]);
+    assert_eq!(
+        p.ring(&t, Stage::Gear),
+        [0, 1, 2, 3],
+        "gear is still listed"
+    );
+    assert_eq!(p.act(&mut t, P::Highlight(0)), None, "not on the ring");
+}
+
+/// Items sharing a name are told apart the way the recipe keys them: the
+/// second "Rifle" is `Rifle #2`, and a plain `Rifle` is only the first.
+#[test]
+fn same_named_items_are_told_apart_by_their_keys() {
+    let dhc = c2_formats::dhc::Dhc::parse(
+        b"island area1\nweapon Rifle\nweapon Sniper rifle\n\
+          island area2\nweapon Rifle #2\nweapon Sniper Rifle #2\n",
+    );
+    let guns = ["Rifle", "Sniper rifle", "Rifle", "Sniper Rifle"];
+    let on = |area: &str| -> Vec<usize> {
+        let isl = dhc.island(area);
+        (0..guns.len())
+            .filter(|&i| island_allows_at(isl, Tab::Arms, &guns, i))
+            .collect()
+    };
+    assert_eq!(on("area1"), [0, 1]);
+    assert_eq!(on("area2"), [2, 3]);
 }

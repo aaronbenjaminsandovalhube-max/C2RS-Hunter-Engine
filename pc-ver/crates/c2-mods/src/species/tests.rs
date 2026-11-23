@@ -652,3 +652,103 @@ fn a_skin_only_on_a_missing_area_is_not_a_probable_but_zero_eligibility_alone_is
     );
     assert_eq!(probable.len(), 1, "{probable:?}");
 }
+
+/// Eligibility of animals in a category menu (Fallen Kings shape): the
+/// menu entry names a class, animals join it through `radar` marks, and
+/// their spawn rules wait on that slot. Reporting only: no spawn changes.
+#[test]
+fn category_animals_are_eligible_when_their_declared_slot_is_picked() {
+    let animal = |name: &str, file: &str, rules: &str, mark: bool| {
+        let radar = if mark {
+            "overwrite char0 {\n radar = TRUE\n}\n"
+        } else {
+            ""
+        };
+        format!(
+            "{{\n name = '{name}'\n file = '{file}'\n ai = 12\n callNo = -5\n{radar}{rules}}}\n"
+        )
+    };
+    let res = parse(&format!(
+        "{TABLES}characters {{\n{{\n name = 'Hunter'\n ai = 0\n file = 'hunter.car'\n}}\n{}{}{}{}}}\n",
+        // Everywhere once the category is picked.
+        animal(
+            "Alpha",
+            "a/alpha.car",
+            "overwrite char0 {\nspawninfo{\n spawngroup = 0\n spawnratio = 1\n}\n}\n",
+            true
+        ),
+        // Only on area 4, and only picked.
+        animal(
+            "Beta",
+            "a/beta.car",
+            "overwrite area4 char0 {\nspawninfo{\n spawngroup = 0\n spawnratio = 1\n}\n}\n",
+            true
+        ),
+        // No radar mark and no slot condition: nothing declares its slot.
+        animal(
+            "Gamma",
+            "a/gamma.car",
+            "overwrite area4 {\nspawninfo{\n spawngroup = 0\n spawnratio = 1\n}\n}\n",
+            false
+        ),
+        // Marked, spawning with nothing picked on every map.
+        animal(
+            "Delta",
+            "a/delta.car",
+            "spawninfo{\n spawngroup = 0\n spawnratio = 1\n}\n",
+            true
+        ),
+    ));
+    let r = reg("fk", &res, &names(&["Large Carnivores"]), &[1, 4]);
+    let cells = |name: &str, f: fn(&Cell) -> usize| {
+        let s = r
+            .species
+            .iter()
+            .find(|s| s.display_name == name)
+            .unwrap_or_else(|| panic!("no {name}"));
+        let v = s.default_variant().expect("default");
+        let c = v.eligible.clone().expect("a dialect with spawns");
+        (s.category, c.iter().map(f).sum::<usize>())
+    };
+    // Every animal is its own species, whatever it shares.
+    assert_eq!(r.species.len(), 4);
+    let picked = |c: &Cell| usize::from(c.picked);
+    let unpicked = |c: &Cell| usize::from(c.unpicked);
+    assert_eq!(cells("Alpha", picked), (Some(0), 6), "2 areas x 3 times");
+    assert_eq!(cells("Alpha", unpicked), (Some(0), 0));
+    assert_eq!(cells("Beta", picked), (Some(0), 3), "area 4 only");
+    assert_eq!(cells("Gamma", picked), (None, 0), "no declared slot");
+    assert_eq!(
+        cells("Gamma", unpicked),
+        (None, 3),
+        "area 4, by its own rule"
+    );
+    assert_eq!(cells("Delta", unpicked), (Some(0), 6));
+    assert_eq!(cells("Delta", picked), (Some(0), 6));
+}
+
+/// The picked score of a category animal is read with its declared
+/// category slot picked, like a menu species'; an animal with no slot has
+/// none. Reporting only: scaling and the game use the source's base.
+#[test]
+fn category_animals_have_a_picked_score() {
+    let res = parse(&format!(
+        "{TABLES}characters {{\n{{\n name = 'Hunter'\n ai = 0\n file = 'hunter.car'\n}}\n\
+{{\n name = 'Alpha'\n file = 'a/alpha.car'\n ai = 12\n callNo = -5\n basescore = 14\n\
+overwrite char0 {{\n radar = TRUE\n basescore = 20\n}}\n}}\n\
+{{\n name = 'Gamma'\n file = 'a/gamma.car'\n ai = 12\n callNo = -5\n basescore = 14\n\
+overwrite area4 {{\n basescore = 30\n}}\n}}\n}}\n"
+    ));
+    let r = reg("fk", &res, &names(&["Large Carnivores"]), &[1, 4]);
+    let score = |name: &str| {
+        let s = r
+            .species
+            .iter()
+            .find(|s| s.display_name == name)
+            .unwrap_or_else(|| panic!("no {name}"));
+        let v = s.default_variant().expect("default");
+        (v.score.base, v.score.unpicked, v.score.picked)
+    };
+    assert_eq!(score("Alpha"), (14.0, 14.0, Some(20.0)));
+    assert_eq!(score("Gamma"), (14.0, 14.0, None), "no declared slot");
+}

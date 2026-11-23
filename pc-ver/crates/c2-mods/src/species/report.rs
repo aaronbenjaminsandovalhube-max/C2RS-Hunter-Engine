@@ -109,16 +109,29 @@ fn links(v: &super::VariantEntry) -> String {
         .join("; ")
 }
 
-fn cells(v: &super::VariantEntry) -> String {
+/// The source's own spawn tables for one variant. `pick`: the menu slot
+/// that picks its species (its own, or a category's, see
+/// `SpeciesEntry::category`); without one there is nothing to pick, so no
+/// "picked" count is given. Describes the original mod, not the game a
+/// recipe builds (answers and placements do not enter it).
+fn cells(v: &super::VariantEntry, pick: Option<usize>) -> String {
     match &v.eligible {
-        None => "no spawn tables (placed the original way)".into(),
+        None => "source spawn tables: none (placed the original way)".into(),
         Some(c) => {
             let un = c.iter().filter(|c| c.unpicked).count();
-            let pk = c.iter().filter(|c| c.picked).count();
-            format!(
-                "spawn tables active in {un}/{n} area-times unpicked, {pk}/{n} picked",
-                n = c.len()
-            )
+            let n = c.len();
+            match pick {
+                Some(k) => {
+                    let pk = c.iter().filter(|c| c.picked).count();
+                    format!(
+                        "source spawn tables active in {un}/{n} area-times unpicked, \
+                         {pk}/{n} with menu slot {k} picked"
+                    )
+                }
+                None => format!(
+                    "source spawn tables active in {un}/{n} area-times (no menu slot picks it)"
+                ),
+            }
         }
     }
 }
@@ -128,6 +141,10 @@ fn species(out: &mut String, s: &SpeciesEntry) {
         Kind::Menu { slot } => format!("menu slot {slot}"),
         Kind::Roaming => "roaming".into(),
         Kind::Wild(w) => w.word().into(),
+    };
+    let pick = match s.kind {
+        Kind::Menu { slot } => Some(slot),
+        _ => s.category,
     };
     let grouping = match &s.grouping {
         Grouping::Single => "single".to_string(),
@@ -182,7 +199,7 @@ fn species(out: &mut String, s: &SpeciesEntry) {
             if !v.rules.is_empty() {
                 let _ = writeln!(out, "        links {}", links(v));
             }
-            let _ = writeln!(out, "        {}", cells(v));
+            let _ = writeln!(out, "        {}", cells(v, pick));
         }
     }
 }

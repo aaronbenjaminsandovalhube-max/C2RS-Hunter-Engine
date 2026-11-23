@@ -269,6 +269,7 @@ pub fn record(packed: &mut Packed, generated: &[Generated]) {
             src.species.push(PackedSpecies {
                 id: g.species.clone(),
                 slot: None,
+                category: None,
                 name: name.clone(),
                 default: g.id.clone(),
                 morphs: vec![PackedMorph {
@@ -291,6 +292,8 @@ pub fn record(packed: &mut Packed, generated: &[Generated]) {
                         confirmed: true,
                         secret: false,
                         before: None,
+                        declared: None,
+                        declared_name: None,
                         menu: None,
                     }],
                 }],

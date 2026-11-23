@@ -28,6 +28,10 @@ pub(crate) struct Char {
     pub ai: i32,
     /// `menuSlot`, else `callNo`, when 0 or more.
     pub slot: Option<usize>,
+    /// The slot its `overwrite charN { radar = TRUE }` marks give a
+    /// huntable with no `menuSlot` or `callNo` of its own (a category
+    /// menu: `callNo = -5`), as `c2_formats::mee::menu_slot` reads it.
+    pub category: Option<usize>,
     /// The N of its `overwrite`/`addition charN` blocks.
     pub cond_slots: Vec<usize>,
     pub file: String,
@@ -47,8 +51,14 @@ impl Char {
             .or_else(|| b.get(&["callNo"]))
             .map(c_atoi)
             .and_then(|n| usize::try_from(n).ok());
+        let category = if slot.is_none() {
+            c2_formats::mee::menu_slot(Some(b), b)
+        } else {
+            None
+        };
         Self {
             index,
+            category,
             key: model_key(&file),
             area_model: area_model(b),
             cond_slots: c2_formats::mee::picked_by(b),
@@ -101,6 +111,8 @@ pub(crate) struct Draft {
     pub kind: Kind,
     pub display_name: String,
     pub members: Vec<(usize, Vec<Evidence>)>,
+    /// A roamer's source-declared category slot (see [`Char::category`]).
+    pub category: Option<usize>,
 }
 
 /// A same-name, same-AI character left out of `species` (an index into
@@ -139,6 +151,7 @@ pub(crate) fn group(chars: &[Char], menu: &[String]) -> Grouped {
             kind: Kind::Menu { slot: k },
             display_name: menu[k].trim().to_string(),
             members,
+            category: None,
         });
     }
     // S2: a slot condition on a slot S1 binds, same name.
@@ -184,7 +197,18 @@ pub(crate) fn group(chars: &[Char], menu: &[String]) -> Grouped {
         .copied()
         .filter(|c| bound[c.index].is_none())
         .collect();
+    let first_roamer = out.species.len();
     cluster(&roamers, Kind::Roaming, &mut out);
+    // A category slot: a menu entry no character is named after, declared
+    // by every member's own marks. Identity only; species stay per animal.
+    for d in &mut out.species[first_roamer..] {
+        let mut slots = d.members.iter().map(|&(i, _)| chars[i].category);
+        d.category = slots
+            .next()
+            .flatten()
+            .filter(|k| slots.all(|s| s == Some(*k)))
+            .filter(|k| unbound.contains(k));
+    }
     // Ambient and aquatic animals (P12), by the same rule; never a menu
     // slot (their AI keeps the two apart).
     for w in [super::Wild::Ambient, super::Wild::Aquatic] {
@@ -351,6 +375,7 @@ fn cluster(roamers: &[&Char], kind: Kind, out: &mut Grouped) {
                     (c.index, why.get(&c.index).cloned().unwrap_or_default())
                 })
                 .collect(),
+            category: None,
         });
     }
 }

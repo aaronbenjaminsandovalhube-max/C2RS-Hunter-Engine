@@ -737,3 +737,172 @@ fn an_earlier_confirm_keeps_its_original_meaning_until_converted() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&base_dir);
 }
+
+#[test]
+fn an_identity_answer_against_the_sources_binding_shows_in_the_preview_and_the_manager() {
+    use c2_mods::species::cautions::{existing, Caution};
+    // Stegosaurus (M) roams against the slot its source declares; the
+    // female is answered with the slot it already has.
+    let settings = "[[settings.species.identity]]\nvariant = \"base:stego_m.car\"\n\
+                    menu = \"roaming\"\n\
+                    [[settings.species.identity]]\nvariant = \"base:stego_f.car\"\n\
+                    menu = { with = \"base:menu:stegosaurus\" }\n";
+    let (dir, _) = build_with("identity-differs", settings, None, false);
+    let recipe = dir.join("genesis.toml");
+    let game = dir.join("game");
+    let out = dir.join("preview");
+    let snapshot = |dir: &Path| -> BTreeMap<String, Vec<u8>> {
+        let mut all = BTreeMap::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).expect("dir").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    all.insert(p.display().to_string(), std::fs::read(&p).expect("file"));
+                }
+            }
+        }
+        all
+    };
+    let (recipe_before, game_before) = (std::fs::read(&recipe).expect("recipe"), snapshot(&game));
+    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
+        .expect("preview");
+    // The preview changes neither the recipe nor the source files.
+    assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
+    assert_eq!(snapshot(&game), game_before);
+
+    let (status, review) = c2_mods::species::preview::read(&out).expect("read");
+    assert!(
+        status.warnings.iter().any(|w| w.contains("Stegosaurus (M)")
+            && w.contains("differs from its source's")
+            && w.contains("Stegosaurus")),
+        "{:?}",
+        status.warnings
+    );
+    let review = review.expect("registry");
+    let declared = |name: &str| {
+        review
+            .sources
+            .iter()
+            .flat_map(|s| &s.species)
+            .flat_map(|sp| &sp.variants)
+            .find(|v| v.name == name)
+            .map(|v| v.declared)
+    };
+    assert_eq!(declared("Stegosaurus (M)"), Some(Some(0)));
+    assert_eq!(
+        declared("Stegosaurus (F)"),
+        Some(None),
+        "a matching answer is quiet"
+    );
+    // The manager's list names the animal and both menu entries.
+    let settings = c2_mods::recipe::Recipe::load(&recipe)
+        .expect("recipe")
+        .settings
+        .species;
+    let found = existing(&review, &settings);
+    let texts: Vec<String> = found
+        .iter()
+        .filter(|(_, c)| matches!(c, Caution::IdentityDiffers { .. }))
+        .map(|(_, c)| c.text(&|s| s.to_string()))
+        .collect();
+    assert_eq!(texts.len(), 1, "{found:?}");
+    assert!(
+        texts[0].contains("Stegosaurus (M)")
+            && texts[0].contains("declares it with Stegosaurus")
+            && texts[0].contains("roaming"),
+        "{}",
+        texts[0]
+    );
+    assert!(!texts[0].contains("base:"), "no raw IDs: {}", texts[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Fallen Kings-style category menu: one hunt-menu entry named for a
+/// class, two distinct animals that join it through `radar` marks.
+const CATEGORY_RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\n\
+spawntable {\r\n spawngroup {\r\n  spawnmin = 1\r\n  spawnmax = 2\r\n }\r\n}\r\n\
+characters {\r\n{\r\n name = 'Hunter'\r\n ai = 0\r\n file = 'hunter.car'\r\n}\r\n\
+{\r\n name = 'Alpha'\r\n file = 'alpha.car'\r\n ai = 12\r\n callNo = -5\r\n\
+ overwrite char0 {\r\n  radar = TRUE\r\n }\r\n\
+ spawninfo {\r\n  spawngroup = 0\r\n  spawnratio = 1\r\n }\r\n}\r\n\
+{\r\n name = 'Beta'\r\n file = 'beta.car'\r\n ai = 12\r\n callNo = -5\r\n\
+ overwrite char0 {\r\n  radar = TRUE\r\n }\r\n\
+ spawninfo {\r\n  spawngroup = 0\r\n  spawnratio = 1\r\n }\r\n}\r\n}\r\n\
+prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n}\r\n.\r\n";
+const CATEGORY_MENU: &str =
+    "characters {\r\n{\r\n name = 'Large Carnivores'\r\n ai = 12\r\n}\r\n}\r\n\
+prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n dino = 0\r\n}\r\n.\r\n";
+
+#[test]
+fn a_category_override_warns_for_that_animal_only() {
+    use c2_formats::mee::MenuIdentity;
+    use c2_mods::species::cautions::{existing, Caution};
+    let dir = std::env::temp_dir().join(format!("c2rs-species-category-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let h = dir.join("game/HUNTDAT");
+    std::fs::create_dir_all(&h).expect("game");
+    std::fs::write(h.join("_RES.TXT"), CATEGORY_RES).expect("res");
+    std::fs::write(h.join("_MENU.TXT"), CATEGORY_MENU).expect("menu");
+    for m in ["alpha.car", "beta.car", "hunter.car"] {
+        std::fs::write(h.join(m), b"model").expect("car");
+    }
+    // Beta roams against the category its source declares; Alpha has no
+    // answer.
+    let recipe = dir.join("category.toml");
+    std::fs::write(
+        &recipe,
+        "[recipe]\nid = \"category\"\n[[settings.species.identity]]\n\
+         variant = \"base:beta.car\"\nmenu = \"roaming\"\n",
+    )
+    .expect("recipe");
+    let game = dir.join("game");
+    let out = dir.join("preview");
+    let (recipe_before, res_before) = (
+        std::fs::read(&recipe).expect("recipe"),
+        std::fs::read(h.join("_RES.TXT")).expect("res"),
+    );
+    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
+        .expect("preview");
+    assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
+    assert_eq!(std::fs::read(h.join("_RES.TXT")).expect("res"), res_before);
+
+    let (status, review) = c2_mods::species::preview::read(&out).expect("read");
+    let said: Vec<&String> = status
+        .warnings
+        .iter()
+        .filter(|w| w.contains("differs from its source's"))
+        .collect();
+    assert_eq!(said.len(), 1, "one warning, once: {:?}", status.warnings);
+    assert!(
+        said[0].starts_with("Beta:") && said[0].contains("Large Carnivores"),
+        "{said:?}"
+    );
+    let review = review.expect("registry");
+    let all: Vec<_> = review.sources.iter().flat_map(|s| &s.species).collect();
+    let species_of = |name: &str| {
+        all.iter()
+            .find(|sp| sp.variants.iter().any(|v| v.name == name))
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    let (alpha, beta) = (species_of("Alpha"), species_of("Beta"));
+    assert_ne!(alpha.id, beta.id, "a category is not a species");
+    let (va, vb) = (&alpha.variants[0], &beta.variants[0]);
+    assert_eq!((va.identity, va.declared), (MenuIdentity::Slot(0), None));
+    assert_eq!((vb.identity, vb.declared), (MenuIdentity::Roaming, Some(0)));
+    // The manager lists Beta alone, with the category's name.
+    let settings = c2_mods::recipe::Recipe::load(&recipe)
+        .expect("recipe")
+        .settings
+        .species;
+    let found: Vec<_> = existing(&review, &settings)
+        .into_iter()
+        .filter(|(_, c)| matches!(c, Caution::IdentityDiffers { .. }))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, vb.id);
+    assert!(found[0].1.text(&|s| s.into()).contains("Large Carnivores"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

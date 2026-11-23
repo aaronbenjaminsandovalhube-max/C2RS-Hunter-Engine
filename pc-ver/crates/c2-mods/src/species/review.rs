@@ -125,6 +125,11 @@ pub struct VariantReview {
     /// Its identity before the registry changed it in this build (none:
     /// kept, or chosen by the recipe).
     pub before: Option<MenuIdentity>,
+    /// The menu slot its source declares, when the recipe's identity
+    /// answer picks it otherwise.
+    pub declared: Option<usize>,
+    /// The hunt-menu entry's name at that slot.
+    pub declared_name: Option<String>,
     /// Its source's `basescore` (`S_v`).
     pub source_score: Option<f64>,
     /// Its `basescore` in the built game.
@@ -262,6 +267,8 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                             confirmed: v.confirmed,
                             secret: v.secret,
                             before: v.before.map(identity_of_slot),
+                            declared: v.declared,
+                            declared_name: v.declared_name.clone(),
                             source_score: v.score,
                             built_score: blocks
                                 .get(v.index)

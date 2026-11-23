@@ -98,6 +98,9 @@ pub struct Resolved {
     /// Set by the recipe's `[[settings.species.identity]]` (D42), not
     /// resolved.
     pub by_user: bool,
+    /// The menu slot its own source declares, when the recipe's answer
+    /// picks it otherwise (kept as the answer; reported, never changed).
+    pub declared: Option<usize>,
 }
 
 /// Every huntable's resolution, in combined order, then the variants left
@@ -123,6 +126,64 @@ pub(crate) fn today_of(b: &Block) -> MenuIdentity {
         },
     );
     c2_formats::mee::menu_identity(Some(b), &resolved)
+}
+
+/// Where a source's category slots are in the combined game: source slot
+/// -> combined slot, for the slots that can be shown to be the same entry.
+/// The registry holds the slot its source's `radar` marks declare
+/// (`PackedSpecies::category`); the combine renumbers every `charN` of a
+/// standalone, so the same marks read in the combined game give the new
+/// number. A source slot is mapped only when all of these hold:
+///
+/// - every variant of every category species declaring it reads the same
+///   combined slot today (no majority: one disagreeing block leaves the
+///   slot unmapped);
+/// - no other source slot of the source reads that combined slot (checked
+///   before names, so both are left unmapped);
+/// - the combined menu entry there has the source's own name for the slot
+///   (`source_menu`, compared as [`crate::variants::canonical`]). The
+///   combine keeps a menu entry's name unless it equals a character name
+///   already in the game, which renames it: such a slot stays unmapped.
+///
+/// An unmapped slot leaves its animals unresolved (today's identity kept).
+fn category_slots(
+    species: &[super::packed::PackedSpecies],
+    today: &[MenuIdentity],
+    source_menu: &[(usize, String)],
+    menu: &[String],
+) -> BTreeMap<usize, usize> {
+    // Source slot -> the combined slots its members read; `None` when a
+    // member reads no slot.
+    let mut read: BTreeMap<usize, BTreeSet<Option<usize>>> = BTreeMap::new();
+    for sp in species.iter().filter(|sp| sp.slot.is_none()) {
+        let Some(from) = sp.category else { continue };
+        for v in sp.morphs.iter().flat_map(|m| &m.variants) {
+            let k = match today.get(v.index) {
+                Some(MenuIdentity::Slot(k)) => Some(*k),
+                _ => None,
+            };
+            read.entry(from).or_default().insert(k);
+        }
+    }
+    let mut mapped: BTreeMap<usize, usize> = BTreeMap::new();
+    for (from, ks) in &read {
+        let mut ks = ks.iter();
+        if let (Some(Some(k)), None) = (ks.next(), ks.next()) {
+            mapped.insert(*from, *k);
+        }
+    }
+    // Two source slots at one combined slot: neither can be told apart.
+    let taken: Vec<usize> = mapped.values().copied().collect();
+    mapped.retain(|_, k| taken.iter().filter(|o| *o == k).count() == 1);
+    let canon = crate::variants::canonical;
+    mapped.retain(|from, k| {
+        let named = source_menu
+            .iter()
+            .find(|(slot, _)| slot == from)
+            .map(|(_, n)| canon(n));
+        named.is_some() && named == menu.get(*k).map(|n| canon(n))
+    });
+    mapped
 }
 
 /// Resolves the identities of `combined` (the built game's `_RES.TXT`)
@@ -171,6 +232,11 @@ pub fn resolve(
             };
             consensus.push(c);
         }
+        let source_menu = registries
+            .iter()
+            .find(|r| r.source == s.id)
+            .map_or(&[][..], |r| r.unbound_menu.as_slice());
+        let categories = category_slots(&s.species, &today, source_menu, menu);
         for (sp, c) in s.species.iter().zip(&consensus) {
             // Ambient and aquatic animals (P12) have no menu identity: left
             // as the game has them, never reported or written.
@@ -203,6 +269,17 @@ pub fn resolve(
                     (None, _) => match now {
                         MenuIdentity::Roaming => (Identity::Roaming, None),
                         MenuIdentity::Unselectable => (Identity::Unselectable, None),
+                        // A category entry its own source declares, at its
+                        // combined slot.
+                        MenuIdentity::Slot(k)
+                            if sp.category.and_then(|c| categories.get(&c)) == Some(&k) =>
+                        {
+                            if is_hidden(k) {
+                                (Identity::Disabled(Disabled::Hidden { slot: k }), None)
+                            } else {
+                                (Identity::Selectable { slot: k }, None)
+                            }
+                        }
                         MenuIdentity::Slot(k) => {
                             let from_call = b.get(&["menuSlot"]).is_none()
                                 && b.get(&["callNo"]).map(c_atoi) == Some(k as i32);
@@ -226,6 +303,7 @@ pub fn resolve(
                     identity,
                     write,
                     by_user: false,
+                    declared: None,
                 });
             }
         }
@@ -243,6 +321,7 @@ pub fn resolve(
             identity: Identity::Unresolved(Unresolved::NoSource),
             write: None,
             by_user: false,
+            declared: None,
         });
     }
     out.entries.sort_by_key(|e| e.index);
@@ -265,6 +344,7 @@ pub fn resolve(
                         identity: Identity::Disabled(why),
                         write: None,
                         by_user: false,
+                        declared: None,
                     });
                 }
             }
@@ -278,7 +358,9 @@ impl Resolution {
     /// each named variant in the game takes the chosen identity (with a
     /// species: the slot that species' variants resolved to), marked
     /// `by_user`. Returns a note for each choice it could not apply (a
-    /// variant not in the game, a species with no slot).
+    /// variant not in the game, a species with no slot). An answer against
+    /// the source's own slot is not a note here: it is kept on the entry
+    /// (`declared`) and reported once, with names, by the registry.
     pub fn choose(&mut self, packed: &Packed, choices: &[IdentityChoice]) -> Vec<String> {
         let mut notes = Vec::new();
         for c in choices {
@@ -315,8 +397,30 @@ impl Resolution {
                     }
                 }
             };
+            // The answer wins, but say where it departs from what the
+            // source itself declares.
+            let declared = self
+                .entries
+                .iter()
+                .find(|e| e.index.is_some() && e.variant.as_ref().is_some_and(|v| v.0 == c.variant))
+                .filter(|e| !e.by_user)
+                .and_then(|e| match e.identity {
+                    Identity::Selectable { slot } => Some(slot),
+                    _ => None,
+                })
+                .filter(|slot| identity != Identity::Selectable { slot: *slot });
             if !self.set(&c.variant, identity) {
                 notes.push(format!("identity of '{}': not in the game", c.variant));
+            } else if let Some(slot) = declared {
+                // Reported once, with names, where the registry is
+                // written (`final_packed`) from `Resolved::declared`.
+                if let Some(e) = self
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.variant.as_ref().is_some_and(|v| v.0 == c.variant))
+                {
+                    e.declared = Some(slot);
+                }
             }
         }
         notes
@@ -411,6 +515,15 @@ impl Resolution {
         for v in unused {
             self.set(&v.0, Identity::Unselectable);
         }
+    }
+
+    /// `(variant ID, declared slot)` for every answer that picks an animal
+    /// otherwise than its source declares.
+    pub fn overrides(&self) -> Vec<(String, usize)> {
+        self.entries
+            .iter()
+            .filter_map(|e| Some((e.variant.as_ref()?.0.clone(), e.declared?)))
+            .collect()
     }
 
     /// `(combined index, menuSlot)` for every character whose identity

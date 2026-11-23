@@ -106,6 +106,7 @@ fn alone(p: &mut Packed, si: usize, v: PackedVariant, kind: &str, unused: bool) 
     let id = SpeciesId(format!("{}:{kind}:{}", v.id.source(), v.id.model_key()));
     let sp = PackedSpecies {
         slot: None,
+        category: None,
         name: v.name.clone(),
         default: v.id.clone(),
         morphs: vec![PackedMorph {
@@ -314,6 +315,7 @@ fn merge(p: &mut Packed, m: &MergeChoice) -> Result<(), String> {
     let head = &members[0];
     let merged = PackedSpecies {
         slot: members.iter().find_map(|s| s.slot),
+        category: None,
         name: m.name.clone(),
         default: head.default.clone(),
         morphs,

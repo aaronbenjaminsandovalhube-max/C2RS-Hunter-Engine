@@ -128,6 +128,8 @@ mod tests {
             confirmed: false,
             secret: false,
             before: None,
+            declared: None,
+            declared_name: None,
             menu: None,
         }
     }
@@ -143,6 +145,7 @@ mod tests {
         PackedSpecies {
             id: SpeciesId("g:menu:stego".into()),
             slot: Some(0),
+            category: None,
             name: "Stegosaurus".into(),
             default: VariantId("g:stego_f.car".into()),
             morphs: vec![

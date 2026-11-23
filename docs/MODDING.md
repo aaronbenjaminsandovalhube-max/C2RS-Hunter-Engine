@@ -109,6 +109,56 @@ cargo run --release -p c2-parity -- spawns GAME_DIR [--areas 1,2|all] [--times 0
 A `-` means the character never spawned there: a map-exclusive skin shows
 `-` in every other area's column.
 
+### The Variant manager
+
+The launcher's Variant manager lists the dinosaurs and skins of a recipe's
+sources and asks only about skins the game cannot place by itself. What to
+know when answering:
+- **Some entries come from detection limits, not real ambiguity.** A mod that
+  writes paths as `A//b.car`, uses placeholder models, or declares hunt-menu
+  categories ("Large Carnivores") is read as the game reads it. When an
+  entry still looks odd, the model may simply be unused by the mod, or the
+  mod may be unfinished.
+- **Do not guess with unfamiliar models.** Leaving a skin unanswered is
+  better than placing it in the wrong species. Nothing is inferred from file
+  names; a suggestion is never applied for you.
+- **"Do not use in this modpack" is a decision, not "unsure".** It writes
+  `menuSlot = -2`: the animal is never picked from the hunt menu and never
+  spawns. To decide later, leave the skin unanswered.
+- **Mixing mods is allowed.** Putting a skin of one mod in a species of
+  another mod, or in a different animal of its own mod, is explained in the
+  Fix window before you apply it (and as a note on the Add window's row), not
+  forbidden: it can be what a modpack wants. A species that already uses the
+  skin's model cannot take it again (the model paths are compared with
+  repeated slashes collapsed); Apply is disabled and the reason shown.
+- **Saved answers are never rewritten.** "Answers to check" lists saved
+  placements that mix sources or animals or repeat a model, and an identity
+  answer that picks an animal otherwise than its own mod declares is listed
+  there too, naming both menu entries, and shown as a warning in the preview.
+  It is a caution, not an error: overriding a mod's menu can be intended. Change one in the skin's Fix window if it is not what you
+  meant.
+- **Not every entry is a defect.** "Skins with issues" lists what needs your
+  decision: a probable skin the mod does not declare, a skin you took out of
+  an entry, a model your own entry still needs a template for, a lost ID. A
+  model that no entry of its mod uses is optional content: the original game
+  never spawns it, so leaving it is faithful. These are listed apart under
+  "N unused models in <mod> (optional)", closed by default, not counted in the
+  red "!" and not flagged in the tree; "Place…" opens the Fix window for one
+  you want. A model you left out with "Do not use" is not listed at all; the
+  list notes how many models the recipe leaves out.
+- **One cause, one row.** Candidates the registry matches to the same
+  species sit under one line saying so, skins a build moved into one species
+  likewise, and a model-only candidate for a file a probable skin of the same
+  mod already names is that skin's model, not a second entry (the paths are
+  compared by the game's rules: case and repeated slashes do not matter).
+  Grouping only arranges the list. Each skin keeps its own answer, a
+  suggestion is never applied, and nothing is inferred from file names, rigs
+  or trophy groups.
+- **Answers for a mod you removed are kept.** The preview says once per mod
+  "N answers kept for <mod>, not in this recipe".
+- The `dhc-os*` recipes in `recipes/` are experimental; their species
+  answers are not verified references.
+
 ### Field Guide pictures for skins
 The Field Guide shows each skin it lists as a picture. On the 3DS and Wii U
 pictures are all it shows. For a skin, the guide uses the first of these it

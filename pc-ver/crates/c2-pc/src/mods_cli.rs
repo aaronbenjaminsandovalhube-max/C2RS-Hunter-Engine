@@ -569,6 +569,13 @@ pub fn prepare_build(
                 reg.combined = Some(placed.indices.clone());
             }
         }
+        // The base's own, from the same combiner.
+        if let Some(reg) = registries
+            .iter_mut()
+            .find(|r| r.source == c2_mods::variants::BASE)
+        {
+            reg.combined = Some(built.base.indices.clone());
+        }
         let v = vanilla(std::slice::from_ref(&games_dir))?;
         let (sources, mut opts) = c2_mods::recipe::prepare(recipe_path, &r, &found.mods, &v)?;
         opts.residents = built.residents(&ids);

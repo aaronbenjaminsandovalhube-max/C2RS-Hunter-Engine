@@ -329,6 +329,15 @@ impl Combined<'_> {
                 if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) }
             ));
         }
+        // Provenance is one index per character (D57); a shorter list would
+        // let a character take its own position for its source's.
+        let written = blocks(&g_res, "characters").len();
+        if origin.len() != written {
+            return Err(ModError::Standalone(format!(
+                "{name}: {} source indices for {written} characters",
+                origin.len()
+            )));
+        }
         Ok(Game {
             slug,
             name,
@@ -557,7 +566,8 @@ impl Combined<'_> {
             }
             // Where this character went: its own index and its combined one.
             let combined = section_mut(&mut self.res, "characters").blocks.len();
-            indices.push((g.origin.get(at).copied().unwrap_or(at), combined));
+            // `origin` has one entry per character (checked in [`Combined::read`]).
+            indices.push((g.origin[at], combined));
             section_mut(&mut self.res, "characters").blocks.push(b);
             added += 1;
         }

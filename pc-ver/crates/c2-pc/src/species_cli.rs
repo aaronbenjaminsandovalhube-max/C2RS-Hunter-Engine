@@ -128,14 +128,20 @@ pub fn report_build(bases: &[PathBuf], mods: &[PathBuf]) -> Result<()> {
     for (id, n) in c2_mods::species::addon::id_collisions(&ids) {
         println!("source-ID collision: {n} sources are '{id}'");
     }
-    let sources: Vec<(&Registry, packed::Mapping<'_>)> =
-        std::iter::once((&base, packed::Mapping::Prefix(None)))
-            .chain(
-                addons
-                    .iter()
-                    .map(|a| (&a.registry, packed::Mapping::Indices(&a.indices))),
-            )
-            .collect();
+    let own = packed::base_indices(&base).unwrap_or_default();
+    let sources: Vec<(&Registry, packed::Mapping<'_>)> = std::iter::once((
+        &base,
+        packed::Mapping::Combined {
+            prefix: None,
+            indices: &own,
+        },
+    ))
+    .chain(
+        addons
+            .iter()
+            .map(|a| (&a.registry, packed::Mapping::Indices(&a.indices))),
+    )
+    .collect();
     let (p, notes) = packed::pack(&sources, &pack.merged.res);
     let check = packed::check(&p, &pack.merged.res);
     println!(
@@ -384,7 +390,10 @@ fn packed_for(
     let placed: Vec<Option<Vec<(usize, usize)>>> = registries
         .iter()
         .map(|r| {
-            let (kept, lost) = c2_mods::species::addon::follow(r.combined.as_deref()?, merged, res);
+            // The base's characters keep their indices in the merged game.
+            let own = packed::base_indices(r);
+            let from = r.combined.as_deref().or(own.as_deref())?;
+            let (kept, lost) = c2_mods::species::addon::follow(from, merged, res);
             for c in lost {
                 notes.push(format!(
                     "{}: character {c} is not in the written game",
@@ -394,6 +403,14 @@ fn packed_for(
             Some(kept)
         })
         .collect();
+    for (r, p) in registries.iter().zip(&placed) {
+        if p.is_none() {
+            notes.push(format!(
+                "{}: no combiner provenance; placed by file prefix and source order",
+                r.source
+            ));
+        }
+    }
     let sources: Vec<(&Registry, packed::Mapping<'_>)> = registries
         .iter()
         .zip(prefixes.iter().zip(&placed))
@@ -462,6 +479,9 @@ pub fn write_packed(
     let check = packed::check_sources(&p, &all, &res);
     for m in check.mismatches.iter().take(20) {
         tracing::warn!("species registry: check: {m}");
+    }
+    for u in &check.unverified {
+        tracing::warn!("species registry: not fully checked: {u}");
     }
     tracing::info!(
         "species registry: {} variants written to {}, {} check mismatches",

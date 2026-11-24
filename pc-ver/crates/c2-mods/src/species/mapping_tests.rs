@@ -206,10 +206,113 @@ fn the_check_flags_a_swapped_index_the_blocks_alone_cannot() {
         "the plain check copies the block's own name and file"
     );
     let got = check_sources(&p, &[&r], &src).mismatches;
-    assert_eq!(got.len(), 2, "{got:?}");
-    assert!(got
+    // Each swapped variant's own facts disagree, and the crossing shows in
+    // the order too (P0.1).
+    let facts = got
         .iter()
-        .all(|m| m.contains("is not its source's character")));
+        .filter(|m| m.contains("is not its source's character"));
+    assert_eq!(facts.count(), 2, "{got:?}");
+    assert!(
+        got.iter().any(|m| m.contains("order is not kept")),
+        "{got:?}"
+    );
+}
+
+/// Fallen Kings' Creosaurus shape: two characters of one name, model and
+/// top-level AI, told apart only by their conditional blocks and position.
+fn identical_twins() -> String {
+    game(&[
+        block(
+            "Creo",
+            "creo.car",
+            13,
+            " spawninfo {\n  spawngroup = 0\n }\n",
+        ),
+        block(
+            "Creo",
+            "creo.car",
+            13,
+            " callNo = 0\n spawninfo {\n  spawngroup = 0\n }\n",
+        ),
+    ])
+}
+
+#[test]
+fn identical_twins_swapped_pass_every_block_fact_and_fail_the_order() {
+    let res = parse(&identical_twins());
+    let r = registry("g", &res, &["Creo"]);
+    let right = [(1, 1), (2, 2)];
+    let swapped = [(1, 2), (2, 1)];
+    let run = |indices: &[(usize, usize)]| {
+        let (p, notes) = pack(
+            &[(
+                &r,
+                Mapping::Combined {
+                    prefix: None,
+                    indices,
+                },
+            )],
+            &res,
+        );
+        // Nothing about the blocks refuses either mapping.
+        assert!(notes.is_empty(), "{notes:?}");
+        (placed(&p, "g"), check_sources(&p, &[&r], &res).mismatches)
+    };
+    let (placed_right, got) = run(&right);
+    assert_eq!(placed_right, right);
+    assert!(got.is_empty(), "{got:?}");
+    let (placed_swapped, got) = run(&swapped);
+    assert_eq!(placed_swapped, swapped);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].contains("order is not kept"), "{got:?}");
+}
+
+#[test]
+fn a_replaced_base_character_is_left_out_not_flagged() {
+    // An add-on replaced the base's character #1 with another model: the
+    // base's own provenance still points at it, and the claim wins quietly.
+    let base_res = parse(&twins(""));
+    let base = registry(crate::variants::BASE, &base_res, &["Twin"]);
+    let own = super::packed::base_indices(&base).expect("base provenance");
+    let addon_res = parse(&game(&[block("Replacement", "new.car", 20, "")]));
+    let addon = registry("addon", &addon_res, &[]);
+    let combined = parse(&game(&[
+        block("Replacement", "new.car", 20, ""),
+        block(
+            "Filler",
+            "filler.car",
+            1,
+            " spawninfo {\n  spawngroup = 0\n }\n",
+        ),
+        block(
+            "Twin",
+            "twin.car",
+            13,
+            " callNo = 0\n spawninfo {\n  spawngroup = 0\n }\n",
+        ),
+    ]));
+    let (p, notes) = pack(
+        &[
+            (
+                &base,
+                Mapping::Combined {
+                    prefix: None,
+                    indices: &own,
+                },
+            ),
+            (&addon, Mapping::Indices(&[(1, 1)])),
+        ],
+        &combined,
+    );
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("combined character 1 is already another's")),
+        "{notes:?}"
+    );
+    assert_eq!(placed(&p, crate::variants::BASE), [(2, 2), (3, 3)]);
+    let got = check_sources(&p, &[&base, &addon], &combined);
+    assert!(got.mismatches.is_empty(), "{:?}", got.mismatches);
 }
 
 #[test]

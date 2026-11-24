@@ -335,18 +335,21 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                         .map(|&(_, at)| at);
                     match at.and_then(|at| blocks.get(at).map(|b| (at, b))) {
                         None => None,
+                        // An add-on's replacement of this character claimed
+                        // it first: the source's own block is gone, which is
+                        // not a wrong mapping.
+                        Some((at, _)) if claimed[at] => {
+                            refused.insert(
+                                v.character,
+                                format!("combined character {at} is already another's"),
+                            );
+                            None
+                        }
                         Some((at, b)) => match source_facts(reg, v, b, *prefix) {
                             Some(why) => {
                                 refused.insert(
                                     v.character,
                                     format!("combined character {at} is not it ({why})"),
-                                );
-                                None
-                            }
-                            None if claimed[at] => {
-                                refused.insert(
-                                    v.character,
-                                    format!("combined character {at} is already another's"),
                                 );
                                 None
                             }
@@ -590,6 +593,15 @@ pub fn record_names(packed: &mut Packed, combined: &ResTxt, menu: &[String]) {
     }
 }
 
+/// The base game's own provenance: its characters keep their indices in the
+/// merged game (it is combined first, add-ons replace in place), so source
+/// character `c` is combined character `c` until the build's later steps
+/// move it ([`super::addon::follow`]). Other sources have none of their own.
+pub fn base_indices(reg: &Registry) -> Option<Vec<(usize, usize)>> {
+    (reg.source == crate::variants::BASE)
+        .then(|| (0..reg.characters.len()).map(|c| (c, c)).collect())
+}
+
 /// The combine's prefix for `reg` in `combined`: the `mods/<slug>` path
 /// (nested `mods/a/mods/b` when a combined game was combined again) under
 /// which most of its model keys appear. `None` when its files are not
@@ -626,20 +638,49 @@ pub fn infer_prefix(reg: &Registry, combined: &ResTxt) -> Option<String> {
 pub struct Check {
     pub variants: usize,
     pub mismatches: Vec<String>,
+    /// Sources [`check_sources`] could not hold to their own registry (none
+    /// was given, or two share the ID): their variants passed only the
+    /// plain [`check`]. A warning, not a mismatch: every build path packs
+    /// from the registries it passes, so this marks a caller's slip.
+    pub unverified: Vec<String>,
 }
 
 /// [`check`], and each variant also against its source's own facts
 /// (`regs`: the registries it was packed from, which no combined block
 /// supplied): the source character it claims, its model and top-level AI,
-/// and that no combined character is two variants'. Add-on sources are
-/// placed by the merge (their blocks may be changed by it) and keep the
-/// plain check.
+/// that no combined character is two variants', and that the source's
+/// characters keep their order in the combined game. The order is the
+/// check that does not rest on the block's own fields: twins of one name,
+/// model and AI differ only by position. Add-on sources are placed by the
+/// merge (their blocks may be changed by it, and a replacement keeps the
+/// replaced character's place) and keep the plain check. A source with no
+/// registry among `regs` is named in [`Check::unverified`].
 pub fn check_sources(packed: &Packed, regs: &[&Registry], combined: &ResTxt) -> Check {
     let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
     let mut out = check(packed, combined);
     let mut seen: std::collections::BTreeMap<usize, &VariantId> = Default::default();
     for s in &packed.sources {
-        let reg = regs.iter().find(|r| r.source == s.id);
+        let mut own = regs.iter().filter(|r| r.source == s.id);
+        let (first, second) = (own.next(), own.next());
+        let has_variants = s.species.iter().any(|sp| !sp.morphs.is_empty());
+        let mut placed: Vec<(usize, usize, &VariantId)> = Vec::new();
+        // Only a source it can hold to one registry is checked against it.
+        let reg = match (first, second) {
+            _ if s.from_merge => None,
+            (None, _) => {
+                if has_variants {
+                    out.unverified
+                        .push(format!("{}: no registry of its own to check against", s.id));
+                }
+                None
+            }
+            (Some(_), Some(_)) => {
+                out.unverified
+                    .push(format!("{}: more than one registry has this ID", s.id));
+                None
+            }
+            (Some(r), None) => Some(*r),
+        };
         for sp in &s.species {
             for v in sp.morphs.iter().flat_map(|m| &m.variants) {
                 if let Some(other) = seen.insert(v.index, &v.id) {
@@ -648,9 +689,7 @@ pub fn check_sources(packed: &Packed, regs: &[&Registry], combined: &ResTxt) -> 
                         v.id, v.index
                     ));
                 }
-                let (Some(reg), false) = (reg, s.from_merge) else {
-                    continue;
-                };
+                let Some(reg) = reg else { continue };
                 let Some(entry) = reg
                     .species
                     .iter()
@@ -669,6 +708,7 @@ pub fn check_sources(packed: &Packed, regs: &[&Registry], combined: &ResTxt) -> 
                     ));
                     continue;
                 }
+                placed.push((entry.character, v.index, &v.id));
                 if let Some(b) = blocks.get(v.index) {
                     if let Some(why) = source_facts(reg, entry, b, s.prefix.as_deref()) {
                         out.mismatches.push(format!(
@@ -677,6 +717,19 @@ pub fn check_sources(packed: &Packed, regs: &[&Registry], combined: &ResTxt) -> 
                         ));
                     }
                 }
+            }
+        }
+        // The combine appends a source's characters in its own order,
+        // dropping some: later source characters sit at later combined
+        // ones. Gaps are fine; a crossing is a swap.
+        placed.sort();
+        for w in placed.windows(2) {
+            let ((c0, at0, id0), (c1, at1, id1)) = (w[0], w[1]);
+            if c0 < c1 && at1 <= at0 {
+                out.mismatches.push(format!(
+                    "{id1}: source character {c1} is combined character {at1}, not after \
+                     {id0}'s {at0} (source character {c0}): the source's order is not kept"
+                ));
             }
         }
     }

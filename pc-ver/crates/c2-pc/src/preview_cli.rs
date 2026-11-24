@@ -134,6 +134,12 @@ fn preview(
             check.variants
         ));
     }
+    status.warnings.extend(
+        check
+            .unverified
+            .iter()
+            .map(|u| format!("species registry: not fully checked: {u}")),
+    );
     status.maps = maps(&p.pack.vfs);
     let huntdat = out.join("HUNTDAT");
     std::fs::create_dir_all(&huntdat).with_context(|| format!("creating {}", huntdat.display()))?;

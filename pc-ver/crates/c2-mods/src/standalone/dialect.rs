@@ -73,8 +73,15 @@ pub fn to_dialect(
     };
     let mut chars = Vec::new();
     let mut origin = Vec::new();
+    // `named` has one entry per character kept above: a shorter list would
+    // give a character its own position for its source's.
+    assert_eq!(
+        named.len(),
+        blocks(g, "characters").len(),
+        "one source index per kept character"
+    );
     for (k, b) in blocks(g, "characters").iter().enumerate() {
-        let from = named.get(k).copied().unwrap_or(k);
+        let from = named[k];
         let mut b = b.clone();
         let ai = ai_of(&b);
         // The hunter (AI 0) as it is.

@@ -159,6 +159,11 @@ know when answering:
 - The `dhc-os*` recipes in `recipes/` are experimental; their species
   answers are not verified references.
 
+> **Work in progress.** The `dhc-os` and `dhc-os-exp` recipes are not
+> released yet. Their answers are still being checked, and they will be
+> published once they are ready. Until then, treat them as examples of the
+> manager's workflow, not as a modpack to install.
+
 ### Field Guide pictures for skins
 The Field Guide shows each skin it lists as a picture. On the 3DS and Wii U
 pictures are all it shows. For a skin, the guide uses the first of these it

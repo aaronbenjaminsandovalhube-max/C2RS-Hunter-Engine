@@ -80,6 +80,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Check the Rust side of the HuntChoice ABI (compile-time offset asserts)
+        run: cargo check --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml
       - name: Compile and run portable C tests
         shell: bash
         run: |

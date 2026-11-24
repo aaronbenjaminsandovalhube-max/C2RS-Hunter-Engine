@@ -93,6 +93,44 @@ pub struct HuntChoice {
     /// on the map and stop running after a set distance or time.
     pub bounded_flee: u32,
 }
+// ABI contract with `hunt_choice.h` (tests/hunt_choice_test.c asserts the same
+// table). Evaluated by any build, including a host `cargo check`, so a field
+// added or moved here without the C header fails the build, not the console.
+macro_rules! abi_offsets {
+    ($($f:ident = $o:expr),* $(,)?) => {
+        $(const _: () = assert!(core::mem::offset_of!(HuntChoice, $f) == $o);)*
+    };
+}
+abi_offsets!(area = 0, time = 4, animals = 8,
+    weapons = 16,
+    radar = 20,
+    camo = 24,
+    scent = 28,
+    double_ammo = 32,
+    tranq = 36,
+    observer = 40,
+    run_pct = 44,
+    blood = 48,
+    death_anim = 52,
+    ambient = 56,
+    units_us = 60,
+    mode = 64,
+    survival = 68,
+    map_mobile = 72,
+    teleport = 76,
+    hints = 80,
+    all_huntable = 84,
+    secret_radar = 88,
+    dynamic_time = 92,
+    night_vision = 96,
+    flashlight = 100,
+    multi_ammo = 104,
+    half_tranq = 108,
+    free_observer = 112,
+    bounded_flee = 116,
+);
+const _: () = assert!(core::mem::size_of::<HuntChoice>() == 120);
+const _: () = assert!(core::mem::align_of::<HuntChoice>() == 8);
 pub const MODE_HUNT: u32 = 0;
 pub const MODE_SURVIVAL: u32 = 1;
 pub const MODE_TROPHY: u32 = 2;

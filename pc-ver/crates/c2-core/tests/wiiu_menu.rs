@@ -641,22 +641,81 @@ fn night_equipment_is_only_offered_for_dynamic_time() {
         (restored.choice.night_vision, restored.choice.flashlight),
         (1, 1)
     );
-    // Multi ammo, advanced observer and bounded fleeing follow
-    // (wiiu-ver/perf-probe/tests/hunt_choice_test.c checks the same layout).
-    assert_eq!(std::mem::size_of::<hunt_setup::HuntChoice>(), 120);
-    assert_eq!(
-        std::mem::offset_of!(hunt_setup::HuntChoice, multi_ammo),
-        100
+}
+
+/// Field names of the C `HuntChoice` in declaration order, with each one's
+/// byte offset computed from its C type (u32 / u64, naturally aligned).
+fn c_hunt_choice_layout() -> (Vec<(String, usize)>, usize) {
+    let header = include_str!("../../../../wiiu-ver/perf-probe/hunt_choice.h");
+    let body = header
+        .split_once("typedef struct {")
+        .and_then(|(_, r)| r.split_once("} HuntChoice;"))
+        .expect("HuntChoice typedef")
+        .0;
+    let (mut fields, mut off) = (Vec::new(), 0usize);
+    for decl in body.split(';').filter(|d| !d.trim().is_empty()) {
+        let decl = decl.trim();
+        let (size, names) = if let Some(n) = decl.strip_prefix("uint64_t") {
+            (8, n)
+        } else {
+            (4, decl.strip_prefix("uint32_t").expect("u32 or u64 field"))
+        };
+        for name in names.split(',') {
+            off = off.next_multiple_of(size);
+            fields.push((name.trim().to_string(), off));
+            off += size;
+        }
+    }
+    (fields, off.next_multiple_of(8))
+}
+
+/// The Rust `HuntChoice` and the C header the console reads it through must
+/// agree on every field's name, order, offset and the total size, so a field
+/// added to one side alone fails here (and in the C test and const asserts).
+#[test]
+fn hunt_choice_matches_the_c_header_layout() {
+    use hunt_setup::HuntChoice as H;
+    use std::mem::offset_of;
+    let (c, size) = c_hunt_choice_layout();
+    assert_eq!(size, std::mem::size_of::<H>(), "C size vs Rust size");
+    macro_rules! rust_fields {
+        ($($f:ident),*) => { vec![$((stringify!($f), offset_of!(H, $f))),*] };
+    }
+    let rust = rust_fields!(
+        area,
+        time,
+        animals,
+        weapons,
+        radar,
+        camo,
+        scent,
+        double_ammo,
+        tranq,
+        observer,
+        run_pct,
+        blood,
+        death_anim,
+        ambient,
+        units_us,
+        mode,
+        survival,
+        map_mobile,
+        teleport,
+        hints,
+        all_huntable,
+        secret_radar,
+        dynamic_time,
+        night_vision,
+        flashlight,
+        multi_ammo,
+        half_tranq,
+        free_observer,
+        bounded_flee
     );
-    assert_eq!(
-        std::mem::offset_of!(hunt_setup::HuntChoice, free_observer),
-        108
-    );
-    assert_eq!(
-        std::mem::offset_of!(hunt_setup::HuntChoice, night_vision),
-        92
-    );
-    assert_eq!(std::mem::offset_of!(hunt_setup::HuntChoice, flashlight), 96);
+    let c: Vec<(&str, usize)> = c.iter().map(|(n, o)| (n.as_str(), *o)).collect();
+    assert_eq!(c, rust);
+    // Every settings flag this struct carries is addressable by the menu.
+    let _ = (H::default().secret_radar, H::default().dynamic_time);
 }
 
 #[test]

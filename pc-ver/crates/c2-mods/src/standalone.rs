@@ -20,10 +20,12 @@
 //!   areas (and the base's animals to the base's). Ambients can roam every
 //!   map instead (`Ambients::Random`).
 //! - a weapon the game already has (same name, same model) is shared, not
-//!   listed again.
+//!   listed again; every other weapon is appended after the base's (and
+//!   earlier games'), with its menu entry, price and `WEAPONn` menu files.
 //!
 //! Add-ons are layered on the result by the mod system as usual
-//! ([`add_ons`]: kept to the base game's maps, which they were made for).
+//! ([`add_ons`]: kept to the base game's maps, which they were made for;
+//! their weapons read against the base's own, `crate::weapon_merge`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -409,6 +411,9 @@ pub struct Built {
     pub base_areas: u32,
     /// Characters of the base game (the games' come after).
     pub base_chars: usize,
+    /// Weapons of the base game's `_RES.TXT` (the games' new ones come
+    /// after): add-ons' weapons past these are additions (C2).
+    pub base_weapons: usize,
     /// The base game's own characters and areas (unchanged by combining).
     pub base: Placed,
     /// Each game's characters and areas, in `games` order.
@@ -457,6 +462,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         .collect();
     let base_area_count = base_menu.areas.len() as u32;
     let base_chars = blocks(&res, "characters").len();
+    let base_weapons = blocks(&res, "weapons").len();
     let base = Placed {
         characters: blocks(&res, "characters")
             .iter()
@@ -557,6 +563,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         report,
         base_areas: base_area_count,
         base_chars,
+        base_weapons,
         base,
         games: c.placed,
         base_menu: base_menu_res,
@@ -705,6 +712,8 @@ pub fn add_on_sources(
     let mut opts = opts.clone();
     opts.menu_baseline
         .get_or_insert_with(|| built.base_menu.clone());
+    // Their weapons against the base game's own (C2).
+    opts.base_weapons.get_or_insert(built.base_weapons);
     let mut pack = crate::build_with(&bases, sources, &opts)?;
     // The blocks the add-ons appended, by where the merge put them (not by
     // name: a base animal may share one).

@@ -435,13 +435,14 @@ fn a_full_copy_over_a_grouped_licence_game_keeps_every_entry() {
     assert_eq!(g.maps(), vec![10, 20, 7, 9]);
     assert_eq!(g.offer().start, 100);
     // Weapons: none lost, menu weapon n is the game's weapon n. The add-on's
-    // Speargun block replaces Kings' weapon by position in `_RES.TXT`
-    // (weapon merging, C2): the menu follows the block and says why the
-    // copy's own Speargun entry was not appended.
-    assert_eq!(g.weapons().len(), without.weapons().len());
+    // Speargun is appended after Kings' Camo Pistol with its own price
+    // (C2), never put over it.
+    let mut expect_w = without.weapons();
+    expect_w.push(("Speargun".into(), 80));
+    assert_eq!(g.weapons(), expect_w);
     let menu_w: Vec<String> = g.weapons().into_iter().map(|w| w.0).collect();
     assert_eq!(menu_w, g.res_weapons());
-    assert!(g.noted("weapon merging, C2"), "{:?}", g.notes);
+    assert_eq!(g.res_weapons()[2], "Camo Pistol");
     // Grouped licences: each class's members answer one combined slot whose
     // entry is that class, with and without the add-on.
     let expect = vec![

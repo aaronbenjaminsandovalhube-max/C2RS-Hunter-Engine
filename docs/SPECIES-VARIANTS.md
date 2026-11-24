@@ -1429,7 +1429,8 @@ names only: no SpeciesId or VariantId format changes, and a later contextual ide
 source name back. Area restrictions of an add-on's animals apply to the appended indices only. A nameless
 addition (an `areatable` row) keeps its former single key until its table is remapped (C5). Whole games used
 as add-ons (Genesis Redux, Anachronous, Bilewaters) are a test of the merge, not a supported workflow: their
-characters now survive, but their menu, weapons and nested tables are not reconciled (C1, C2, C5).
+characters now survive, but their nested tables are not reconciled (C5); a whole game's menu and weapons are
+merged as an add-on's (C1, C2), which does not make it a supported add-on.
 
 ### 8.30 Menu identity under add-ons, and Fallen Kings' grouped licences (C1)
 
@@ -1477,3 +1478,22 @@ licences, 12 maps and their prices, and the class mapping and conditional outcom
 with and without it. Its second Velociraptor and Ceratosaurus blocks keep `callNo = 5`/`7` and answer the
 base's Velociraptor and Ceratosaurus licences, as in their own game. An add-on character whose own slot is
 another source's licence in the combined game is given `menuSlot = -1` instead of answering that licence.
+
+### 8.31 Weapon identity under add-ons (C2)
+
+Weapons have one positional identity and several named ones (DECISIONS "C2"):
+
+| Identity | Numbered by | Example (Map Ambient Demo 2) |
+|---|---|---|
+| Weapon a hunt loads | position in `_RES.TXT` `weapons`, from 0 | its weapon 6 (Speargun) |
+| Menu entry and price | position in `_MENU.TXT` `weapons` and `prices`, kept equal to the above | its weapon 7 at 80 |
+| Menu picture and text | `MENU/PICS/WEAPON<n>.TGA`, `MENU/TXT/WEAPON<n>.TXT`, n = position + 1 | `WEAPON7.tga`, `WEAPON7.TXT` |
+| Model, ammunition icon, chamber icon, projectile | names in the block (`file`, `pic1`, `picc`, `bModel`) | `speargun15e20.car`, `bullet6.tga`, `chambpoon.tga`, `harpoon2.car` |
+
+The combine appends each standalone's new weapons after the base's, with their menu entries, prices and
+renumbered menu files, and puts their named files under the standalone's slug (`<slug>_bullet6.tga`).
+An add-on is read against the base game's weapons only: past the base its weapons are additions, appended
+after every standalone's, and its numbered menu files follow them (base + Fallen Kings: the Speargun is
+weapon 16, `WEAPON7.tga` becomes `WEAPON16.tga`, Camo Pistol stays weapon 7 with its own picture and
+ammunition icon). Its menu entry is listed only when its own `_MENU.TXT` lists it. Fallen Kings' grouped
+licences, their slots and their contextual resolution do not involve weapons and are unchanged.

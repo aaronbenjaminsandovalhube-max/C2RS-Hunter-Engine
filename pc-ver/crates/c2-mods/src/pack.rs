@@ -185,6 +185,19 @@ pub fn open_root(root: &Path) -> Result<Box<dyn Backend>, ModError> {
 struct Subset {
     dir: Box<dyn Backend>,
     keep: Vec<String>,
+    /// `(path in the game, its own path)`: files served under another name
+    /// ([`ModSource::moved`]).
+    moved: Vec<(String, String)>,
+}
+
+impl Subset {
+    fn own<'a>(&'a self, path: &'a str) -> &'a str {
+        let k = key(path);
+        self.moved
+            .iter()
+            .find(|(to, _)| key(to) == k)
+            .map_or(path, |(_, from)| from.as_str())
+    }
 }
 
 impl Backend for Subset {
@@ -192,10 +205,10 @@ impl Backend for Subset {
         self.keep.clone()
     }
     fn read(&self, path: &str) -> Result<Vec<u8>, VfsError> {
-        self.dir.read(path)
+        self.dir.read(self.own(path))
     }
     fn disk_path(&self, path: &str) -> Option<PathBuf> {
-        self.dir.disk_path(path)
+        self.dir.disk_path(self.own(path))
     }
 }
 
@@ -227,6 +240,13 @@ pub struct ModSource {
     /// Characters renamed to stay distinct when added: `(new id, source
     /// name)`, so the source's own name stays recoverable.
     pub renamed: Vec<(String, String)>,
+    /// Its weapon additions with their index in its own `_RES.TXT` (C2,
+    /// `crate::weapon_merge::bound`); empty when that is not known.
+    pub weapon_own: Vec<(Block, usize)>,
+    /// Files it provides under another path than its own (C2: menu files
+    /// renumbered to where its weapon went): `(path in the game, its own
+    /// path)`. `files` holds the game path.
+    pub moved: Vec<(String, String)>,
 }
 
 impl ModSource {
@@ -296,6 +316,8 @@ pub(crate) fn load_loose(
         slots: l.slots,
         texts: l.texts,
         renamed: Vec::new(),
+        weapon_own: Vec::new(),
+        moved: Vec::new(),
     })
 }
 
@@ -319,7 +341,14 @@ pub fn vanilla_files(bases: &[PathBuf]) -> Result<Vfs, ModError> {
         } else {
             format!("base overlay {}", base.display())
         };
-        v.push(name, Box::new(Subset { dir, keep }));
+        v.push(
+            name,
+            Box::new(Subset {
+                dir,
+                keep,
+                moved: Vec::new(),
+            }),
+        );
     }
     Ok(v)
 }
@@ -492,6 +521,10 @@ pub struct BuildOptions {
     /// `_MENU.TXT` changes are read against it (`crate::menu_merge`).
     /// `None`: the bases' own menu.
     pub menu_baseline: Option<ResTxt>,
+    /// Weapons of the base game the add-ons were made for: the first of the
+    /// bases' when they are a combined game (C2, `crate::weapon_merge`).
+    /// `None`: all of the bases'.
+    pub base_weapons: Option<usize>,
 }
 
 const MENU_TXT: &str = "huntdat/_menu.txt";
@@ -928,6 +961,47 @@ pub fn build(bases: &[PathBuf], mods: Vec<ModSource>) -> Result<Pack, ModError> 
     build_with(bases, mods, &BuildOptions::default())
 }
 
+/// Each mod's `_RES.TXT` changes, in load order, with the recipe's entry
+/// winners applied (other mods' changes to that entry dropped).
+fn res_changes(
+    mods: &[ModSource],
+    opts: &BuildOptions,
+    vanilla_res: &ResTxt,
+    notes: &mut Vec<String>,
+) -> Result<Vec<(String, Vec<Change>)>, ModError> {
+    let mut changes: Vec<(String, Vec<Change>)> = mods
+        .iter()
+        .map(|m| (m.manifest.info.id.clone(), m.res_changes.clone()))
+        .collect();
+    for (section, name, winner) in &opts.res_winners {
+        let sec = section.to_ascii_lowercase();
+        let id = name.trim().to_ascii_lowercase();
+        let mut targets = vec![(sec.clone(), format!("+{id}"))];
+        if let Some(i) = vanilla_res.section(section).and_then(|s| {
+            s.blocks
+                .iter()
+                .position(|b| block_id(b).as_deref() == Some(&id))
+        }) {
+            targets.push((sec.clone(), format!("#{i}")));
+        }
+        if !changes.iter().any(|(m, _)| m == winner) {
+            return Err(ModError::Recipe(format!(
+                "resolve {section}:{name}: no mod '{winner}'"
+            )));
+        }
+        for (m, cs) in changes.iter_mut().filter(|(m, _)| m != winner) {
+            let before = cs.len();
+            cs.retain(|c| !targets.contains(&c.target()));
+            if cs.len() != before {
+                notes.push(format!(
+                    "`_RES.TXT` {section} '{name}': `{winner}` chosen by the recipe over `{m}`"
+                ));
+            }
+        }
+    }
+    Ok(changes)
+}
+
 /// [`build`] with a recipe's resolutions and patches.
 pub fn build_with(
     bases: &[PathBuf],
@@ -1014,28 +1088,25 @@ pub fn build_with(
         Some(r) => Some(read_res(&vfs.read(&r.path.clone())?)?),
         None => None,
     };
+    // Add-on weapons against the base game's own (C2,
+    // `crate::weapon_merge`), and where the merge will append each.
+    let base_weapons = opts
+        .base_weapons
+        .unwrap_or_else(|| vanilla_res.section("weapons").map_or(0, |s| s.blocks.len()));
+    for m in &mut mods {
+        crate::weapon_merge::bound(m, &vanilla_res, base_weapons, &mut notes);
+    }
+    let weapon_places = {
+        let changes = res_changes(&mods, opts, &vanilla_res, &mut Vec::new())?;
+        crate::weapon_merge::placements(&merge(&vanilla_res, &changes), &mods)
+    };
+    crate::weapon_merge::place_files(&mut mods, &weapon_places, base_weapons, &mut notes);
     let menu_plan = {
         let combined = bases_menu.as_ref().unwrap_or(&vanilla_res);
         let baseline = opts.menu_baseline.as_ref().unwrap_or(combined);
-        let weapon_added = |id: &str, name: &str| {
-            mods.iter()
-                .filter(|m| m.manifest.info.id == id)
-                .flat_map(|m| &m.res_changes)
-                .any(|c| {
-                    matches!(c, Change::Add { section, block }
-                    if section.eq_ignore_ascii_case("weapons")
-                        && block_id(block).as_deref() == Some(name))
-                })
-        };
-        let res_weapons = vanilla_res.section("weapons").map_or(0, |s| s.blocks.len());
-        crate::menu_merge::plan(
-            combined,
-            baseline,
-            &addon_menus,
-            &weapon_added,
-            res_weapons,
-            &mut notes,
-        )
+        let weapon_at =
+            |id: &str, own: usize| crate::weapon_merge::placed_at(&weapon_places, id, own);
+        crate::menu_merge::plan(combined, baseline, &addon_menus, &weapon_at, &mut notes)
     };
     let menu_changes = assign_slots(
         &vfs,
@@ -1054,6 +1125,7 @@ pub fn build_with(
             Box::new(Subset {
                 dir: open_root(&m.root)?,
                 keep: m.files.clone(),
+                moved: m.moved.clone(),
             })
         } else {
             Box::new(crate::loose::MapBackend {
@@ -1071,38 +1143,10 @@ pub fn build_with(
         vfs.push("(private variant assets)", Box::new(variant_assets));
     }
     let hunter = merge_hunters(&mut vfs, &vanilla_res, &mut mods, &mut notes)?;
-    let mut changes: Vec<(String, Vec<Change>)> = mods
-        .iter()
-        .map(|m| (m.manifest.info.id.clone(), m.res_changes.clone()))
-        .collect();
-    // Entry winners: drop other mods' changes to that entry.
-    for (section, name, winner) in &opts.res_winners {
-        let sec = section.to_ascii_lowercase();
-        let id = name.trim().to_ascii_lowercase();
-        let mut targets = vec![(sec.clone(), format!("+{id}"))];
-        if let Some(i) = vanilla_res.section(section).and_then(|s| {
-            s.blocks
-                .iter()
-                .position(|b| block_id(b).as_deref() == Some(&id))
-        }) {
-            targets.push((sec.clone(), format!("#{i}")));
-        }
-        if !changes.iter().any(|(m, _)| m == winner) {
-            return Err(ModError::Recipe(format!(
-                "resolve {section}:{name}: no mod '{winner}'"
-            )));
-        }
-        for (m, cs) in changes.iter_mut().filter(|(m, _)| m != winner) {
-            let before = cs.len();
-            cs.retain(|c| !targets.contains(&c.target()));
-            if cs.len() != before {
-                notes.push(format!(
-                    "`_RES.TXT` {section} '{name}': `{winner}` chosen by the recipe over `{m}`"
-                ));
-            }
-        }
-    }
+    let changes = res_changes(&mods, opts, &vanilla_res, &mut notes)?;
     let mut merged = merge(&vanilla_res, &changes);
+    // The merged menu, when the game has one (for `weapon_merge::check`).
+    let mut merged_menu = None;
     // Freeze the menu independently of the simulation roster. Roaming
     // add-ons belong after its slots, even when the base has no _MENU.TXT.
     // Rebuilding a menu from the merged character order shifts pictures,
@@ -1307,12 +1351,14 @@ pub fn build_with(
         let mut mem = MemBackend::new();
         mem.insert(&path, m.res.write().into_bytes());
         vfs.push("(merged _MENU.TXT)", Box::new(mem));
+        merged_menu = Some(m.res);
     }
     if let Some((path, data)) = hunter {
         let mut mem = MemBackend::new();
         mem.insert(&path, data);
         vfs.push("(merged hunter)", Box::new(mem));
     }
+    crate::weapon_merge::check(&merged, merged_menu.as_ref(), &vfs, &mut notes);
     if !opts.variants.is_empty() {
         crate::variants::finish(
             &opts.variants,

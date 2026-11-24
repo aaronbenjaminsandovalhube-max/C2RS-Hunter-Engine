@@ -36,6 +36,7 @@ pub mod standalone;
 mod triassic;
 pub mod validate;
 pub mod variants;
+mod weapon_merge;
 pub mod weapon_rules;
 pub mod world;
 

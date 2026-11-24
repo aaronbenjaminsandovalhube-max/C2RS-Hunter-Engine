@@ -15,17 +15,17 @@ const COPY: &str = "weapons {\n{\n name = 'Pistol'\n power = 1.0\n}\n{\n name = 
 characters {\n{\n name = 'Raptor'\n ai = 10\n smell = 0.2\n}\n{\n name = 'Rex'\n ai = 11\n smell = 0.5\n}\n}\n\
 prices {\n start = 100\n area = 10\n area = 20\n dino = 20\n dino = 30\n weapon = 5\n weapon = 6\n acces = 0\n}\n";
 
-fn plan_of(combined: &ResTxt, addon: &str, weapons_added: &[&str]) -> (Plan, Vec<String>) {
+/// `weapons_at`: the add-on's weapon additions, `(its index, where the
+/// merge appends it)`.
+fn plan_of(combined: &ResTxt, addon: &str, weapons_at: &[(usize, usize)]) -> (Plan, Vec<String>) {
     let base = res(BASE);
     let mut notes = Vec::new();
-    let added = |_: &str, n: &str| weapons_added.contains(&n);
-    let res_weapons = combined.section("weapons").map_or(0, |s| s.blocks.len());
+    let at = |_: &str, own: usize| weapons_at.iter().find(|w| w.0 == own).map(|w| w.1);
     let p = plan(
         combined,
         &base,
         &[("addon".into(), res(addon))],
-        &added,
-        res_weapons,
+        &at,
         &mut notes,
     );
     (p, notes)
@@ -116,7 +116,7 @@ fn additions_land_on_their_own_number_or_are_reported() {
             " acces = 0\n dino = 70\n weapon = 80\n area = 30\n",
         );
     // Over the base alone: every number is free.
-    let (p, notes) = plan_of(&res(BASE), &addon, &["speargun"]);
+    let (p, notes) = plan_of(&res(BASE), &addon, &[(2, 2)]);
     let e = &p.edits[0];
     assert_eq!(e.add_huntables.len(), 1);
     assert_eq!(e.add_huntables[0].0, 2);
@@ -131,14 +131,19 @@ fn additions_land_on_their_own_number_or_are_reported() {
     assert!(p.edits[0].add_weapons.is_empty());
     assert!(notes
         .iter()
-        .any(|n| n.contains("'Speargun'") && n.contains("C2")));
-    // Over a combined game: slot 3, weapon 3 and map 3 are the standalone's.
-    let (p, notes) = plan_of(&combined(), &addon, &["speargun"]);
+        .any(|n| n.contains("'Speargun'") && n.contains("not added")));
+    // Over a combined game: slot 3 and map 3 are the standalone's, so those
+    // are reported. The weapon's `_RES.TXT` block is appended after the
+    // standalone's weapon (C2): its entry and price go there too.
+    let (p, notes) = plan_of(&combined(), &addon, &[(2, 3)]);
     let e = &p.edits[0];
-    assert!(e.add_huntables.is_empty() && e.add_weapons.is_empty() && e.add_areas.is_empty());
-    assert_eq!((p.huntables, p.weapons), (3, 3));
+    assert!(e.add_huntables.is_empty() && e.add_areas.is_empty());
+    assert_eq!(e.add_weapons.len(), 1);
+    assert_eq!(e.add_weapons[0].0, 3);
+    assert_eq!(e.add_weapons[0].2.as_deref(), Some("80"));
+    assert_eq!((p.huntables, p.weapons), (3, 4));
     assert!(!p.keeps_slot("addon", 2));
-    for what in ["'Dilo'", "'Speargun'", "map 3"] {
+    for what in ["'Dilo'", "map 3"] {
         assert!(
             notes
                 .iter()
@@ -146,9 +151,64 @@ fn additions_land_on_their_own_number_or_are_reported() {
             "{what}: {notes:?}"
         );
     }
+    assert!(notes
+        .iter()
+        .any(|n| n.contains("'Speargun' (its weapon 3) added as weapon 4")));
     let mut menu = combined();
     apply(&p, &mut menu);
-    assert_eq!(menu, combined());
+    let offer = c2_formats::menu_txt::MenuData::from_res(&menu);
+    let weapons: Vec<(String, i32)> = offer
+        .weapons
+        .into_iter()
+        .map(|w| (w.name, w.price))
+        .collect();
+    assert_eq!(
+        weapons,
+        vec![
+            ("Pistol".into(), 5),
+            ("Rifle".into(), 6),
+            ("Camo Pistol".into(), 0),
+            ("Speargun".into(), 80)
+        ]
+    );
+    // A block the merge puts past the menu's next weapon (another add-on's
+    // comes first): reported, not listed under another weapon's number.
+    let (p, notes) = plan_of(&combined(), &addon, &[(2, 4)]);
+    assert!(p.edits[0].add_weapons.is_empty());
+    assert_eq!(p.weapons, 3);
+    assert!(notes
+        .iter()
+        .any(|n| n.contains("is weapon 5 here, and the menu's next is 4")));
+}
+
+#[test]
+fn two_addons_adding_one_weapon_share_its_entry() {
+    let addon = COPY
+        .replace(
+            "power = 2\n}\n}",
+            "power = 2\n}\n{\n name = 'Speargun'\n}\n}",
+        )
+        .replace(" acces = 0\n", " acces = 0\n weapon = 80\n");
+    let later = addon.replace("weapon = 80", "weapon = 95");
+    let base = res(BASE);
+    let mut notes = Vec::new();
+    let at = |_: &str, own: usize| (own == 2).then_some(2);
+    let p = plan(
+        &base,
+        &base,
+        &[("a".into(), res(&addon)), ("b".into(), res(&later))],
+        &at,
+        &mut notes,
+    );
+    assert_eq!(p.weapons, 3);
+    assert_eq!(p.edits[0].add_weapons.len(), 1);
+    assert!(p.edits[1].add_weapons.is_empty());
+    assert_eq!(p.edits[1].weapons.len(), 1);
+    let mut menu = res(BASE);
+    apply(&p, &mut menu);
+    let offer = c2_formats::menu_txt::MenuData::from_res(&menu);
+    assert_eq!(offer.weapons.len(), 3);
+    assert_eq!(offer.weapons[2].price, 95, "the later add-on's price");
 }
 
 #[test]

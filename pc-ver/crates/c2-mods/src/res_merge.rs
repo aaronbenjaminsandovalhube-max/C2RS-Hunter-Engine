@@ -121,45 +121,7 @@ pub fn diff(vanilla: &ResTxt, modded: &ResTxt) -> Vec<Change> {
             subs: Vec::new(),
         };
         let vs = vanilla.section(&ms.name).unwrap_or(&empty);
-        // Blocks: match by id first.
-        let vids: Vec<Option<String>> = vs.blocks.iter().map(block_id).collect();
-        let mut used = vec![false; vs.blocks.len()];
-        let mut unmatched = Vec::new();
-        for (mi, mb) in ms.blocks.iter().enumerate() {
-            let id = block_id(mb);
-            let hit = (0..vs.blocks.len()).find(|&i| !used[i] && id.is_some() && vids[i] == id);
-            match hit {
-                Some(i) => {
-                    used[i] = true;
-                    if norm(&vs.blocks[i]) != norm(mb) {
-                        out.push(Change::Modify {
-                            section: vs.name.clone(),
-                            index: i,
-                            block: mb.clone(),
-                            was: None,
-                        });
-                    }
-                }
-                None => unmatched.push(mi),
-            }
-        }
-        for mi in unmatched {
-            let mb = &ms.blocks[mi];
-            if mi < vs.blocks.len() && !used[mi] {
-                used[mi] = true;
-                out.push(Change::Modify {
-                    section: vs.name.clone(),
-                    index: mi,
-                    block: mb.clone(),
-                    was: vids[mi].clone(),
-                });
-            } else {
-                out.push(Change::Add {
-                    section: ms.name.clone(),
-                    block: mb.clone(),
-                });
-            }
-        }
+        out.extend(block_changes(vs, ms).into_iter().map(|(_, c)| c));
         // Bare entries: by key and occurrence.
         let mut seen: Vec<(String, usize)> = Vec::new();
         for e in &ms.entries {
@@ -179,6 +141,62 @@ pub fn diff(vanilla: &ResTxt, modded: &ResTxt) -> Vec<Change> {
                     value: e.value.clone(),
                 });
             }
+        }
+    }
+    out
+}
+
+/// The block changes of section `ms` against `vs` ([`diff`]'s rules), each
+/// with the index of the modded block it came from (C2 places weapons by
+/// that index, `crate::weapon_merge`).
+pub fn block_changes(vs: &Section, ms: &Section) -> Vec<(usize, Change)> {
+    let mut out = Vec::new();
+    // Match by id first.
+    let vids: Vec<Option<String>> = vs.blocks.iter().map(block_id).collect();
+    let mut used = vec![false; vs.blocks.len()];
+    let mut unmatched = Vec::new();
+    for (mi, mb) in ms.blocks.iter().enumerate() {
+        let id = block_id(mb);
+        let hit = (0..vs.blocks.len()).find(|&i| !used[i] && id.is_some() && vids[i] == id);
+        match hit {
+            Some(i) => {
+                used[i] = true;
+                if norm(&vs.blocks[i]) != norm(mb) {
+                    out.push((
+                        mi,
+                        Change::Modify {
+                            section: vs.name.clone(),
+                            index: i,
+                            block: mb.clone(),
+                            was: None,
+                        },
+                    ));
+                }
+            }
+            None => unmatched.push(mi),
+        }
+    }
+    for mi in unmatched {
+        let mb = &ms.blocks[mi];
+        if mi < vs.blocks.len() && !used[mi] {
+            used[mi] = true;
+            out.push((
+                mi,
+                Change::Modify {
+                    section: vs.name.clone(),
+                    index: mi,
+                    block: mb.clone(),
+                    was: vids[mi].clone(),
+                },
+            ));
+        } else {
+            out.push((
+                mi,
+                Change::Add {
+                    section: ms.name.clone(),
+                    block: mb.clone(),
+                },
+            ));
         }
     }
     out

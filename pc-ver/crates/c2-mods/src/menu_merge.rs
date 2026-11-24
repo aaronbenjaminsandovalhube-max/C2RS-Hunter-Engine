@@ -18,13 +18,14 @@
 //! - a changed base entry is applied to the same position of the combined
 //!   menu, after checking that the combined menu still holds the base's
 //!   entry there;
-//! - an added entry is appended only where it lands on the number it was
-//!   made for: a huntable or map whose slot is still free, a weapon whose
-//!   `_RES.TXT` block the merge appends at that position. Elsewhere the
-//!   add-on's characters, map files or weapon files would point at another
-//!   source's slot, so the entry is reported and left out (renumbering a
-//!   full-copy add-on's slot, map or weapon files is not done here; weapons
-//!   are C2);
+//! - an added huntable or map is appended only where it lands on the number
+//!   it was made for, a slot still free. Elsewhere the add-on's characters
+//!   or map files would point at another source's slot, so the entry is
+//!   reported and left out (renumbering those is not done here);
+//! - an added weapon is appended where the merge appends its `_RES.TXT`
+//!   block (C2, `crate::weapon_merge`, which moves its menu files there
+//!   too), so menu weapon n stays the game's weapon n; one whose block is
+//!   not appended, or not next, is reported and left out;
 //! - entries the add-on's menu lacks are never removed (slots would shift
 //!   under every later licence and `char<i>` condition);
 //! - a section whose differences look like a reordering (an edited entry
@@ -185,15 +186,15 @@ fn positional(base: &[&Block], edited: &[&Block]) -> Option<(Vec<usize>, Vec<usi
 
 /// Plans the add-ons' menu edits (`addons`: id and `_MENU.TXT`, in load
 /// order) against `baseline` (the base game's own menu) for the menu
-/// `combined` (the bases' menu, starting with the baseline). `weapon_added`
-/// says whether an add-on's `_RES.TXT` adds a weapon of that name (ids
-/// lower case). Every decision not to apply something is in `notes`.
+/// `combined` (the bases' menu, starting with the baseline). `weapon_at`
+/// gives where the merge appends an add-on's `_RES.TXT` weapon of that
+/// index (its own, from 0), if it adds it as a new weapon. Every decision
+/// not to apply something is in `notes`.
 pub(crate) fn plan(
     combined: &ResTxt,
     baseline: &ResTxt,
     addons: &[(String, ResTxt)],
-    weapon_added: &dyn Fn(&str, &str) -> bool,
-    combined_res_weapons: usize,
+    weapon_at: &dyn Fn(&str, usize) -> Option<usize>,
     notes: &mut Vec<String>,
 ) -> Plan {
     let (b_hunt, c_hunt) = (huntables(baseline), huntables(combined));
@@ -208,9 +209,9 @@ pub(crate) fn plan(
         ..Default::default()
     };
     let mut areas = prices(combined, "area").len();
-    // A weapon is appended only where the merged `_RES.TXT` appends its
-    // block: the menu's weapon n is the game's weapon n.
-    let mut res_weapons = combined_res_weapons;
+    // Weapons the add-ons' menus appended: two add-ons adding one weapon
+    // (one name: one `_RES.TXT` block) share its entry.
+    let mut appended: Vec<usize> = Vec::new();
     // Base entries the combined menu no longer holds where the baseline has
     // them (another layer changed them): edits there are not applied.
     let intact = |b: &[&Block], c: &[&Block], i: usize| {
@@ -284,20 +285,31 @@ pub(crate) fn plan(
                 for i in added {
                     let n = label(a_weap[i]);
                     let price = a_wprice.get(i).map(|v| v.to_string());
-                    if !weapon_added(id, &name(a_weap[i])) {
-                        say(notes, format!(
-                            "weapon '{n}' (its weapon {}) not added: its `_RES.TXT` block is not added as a new weapon (weapon merging, C2)",
+                    match weapon_at(id, i) {
+                        None => say(notes, format!(
+                            "weapon '{n}' (its weapon {}) not added: its `_RES.TXT` does not add it as a new weapon",
                             i + 1
-                        ));
-                    } else if i == out.weapons && out.weapons == res_weapons {
-                        e.add_weapons.push((i, a_weap[i].clone(), price));
-                        out.weapons += 1;
-                        res_weapons += 1;
-                    } else {
-                        say(notes, format!(
-                            "weapon '{n}' (its weapon {}) not added: weapon {} is another source's here, and its weapon files are not renumbered (C2)",
-                            i + 1, i + 1
-                        ));
+                        )),
+                        Some(at) if at == out.weapons => {
+                            if at != i {
+                                say(notes, format!("weapon '{n}' (its weapon {}) added as weapon {}", i + 1, at + 1));
+                            }
+                            e.add_weapons.push((at, a_weap[i].clone(), price));
+                            appended.push(at);
+                            out.weapons += 1;
+                        }
+                        Some(at) if appended.contains(&at) => {
+                            // Another add-on's addition of this weapon: the
+                            // merge keeps the later block there, and its entry.
+                            e.weapons.push((at, a_weap[i].clone()));
+                            if let Some(p) = price {
+                                e.prices.push(("weapon".into(), at, p));
+                            }
+                        }
+                        Some(at) => say(notes, format!(
+                            "weapon '{n}' (its weapon {}) not added: its `_RES.TXT` block is weapon {} here, and the menu's next is {}",
+                            i + 1, at + 1, out.weapons + 1
+                        )),
                     }
                 }
             }

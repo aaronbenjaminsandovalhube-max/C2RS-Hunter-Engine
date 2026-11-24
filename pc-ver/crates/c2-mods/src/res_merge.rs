@@ -241,7 +241,9 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
         let mut seen: Vec<(String, usize)> = Vec::new();
         for c in changes {
             let mut target = c.target();
-            if matches!(c, Change::Add { .. }) {
+            // Named blocks only: nameless ones (`areatable`) keep their
+            // single shared key until their tables are remapped (C5).
+            if matches!(c, Change::Add { block, .. } if block_id(block).is_some()) {
                 let k = format!("{}/{}", target.0, target.1);
                 let n = seen.iter().filter(|(s, _)| *s == k).count();
                 seen.push((k, n));

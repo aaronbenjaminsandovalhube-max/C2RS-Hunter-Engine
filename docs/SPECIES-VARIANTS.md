@@ -1416,3 +1416,17 @@ still reads the top-level AI, so no SpeciesId or VariantId exists for it, and it
 P4 guard. Registry presence and context IDs are P6. Handoff S3 ("no registry presence") is therefore
 still true for the registry, and no longer true for the combined `_RES.TXT`. Index shift: packed indices
 after the insertion move by one (SPECIES.TOML is regenerated per build; no saved ID changes).
+
+### 8.29 Add-on character identity (ADDON-IDENTITY)
+
+An add-on's characters are identified by their position in the add-on's own `_RES.TXT`, never by name. Over a
+combined game the merge appends each addition at its own index, records where it landed (`Merged::placed`),
+and provenance (`discover_addons`) reads that record: a source character's combined index is the index the
+merge gave it, and two same-named blocks are two characters. An added block whose name the combined game, the
+add-on's own base-slot replacements or its earlier additions already use is renamed `Name (add-on)`,
+`Name (add-on 2)`, ... in block order; the source's name is kept in `ModSource::renamed`. These are display
+names only: no SpeciesId or VariantId format changes, and a later contextual identity (P6) can read the
+source name back. Area restrictions of an add-on's animals apply to the appended indices only. A nameless
+addition (an `areatable` row) keeps its former single key until its table is remapped (C5). Whole games used
+as add-ons (Genesis Redux, Anachronous, Bilewaters) are a test of the merge, not a supported workflow: their
+characters now survive, but their menu, weapons and nested tables are not reconciled (C1, C2, C5).

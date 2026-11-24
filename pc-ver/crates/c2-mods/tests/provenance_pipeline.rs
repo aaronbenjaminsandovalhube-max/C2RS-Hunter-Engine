@@ -930,3 +930,119 @@ fn four_hornets_with_different_conditions_all_survive() {
         pk.merged.conflicts
     );
 }
+
+/// ADDON-IDENTITY (C3, ownership): two add-ons each change the base Raptor
+/// and add a `Newbie` of the same name but different content; one also adds
+/// a second same-named block of its own. The shared targets are reported
+/// conflicts won by the later add-on, nothing else is lost, and provenance
+/// agrees with the merged game block for block.
+#[test]
+fn add_ons_meeting_on_one_target_conflict_and_ownership_follows_the_merge() {
+    let w = World::new("meeting", &[("Game A", "Alpha", false)]);
+    let built = w.build();
+    let combined = w.combined_res();
+    let before = combined
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .len();
+    let v = c2_mods::vanilla(std::slice::from_ref(&w.out)).expect("vanilla");
+    let blk = |name: &str, file: &str| {
+        format!("{{\n name = '{name}'\n file = '{file}'\n ai = 16\n{LINK}}}\n")
+    };
+    let make = |tag: &str, health: u32, extras: &str| {
+        let mut r = combined.clone();
+        let chars = &mut r
+            .sections
+            .iter_mut()
+            .find(|s| s.name == "characters")
+            .expect("characters")
+            .blocks;
+        chars[1].entries.push(c2_formats::res_txt::Entry {
+            key: "health".into(),
+            value: health.to_string(),
+        });
+        let more = ResTxt::parse(&res(extras)).expect("extras");
+        chars.extend(more.section("characters").expect("characters").blocks[1..].to_vec());
+        let d = w.root.join(tag);
+        write(
+            &d,
+            &[
+                ("HUNTDAT/_RES.TXT", r.write().as_bytes()),
+                ("HUNTDAT/n_a.car", b"a"),
+                ("HUNTDAT/n_b.car", b"b"),
+                ("HUNTDAT/n_c.car", b"c"),
+            ],
+        );
+        let mut m = c2_mods::load_mod(&v, &d).expect("load");
+        m.variant_origin = Some((tag.into(), None));
+        m
+    };
+    let a = make(
+        "meet-a",
+        11,
+        &format!("{}{}", blk("Newbie", "n_a.car"), blk("Newbie", "n_c.car")),
+    );
+    let b = make("meet-b", 22, &blk("Newbie", "n_b.car"));
+    let pk = add_on_sources(
+        &w.out,
+        vec![a, b],
+        &built,
+        &w.options(),
+        &Default::default(),
+    )
+    .expect("add-ons");
+    let blocks = &pk
+        .merged
+        .res
+        .section("characters")
+        .expect("characters")
+        .blocks;
+    let file = |i: usize| blocks[i].get(&["file"]).unwrap_or_default().to_string();
+    // Raptor (base #1): the later add-on's change.
+    assert_eq!(blocks[1].get(&["health"]), Some("22"));
+    // First Newbie slot: the later add-on's block replaces the earlier's;
+    // the earlier add-on's second Newbie keeps its own slot.
+    assert_eq!(blocks.len(), before + 2);
+    assert!(file(before).contains("n_b.car"), "{}", file(before));
+    assert!(file(before + 1).contains("n_c.car"), "{}", file(before + 1));
+    assert_eq!(
+        [name_of(&blocks[before]), name_of(&blocks[before + 1])],
+        ["Newbie", "Newbie (add-on)"].map(String::from)
+    );
+    let conflicts: Vec<(String, String)> = pk
+        .merged
+        .conflicts
+        .iter()
+        .map(|c| (c.section.clone(), c.what.clone()))
+        .collect();
+    assert!(
+        conflicts.contains(&("characters".into(), "#1".into())),
+        "{conflicts:?}"
+    );
+    assert!(
+        conflicts.contains(&("characters".into(), "+newbie".into())),
+        "{conflicts:?}"
+    );
+    assert_eq!(conflicts.len(), 2, "{conflicts:?}");
+    // Provenance: add-on B owns Raptor and the first Newbie slot; add-on A
+    // owns only its second Newbie and records being superseded.
+    let addons: Vec<_> = discover_addons(&pk)
+        .into_iter()
+        .map(|r| r.expect("addon registry"))
+        .collect();
+    let at = |i: usize| -> Vec<usize> { addons[i].indices.iter().map(|&(_, c)| c).collect() };
+    assert_eq!(at(1), vec![1, before]);
+    assert_eq!(at(0), vec![before + 1]);
+    assert!(addons[0]
+        .relations
+        .iter()
+        .any(|r| matches!(r, c2_mods::species::addon::Relation::Superseded { .. })));
+}
+
+fn name_of(b: &c2_formats::res_txt::Block) -> String {
+    b.get(&["name"])
+        .unwrap_or_default()
+        .trim_matches('\'')
+        .to_string()
+}

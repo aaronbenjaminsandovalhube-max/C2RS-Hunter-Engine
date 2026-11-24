@@ -18,6 +18,7 @@ mod hunt_record;
 mod mee_weapon;
 mod observer;
 mod options;
+pub mod radar;
 mod scuba;
 mod session;
 mod spawn_rules;

@@ -14,6 +14,7 @@
 //! +------+------------------------+-------+
 //! ```
 
+use c2_core::game::radar::{RadarKind, MYSTERY_PIXELS};
 use c2_core::game::Hunt;
 use c2_core::CELL;
 use c2_vfs::Vfs;
@@ -767,39 +768,49 @@ fn draw_map(
         let a = i as f32 / n as f32 * std::f32::consts::TAU;
         dot(hx + a.cos() * r, hy + a.sin() * r, 1.5, ring);
     }
-    // Animals within view range: the hunted ones green (roaming add-ons,
-    // which have no call, blue with a gold rim), other huntable ones
-    // (spawned anyway) blue, the rest pale. With the radar, the green and
-    // blue ones everywhere (`DrawHMap`'s blips).
+    // Animals within view range, and with the radar everything it marks
+    // (`Hunt::radar_dot`, shared with the other front ends): the hunted
+    // ones green, authored marks in their colour (a "?" when `Mystery`),
+    // other huntable ones (spawned anyway) blue, the rest pale; a tracker
+    // hit in its colour.
     let range = h.opts.view_r as f32 * CELL;
     for ch in &h.herd.chars {
         let (dx, dz) = (ch.pos[0] - p.x, ch.pos[2] - p.z);
-        let target = h.is_target(ch);
-        let huntable = target || h.is_huntable(ch);
+        let marked = h.radar_dot(ch, false);
         let in_range = dx * dx + dz * dz <= range * range;
-        // Hit by a tracker (a dialect weapon's `radar`): in its colour.
-        if let Some((rgb, _)) = ch.tracked {
+        if let Some(d) = marked.filter(|d| d.kind == RadarKind::Tracked) {
             let (x, y) = to_screen(px(ch.pos[0]), px(ch.pos[2]));
+            let rgb = d.rgb.unwrap_or_default();
             dot(x, y, 4.0, [rgb[0], rgb[1], rgb[2], 255]);
             continue;
         }
-        if ch.health <= 0 || !(in_range || huntable && h.opts.radar) {
+        if ch.health <= 0 || !(in_range || marked.is_some() && h.opts.radar) {
             continue;
         }
         let (x, y) = to_screen(px(ch.pos[0]), px(ch.pos[2]));
         let no_call = h
             .call_bit(ch)
             .is_some_and(|b| h.opts.no_call_bonus.has(b as usize));
-        if target && no_call {
-            // An even ring (2 px) reads as one marker, not two dots.
-            dot(x, y, 8.0, [250, 200, 60, 255]);
-            dot(x, y, 4.0, [60, 140, 255, 255]);
-        } else if target {
-            dot(x, y, 4.0, [0, 248, 0, 255]);
-        } else if huntable {
-            dot(x, y, 4.0, [60, 140, 255, 255]);
-        } else {
-            dot(x, y, 3.0, [190, 190, 120, 255]);
+        match marked {
+            Some(d) if d.rgb.is_some() => {
+                let rgb = d.rgb.unwrap_or_default();
+                let col = [rgb[0], rgb[1], rgb[2], 255];
+                if d.mystery {
+                    for (gx, gy) in MYSTERY_PIXELS {
+                        dot(x + gx as f32 * 1.5, y + gy as f32 * 1.5, 1.5, col);
+                    }
+                } else {
+                    dot(x, y, 4.0, col);
+                }
+            }
+            Some(d) if d.kind == RadarKind::Picked && no_call => {
+                // An even ring (2 px) reads as one marker, not two dots.
+                dot(x, y, 8.0, [250, 200, 60, 255]);
+                dot(x, y, 4.0, [60, 140, 255, 255]);
+            }
+            Some(d) if d.kind == RadarKind::Picked => dot(x, y, 4.0, [0, 248, 0, 255]),
+            Some(_) => dot(x, y, 4.0, [60, 140, 255, 255]),
+            None => dot(x, y, 3.0, [190, 190, 120, 255]),
         }
     }
     // The hunter, with a tick showing where he looks (the mobile look: a

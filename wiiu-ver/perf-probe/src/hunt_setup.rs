@@ -75,6 +75,8 @@ pub struct HuntChoice {
     /// Roaming add-ons listed among the animals; off, they only roam
     /// their own maps (as their makers meant).
     pub all_huntable: u32,
+    /// "Secret dinos on radar" (`c2_core::game::radar`): on by default.
+    pub secret_radar: u32,
     /// Experimental visual day/night cycle (Wii U only).
     pub dynamic_time: u32,
     pub night_vision: u32,
@@ -122,6 +124,7 @@ impl Default for HuntChoice {
             teleport: 0,
             hints: 0,
             all_huntable: 0,
+            secret_radar: 1,
             dynamic_time: 0,
             night_vision: 0,
             flashlight: 0,
@@ -228,6 +231,7 @@ pub fn apply_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
     for &(l, v) in &r.locks {
         let f = match l {
             Lock::AllHuntable => &mut c.all_huntable,
+            Lock::SecretRadar => &mut c.secret_radar,
             Lock::MobileRadar => &mut c.map_mobile,
             Lock::Teleport => &mut c.teleport,
             Lock::DynamicTime => &mut c.dynamic_time,
@@ -530,6 +534,7 @@ fn new_hunt(
         HuntOptions {
             targets,
             radar: choice.radar != 0,
+            secret_radar: choice.secret_radar != 0,
             camo: choice.camo != 0,
             scent: choice.scent != 0,
             tranq: choice.tranq != 0 && choice.mode == MODE_HUNT && !choice.half_tranq(),

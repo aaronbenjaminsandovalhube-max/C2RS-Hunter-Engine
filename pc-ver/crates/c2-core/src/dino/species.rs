@@ -90,6 +90,11 @@ pub struct Tuning {
     /// Shown on the radar / counted as a target (`radar = TRUE`); `None`:
     /// the hunt's chosen targets decide, as in the original.
     pub radar: Option<bool>,
+    /// `radR/radG/radB`: the radar colour, when the data gives any of them
+    /// (a missing channel is 0, as the engine's zeroed entry has it).
+    pub radar_rgb: Option<[u8; 3]>,
+    /// `Mystery = TRUE`: drawn as a "?" on the radar.
+    pub mystery: bool,
     /// The dialect's own AI number (`info.ai` holds the family it runs as).
     pub mee_ai: Option<i32>,
     /// The AI number the animal's own game gives it, where its rules were

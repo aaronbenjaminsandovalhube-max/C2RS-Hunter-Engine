@@ -87,6 +87,9 @@ pub struct PcSettings {
     /// in the original, whose radar never shows them): for finding them
     /// when testing.
     pub radar_water: i32,
+    /// Huntable animals nothing marks show on the radar, blue (1 = on, the
+    /// default); off: the original's radar visibility (`game::radar`).
+    pub secret_radar: i32,
     /// Starting survival points; zero derives the budget from menu prices.
     pub survival_budget: i32,
     /// Hardcore survival offered beside Classic and Modded (1 = on; off by
@@ -203,6 +206,7 @@ impl Default for PcSettings {
             half_tranq: 1,
             advanced_observer: 0,
             radar_water: 0,
+            secret_radar: 1,
             survival_budget: 0,
             hardcore_survival: 0,
             map_holsters: 1,
@@ -297,6 +301,7 @@ impl PcSettings {
                 "half_tranq" => s.half_tranq = i32::from(v != 0),
                 "advanced_observer" => s.advanced_observer = i32::from(v != 0),
                 "radar_water" => s.radar_water = i32::from(v != 0),
+                "secret_radar" => s.secret_radar = i32::from(v != 0),
                 "dynamic_time" => s.dynamic_time = i32::from(v != 0),
                 "survival_budget" => s.survival_budget = v.max(0),
                 "hardcore_survival" => s.hardcore_survival = i32::from(v != 0),
@@ -371,7 +376,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -397,6 +402,7 @@ impl PcSettings {
             s.fire_reloads_empty,
             s.pause_pickers,
             s.radar_water,
+            s.secret_radar,
             s.pretty_underwater,
             s.classic_filter,
             s.bounded_flee,

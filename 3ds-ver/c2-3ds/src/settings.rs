@@ -42,6 +42,8 @@ pub struct Settings {
     /// too, which their makers left out of it to be come across on their
     /// own maps; off, they only roam there.
     pub all_huntable: bool,
+    /// "Secret dinos on radar": on by default; off is the original's radar.
+    pub secret_radar: bool,
     /// Testing: hunts never run short of points (the save's score is kept
     /// as it is; owner, 2026-11-01).
     pub test_points: bool,
@@ -158,6 +160,7 @@ impl Default for Settings {
             teleport: false,
             hints: false,
             all_huntable: false,
+            secret_radar: true,
             test_points: false,
             tree_sprites: false,
             bounded_flee: false,
@@ -204,6 +207,7 @@ impl Settings {
                 ("teleport", v) => s.teleport = v != "0",
                 ("button_hints", v) => s.hints = v != "0",
                 ("all_huntable", v) => s.all_huntable = v != "0",
+                ("secret_radar", v) => s.secret_radar = v != "0",
                 ("test_points", v) => s.test_points = v != "0",
                 ("tree_sprites", v) => s.tree_sprites = v != "0",
                 ("bounded_flee", v) => s.bounded_flee = v != "0",
@@ -248,7 +252,7 @@ impl Settings {
                 "run_speed = {}\nambient = {}\nblood = {}\ndeath_animation = {}\n\
                  friendly = {}\nstealth_crouch = {}\nrandom_ambients = {}\ncrouch_button = {}\ngyro_aim = {}\n\
                  hunter = {}\nmap_mobile = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\n\
-                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\nsecret_dinos = {}\n",
+                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\nsecret_dinos = {}\nsecret_radar = {}\n",
                 s.run_pct,
                 i32::from(s.ambient),
                 i32::from(s.blood),
@@ -270,7 +274,8 @@ impl Settings {
                 i32::from(s.free_observer),
                 i32::from(s.bounded_flee),
                 i32::from(s.dhc_terminal),
-                s.secret_dinos
+                s.secret_dinos,
+                i32::from(s.secret_radar)
             ),
         )
     }

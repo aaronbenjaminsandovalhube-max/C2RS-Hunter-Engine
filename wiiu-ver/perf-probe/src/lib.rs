@@ -985,16 +985,20 @@ pub extern "C" fn c2_set_radar(ptr: *mut core::ffi::c_void, enabled: u32) {
 pub extern "C" fn c2_radar_blips(ptr: *mut core::ffi::c_void, out: *mut RadarBlip, capacity: u32) -> u32 {
     let sim = unsafe { &*ptr.cast::<Simulation>() };
     if !sim.hunt.opts.radar { return 0; }
-    let p = &sim.hunt.player;
-    let range = sim.hunt.opts.view_r as f32 * 256.0;
     let mut n = 0;
+    // `Hunt::radar_dot`, shared with the other front ends. The "?" of a
+    // `Mystery` animal is drawn by the overlay map only: a blip is a disc.
     for ch in &sim.hunt.herd.chars {
-        let dx = ch.pos[0] - p.x; let dz = ch.pos[2] - p.z;
-        let target = sim.hunt.is_target(ch);
-        let huntable = sim.hunt.is_huntable(ch);
-        if ch.health <= 0 || (dx*dx + dz*dz > range*range && !(huntable && sim.hunt.opts.radar)) { continue; }
+        let Some(d) = sim.hunt.radar_dot(ch, false) else { continue };
+        let tracked = d.kind == c2_core::game::radar::RadarKind::Tracked;
+        if !tracked && ch.health <= 0 { continue; }
         if n >= capacity { break; }
-        let color = if target { 0x00f800ff } else if huntable { 0x3c8cffff } else { 0xbebe78ffu32 };
+        // Packed 0xRRGGBBAA: the authored or tracker colour, else the kind's.
+        let color = match (d.rgb, d.kind) {
+            (Some([r, g, b]), _) => u32::from_be_bytes([r, g, b, 0xff]),
+            (None, c2_core::game::radar::RadarKind::Picked) => 0x00f800ff,
+            (None, _) => 0x3c8cffff,
+        };
         unsafe { *out.add(n as usize) = RadarBlip { x: ch.pos[0] / 256.0, z: ch.pos[2] / 256.0, rgba: color }; }
         n += 1;
     }

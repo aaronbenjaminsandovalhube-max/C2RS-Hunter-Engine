@@ -573,6 +573,7 @@ teleport = false
 all_huntable = false
 secret_dinos = 4                 # unpicked huntables per map (0: none)
 survival_budget = 500            # starting survival points (0: from menu prices)
+secret_radar = false             # "Secret dinos on radar": false is the original's radar visibility
 
 [[settings.rules.areas]]
 area = "Vengar Peninsula"        # the area's name, as the balance editor lists it

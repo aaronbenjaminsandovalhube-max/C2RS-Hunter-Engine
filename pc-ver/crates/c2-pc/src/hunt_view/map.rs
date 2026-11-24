@@ -1,5 +1,6 @@
 //! Hunt map rendering; overlays use the same viewport as picking.
 use super::*;
+use c2_core::game::radar::{RadarKind, MYSTERY_PIXELS};
 
 impl HuntView {
     pub(super) fn draw_map(&mut self, screen: (u32, u32), scale: f32, sprites: &mut Vec<Sprite>) {
@@ -179,37 +180,43 @@ impl HuntView {
                         ));
                     }
                 }
-                // Radar: the picked animals green, other huntables that
-                // spawned anyway blue.
-                if self.hunt.opts.radar {
-                    for c in &self.hunt.herd.chars {
-                        if c.health <= 0 {
-                            continue;
-                        }
-                        let color = if self.hunt.is_target(c) && kit_map.is_some() {
-                            yellow
-                        } else if self.hunt.is_target(c) {
-                            [0.0, 0.97, 0.0, 1.0]
-                        } else if self.hunt.is_huntable(c) {
-                            [0.2, 0.55, 1.0, 1.0]
-                        } else if self.setup.pc.radar_water != 0 && self.hunt.is_swimmer(c) {
-                            // A setting: fish and Mosasaurus kinds, in cyan.
-                            [0.2, 0.95, 0.95, 1.0]
-                        } else {
-                            continue;
-                        };
-                        sprites.extend(dot(c.pos[0] / 1024.0, c.pos[2] / 1024.0, color));
-                    }
-                }
-                // Hit by a tracker: in its colour, radar or not.
+                // Radar (`Hunt::radar_dot`, shared with the consoles): picked
+                // animals green, authored marks in their colour (a "?" when
+                // `Mystery`), other huntables blue, a tracker hit in its own
+                // colour whether or not the radar is carried.
+                let water = self.setup.pc.radar_water != 0;
                 for c in &self.hunt.herd.chars {
-                    if let Some((rgb, _)) = c.tracked {
-                        let color = [rgb[0], rgb[1], rgb[2]].map(|v| f32::from(v) / 255.0);
-                        sprites.extend(dot(
-                            c.pos[0] / 1024.0,
-                            c.pos[2] / 1024.0,
-                            [color[0], color[1], color[2], 1.0],
-                        ));
+                    let Some(d) = self.hunt.radar_dot(c, water) else {
+                        continue;
+                    };
+                    if d.kind != RadarKind::Tracked && (!self.hunt.opts.radar || c.health <= 0) {
+                        continue;
+                    }
+                    let color = match (d.rgb, d.kind) {
+                        (Some(rgb), _) => {
+                            let [r, g, b] = rgb.map(|v| f32::from(v) / 255.0);
+                            [r, g, b, 1.0]
+                        }
+                        (None, RadarKind::Picked) if kit_map.is_some() => yellow,
+                        (None, RadarKind::Picked) => [0.0, 0.97, 0.0, 1.0],
+                        (None, RadarKind::Water) => [0.2, 0.95, 0.95, 1.0],
+                        // Secret; an authored mark without a colour is
+                        // blue too (the original's would be black).
+                        (None, _) => [0.2, 0.55, 1.0, 1.0],
+                    };
+                    let (x, y) = (c.pos[0] / 1024.0, c.pos[2] / 1024.0);
+                    if d.mystery {
+                        for (gx, gy) in MYSTERY_PIXELS {
+                            sprites.extend(self.hud.rect(
+                                ox + (x + gx as f32) * scale,
+                                oy + (y + gy as f32) * scale,
+                                scale,
+                                scale,
+                                color,
+                            ));
+                        }
+                    } else {
+                        sprites.extend(dot(x, y, color));
                     }
                 }
                 // Hardcore hunt: the zones, the drops, and what to pick.

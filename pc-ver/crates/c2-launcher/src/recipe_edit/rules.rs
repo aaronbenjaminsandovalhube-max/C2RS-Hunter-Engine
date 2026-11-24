@@ -19,7 +19,7 @@ use crate::theme;
 
 /// Each lockable setting's name in the launcher, its hint, and the value
 /// it starts at when locked.
-const LOCKS: [(Lock, &str, &str, u32); 8] = [
+const LOCKS: [(Lock, &str, &str, u32); 9] = [
     (
         Lock::DynamicTime,
         "Dynamic time",
@@ -66,6 +66,12 @@ const LOCKS: [(Lock, &str, &str, u32); 8] = [
         Lock::SurvivalBudget,
         "Survival starting budget",
         "Starting survival points (0: from the menu's prices; never below twice the cheapest attacker).",
+        0,
+    ),
+    (
+        Lock::SecretRadar,
+        "Secret dinos on radar",
+        "On: unmarked huntable animals, and picked ones the mod hides, show blue. Off: the original's radar. The player's own default is on; locking starts at off.",
         0,
     ),
 ];

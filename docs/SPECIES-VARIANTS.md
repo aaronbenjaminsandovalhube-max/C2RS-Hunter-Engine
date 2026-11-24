@@ -802,7 +802,7 @@ one its variants share today, because the combine renumbers slots. Changed ident
 `_RES.TXT` layer; the build log lists every change, unresolved entry and disabled variant. At
 hunt time `spawn_picked_anywhere` already turns a slotless animal's identity into `-1`, so an
 unselectable animal is not a target, not on the radar as picked, not in the target list, and
-answers calls by its own `callNo` as before.
+answers calls by its own `callNo` as before. Radar presentation is a separate layer (authored `radar`, `radR/G/B`, `Mystery`, and the "Secret dinos on radar" setting, DECISIONS D60/D61): it never decides identity, so a picked animal with `radar = FALSE` (Bilewaters' Hornet, Fallen Kings' Callovosaurus) keeps its binding and is only drawn blue, or hidden with the setting off.
 
 **Real data** (results under `pc-ver/(testing)/species-p5/`). Each recipe was built off, shadow
 and active from a clean worktree.

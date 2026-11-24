@@ -142,8 +142,9 @@ pub fn spawn_picked_anywhere(res: &ResTxt, h: &Hunt, tables: &mut Tables, extra:
         })
         .map(|(i, _)| i)
         .collect();
-    // Resolve identity for every animal, including unselected roamers whose
-    // authored radar flag means visible, not selected by the player. One
+    // Resolve identity for every animal, including unselected roamers. The
+    // authored `radar` flag is radar visibility only and is left as written
+    // (`game::radar`): picking never rewrites it. One
     // marked unselectable (-2) has no slot either: -1 here as well.
     for (i, c) in tables.characters.iter_mut().enumerate() {
         let identity = slot(i, &c.block).map_or(-1, |s| s as i32);
@@ -194,10 +195,6 @@ pub fn spawn_picked_anywhere(res: &ResTxt, h: &Hunt, tables: &mut Tables, extra:
                 .spawn
                 .push(c2_formats::mee::SpawnLink { group, ratio: 1.0 });
         }
-        tables.characters[i].block.entries.push(Entry {
-            key: "radar".into(),
-            value: "TRUE".into(),
-        });
     }
 }
 
@@ -335,6 +332,14 @@ fn index(b: &Block, key: &str) -> Option<usize> {
         .map(|v| v as usize)
 }
 
+/// `radR/radG/radB` (`atoi`, each a byte), `None` when none is given.
+fn radar_rgb(b: &Block) -> Option<[u8; 3]> {
+    let ch = |k: &str| b.get(&[k]).map(c_atoi);
+    let (r, g, bl) = (ch("radR"), ch("radG"), ch("radB"));
+    (r.is_some() || g.is_some() || bl.is_some())
+        .then(|| [r, g, bl].map(|v| v.unwrap_or(0).clamp(0, 255) as u8))
+}
+
 /// A character's overrides (`ScriptParser.cpp: ReadCharacterLine`).
 pub fn tuning(b: &Block) -> Tuning {
     let speed = |k: &str| b.get(&[k]).map(c_atof);
@@ -367,6 +372,8 @@ pub fn tuning(b: &Block) -> Tuning {
         swim_speed: speed("swmspd"),
         jump_speed: speed("jmpspd"),
         radar: flag(b, "radar"),
+        radar_rgb: radar_rgb(b),
+        mystery: flag(b, "Mystery") == Some(true),
         mee_ai,
         source_ai: b.get(&["sourceAi"]).map(c_atoi),
         // A missing bound is 0, as the engine's zeroed entry has it.
@@ -638,7 +645,11 @@ mod tests {
             .spawn
             .iter()
             .any(|l| m.tables.spawn_groups[l.group].min > 0));
-        assert_eq!(c.block.get(&["radar"]), Some("TRUE"));
+        assert_eq!(
+            c.block.get(&["radar"]),
+            Some("FALSE"),
+            "picking keeps the authored flag"
+        );
         let off = read_picked_anywhere(
             &res,
             &Hunt {
@@ -674,7 +685,8 @@ mod tests {
         let m = read_picked_anywhere(&res, &h, &[]);
         let v = &m.tables.characters[2];
         assert_eq!(v.spawn.len(), 1, "joins this map's targets");
-        assert_eq!(v.block.get(&["radar"]), Some("TRUE"));
+        // Its area-1 mark does not apply here, and picking writes none.
+        assert_eq!(v.block.get(&["radar"]), None);
         assert_eq!(m.res.characters[2].file.as_deref(), Some("own/visitor.car"));
         // Not picked: stays away, as its game has it.
         let off = Hunt {
@@ -790,7 +802,11 @@ mod tests {
         let m = read_hunt(&res, &h, &roamers);
         let b = &m.tables.characters[2].block;
         assert_eq!(tuning(b).menu_slot, Some(64));
-        assert_eq!(b.get(&["radar"]), Some("TRUE"));
+        assert_eq!(
+            b.get(&["radar"]),
+            Some("FALSE"),
+            "picking keeps the authored flag"
+        );
         assert!(m.tables.characters[2].spawns(), "comes on this map");
         // Not picked: still a roamer, with no menu identity.
         let off = Hunt {

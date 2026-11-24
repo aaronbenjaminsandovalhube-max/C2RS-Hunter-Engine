@@ -148,6 +148,7 @@ fn lock_label(l: Lock) -> &'static str {
         Lock::AllHuntable => "all dinos huntable",
         Lock::SecretDinos => "secret dinos",
         Lock::SurvivalBudget => "survival budget",
+        Lock::SecretRadar => "secret dinos on radar",
     }
 }
 

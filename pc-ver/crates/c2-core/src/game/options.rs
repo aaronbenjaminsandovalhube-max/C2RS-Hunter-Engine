@@ -9,6 +9,8 @@ pub struct HuntOptions {
     /// Bit `ai` set for each species chosen as a target (`TargetDino`).
     pub targets: Bits,
     pub radar: bool,
+    /// "Secret dinos on radar" (`game::radar`): on by default.
+    pub secret_radar: bool,
     pub opt_agres: i32,
     pub opt_sens: i32,
     pub view_r: i32,
@@ -94,6 +96,7 @@ impl Default for HuntOptions {
         Self {
             targets: Bits::NONE,
             radar: false,
+            secret_radar: true,
             opt_agres: 128,
             opt_sens: 128,
             view_r: 74,

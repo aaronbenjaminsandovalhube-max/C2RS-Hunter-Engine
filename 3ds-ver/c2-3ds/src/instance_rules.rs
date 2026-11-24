@@ -44,6 +44,7 @@ fn field(s: &mut Settings, l: Lock) -> Option<&mut bool> {
         Lock::AllHuntable => &mut s.all_huntable,
         Lock::MultiAmmo => &mut s.multi_ammo,
         Lock::AdvancedObserver => &mut s.free_observer,
+        Lock::SecretRadar => &mut s.secret_radar,
         _ => return None,
     })
 }

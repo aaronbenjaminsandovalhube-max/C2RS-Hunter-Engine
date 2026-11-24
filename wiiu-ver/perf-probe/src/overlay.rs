@@ -11,7 +11,7 @@
 use crate::menu::{Menu, PIC_MAP_FRAME, PIC_PLAQUE_HUNT, PIC_PLAQUE_ROOM};
 use crate::ui::{measure, rect, Canvas, Rect, Rgba, HEIGHT, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use c2_core::{area::Area, game::Hunt};
+use c2_core::{area::Area, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt};
 
 /// The overlay texture (pixels) and its scale: the TV's pixels per logical
 /// unit, so the text is as sharp on the TV as the menus.
@@ -538,16 +538,24 @@ fn map_dots(v: &View) -> Vec<(i32, i32, Rgba)> {
         out.push((x as i32 + 1, y as i32 + 1, [0, 31, 0, 254]));
         out.push((x as i32, y as i32, ring));
     }
-    if h.opts.radar {
-        for c in h.herd.chars.iter().filter(|c| c.health > 0) {
-            let col = if h.is_target(c) {
-                [0, 247, 0, 255]
-            } else if h.is_huntable(c) {
-                [51, 140, 255, 255]
-            } else {
-                continue;
-            };
-            out.push(((c.pos[0] / 1024.0) as i32, (c.pos[2] / 1024.0) as i32, col));
+    // `Hunt::radar_dot`, shared with the other front ends: picked animals
+    // green, authored marks in their colour (a "?" when `Mystery`), other
+    // huntables blue, a tracker hit in its own colour.
+    for c in h.herd.chars.iter() {
+        let Some(d) = h.radar_dot(c, false) else { continue };
+        if d.kind != RadarKind::Tracked && (!h.opts.radar || c.health <= 0) {
+            continue;
+        }
+        let col = match (d.rgb, d.kind) {
+            (Some([r, g, b]), _) => [r, g, b, 255],
+            (None, RadarKind::Picked) => [0, 247, 0, 255],
+            (None, _) => [51, 140, 255, 255],
+        };
+        let (x, y) = ((c.pos[0] / 1024.0) as i32, (c.pos[2] / 1024.0) as i32);
+        if d.mystery {
+            out.extend(MYSTERY_PIXELS.iter().map(|&(gx, gy)| (x + gx, y + gy, col)));
+        } else {
+            out.push((x, y, col));
         }
     }
     out.push((cx as i32 + 1, cy as i32 + 1, [64, 0, 0, 255]));

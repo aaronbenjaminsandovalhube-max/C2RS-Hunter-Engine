@@ -84,6 +84,8 @@ pub struct Locks {
     pub secret_dinos: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub survival_budget: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret_radar: Option<bool>,
 }
 
 /// One locked setting's value, as the file keeps it.
@@ -108,6 +110,7 @@ impl Locks {
             Lock::AllHuntable => LockValue::Switch(&mut self.all_huntable),
             Lock::SecretDinos => LockValue::Number(&mut self.secret_dinos),
             Lock::SurvivalBudget => LockValue::Number(&mut self.survival_budget),
+            Lock::SecretRadar => LockValue::Switch(&mut self.secret_radar),
         }
     }
 
@@ -343,5 +346,21 @@ mod tests {
         assert!(r.is_empty());
         let vfs = Vfs::new();
         assert!(r.layer(&vfs).ok().flatten().is_none());
+    }
+
+    #[test]
+    fn the_secret_radar_lock_reaches_the_rules_file_and_absent_means_the_players() {
+        let on: Rules = toml::from_str("[locks]\nsecret_radar = false\n").expect("recipe");
+        assert_eq!(on.locks.secret_radar, Some(false));
+        let f = on.to_format(&[]);
+        assert_eq!(f.locks, [(Lock::SecretRadar, 0)]);
+        // The recipe form round-trips.
+        let text = toml::to_string(&on).expect("toml");
+        assert_eq!(toml::from_str::<Rules>(&text).expect("again"), on);
+        // A recipe written before the key: no lock, no file.
+        let old: Rules = toml::from_str("[locks]\nteleport = true\n").expect("recipe");
+        assert_eq!(old.locks.secret_radar, None);
+        assert!(!old.to_format(&[]).is_locked(Lock::SecretRadar));
+        assert!(Rules::default().is_empty());
     }
 }

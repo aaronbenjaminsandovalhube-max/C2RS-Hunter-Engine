@@ -159,6 +159,7 @@ pub enum Id {
     Teleport,
     Hints,
     AllHuntable,
+    SecretRadar,
     DynamicTime,
     MultiAmmo,
     FreeObserver,
@@ -234,6 +235,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     use c2_formats::rules::Lock;
     Some(match id {
         Id::AllHuntable => Lock::AllHuntable,
+        Id::SecretRadar => Lock::SecretRadar,
         Id::MapMobile => Lock::MobileRadar,
         Id::Teleport => Lock::Teleport,
         Id::DynamicTime => Lock::DynamicTime,
@@ -243,7 +245,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     })
 }
 
-const SETTINGS_ROWS: [Id; 14] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal];
+const SETTINGS_ROWS: [Id; 15] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal];
 
 const SQRT3: f32 = 1.732_050_8;
 
@@ -584,9 +586,9 @@ impl Menu {
     pub fn settings_text(&self) -> String {
         let c = &self.choice;
         format!(
-            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\n",
+            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
-            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32
+            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32
         )
     }
 
@@ -632,6 +634,7 @@ impl Menu {
                 "flashlight" => &mut c.flashlight,
                 "dynamic_time" => &mut c.dynamic_time,
                 "all_huntable" => &mut c.all_huntable,
+                "secret_radar" => &mut c.secret_radar,
                 "multi_ammo" => &mut c.multi_ammo,
                 "half_tranq" => &mut c.half_tranq,
                 "advanced_observer" => &mut c.free_observer,
@@ -643,7 +646,7 @@ impl Menu {
         c.time = c.time.min(2);
         c.survival = c.survival.min(1);
         c.run_pct = (c.run_pct / 10 * 10).clamp(50, 100);
-        for f in [&mut c.radar, &mut c.camo, &mut c.scent, &mut c.double_ammo, &mut c.tranq, &mut c.observer, &mut c.blood, &mut c.death_anim, &mut c.ambient, &mut c.units_us, &mut c.map_mobile, &mut c.teleport, &mut c.hints, &mut c.all_huntable, &mut c.dynamic_time, &mut c.night_vision, &mut c.flashlight, &mut c.multi_ammo, &mut c.half_tranq, &mut c.free_observer, &mut c.bounded_flee] {
+        for f in [&mut c.radar, &mut c.camo, &mut c.scent, &mut c.double_ammo, &mut c.tranq, &mut c.observer, &mut c.blood, &mut c.death_anim, &mut c.ambient, &mut c.units_us, &mut c.map_mobile, &mut c.teleport, &mut c.hints, &mut c.all_huntable, &mut c.secret_radar, &mut c.dynamic_time, &mut c.night_vision, &mut c.flashlight, &mut c.multi_ammo, &mut c.half_tranq, &mut c.free_observer, &mut c.bounded_flee] {
             *f = (*f != 0) as u32;
         }
         if self.install.is_some() {
@@ -724,8 +727,8 @@ impl Menu {
                 // Settings the instance fixes aren't shown.
                 let rows = SETTINGS_ROWS.into_iter().filter(|&id| !lock_of(id).is_some_and(|l| self.inst().is_some_and(|r| r.is_locked(l))));
                 for (i, id) in rows.enumerate() {
-                    // Fourteen rows above the help line at 586.
-                    v.push((id, rect(200.0, 90.0 + i as f32 * 34.0, 880.0, 31.0)));
+                    // Fifteen rows above the help line at 586.
+                    v.push((id, rect(200.0, 90.0 + i as f32 * 32.0, 880.0, 30.0)));
                 }
             }
             Page::Death => {
@@ -1291,6 +1294,7 @@ impl Menu {
                 self.full = true;
             }
             Id::Hints => c.hints ^= 1,
+            Id::SecretRadar => c.secret_radar ^= 1,
             Id::AllHuntable => {
                 c.all_huntable ^= 1;
                 self.clamp_choice();
@@ -1749,6 +1753,7 @@ impl Menu {
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
+                Id::SecretRadar => ("Secret dinos on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
                     self.button(c, r, "Back", focused, true);

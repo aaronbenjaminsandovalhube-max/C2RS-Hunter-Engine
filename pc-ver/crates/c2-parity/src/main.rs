@@ -656,6 +656,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
     let opts = HuntOptions {
         targets: c2_formats::bits::Bits::bit(ai::STEGO as usize),
         radar: false,
+        secret_radar: true,
         opt_agres: 128,
         opt_sens: 128,
         view_r: 42,

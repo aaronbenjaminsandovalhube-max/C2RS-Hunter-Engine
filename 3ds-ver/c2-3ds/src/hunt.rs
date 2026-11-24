@@ -88,6 +88,8 @@ pub struct Setup {
     /// Bounded fleeing (experimental here): scared animals stay on the map
     /// and a flight has limits (`_FLEE.TXT`, else built-in ones).
     pub bounded_flee: bool,
+    /// Settings: "Secret dinos on radar" (`c2_core::game::radar`).
+    pub secret_radar: bool,
     /// Settings: blood, and the death camera.
     pub blood: bool,
     pub death_anim: bool,
@@ -403,6 +405,7 @@ fn new_hunt(
     let opts = HuntOptions {
         targets: setup.targets,
         radar: o.radar != 0,
+        secret_radar: setup.secret_radar,
         opt_agres: o.agres,
         opt_sens: o.sens,
         // ctViewR: the phone's fixed 76 cells; "3DS friendly", the PC's

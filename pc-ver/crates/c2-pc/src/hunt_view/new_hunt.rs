@@ -240,6 +240,7 @@ fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions 
         targets: setup.targets,
         // Hardcore survival hunts with the radar.
         radar: o.radar != 0 || HuntView::endless_night(setup),
+        secret_radar: setup.pc.secret_radar != 0,
         opt_agres: o.agres,
         opt_sens: o.sens,
         // ctViewR: 42 + OptViewR / 8 * 2 cells; 60 in the trophy room.

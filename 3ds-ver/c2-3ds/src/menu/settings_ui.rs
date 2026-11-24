@@ -39,6 +39,7 @@ enum Tog {
     Hints,
     Dhc,
     AllHuntable,
+    SecretRadar,
     Test,
     MultiAmmo,
     FreeObserver,
@@ -53,6 +54,7 @@ impl Tog {
             Tog::AllHuntable => Some(Lock::AllHuntable),
             Tog::MultiAmmo => Some(Lock::MultiAmmo),
             Tog::FreeObserver => Some(Lock::AdvancedObserver),
+            Tog::SecretRadar => Some(Lock::SecretRadar),
             _ => None,
         }
     }
@@ -66,6 +68,7 @@ impl Tog {
             Tog::Hints => "Hints",
             Tog::Dhc => "DHC terminal",
             Tog::AllHuntable => "All dinos",
+            Tog::SecretRadar => "Secret radar",
             Tog::Test => "Test points",
             Tog::MultiAmmo => "Multi ammo",
             Tog::FreeObserver => "Adv observer",
@@ -104,6 +107,7 @@ fn tab_items(tab: usize) -> Vec<Item> {
             Toggle(FreeObserver),
             Toggle(Hints),
             Toggle(AllHuntable),
+            Toggle(SecretRadar),
         ],
         _ => vec![Toggle(Dhc), Toggle(Test), Clear],
     }
@@ -217,6 +221,14 @@ impl Menu {
                     "Points: the hunter's score",
                 );
             }
+            Tog::SecretRadar => {
+                s.secret_radar = !s.secret_radar;
+                self.focus = note(
+                    s.secret_radar,
+                    "Secret dinos on radar: blue dots",
+                    "Radar as the original: marked animals only",
+                );
+            }
             Tog::AllHuntable => {
                 s.all_huntable = !s.all_huntable;
                 self.focus = note(
@@ -238,6 +250,7 @@ impl Menu {
             Tog::Hints => s.hints,
             Tog::Dhc => s.dhc_terminal,
             Tog::AllHuntable => s.all_huntable,
+            Tog::SecretRadar => s.secret_radar,
             Tog::Test => s.test_points,
             Tog::MultiAmmo => s.multi_ammo,
             Tog::FreeObserver => s.free_observer,

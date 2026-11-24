@@ -57,7 +57,7 @@ format. When neither is set, the classic pack has no `_RULES.TXT`.
 Locks are dropped as a whole. A lock that forces an enhanced feature on
 (`dynamic_time`, `advanced_observer`, `multi_ammo`, `teleport`,
 `all_huntable` set to true) is listed among the recipe's advanced sections.
-The others (`mobile_radar`, `secret_dinos`, `survival_budget`, or a feature
+The others (`mobile_radar`, `secret_dinos`, `survival_budget`, `secret_radar`, or a feature
 forced off) do not make a game enhanced; in a classic session the player's
 own value applies to the settings they name, or the default where the table
 below says **Off**.
@@ -92,6 +92,7 @@ below says **Off**.
 | `fire_reloads_empty` | 0 (Android 1) | fire reloads an empty MEE weapon | Kept |
 | `secret_dinos` | 10 | unselected huntable animals per map | Kept |
 | `survival_budget` | 0 | survival starting points | Kept |
+| `secret_radar` | 1 | "Secret dinos on radar": huntable animals nothing marks, and picked ones marked `radar = FALSE`, show blue; 0 is the original's radar | Kept |
 | `narrow_flashlight` | 0 | flashlight beam | Kept (no effect without dynamic time or hardcore survival) |
 | `half_tranq` | 1 | multi-ammo answer | Kept (no effect without multi ammo) |
 | `teleport` | 0 | teleport by the map | **Off** |

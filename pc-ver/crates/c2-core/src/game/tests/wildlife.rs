@@ -275,3 +275,48 @@ fn a_hard_lockout_holds_whatever_the_hunter_does() {
     calm_for(&mut hunt, &area, 100);
     assert_ne!(hunt.herd.chars[0].state, 0, "alarmed once the lockout ends");
 }
+
+#[test]
+fn the_radar_dot_follows_pick_authored_mark_and_tracker() {
+    use crate::game::radar::RadarKind;
+    let (_, mut h, _) = setup(false);
+    let mut c = h.herd.chars[0].clone();
+    c.ai = 12;
+    h.herd.species[c.ctype].info.ai = 12;
+    h.opts.targets = Bits::bit(30);
+    h.herd.species[c.ctype].tuning.menu_slot = Some(21);
+    // Not picked, nothing authored: the blue "secret" dot.
+    let d = h.radar_dot(&c, false).expect("huntable");
+    assert_eq!((d.kind, d.rgb), (RadarKind::Secret, None));
+    // Authored purple "?": its own colour.
+    let t = &mut h.herd.species[c.ctype].tuning;
+    (t.radar, t.radar_rgb, t.mystery) = (Some(true), Some([240, 100, 240]), true);
+    let d = h.radar_dot(&c, false).expect("marked");
+    assert_eq!(
+        (d.kind, d.rgb, d.mystery),
+        (RadarKind::Authored, Some([240, 100, 240]), true)
+    );
+    // Picked with `radar = FALSE`: blue with the setting on, hidden off.
+    h.herd.species[c.ctype].tuning.menu_slot = Some(20);
+    h.herd.species[c.ctype].tuning.radar = Some(false);
+    assert_eq!(
+        h.radar_dot(&c, false).map(|d| d.kind),
+        Some(RadarKind::Secret)
+    );
+    h.opts.secret_radar = false;
+    assert_eq!(h.radar_dot(&c, false), None);
+    // Unmarked and picked: green either way.
+    h.herd.species[c.ctype].tuning.radar = None;
+    assert_eq!(
+        h.radar_dot(&c, false).map(|d| d.kind),
+        Some(RadarKind::Picked)
+    );
+    // Unmarked, not picked: hidden off.
+    h.herd.species[c.ctype].tuning.menu_slot = Some(21);
+    assert_eq!(h.radar_dot(&c, false), None);
+    h.opts.secret_radar = true;
+    // A tracker hit overrides all of it.
+    c.tracked = Some(([9, 8, 7], None));
+    let d = h.radar_dot(&c, false).expect("tracked");
+    assert_eq!((d.kind, d.rgb), (RadarKind::Tracked, Some([9, 8, 7])));
+}

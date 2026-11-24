@@ -1,0 +1,315 @@
+//! Radar classification shared by the PC, 3DS and Wii U maps.
+//!
+//! The original Modder's Edition draws a character on the radar only when
+//! its resolved `radar` flag is `TRUE` (`RenderSoft.cpp: onRadar`), in its
+//! `radR/G/B` colour, as a "?" when `Mystery` is set; a tracker hit
+//! overrides the colour. It has no "picked" or "huntable" colour. This
+//! rewrite adds green for the hunt's picked animals and blue for huntable
+//! animals nothing marks, and keeps both. [`classify`] decides which dot an
+//! animal gets, and is pure so that every front end and its tests share it.
+//!
+//! Precedence, first match wins: tracker hit; picked animal; authored
+//! `radar = TRUE`; unmarked huntable (the "Secret dinos on radar" setting);
+//! swimmer (a setting). A picked animal that also carries an authored mark
+//! keeps the author's colour and "?".
+
+use crate::dino::Character;
+use crate::game::Hunt;
+
+/// Why an animal is on the radar; front ends pick the default colour of a
+/// kind that has no colour of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RadarKind {
+    /// Hit by a tracker (carries the tracker's colour).
+    Tracked,
+    /// One of the hunt's picked animals (green by default).
+    Picked,
+    /// Marked by its own data (`radar = TRUE`).
+    Authored,
+    /// A huntable animal nothing marks (blue by default).
+    Secret,
+    /// A fish or Mosasaurus kind shown by the water setting (cyan).
+    Water,
+}
+
+/// One radar dot: what to draw for an animal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadarDot {
+    pub kind: RadarKind,
+    /// The colour its data or tracker gives; `None`: the kind's default.
+    pub rgb: Option<[u8; 3]>,
+    /// Drawn as a "?" ([`MYSTERY_PIXELS`]) instead of a box.
+    pub mystery: bool,
+}
+
+/// The facts [`classify`] reads about one animal.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RadarInput {
+    pub tracked: Option<[u8; 3]>,
+    pub picked: bool,
+    /// The resolved `radar` flag: `None` when the data does not say.
+    pub authored: Option<bool>,
+    pub rgb: Option<[u8; 3]>,
+    pub mystery: bool,
+    pub huntable: bool,
+    pub swimmer: bool,
+    /// The water setting.
+    pub water: bool,
+}
+
+/// The "Secret dinos on radar" setting (a lock, `_RULES.TXT`
+/// `secret_radar`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadarPolicy {
+    /// On (the default): a huntable animal nothing marks, and one the data
+    /// marks `radar = FALSE` (picked or not), shows blue. Off: the
+    /// original's visibility: those stay hidden, a picked animal with no
+    /// flag stays green, and authored `radar = TRUE` animals keep their
+    /// colour and "?" in both.
+    pub secret_dinos: bool,
+}
+
+impl RadarPolicy {
+    pub const ON: Self = Self { secret_dinos: true };
+    pub const OFF: Self = Self {
+        secret_dinos: false,
+    };
+}
+
+impl Default for RadarPolicy {
+    fn default() -> Self {
+        Self::ON
+    }
+}
+
+/// The dot an animal gets, or `None` when it is not on the radar.
+pub fn classify(i: &RadarInput, policy: RadarPolicy) -> Option<RadarDot> {
+    let dot = |kind, rgb, mystery| Some(RadarDot { kind, rgb, mystery });
+    if let Some(rgb) = i.tracked {
+        return dot(RadarKind::Tracked, Some(rgb), false);
+    }
+    if i.picked {
+        return match i.authored {
+            // Picked but marked hidden: blue, so it reads apart from the
+            // targets that show normally.
+            Some(false) if policy.secret_dinos => dot(RadarKind::Secret, None, false),
+            Some(false) => None,
+            Some(true) => dot(RadarKind::Picked, i.rgb, i.mystery),
+            None => dot(RadarKind::Picked, None, false),
+        };
+    }
+    if i.authored == Some(true) {
+        return dot(RadarKind::Authored, i.rgb, i.mystery);
+    }
+    if i.huntable && policy.secret_dinos {
+        return dot(RadarKind::Secret, None, false);
+    }
+    if i.swimmer && i.water {
+        return dot(RadarKind::Water, None, false);
+    }
+    None
+}
+
+/// The original's "?" (`DrawBoxMystery`): offsets from the animal's pixel,
+/// seven rows tall with a gap above the dot.
+pub const MYSTERY_PIXELS: [(i32, i32); 9] = [
+    (1, -3),
+    (2, -3),
+    (0, -2),
+    (3, -2),
+    (3, -1),
+    (1, 0),
+    (2, 0),
+    (1, 1),
+    (1, 3),
+];
+
+impl Hunt {
+    /// The radar dot for `c`, or `None`. `water` is the front end's water
+    /// setting. A tracked animal is drawn even without the radar equipment
+    /// and even when dead; every other kind needs `opts.radar` and a live
+    /// animal, which the caller checks.
+    pub fn radar_dot(&self, c: &Character, water: bool) -> Option<RadarDot> {
+        let tuning = self.herd.species.get(c.ctype).map(|s| &s.tuning);
+        let policy = RadarPolicy {
+            secret_dinos: self.opts.secret_radar,
+        };
+        classify(
+            &RadarInput {
+                tracked: c.tracked.map(|(rgb, _)| rgb),
+                picked: self.is_target(c),
+                authored: tuning.and_then(|t| t.radar),
+                rgb: tuning.and_then(|t| t.radar_rgb),
+                mystery: tuning.is_some_and(|t| t.mystery),
+                huntable: self.is_huntable(c),
+                swimmer: self.is_swimmer(c),
+                water,
+            },
+            policy,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PURPLE: [u8; 3] = [240, 100, 240];
+    const ON: RadarPolicy = RadarPolicy::ON;
+    const OFF: RadarPolicy = RadarPolicy::OFF;
+
+    fn dot(kind: RadarKind, rgb: Option<[u8; 3]>, mystery: bool) -> Option<RadarDot> {
+        Some(RadarDot { kind, rgb, mystery })
+    }
+
+    fn huntable() -> RadarInput {
+        RadarInput {
+            huntable: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_setting_defaults_on() {
+        assert_eq!(RadarPolicy::default(), ON);
+    }
+
+    #[test]
+    fn a_boss_with_authored_colour_and_mystery_shows_in_both_modes() {
+        // Fallen Kings Mother Tartaurus / Prognathodon: radar, purple, "?".
+        let boss = RadarInput {
+            authored: Some(true),
+            rgb: Some(PURPLE),
+            mystery: true,
+            ..Default::default()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(
+                classify(&boss, p),
+                dot(RadarKind::Authored, Some(PURPLE), true)
+            );
+        }
+    }
+
+    #[test]
+    fn aquatic_visibility_follows_the_mark_and_the_water_setting() {
+        let boss = RadarInput {
+            authored: Some(true),
+            rgb: Some(PURPLE),
+            swimmer: true,
+            ..Default::default()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(
+                classify(&boss, p).map(|d| d.kind),
+                Some(RadarKind::Authored)
+            );
+        }
+        let fish = RadarInput {
+            swimmer: true,
+            ..Default::default()
+        };
+        assert_eq!(classify(&fish, ON), None);
+        let shown = RadarInput {
+            water: true,
+            ..fish
+        };
+        for p in [ON, OFF] {
+            assert_eq!(classify(&shown, p), dot(RadarKind::Water, None, false));
+        }
+    }
+
+    #[test]
+    fn an_unmarked_roamer_is_blue_on_and_hidden_off() {
+        assert_eq!(
+            classify(&huntable(), ON),
+            dot(RadarKind::Secret, None, false)
+        );
+        assert_eq!(classify(&huntable(), OFF), None);
+        assert_eq!(classify(&RadarInput::default(), ON), None);
+    }
+
+    #[test]
+    fn a_picked_animal_without_a_flag_is_green_in_both_modes() {
+        let plain = RadarInput {
+            picked: true,
+            ..huntable()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(classify(&plain, p), dot(RadarKind::Picked, None, false));
+        }
+    }
+
+    #[test]
+    fn an_authored_pick_keeps_its_colour_and_mystery_in_both_modes() {
+        let marked = RadarInput {
+            picked: true,
+            authored: Some(true),
+            rgb: Some([0, 0, 240]),
+            mystery: true,
+            ..huntable()
+        };
+        let no_colour = RadarInput {
+            rgb: None,
+            mystery: false,
+            ..marked
+        };
+        for p in [ON, OFF] {
+            assert_eq!(
+                classify(&marked, p),
+                dot(RadarKind::Picked, Some([0, 0, 240]), true)
+            );
+            // `radar = TRUE` with no colour: the kind's default colour.
+            assert_eq!(classify(&no_colour, p), dot(RadarKind::Picked, None, false));
+        }
+    }
+
+    #[test]
+    fn a_picked_animal_marked_false_is_blue_on_and_hidden_off() {
+        // Callovosaurus (Fallen Kings `char5`), Bilewaters' Hornet.
+        let hornet = RadarInput {
+            picked: true,
+            authored: Some(false),
+            rgb: Some([0, 240, 0]),
+            ..huntable()
+        };
+        assert_eq!(classify(&hornet, ON), dot(RadarKind::Secret, None, false));
+        assert_eq!(classify(&hornet, OFF), None);
+        // Unpicked with an explicit FALSE: a hidden huntable the same way.
+        let hidden = RadarInput {
+            picked: false,
+            ..hornet
+        };
+        assert_eq!(classify(&hidden, ON), dot(RadarKind::Secret, None, false));
+        assert_eq!(classify(&hidden, OFF), None);
+    }
+
+    #[test]
+    fn a_tracker_hit_overrides_every_other_presentation() {
+        let hit = RadarInput {
+            tracked: Some([1, 2, 3]),
+            picked: true,
+            authored: Some(false),
+            rgb: Some(PURPLE),
+            mystery: true,
+            ..huntable()
+        };
+        let want = dot(RadarKind::Tracked, Some([1, 2, 3]), false);
+        for p in [ON, OFF] {
+            assert_eq!(classify(&hit, p), want);
+            let unmarked = RadarInput {
+                authored: None,
+                ..hit
+            };
+            assert_eq!(classify(&unmarked, p), want);
+        }
+    }
+
+    #[test]
+    fn the_question_mark_has_the_originals_nine_pixels() {
+        let mut p = MYSTERY_PIXELS.to_vec();
+        p.sort_unstable();
+        p.dedup();
+        assert_eq!(p.len(), 9);
+    }
+}

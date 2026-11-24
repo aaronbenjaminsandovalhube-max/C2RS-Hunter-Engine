@@ -46,10 +46,13 @@ pub enum Lock {
     SecretDinos,
     /// Points (0: from the menu's prices).
     SurvivalBudget,
+    /// Whether huntable animals nothing marks, and picked animals marked
+    /// `radar = FALSE`, still show on the radar (blue).
+    SecretRadar,
 }
 
 impl Lock {
-    pub const ALL: [Lock; 8] = [
+    pub const ALL: [Lock; 9] = [
         Lock::DynamicTime,
         Lock::AdvancedObserver,
         Lock::MultiAmmo,
@@ -58,6 +61,7 @@ impl Lock {
         Lock::AllHuntable,
         Lock::SecretDinos,
         Lock::SurvivalBudget,
+        Lock::SecretRadar,
     ];
 
     /// The file's (and the recipe's) name for it.
@@ -71,6 +75,7 @@ impl Lock {
             Lock::AllHuntable => "all_huntable",
             Lock::SecretDinos => "secret_dinos",
             Lock::SurvivalBudget => "survival_budget",
+            Lock::SecretRadar => "secret_radar",
         }
     }
 
@@ -405,5 +410,17 @@ mod tests {
     fn unknown_and_bad_lines_are_skipped() {
         let r = Rules::parse(b"lock nonsense 1\nlock teleport x\nsecret two * Rex\nfoo\n");
         assert!(r.is_empty());
+    }
+
+    #[test]
+    fn the_secret_radar_lock_round_trips_and_older_files_lack_it() {
+        let r = Rules::parse(b"lock secret_radar 0\n");
+        assert_eq!(r.locks, [(Lock::SecretRadar, 0)]);
+        assert!(r.is_locked(Lock::SecretRadar));
+        assert!(Lock::SecretRadar.is_switch());
+        assert_eq!(Rules::parse(r.to_text().as_bytes()), r);
+        // A file from before the lock existed: nothing locked.
+        let old = Rules::parse(b"lock teleport 1\n");
+        assert!(!old.is_locked(Lock::SecretRadar));
     }
 }

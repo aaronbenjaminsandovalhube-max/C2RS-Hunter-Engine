@@ -133,6 +133,7 @@ pub fn layer(vfs: &Vfs, skip: &Skip) -> Result<Option<MemBackend>> {
         trophy_offset: 0,
         trophy_own: usize::MAX,
         trophy_dropped: Default::default(),
+        unmapped: Default::default(),
         hunter: &[],
     };
     let fix = |b: &mut Block| {

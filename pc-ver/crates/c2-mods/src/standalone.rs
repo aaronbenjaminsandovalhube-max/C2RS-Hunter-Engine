@@ -234,23 +234,42 @@ fn renumber(name: &str, prefix: &str, map: &dyn Fn(usize) -> Option<usize>) -> O
 }
 
 /// Renumbers `areaN` / `charN` words of a conditional header.
-fn header(h: &str, area: &dyn Fn(u32) -> Option<u32>, slot: &dyn Fn(u32) -> Option<u32>) -> String {
+///
+/// A word its game has nothing for (an area it has no listed map for, a
+/// huntable slot past its characters) never held in a hunt there, and must
+/// not start to when the numbers move: left as written it would name
+/// whichever area or slot another game has at that number. It is rewritten
+/// to `area_unmappedN` / `char_unmappedN`: no number, so no hunt matches it,
+/// while the block stays whole for what applies every condition (the trophy
+/// room). Each such word as written (`area44`) is added to `unmapped`.
+fn header(
+    h: &str,
+    area: &dyn Fn(u32) -> Option<u32>,
+    slot: &dyn Fn(u32) -> Option<u32>,
+    unmapped: &mut Vec<String>,
+) -> String {
     h.split_whitespace()
         .map(|w| {
             let l = w.to_ascii_lowercase();
             let num = |p: &str| l.strip_prefix(p).and_then(|d| d.parse::<u32>().ok());
             if let Some(n) = num("area") {
                 // The engine's `area0` is area 10.
-                let n = if n == 0 { 10 } else { n };
-                return area(n).map_or_else(|| w.to_string(), |g| format!("area{g}"));
+                let to = area(if n == 0 { 10 } else { n });
+                return to.map_or_else(|| inert(w, "area", unmapped), |g| format!("area{g}"));
             }
             if let Some(n) = num("char") {
-                return slot(n).map_or_else(|| w.to_string(), |g| format!("char{g}"));
+                return slot(n).map_or_else(|| inert(w, "char", unmapped), |g| format!("char{g}"));
             }
             w.to_string()
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// `areaN` as `area_unmappedN` (likewise `char`), noting the word.
+fn inert(w: &str, kind: &str, unmapped: &mut Vec<String>) -> String {
+    unmapped.push(w.to_ascii_lowercase());
+    format!("{kind}_unmapped{}", &w[kind.len()..])
 }
 
 /// A game's weapon file in the shared `WEAPONS` folder: `<mod>_` plus its
@@ -323,6 +342,9 @@ struct Moves<'a> {
     trophy_own: usize,
     /// `tropgroup` links left out (the game has no such group).
     trophy_dropped: std::cell::Cell<usize>,
+    /// `areaN` / `charN` condition words the game has nothing for, made
+    /// inert ([`header`]).
+    unmapped: std::cell::RefCell<Vec<String>>,
     hunter: &'a [usize],
 }
 
@@ -371,7 +393,12 @@ impl Moves<'_> {
         for s in &mut b.subs {
             let n = s.name.to_ascii_lowercase();
             if is_condition(&n) {
-                s.name = header(&s.name, self.area, self.slot);
+                s.name = header(
+                    &s.name,
+                    self.area,
+                    self.slot,
+                    &mut self.unmapped.borrow_mut(),
+                );
             }
             if n.contains("spawninfo") {
                 for e in &mut s.block.entries {

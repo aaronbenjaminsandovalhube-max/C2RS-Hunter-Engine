@@ -1509,3 +1509,12 @@ after every standalone's, and its numbered menu files follow them (base + Fallen
 weapon 16, `WEAPON7.tga` becomes `WEAPON16.tga`, Camo Pistol stays weapon 7 with its own picture and
 ammunition icon). Its menu entry is listed only when its own `_MENU.TXT` lists it. Fallen Kings' grouped
 licences, their slots and their contextual resolution do not involve weapons and are unchanged.
+
+## Condition words that name nothing (D3)
+
+A standalone's `overwrite` / `addition` header can name an `areaN` or `charN` its own game does not have
+(Fallen Kings: `area8`, `area9`, `area44`). Moved to a combined game as written, such a word named another
+game's map or slot. The combine now rewrites it to `area_unmappedN` / `char_unmappedN`: the block is kept
+and holds nowhere a number is needed (a hunt), only where every condition applies (the trophy room), as in
+its own game. Packed variants and `overwrite` blocks keyed by a variant's species are unaffected: variant
+indices follow the combiner's character provenance, not these words. See `DECISIONS.md` "C6 remediation".

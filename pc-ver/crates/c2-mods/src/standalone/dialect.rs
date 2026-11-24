@@ -252,13 +252,18 @@ pub fn spawn_layer(vfs: &Vfs) -> Result<Option<MemBackend>> {
 /// A donor's slot condition (`overwrite char5 { ... spawninfo{} }`) as one
 /// for slot `n`: only its spawn part (its other keys are the donor's own).
 fn slot_condition(s: &mut Sub, donor_slot: Option<i32>, n: usize) {
-    s.name = header(&s.name, &Some, &|c| {
-        Some(if Some(c as i32) == donor_slot {
-            n as u32
-        } else {
-            c
-        })
-    });
+    s.name = header(
+        &s.name,
+        &Some,
+        &|c| {
+            Some(if Some(c as i32) == donor_slot {
+                n as u32
+            } else {
+                c
+            })
+        },
+        &mut Vec::new(),
+    );
     s.block.entries.clear();
     s.block.subs.retain(|x| crate::loose::is_spawn_sub(&x.name));
 }

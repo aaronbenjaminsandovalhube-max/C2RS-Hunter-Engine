@@ -522,6 +522,7 @@ impl Combined<'_> {
             trophy_offset: table_subs(&self.res, "trophytable", "trophygroup").len(),
             trophy_own: table_subs(&g.res, "trophytable", "trophygroup").len(),
             trophy_dropped: Default::default(),
+            unmapped: Default::default(),
             hunter: &hunter_map,
         };
         // Its trophy groups, whole and in order: authored content is kept,
@@ -610,6 +611,18 @@ impl Combined<'_> {
                 "- **{}**: {} `tropgroup` link(s) name a trophy group the game does not have: left out\n",
                 g.name,
                 moves.trophy_dropped.get()
+            ));
+        }
+        let unmapped = moves.unmapped.take();
+        if !unmapped.is_empty() {
+            let mut words = unmapped.clone();
+            words.sort();
+            words.dedup();
+            self.report.push_str(&format!(
+                "- **{}**: {} condition word(s) name an area or character the game does not have ({}): made inert, so they match no hunt (they still apply where every condition does, as in the trophy room)\n",
+                g.name,
+                unmapped.len(),
+                words.join(", ")
             ));
         }
         if let Some(b) = own_hunter {

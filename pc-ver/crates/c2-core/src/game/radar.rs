@@ -124,6 +124,15 @@ pub const MYSTERY_PIXELS: [(i32, i32); 9] = [
     (1, 3),
 ];
 
+impl crate::game::HuntOptions {
+    /// The radar policy these options select.
+    pub fn radar_policy(&self) -> RadarPolicy {
+        RadarPolicy {
+            secret_dinos: self.secret_radar,
+        }
+    }
+}
+
 impl Hunt {
     /// The radar dot for `c`, or `None`. `water` is the front end's water
     /// setting. A tracked animal is drawn even without the radar equipment
@@ -131,9 +140,7 @@ impl Hunt {
     /// animal, which the caller checks.
     pub fn radar_dot(&self, c: &Character, water: bool) -> Option<RadarDot> {
         let tuning = self.herd.species.get(c.ctype).map(|s| &s.tuning);
-        let policy = RadarPolicy {
-            secret_dinos: self.opts.secret_radar,
-        };
+        let policy = self.opts.radar_policy();
         classify(
             &RadarInput {
                 tracked: c.tracked.map(|(rgb, _)| rgb),

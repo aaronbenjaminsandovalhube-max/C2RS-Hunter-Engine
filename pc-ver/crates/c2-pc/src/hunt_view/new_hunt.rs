@@ -392,3 +392,138 @@ fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup
         tracing::info!("hardcore hunt ruleset on");
     }
 }
+
+#[cfg(test)]
+mod radar_lock_tests {
+    use super::*;
+    use crate::settings::PcSettings;
+    use c2_core::game::radar::{classify, RadarInput, RadarKind};
+    use c2_formats::rules::Rules;
+
+    /// A `HUNTDAT` folder holding `rules` as `_RULES.TXT`.
+    fn huntdat(name: &str, rules: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("c2rs-radar-lock-{name}-{}", std::process::id()))
+            .join("HUNTDAT");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(dir.join("_RULES.TXT"), rules).expect("rules file");
+        dir
+    }
+
+    fn setup(pc: PcSettings) -> HuntSetup {
+        HuntSetup {
+            game_dir: PathBuf::new(),
+            map: PathBuf::from("HUNTDAT/AREAS/AREA1.MAP"),
+            time: c2_core::area::TimeOfDay::Day,
+            seed: Some(1),
+            targets: c2_formats::bits::Bits::NONE,
+            weapons: 0,
+            double_ammo: false,
+            night_vision: false,
+            flashlight: false,
+            advanced_binoculars: false,
+            scuba: false,
+            observer: false,
+            survival: None,
+            hardcore: false,
+            reg: 0,
+            from_menu: false,
+            pc,
+        }
+    }
+
+    /// The dot of an unpicked huntable animal nothing marks.
+    fn unmarked(opts: &HuntOptions) -> Option<RadarKind> {
+        classify(
+            &RadarInput {
+                huntable: true,
+                ..Default::default()
+            },
+            opts.radar_policy(),
+        )
+        .map(|d| d.kind)
+    }
+
+    /// The whole path: `_RULES.TXT` file, the player's settings file, the
+    /// lock, the hunt's options, the radar dot.
+    #[test]
+    fn a_rules_file_lock_reaches_the_radar_through_the_hunt_options() {
+        let own = PcSettings::parse("secret_radar = 1\n");
+        let sav = c2_formats::sav::Options::default();
+
+        // No lock: the player's own value decides.
+        let free = Rules::parse(b"");
+        let opts = hunt_options(&sav, &setup(crate::instance_rules::apply(own, &free)));
+        assert_eq!(unmarked(&opts), Some(RadarKind::Secret));
+        let off = PcSettings::parse("secret_radar = 0\n");
+        let opts = hunt_options(&sav, &setup(crate::instance_rules::apply(off, &free)));
+        assert_eq!(unmarked(&opts), None);
+
+        // A rules file locking it off beats the player's on.
+        let dir = huntdat("off", "lock secret_radar 0\n");
+        let rules = crate::instance_rules::read(&dir);
+        assert!(rules.is_locked(c2_formats::rules::Lock::SecretRadar));
+        let locked = crate::instance_rules::apply(own, &rules);
+        assert_eq!(locked.secret_radar, 0);
+        let opts = hunt_options(&sav, &setup(locked));
+        assert!(!opts.secret_radar);
+        assert_eq!(unmarked(&opts), None);
+
+        // A rules file locking it on beats the player's off.
+        let dir = huntdat("on", "lock secret_radar 1\n");
+        let rules = crate::instance_rules::read(&dir);
+        let opts = hunt_options(&sav, &setup(crate::instance_rules::apply(off, &rules)));
+        assert_eq!(unmarked(&opts), Some(RadarKind::Secret));
+    }
+
+    /// Authored `radar = TRUE` keeps its colour and "?" in either mode.
+    #[test]
+    fn locked_off_still_shows_authored_marks() {
+        let locked = crate::instance_rules::apply(
+            PcSettings::default(),
+            &Rules::parse(b"lock secret_radar 0\n"),
+        );
+        let opts = hunt_options(&c2_formats::sav::Options::default(), &setup(locked));
+        let d = classify(
+            &RadarInput {
+                authored: Some(true),
+                rgb: Some([1, 2, 3]),
+                mystery: true,
+                huntable: true,
+                ..Default::default()
+            },
+            opts.radar_policy(),
+        )
+        .expect("authored mark");
+        assert_eq!(
+            (d.kind, d.rgb, d.mystery),
+            (RadarKind::Authored, Some([1, 2, 3]), true)
+        );
+    }
+
+    /// Hunt in a locked instance, store, then open an unlocked one: the
+    /// player's own preference is back, and precedence is lock > own.
+    #[test]
+    fn switching_from_a_locked_recipe_to_an_unlocked_one_restores_the_preference() {
+        let file = PcSettings::parse("secret_radar = 1\nteleport = 1\ndynamic_time = 0\n");
+        let locked = Rules::parse(b"lock secret_radar 0\nlock teleport 0\n");
+        let shown = crate::instance_rules::apply(file, &locked);
+        assert_eq!((shown.secret_radar, shown.teleport), (0, 0));
+        // The player changes an unlocked setting while locked, then it is stored.
+        let mut edited = shown;
+        edited.dynamic_time = 1;
+        let stored = crate::instance_rules::unapply(edited, &file, &locked);
+        let text = stored.to_text();
+        // Next launch: the other recipe has no locks.
+        let reloaded = PcSettings::parse(&text);
+        let unlocked = crate::instance_rules::apply(reloaded, &Rules::parse(b""));
+        assert_eq!(unlocked.secret_radar, 1, "own preference restored");
+        assert_eq!(unlocked.teleport, 1, "other locks restore too");
+        assert_eq!(unlocked.dynamic_time, 1, "unlocked edits are kept");
+        // And a locked recipe again re-applies its value, not the stored one.
+        assert_eq!(
+            crate::instance_rules::apply(reloaded, &locked).secret_radar,
+            0
+        );
+    }
+}

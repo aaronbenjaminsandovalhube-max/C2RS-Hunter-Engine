@@ -8300,3 +8300,15 @@ Presentation only; no registry, recipe or identity change, no answer rewritten.
 - **Behaviour** (`c2_core::game::radar::RadarPolicy`, `HuntOptions::secret_radar`; PC, 3DS and Wii U all go through `Hunt::radar_dot`). On: unmarked huntables blue as before; authored `radar = TRUE` keeps its colour and "?"; a picked animal marked `radar = FALSE` is **blue** (was green in P1) so it reads apart from normal targets. Off: the original's visibility: authored `FALSE` hidden even when picked, unmarked unpicked huntables hidden, picked animals without a flag green, authored `TRUE` unchanged, tracker hits unchanged, water setting unchanged. This closes the open decision of D60 (`RadarPolicy::CURRENT` is gone; approved by the owner).
 - **Not touched.** Spawning, AI, eligibility, species identity, scoring, trophies, Field Guide, records, species IDs. A Play Vanilla (classic) session does not force the setting; it keeps the player's or the lock's value.
 - **Tests.** `game::radar::tests` (both modes: roamer, authored-`FALSE` pick, authored `TRUE` colour and "?", aquatic with and without the water setting, tracker precedence, default on), `game::tests::wildlife` (`Hunt::radar_dot` through `opts.secret_radar`), `tests/radar_authored.rs` (Fallen Kings Callovosaurus and Bilewaters' huntable Hornet from the real `_RES.TXT`, via `C2_FALLEN_KINGS_RES` / `C2_BILEWATERS_RES`), `c2-formats` `rules` (lock round trip, older file), `c2-mods` `rules` (recipe key to file, absent key, recipe round trip), `c2-pc` `instance_rules` (default on, older settings file, lock overrides and stores the player's own, row mapping). The 3DS and Wii U front ends have no host tests; they compile against the same core and the platform builds were checked.
+
+Follow-up (lock persistence): a lock is applied in memory only, on every
+platform, and the settings file keeps the player's own value, so a recipe
+without the lock shows it again. PC and 3DS already stored it that way
+(`unapply`); the Wii U probe wrote the locked value, for all locks, and now
+writes the value its settings file had (`hunt_setup::unlock`; `lock_field`
+is the one lock-to-field map `apply_locks` also uses). PC has end-to-end
+tests (rules file, settings, lock, `HuntOptions`, radar dot, and locked to
+unlocked recipe). The Wii U probe is a `no_std` staticlib whose
+`hunt_setup` module depends on the install and the C side, so it has no
+host test; extracting the pure mapping would need `HuntChoice` moved out
+of it and was not done. That path stays a hardware check.

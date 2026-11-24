@@ -1430,7 +1430,7 @@ source name back. Area restrictions of an add-on's animals apply to the appended
 addition (an `areatable` row) keeps its former single key until its table is remapped (C5-C). Whole games used
 as add-ons (Genesis Redux, Anachronous, Bilewaters) are a test of the merge, not a supported workflow: their
 characters now survive and their spawn and pack groups are kept and their links followed (C5-A, DECISIONS "C5-A"),
-but trophy and area tables of standalones are not restored (C5-B, C5-C); a whole game's menu and weapons are
+but a standalone's area tables are not restored (C5-C; its trophy table is, C5-B); a whole game's menu and weapons are
 merged as an add-on's (C1, C2), which does not make it a supported add-on.
 
 Spawn, pack and trophy groups are not part of a character's identity but its links to them are positional
@@ -1438,7 +1438,9 @@ Spawn, pack and trophy groups are not part of a character's identity but its lin
 conditions). An add-on is read against the base game's groups: a group equal to the base's keeps its index, a changed
 one replaces it (a conflict between add-ons is reported, the later wins), a new one is appended after the combined
 game's with an explicit source-to-combined map, and its characters' links are translated; a link to a group its game
-lacks is omitted, never left on another source's group (C5-A). Contextual identities (P6) can read the add-on's own
+lacks is omitted, never left on another source's group (C5-A). A standalone's trophy groups follow the base's in the
+combine, in source order, and its `tropgroup` numbers move with them; a new trophy table is written before the
+characters, as the engine reads it (C5-B, C5-D, DECISIONS "C5-D and C5-B"). Contextual identities (P6) can read the add-on's own
 group through `ModSource::renamed`'s sibling data; nothing about species or variant ids changes.
 
 ### 8.30 Menu identity under add-ons, and Fallen Kings' grouped licences (C1)

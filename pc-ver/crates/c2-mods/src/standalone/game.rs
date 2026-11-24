@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use c2_formats::car::Car;
 use c2_formats::menu_txt::MenuData;
-use c2_formats::res_txt::{c_atoi, Block, Entry, ResTxt, Sub};
+use c2_formats::res_txt::{c_atoi, Block, Entry, ResTxt, Section, Sub};
 use c2_vfs::key;
 
 use super::{
@@ -173,11 +173,13 @@ impl Combined<'_> {
         let groups_before = [
             table_subs(&self.res, "spawntable", "spawngroup").len(),
             table_subs(&self.res, "packtable", "packgroup").len(),
+            table_subs(&self.res, "trophytable", "trophygroup").len(),
         ];
         let (added, renames, characters, indices) = self.add_res(&g, &num, &gone, &new_weapons);
         let groups = [
             groups_before[0]..table_subs(&self.res, "spawntable", "spawngroup").len(),
             groups_before[1]..table_subs(&self.res, "packtable", "packgroup").len(),
+            groups_before[2]..table_subs(&self.res, "trophytable", "trophygroup").len(),
         ];
         if let Some(u) = gone
             .hidden
@@ -513,8 +515,26 @@ impl Combined<'_> {
             slot: &|n| num.slot(n),
             spawn_offset: table_subs(&self.res, "spawntable", "spawngroup").len(),
             pack_offset: table_subs(&self.res, "packtable", "packgroup").len(),
+            trophy_offset: table_subs(&self.res, "trophytable", "trophygroup").len(),
+            trophy_own: table_subs(&g.res, "trophytable", "trophygroup").len(),
+            trophy_dropped: Default::default(),
             hunter: &hunter_map,
         };
+        // Its trophy groups, whole and in order: authored content is kept,
+        // only the numbers that name them move (`Moves::tropgroups`). The
+        // table is read before the characters (C5-D).
+        let trophy: Vec<Sub> = table_subs(&g.res, "trophytable", "trophygroup")
+            .into_iter()
+            .cloned()
+            .collect();
+        if !trophy.is_empty() {
+            let sec = trophy_section_mut(&mut self.res);
+            let at = sec.entries.len();
+            sec.subs.extend(trophy.into_iter().map(|mut s| {
+                s.at = at;
+                s
+            }));
+        }
         for (table, sub) in [("spawntable", "spawngroup"), ("packtable", "packgroup")] {
             let mut add: Vec<Sub> = table_subs(&g.res, table, sub)
                 .into_iter()
@@ -580,6 +600,13 @@ impl Combined<'_> {
             indices.push((g.origin[at], combined));
             section_mut(&mut self.res, "characters").blocks.push(b);
             added += 1;
+        }
+        if moves.trophy_dropped.get() > 0 {
+            self.report.push_str(&format!(
+                "- **{}**: {} `tropgroup` link(s) name a trophy group the game does not have: left out\n",
+                g.name,
+                moves.trophy_dropped.get()
+            ));
         }
         if let Some(b) = own_hunter {
             section_mut(&mut self.res, "characters").blocks.push(b);
@@ -658,4 +685,32 @@ impl Combined<'_> {
         }
         section_mut(&mut self.menu, "prices").entries.extend(prices);
     }
+}
+
+/// The game's trophy table (the last, when it has several), made ahead of
+/// the characters when there is none: `tropgroup` binds only to groups read
+/// before the character (`mee::Tables::read`).
+fn trophy_section_mut(res: &mut ResTxt) -> &mut Section {
+    let named = |s: &Section| s.name.to_ascii_lowercase().contains("trophytable");
+    let at = match res.sections.iter().rposition(named) {
+        Some(i) => i,
+        None => {
+            let at = res
+                .sections
+                .iter()
+                .position(|s| s.name.eq_ignore_ascii_case("characters"))
+                .unwrap_or(res.sections.len());
+            res.sections.insert(
+                at,
+                Section {
+                    name: "trophytable".into(),
+                    blocks: Vec::new(),
+                    entries: Vec::new(),
+                    subs: Vec::new(),
+                },
+            );
+            at
+        }
+    };
+    &mut res.sections[at]
 }

@@ -125,6 +125,22 @@ struct Case {
 }
 
 fn run(i: usize, c: &Case, p: &Paths) -> (ResTxt, ResTxt, c2_mods::Pack, usize) {
+    let (a, b, pk, n, _) = run_full(i, c, p);
+    (a, b, pk, n)
+}
+
+/// [`run`], also with where each combined game's groups went.
+fn run_full(
+    i: usize,
+    c: &Case,
+    p: &Paths,
+) -> (
+    ResTxt,
+    ResTxt,
+    c2_mods::Pack,
+    usize,
+    c2_mods::table_merge::Layout,
+) {
     let out = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../(testing)/real-tables-{}-{i}",
         std::process::id()
@@ -149,9 +165,23 @@ fn run(i: usize, c: &Case, p: &Paths) -> (ResTxt, ResTxt, c2_mods::Pack, usize) 
         .collect();
     let pk = add_on_sources(&out, sources, &built, &o, &Default::default()).expect("add-ons");
     let base_chars = built.base_chars;
+    let ids: Vec<String> = c
+        .games
+        .iter()
+        .map(|g| {
+            if *g == p.fk {
+                "fk".into()
+            } else if *g == p.gr {
+                "gr".into()
+            } else {
+                g.display().to_string()
+            }
+        })
+        .collect();
+    let layout = built.layout(&ids);
     let res = (written(&none), written(&pk));
     let _ = std::fs::remove_dir_all(&out);
-    (res.0, res.1, pk, base_chars)
+    (res.0, res.1, pk, base_chars, layout)
 }
 
 #[test]
@@ -455,4 +485,210 @@ fn real_add_on_trophy_spots_are_what_the_engine_binds() {
         }
     }
     assert!(report_only() || failed.is_empty(), "{failed:?}");
+}
+
+/// Spots a character gets through its `trophygroup`s (not inline ones), as
+/// the engine binds them: (name, `tropPos` list).
+fn group_spots(res: &ResTxt) -> Vec<(String, Vec<usize>)> {
+    let hunt = c2_formats::mee::Hunt {
+        area: None,
+        time: 1,
+        picked: c2_formats::bits::Bits::NONE,
+    };
+    let t = c2_formats::mee::Tables::read(res, &hunt);
+    res.section("characters")
+        .expect("characters")
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let mut v: Vec<usize> = t
+                .trophies
+                .iter()
+                .filter(|s| s.group.is_some() && s.chars.contains(&i))
+                .map(|s| s.pos)
+                .collect();
+            v.sort_unstable();
+            (name(b), v)
+        })
+        .collect()
+}
+
+/// C5-B: Fallen Kings' and Genesis Redux's own trophy groups reach their
+/// own animals in every combination (`C2_PROBE_REPORT_ONLY=1` prints only).
+#[test]
+fn real_standalone_trophy_groups_are_preserved() {
+    let Some(p) = paths() else {
+        eprintln!("skipped: local source/ assets not present");
+        return;
+    };
+    let own = |dir: &Path| {
+        let r = parse(
+            &std::fs::read(dir.join("HUNTDAT/_RES.TXT"))
+                .or_else(|_| std::fs::read(dir.join("HUNTDAT/_res.txt")))
+                .expect("own"),
+        );
+        let groups = c2_mods::table_merge::View::of(&r);
+        let n = groups.len(c2_mods::table_merge::Link::Trophy);
+        let spots = group_spots(&r);
+        (n, spots)
+    };
+    let read_own = |dir: &Path| {
+        parse(
+            &std::fs::read(dir.join("HUNTDAT/_RES.TXT"))
+                .or_else(|_| std::fs::read(dir.join("HUNTDAT/_res.txt")))
+                .expect("own"),
+        )
+    };
+    let (fk_res, gr_res) = (read_own(&p.fk), read_own(&p.gr));
+    let (fk_n, fk) = own(&p.fk);
+    let (gr_n, gr) = own(&p.gr);
+    let total = |v: &[(String, Vec<usize>)]| v.iter().map(|(_, s)| s.len()).sum::<usize>();
+    let linked = |v: &[(String, Vec<usize>)]| v.iter().filter(|(_, s)| !s.is_empty()).count();
+    println!(
+        "source: Fallen Kings {fk_n} groups, {} characters, {} authored group spots; Genesis Redux {gr_n} groups, {} characters, {} spots",
+        linked(&fk),
+        total(&fk),
+        linked(&gr),
+        total(&gr)
+    );
+    let mut failed = Vec::new();
+    for (label, games, owners) in [
+        ("FK", vec![p.fk.clone()], vec![("FK", &fk)]),
+        ("GR", vec![p.gr.clone()], vec![("GR", &gr)]),
+        (
+            "FK+GR",
+            vec![p.fk.clone(), p.gr.clone()],
+            vec![("FK", &fk), ("GR", &gr)],
+        ),
+        (
+            "GR+FK",
+            vec![p.gr.clone(), p.fk.clone()],
+            vec![("GR", &gr), ("FK", &fk)],
+        ),
+    ] {
+        let c = Case {
+            label: "trophies",
+            overlay: true,
+            games,
+            addons: vec![],
+        };
+        let (_, after, pk, _, layout) = run_full(400 + failed.len(), &c, &p);
+        let got = group_spots(&after);
+        let v = c2_mods::table_merge::View::of(&after);
+        println!(
+            "== {label}: combined trophy groups {}; dangling {} cross {} ambiguous {}",
+            v.len(c2_mods::table_merge::Link::Trophy),
+            pk.tables.count(Class::Dangling),
+            pk.tables.count(Class::CrossSource),
+            pk.tables.count(Class::Ambiguous)
+        );
+        for (src, spots) in owners {
+            // The game's characters, in order, are where its indices put them.
+            let want = total(spots);
+            let kept: usize = spots
+                .iter()
+                .filter(|(_, s)| !s.is_empty())
+                .map(|(n, s)| {
+                    let same = |m: &str| m == n || m.starts_with(&format!("{n} ("));
+                    let has = got.iter().any(|(m, g)| same(m) && g == s);
+                    if has {
+                        s.len()
+                    } else {
+                        0
+                    }
+                })
+                .sum();
+            println!("   {src}: authored group spots {want}, resolved identically {kept}");
+            // The game's own trophy groups, spot for spot, where they went.
+            let id = src.to_lowercase();
+            let (own_res, _) = if src == "FK" {
+                (&fk_res, 0)
+            } else {
+                (&gr_res, 0)
+            };
+            let own_spots = group_tropinfos(own_res, 0..usize::MAX);
+            let range = layout
+                .games
+                .iter()
+                .find(|x| x.source == id)
+                .map(|x| x.groups[2].clone())
+                .expect("placed");
+            let moved = group_tropinfos(&after, range.clone());
+            println!(
+                "   {src}: group spots authored {own_spots}, in combined groups {range:?}: {moved}"
+            );
+            if own_spots != moved {
+                failed.push(format!("{label}/{src}: group spots {moved}/{own_spots}"));
+            }
+            if kept != want {
+                failed.push(format!("{label}/{src}: {kept}/{want}"));
+            }
+        }
+        // Positions several groups of different sources share (reported only).
+        let t = c2_formats::mee::Tables::read(
+            &after,
+            &c2_formats::mee::Hunt {
+                area: None,
+                time: 1,
+                picked: c2_formats::bits::Bits::NONE,
+            },
+        );
+        let src_of = |g: i32| -> String {
+            let g = g as usize;
+            if g < layout.base[2] {
+                return "base".into();
+            }
+            layout
+                .games
+                .iter()
+                .find(|x| x.groups[2].contains(&g))
+                .map_or("add-on".into(), |x| x.source.clone())
+        };
+        let mut by_pos: std::collections::BTreeMap<
+            usize,
+            std::collections::BTreeSet<(String, i32)>,
+        > = Default::default();
+        for s in t.trophies.iter().filter(|s| s.group.is_some()) {
+            let g = s.group.unwrap_or(0);
+            by_pos.entry(s.pos).or_default().insert((src_of(g), g));
+        }
+        let cross: Vec<_> = by_pos
+            .iter()
+            .filter(|(_, v)| {
+                v.iter()
+                    .map(|(s, _)| s)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    > 1
+            })
+            .collect();
+        println!(
+            "   group spots {}; landing cells they use {} (highest {}); positions shared by groups of different sources: {}",
+            t.trophies.iter().filter(|s| s.group.is_some()).count(),
+            by_pos.len(),
+            by_pos.keys().max().copied().unwrap_or(0),
+            cross.len()
+        );
+        for (pos, v) in cross.iter().take(8) {
+            println!("     tropPos {pos}: {v:?}");
+        }
+    }
+    assert!(report_only() || failed.is_empty(), "{failed:?}");
+}
+
+/// `tropinfo` spots held by the trophy groups numbered in `range`.
+fn group_tropinfos(res: &ResTxt, range: std::ops::Range<usize>) -> usize {
+    c2_mods::table_merge::groups(res, c2_mods::table_merge::Link::Trophy)
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| range.contains(i))
+        .map(|(_, g)| {
+            g.block
+                .subs
+                .iter()
+                .filter(|s| s.name.contains("tropinfo"))
+                .count()
+        })
+        .sum()
 }

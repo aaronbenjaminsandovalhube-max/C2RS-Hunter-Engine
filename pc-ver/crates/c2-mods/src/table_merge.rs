@@ -29,9 +29,9 @@
 //!
 //! Only group numbers move. Conditional headers (`overwrite char2 area1`),
 //! `callNo`, `fearCall`, `dontFear`, `charN` and `menuSlot` are not
-//! group references and are never touched. Trophy tables of standalones
-//! are not carried by the combine (C5-B) and area tables stay keyed
-//! as before (C5-C): this module changes neither.
+//! group references and are never touched. Standalones' trophy tables are
+//! carried by the combine (C5-B) like their spawn and pack tables; area
+//! tables stay keyed as before (C5-C): this module does not change them.
 //!
 //! [`Plan::check`] classifies every link of the merged game: valid (its
 //! target is what its source meant), dangling, pointing at another source's
@@ -101,8 +101,9 @@ pub struct Layout {
 pub struct GameLayout {
     /// Its recipe source ID (or a placeholder).
     pub source: String,
-    /// Its spawn and pack groups in the combined game.
-    pub groups: [Range<usize>; 2],
+    /// Its spawn, pack and trophy groups in the combined game, per
+    /// [`Link`] (`idx`).
+    pub groups: [Range<usize>; 3],
     /// Its characters' indices in the combined game.
     pub chars: Vec<usize>,
 }
@@ -121,14 +122,12 @@ impl Layout {
         if g < self.base[l.idx()] {
             return Owner::Base;
         }
-        if l != Link::Trophy {
-            if let Some(i) = self
-                .games
-                .iter()
-                .position(|x| x.groups[l.idx()].contains(&g))
-            {
-                return Owner::Game(i);
-            }
+        if let Some(i) = self
+            .games
+            .iter()
+            .position(|x| x.groups[l.idx()].contains(&g))
+        {
+            return Owner::Game(i);
         }
         match appended.iter().find(|(at, _)| *at == g) {
             Some(&(_, m)) => Owner::AddOn(m),
@@ -167,7 +166,7 @@ fn table_sections(res: &ResTxt, l: Link) -> Vec<usize> {
 }
 
 /// `l`'s groups, in number order.
-pub(crate) fn groups(res: &ResTxt, l: Link) -> Vec<&Sub> {
+pub fn groups(res: &ResTxt, l: Link) -> Vec<&Sub> {
     let (_, sub) = l.table();
     table_sections(res, l)
         .into_iter()
@@ -320,7 +319,7 @@ impl<'a> View<'a> {
         View(LINKS.map(|l| groups(res, l)))
     }
 
-    pub(crate) fn len(&self, l: Link) -> usize {
+    pub fn len(&self, l: Link) -> usize {
         self.0[l.idx()].len()
     }
 

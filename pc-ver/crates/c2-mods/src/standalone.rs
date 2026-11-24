@@ -84,8 +84,8 @@ pub struct Placed {
     pub indices: Vec<(usize, usize)>,
     /// Its kept areas: own stem (`area2`) -> stem in the combined game.
     pub areas: Vec<(String, String)>,
-    /// Its spawn and pack groups in the combined game (C5-A).
-    pub groups: [std::ops::Range<usize>; 2],
+    /// Its spawn, pack and trophy groups in the combined game (C5-A, C5-B).
+    pub groups: [std::ops::Range<usize>; 3],
     /// The game's own name, for reports.
     pub name: String,
 }
@@ -315,11 +315,50 @@ struct Moves<'a> {
     slot: &'a dyn Fn(u32) -> Option<u32>,
     spawn_offset: usize,
     pack_offset: usize,
+    /// Trophy groups before the game's: its `tropgroup` numbers move by
+    /// this (C5-B).
+    trophy_offset: usize,
+    /// Trophy groups the game has; a `tropgroup` past them links nothing in
+    /// its own game and is left out, never to land on the next game's group.
+    trophy_own: usize,
+    /// `tropgroup` links left out (the game has no such group).
+    trophy_dropped: std::cell::Cell<usize>,
     hunter: &'a [usize],
 }
 
 impl Moves<'_> {
+    /// Moves `tropgroup` (a character's, or a condition's own) to the
+    /// combined trophy table, in the order the entries are. A link no group
+    /// answers is left out: the entry goes and the positions of the
+    /// sub-blocks after it follow.
+    fn tropgroups(&self, b: &mut Block) {
+        let mut e = 0;
+        while e < b.entries.len() {
+            if !b.entries[e].key.eq_ignore_ascii_case("tropgroup") {
+                e += 1;
+                continue;
+            }
+            let v = c_atoi(&b.entries[e].value);
+            match usize::try_from(v).ok().filter(|&g| g < self.trophy_own) {
+                Some(g) => {
+                    b.entries[e].value = (g + self.trophy_offset).to_string();
+                    e += 1;
+                }
+                None => {
+                    b.entries.remove(e);
+                    self.trophy_dropped.set(self.trophy_dropped.get() + 1);
+                    for s in &mut b.subs {
+                        if s.at > e {
+                            s.at -= 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn block(&self, b: &mut Block) {
+        self.tropgroups(b);
         for e in &mut b.entries {
             let k = e.key.to_ascii_lowercase();
             if k == "callno" || k == "fearcall" || k == "dontfear" {
@@ -427,7 +466,7 @@ pub struct Built {
     /// it, and add-ons' `_MENU.TXT` changes are read against it (C1).
     pub base_menu: ResTxt,
     /// The base game's spawn, pack and trophy groups (the games' come
-    /// after, trophy groups not at all: C5-B).
+    /// after).
     pub base_groups: [usize; 3],
 }
 
@@ -482,7 +521,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         areas: (1..=base_area_count)
             .map(|n| (format!("area{n}"), format!("area{n}")))
             .collect(),
-        groups: [0..0, 0..0],
+        groups: [0..0, 0..0, 0..0],
         name: "base".into(),
     };
 

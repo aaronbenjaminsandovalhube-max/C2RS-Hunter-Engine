@@ -170,7 +170,15 @@ impl Combined<'_> {
 
         let (new_weapons, shared) = self.weapons(&g, skip, &mut num);
         self.place_files(&g, &num, w0);
+        let groups_before = [
+            table_subs(&self.res, "spawntable", "spawngroup").len(),
+            table_subs(&self.res, "packtable", "packgroup").len(),
+        ];
         let (added, renames, characters, indices) = self.add_res(&g, &num, &gone, &new_weapons);
+        let groups = [
+            groups_before[0]..table_subs(&self.res, "spawntable", "spawngroup").len(),
+            groups_before[1]..table_subs(&self.res, "packtable", "packgroup").len(),
+        ];
         if let Some(u) = gone
             .hidden
             .keys()
@@ -198,6 +206,8 @@ impl Combined<'_> {
         self.placed.push(Placed {
             characters,
             indices,
+            groups,
+            name: g.name.clone(),
             areas: num
                 .kept_areas
                 .iter()

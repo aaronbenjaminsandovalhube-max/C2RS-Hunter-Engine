@@ -84,6 +84,10 @@ pub struct Placed {
     pub indices: Vec<(usize, usize)>,
     /// Its kept areas: own stem (`area2`) -> stem in the combined game.
     pub areas: Vec<(String, String)>,
+    /// Its spawn and pack groups in the combined game (C5-A).
+    pub groups: [std::ops::Range<usize>; 2],
+    /// The game's own name, for reports.
+    pub name: String,
 }
 
 mod dialect;
@@ -422,6 +426,9 @@ pub struct Built {
     /// read before the games were appended: the combined menu starts with
     /// it, and add-ons' `_MENU.TXT` changes are read against it (C1).
     pub base_menu: ResTxt,
+    /// The base game's spawn, pack and trophy groups (the games' come
+    /// after, trophy groups not at all: C5-B).
+    pub base_groups: [usize; 3],
 }
 
 /// Builds the modpack: `bases` (vanilla, then the Modder's Edition overlay)
@@ -463,6 +470,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
     let base_area_count = base_menu.areas.len() as u32;
     let base_chars = blocks(&res, "characters").len();
     let base_weapons = blocks(&res, "weapons").len();
+    let base_groups = crate::table_merge::Layout::of(&res).base;
     let base = Placed {
         characters: blocks(&res, "characters")
             .iter()
@@ -474,6 +482,8 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         areas: (1..=base_area_count)
             .map(|n| (format!("area{n}"), format!("area{n}")))
             .collect(),
+        groups: [0..0, 0..0],
+        name: "base".into(),
     };
 
     // The hunter model all kills are merged into.
@@ -567,6 +577,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         base,
         games: c.placed,
         base_menu: base_menu_res,
+        base_groups,
     })
 }
 
@@ -589,6 +600,25 @@ pub fn add_ons(
 }
 
 impl Built {
+    /// Whose spawn, pack and trophy groups the combined game's are (`ids`:
+    /// the games' recipe source IDs, in `games` order).
+    pub fn layout(&self, ids: &[String]) -> crate::table_merge::Layout {
+        crate::table_merge::Layout {
+            base: self.base_groups,
+            base_chars: self.base_chars,
+            games: self
+                .games
+                .iter()
+                .enumerate()
+                .map(|(i, g)| crate::table_merge::GameLayout {
+                    source: ids.get(i).cloned().unwrap_or_else(|| g.name.clone()),
+                    groups: g.groups.clone(),
+                    chars: g.indices.iter().map(|&(_, c)| c).collect(),
+                })
+                .collect(),
+        }
+    }
+
     /// The base and each game (`ids`: their recipe source IDs, in `games`
     /// order) as variant sources already in the combined game.
     pub fn residents(&self, ids: &[String]) -> Vec<crate::variants::Resident> {
@@ -714,6 +744,16 @@ pub fn add_on_sources(
         .get_or_insert_with(|| built.base_menu.clone());
     // Their weapons against the base game's own (C2).
     opts.base_weapons.get_or_insert(built.base_weapons);
+    // And their spawn, pack and trophy groups (C5-A).
+    if opts.tables.is_none() {
+        let ids: Vec<String> = opts
+            .residents
+            .iter()
+            .skip(1)
+            .map(|r| r.source.clone())
+            .collect();
+        opts.tables = Some(built.layout(&ids));
+    }
     let mut pack = crate::build_with(&bases, sources, &opts)?;
     // The blocks the add-ons appended, by where the merge put them (not by
     // name: a base animal may share one).

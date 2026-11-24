@@ -1,0 +1,374 @@
+//! C5-A real-mod validation (local `source/` assets; skipped when absent).
+//! Add-ons made for the base game over combined games: every spawn, pack
+//! and trophy link of an add-on's characters must resolve to the group its
+//! own game meant (the group's content, compared through the links it
+//! holds), no standalone's link may change, and an add-on's intended change
+//! to a base group must survive. `-- --nocapture` prints the per-case
+//! report; `C2_PROBE_REPORT_ONLY=1` prints without asserting.
+#![allow(clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+
+use c2_formats::res_txt::{Block, ResTxt};
+use c2_mods::standalone::{add_on_sources, build, Ambients, Options};
+use c2_mods::table_merge::Class;
+
+fn game_root(dir: &Path) -> Option<PathBuf> {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).ok()?.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if e.file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("huntdat")
+                    && p.join("_RES.TXT").exists()
+                {
+                    return Some(d);
+                }
+                stack.push(p);
+            }
+        }
+    }
+    None
+}
+
+fn parse(bytes: &[u8]) -> ResTxt {
+    ResTxt::parse(&String::from_utf8_lossy(bytes)).expect("parse")
+}
+
+fn name(b: &Block) -> String {
+    b.get(&["name"])
+        .unwrap_or_default()
+        .trim_matches('\'')
+        .to_string()
+}
+
+fn report_only() -> bool {
+    std::env::var_os("C2_PROBE_REPORT_ONLY").is_some()
+}
+
+fn written(pk: &c2_mods::Pack) -> ResTxt {
+    let p = pk
+        .vfs
+        .resolve("huntdat/_res.txt")
+        .expect("res")
+        .path
+        .clone();
+    parse(&pk.vfs.read(&p).expect("res"))
+}
+
+struct Paths {
+    base: PathBuf,
+    me: PathBuf,
+    mad2: PathBuf,
+    ctr: PathBuf,
+    tri: PathBuf,
+    fk: PathBuf,
+    gr: PathBuf,
+}
+
+fn paths() -> Option<Paths> {
+    let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source");
+    let me_dir = s.join("mods-extracted/modders-edition");
+    let p = Paths {
+        base: s.join("c2-original"),
+        me: me_dir.join("Carnivores Modders Edition 1.1.1/Carnivores 2"),
+        mad2: me_dir.join("Map Ambient Demo 2"),
+        ctr: me_dir.join("Classic Trophy Room"),
+        tri: s.join("mods-extracted/triassic-mee/Triassic MEE"),
+        fk: game_root(&s.join("mods-extracted/fallen-kings"))?,
+        gr: game_root(&s.join("mods-extracted/genesis-redux"))?,
+    };
+    [&p.mad2, &p.ctr, &p.tri]
+        .iter()
+        .all(|d| d.join("HUNTDAT/_RES.TXT").exists())
+        .then_some(p)
+        .filter(|p| p.base.join("HUNTDAT").exists() && p.me.join("HUNTDAT").exists())
+}
+
+/// A group of a game, as text with the groups its links reach spelled out.
+fn resolved(res: &ResTxt, table: &str, sub: &str, g: usize) -> Option<String> {
+    let v = c2_mods::table_merge::View::of(res);
+    let l = match table {
+        "spawntable" => c2_mods::table_merge::Link::Spawn,
+        "packtable" => c2_mods::table_merge::Link::Pack,
+        _ => c2_mods::table_merge::Link::Trophy,
+    };
+    let _ = sub;
+    v.canon(l, i64::try_from(g).ok()?)
+}
+
+/// What every link of character `b` resolves to, in link order.
+fn reach(res: &ResTxt, b: &Block) -> Vec<(String, Option<String>)> {
+    c2_mods::table_merge::links(b)
+        .into_iter()
+        .map(|(l, v)| {
+            let (t, s) = match l {
+                c2_mods::table_merge::Link::Spawn => ("spawntable", "spawngroup"),
+                c2_mods::table_merge::Link::Pack => ("packtable", "packgroup"),
+                c2_mods::table_merge::Link::Trophy => ("trophytable", "trophygroup"),
+            };
+            (
+                l.word().to_string(),
+                usize::try_from(v).ok().and_then(|g| resolved(res, t, s, g)),
+            )
+        })
+        .collect()
+}
+
+struct Case {
+    label: &'static str,
+    overlay: bool,
+    games: Vec<PathBuf>,
+    addons: Vec<PathBuf>,
+}
+
+fn run(i: usize, c: &Case, p: &Paths) -> (ResTxt, ResTxt, c2_mods::Pack, usize) {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "../../(testing)/real-tables-{}-{i}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&out);
+    let mut bases = vec![p.base.clone()];
+    if c.overlay {
+        bases.push(p.me.clone());
+    }
+    let o = Options {
+        ambients: Ambients::Tied,
+        skip: vec![Default::default(); c.games.len()],
+        unlisted: Vec::new(),
+    };
+    let built = build(&bases, &c.games, &out, &o).expect("build");
+    let none = add_on_sources(&out, vec![], &built, &o, &Default::default()).expect("no add-ons");
+    let v = c2_mods::vanilla(std::slice::from_ref(&out)).expect("vanilla");
+    let sources = c
+        .addons
+        .iter()
+        .map(|a| c2_mods::load_mod(&v, a).expect("load add-on"))
+        .collect();
+    let pk = add_on_sources(&out, sources, &built, &o, &Default::default()).expect("add-ons");
+    let base_chars = built.base_chars;
+    let res = (written(&none), written(&pk));
+    let _ = std::fs::remove_dir_all(&out);
+    (res.0, res.1, pk, base_chars)
+}
+
+#[test]
+fn real_add_ons_keep_their_own_groups() {
+    let Some(p) = paths() else {
+        eprintln!("skipped: local source/ assets not present");
+        return;
+    };
+    let cases = [
+        Case {
+            label: "base + MAD2",
+            overlay: false,
+            games: vec![],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + MAD2",
+            overlay: true,
+            games: vec![],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + FK + MAD2",
+            overlay: true,
+            games: vec![p.fk.clone()],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + GR + MAD2",
+            overlay: true,
+            games: vec![p.gr.clone()],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + FK + GR + MAD2",
+            overlay: true,
+            games: vec![p.fk.clone(), p.gr.clone()],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + GR + FK + MAD2",
+            overlay: true,
+            games: vec![p.gr.clone(), p.fk.clone()],
+            addons: vec![p.mad2.clone()],
+        },
+        Case {
+            label: "base + ME + FK + Classic Trophy Room",
+            overlay: true,
+            games: vec![p.fk.clone()],
+            addons: vec![p.ctr.clone()],
+        },
+        Case {
+            label: "base + ME + FK + Triassic MEE",
+            overlay: true,
+            games: vec![p.fk.clone()],
+            addons: vec![p.tri.clone()],
+        },
+        Case {
+            label: "base + ME + FK + CTR + Triassic",
+            overlay: true,
+            games: vec![p.fk.clone()],
+            addons: vec![p.ctr.clone(), p.tri.clone()],
+        },
+        Case {
+            label: "base + ME + FK + Triassic + CTR",
+            overlay: true,
+            games: vec![p.fk.clone()],
+            addons: vec![p.tri.clone(), p.ctr.clone()],
+        },
+        Case {
+            label: "base + ME + FK + GR + all three",
+            overlay: true,
+            games: vec![p.fk.clone(), p.gr.clone()],
+            addons: vec![p.mad2.clone(), p.ctr.clone(), p.tri.clone()],
+        },
+    ];
+    let mut failed = Vec::new();
+    for (i, c) in cases.iter().enumerate() {
+        let (before, after, pk, base_chars) = run(i, c, &p);
+        let t = &pk.tables;
+        let ids: Vec<String> = pk.mods.iter().map(|m| m.manifest.info.id.clone()).collect();
+        let own = |class| {
+            t.findings
+                .iter()
+                .filter(|f| ids.contains(&f.source) && f.class == class)
+                .count()
+        };
+        let sc = |r: &ResTxt, k: &str| r.section(k).map(|s| s.subs.len()).unwrap_or_default();
+        println!(
+            "== {}: valid {} dangling {} cross {} ambiguous {}; add-on links dangling {} cross {}; spawn groups {} -> {}",
+            c.label,
+            t.valid,
+            t.count(Class::Dangling),
+            t.count(Class::CrossSource),
+            t.count(Class::Ambiguous),
+            own(Class::Dangling),
+            own(Class::CrossSource),
+            sc(&before, "spawntable"),
+            sc(&after, "spawntable"),
+        );
+        for n in pk.notes.iter().filter(|n| n.contains("link(s)")) {
+            println!("   {n}");
+        }
+        // Every link an add-on's character makes resolves to its own group.
+        let bad = own(Class::Dangling) + own(Class::CrossSource);
+        // Characters of the combine (past the base's) reach what they did.
+        let (cb, ca) = (
+            before.section("characters").expect("characters"),
+            after.section("characters").expect("characters"),
+        );
+        let mut moved = 0;
+        for (k, b) in cb.blocks.iter().enumerate().skip(base_chars) {
+            if ca.blocks.get(k) == Some(b) || ca.blocks.get(k).is_some_and(|a| name(a) == name(b)) {
+                // Same character (not an add-on's replacement): same targets,
+                // judged by the content they resolve to, not the number.
+                let a = &ca.blocks[k];
+                let spawn_pack = |r: &[(String, Option<String>)]| {
+                    r.iter()
+                        .filter(|(w, _)| !w.starts_with("tropgroup"))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                if spawn_pack(&reach(&before, b)) != spawn_pack(&reach(&after, a)) {
+                    moved += 1;
+                    println!("   standalone '{}' reaches other groups", name(b));
+                }
+            }
+        }
+        println!("   standalone characters whose spawn/pack targets changed: {moved}");
+        if !report_only() && (bad != 0 || moved != 0) {
+            failed.push(c.label);
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// Map Ambient Demo 2's Velociraptor pack is its own definition, never a
+/// Fallen Kings or Genesis Redux pack.
+#[test]
+fn map_ambient_demo_two_velociraptor_pack_is_its_own() {
+    let Some(p) = paths() else {
+        eprintln!("skipped: local source/ assets not present");
+        return;
+    };
+    let own = parse(&std::fs::read(p.mad2.join("HUNTDAT/_RES.TXT")).expect("own"));
+    let want = own
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .iter()
+        .filter(|b| name(b) == "Velociraptor")
+        .map(|b| reach(&own, b))
+        .collect::<Vec<_>>();
+    assert!(!want.is_empty());
+    for (i, games) in [
+        vec![p.fk.clone()],
+        vec![p.gr.clone()],
+        vec![p.fk.clone(), p.gr.clone()],
+        vec![p.gr.clone(), p.fk.clone()],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let c = Case {
+            label: "velociraptor",
+            overlay: true,
+            games,
+            addons: vec![p.mad2.clone()],
+        };
+        let (_, after, _, _) = run(100 + i, &c, &p);
+        let got: Vec<_> = after
+            .section("characters")
+            .expect("characters")
+            .blocks
+            .iter()
+            .filter(|b| name(b).starts_with("Velociraptor"))
+            .map(|b| reach(&after, b))
+            .collect();
+        // Every Velociraptor of the merged game that carries a pack link
+        // reaches the add-on's definition.
+        for w in want
+            .iter()
+            .filter(|w| w.iter().any(|(k, _)| k.starts_with("packinfo")))
+        {
+            assert!(got.contains(w), "case {i}: {w:?} not in {got:?}");
+        }
+    }
+}
+
+/// Triassic MEE's changes to the base's spawn groups are kept.
+#[test]
+fn triassic_changes_to_the_base_spawn_group_are_kept() {
+    let Some(p) = paths() else {
+        eprintln!("skipped: local source/ assets not present");
+        return;
+    };
+    let own = parse(&std::fs::read(p.tri.join("HUNTDAT/_RES.TXT")).expect("own"));
+    let me = parse(&std::fs::read(p.me.join("HUNTDAT/_RES.TXT")).expect("me"));
+    let changed: Vec<usize> = (0..3)
+        .filter(|&g| {
+            resolved(&own, "spawntable", "spawngroup", g)
+                != resolved(&me, "spawntable", "spawngroup", g)
+        })
+        .collect();
+    assert!(!changed.is_empty(), "Triassic changes a base spawn group");
+    let c = Case {
+        label: "triassic",
+        overlay: true,
+        games: vec![p.fk.clone()],
+        addons: vec![p.tri.clone()],
+    };
+    let (_, after, _, _) = run(200, &c, &p);
+    for g in changed {
+        assert_eq!(
+            resolved(&after, "spawntable", "spawngroup", g),
+            resolved(&own, "spawntable", "spawngroup", g),
+            "base spawn group {g}"
+        );
+    }
+}

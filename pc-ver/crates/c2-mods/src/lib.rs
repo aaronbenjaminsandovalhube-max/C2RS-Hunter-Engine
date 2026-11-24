@@ -33,6 +33,7 @@ pub mod rules;
 pub mod skin_pictures;
 pub mod species;
 pub mod standalone;
+pub mod table_merge;
 mod triassic;
 pub mod validate;
 pub mod variants;

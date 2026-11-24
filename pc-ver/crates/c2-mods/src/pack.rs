@@ -501,6 +501,9 @@ pub struct Pack {
     pub mods: Vec<ModSource>,
     /// Recipe resolutions and patches, for the report.
     pub notes: Vec<String>,
+    /// Where every spawn, pack and trophy group link of the merged game
+    /// points, against where its source meant it to (C5-A).
+    pub tables: crate::table_merge::Report,
 }
 
 /// Recipe decisions applied while building.
@@ -525,6 +528,10 @@ pub struct BuildOptions {
     /// bases' when they are a combined game (C2, `crate::weapon_merge`).
     /// `None`: all of the bases'.
     pub base_weapons: Option<usize>,
+    /// Where the groups of the bases' spawn, pack and trophy tables come
+    /// from when they are a combined game (C5-A, `crate::table_merge`).
+    /// `None`: all of the bases'.
+    pub tables: Option<crate::table_merge::Layout>,
 }
 
 const MENU_TXT: &str = "huntdat/_menu.txt";
@@ -1081,6 +1088,14 @@ pub fn build_with(
             }
         ));
     }
+    // Add-ons' spawn, pack and trophy groups against the base game's, and
+    // their characters' links translated to where each group went (C5-A).
+    let layout = opts
+        .tables
+        .clone()
+        .unwrap_or_else(|| crate::table_merge::Layout::of(&vanilla_res));
+    let table_plan = crate::table_merge::Plan::new(&mut mods, &vanilla_res, &layout);
+    notes.extend(table_plan.notes.iter().cloned());
     // Add-ons' `_MENU.TXT`: merged by their changes, never laid over the
     // bases' menu (C1, `crate::menu_merge`).
     let addon_menus = take_menus(&mut mods)?;
@@ -1145,6 +1160,12 @@ pub fn build_with(
     let hunter = merge_hunters(&mut vfs, &vanilla_res, &mut mods, &mut notes)?;
     let changes = res_changes(&mods, opts, &vanilla_res, &mut notes)?;
     let mut merged = merge(&vanilla_res, &changes);
+    table_plan.apply(&mut merged.res);
+    merged
+        .conflicts
+        .extend(table_plan.conflicts.iter().cloned());
+    let tables = table_plan.check(&merged.res, &vanilla_res, &merged, &mods, &layout);
+    notes.extend(tables.notes());
     // The merged menu, when the game has one (for `weapon_merge::check`).
     let mut merged_menu = None;
     // Freeze the menu independently of the simulation roster. Roaming
@@ -1402,6 +1423,7 @@ pub fn build_with(
         bases: n_bases,
         mods,
         notes,
+        tables,
     })
 }
 

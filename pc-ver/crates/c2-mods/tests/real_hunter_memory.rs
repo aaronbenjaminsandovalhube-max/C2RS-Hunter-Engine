@@ -171,6 +171,11 @@ fn every_referenced_hunter_model_is_loaded_and_unused_ones_are_counted() {
             worst_unused as f64 / 1048576.0,
             total_unused as f64 / 1048576.0 / maps.max(1) as f64
         );
-        let _ = std::fs::remove_dir_all(&out);
+        // `C2_KEEP_BUILT=1` keeps the combined game for a cook run.
+        if std::env::var_os("C2_KEEP_BUILT").is_some() {
+            eprintln!("{tag}: kept at {}", out.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&out);
+        }
     }
 }

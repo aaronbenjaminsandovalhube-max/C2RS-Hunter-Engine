@@ -228,17 +228,33 @@ impl<'a> Spend<'a> {
     /// Loads `c`'s model (if it isn't) and spends `more` besides, if both
     /// fit and the pack has the model.
     fn take(&mut self, c: usize, more: Kb) -> bool {
-        let cost = self.model(c).plus(more);
+        let hunter = self.hunter(c);
+        // Linear memory only. The area's main-memory figure (`heapbase`) is
+        // its loading peak, which the hunters' animations stay under: they
+        // were never charged there (C6-R2 measured `heapbase` equal with
+        // one hunter and with all), and still are not.
+        let hunter_kb = hunter.map_or(Kb::default(), |k| Kb {
+            linear: model_kb(self.info, k).linear,
+            heap: 0,
+        });
+        let cost = self.model(c).plus(more).plus(hunter_kb);
         if !self.packed(c) || !self.fits(cost) {
             return false;
         }
         self.used = self.used.plus(cost);
-        if let Some(k) = self.key(c) {
+        for k in self.key(c).into_iter().chain(hunter) {
             if !self.models.contains(&k) {
                 self.models.push(k);
             }
         }
         true
+    }
+
+    /// The model key of the hunter `c`'s kills play on, when it isn't
+    /// loaded yet.
+    fn hunter(&self, c: usize) -> Option<&'a str> {
+        let h = self.rules.hunter_of(c)?;
+        self.key(h).filter(|k| !self.models.contains(k))
     }
 
     /// One more animal of `c` (its model too, if not loaded), if it fits.
@@ -325,15 +341,19 @@ fn natives(rules: &HuntRules, req: &Request) -> Vec<usize> {
 }
 
 /// The memory every hunt on the area takes whatever is picked, without
-/// animal models other than the hunter's: `heap` is the area's figure.
-fn fixed(info: &PackInfo, rules: &HuntRules, req: &Request, heap: usize) -> Kb {
+/// animal models other than the `hunters`' (characters): `heap` is the
+/// area's figure.
+fn fixed(info: &PackInfo, rules: &HuntRules, req: &Request, heap: usize, hunters: &[usize]) -> Kb {
     let mut k = Kb {
         linear: info.cost("hunt") + info.cost(&req.area),
         heap,
     };
-    for (c, &role) in rules.roles.iter().enumerate() {
-        if role == Role::Hunter {
-            k.linear += info.cost(&format!("m:{}", rules.keys[c]));
+    let mut seen: Vec<&str> = Vec::new();
+    for &c in hunters {
+        let key = rules.keys[c].as_str();
+        if !seen.contains(&key) {
+            seen.push(key);
+            k.linear += info.cost(&format!("m:{key}"));
         }
     }
     for w in &req.weapons {
@@ -359,14 +379,16 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     }
     let n = rules.roles.len();
     let bare = info.heap_bases.get(&req.area).copied().unwrap_or(0);
-    let hunters = (0..n).filter(|&c| rules.roles[c] == Role::Hunter);
+    // The first hunter is always loaded; the others come with the animals
+    // whose kills play on them (`Spend::take`).
+    let first = rules.hunters_for([]);
     let mut s = Spend {
         info,
         rules,
         budget,
-        // The hunter's model is in the fixed figures.
-        used: fixed(info, rules, req, bare),
-        models: hunters.map(|c| rules.keys[c].as_str()).collect(),
+        // The first hunter's model is in the fixed figures.
+        used: fixed(info, rules, req, bare, &first),
+        models: first.iter().map(|&c| rules.keys[c].as_str()).collect(),
     };
     // A pick is a menu slot. A game can give one slot several characters
     // (its skin variants, each a model of its own): one of them is the
@@ -401,8 +423,9 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     if floor.contains(&None) || !s.used.within(budget) {
         p.drop = cheapest.iter().copied().max_by_key(|&c| cost(c));
         // What the area and the picks' models take, for the menu.
+        let hunters = rules.hunters_for(cheapest.iter().copied());
         let mut seen: Vec<&str> = Vec::new();
-        p.used = fixed(info, rules, req, bare);
+        p.used = fixed(info, rules, req, bare, &hunters);
         for &c in &cheapest {
             let k = rules.keys[c].as_str();
             if !seen.contains(&k) {
@@ -412,7 +435,7 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         }
         // The menu refuses the hunt; one started all the same (a test
         // script's) loads its picks and nothing else.
-        for c in (0..n).filter(|&c| rules.roles[c] == Role::Hunter) {
+        for c in hunters {
             p.max[c] = Some(usize::MAX);
         }
         for &c in &cheapest {
@@ -530,9 +553,6 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     for &(c, _) in &p.rule_secrets {
         p.max[c] = Some(0);
     }
-    for c in (0..n).filter(|&c| rules.roles[c] == Role::Hunter) {
-        p.max[c] = Some(usize::MAX);
-    }
     // Shared out by the placement, under `ambients_max`.
     for &c in &ambient_models {
         p.max[c] = Some(usize::MAX);
@@ -548,6 +568,11 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
     p.ambient_models = ambient_models;
     p.ambients_max = ambients_max;
     p.used = s.used;
+    // The hunters: the first, and those of every animal that loads.
+    let loaded = (0..n).filter(|&c| p.max[c].is_some());
+    for h in rules.hunters_for(loaded.collect::<Vec<_>>()) {
+        p.max[h] = Some(usize::MAX);
+    }
     p
 }
 
@@ -588,7 +613,9 @@ fn ambient_species(rules: &HuntRules, req: &Request) -> (Vec<usize>, Option<usiz
 /// roamers as far as memory goes after those.
 fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> Plan {
     let n = rules.roles.len();
-    let mut used = fixed(info, rules, req, info.heap(&req.area));
+    // Without the plan, every hunter loads (as before it).
+    let hunters: Vec<usize> = (0..n).filter(|&c| rules.roles[c] == Role::Hunter).collect();
+    let mut used = fixed(info, rules, req, info.heap(&req.area), &hunters);
     let mut max = vec![None; n];
     let mut ambient_models = Vec::new();
     let mut huntables = Vec::new();
@@ -662,3 +689,7 @@ fn unplanned(info: &PackInfo, rules: &HuntRules, req: &Request, budget: Kb) -> P
 #[cfg(test)]
 #[path = "budget_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hunter_tests.rs"]
+mod hunter_tests;

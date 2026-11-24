@@ -65,6 +65,51 @@ pub struct HuntRules {
     pub keys: Vec<String>,
 }
 
+impl HuntRules {
+    /// The first AI 0 character: the hunter every kill without a `hunterFile`
+    /// of its own plays on, and the one a death by no animal takes
+    /// (`c2_core::game::death`). Always loaded.
+    pub fn first_hunter(&self) -> Option<usize> {
+        self.roles.iter().position(|&r| r == Role::Hunter)
+    }
+
+    /// The hunter character the kills of `c` play on: the first AI 0
+    /// character whose model file is `c`'s `hunterFile` (as the game's
+    /// `kill_hunter` finds it), else the first one. `None` without a
+    /// hunter. A tableless pack's characters name none.
+    pub fn hunter_of(&self, c: usize) -> Option<usize> {
+        let named = self
+            .tables
+            .as_ref()
+            .and_then(|t| t.characters.get(c))
+            .and_then(|ch| ch.block.get(&["hunterFile"]))
+            .map(|f| f.trim().trim_matches('\''))
+            .and_then(|f| {
+                (0..self.roles.len()).find(|&h| {
+                    self.roles[h] == Role::Hunter
+                        && DinoInfo::from_def(&self.res.characters[h])
+                            .file
+                            .eq_ignore_ascii_case(f)
+                })
+            });
+        named.or_else(|| self.first_hunter())
+    }
+
+    /// The hunters a hunt that loads the characters `loaded` needs: the
+    /// first, and each one a loaded character's kills play on.
+    pub fn hunters_for(&self, loaded: impl IntoIterator<Item = usize>) -> Vec<usize> {
+        let mut out: Vec<usize> = self.first_hunter().into_iter().collect();
+        for c in loaded {
+            if let Some(h) = self.hunter_of(c) {
+                if !out.contains(&h) {
+                    out.push(h);
+                }
+            }
+        }
+        out
+    }
+}
+
 pub struct Rules {
     /// The dialect `_RES.TXT`, or `None` for an original one.
     raw: Option<ResTxt>,

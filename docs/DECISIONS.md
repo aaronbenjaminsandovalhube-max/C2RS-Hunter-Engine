@@ -8591,3 +8591,62 @@ PC, 3DS and Wii U builds read the same combined `Vfs`; the validator only reads 
 ### Still open (separate entries in `TODO.md`)
 
 D4 weapon menu naming and the free extra weapon; Old 3DS hunter-memory optimization; console runtime and hardware validation; P6 contextual species identities; trophy-room positioning conflicts.
+
+## C6-R2: hunter models per hunt on the 3DS
+
+**Scope.** `3ds-ver/c2-3ds` (`rules.rs`, `budget.rs`). PC and Wii U load paths, the cooked pack format, `INFO.TXT` and the cooker's figures are unchanged.
+
+### What the figures actually were
+
+- **Source bytes are not memory.** The 7.4 to 8.9 MiB of C6-R1 are source `.CAR` bytes. The cooker (`C2COOK_DEBUG=1`, Fallen Kings over the base, Old 3DS target) cooks each hunter's animations down (`hunterfkpart1.car` 6.9 to 1.8 MiB, `part5` 4.0 to 1.0 MiB) and reports per hunter model: linear memory 227 KiB (sounds 219, textures 8), main memory 1.0 to 2.4 MiB.
+- **Linear memory** (what the plan spent on every AI 0 character in `fixed`): about 0.22 MiB per hunter, so 0.7 to 0.9 MiB for the three or four hunters of a combined game. That is what this change can return.
+- **Main memory.** `heapbase.AREAn` (`area_heap_bare`) is the area's loading peak, and measured the same (24576 KiB) with one hunter and with all of them on every map of both combinations: the hunters' animations are loaded after the area's peak and stay under it. The plan never charged a hunter's main memory, and still does not (`take` charges a hunter's linear memory only). Whether the unloaded hunters free real main memory on a device is not measured; charging `heap.m:` for them was tried and reduced the dinosaur counts on heap-bound maps by about half, so it was not kept. A main-memory figure for hunters needs a device measurement first.
+- **Loaded versus resident.** All hunter models were loaded (`Role::Hunter`: `species_with` keeps the `.CAR`), so the unused ones were resident, not only estimated. They are no longer loaded when no animal of the hunt needs them.
+
+### The loading policy
+
+A hunt (`plan`, planned packs with `hunting` true) loads:
+
+1. **The first AI 0 character, always.** `c2_core::game::death::kill_hunter` takes it for a death with no killer (drowning, falling) and for any killer that names no loadable hunter, and `.unwrap_or(0)` follows it. Dropping it would change which model a non-animal death shows.
+2. **For each animal the hunt loads** (picks, variants, secrets, ambient, aquatic, brachiosaurs), the hunter its kills play on: `HuntRules::hunter_of`. That repeats the game's rule: the first AI 0 character whose model file equals the animal's resolved `hunterFile` (trimmed, quotes removed, compared without case), else the first AI 0 character. The animal's `hunterFile` is read from the hunt's resolved tables, so the area and time overrides (D2, D3) are already applied. Of two hunters with one file, the first is the one the game finds, so it is the one loaded.
+
+The cost is charged in `Spend::take` when the animal is loaded, so a hunt that needs a second hunter pays for it before the pick's floor is decided, and a hunt the memory refuses reports the hunters of its cheapest picks only. The hunters of a combined game with one AI 0 character, and a pack without tables (no `hunterFile` to read), load exactly the first, as the game uses it.
+
+Provenance: `hunter_of` works on characters (indices into the hunt's `_RES.TXT`), not on file names alone. The file name is only the join the game itself uses for `hunterFile`; two characters sharing a file are told apart by index, and D2's grouped-category licences, character provenance and animation tables are not read or changed.
+
+### Not changed, on purpose
+
+- **A hunt without the plan** (survival, a pack without the figures, `hunting` false) loads every hunter as before.
+- **The trophy room** loads every hunter and the species on display (`hunt.rs`, `trophy_room`). It plays no kill (`kill_hunter` runs only in a hunt), so it probably needs none or one, but that is not verified and its models are not reduced here. Separate task: a trophy-room policy, with the room's sound and animation use checked first.
+- **The cooker's area figures** (`area_heap`, `heapbase`, the "over the budget" warning) still count every hunter present on a map. They are conservative.
+- **Deduplicating identical hunter meshes and merging animation tables** were evaluated and not pursued: the hunters of a game differ by animation data (D2), a shared mesh would need a new runtime/cooked layout, and the saving per hunter is 0.22 MiB of linear memory.
+
+### Results (Old 3DS target, `c2-cook --plan`, same packs before and after)
+
+The packs: the base with Fallen Kings (12 maps, 559.6 MiB cooked) and with Fallen Kings, Genesis Redux and Triassic MEE (28 maps, 1139.3 MiB cooked); cooked sizes are the same before and after. Each map is planned for one pick (the costliest) and for the three costliest picks. The figures are the plan's, not a device's.
+
+| Metric | Before | After | Difference |
+|---|---|---|---|
+| Hunter linear memory per hunter model | 227 KiB | 227 KiB | none |
+| Hunter models loaded, base animals only | all (3 or 4) | 1 | -2 or -3 (by the tests, `hunter_tests.rs`; real packs not instrumented) |
+| Estimated linear memory, one pick, base + Fallen Kings, all 12 maps (spare) | | | 0.0 MiB (the pick names a hunter the map loads anyway) |
+| Estimated linear memory, one pick, four games, 28 maps (spare) | | | +0.17 MiB mean, +0.3 MiB at most; 21 maps gain, 0 lose |
+| Available creature picks (cap), one pick, four games, 28 maps | plan's totals | +52 in all | +2.5 per gaining map; none lose |
+| Available creature picks (cap), one pick, base + Fallen Kings, 12 maps | plan's totals | -10 in all | 3 maps lose 2 to 4 |
+| Available creature picks (cap), three costliest picks, four games, 28 maps | plan's totals | +26 in all | 8 maps gain, 18 lose (up to 3 of 44) |
+| Estimated heap | unchanged | unchanged | none (not charged, see above) |
+| Cooked package size | 559.6 / 1139.3 MiB | same | none |
+| Animation mismatches | 0 | 0 | the resolver is the game's own (`hunter_of` tests); D2's 17,940 comparisons are in `tests/real_hunter_models.rs` and were not re-run through the plan |
+| Measured allocations, free memory, frame rate | unverified | unverified | needs an Old 3DS |
+
+The creature-pick decreases are a property of the plan, not an error: with more linear memory left, a slot's first character fits where the plan had fallen back on the slot's cheapest, and the first character of those slots is heavier in main memory (+12 KiB at the floor on one map), so on maps limited by main memory a few fewer animals are placed. The memory the hunters give back is real, but on the packs that matter most the limit is main memory, which this change does not touch.
+
+### Regression coverage
+
+`c2-3ds/src/hunter_tests.rs` (synthetic, in `c2-cook`'s test run, 10): one required hunter; none beyond the first; two named hunters; an unresolved name; names in another case and quotes; two characters with one file; the same animal naming another hunter by map or time; a pack without tables; a refused hunt; a hunt without the plan; exact linear figures for one, two, and two-sharing-one hunters (`fits` flips at the byte); and a check of every loaded animal's hunter against a copy of `kill_hunter`'s rule. With `hunters_for` made to return every hunter (the old behaviour) eight of the ten fail.
+
+### Not covered / unsupported
+
+- Context-only AI 0 characters beyond what `hunterFile` names, and any other use of a hunter model that is not a kill, are assumed absent: the only reader of the hunter species in `c2-core` is `kill_hunter`.
+- The cooker's heap base is taken with every hunter present; a hunter whose main memory matters is not charged per hunt (see above).
+- A hunt on a pack cooked before this change plans the same way (the figures it reads are unchanged); no re-cook is needed.

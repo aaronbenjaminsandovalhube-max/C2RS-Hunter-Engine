@@ -174,6 +174,9 @@ pub struct Menu {
     pub page: Page,
     pub focus: Id,
     pub choice: HuntChoice,
+    /// The choice as the settings file had it: the player's own values
+    /// for the settings an instance locks.
+    own: HuntChoice,
     pub action: Action,
     pub loading: bool,
     message: Option<&'static str>,
@@ -329,6 +332,7 @@ impl Menu {
             page: Page::Title,
             focus: Id::Play,
             choice: HuntChoice::default(),
+            own: HuntChoice::default(),
             action: Action::None,
             loading: false,
             message: None,
@@ -584,7 +588,11 @@ impl Menu {
     // ---- Settings file ------------------------------------------------
 
     pub fn settings_text(&self) -> String {
-        let c = &self.choice;
+        let shown = self.choice;
+        let c = &match &self.install {
+            Some(i) => crate::hunt_setup::unlock(&shown, &self.own, &i.inst),
+            None => shown,
+        };
         format!(
             "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
@@ -649,6 +657,7 @@ impl Menu {
         for f in [&mut c.radar, &mut c.camo, &mut c.scent, &mut c.double_ammo, &mut c.tranq, &mut c.observer, &mut c.blood, &mut c.death_anim, &mut c.ambient, &mut c.units_us, &mut c.map_mobile, &mut c.teleport, &mut c.hints, &mut c.all_huntable, &mut c.secret_radar, &mut c.dynamic_time, &mut c.night_vision, &mut c.flashlight, &mut c.multi_ammo, &mut c.half_tranq, &mut c.free_observer, &mut c.bounded_flee] {
             *f = (*f != 0) as u32;
         }
+        self.own = *c;
         if self.install.is_some() {
             self.clamp_choice();
         }

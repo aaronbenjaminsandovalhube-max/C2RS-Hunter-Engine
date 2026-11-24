@@ -224,24 +224,42 @@ pub const FX_FILES: [&str; 11] = [
 /// Loads the hunt `choice` picks, with the hunter's trophies `room`.
 /// Errors: -1 no install, -2 area, -10 nothing to hunt, -11 no landing,
 /// -12 no room for an animal, -13 no weapon, -24 no affordable survival attacker.
+/// The choice field a lock fixes (`None`: not a choice setting).
+fn lock_field(c: &mut HuntChoice, l: c2_formats::rules::Lock) -> Option<&mut u32> {
+    use c2_formats::rules::Lock;
+    Some(match l {
+        Lock::AllHuntable => &mut c.all_huntable,
+        Lock::SecretRadar => &mut c.secret_radar,
+        Lock::MobileRadar => &mut c.map_mobile,
+        Lock::Teleport => &mut c.teleport,
+        Lock::DynamicTime => &mut c.dynamic_time,
+        Lock::MultiAmmo => &mut c.multi_ammo,
+        Lock::AdvancedObserver => &mut c.free_observer,
+        Lock::SecretDinos | Lock::SurvivalBudget => return None,
+    })
+}
+
 /// `c` with the instance's locked settings at their values and its time of
 /// day one that is offered (`_RULES.TXT`).
 pub fn apply_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
-    use c2_formats::rules::Lock;
     for &(l, v) in &r.locks {
-        let f = match l {
-            Lock::AllHuntable => &mut c.all_huntable,
-            Lock::SecretRadar => &mut c.secret_radar,
-            Lock::MobileRadar => &mut c.map_mobile,
-            Lock::Teleport => &mut c.teleport,
-            Lock::DynamicTime => &mut c.dynamic_time,
-            Lock::MultiAmmo => &mut c.multi_ammo,
-            Lock::AdvancedObserver => &mut c.free_observer,
-            Lock::SecretDinos | Lock::SurvivalBudget => continue,
-        };
-        *f = u32::from(v != 0);
+        if let Some(f) = lock_field(c, l) {
+            *f = u32::from(v != 0);
+        }
     }
     c.time = r.allowed_time(c.time as usize) as u32;
+}
+
+/// `c` with the locked settings back at the player's own (`own`), for the
+/// settings file: a lock is applied in memory only.
+pub fn unlock(c: &HuntChoice, own: &HuntChoice, r: &c2_formats::rules::Rules) -> HuntChoice {
+    let (mut out, mut mine) = (*c, *own);
+    for &(l, _) in &r.locks {
+        if let (Some(f), Some(o)) = (lock_field(&mut out, l), lock_field(&mut mine, l)) {
+            *f = *o;
+        }
+    }
+    out
 }
 
 /// The survival's starting points: the instance's, when it fixes more

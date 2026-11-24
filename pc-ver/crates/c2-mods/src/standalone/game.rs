@@ -370,10 +370,26 @@ impl Combined<'_> {
     /// The game's hunter's kill animations merged into the shared model:
     /// the map of its animation numbers. A hunter with another body is kept
     /// as its own (returned), a second AI 0 character its animals name
-    /// (`hunterFile`), its kills unmerged.
+    /// (`hunterFile`), its kills unmerged. So is a hunter whose model
+    /// changes with the map, time or menu pick (a condition gives it
+    /// another `file`): an animal's kill numbers index the model the hunt
+    /// uses, so only the game's own models, chosen by the game's own
+    /// conditions, keep every kill on the animation the game meant (D2).
     fn merge_hunter(&mut self, g: &Game) -> (Vec<usize>, Option<Block>) {
-        let g_hunter = game_hunter(&g.res)
-            .and_then(|b| b.get(&["file"]))
+        let Some(hunter) = game_hunter(&g.res) else {
+            return (Vec::new(), None);
+        };
+        self.report_missing_hunter_models(g, hunter);
+        if model_varies(hunter) {
+            self.report.push_str(&format!(
+                "- **{}**: its hunter's model changes with the hunt ({} models); kept as its own, chosen by the game's own conditions, for its animals' kills\n",
+                g.name,
+                hunter_models(hunter).len()
+            ));
+            return (Vec::new(), Some(own_hunter(hunter, g)));
+        }
+        let g_hunter = hunter
+            .get(&["file"])
             .map(unquote)
             .and_then(|f| crate::pack::find_path(&g.root, &f))
             .and_then(|p| std::fs::read(p).ok())
@@ -388,13 +404,19 @@ impl Combined<'_> {
                     "- **{}**: its hunter has another body ({why}); kept as its own, for its animals' kills\n",
                     g.name
                 ));
-                let own = game_hunter(&g.res).cloned().map(|mut b| {
-                    prefix_files(&mut b, &g.slug);
-                    set(&mut b, "ai", "0".into());
-                    set(&mut b, "name", format!("'Hunter ({})'", g.name));
-                    b
-                });
-                (Vec::new(), own)
+                (Vec::new(), Some(own_hunter(hunter, g)))
+            }
+        }
+    }
+
+    /// Notes each hunter model the game names and does not have.
+    fn report_missing_hunter_models(&mut self, g: &Game, hunter: &Block) {
+        for f in hunter_models(hunter) {
+            if crate::pack::find_path(&g.root, &f).is_none() {
+                self.report.push_str(&format!(
+                    "- **{}**: its hunter's model `{f}` is not in the game\n",
+                    g.name
+                ));
             }
         }
     }
@@ -508,9 +530,6 @@ impl Combined<'_> {
         Vec<(usize, usize)>,
     ) {
         let (hunter_map, own_hunter) = self.merge_hunter(g);
-        let hunter_file = own_hunter
-            .as_ref()
-            .and_then(|b| b.get(&["file"]).map(unquote));
         let my_areas: Vec<u32> = (1..=num.kept_areas.len() as u32)
             .map(|n| num.a0 as u32 + n)
             .collect();
@@ -525,6 +544,16 @@ impl Combined<'_> {
             unmapped: Default::default(),
             hunter: &hunter_map,
         };
+        // Its own hunter's conditions name the game's maps: moved with the
+        // rest. Its animals name it (`hunterFile`) and follow its models.
+        let own_hunter = own_hunter.map(|mut b| {
+            moves.block(&mut b);
+            b
+        });
+        let hunter_file = own_hunter
+            .as_ref()
+            .and_then(|b| b.get(&["file"]).map(unquote));
+        let hunter_follow = own_hunter.as_ref().map_or_else(Vec::new, hunter_follow);
         // Its trophy groups, whole and in order: authored content is kept,
         // only the numbers that name them move (`Moves::tropgroups`). The
         // table is read before the characters (C5-D).
@@ -598,6 +627,12 @@ impl Combined<'_> {
             }
             if let Some(f) = &hunter_file {
                 set(&mut b, "hunterFile", format!("'{f}'"));
+                // After the entries and any tie: the hunter's own conditions.
+                let at = b.entries.len();
+                b.subs.extend(hunter_follow.iter().cloned().map(|mut s| {
+                    s.at = at;
+                    s
+                }));
             }
             // Where this character went: its own index and its combined one.
             let combined = section_mut(&mut self.res, "characters").blocks.len();
@@ -730,4 +765,86 @@ fn trophy_section_mut(res: &mut ResTxt) -> &mut Section {
         }
     };
     &mut res.sections[at]
+}
+
+/// The game's hunter as a character of the combined game: its files in the
+/// game's folder, an AI 0 entry of its own.
+fn own_hunter(hunter: &Block, g: &Game) -> Block {
+    let mut b = hunter.clone();
+    prefix_files(&mut b, &g.slug);
+    set(&mut b, "ai", "0".into());
+    set(&mut b, "name", format!("'Hunter ({})'", g.name));
+    b
+}
+
+/// Whether a condition gives the hunter another model.
+fn model_varies(hunter: &Block) -> bool {
+    fn any(b: &Block) -> bool {
+        b.subs.iter().any(|s| {
+            super::is_condition(&s.name) && (s.block.get(&["file"]).is_some() || any(&s.block))
+        })
+    }
+    any(hunter)
+}
+
+/// Every model the hunter names: its own and its conditions' (as written).
+fn hunter_models(hunter: &Block) -> Vec<String> {
+    fn walk(b: &Block, out: &mut Vec<String>) {
+        for e in b
+            .entries
+            .iter()
+            .filter(|e| e.key.eq_ignore_ascii_case("file"))
+        {
+            let f = unquote(&e.value);
+            if !f.is_empty() && !out.contains(&f) {
+                out.push(f);
+            }
+        }
+        for s in &b.subs {
+            walk(&s.block, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(hunter, &mut out);
+    out
+}
+
+/// The hunter's conditions that give it a model, as `hunterFile` blocks
+/// under the same headers, in the same order. An animal that names its
+/// hunter by the model then names the one the hunt's hunter has: the
+/// engine matches the hunter by its model of the hunt.
+fn hunter_follow(hunter: &Block) -> Vec<Sub> {
+    fn follow(b: &Block) -> Vec<Sub> {
+        b.subs
+            .iter()
+            .filter(|s| super::is_condition(&s.name))
+            .filter_map(|s| {
+                let entries: Vec<Entry> = s
+                    .block
+                    .entries
+                    .iter()
+                    .filter(|e| e.key.eq_ignore_ascii_case("file"))
+                    .map(|e| Entry {
+                        key: "hunterFile".into(),
+                        value: e.value.clone(),
+                    })
+                    .collect();
+                let subs = follow(&s.block);
+                let at = entries.len();
+                let subs: Vec<Sub> = subs
+                    .into_iter()
+                    .map(|mut s| {
+                        s.at = at;
+                        s
+                    })
+                    .collect();
+                (!entries.is_empty() || !subs.is_empty()).then(|| Sub {
+                    name: s.name.clone(),
+                    at: 0,
+                    block: Block { entries, subs },
+                })
+            })
+            .collect()
+    }
+    follow(hunter)
 }

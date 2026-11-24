@@ -1417,6 +1417,12 @@ P4 guard. Registry presence and context IDs are P6. Handoff S3 ("no registry pre
 still true for the registry, and no longer true for the combined `_RES.TXT`. Index shift: packed indices
 after the insertion move by one (SPECIES.TOML is regenerated per build; no saved ID changes).
 
+Hunter models (D2): a standalone whose hunter changes model by map (Fallen Kings, Triassic MEE) now adds
+one AI 0 character `Hunter (<game>)` after the game's animals. It is a hunter, not a species: no
+`_MENU.TXT` row, no registry identity, no `SpeciesId`, nothing in `characters` provenance (`Placed::indices`
+is unchanged); its animals name it with `hunterFile` and a block per model condition. Packed indices after
+it move by one per such game (SPECIES.TOML is regenerated per build).
+
 ### 8.29 Add-on character identity (ADDON-IDENTITY)
 
 An add-on's characters are identified by their position in the add-on's own `_RES.TXT`, never by name. Over a

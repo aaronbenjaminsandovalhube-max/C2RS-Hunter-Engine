@@ -2,6 +2,8 @@
 //! and add-ons, and the combined game read back.
 #![allow(clippy::expect_used, dead_code)]
 
+pub mod hunter;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::{Block, ResTxt};

@@ -602,8 +602,14 @@ pub fn add_on_sources(
     use crate::res_merge::{block_id, Change};
     let base_areas = built.base_areas;
     let bases = vec![games.to_path_buf()];
-    // An add-on named like one of the games' animals is a different animal:
-    // added alongside under its own name, not changing the game's.
+    // Names the combined game's characters already use.
+    let taken_by_game: HashSet<String> = {
+        let vfs = crate::vanilla(&bases)?;
+        let res = crate::detect::read_res(&vfs.read(crate::detect::RES_TXT)?)?;
+        res.section("characters")
+            .map(|s| s.blocks.iter().filter_map(block_id).collect())
+            .unwrap_or_default()
+    };
     for m in &mut sources {
         // The menu slot its pictures were drawn for (`DINO7.TGA`), if any.
         let drawn_for = m.map.iter().find_map(|(p, _)| {
@@ -614,57 +620,93 @@ pub fn add_on_sources(
             }
         });
         let mut slots = Vec::new();
-        for c in &mut m.res_changes {
+        // Characters of this add-on, in source order, with the name each
+        // finally carries (ADDON-IDENTITY): see `unique_name`.
+        let mut taken = taken_by_game.clone();
+        // Its replacements of base slots keep their names; additions go
+        // around them whatever the block order.
+        for c in &m.res_changes {
             if let Change::Modify {
                 section,
                 index,
                 block,
-                was,
+                ..
             } = c
             {
-                if section.eq_ignore_ascii_case("characters") && *index >= built.base_chars {
-                    let mut b = block.clone();
-                    let named = b.get(&["name"]).map(unquote).unwrap_or_default();
-                    // Same-named (`was` unset): a different animal, renamed.
-                    // Renamed at a position the combined game gave to a
-                    // standalone (ADDON-FULLRES): the add-on was made for
-                    // the base game, whose characters are the combined
-                    // game's first `base_chars`; its extra blocks are
-                    // additions, never replacements of a standalone's.
-                    if was.is_none() && !named.is_empty() {
-                        set(&mut b, "name", format!("'{named} (add-on)'"));
-                    }
-                    // A slot of its own, with its pictures renumbered to it
-                    // (else they would replace the base animal's they were
-                    // drawn for, and it would have none).
-                    if let (Some(from), Some(id)) = (drawn_for, block_id(&b)) {
-                        slots.push(crate::loose::SlotAdd {
-                            section: "characters".into(),
-                            id,
-                            from,
-                            alongside: named.clone(),
-                        });
-                    }
-                    *c = Change::Add {
-                        section: section.clone(),
-                        block: b,
-                    };
+                if section.eq_ignore_ascii_case("characters") && *index < built.base_chars {
+                    taken.extend(block_id(block));
                 }
             }
         }
-        m.slots.extend(slots);
-    }
-    let added: HashSet<String> = sources
-        .iter()
-        .flat_map(|m| m.res_changes.iter())
-        .filter_map(|c| match c {
-            Change::Add { section, block } if section.eq_ignore_ascii_case("characters") => {
-                block_id(block)
+        let mut renamed = Vec::new();
+        for c in &mut m.res_changes {
+            // Renamed at a position the combined game gave to a standalone
+            // (ADDON-FULLRES): the add-on was made for the base game, whose
+            // characters are the combined game's first `base_chars`; its
+            // extra blocks are additions, never replacements of a
+            // standalone's. A block that matches the game by name is a
+            // different animal: added alongside under its own name.
+            let (converted, drawn) = match c {
+                Change::Modify {
+                    section,
+                    index,
+                    block,
+                    ..
+                } if section.eq_ignore_ascii_case("characters") && *index >= built.base_chars => {
+                    *c = Change::Add {
+                        section: section.clone(),
+                        block: block.clone(),
+                    };
+                    (true, drawn_for)
+                }
+                _ => (false, None),
+            };
+            let Change::Add { section, block } = c else {
+                continue;
+            };
+            if !section.eq_ignore_ascii_case("characters") {
+                continue;
             }
+            let original = block.get(&["name"]).map(unquote).unwrap_or_default();
+            if original.is_empty() {
+                continue;
+            }
+            let name = unique_name(&original, &mut taken);
+            if name != original {
+                set(block, "name", format!("'{name}'"));
+                renamed.push((name.to_ascii_lowercase(), original.clone()));
+                m.notes.push(format!(
+                    "'{original}' is added as '{name}' (the name is already used)"
+                ));
+            }
+            // A slot of its own, with its pictures renumbered to it
+            // (else they would replace the base animal's they were drawn
+            // for, and it would have none).
+            if let (true, Some(from), Some(id)) = (converted, drawn, block_id(block)) {
+                slots.push(crate::loose::SlotAdd {
+                    section: "characters".into(),
+                    id,
+                    from,
+                    alongside: original,
+                });
+            }
+        }
+        m.slots.extend(slots);
+        m.renamed.extend(renamed);
+    }
+    let mut pack = crate::build_with(&bases, sources, opts)?;
+    // The blocks the add-ons appended, by where the merge put them (not by
+    // name: a base animal may share one).
+    let added: HashSet<usize> = pack
+        .merged
+        .applied
+        .iter()
+        .zip(&pack.merged.placed)
+        .filter_map(|((_, c), at)| match c {
+            Change::Add { section, .. } if section.eq_ignore_ascii_case("characters") => *at,
             _ => None,
         })
         .collect();
-    let mut pack = crate::build_with(&bases, sources, opts)?;
     let mut res = pack.merged.res.clone();
     let areas: Vec<u32> = (1..=base_areas).collect();
     if let Some(s) = res
@@ -672,9 +714,8 @@ pub fn add_on_sources(
         .iter_mut()
         .find(|s| s.name.eq_ignore_ascii_case("characters"))
     {
-        for b in &mut s.blocks {
-            let id = block_id(b).unwrap_or_default();
-            if added.contains(&id) && ties(o, b) {
+        for (i, b) in s.blocks.iter_mut().enumerate() {
+            if added.contains(&i) && ties(o, b) {
                 tie(b, &areas);
             }
         }
@@ -691,6 +732,25 @@ pub fn add_on_sources(
         "add-on animals kept to areas 1-{base_areas} (the maps they were made for)"
     ));
     Ok(pack)
+}
+
+/// `name` if free, else `name (add-on)`, `name (add-on 2)`, ...: the first
+/// free one in that fixed order, so it depends only on the add-on's own
+/// block order and the game's names. Marks the result taken.
+fn unique_name(name: &str, taken: &mut HashSet<String>) -> String {
+    let free = |n: &str, t: &HashSet<String>| !t.contains(&n.to_ascii_lowercase());
+    let mut out = name.to_string();
+    let mut k = 1;
+    while !free(&out, taken) {
+        out = if k == 1 {
+            format!("{name} (add-on)")
+        } else {
+            format!("{name} (add-on {k})")
+        };
+        k += 1;
+    }
+    taken.insert(out.to_ascii_lowercase());
+    out
 }
 
 /// What the combined game's folder holds besides the game: the report.

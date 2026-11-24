@@ -670,3 +670,120 @@ fn full_copy_add_ons_replace_base_slots_only() {
     assert_eq!(got[..before.len()], before[..], "{got:?}");
     assert_eq!(got.len(), before.len() + (before.len() - 2));
 }
+
+/// ADDON-IDENTITY (C3, C4): an add-on's blocks that share a name stay
+/// distinct blocks, none collides with the game's names, the area tie
+/// reaches only the add-on's own blocks (not a base animal of the same
+/// name), and provenance places each at the index the merge gave it.
+#[test]
+fn same_named_add_on_blocks_stay_distinct_and_restrictions_follow_indices() {
+    let w = World::new("identity", &[("Game A", "Alpha", false)]);
+    let built = w.build();
+    let combined = w.combined_res();
+    let d = w.root.join("twins-addon");
+    let extra = format!(
+        "{{\n name = 'Raptor'\n file = 'velo.car'\n ai = 15\n{LINK}}}\n\
+         {{\n name = 'Raptor'\n file = 'velo2.car'\n ai = 15\n{LINK}}}\n\
+         {{\n name = 'Newbie'\n file = 'newbie.car'\n ai = 16\n{LINK}}}\n\
+         {{\n name = 'Newbie'\n file = 'newbie2.car'\n ai = 16\n{LINK}}}\n"
+    );
+    let mut r = combined.clone();
+    let more = ResTxt::parse(&res(&extra)).expect("extra");
+    r.sections
+        .iter_mut()
+        .find(|s| s.name == "characters")
+        .expect("characters")
+        .blocks
+        .extend(more.section("characters").expect("characters").blocks[1..].to_vec());
+    write(
+        &d,
+        &[
+            ("HUNTDAT/_RES.TXT", r.write().as_bytes()),
+            ("HUNTDAT/newbie.car", b"n1"),
+            ("HUNTDAT/newbie2.car", b"n2"),
+            ("HUNTDAT/velo2.car", b"v2"),
+        ],
+    );
+    let v = c2_mods::vanilla(std::slice::from_ref(&w.out)).expect("vanilla");
+    let mut m = c2_mods::load_mod(&v, &d).expect("load");
+    m.variant_origin = Some(("twins".into(), None));
+    let pk = add_on_sources(
+        &w.out,
+        vec![m],
+        &built,
+        &w.options(),
+        &c2_mods::BuildOptions::default(),
+    )
+    .expect("add-ons");
+    let blocks = &pk
+        .merged
+        .res
+        .section("characters")
+        .expect("characters")
+        .blocks;
+    let before = combined
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .len();
+    // Four intended additions, four appended, none lost.
+    assert_eq!(blocks.len(), before + 4);
+    let name = |b: &c2_formats::res_txt::Block| {
+        b.get(&["name"])
+            .unwrap_or_default()
+            .trim_matches('\'')
+            .to_string()
+    };
+    let tail: Vec<String> = blocks[before..].iter().map(name).collect();
+    assert_eq!(
+        tail,
+        [
+            "Raptor (add-on)",
+            "Raptor (add-on 2)",
+            "Newbie",
+            "Newbie (add-on)"
+        ]
+    );
+    // Names are unique across the whole game, and the files stayed theirs.
+    let all: Vec<String> = blocks.iter().map(|b| name(b).to_lowercase()).collect();
+    let mut dedup = all.clone();
+    dedup.sort();
+    dedup.dedup();
+    assert_eq!(dedup.len(), all.len(), "{all:?}");
+    // The game's own animals keep their blocks (no area tie on a namesake).
+    let base = combined.section("characters").expect("characters");
+    // The area tie is in the pack's written `_RES.TXT`.
+    let path = pk
+        .vfs
+        .resolve("huntdat/_res.txt")
+        .expect("res")
+        .path
+        .clone();
+    let written =
+        ResTxt::parse(&String::from_utf8_lossy(&pk.vfs.read(&path).expect("read"))).expect("parse");
+    let tied = &written.section("characters").expect("characters").blocks;
+    for (got, want) in tied[..before].iter().zip(&base.blocks) {
+        assert_eq!(got.subs, want.subs, "{}", name(want));
+    }
+    for b in &tied[before..] {
+        assert!(
+            b.subs.iter().any(|s| s.name.contains("area")),
+            "added block not tied to the base areas: {b:?}"
+        );
+    }
+    // The source's own names are kept.
+    assert!(pk.mods[0]
+        .renamed
+        .iter()
+        .any(|(n, o)| n == "raptor (add-on 2)" && o == "Raptor"));
+    // Provenance places each block where the merge put it.
+    let addons: Vec<_> = discover_addons(&pk)
+        .into_iter()
+        .map(|r| r.expect("addon registry"))
+        .collect();
+    let at: Vec<usize> = addons[0].indices.iter().map(|&(_, c)| c).collect();
+    assert!(
+        (before..before + 4).all(|i| at.contains(&i)),
+        "indices {at:?}"
+    );
+}

@@ -100,6 +100,85 @@ fn map_ambient_demo_2_keeps_every_standalone_character() {
             "{tag}: standalone slots replaced: {replaced:?}"
         );
         assert!(after.len() >= combined.len(), "{tag}");
+        // ADDON-IDENTITY: its nine intended additions (two of them share a
+        // name with a base animal) are all appended, none under a name the
+        // game already uses.
+        assert_eq!(after.len() - combined.len(), 9, "{tag}");
+        let lower: Vec<String> = after.iter().map(|n| n.to_lowercase()).collect();
+        for (k, n) in lower.iter().enumerate().skip(combined.len()) {
+            assert!(
+                !lower[..k].contains(n),
+                "{tag}: '{}' duplicates an earlier name",
+                after[k]
+            );
+        }
         let _ = std::fs::remove_dir_all(&out);
     }
+}
+
+/// ADDON-IDENTITY on whole-game add-ons (the adversarial review's cases):
+/// laid over base + Fallen Kings they append every block they intend to,
+/// none under an already-used name. Counts print with `--nocapture`.
+#[test]
+fn whole_game_add_ons_append_every_block_under_distinct_names() {
+    let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source");
+    let base = s.join("c2-original");
+    let Some(fk) = game_root(&s.join("mods-extracted/fallen-kings")) else {
+        eprintln!("skipped: local mod assets not present");
+        return;
+    };
+    let out = std::env::temp_dir().join(format!("c2-real-identity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let o = Options {
+        ambients: Ambients::Tied,
+        skip: vec![Default::default()],
+        unlisted: Vec::new(),
+    };
+    let built = build(
+        std::slice::from_ref(&base),
+        std::slice::from_ref(&fk),
+        &out,
+        &o,
+    )
+    .expect("build");
+    let combined = names(
+        &ResTxt::parse(&std::fs::read_to_string(out.join("HUNTDAT/_RES.TXT")).expect("res"))
+            .expect("parse"),
+    );
+    let v = c2_mods::vanilla(std::slice::from_ref(&out)).expect("vanilla");
+    for dir in ["anachronous", "genesis-redux", "cclassic", "triassic-mee"] {
+        let Some(root) = game_root(&s.join("mods-extracted").join(dir)) else {
+            continue;
+        };
+        let Ok(m) = c2_mods::load_mod(&v, &root) else {
+            continue;
+        };
+        // Every block of its own that the diff turns into an addition or a
+        // past-the-base replacement is an intended addition.
+        let intended = m
+            .res_changes
+            .iter()
+            .filter(|c| match c {
+                c2_mods::res_merge::Change::Add { section, .. } => {
+                    section.eq_ignore_ascii_case("characters")
+                }
+                c2_mods::res_merge::Change::Modify { section, index, .. } => {
+                    section.eq_ignore_ascii_case("characters") && *index >= built.base_chars
+                }
+                _ => false,
+            })
+            .count();
+        let pk = add_on_sources(&out, vec![m], &built, &o, &Default::default()).expect("add-ons");
+        let after = names(&pk.merged.res);
+        println!(
+            "== {dir}: intended {intended}, appended {}",
+            after.len() - combined.len()
+        );
+        assert_eq!(after.len() - combined.len(), intended, "{dir}");
+        let lower: Vec<String> = after.iter().map(|n| n.to_lowercase()).collect();
+        for (k, n) in lower.iter().enumerate().skip(combined.len()) {
+            assert!(!lower[..k].contains(n), "{dir}: duplicate '{}'", after[k]);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&out);
 }

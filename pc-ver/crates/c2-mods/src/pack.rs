@@ -224,6 +224,9 @@ pub struct ModSource {
     pub slots: Vec<crate::loose::SlotAdd>,
     /// A loose add-on's text files its entries came from.
     pub texts: Vec<PathBuf>,
+    /// Characters renamed to stay distinct when added: `(new id, source
+    /// name)`, so the source's own name stays recoverable.
+    pub renamed: Vec<(String, String)>,
 }
 
 impl ModSource {
@@ -292,6 +295,7 @@ pub(crate) fn load_loose(
         notes: l.notes,
         slots: l.slots,
         texts: l.texts,
+        renamed: Vec::new(),
     })
 }
 

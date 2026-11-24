@@ -195,38 +195,22 @@ type Replay = (
     BTreeMap<String, Vec<(Block, usize)>>,
 );
 
-/// Replays the merge's character placement: base characters keep their
-/// indices, a replacement takes the replaced one's, new ones are appended
-/// once per name in load order.
+/// A mod's character placements, as the merge recorded them (`Merged::placed`):
+/// base characters keep their indices, a replacement takes the replaced
+/// one's, an addition lands where the merge appended it. Nothing is
+/// recomputed, so provenance cannot disagree with the merged game, and two
+/// same-named blocks stay two entries.
 fn replay(pack: &Pack) -> Replay {
-    let base_len = pack
-        .vanilla_res
-        .section("characters")
-        .map_or(0, |s| s.blocks.len());
-    let mut added: Vec<String> = Vec::new();
     let mut owner: BTreeMap<usize, (String, usize)> = BTreeMap::new();
     let mut per_mod: BTreeMap<String, Vec<(Block, usize)>> = BTreeMap::new();
-    for (m, c) in &pack.merged.applied {
-        let (block, at) = match c {
-            Change::Add { section, block } if section.eq_ignore_ascii_case("characters") => {
-                let id = block_id(block).unwrap_or_default();
-                let i = match added.iter().position(|a| *a == id) {
-                    Some(i) => i,
-                    None => {
-                        added.push(id);
-                        added.len() - 1
-                    }
-                };
-                (block, base_len + i)
-            }
-            Change::Modify {
-                section,
-                index,
-                block,
-                ..
-            } if section.eq_ignore_ascii_case("characters") => (block, *index),
-            _ => continue,
+    for ((m, c), at) in pack.merged.applied.iter().zip(&pack.merged.placed) {
+        let (Change::Add { section, block } | Change::Modify { section, block, .. }) = c else {
+            continue;
         };
+        let Some(at) = *at else { continue };
+        if !section.eq_ignore_ascii_case("characters") {
+            continue;
+        }
         let list = per_mod.entry(m.clone()).or_default();
         list.push((block.clone(), at));
         owner.insert(at, (m.clone(), list.len() - 1));

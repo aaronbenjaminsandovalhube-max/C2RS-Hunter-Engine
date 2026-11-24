@@ -197,6 +197,10 @@ pub struct Merged {
     pub res: ResTxt,
     /// `(mod, change)` that were applied, in order.
     pub applied: Vec<(String, Change)>,
+    /// Parallel to `applied`: the block index an addition or modification
+    /// landed at in its section (`None` for bare entries). Provenance reads
+    /// this instead of replaying the placement rules.
+    pub placed: Vec<Option<usize>>,
     pub conflicts: Vec<Conflict>,
 }
 
@@ -226,16 +230,32 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
     res.warnings.clear();
     let mut applied: Vec<(String, Change)> = Vec::new();
     let mut conflicts: Vec<Conflict> = Vec::new();
-    // Where each added id went: (section, id) -> block index.
+    let mut placed: Vec<Option<usize>> = Vec::new();
+    // Each applied change's conflict key (additions carry their occurrence).
+    let mut targets: Vec<(String, String)> = Vec::new();
+    // Where each added block went: (section, id, occurrence) -> block index.
+    // Two additions of one mod that share a name are two blocks (the n-th
+    // `Bob` of each mod is the same addition, so mods still meet there).
     let mut added: Vec<((String, String), usize)> = Vec::new();
     for (m, changes) in mods {
+        let mut seen: Vec<(String, usize)> = Vec::new();
         for c in changes {
-            let target = c.target();
+            let mut target = c.target();
+            if matches!(c, Change::Add { .. }) {
+                let k = format!("{}/{}", target.0, target.1);
+                let n = seen.iter().filter(|(s, _)| *s == k).count();
+                seen.push((k, n));
+                if n > 0 {
+                    target.1 = format!("{}#{}", target.1, n + 1);
+                }
+            }
             // A different earlier change to the same thing is a conflict.
             if let Some((prev, _)) = applied
                 .iter()
+                .zip(&targets)
                 .rev()
-                .find(|(pm, pc)| pm != m && pc.target() == target && pc != c)
+                .find(|((pm, pc), t)| pm != m && **t == target && pc != c)
+                .map(|(a, _)| a)
             {
                 match conflicts
                     .iter_mut()
@@ -253,15 +273,20 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
                     }),
                 }
             }
+            let mut at = None;
             match c {
                 Change::Add { section, block } => {
                     let key = (target.0.clone(), target.1.clone());
                     let s = section_mut(&mut res, section);
                     match added.iter().find(|(k, _)| *k == key) {
-                        Some(&(_, i)) => s.blocks[i] = block.clone(),
+                        Some(&(_, i)) => {
+                            s.blocks[i] = block.clone();
+                            at = Some(i);
+                        }
                         None => {
                             s.blocks.push(block.clone());
                             added.push((key, s.blocks.len() - 1));
+                            at = Some(s.blocks.len() - 1);
                         }
                     }
                 }
@@ -274,6 +299,7 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
                     let s = section_mut(&mut res, section);
                     if let Some(b) = s.blocks.get_mut(*index) {
                         *b = block.clone();
+                        at = Some(*index);
                     }
                 }
                 Change::Entry {
@@ -306,11 +332,14 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
                 }
             }
             applied.push((m.clone(), c.clone()));
+            placed.push(at);
+            targets.push(target);
         }
     }
     Merged {
         res,
         applied,
+        placed,
         conflicts,
     }
 }
@@ -387,5 +416,33 @@ mod tests {
             &[("a".into(), diff(&v, &a)), ("a2".into(), diff(&v, &a))],
         );
         assert!(m.conflicts.is_empty());
+    }
+
+    #[test]
+    fn same_named_additions_of_one_mod_stay_separate() {
+        let v = res(VANILLA);
+        let blk =
+            |file: &str| format!("{{\r\n name = 'Bob'\r\n file = '{file}'\r\n ai = 10\r\n}}\r\n");
+        let a = res(&VANILLA.replace(
+            "}\r\n}\r\nprices",
+            &format!("}}\r\n{}{}}}\r\nprices", blk("a.car"), blk("b.car")),
+        ));
+        let d = diff(&v, &a);
+        assert_eq!(d.len(), 2, "{d:?}");
+        let m = merge(&v, &[("a".into(), d.clone())]);
+        let files: Vec<_> = m
+            .res
+            .to_data()
+            .characters
+            .iter()
+            .map(|c| c.file.clone())
+            .collect();
+        assert_eq!(files.len(), 4, "{files:?}");
+        assert_eq!(m.placed, vec![Some(2), Some(3)]);
+        // Another mod's n-th `Bob` is the same addition: it replaces, and
+        // differing blocks are reported once, not collapsed silently.
+        let m = merge(&v, &[("a".into(), d.clone()), ("b".into(), d)]);
+        assert!(m.conflicts.is_empty());
+        assert_eq!(m.placed, vec![Some(2), Some(3), Some(2), Some(3)]);
     }
 }

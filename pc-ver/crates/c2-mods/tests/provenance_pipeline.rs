@@ -787,3 +787,146 @@ fn same_named_add_on_blocks_stay_distinct_and_restrictions_follow_indices() {
         "indices {at:?}"
     );
 }
+
+/// ADDON-IDENTITY (C3/C4): four `Hornet` blocks of one add-on with the same
+/// name, model and AI but different conditional data all survive, in source
+/// order. Authored area lists are kept as written, an area-less condition
+/// and a bare spawn are tied to the base areas, and the base animals are
+/// untouched. Two add-ons that differ on the same `Hornet` conflict.
+#[test]
+fn four_hornets_with_different_conditions_all_survive() {
+    let w = World::new("hornets", &[("Game A", "Alpha", false)]);
+    let built = w.build();
+    let combined = w.combined_res();
+    let hornet =
+        |cond: &str| format!("{{\n name = 'Hornet'\n file = 'hornet.car'\n ai = 15\n{cond}}}\n");
+    let conds = [
+        // authored area list
+        " addition area3 {\n  spawninfo {\n   spawngroup = 0\n  }\n }\n".to_string(),
+        // authored overwrite with areas
+        " overwrite area2 {\n  spawninfo {\n   spawngroup = 0\n  }\n }\n".to_string(),
+        // a condition naming no area
+        " overwrite char1 {\n  spawninfo {\n   spawngroup = 0\n  }\n }\n".to_string(),
+        // bare spawn
+        LINK.to_string(),
+    ];
+    let make = |tag: &str, conds: &[String]| {
+        let mut r = combined.clone();
+        let body: String = conds.iter().map(|c| hornet(c)).collect();
+        let more = ResTxt::parse(&res(&body)).expect("hornets");
+        r.sections
+            .iter_mut()
+            .find(|s| s.name == "characters")
+            .expect("characters")
+            .blocks
+            .extend(more.section("characters").expect("characters").blocks[1..].to_vec());
+        let d = w.root.join(tag);
+        write(
+            &d,
+            &[
+                ("HUNTDAT/_RES.TXT", r.write().as_bytes()),
+                ("HUNTDAT/hornet.car", b"h"),
+            ],
+        );
+        let v = c2_mods::vanilla(std::slice::from_ref(&w.out)).expect("vanilla");
+        let mut m = c2_mods::load_mod(&v, &d).expect("load");
+        m.variant_origin = Some((tag.into(), None));
+        m
+    };
+    let pk = add_on_sources(
+        &w.out,
+        vec![make("hornets-a", &conds)],
+        &built,
+        &w.options(),
+        &c2_mods::BuildOptions::default(),
+    )
+    .expect("add-ons");
+    let before = combined
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .len();
+    let path = pk
+        .vfs
+        .resolve("huntdat/_res.txt")
+        .expect("res")
+        .path
+        .clone();
+    let written =
+        ResTxt::parse(&String::from_utf8_lossy(&pk.vfs.read(&path).expect("read"))).expect("parse");
+    let blocks = &written.section("characters").expect("characters").blocks;
+    assert_eq!(blocks.len(), before + 4);
+    let subs: Vec<Vec<String>> = blocks[before..]
+        .iter()
+        .map(|b| b.subs.iter().map(|s| s.name.to_ascii_lowercase()).collect())
+        .collect();
+    assert_eq!(subs[0], ["addition area3"], "authored list kept");
+    assert_eq!(subs[1], ["overwrite area2"], "authored list kept");
+    assert!(
+        subs[2][0].starts_with("overwrite char1 area") && subs[2][0].matches("area").count() >= 1,
+        "{subs:?}"
+    );
+    assert!(subs[3][0].starts_with("addition area"), "{subs:?}");
+    // No duplicated or contradictory area words in any condition.
+    for s in subs.iter().flatten() {
+        let words: Vec<&str> = s
+            .split_whitespace()
+            .filter(|w| w.starts_with("area"))
+            .collect();
+        let mut u = words.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(words, u, "{s}");
+    }
+    // Order and source indices: Hornet, then the suffixed ones, in order.
+    let names: Vec<String> = blocks[before..]
+        .iter()
+        .map(|b| {
+            b.get(&["name"])
+                .unwrap_or_default()
+                .trim_matches('\'')
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Hornet",
+            "Hornet (add-on)",
+            "Hornet (add-on 2)",
+            "Hornet (add-on 3)"
+        ]
+    );
+    let addons: Vec<_> = discover_addons(&pk)
+        .into_iter()
+        .map(|r| r.expect("addon registry"))
+        .collect();
+    let at: Vec<usize> = addons[0].indices.iter().map(|&(_, c)| c).collect();
+    assert_eq!(at, (before..before + 4).collect::<Vec<_>>());
+    // Base animals: no area words added by the add-on's ties.
+    let base = combined.section("characters").expect("characters");
+    for (got, want) in blocks[..before].iter().zip(&base.blocks) {
+        assert_eq!(got.subs, want.subs);
+    }
+
+    // Two add-ons that differ on the same `Hornet`: reported, later wins.
+    let pk = add_on_sources(
+        &w.out,
+        vec![
+            make("hornets-b", &conds[..1]),
+            make("hornets-c", &conds[1..2]),
+        ],
+        &built,
+        &w.options(),
+        &c2_mods::BuildOptions::default(),
+    )
+    .expect("add-ons");
+    assert!(
+        pk.merged
+            .conflicts
+            .iter()
+            .any(|c| c.section == "characters" && c.what.contains("hornet")),
+        "{:?}",
+        pk.merged.conflicts
+    );
+}

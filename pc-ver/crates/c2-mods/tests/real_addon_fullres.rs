@@ -112,6 +112,36 @@ fn map_ambient_demo_2_keeps_every_standalone_character() {
                 after[k]
             );
         }
+        // C4: the area tie touched only the appended blocks. The two
+        // Velociraptor and two Ceratosaurus blocks stay separate and the
+        // game's own are exactly as merged.
+        let path = pk
+            .vfs
+            .resolve("huntdat/_res.txt")
+            .expect("res")
+            .path
+            .clone();
+        let written = ResTxt::parse(&String::from_utf8_lossy(&pk.vfs.read(&path).expect("read")))
+            .expect("parse");
+        let (w, m) = (
+            &written.section("characters").expect("characters").blocks,
+            &pk.merged
+                .res
+                .section("characters")
+                .expect("characters")
+                .blocks,
+        );
+        for k in 0..combined.len() {
+            assert_eq!(
+                w[k].subs, m[k].subs,
+                "{tag}: slot {k} '{}' restricted",
+                after[k]
+            );
+        }
+        for n in ["Velociraptor", "Ceratosaurus"] {
+            let hits: Vec<_> = after.iter().filter(|a| a.starts_with(n)).collect();
+            assert!(hits.len() >= 2, "{tag}: {n} {hits:?}");
+        }
         let _ = std::fs::remove_dir_all(&out);
     }
 }

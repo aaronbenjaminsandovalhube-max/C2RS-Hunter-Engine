@@ -186,8 +186,14 @@ struct Spend<'a> {
     rules: &'a HuntRules,
     budget: Kb,
     used: Kb,
-    /// Models loaded (by key): characters can share one.
+    /// Models loaded (by key): characters can share one. Linear memory is
+    /// charged when a key joins, whoever loads it first.
     models: Vec<&'a str>,
+    /// Keys an animal has been loaded for. A model's main memory is
+    /// charged when a key first joins here, whether or not a hunter had
+    /// already loaded it, so a key shared by a hunter and an animal costs
+    /// the same in any order (C6-R3A). Hunters alone never join.
+    animal_keys: Vec<&'a str>,
 }
 
 impl<'a> Spend<'a> {
@@ -201,11 +207,25 @@ impl<'a> Spend<'a> {
             .is_some_and(|k| self.info.costs.contains_key(&format!("m:{k}")))
     }
 
-    /// What loading `c`'s model takes (nothing when it is loaded).
+    /// What loading `c`'s model for an animal takes: its linear memory
+    /// unless some character has loaded the key, its main memory unless
+    /// an animal has.
     fn model(&self, c: usize) -> Kb {
-        match self.key(c) {
-            Some(k) if !self.models.contains(&k) => model_kb(self.info, k),
-            _ => Kb::default(),
+        let Some(k) = self.key(c) else {
+            return Kb::default();
+        };
+        let full = model_kb(self.info, k);
+        Kb {
+            linear: if self.models.contains(&k) {
+                0
+            } else {
+                full.linear
+            },
+            heap: if self.animal_keys.contains(&k) {
+                0
+            } else {
+                full.heap
+            },
         }
     }
 
@@ -247,14 +267,18 @@ impl<'a> Spend<'a> {
                 self.models.push(k);
             }
         }
+        if let Some(k) = self.key(c).filter(|k| !self.animal_keys.contains(k)) {
+            self.animal_keys.push(k);
+        }
         true
     }
 
     /// The model key of the hunter `c`'s kills play on, when it isn't
-    /// loaded yet.
+    /// loaded yet and isn't `c`'s own model (charged by `model`).
     fn hunter(&self, c: usize) -> Option<&'a str> {
         let h = self.rules.hunter_of(c)?;
-        self.key(h).filter(|k| !self.models.contains(k))
+        self.key(h)
+            .filter(|k| !self.models.contains(k) && Some(*k) != self.key(c))
     }
 
     /// One more animal of `c` (its model too, if not loaded), if it fits.
@@ -389,6 +413,7 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         // The first hunter's model is in the fixed figures.
         used: fixed(info, rules, req, bare, &first),
         models: first.iter().map(|&c| rules.keys[c].as_str()).collect(),
+        animal_keys: Vec::new(),
     };
     // A pick is a menu slot. A game can give one slot several characters
     // (its skin variants, each a model of its own): one of them is the
@@ -424,13 +449,19 @@ pub fn plan(info: &PackInfo, rules: &HuntRules, req: &Request) -> Plan {
         p.drop = cheapest.iter().copied().max_by_key(|&c| cost(c));
         // What the area and the picks' models take, for the menu.
         let hunters = rules.hunters_for(cheapest.iter().copied());
+        // A key a hunter shares is in `fixed` already (linear memory).
+        let hunter_keys: Vec<&str> = hunters.iter().map(|&h| rules.keys[h].as_str()).collect();
         let mut seen: Vec<&str> = Vec::new();
         p.used = fixed(info, rules, req, bare, &hunters);
         for &c in &cheapest {
             let k = rules.keys[c].as_str();
             if !seen.contains(&k) {
                 seen.push(k);
-                p.used = p.used.plus(model_kb(info, k));
+                let m = model_kb(info, k);
+                p.used.heap += m.heap;
+                if !hunter_keys.contains(&k) {
+                    p.used.linear += m.linear;
+                }
             }
         }
         // The menu refuses the hunt; one started all the same (a test

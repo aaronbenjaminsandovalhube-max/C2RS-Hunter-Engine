@@ -8639,7 +8639,7 @@ The packs: the base with Fallen Kings (12 maps, 559.6 MiB cooked) and with Falle
 | Animation mismatches | 0 | 0 | the resolver is the game's own (`hunter_of` tests); D2's 17,940 comparisons are in `tests/real_hunter_models.rs` and were not re-run through the plan |
 | Measured allocations, free memory, frame rate | unverified | unverified | needs an Old 3DS |
 
-The creature-pick decreases are a property of the plan, not an error: with more linear memory left, a slot's first character fits where the plan had fallen back on the slot's cheapest, and the first character of those slots is heavier in main memory (+12 KiB at the floor on one map), so on maps limited by main memory a few fewer animals are placed. The memory the hunters give back is real, but on the packs that matter most the limit is main memory, which this change does not touch.
+The creature-pick decreases on heap-bound maps were first explained as a slot's first character fitting where its cheapest had been used; that explanation was not supported (see C6-R3A). A model key shared by a hunter and an animal was accounted differently depending on which loaded it first; on the packs tested it does not occur in any plan (C6-R3A). The cause of the C6-R2 capacity swings is therefore not established. The figures above are estimates of the plan, not measurements.
 
 ### Regression coverage
 
@@ -8650,3 +8650,34 @@ The creature-pick decreases are a property of the plan, not an error: with more 
 - Context-only AI 0 characters beyond what `hunterFile` names, and any other use of a hunter model that is not a kill, are assumed absent: the only reader of the hunter species in `c2-core` is `kill_hunter`.
 - The cooker's heap base is taken with every hunter present; a hunter whose main memory matters is not charged per hunt (see above).
 - A hunt on a pack cooked before this change plans the same way (the figures it reads are unchanged); no re-cook is needed.
+
+## C6-R3A: a model key shared by a hunter and an animal
+
+**Scope.** `3ds-ver/c2-3ds/src/budget.rs`, `hunter_tests.rs`, and a `C2COOK_DETAIL` mode in `c2-cook --plan`. Selection priorities, the hunter policy of C6-R2 (first hunter, per-animal hunters, `hunterFile` resolution, D2/D3), atomic candidate rejection and the resource limits are unchanged.
+
+### Cause
+
+`Spend` tracked loaded model keys in one list. A key's main memory was charged only when the key was not in that list, and a hunter's key joined the list with linear memory charged and main memory not. So an animal whose model key equals a hunter's (e.g. a `BLANK` model used by an AI 0 character and an animal variant) paid its model's main memory only if the animal got there before the hunter: the first hunter's key (in the list from the start), or a key a hunter had brought, made the animal's model free of main memory. The accounting depended on which character introduced the key. A second defect of the same kind: an animal whose own `hunterFile` resolved to its own model key was charged that model's linear memory twice, and a refused hunt reported a key shared by a hunter and a pick twice in linear memory.
+
+### Invariant
+
+- **Linear memory** of a model key is charged once, when any character first loads it.
+- **Main memory** of a model key is charged once, when an animal first loads it, whether or not a hunter already had the key. A hunter alone is never charged main memory (unchanged from C6-R2).
+
+Accounting is therefore the same in any order of introduction, and no resource is charged twice.
+
+### What this does not establish
+
+- The area's `heapbase` figure is the area's loading peak, measured equal with one hunter and with all (C6-R2). That is a peak during area loading, not proof that hunters hold no resident main memory afterwards. Hunters' resident main memory is unknown and remains uncharged; no speculative charge was added.
+- Whether a model shared by a hunter and an animal occupies main memory once or twice on a device is unknown. The policy charges the animal's model once, as an animal's model; this is an estimate.
+- All figures are the plan's estimates (`c2-cook --plan`, `pack_info`), not hardware measurements.
+
+### Results (Old 3DS target, same inputs before and after)
+
+Packs: Fallen Kings + Genesis Redux (`d2-fkgr.c2pk`) and Fallen Kings + Genesis Redux + MAD2 (`c6/cook-fkgrmad-o3ds.c2pk`). The original C6-R2 packs were not available as such; these are the packs in the local testing directory.
+
+Every area, every single pick and every pair of picks (39,125 and 39,188 plans): loaded hunter sets, creature limits, fit, and linear and main memory used are identical before and after (`C2COOK_DETAIL=1`). The FK + GR plans load the first hunter alone in 480 plans and a second hunter in 38,644; the MAD2 plans load the first alone. No plan loads an animal on a hunter's model key, so the corrected case does not arise on these packs and there is no change in creature capacity or memory. Characters sharing a key with a hunter exist on the maps (the `BLANK` key on the FK maps) but only as unloaded variants. Selections near a budget edge keep their sensitivity: a few KiB of main memory moves a pick's limit by one animal, as before. The earlier capacity swings of C6-R2 are not reproduced by this change and not explained by it; they stay unattributed.
+
+### Regression coverage
+
+`hunter_tests.rs`, 7 new tests: an animal on the first hunter's key pays its model's main memory; a key costs the same whichever character loaded it first (exact byte limits in linear and main memory); an animal naming its own model as hunter pays it once; a main-memory-constrained hunt places exactly what the shared key leaves; planning is deterministic; a rejected candidate leaves the plan state unchanged; a refused hunt counts a shared key once. With the previous `budget.rs` five of them fail. `a_pack_without_tables_keeps_every_hunter` is renamed `a_pack_without_tables_loads_only_the_first_hunter`.

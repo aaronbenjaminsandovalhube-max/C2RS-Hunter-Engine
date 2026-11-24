@@ -14,6 +14,10 @@ const B: usize = 4;
 const C: usize = 5;
 const AMB: usize = 6;
 const H2_COPY: usize = 7;
+/// An animal sharing the first hunter's model key (a BLANK-style variant).
+const SHARES_H1: usize = 8;
+/// An animal sharing H2's key, and naming H2 as its own hunter.
+const SHARES_H2: usize = 9;
 
 const HUNTER_KB: usize = 1000;
 
@@ -29,6 +33,8 @@ fn cast() -> Vec<(&'static str, Role, i32, Option<&'static str>)> {
         ("SMALL", Role::Ambient, 1, Some("nothere.car")),
         // A second character with H2's file, from another source.
         ("H2", Role::Hunter, 0, None),
+        ("H1", Role::Slot(3), 13, None),
+        ("H2", Role::Slot(4), 14, Some("h2.car")),
     ]
 }
 
@@ -78,11 +84,21 @@ fn rules(named: &[(usize, &'static str)]) -> HuntRules {
 }
 
 fn pack(linear: usize) -> PackInfo {
+    pack_heap(linear, 60000)
+}
+
+fn pack_heap(linear: usize, heap: usize) -> PackInfo {
     let mut t = format!(
-        "pack = 5\nlinear_kb = {linear}\nheap_kb = 60000\ncost.hunt = 100\ncost.AREA1 = 200\n\
+        "pack = 5\nlinear_kb = {linear}\nheap_kb = {heap}\ncost.hunt = 100\ncost.AREA1 = 200\n\
          heap.AREA1 = 1000\nheapbase.AREA1 = 900\nambients.AREA1 = SMALL\n"
     );
+    let mut seen = Vec::new();
     for (key, role, ..) in cast() {
+        // A key shared by characters has one cost: its first character's.
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
         let kb = if role == Role::Hunter { HUNTER_KB } else { 500 };
         t += &format!("cost.m:{key} = {kb}\nheap.m:{key} = 100\ninst.m:{key} = 10\n");
     }
@@ -245,7 +261,7 @@ fn without_the_plan_every_hunter_loads_as_before() {
 }
 
 #[test]
-fn a_pack_without_tables_keeps_every_hunter() {
+fn a_pack_without_tables_loads_only_the_first_hunter() {
     // No `hunterFile`s to read: the original's single hunter, or a game
     // whose rules the plan cannot resolve, falls back on the first alone,
     // as the game does.
@@ -254,4 +270,112 @@ fn a_pack_without_tables_keeps_every_hunter() {
     assert_eq!(r.hunter_of(A), Some(H1));
     let p = plan(&pack(60000), &r, &picking(&[0]));
     assert_eq!(hunters(&p), vec![H1]);
+}
+
+// ---- C6-R3A: a model key shared by a hunter and an animal ----
+
+/// The area's `heapbase.AREA1`.
+const HEAP_BASE: usize = 900;
+/// One model's main memory, and one placed animal's.
+const MODEL_HEAP: usize = 100;
+const INST_HEAP: usize = INST_HEAP_KB;
+
+fn fits_heap_exactly(r: &HuntRules, slots: &[usize], kb: usize) {
+    let fits = |heap| plan(&pack_heap(60000, heap), r, &picking(slots)).fits;
+    assert!(fits(kb), "{kb} KiB of main memory");
+    assert!(!fits(kb - 1), "{} KiB of main memory", kb - 1);
+}
+
+#[test]
+fn an_animal_on_the_first_hunters_key_pays_its_models_main_memory() {
+    // The key is loaded for the hunter, never for the animal alone: the
+    // animal's model still costs what any animal's does (linear memory is
+    // paid once, main memory by the animal).
+    let r = rules(&[]);
+    fits_heap_exactly(&r, &[3], HEAP_BASE + MODEL_HEAP + INST_HEAP);
+    fits_exactly(&r, &[3], BASE + 10);
+}
+
+#[test]
+fn a_shared_key_costs_the_same_whichever_loaded_it_first() {
+    let r = rules(&[]);
+    // Animal A brings hunter H2 (linear memory, no main memory); the
+    // animal on H2's key then pays main memory exactly as it does alone.
+    let alone = HEAP_BASE + MODEL_HEAP + INST_HEAP;
+    fits_heap_exactly(&r, &[4], alone);
+    fits_heap_exactly(&r, &[0, 4], alone + MODEL_HEAP + INST_HEAP);
+    // The hunter H2 itself is never charged main memory.
+    fits_heap_exactly(&r, &[0], alone);
+    // Linear: H2's model once, for the hunter and the animal.
+    let h2_once = BASE + ANIMAL + HUNTER_KB + 10;
+    fits_exactly(&r, &[0, 4], h2_once);
+}
+
+#[test]
+fn an_animal_naming_its_own_model_as_hunter_pays_that_model_once() {
+    let r = rules(&[]);
+    assert_eq!(r.hunter_of(SHARES_H2), Some(H2));
+    fits_exactly(&r, &[4], BASE + HUNTER_KB + 10);
+}
+
+#[test]
+fn a_heap_constrained_hunt_places_what_the_shared_key_leaves() {
+    let r = rules(&[]);
+    for k in [3usize, 5, 8] {
+        let heap = HEAP_BASE + MODEL_HEAP + INST_HEAP * k;
+        let mut req = picking(&[3]);
+        req.huntable_want = 50;
+        let p = plan(&pack_heap(60000, heap), &r, &req);
+        assert!(p.fits);
+        assert_eq!(p.huntables_max(), k, "heap {heap}");
+        assert!(p.used.heap <= heap);
+    }
+}
+
+#[test]
+fn a_planned_hunt_is_deterministic() {
+    let r = rules(&[]);
+    for slots in [&[3usize][..], &[0, 4], &[0, 2, 3, 4]] {
+        let a = plan(&pack_heap(9000, 1500), &r, &picking(slots));
+        let b = plan(&pack_heap(9000, 1500), &r, &picking(slots));
+        assert_eq!(a, b);
+    }
+}
+
+#[test]
+fn a_candidate_that_does_not_fit_changes_nothing() {
+    let r = rules(&[]);
+    let info = pack(BASE + 2000);
+    let budget = Kb {
+        linear: info.linear_kb,
+        heap: info.heap_kb,
+    };
+    let mut s = Spend {
+        info: &info,
+        rules: &r,
+        budget,
+        used: Kb::default(),
+        models: vec!["H1"],
+        animal_keys: Vec::new(),
+    };
+    s.used = Kb {
+        linear: budget.linear - 600,
+        heap: 0,
+    };
+    let (used, models, keys) = (s.used, s.models.clone(), s.animal_keys.clone());
+    // A needs its model (500) and H2 (1000): over the 600 left.
+    assert!(!s.add(A));
+    assert_eq!((s.used, &s.models, &s.animal_keys), (used, &models, &keys));
+    // B alone fits afterwards, with no trace of the rejected hunter.
+    assert!(s.add(B));
+    assert!(!s.models.contains(&"H2"));
+}
+
+#[test]
+fn a_refused_hunt_counts_a_key_a_hunter_shares_once_in_linear_memory() {
+    // Slot 4's model is H2's: H2 is loaded as hunter and as the pick.
+    let p = plan(&pack(10), &rules(&[]), &picking(&[4]));
+    assert!(!p.fits);
+    assert_eq!(p.used.linear, 100 + 200 + 2 * HUNTER_KB);
+    assert_eq!(p.used.heap, HEAP_BASE + MODEL_HEAP);
 }

@@ -76,6 +76,44 @@ fn slots_by_cost(info: &PackInfo, hr: &HuntRules) -> Vec<usize> {
     slots.into_iter().map(|s| s.0).collect()
 }
 
+/// `C2COOK_DETAIL=1`: per area and per single pick, the plan's totals, the
+/// hunters it loads and whether a loaded animal shares a model key with a
+/// hunter (one line each, for comparing two planners on one pack).
+fn detail(area: &str, info: &PackInfo, hr: &HuntRules, base: &Request, slots: &[usize]) {
+    let pairs = slots.iter().enumerate().flat_map(|(i, &a)| {
+        let mut v = vec![vec![a]];
+        v.extend(slots[i + 1..].iter().map(|&b| vec![a, b]));
+        v
+    });
+    for ks in pairs {
+        let k = format!("{ks:?}");
+        let targets = ks.iter().fold(Bits::NONE, |b, &s| b | Bits::bit(s + 10));
+        let req = Request {
+            targets,
+            ..base.clone()
+        };
+        let p = plan(info, hr, &req);
+        let hunters: Vec<usize> = (0..hr.roles.len())
+            .filter(|&c| hr.roles[c] == Role::Hunter && p.loads(c))
+            .collect();
+        let hunter_keys: Vec<&str> = hunters.iter().map(|&h| hr.keys[h].as_str()).collect();
+        let shared: Vec<&str> = (0..hr.roles.len())
+            .filter(|&c| hr.roles[c] != Role::Hunter && p.loads(c))
+            .map(|c| hr.keys[c].as_str())
+            .filter(|k| hunter_keys.contains(k))
+            .collect();
+        println!(
+            "{area} slot {k}: fits {} dinos {} used {}/{} KiB hunters {:?} shared {:?}",
+            p.fits,
+            p.huntables_max(),
+            p.used.linear,
+            p.used.heap,
+            hunters,
+            shared
+        );
+    }
+}
+
 pub fn report(pack: &Path) -> Result<()> {
     let mut vfs = Vfs::new();
     vfs.push(
@@ -111,6 +149,34 @@ pub fn report(pack: &Path) -> Result<()> {
                 Some((c, s.count as usize))
             })
             .collect();
+        if std::env::var_os("C2COOK_DETAIL").is_some() {
+            let base = Request {
+                area: area.clone(),
+                hunting: true,
+                weapons: guns.iter().copied().take(1).collect(),
+                ambient_max: AMBIENT_MAX,
+                secret_max: SECRET_MAX,
+                rule_secrets: rule_secrets.clone(),
+                huntable_want: 8 + DENSITY / 30 + 5,
+                water: info.has_water(area),
+                ..Default::default()
+            };
+            if std::env::var("C2COOK_DETAIL").as_deref() == Ok("keys") {
+                let key = |c: usize| (hr.roles[c], hr.keys[c].as_str());
+                let hk: Vec<&str> = (0..hr.roles.len())
+                    .filter(|&c| hr.roles[c] == Role::Hunter)
+                    .map(|c| key(c).1)
+                    .collect();
+                for c in (0..hr.roles.len()).filter(|&c| hr.roles[c] != Role::Hunter) {
+                    if hk.contains(&key(c).1) {
+                        println!("{area} char {c} {:?} shares {}", key(c).0, key(c).1);
+                    }
+                }
+                continue;
+            }
+            detail(area, &info, &hr, &base, &slots);
+            continue;
+        }
         println!("  {area}:");
         for (label, picks, weapons) in [("1 pick", 1, 1), ("3 costliest", 3, 3)] {
             let targets = slots

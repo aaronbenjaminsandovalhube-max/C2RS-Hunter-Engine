@@ -372,3 +372,87 @@ fn triassic_changes_to_the_base_spawn_group_are_kept() {
         );
     }
 }
+
+/// The `tropPos` of every spot the engine gives each character of `res`,
+/// by name, as `Tables::read` binds them in the trophy room.
+fn engine_spots(res: &ResTxt) -> Vec<(String, Vec<usize>)> {
+    let hunt = c2_formats::mee::Hunt {
+        area: None,
+        time: 1,
+        picked: c2_formats::bits::Bits::NONE,
+    };
+    let t = c2_formats::mee::Tables::read(res, &hunt);
+    res.section("characters")
+        .expect("characters")
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let mut v: Vec<usize> = t
+                .trophies
+                .iter()
+                .filter(|s| s.chars.contains(&i))
+                .map(|s| s.pos)
+                .collect();
+            v.sort_unstable();
+            (name(b), v)
+        })
+        .collect()
+}
+
+/// C5-D: an add-on's characters get the trophy spots its own game gives
+/// them, read by the engine's parser, not by the merge's own view.
+#[test]
+fn real_add_on_trophy_spots_are_what_the_engine_binds() {
+    let Some(p) = paths() else {
+        eprintln!("skipped: local source/ assets not present");
+        return;
+    };
+    let mut failed = Vec::new();
+    for (label, addon) in [
+        ("Map Ambient Demo 2", &p.mad2),
+        ("Classic Trophy Room", &p.ctr),
+        ("Triassic MEE", &p.tri),
+    ] {
+        let own = engine_spots(&parse(
+            &std::fs::read(addon.join("HUNTDAT/_RES.TXT")).expect("own"),
+        ));
+        for (k, games) in [vec![], vec![p.fk.clone()], vec![p.fk.clone(), p.gr.clone()]]
+            .into_iter()
+            .enumerate()
+        {
+            let c = Case {
+                label: "spots",
+                overlay: true,
+                games,
+                addons: vec![addon.clone()],
+            };
+            let (_, after, _, _) = run(300 + k, &c, &p);
+            let got = engine_spots(&after);
+            let mut with = 0;
+            let mut wrong = 0;
+            for (n, want) in own.iter().filter(|(_, w)| !w.is_empty()) {
+                // The merged game's characters of that name (a standalone
+                // may carry the name too).
+                with += 1;
+                // A name the game has gets the add-on after it.
+                let same = |m: &str| m == n || m.starts_with(&format!("{n} ("));
+                if !got.iter().any(|(m, g)| same(m) && g == want) {
+                    wrong += 1;
+                    println!(
+                        "   {label} #{k}: {n:?} wants {want:?}, has {:?}",
+                        got.iter()
+                            .filter(|(m, _)| same(m))
+                            .map(|(_, g)| g.clone())
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+            println!("== {label}, {k} standalone(s): {with} characters with spots, {wrong} without theirs");
+            if wrong != 0 {
+                failed.push(format!("{label} #{k}"));
+            }
+        }
+    }
+    assert!(report_only() || failed.is_empty(), "{failed:?}");
+}

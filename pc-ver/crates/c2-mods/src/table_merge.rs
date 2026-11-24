@@ -202,13 +202,26 @@ fn append_groups(res: &mut ResTxt, l: Link, add: Vec<Sub>) {
     let i = match table_sections(res, l).last() {
         Some(&i) => i,
         None => {
-            res.sections.push(Section {
+            let sec = Section {
                 name: l.table().0.to_string(),
                 blocks: Vec::new(),
                 entries: Vec::new(),
                 subs: Vec::new(),
-            });
-            res.sections.len() - 1
+            };
+            // The engine binds `tropgroup` only to the groups read before
+            // the character (`mee::Tables::read`), so a new trophy table
+            // goes ahead of the characters. Spawn and pack tables are read
+            // first whatever their place.
+            let at = match l {
+                Link::Trophy => res
+                    .sections
+                    .iter()
+                    .position(|s| s.name.to_ascii_lowercase().contains("characters")),
+                _ => None,
+            }
+            .unwrap_or(res.sections.len());
+            res.sections.insert(at, sec);
+            at
         }
     };
     let sec = &mut res.sections[i];

@@ -89,8 +89,10 @@ fn tables(spawn: &[i32], packs: &[(i32, usize)], trophy: Option<&[i32]>) -> Stri
 }
 
 fn res(chars: &str, tables: &str) -> String {
+    // As in the games: the trophy table is read before the characters.
+    let (tables, trophy) = tables.split_at(tables.find("trophytable {").unwrap_or(tables.len()));
     format!(
-        "weapons {{\n{{\n name = 'Pistol'\n file = 'pistol.car'\n pic1 = 'b.tga'\n}}\n}}\ncharacters {{\n{HUNTER}{chars}}}\n{tables}prices {{\n start = 100\n area = 10\n dino = 20\n weapon = 5\n}}\n.\n"
+        "weapons {{\n{{\n name = 'Pistol'\n file = 'pistol.car'\n pic1 = 'b.tga'\n}}\n}}\n{trophy}characters {{\n{HUNTER}{chars}}}\n{tables}prices {{\n start = 100\n area = 10\n dino = 20\n weapon = 5\n}}\n.\n"
     )
 }
 
@@ -367,6 +369,44 @@ impl Game {
                 Some(spot.block.get(&["tropPos"])?.to_string())
             })
             .collect()
+    }
+
+    /// What the engine's own parser makes of the file, in the trophy room.
+    fn engine(&self) -> c2_formats::mee::Tables {
+        let hunt = c2_formats::mee::Hunt {
+            area: None,
+            time: 1,
+            picked: c2_formats::bits::Bits::NONE,
+        };
+        c2_formats::mee::Tables::read(&self.res, &hunt)
+    }
+
+    /// The `tropPos` of every spot the engine gives character `n`, in the
+    /// engine's order: `tropgroup` links only bind to groups read before
+    /// the character.
+    fn engine_spots(&self, n: &str) -> Vec<usize> {
+        let at = self
+            .res
+            .section("characters")
+            .expect("characters")
+            .blocks
+            .iter()
+            .position(|b| name(b) == n)
+            .unwrap_or_else(|| panic!("no character '{n}'"));
+        self.engine()
+            .trophies
+            .iter()
+            .filter(|t| t.chars.contains(&at))
+            .map(|t| t.pos)
+            .collect()
+    }
+
+    /// Where a section is in the file.
+    fn section_at(&self, n: &str) -> Option<usize> {
+        self.res
+            .sections
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(n))
     }
 
     fn findings(&self, source: &str, class: Class) -> usize {
@@ -680,4 +720,53 @@ fn the_link_kinds_are_the_three_group_links() {
     assert_eq!(Link::Spawn.word(), "spawninfo spawngroup");
     assert_eq!(Link::Pack.word(), "packinfo group");
     assert_eq!(Link::Trophy.word(), "tropgroup");
+}
+
+#[test]
+fn a_new_trophy_table_is_written_before_the_characters_that_name_it() {
+    // The base has no trophy table: the add-on's makes one. The engine binds
+    // `tropgroup` to the groups read so far, so it must precede the
+    // characters (C5-D).
+    let w = World::new("trophy-order", false);
+    let a = w.addon(
+        "a",
+        &ch("Alpha", "newbie.car", 15, " tropgroup = 0\n"),
+        &tables(&[3, 4], &[(3, 1)], Some(&[71][..])),
+    );
+    let g = over_base(&w, &[&a]);
+    let t = g.section_at("trophytable").expect("trophy table");
+    assert!(t < g.section_at("characters").expect("characters"));
+    assert_eq!(
+        g.res
+            .sections
+            .iter()
+            .filter(|s| s.name == "trophytable")
+            .count(),
+        1
+    );
+    assert_eq!(g.engine_spots("Alpha"), [71]);
+}
+
+#[test]
+fn a_base_with_a_trophy_table_keeps_it_in_place_and_appends() {
+    let w = World::new("trophy-existing", true);
+    let order = |g: &Game| {
+        g.res
+            .sections
+            .iter()
+            .map(|s| s.name.to_ascii_lowercase())
+            .collect::<Vec<_>>()
+    };
+    let a = w.addon(
+        "a",
+        &ch("Alpha", "newbie.car", 15, " tropgroup = 1\n"),
+        &tables(&[3, 4], &[(3, 1)], Some(&[5, 72][..])),
+    );
+    let g = over_base(&w, &[&a]);
+    let base_order = order(&finish(
+        c2_mods::build(std::slice::from_ref(&w.base), Vec::new()).expect("base"),
+    ));
+    assert_eq!(order(&g), base_order, "no section is added or moved");
+    assert_eq!(g.engine_spots("Alpha"), [72]);
+    assert_eq!(g.engine_spots("Raptor"), [5]);
 }

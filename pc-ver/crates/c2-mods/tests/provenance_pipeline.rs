@@ -514,14 +514,11 @@ fn add_ons_over_a_combined_build_do_not_disturb_provenance() {
     }
 }
 
-/// Unverified add-on merge behaviour, recorded rather than changed in
-/// P0.1: an add-on whose `_RES.TXT` is a whole copy of the *base* game, laid
-/// over a combined build, replaces the combined game's characters by
-/// position, so one of the standalone's animals is overwritten. Provenance
-/// stays honest about it: the overwritten animal is left out (the merge's
-/// claim wins), never mapped onto the add-on's block.
+/// ADDON-FULLRES: an add-on whose `_RES.TXT` is a whole copy of the *base*
+/// game, laid over a combined build, keeps the standalone's characters. Its
+/// extra block is appended, and provenance maps every animal.
 #[test]
-fn a_whole_base_copy_add_on_that_overwrites_a_standalone_animal_is_left_out_not_mismapped() {
+fn a_whole_base_copy_add_on_appends_and_keeps_the_standalones_animals() {
     let w = World::new("copy", &[("Game A", "Alpha", false)]);
     let built = w.build();
     let d = w.root.join("whole-copy");
@@ -560,17 +557,116 @@ fn a_whole_base_copy_add_on_that_overwrites_a_standalone_animal_is_left_out_not_
         sources.push((&a.registry, Mapping::Indices(&a.indices)));
     }
     let (p, notes) = pack(&sources, &res);
-    // Alpha's first twin (combined #2) is the add-on's Newbie now.
-    assert!(
-        notes.iter().any(|n| n.starts_with("Alpha:alpha.car|#1")),
-        "{notes:?}"
-    );
+    // Nothing of Alpha's is overwritten: no provenance note, and the
+    // combined game's characters are intact, Newbie appended after them.
+    assert!(notes.iter().all(|n| !n.starts_with("Alpha:")), "{notes:?}");
+    let names: Vec<String> = res
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .iter()
+        .map(|b| {
+            b.get(&["name"])
+                .unwrap_or_default()
+                .trim_matches('\'')
+                .to_string()
+        })
+        .collect();
+    let before: Vec<String> = w
+        .combined_res()
+        .section("characters")
+        .expect("characters")
+        .blocks
+        .iter()
+        .map(|b| {
+            b.get(&["name"])
+                .unwrap_or_default()
+                .trim_matches('\'')
+                .to_string()
+        })
+        .collect();
+    assert_eq!(names[..before.len()], before[..], "{names:?}");
+    assert_eq!(names.len(), before.len() + 1, "{names:?}");
+    assert_eq!(names.last().map(String::as_str), Some("Newbie"));
     let mut all: Vec<&Registry> = regs.iter().collect();
     all.extend(addons.iter().map(|a| &a.registry));
     let check = check_sources(&p, &all, &res);
     assert!(check.mismatches.is_empty(), "{:?}", check.mismatches);
-    assert_eq!(
-        placed(&p, "Alpha").iter().map(|x| x.0).collect::<Vec<_>>(),
-        [2, 3]
+    // Every Alpha character keeps its combine placement.
+    let mut want = built.games[0].indices.clone();
+    want.sort();
+    assert_eq!(placed(&p, "Alpha"), want);
+}
+
+/// ADDON-FULLRES: the base game's own slots still take positional
+/// replacements (a renamed block at a base index), and an unchanged full
+/// copy changes nothing. Characters are asserted by name, in order.
+#[test]
+fn full_copy_add_ons_replace_base_slots_only() {
+    let w = World::new(
+        "fullres",
+        &[("Game A", "Alpha", false), ("Game B", "Beta", false)],
     );
+    let built = w.build();
+    let names = |r: &ResTxt| -> Vec<String> {
+        r.section("characters")
+            .expect("characters")
+            .blocks
+            .iter()
+            .map(|b| {
+                b.get(&["name"])
+                    .unwrap_or_default()
+                    .trim_matches('\'')
+                    .to_string()
+            })
+            .collect()
+    };
+    let before = names(&w.combined_res());
+    let v = c2_mods::vanilla(std::slice::from_ref(&w.out)).expect("vanilla");
+    let run = |tag: &str, edit: &dyn Fn(&mut Vec<c2_formats::res_txt::Block>)| {
+        let mut r = w.combined_res();
+        edit(
+            &mut r
+                .sections
+                .iter_mut()
+                .find(|s| s.name == "characters")
+                .expect("characters")
+                .blocks,
+        );
+        let d = w.root.join(tag);
+        write(&d, &[("HUNTDAT/_RES.TXT", r.write().as_bytes())]);
+        let mut m = c2_mods::load_mod(&v, &d).expect("load");
+        m.variant_origin = Some((tag.into(), None));
+        let pk = add_on_sources(&w.out, vec![m], &built, &w.options(), &Default::default())
+            .expect("add-ons");
+        names(&pk.merged.res)
+    };
+    // Unchanged copy: identical list.
+    assert_eq!(run("same", &|_| {}), before);
+    // A base slot renamed (the Raptor, #1): replaced in place, rest intact.
+    let got = run("rename-base", &|b| {
+        let n = b[1]
+            .entries
+            .iter()
+            .position(|e| e.key == "name")
+            .expect("name");
+        b[1].entries[n].value = "'Deinonychus'".into();
+    });
+    assert_eq!(got[1], "Deinonychus");
+    assert_eq!(got[2..], before[2..]);
+    // Every standalone slot renamed (as a full copy of another game would
+    // be): none replaced, each rename appended.
+    let got = run("rename-standalone", &|b| {
+        for blk in b.iter_mut().skip(2) {
+            let n = blk
+                .entries
+                .iter()
+                .position(|e| e.key == "name")
+                .expect("name");
+            let v = blk.entries[n].value.clone();
+            blk.entries[n].value = format!("{}X'", v.trim_end_matches('\''));
+        }
+    });
+    assert_eq!(got[..before.len()], before[..], "{got:?}");
+    assert_eq!(got.len(), before.len() + (before.len() - 2));
 }

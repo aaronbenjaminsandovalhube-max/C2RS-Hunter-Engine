@@ -619,13 +619,19 @@ pub fn add_on_sources(
                 section,
                 index,
                 block,
-                was: None,
+                was,
             } = c
             {
                 if section.eq_ignore_ascii_case("characters") && *index >= built.base_chars {
                     let mut b = block.clone();
                     let named = b.get(&["name"]).map(unquote).unwrap_or_default();
-                    if !named.is_empty() {
+                    // Same-named (`was` unset): a different animal, renamed.
+                    // Renamed at a position the combined game gave to a
+                    // standalone (ADDON-FULLRES): the add-on was made for
+                    // the base game, whose characters are the combined
+                    // game's first `base_chars`; its extra blocks are
+                    // additions, never replacements of a standalone's.
+                    if was.is_none() && !named.is_empty() {
                         set(&mut b, "name", format!("'{named} (add-on)'"));
                     }
                     // A slot of its own, with its pictures renumbered to it

@@ -152,6 +152,26 @@ fn game_hunter(res: &ResTxt) -> Option<&Block> {
         .or_else(|| blocks(res, "hunterinfo").first())
 }
 
+/// Whether a character of a standalone game's `_RES.TXT` (at `at` among
+/// its characters) goes into the combined game. The game's hunter (its first
+/// AI 0 character) stays behind, the combined game has its own. Any other
+/// character with AI 0 stays when a condition (`overwrite ...`, `addition
+/// ...`) gives it a non-zero AI: it is an animal in that context (a map,
+/// time or menu pick) and its conditions refer to it by position. It is only
+/// carried, not made a menu entry: huntable menu entries come from `_MENU.TXT`.
+fn carried(res: &ResTxt, at: usize, b: &Block) -> bool {
+    if b.get(&["ai"]).map(c_atoi).unwrap_or(0) != 0 {
+        return true;
+    }
+    let hunter_at = blocks(res, "characters")
+        .iter()
+        .position(|c| c.get(&["ai"]).map(c_atoi).unwrap_or(0) == 0);
+    hunter_at != Some(at)
+        && b.subs
+            .iter()
+            .any(|s| is_condition(&s.name) && s.block.get(&["ai"]).map(c_atoi).unwrap_or(0) != 0)
+}
+
 fn blocks<'a>(res: &'a ResTxt, name: &str) -> &'a [Block] {
     res.section(name)
         .map(|s| s.blocks.as_slice())

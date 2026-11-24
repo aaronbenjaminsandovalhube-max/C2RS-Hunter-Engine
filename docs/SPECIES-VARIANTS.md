@@ -1405,3 +1405,14 @@ changes}` group by root cause (probables suggested for one species, a source's u
 moved into one species); a cause of one is not a group; every issue is in exactly one group. Still
 open: the explicit unresolved/deferred answer (a recipe schema change, proposed in TODO.md for
 approval) and per-cause bulk answers.
+
+### 8.28 Context characters in combined games (VM-BASILO-78, D62)
+
+A character whose top-level AI is 0 but which a condition (`overwrite`/`addition`) turns into an animal
+(Fallen Kings #78 Basilophosaurus: AI 18 on areas 2-3 at dawn and day) is now carried into a combined
+game, with its conditions and provenance; before, the combiner dropped it with the game's hunter
+(`standalone::carried`). It is not a menu entry (no `_MENU.TXT` row) and not in the registry: `discover`
+still reads the top-level AI, so no SpeciesId or VariantId exists for it, and its records stay under the
+P4 guard. Registry presence and context IDs are P6. Handoff S3 ("no registry presence") is therefore
+still true for the registry, and no longer true for the combined `_RES.TXT`. Index shift: packed indices
+after the insertion move by one (SPECIES.TOML is regenerated per build; no saved ID changes).

@@ -11,9 +11,9 @@ use c2_formats::res_txt::{c_atoi, Block, Entry, ResTxt, Sub};
 use c2_vfs::key;
 
 use super::{
-    area_number, blocks, fail, find_ci, game_hunter, prefix_files, read_res, renumber, section_mut,
-    set, skip, table_subs, tie, ties, to_dialect, unquote, walk, weapon_file, weapon_files, Moves,
-    Options, Placed, Result, Skip, Unlisted,
+    area_number, blocks, carried, fail, find_ci, game_hunter, prefix_files, read_res, renumber,
+    section_mut, set, skip, table_subs, tie, ties, to_dialect, unquote, walk, weapon_file,
+    weapon_files, Moves, Options, Placed, Result, Skip, Unlisted,
 };
 use crate::variants::canonical;
 use crate::ModError;
@@ -529,7 +529,7 @@ impl Combined<'_> {
         for (at, b) in blocks(&g.res, "characters")
             .iter()
             .enumerate()
-            .filter(|(_, b)| b.get(&["ai"]).map(c_atoi).unwrap_or(0) != 0)
+            .filter(|(at, b)| carried(&g.res, *at, b))
         {
             let mut b = b.clone();
             let left_out = b

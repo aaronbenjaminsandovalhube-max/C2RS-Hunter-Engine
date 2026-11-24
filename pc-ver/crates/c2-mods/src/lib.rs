@@ -14,6 +14,7 @@ pub mod hunt;
 pub mod hunter;
 pub mod ice_age;
 pub use c2_formats::item_keys;
+mod area_merge;
 pub mod legacy;
 pub mod loose;
 pub mod manifest;

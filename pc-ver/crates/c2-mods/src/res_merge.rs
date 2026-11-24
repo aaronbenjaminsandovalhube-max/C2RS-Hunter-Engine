@@ -180,6 +180,12 @@ pub fn block_changes(vs: &Section, ms: &Section) -> Vec<(usize, Change)> {
         let mb = &ms.blocks[mi];
         if mi < vs.blocks.len() && !used[mi] {
             used[mi] = true;
+            // A nameless block (an area's data, read by position) that is the
+            // game's own, snow and all, is not a change (C5-C).
+            if block_id(mb).is_none() && block_id(&vs.blocks[mi]).is_none() && vs.blocks[mi] == *mb
+            {
+                continue;
+            }
             out.push((
                 mi,
                 Change::Modify {
@@ -259,9 +265,10 @@ pub fn merge(vanilla: &ResTxt, mods: &[(String, Vec<Change>)]) -> Merged {
         let mut seen: Vec<(String, usize)> = Vec::new();
         for c in changes {
             let mut target = c.target();
-            // Named blocks only: nameless ones (`areatable`) keep their
-            // single shared key until their tables are remapped (C5).
-            if matches!(c, Change::Add { block, .. } if block_id(block).is_some()) {
+            // Every addition is its own block, named or not: the n-th
+            // nameless one (an `areatable` block, an area's data) of each mod
+            // is the same addition, so they never collapse into one (C5-C).
+            if matches!(c, Change::Add { .. }) {
                 let k = format!("{}/{}", target.0, target.1);
                 let n = seen.iter().filter(|(s, _)| *s == k).count();
                 seen.push((k, n));

@@ -1427,10 +1427,11 @@ add-on's own base-slot replacements or its earlier additions already use is rena
 `Name (add-on 2)`, ... in block order; the source's name is kept in `ModSource::renamed`. These are display
 names only: no SpeciesId or VariantId format changes, and a later contextual identity (P6) can read the
 source name back. Area restrictions of an add-on's animals apply to the appended indices only. A nameless
-addition (an `areatable` row) keeps its former single key until its table is remapped (C5-C). Whole games used
+addition (an `areatable` block) is its own merge key by occurrence, and over a combined game only blocks for the base's
+areas apply (C5-C, DECISIONS "C5-C"). Whole games used
 as add-ons (Genesis Redux, Anachronous, Bilewaters) are a test of the merge, not a supported workflow: their
 characters now survive and their spawn and pack groups are kept and their links followed (C5-A, DECISIONS "C5-A"),
-but a standalone's area tables are not restored (C5-C; its trophy table is, C5-B); a whole game's menu and weapons are
+and a standalone's area blocks follow its areas (C5-C) as its trophy table does (C5-B); a whole game's menu and weapons are
 merged as an add-on's (C1, C2), which does not make it a supported add-on.
 
 Spawn, pack and trophy groups are not part of a character's identity but its links to them are positional

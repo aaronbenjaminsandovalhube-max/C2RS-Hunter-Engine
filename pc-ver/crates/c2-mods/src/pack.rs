@@ -528,6 +528,11 @@ pub struct BuildOptions {
     /// bases' when they are a combined game (C2, `crate::weapon_merge`).
     /// `None`: all of the bases'.
     pub base_weapons: Option<usize>,
+    /// Areas of the base game the add-ons were made for, when the bases are
+    /// a combined game with standalones' areas after them: add-ons' area
+    /// table blocks past these are other games' (C5-C, `crate::area_merge`).
+    /// `None`: every block is the add-ons' own.
+    pub base_areas: Option<usize>,
     /// Where the groups of the bases' spawn, pack and trophy tables come
     /// from when they are a combined game (C5-A, `crate::table_merge`).
     /// `None`: all of the bases'.
@@ -1006,6 +1011,7 @@ fn res_changes(
             }
         }
     }
+    crate::area_merge::bound(&mut changes, vanilla_res, opts.base_areas, notes);
     Ok(changes)
 }
 

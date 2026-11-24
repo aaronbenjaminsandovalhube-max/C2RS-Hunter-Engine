@@ -205,6 +205,10 @@ impl Combined<'_> {
                     .join(", ")
             ));
         }
+        // Its areas' data (snow, survival spot, trees) goes where its areas
+        // went: the table is read by position (C5-C).
+        let line = crate::area_merge::carry(&mut self.res, &g.res, &num.kept_areas, a0, &g.name);
+        self.report.push_str(&line);
         self.placed.push(Placed {
             characters,
             indices,

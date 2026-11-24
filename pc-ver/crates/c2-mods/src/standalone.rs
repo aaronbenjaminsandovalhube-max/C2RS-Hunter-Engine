@@ -783,6 +783,9 @@ pub fn add_on_sources(
         .get_or_insert_with(|| built.base_menu.clone());
     // Their weapons against the base game's own (C2).
     opts.base_weapons.get_or_insert(built.base_weapons);
+    if !built.games.is_empty() {
+        opts.base_areas.get_or_insert(built.base_areas as usize);
+    }
     // And their spawn, pack and trophy groups (C5-A).
     if opts.tables.is_none() {
         let ids: Vec<String> = opts

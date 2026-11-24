@@ -115,6 +115,9 @@ pub fn cook(p: &Packed) -> Registry {
                 aliases: v.aliases.iter().map(trophy_token).collect(),
                 animal: animal.clone(),
                 skin: if skins { v.id.0.clone() } else { String::new() },
+                // The record guard's base comes from the written game's
+                // `_RES.TXT` (`Registry::set_bases`), not from this file.
+                base: None,
             });
         }
     }

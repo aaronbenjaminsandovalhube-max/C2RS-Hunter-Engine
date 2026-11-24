@@ -1,0 +1,74 @@
+version = 2
+active = true
+
+[[sources]]
+id = "genesis"
+dialect = true
+
+[[sources.species]]
+id = "genesis:menu:stegosaurus"
+slot = 0
+name = "Stegosaurus"
+default = "genesis:models/stego_f.car"
+animal = "Stegosaurus"
+menu_slot = 0
+
+[[sources.species.morphs]]
+id = "genesis:menu:stegosaurus/stego"
+key = "stego"
+key_from = "file-pattern"
+
+[[sources.species.morphs.variants]]
+id = "genesis:models/stego_f.car"
+index = 1
+source_index = 1
+name = "Stegosaurus (F)"
+file = "models/stego_f.car"
+sex = "female"
+token = 1
+
+[[sources.species.morphs.variants]]
+id = "genesis:models/stego_m.car"
+index = 2
+source_index = 2
+name = "Stegosaurus (M)"
+file = "models/stego_m.car"
+sex = "male"
+token = 2
+
+[[sources.species.morphs]]
+id = "genesis:menu:stegosaurus/moj"
+key = "moj"
+key_from = "file-pattern"
+
+[[sources.species.morphs.variants]]
+id = "genesis:models/stego_mojf.car"
+index = 3
+source_index = 3
+name = "Stegosaurus (F)"
+file = "models/stego_mojf.car"
+sex = "female"
+token = 3
+
+[[sources.species.models]]
+id = "genesis:models/stego_df.car"
+file = "models/stego_df.car"
+
+[[sources.species]]
+id = "genesis:roam:models/utah_f.car"
+name = "Utahraptor (F)"
+default = "genesis:models/utah_f.car"
+animal = "Utahraptor (F)"
+
+[[sources.species.morphs]]
+id = "genesis:roam:models/utah_f.car/utah_f"
+key = "utah_f"
+key_from = "variant-id"
+
+[[sources.species.morphs.variants]]
+id = "genesis:models/utah_f.car"
+index = 4
+source_index = 4
+name = "Utahraptor (F)"
+file = "models/utah_f.car"
+token = 4

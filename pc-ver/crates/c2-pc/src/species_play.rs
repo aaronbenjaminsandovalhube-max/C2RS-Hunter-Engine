@@ -18,6 +18,20 @@ pub fn active_registry(huntdat: &Path) -> Option<Packed> {
     p.active.then_some(p)
 }
 
+/// `p` cooked for play, with the record guard's base read from the pack's
+/// own `_RES.TXT` (the same `Registry::set_bases` the consoles' cook runs).
+/// Without a readable `_RES.TXT` no base is set and nothing is guarded.
+pub fn cooked_registry(huntdat: &Path, p: &Packed) -> c2_formats::species_reg::Registry {
+    let mut reg = c2_mods::species::cooked::cook(p);
+    if let Some(res) = crate::area_view::find_file(huntdat, "_RES.TXT")
+        .and_then(|f| std::fs::read(f).ok())
+        .and_then(|b| c2_formats::res_txt::ResTxt::parse(&String::from_utf8_lossy(&b)).ok())
+    {
+        reg.set_bases(&res);
+    }
+    reg
+}
+
 /// Each mapped character's identity in the hunter's saves (D13, §3.9): its
 /// kills, scans and deaths are kept under its species' name, with its
 /// variant ID as the skin when the species has two or more skins, and its
@@ -32,7 +46,7 @@ pub fn play_identity(huntdat: &Path, species: &mut [c2_core::dino::Species], are
     let Some(p) = active_registry(huntdat) else {
         return;
     };
-    let reg = c2_mods::species::cooked::cook(&p);
+    let reg = cooked_registry(huntdat, &p);
     let a = c2_core::dino::registry::apply(species, &reg, area);
     tracing::info!(
         "species registry: {} characters named for the record and trophies",

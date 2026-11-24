@@ -210,6 +210,12 @@ fn the_instance_setting_turns_the_registry_on_and_a_kill_unlocks_its_skin() {
             )
         })
         .collect();
+    // Resolved from the built game's own blocks: no context in play.
+    for (sp, b) in species.iter_mut().zip(&chars) {
+        let def = c2_formats::res_txt::CharacterDef::from_block(b);
+        sp.info.name = def.name.unwrap_or_default();
+        sp.info.ai = def.ai.unwrap_or(0);
+    }
     crate::species_play::play_identity(&huntdat, &mut species, None);
     let tag = species[2].record_as.clone().expect("the male is named");
     // Its trophies carry its variant's token (§3.9); the hunter has none.

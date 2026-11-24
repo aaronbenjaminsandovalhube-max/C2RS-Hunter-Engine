@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! version 1
-//! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty>
+//! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty> [<base name> <base ai or empty>]
 //! group   <skins|rarity|link|unused> <owner index> <label> <animal>
 //! member  <index> <token> <flags: o s i, or -> <skin>
 //! weights <index>:<weight> ...
@@ -95,6 +95,43 @@ pub struct Character {
     pub animal: String,
     /// Its variant ID when its species has two or more skins, else empty.
     pub skin: String,
+    /// The block's own name and AI with no area, time or pick applied (the
+    /// P4 record guard's base). `None`: unknown, so the guard is skipped.
+    pub base: Option<Base>,
+}
+
+impl Registry {
+    /// Fills every character's [`Base`] from the written game's `_RES.TXT`:
+    /// the top-level `name` and `ai` of the block at its index, which is its
+    /// identity after the combine, the add-on merges and the recipe, before
+    /// any conditional block (`overwrite area1 { ... }`) applies. The same
+    /// code runs for the PC game's hunt load and the consoles' cook. A
+    /// character with no block there gets none (its record is never
+    /// guarded).
+    pub fn set_bases(&mut self, res: &crate::res_txt::ResTxt) {
+        let blocks = res.section("characters").map_or(&[][..], |s| &s.blocks);
+        for c in &mut self.characters {
+            c.base = blocks.get(c.index).and_then(base_of);
+        }
+    }
+}
+
+/// A character block's own name and AI (top-level keys only), read as the
+/// game reads them; `None` for a block with no name.
+pub fn base_of(block: &crate::res_txt::Block) -> Option<Base> {
+    let def = crate::res_txt::CharacterDef::from_block(block);
+    let name = def.name?.trim().to_string();
+    (!name.is_empty()).then_some(Base { name, ai: def.ai })
+}
+
+/// A character's identity before any context: what the record guard
+/// compares the hunt's resolved animal with.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Base {
+    /// The block's top-level `name`.
+    pub name: String,
+    /// Its top-level `ai`; `None` when unknown (only the name is compared).
+    pub ai: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,8 +218,15 @@ impl Registry {
                     .collect::<Vec<_>>()
                     .join(",")
             };
+            let base = c.base.as_ref().map_or(String::new(), |b| {
+                format!(
+                    "\t{}\t{}",
+                    clean(&b.name),
+                    b.ai.map_or(String::new(), |a| a.to_string())
+                )
+            });
             out.push_str(&format!(
-                "char\t{}\t{}\t{aliases}\t{}\t{}\n",
+                "char\t{}\t{}\t{aliases}\t{}\t{}{base}\n",
                 c.index,
                 c.token,
                 clean(&c.animal),
@@ -295,6 +339,10 @@ impl Registry {
                         aliases,
                         animal: text(4),
                         skin: text(5),
+                        base: Some(text(6)).filter(|n| !n.is_empty()).map(|name| Base {
+                            name,
+                            ai: f.get(7).and_then(|a| a.parse().ok()),
+                        }),
                     });
                 }
                 "group" => {
@@ -379,6 +427,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bases_come_from_each_characters_top_level_keys_by_index() {
+        let res = crate::res_txt::ResTxt::parse(
+            "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n name = 'Raptor'\n ai = 15\n overwrite area1 {\n  name = 'Juvi'\n  ai = 1\n }\n}\n\
+             {\n file = 'nameless.car'\n}\n}\n",
+        )
+        .expect("parse");
+        let at = |index| Character {
+            index,
+            ..Default::default()
+        };
+        let mut r = Registry {
+            characters: vec![at(1), at(2), at(9)],
+            ..Default::default()
+        };
+        r.set_bases(&res);
+        // The top-level identity, not the context's; none for a nameless
+        // block or an index the file lacks.
+        assert_eq!(
+            r.characters[0].base,
+            Some(Base {
+                name: "Raptor".into(),
+                ai: Some(15)
+            })
+        );
+        assert_eq!(r.characters[1].base, None);
+        assert_eq!(r.characters[2].base, None);
+    }
+
+    #[test]
+    fn a_char_line_without_a_base_reads_as_unknown_and_a_base_reads_back() {
+        let r = Registry::parse(
+            "version\t1\nchar\t1\t5\t-\tRaptor\t\nchar\t2\t6\t-\tRaptor\t\tJuvi\t17\nchar\t3\t7\t-\tX\t\tY\t\n",
+        )
+        .expect("parses");
+        assert_eq!(r.characters[0].base, None);
+        assert_eq!(
+            r.characters[1].base,
+            Some(Base {
+                name: "Juvi".into(),
+                ai: Some(17)
+            })
+        );
+        assert_eq!(r.characters[2].base.as_ref().map(|b| b.ai), Some(None));
+    }
+
+    #[test]
     fn the_text_form_round_trips() {
         let r = Registry {
             characters: vec![Character {
@@ -387,6 +482,10 @@ mod tests {
                 aliases: vec![7, 8],
                 animal: "Stegosaurus".into(),
                 skin: "base:models/main_hunt/stego f.car".into(),
+                base: Some(Base {
+                    name: "Stegosaurus (F)".into(),
+                    ai: Some(10),
+                }),
             }],
             groups: vec![
                 Group {

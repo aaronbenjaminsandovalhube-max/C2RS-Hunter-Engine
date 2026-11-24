@@ -400,7 +400,16 @@ fn species_registry(vfs: &Vfs) -> Result<Option<MemBackend>> {
     if !p.active {
         return Ok(None);
     }
-    let reg = c2_mods::species::cooked::cook(&p);
+    let mut reg = c2_mods::species::cooked::cook(&p);
+    // The record guard's base: each character's top-level identity in the
+    // game's written `_RES.TXT`, as the PC game reads it at hunt load.
+    if let Some(res) = vfs
+        .read("HUNTDAT/_RES.TXT")
+        .ok()
+        .and_then(|b| c2_formats::res_txt::ResTxt::parse(&String::from_utf8_lossy(&b)).ok())
+    {
+        reg.set_bases(&res);
+    }
     let mut m = MemBackend::new();
     m.insert(c2_formats::species_reg::PATH, reg.to_text().into_bytes());
     Ok(Some(m))
@@ -1780,6 +1789,81 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The console cook's registry carries the same base identity the PC
+    /// game reads at hunt load: the same fixture and expectation as the
+    /// PC's `species_play` test, read by `Registry::set_bases`.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn the_cooked_registry_carries_the_written_games_base_identity() {
+        let mut m = MemBackend::new();
+        m.insert(
+            c2_mods::species::packed::PATH,
+            include_bytes!("../../../pc-ver/crates/c2-pc/src/species_play/fixture_species.toml")
+                .to_vec(),
+        );
+        m.insert(
+            "HUNTDAT/_RES.TXT",
+            include_bytes!("../../../pc-ver/crates/c2-pc/src/species_play/fixture_res.txt")
+                .to_vec(),
+        );
+        let mut vfs = Vfs::new();
+        vfs.push("game", Box::new(m));
+        let Some(cooked) = species_registry(&vfs).expect("cooks") else {
+            panic!("an active build cooks a registry");
+        };
+        let mut out = Vfs::new();
+        out.push("cooked", Box::new(cooked));
+        let text = String::from_utf8(
+            out.read(c2_formats::species_reg::PATH)
+                .expect("_SPECIES.TXT"),
+        )
+        .expect("utf8");
+        let reg = c2_formats::species_reg::Registry::parse(&text).expect("parses");
+        let bases: Vec<(usize, String, Option<i32>)> = reg
+            .characters
+            .iter()
+            .map(|c| {
+                let Some(b) = c.base.clone() else {
+                    panic!("character {} has a base", c.index);
+                };
+                (c.index, b.name, b.ai)
+            })
+            .collect();
+        assert_eq!(
+            bases,
+            [
+                (1, "Stegosaurus (F)".to_string(), Some(10)),
+                (2, "Stegosaurus (M)".to_string(), Some(10)),
+                (3, "Troodon".to_string(), Some(13)),
+                (4, "Utahraptor (F)".to_string(), Some(13)),
+            ]
+        );
+        // Without the game's `_RES.TXT` the older form is written: no base.
+        let mut bare = MemBackend::new();
+        bare.insert(
+            c2_mods::species::packed::PATH,
+            include_bytes!("../../../pc-ver/crates/c2-pc/src/species_play/fixture_species.toml")
+                .to_vec(),
+        );
+        let mut vfs = Vfs::new();
+        vfs.push("game", Box::new(bare));
+        let mut out = Vfs::new();
+        let Some(cooked) = species_registry(&vfs).expect("cooks") else {
+            panic!("an active build cooks a registry");
+        };
+        out.push("cooked", Box::new(cooked));
+        let text = String::from_utf8(
+            out.read(c2_formats::species_reg::PATH)
+                .expect("_SPECIES.TXT"),
+        )
+        .expect("utf8");
+        assert!(c2_formats::species_reg::Registry::parse(&text)
+            .expect("parses")
+            .characters
+            .iter()
+            .all(|c| c.base.is_none()));
+    }
 
     #[test]
     fn offering_survival_keeps_the_instance_rules() {

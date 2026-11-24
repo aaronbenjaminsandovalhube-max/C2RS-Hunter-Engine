@@ -159,6 +159,10 @@ pub struct Species {
     /// The record's name and skin from the species registry (active builds
     /// only); a legacy variant group's take precedence.
     pub record_as: Option<super::variants::RecordAs>,
+    /// The hunt's context made this character a different animal than its
+    /// block's base (name or broad AI class), so the registry's identity
+    /// was withheld: the record names the resolved animal (P4).
+    pub record_guarded: bool,
     /// Its trophies' identity from the species registry (active builds
     /// only); a legacy variant group's token takes precedence.
     pub trophy_id: Option<super::variants::TrophyId>,
@@ -204,6 +208,7 @@ impl Species {
             info,
             variant: None,
             record_as: None,
+            record_guarded: false,
             trophy_id: None,
             hunt_price: None,
             tuning: Tuning::default(),

@@ -4,81 +4,7 @@ use super::*;
 
 /// Genesis-like: Stegosaurus with two morphs of two sexes and a confirmed
 /// model-only skin; a single-skin roamer.
-const SPECIES: &str = r#"version = 2
-active = true
-
-[[sources]]
-id = "genesis"
-dialect = true
-
-[[sources.species]]
-id = "genesis:menu:stegosaurus"
-slot = 0
-name = "Stegosaurus"
-default = "genesis:models/stego_f.car"
-animal = "Stegosaurus"
-menu_slot = 0
-
-[[sources.species.morphs]]
-id = "genesis:menu:stegosaurus/stego"
-key = "stego"
-key_from = "file-pattern"
-
-[[sources.species.morphs.variants]]
-id = "genesis:models/stego_f.car"
-index = 1
-source_index = 1
-name = "Stegosaurus (F)"
-file = "models/stego_f.car"
-sex = "female"
-token = 1
-
-[[sources.species.morphs.variants]]
-id = "genesis:models/stego_m.car"
-index = 2
-source_index = 2
-name = "Stegosaurus (M)"
-file = "models/stego_m.car"
-sex = "male"
-token = 2
-
-[[sources.species.morphs]]
-id = "genesis:menu:stegosaurus/moj"
-key = "moj"
-key_from = "file-pattern"
-
-[[sources.species.morphs.variants]]
-id = "genesis:models/stego_mojf.car"
-index = 3
-source_index = 3
-name = "Stegosaurus (F)"
-file = "models/stego_mojf.car"
-sex = "female"
-token = 3
-
-[[sources.species.models]]
-id = "genesis:models/stego_df.car"
-file = "models/stego_df.car"
-
-[[sources.species]]
-id = "genesis:roam:models/utah_f.car"
-name = "Utahraptor (F)"
-default = "genesis:models/utah_f.car"
-animal = "Utahraptor (F)"
-
-[[sources.species.morphs]]
-id = "genesis:roam:models/utah_f.car/utah_f"
-key = "utah_f"
-key_from = "variant-id"
-
-[[sources.species.morphs.variants]]
-id = "genesis:models/utah_f.car"
-index = 4
-source_index = 4
-name = "Utahraptor (F)"
-file = "models/utah_f.car"
-token = 4
-"#;
+const SPECIES: &str = include_str!("fixture_species.toml");
 
 fn packed() -> Packed {
     Packed::parse(SPECIES).unwrap_or_else(|e| panic!("{e}"))
@@ -149,6 +75,17 @@ fn only_an_active_registry_is_read_and_it_names_the_record() {
             )
         })
         .collect();
+    // Resolved as the build's own blocks, so the record guard sees no context.
+    for src in &Packed::parse(SPECIES).expect("packed").sources {
+        for v in src
+            .species
+            .iter()
+            .flat_map(|s| &s.morphs)
+            .flat_map(|m| &m.variants)
+        {
+            species[v.index].info.name = v.name.clone();
+        }
+    }
     play_identity(&h, &mut species, None);
     let tag = |i: usize| {
         species[i]
@@ -174,4 +111,58 @@ fn a_menu_slot_names_its_species_default_and_record_name() {
     // A roamer has no menu slot.
     assert_eq!(default_for_slot(&p, 1), None);
     assert_eq!(menu_animal(&p, 1), None);
+}
+
+/// Shared with the 3DS cook's test (`c2-cook`), so both routes are held to
+/// one expectation.
+const BASE_RES: &str = include_str!("fixture_res.txt");
+
+#[test]
+fn species_toml_keeps_its_schema_and_the_base_comes_from_res_txt() {
+    // Today's file reads, and writes back with no field an older reader
+    // (deny_unknown_fields) would refuse: no `ai` on a variant.
+    let p = packed();
+    let text = p.to_toml().expect("toml");
+    for table in text
+        .split("[[")
+        .filter(|t| t.starts_with("sources.species.morphs.variants]]"))
+    {
+        assert!(!table.lines().any(|l| l.starts_with("ai ")), "{table}");
+    }
+    assert_eq!(Packed::parse(&text).expect("again"), p);
+    // The cook reads no base from it; `_RES.TXT` gives it, by index, from
+    // the top-level keys (not the area-1 overwrite).
+    let plain = c2_mods::species::cooked::cook(&p);
+    assert!(plain.characters.iter().all(|c| c.base.is_none()));
+    let dir = std::env::temp_dir().join(format!("c2rs-species-base-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let h = dir.join("HUNTDAT");
+    std::fs::create_dir_all(&h).expect("dir");
+    std::fs::write(h.join("_RES.TXT"), BASE_RES).expect("res");
+    let bases: Vec<(usize, String, Option<i32>)> = cooked_registry(&h, &p)
+        .characters
+        .iter()
+        .map(|c| {
+            let b = c.base.clone().expect("a base");
+            (c.index, b.name, b.ai)
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        bases,
+        [
+            (1, "Stegosaurus (F)".to_string(), Some(10)),
+            (2, "Stegosaurus (M)".to_string(), Some(10)),
+            (3, "Troodon".to_string(), Some(13)),
+            (4, "Utahraptor (F)".to_string(), Some(13)),
+        ]
+    );
+    // No `_RES.TXT` beside it: no base, so nothing is guarded.
+    let none = std::env::temp_dir().join(format!("c2rs-species-nobase-{}", std::process::id()));
+    std::fs::create_dir_all(&none).expect("dir");
+    assert!(cooked_registry(&none, &p)
+        .characters
+        .iter()
+        .all(|c| c.base.is_none()));
+    let _ = std::fs::remove_dir_all(&none);
 }

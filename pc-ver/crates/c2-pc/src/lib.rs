@@ -44,6 +44,8 @@ mod sounds;
 mod species_cli;
 mod species_estimate;
 #[cfg(test)]
+mod species_guard_tests;
+#[cfg(test)]
 mod species_identity_tests;
 mod species_play;
 mod texture_review;

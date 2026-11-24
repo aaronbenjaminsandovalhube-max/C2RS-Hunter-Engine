@@ -176,6 +176,66 @@ fn a_registry_variant_is_kept_under_its_species_with_its_variant_id() {
 }
 
 #[test]
+fn a_guarded_context_animal_is_recorded_under_its_own_name_not_the_bases() {
+    use crate::dino::variants::TrophyId;
+    let (area, mut hunt, _) = setup(false);
+    // Species 1 is the base animal "Raptor" by the registry, but this
+    // hunt's context made it "Juvi Raptor" (the guard withheld `record_as`).
+    let sp = &mut hunt.herd.species[1];
+    sp.info.name = "Juvi Raptor".into();
+    sp.record_guarded = true;
+    sp.trophy_id = Some(TrophyId {
+        token: 11,
+        aliases: Vec::new(),
+    });
+    assert_eq!(
+        hunt.record_name(1),
+        ("Juvi Raptor".to_string(), String::new())
+    );
+    in_sight(&mut hunt);
+    hunt.tally.scan(1);
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    let lines = hunt.take_record(&end(false)).expect("a record");
+    assert_eq!(
+        lines.scans.first().map(|s| s.animal.as_str()),
+        Some("Juvi Raptor")
+    );
+    assert_eq!(
+        lines.deploy.as_ref().map(|d| d.killer.as_str()),
+        Some("Juvi Raptor")
+    );
+    // The host's trophy token is untouched.
+    assert_eq!(
+        hunt.herd.species[1].trophy_id.as_ref().map(|t| t.token),
+        Some(11)
+    );
+    // The Field Guide: the base species is not found; the context one is.
+    let mut rec = Record::default();
+    lines.apply(&mut rec);
+    assert!(!rec.found("Raptor"));
+    assert!(rec.found("Juvi Raptor"));
+}
+
+#[test]
+fn an_unguarded_registry_animal_is_still_recorded_under_the_registry_name() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].info.name = "Raptor (M)".into();
+    hunt.herd.species[1].record_as = Some(crate::dino::variants::RecordAs {
+        animal: "Raptor".into(),
+        skin: String::new(),
+    });
+    in_sight(&mut hunt);
+    hunt.tally.scan(1);
+    let mut out = Vec::new();
+    hunt.kill_hunter(&area, Some(0), 0, false, &mut out);
+    let lines = hunt.take_record(&end(false)).expect("a record");
+    let mut rec = Record::default();
+    lines.apply(&mut rec);
+    assert!(rec.found("Raptor") && !rec.found("Raptor (M)"));
+}
+
+#[test]
 fn an_ambient_seen_or_killed_is_met_but_never_a_kill() {
     // P12: the Field Guide finds ambients and aquatics by sightings and
     // kills; an ambient killed adds no kill or score.

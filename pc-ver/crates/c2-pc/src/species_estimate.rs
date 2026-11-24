@@ -60,7 +60,9 @@ pub fn run(game: &Path, hunts: u32) -> Result<()> {
     );
     let roamers = crate::menu::roamer_slots(&huntdat, &raw);
     let registry = crate::species_play::active_registry(&huntdat);
-    let cooked = registry.as_ref().map(c2_mods::species::cooked::cook);
+    let cooked = registry
+        .as_ref()
+        .map(|p| crate::species_play::cooked_registry(&huntdat, p));
     // Each character's skin ID, for the launcher.
     let mut ids: HashMap<usize, String> = HashMap::new();
     for sp in registry

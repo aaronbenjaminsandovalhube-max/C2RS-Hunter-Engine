@@ -26,6 +26,48 @@ pub struct Applied {
     pub links: Vec<(String, usize)>,
     /// Characters the recipe left out (never spawned).
     pub unused: usize,
+    /// Characters whose context made them another animal than their base:
+    /// the registry's record name was withheld (P4).
+    pub guarded: usize,
+}
+
+/// A character's broad AI class, as the Field Guide sorts it: 1 an ambient
+/// or aquatic wild animal, 2 a huntable, 0 neither (the player and
+/// scenery).
+fn ai_class(ai: i32) -> u8 {
+    match ai {
+        1..=9 | 30..=34 => 1,
+        10..=29 => 2,
+        _ => 0,
+    }
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    let n = |s: &str| s.trim().trim_matches('\'').trim().to_ascii_lowercase();
+    n(a) == n(b)
+}
+
+/// Withholds the record identity of each character the hunt's context made
+/// a different animal than its block's base: another canonical name or AI
+/// class. Its trophy ID, skins and everything else stay. A model-only
+/// change (same name and class) and a character with no known base are
+/// untouched.
+fn guard_records(species: &mut [Species], reg: &Registry) -> usize {
+    let mut n = 0;
+    for c in &reg.characters {
+        let (Some(base), Some(s)) = (&c.base, species.get_mut(c.index)) else {
+            continue;
+        };
+        let ai = s.mee.as_ref().map_or(s.info.ai, |m| m.ai);
+        let changed = !same_name(&base.name, &s.info.name)
+            || base.ai.is_some_and(|b| ai_class(b) != ai_class(ai));
+        if changed {
+            s.record_as = None;
+            s.record_guarded = true;
+            n += 1;
+        }
+    }
+    n
 }
 
 /// Applies `reg` to the hunt's characters; `area` is the hunt's map number
@@ -99,6 +141,7 @@ pub fn apply(species: &mut [Species], reg: &Registry, area: Option<u32>) -> Appl
             GroupKind::Unused => out.unused += 1,
         }
     }
+    out.guarded = guard_records(species, reg);
     out
 }
 
@@ -186,6 +229,7 @@ mod tests {
                 aliases: vec![99],
                 animal: "Raptor".into(),
                 skin: String::new(),
+                base: None,
             }],
             skin_sets: Vec::new(),
             groups: vec![Group {
@@ -247,6 +291,103 @@ mod tests {
             on2[1].variant.as_ref().map(|v| v.choices.clone()),
             Some(vec![(1, 1.0)])
         );
+    }
+
+    /// A registry with one named character `P` (AI 13) at index 1.
+    fn guarded_reg(base: Option<c2_formats::species_reg::Base>) -> Registry {
+        let mut r = reg();
+        r.groups.clear();
+        r.characters[0].base = base;
+        r
+    }
+
+    fn base(name: &str, ai: Option<i32>) -> Option<c2_formats::species_reg::Base> {
+        Some(c2_formats::species_reg::Base {
+            name: name.into(),
+            ai,
+        })
+    }
+
+    /// Applies the guard registry to species 1 resolved as `name` / `ai`.
+    fn resolved(base_of: Option<c2_formats::species_reg::Base>, name: &str, ai: i32) -> Species {
+        let mut sp = species(3);
+        sp[1].info.name = name.into();
+        sp[1].info.ai = ai;
+        apply(&mut sp, &guarded_reg(base_of), Some(1));
+        sp.swap_remove(1)
+    }
+
+    #[test]
+    fn a_context_that_changes_the_name_or_ai_class_withholds_the_registry_name() {
+        // Another canonical name (a huntable under a new name).
+        let s = resolved(base("P", Some(13)), "J", 17);
+        assert!(s.record_guarded && s.record_as.is_none());
+        // The trophy identity is the host's, untouched.
+        assert_eq!(s.trophy_id.as_ref().map(|t| t.token), Some(11));
+        assert_eq!(
+            s.trophy_id.as_ref().map(|t| t.aliases.clone()),
+            Some(vec![99])
+        );
+        // An ambient (AI 1) that is a huntable in context, same name.
+        assert!(resolved(base("G", Some(1)), "G", 17).record_guarded);
+        // A name-only change.
+        assert!(resolved(base("Juravenator", Some(1)), "Roaming Jura", 1).record_guarded);
+        // Counted for the log.
+        let mut sp = species(3);
+        sp[1].info.name = "J".into();
+        let a = apply(&mut sp, &guarded_reg(base("P", Some(13))), Some(1));
+        assert_eq!((a.named, a.guarded), (1, 1));
+    }
+
+    #[test]
+    fn an_unchanged_context_keeps_the_registry_identity() {
+        let kept = |s: &Species| {
+            !s.record_guarded && s.record_as.as_ref().is_some_and(|r| r.animal == "Raptor")
+        };
+        // The base animal itself.
+        assert!(kept(&resolved(base("P", Some(13)), "P", 13)));
+        // Names compare as the recipe's do: case and quotes.
+        assert!(kept(&resolved(base("'P'", Some(13)), " p ", 13)));
+        // A model-only context change (another file, same name and AI).
+        let mut sp = species(3);
+        sp[1].info.name = "P".into();
+        sp[1].info.ai = 13;
+        sp[1].info.file = "alt_skin.car".into();
+        let a = apply(&mut sp, &guarded_reg(base("P", Some(13))), Some(1));
+        assert_eq!(a.guarded, 0);
+        assert!(kept(&sp[1]));
+        // Another AI number in the same broad class (huntable).
+        assert!(kept(&resolved(base("P", Some(13)), "P", 17)));
+        // No base recorded (an older build): nothing is guarded.
+        assert!(kept(&resolved(None, "Whatever", 1)));
+        // A base with no AI compares the name only.
+        assert!(kept(&resolved(base("P", None), "P", 1)));
+        assert!(resolved(base("P", None), "Q", 1).record_guarded);
+    }
+
+    #[test]
+    fn the_guard_changes_only_the_record_name() {
+        // The same hunt with and without a base to compare: everything the
+        // game plays by (species data, skin groups, trophies, tuning) is
+        // identical but the record name and its flag.
+        let build = |base: Option<c2_formats::species_reg::Base>| {
+            let mut sp = species(4);
+            sp[1].info.name = "Juvi".into();
+            sp[1].info.ai = 17;
+            sp[1].tuning.menu_slot = Some(2);
+            let mut r = reg();
+            r.characters[0].base = base;
+            let a = apply(&mut sp, &r, Some(1));
+            (sp, a)
+        };
+        let (plain, a) = build(None);
+        assert_eq!(a.guarded, 0);
+        let (mut guarded, a) = build(base("Raptor", Some(13)));
+        assert_eq!(a.guarded, 1);
+        assert!(guarded[1].record_guarded && guarded[1].record_as.is_none());
+        guarded[1].record_guarded = false;
+        guarded[1].record_as = plain[1].record_as.clone();
+        assert_eq!(format!("{plain:?}"), format!("{guarded:?}"));
     }
 
     #[test]

@@ -1,0 +1,26 @@
+characters {
+{
+ name = 'Hunter'
+ ai = 0
+}
+{
+ name = 'Stegosaurus (F)'
+ ai = 10
+ overwrite area1 {
+  name = 'Other'
+  ai = 1
+ }
+}
+{
+ name = 'Stegosaurus (M)'
+ ai = 10
+}
+{
+ name = 'Troodon'
+ ai = 13
+}
+{
+ name = 'Utahraptor (F)'
+ ai = 13
+}
+}

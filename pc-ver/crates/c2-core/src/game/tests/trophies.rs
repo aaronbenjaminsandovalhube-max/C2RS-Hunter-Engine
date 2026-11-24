@@ -82,6 +82,49 @@ fn a_registry_character_saves_its_token_and_a_legacy_group_wins() {
 }
 
 #[test]
+fn a_guarded_context_kill_keeps_the_hosts_token_and_survives_room_remapping() {
+    use c2_formats::species_reg::{Base, Character, Registry};
+    let (area, mut hunt, _) = setup(false);
+    // Species 1 is the registry's "Raptor" (token 4242), a different
+    // animal in this hunt's context: the guard withholds its record name.
+    let reg = Registry {
+        characters: vec![Character {
+            index: 1,
+            token: 4242,
+            aliases: Vec::new(),
+            animal: "Raptor".into(),
+            skin: String::new(),
+            base: Some(Base {
+                name: "Raptor".into(),
+                ai: Some(15),
+            }),
+        }],
+        ..Default::default()
+    };
+    hunt.herd.species[1].info.name = "Juvi Raptor".into();
+    let applied = crate::dino::registry::apply(&mut hunt.herd.species, &reg, Some(1));
+    assert_eq!(applied.guarded, 1);
+    assert!(hunt.herd.species[1].record_as.is_none());
+    hunt.add_ship_task(&area, 0, &mut Vec::new());
+    // The trophy is the host's, as for any base kill.
+    let t = hunt.room.bodies[0];
+    assert_eq!((t.ctype, t.variant_token()), (1, 4242));
+    assert!(t.token_from_registry());
+    // PC: loading the room finds it by the token on the loaded species.
+    let mut room = hunt.room.clone();
+    room.bodies[0].ctype = 9;
+    crate::dino::variants::remap_trophies(&hunt.herd.species, &mut room);
+    assert_eq!(room.bodies[0].ctype, 1, "found again, not hidden");
+    // Consoles: by the registry, also when a rebuilt pack moved the animal.
+    let mut moved = reg.clone();
+    moved.characters[0].index = 3;
+    let mut room = hunt.room.clone();
+    crate::dino::registry::remap_room(&moved, &mut room);
+    assert_eq!(room.bodies[0].ctype, 3, "follows the animal, visible");
+    assert_eq!(room.bodies[0].variant_token(), 4242);
+}
+
+#[test]
 fn a_registry_skin_scores_by_its_own_rules() {
     use crate::dino::variants::Variant;
     let (area, mut hunt, _) = setup(false);

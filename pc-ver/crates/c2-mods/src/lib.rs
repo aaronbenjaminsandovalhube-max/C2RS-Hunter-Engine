@@ -18,6 +18,7 @@ pub mod legacy;
 pub mod loose;
 pub mod manifest;
 pub mod map_group;
+mod menu_merge;
 pub mod mission;
 pub mod mobile;
 mod mobile_anims;

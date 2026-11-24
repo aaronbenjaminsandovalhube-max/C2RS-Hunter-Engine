@@ -1430,3 +1430,50 @@ source name back. Area restrictions of an add-on's animals apply to the appended
 addition (an `areatable` row) keeps its former single key until its table is remapped (C5). Whole games used
 as add-ons (Genesis Redux, Anachronous, Bilewaters) are a test of the merge, not a supported workflow: their
 characters now survive, but their menu, weapons and nested tables are not reconciled (C1, C2, C5).
+
+### 8.30 Menu identity under add-ons, and Fallen Kings' grouped licences (C1)
+
+Four identities are kept apart, and the menu merge touches only the first:
+
+| Identity | What it is | Kept by |
+|---|---|---|
+| Licence | A hunt-menu entry: the slot `i` a hunt passes as bit `char<i>`, with its price | position in the menu (`_MENU.TXT`, `crate::menu_merge`) |
+| Source character | A `_RES.TXT` block of one source | provenance (`Placed::indices`, `Merged::placed`, P0/P0.1) |
+| Contextual species | The animal a block becomes after conditions (map, time, picked licence) | resolved at hunt time; IDs are P6 |
+| Record identity | The name a kill is filed under | the registry and the P4 guard |
+
+**A licence is not a species.** Fallen Kings' `_MENU.TXT` lists eight classes, not animals. Read from its
+own files (`tests/real_menu_merge.rs`, `fallen_kings_licences_map_to_characters`):
+
+| Slot | Licence | Price | Characters declaring it (`callNo = -5`, `overwrite charN { radar = TRUE }`) |
+|---|---|---|---|
+| 0 | Small Herbivores | 0 | Hadrosaurus ×2, Ajkaceratops ×2, Hadrodysseus, Rhabdodon, Camptosaurus ×2, Ohmdenosaurus, Hylaeosaurus |
+| 1 | Medium Herbivores | 30 | Morelladon ×2, Acanthopholis ×2, Gresslyosaurus, Miragaia ×2, Pegomastax, Saurolophus, Diceratus |
+| 2 | Small Carnivores 1 | 40 | Saltriovenator ×2, Eustreptospondylus ×2 |
+| 3 | Small Carnivores 2 | 60 | Tarascosaurus, Foghorn, Juratyrannus ×4 |
+| 4 | Large Herbivores | 120 | "?" (#33), Lisowicia, Monoclonius ×2, Dacentrurus ×2 |
+| 5 | Giant Herbivores | 240 | Proceratosaurus #10 (Lusotitan on map 6), Cardiodon ×2, Cetiosauriscus, Lusotitan, Callovosaurus (`radar = FALSE`), Iguanosaurus ×2, a placeholder |
+| 6 | Medium Carnivores | 460 | "?" (#34), Smok ×2, Pyroraptor ×2, Basilophosaurus #77, Neovenator ×2, Baryonyx #96, Concavenator |
+| 7 | Large Carnivores | 600 | Creosaurus ×2, Suchosaurus, a novelty block, Inostrancevia, Fasolasuchus, Baryonyx #98, two placeholders |
+
+Other blocks only *refer* to a licence in their conditions (ambient Meganeurella and aquatic Rhomaelosaurus
+on slot 3, Iserosaurus and Europasaurus on slot 4, Riparovenator on slot 6, Basilophosaurus #78, AI 0,
+huntable on maps 2-3 under slot 6). A picked class marks its members for the radar; which member is met is
+decided by the spawn tables, maps and conditions, not by the menu. Not established from the data: whether
+a class was meant to be a progression unit. The game stores no licence: a hunt's area, animal and weapon
+prices are a requirement checked against the hunter's points at setup, and saves hold only the score,
+trophies (by character index, with the registry token) and, on PC, "remember last hunt" by name.
+
+**Combined games.** A grouped licence is copied as one entry (never expanded per animal), appended after
+the base's, and its members' `charN`/`callNo` are renumbered with it (`Moves`). Base + Fallen Kings: source
+slot `k` is combined slot `9 + k` (base + Genesis Redux + Fallen Kings: `18 + k`), each member answers that
+one slot, and the combined entry there carries the class's name and price; Proceratosaurus #10 still
+resolves to Lusotitan when slot 5's combined slot is picked on Fallen Kings' map 6 (combined area 11, or
+19 after Genesis Redux), and to Proceratosaurus on its other maps or under another class.
+
+**Add-ons.** An add-on's `_MENU.TXT` no longer replaces this menu. It is compared with the base game's
+own menu and only its edits apply (DECISIONS "C1"): Map Ambient Demo 2 over base + Fallen Kings keeps all 17
+licences, 12 maps and their prices, and the class mapping and conditional outcomes above are identical
+with and without it. Its second Velociraptor and Ceratosaurus blocks keep `callNo = 5`/`7` and answer the
+base's Velociraptor and Ceratosaurus licences, as in their own game. An add-on character whose own slot is
+another source's licence in the combined game is given `menuSlot = -1` instead of answering that licence.

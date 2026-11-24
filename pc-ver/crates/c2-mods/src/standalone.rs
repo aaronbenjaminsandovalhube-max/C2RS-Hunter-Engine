@@ -413,6 +413,10 @@ pub struct Built {
     pub base: Placed,
     /// Each game's characters and areas, in `games` order.
     pub games: Vec<Placed>,
+    /// The base game's own menu (its `_MENU.TXT`, else its `_RES.TXT`), as
+    /// read before the games were appended: the combined menu starts with
+    /// it, and add-ons' `_MENU.TXT` changes are read against it (C1).
+    pub base_menu: ResTxt,
 }
 
 /// Builds the modpack: `bases` (vanilla, then the Modder's Edition overlay)
@@ -445,6 +449,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         }
     };
     let base_menu = MenuData::from_res(&menu);
+    let base_menu_res = menu.clone();
     let names: HashSet<String> = blocks(&res, "characters")
         .iter()
         .chain(blocks(&menu, "characters"))
@@ -554,6 +559,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         base_chars,
         base,
         games: c.placed,
+        base_menu: base_menu_res,
     })
 }
 
@@ -694,7 +700,12 @@ pub fn add_on_sources(
         m.slots.extend(slots);
         m.renamed.extend(renamed);
     }
-    let mut pack = crate::build_with(&bases, sources, opts)?;
+    // Add-ons' `_MENU.TXT` are read against the base game's own menu, not
+    // the combined one (C1).
+    let mut opts = opts.clone();
+    opts.menu_baseline
+        .get_or_insert_with(|| built.base_menu.clone());
+    let mut pack = crate::build_with(&bases, sources, &opts)?;
     // The blocks the add-ons appended, by where the merge put them (not by
     // name: a base animal may share one).
     let added: HashSet<usize> = pack

@@ -487,6 +487,11 @@ pub struct BuildOptions {
     pub res_winners: Vec<(String, String, String)>,
     /// `(target path, patch name, unified diff)`, applied in order after merging.
     pub patches: Vec<(String, String, String)>,
+    /// The base game's own menu (`_MENU.TXT`, else `_RES.TXT`) when the
+    /// bases are a combined game whose menu starts with it: add-ons'
+    /// `_MENU.TXT` changes are read against it (`crate::menu_merge`).
+    /// `None`: the bases' own menu.
+    pub menu_baseline: Option<ResTxt>,
 }
 
 const MENU_TXT: &str = "huntdat/_menu.txt";
@@ -549,17 +554,43 @@ fn retarget_character_art(b: &mut Block, from: usize, to: usize) {
     }
 }
 
+/// Each mod's own `_MENU.TXT` (id, parsed), taken out of its layered
+/// files: an add-on's menu is merged by its changes (`crate::menu_merge`),
+/// so its copy never covers the bases' menu.
+fn take_menus(mods: &mut [ModSource]) -> Result<Vec<(String, ResTxt)>, ModError> {
+    let mut out = Vec::new();
+    for m in mods.iter_mut() {
+        let Some(path) = m.files.iter().find(|f| key(f) == MENU_TXT).cloned() else {
+            continue;
+        };
+        let data = match m.map.iter().find(|(p, _)| key(p) == MENU_TXT) {
+            Some((_, disk)) => std::fs::read(disk).map_err(|source| ModError::Io {
+                path: disk.clone(),
+                source,
+            })?,
+            None => open_root(&m.root)?.read(&path)?,
+        };
+        m.files.retain(|f| key(f) != MENU_TXT);
+        m.map.retain(|(p, _)| key(p) != MENU_TXT);
+        out.push((m.manifest.info.id.clone(), read_res(&data)?));
+    }
+    Ok(out)
+}
+
 /// Gives loose add-on entries made for a menu slot (`loose::SlotAdd`) a
 /// slot of their own, the next free one in load order: their menu files
 /// (`DINO7.TGA`, `CALL7_A.WAV`, `WEAPON1.TXT`, `BULLET1.TGA`) are renumbered,
 /// their slot conditions (`overwrite char6`) and `callNo` / `pic` follow,
 /// and the menu gets the entry at the price of the slot it was made for
 /// (`_MENU.TXT` when the base has one, else `_RES.TXT`'s `prices`).
-/// Returns each mod's `_MENU.TXT` changes.
+/// `taken`: huntables and weapons the menu has before them (the bases'
+/// and the add-ons' `_MENU.TXT` additions). Returns each mod's
+/// `_MENU.TXT` changes.
 fn assign_slots(
     vfs: &Vfs,
     res: &ResTxt,
     mods: &mut [ModSource],
+    taken: (usize, usize),
     notes: &mut Vec<String>,
 ) -> Result<Vec<(String, Vec<Change>)>, ModError> {
     let menu_res = match vfs.resolve(MENU_TXT) {
@@ -567,7 +598,7 @@ fn assign_slots(
         None => None,
     };
     let menu = c2_formats::menu_txt::MenuData::from_res(menu_res.as_ref().unwrap_or(res));
-    let (mut dinos, mut weapons) = (menu.huntables.len(), menu.weapons.len());
+    let (mut dinos, mut weapons) = taken;
     // An entry another add-on added before (two add-ons of the same
     // animal): the merge keeps one, the later, in the earlier's place, so it
     // takes the earlier's number, or every slot after would show the next
@@ -976,7 +1007,43 @@ pub fn build_with(
             }
         ));
     }
-    let menu_changes = assign_slots(&vfs, &vanilla_res, &mut mods, &mut notes)?;
+    // Add-ons' `_MENU.TXT`: merged by their changes, never laid over the
+    // bases' menu (C1, `crate::menu_merge`).
+    let addon_menus = take_menus(&mut mods)?;
+    let bases_menu = match vfs.resolve(MENU_TXT) {
+        Some(r) => Some(read_res(&vfs.read(&r.path.clone())?)?),
+        None => None,
+    };
+    let menu_plan = {
+        let combined = bases_menu.as_ref().unwrap_or(&vanilla_res);
+        let baseline = opts.menu_baseline.as_ref().unwrap_or(combined);
+        let weapon_added = |id: &str, name: &str| {
+            mods.iter()
+                .filter(|m| m.manifest.info.id == id)
+                .flat_map(|m| &m.res_changes)
+                .any(|c| {
+                    matches!(c, Change::Add { section, block }
+                    if section.eq_ignore_ascii_case("weapons")
+                        && block_id(block).as_deref() == Some(name))
+                })
+        };
+        let res_weapons = vanilla_res.section("weapons").map_or(0, |s| s.blocks.len());
+        crate::menu_merge::plan(
+            combined,
+            baseline,
+            &addon_menus,
+            &weapon_added,
+            res_weapons,
+            &mut notes,
+        )
+    };
+    let menu_changes = assign_slots(
+        &vfs,
+        &vanilla_res,
+        &mut mods,
+        (menu_plan.huntables, menu_plan.weapons),
+        &mut notes,
+    )?;
     for m in &mods {
         if !m.notes.is_empty() {
             for n in &m.notes {
@@ -1043,14 +1110,15 @@ pub fn build_with(
     if !opts.variants.is_empty()
         || c2_formats::mee::is_dialect(&merged.res)
         || vfs.resolve(MENU_TXT).is_some()
+        || !addon_menus.is_empty()
     {
+        // The bases' menu (no mod layers one: `take_menus`), with the
+        // add-ons' `_MENU.TXT` changes.
         let path = vfs
             .resolve(MENU_TXT)
             .map_or_else(|| "HUNTDAT/_MENU.TXT".to_string(), |r| r.path.clone());
-        let mut menu = match vfs.resolve(MENU_TXT) {
-            Some(r) => read_res(&vfs.read(&r.path)?)?,
-            None => vanilla_res.clone(),
-        };
+        let mut menu = bases_menu.unwrap_or_else(|| vanilla_res.clone());
+        crate::menu_merge::apply(&menu_plan, &mut menu);
         // A replacement keeps its original menu slot, but its name
         // and stats must follow the replacement too.
         for section in ["characters", "weapons"] {
@@ -1067,25 +1135,51 @@ pub fn build_with(
             else {
                 continue;
             };
-            for (old, new) in original.blocks.iter().zip(&final_res.blocks) {
+            for (i, (old, new)) in original.blocks.iter().zip(&final_res.blocks).enumerate() {
                 if old == new {
                     continue;
                 }
                 let Some(id) = block_id(old) else { continue };
-                for item in &mut items.blocks {
-                    if block_id(item).as_deref() == Some(&id) {
-                        // Retain explicit menu art if the replacement did
-                        // not provide a different one.
-                        let pic = item.get(&["pic"]).map(str::to_string);
-                        *item = new.clone();
-                        if item.get(&["pic"]).is_none() {
-                            if let Some(value) = &pic {
-                                item.entries.push(c2_formats::res_txt::Entry {
-                                    key: "pic".into(),
-                                    value: value.clone(),
-                                });
-                            }
-                        }
+                // One menu entry follows, never every entry of that name
+                // (two sources may share one, C1): a weapon is the menu's
+                // weapon at its own position, a huntable the first entry
+                // of its name (the base's slot comes first).
+                let named = |b: &Block| block_id(b).as_deref() == Some(id.as_str());
+                let at = if section == "weapons" && items.blocks.get(i).is_some_and(named) {
+                    Some(i)
+                } else {
+                    items.blocks.iter().position(named)
+                };
+                let Some(item) = at.and_then(|k| items.blocks.get_mut(k)) else {
+                    continue;
+                };
+                // Retain explicit menu art if the replacement did not
+                // provide a different one.
+                let pic = item.get(&["pic"]).map(str::to_string);
+                // A menu read from `_RES.TXT` lists ambients too: an entry
+                // that becomes huntable (or stops being so) would shift
+                // every later slot, so it keeps its own `ai` then.
+                let huntable =
+                    |b: &Block| b.get(&["ai"]).map_or(0, c2_formats::res_txt::c_atoi) >= 10;
+                let keep_ai = (section == "characters" && huntable(item) != huntable(new))
+                    .then(|| item.get(&["ai"]).map(str::to_string))
+                    .flatten();
+                *item = new.clone();
+                if let Some(ai) = keep_ai {
+                    for e in item
+                        .entries
+                        .iter_mut()
+                        .filter(|e| e.key.eq_ignore_ascii_case("ai"))
+                    {
+                        e.value.clone_from(&ai);
+                    }
+                }
+                if item.get(&["pic"]).is_none() {
+                    if let Some(value) = &pic {
+                        item.entries.push(c2_formats::res_txt::Entry {
+                            key: "pic".into(),
+                            value: value.clone(),
+                        });
                     }
                 }
             }
@@ -1107,6 +1201,26 @@ pub fn build_with(
             .filter_map(|c| match c {
                 Change::Add { section, block } if section == "characters" => block_id(block),
                 _ => None,
+            })
+            .collect();
+        // Characters an add-on (not a loose one: `assign_slots` numbers
+        // those) placed, by merged index: their `callNo` and radar marks
+        // count in their own game's slots.
+        let owner: std::collections::HashMap<usize, String> = merged
+            .applied
+            .iter()
+            .zip(&merged.placed)
+            .filter_map(|((m, c), at)| match c {
+                Change::Add { section, .. } | Change::Modify { section, .. }
+                    if section.eq_ignore_ascii_case("characters") =>
+                {
+                    Some(((*at)?, m.clone()))
+                }
+                _ => None,
+            })
+            .filter(|(_, m)| {
+                mods.iter()
+                    .any(|s| &s.manifest.info.id == m && !s.is_loose())
             })
             .collect();
         let native_base = !c2_formats::mee::is_dialect(&vanilla_res);
@@ -1136,7 +1250,28 @@ pub fn build_with(
                 };
                 // The menu owns selection identity; callNo in a loose
                 // add-on may still name a slot in its source game.
-                if slot.is_some() || id.as_ref().is_some_and(|id| loose_additions.contains(id)) {
+                // An add-on character answering a slot of its own game
+                // that is another source's licence here (its menu entry
+                // was not added at that number, `menu_merge`): no slot,
+                // never another game's licence (C1).
+                let foreign = slot.is_none()
+                    && owner.get(&i).is_some_and(|m| {
+                        c2_formats::mee::menu_slot(Some(b), b).is_some_and(|k| {
+                            let out = k < roster.huntables.len() && !menu_plan.keeps_slot(m, k);
+                            if out {
+                                notes.push(format!(
+                                    "`{m}`: '{}' answers its game's huntable slot {}, another source's licence here: no menu slot (roaming)",
+                                    id.as_deref().unwrap_or("?"),
+                                    k + 1
+                                ));
+                            }
+                            out
+                        })
+                    });
+                if slot.is_some()
+                    || foreign
+                    || id.as_ref().is_some_and(|id| loose_additions.contains(id))
+                {
                     b.entries
                         .retain(|e| !e.key.eq_ignore_ascii_case("menuSlot"));
                     b.entries.push(c2_formats::res_txt::Entry {

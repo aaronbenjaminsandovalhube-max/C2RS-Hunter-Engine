@@ -9,6 +9,8 @@
 //! does not make a total conversion a supported add-on.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::ResTxt;
@@ -78,7 +80,7 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
     let base = s.join("c2-original");
     let me = s.join("mods-extracted/modders-edition");
     let Some(fk) = game_root(&s.join("mods-extracted/fallen-kings")) else {
-        eprintln!("skipped: Fallen Kings not present");
+        real_data::skip("Fallen Kings not present");
         return;
     };
     let overlay = game_root(&me.join("Carnivores Modders Edition 1.1.1"));

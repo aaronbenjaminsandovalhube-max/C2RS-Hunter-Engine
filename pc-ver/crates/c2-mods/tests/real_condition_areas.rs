@@ -5,6 +5,8 @@
 //! in every extracted standalone (printed with `-- --nocapture`).
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::bits::Bits;
@@ -61,8 +63,19 @@ fn active(b: &Block, area: Option<u32>, picked: Bits) -> Vec<String> {
         // spawn to its game's maps (`tie`), not something the source had.
         .filter(|s| {
             let tie = s.name.starts_with("addition") && s.block.get(&["file"]).is_none();
+            // D2: an `overwrite` that only names the map's hunter model keeps
+            // the source's per-map hunter; the source's own file had no such
+            // block.
+            let hunter_only = s.name.starts_with("overwrite")
+                && s.block.subs.is_empty()
+                && !s.block.entries.is_empty()
+                && s.block
+                    .entries
+                    .iter()
+                    .all(|e| e.key.eq_ignore_ascii_case("hunterFile"));
             (s.name.starts_with("overwrite") || s.name.starts_with("addition"))
                 && !tie
+                && !hunter_only
                 && applies(&s.name, &hunt)
         })
         .map(|s| {
@@ -89,7 +102,7 @@ fn paths() -> Option<(PathBuf, PathBuf, PathBuf)> {
 #[test]
 fn fallen_kings_stray_conditions_hold_on_no_other_map() {
     let Some((base, fk, gr)) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let src_res = parse(&fk.join("HUNTDAT/_RES.TXT"));
@@ -181,7 +194,7 @@ fn fallen_kings_stray_conditions_hold_on_no_other_map() {
 fn scan_extracted_games_for_stray_condition_words() {
     let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source/mods-extracted");
     let Ok(dirs) = std::fs::read_dir(&s) else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     for d in dirs.flatten() {

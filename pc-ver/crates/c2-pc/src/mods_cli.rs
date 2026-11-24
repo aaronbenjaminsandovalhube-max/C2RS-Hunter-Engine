@@ -636,6 +636,15 @@ pub fn prepare_build(
     for w in c2_mods::validate::validate(&r, names.as_ref(), platform) {
         tracing::warn!("{}: {w}", recipe_path.display());
     }
+    // Models and kill animations the finished game names but lacks (advisory:
+    // the engine skips what it cannot load, nothing is substituted).
+    for f in c2_mods::resource_check::check_vfs(&pack.vfs).unwrap_or_default() {
+        match f.severity {
+            c2_mods::resource_check::Severity::Required
+            | c2_mods::resource_check::Severity::Conditional => tracing::warn!("{f}"),
+            _ => tracing::info!("{f}"),
+        }
+    }
     // Add-ons, read from the build itself (their provenance is in the merge,
     // not in the written `_RES.TXT`).
     let (addons, merged) = if species != SpeciesMode::Off {

@@ -1337,7 +1337,7 @@ impl Menu {
             let shown = (*frames / BOOT_LINE_FRAMES) as usize;
             for (i, l) in lines.iter().take(shown).enumerate() {
                 let last = i + 1 == lines.len();
-                c.text(&self.font, 96.0, 90.0 + i as f32 * 40.0, 28.0, if last { t.white } else if i == 0 { t.white } else { t.text }, l);
+                c.text(&self.font, 96.0, 90.0 + i as f32 * 40.0, 28.0, if last || i == 0 { t.white } else { t.text }, l);
             }
             c.text(&self.font, 96.0, 660.0, 20.0, t.dim, "Any button or touch: skip");
             return;

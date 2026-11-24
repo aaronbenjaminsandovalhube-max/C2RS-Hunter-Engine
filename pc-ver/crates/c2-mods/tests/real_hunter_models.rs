@@ -7,6 +7,8 @@
 
 mod common;
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::bits::Bits;
@@ -205,7 +207,7 @@ fn run(
 #[test]
 fn every_kill_plays_the_sources_animation_in_combined_games() {
     let Some(p) = paths() else {
-        eprintln!("SKIPPED (not validation): local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let mut total = (0, 0);

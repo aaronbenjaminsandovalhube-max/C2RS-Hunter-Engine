@@ -5,6 +5,8 @@
 //! `-- --nocapture` prints the per-case report.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::ResTxt;
@@ -53,11 +55,11 @@ fn map_ambient_demo_2_keeps_every_standalone_character() {
         game_root(&s.join("mods-extracted/fallen-kings")),
         game_root(&s.join("mods-extracted/genesis-redux")),
     ) else {
-        eprintln!("skipped: local mod assets not present");
+        real_data::skip("local mod assets not present");
         return;
     };
     if !base.join("HUNTDAT").exists() || !me.join("HUNTDAT/_RES.TXT").exists() {
-        eprintln!("skipped: local base game or add-on not present");
+        real_data::skip("local base game or add-on not present");
         return;
     }
     let cases: [(&str, Vec<&PathBuf>); 5] = [
@@ -154,7 +156,7 @@ fn whole_game_add_ons_append_every_block_under_distinct_names() {
     let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source");
     let base = s.join("c2-original");
     let Some(fk) = game_root(&s.join("mods-extracted/fallen-kings")) else {
-        eprintln!("skipped: local mod assets not present");
+        real_data::skip("local mod assets not present");
         return;
     };
     let out = std::env::temp_dir().join(format!("c2-real-identity-{}", std::process::id()));

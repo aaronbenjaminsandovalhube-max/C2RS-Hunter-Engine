@@ -5,6 +5,8 @@
 //! per-case report; `C2_PROBE_REPORT_ONLY=1` prints without asserting.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::menu_txt::MenuData;
@@ -345,7 +347,7 @@ fn speargun_checks(label: &str, p: &Paths, none: &c2_mods::Pack, pk: &c2_mods::P
 #[test]
 fn map_ambient_demo_2_appends_its_speargun_and_keeps_every_standalone_weapon() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local base game, mods or add-on not present");
+        real_data::skip("local base game, mods or add-on not present");
         return;
     };
     let fk_res = parse(&std::fs::read(p.fk.join("HUNTDAT/_RES.TXT")).expect("fk res"));
@@ -446,7 +448,7 @@ fn map_ambient_demo_2_appends_its_speargun_and_keeps_every_standalone_weapon() {
 #[test]
 fn other_addons_with_weapon_data_leave_standalone_weapons_alone() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local base game, mods or add-on not present");
+        real_data::skip("local base game, mods or add-on not present");
         return;
     };
     let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source");

@@ -7,6 +7,8 @@
 //! report; `C2_PROBE_REPORT_ONLY=1` prints without asserting.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::{Block, ResTxt};
@@ -187,7 +189,7 @@ fn run_full(
 #[test]
 fn real_add_ons_keep_their_own_groups() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let cases = [
@@ -323,7 +325,7 @@ fn real_add_ons_keep_their_own_groups() {
 #[test]
 fn map_ambient_demo_two_velociraptor_pack_is_its_own() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let own = parse(&std::fs::read(p.mad2.join("HUNTDAT/_RES.TXT")).expect("own"));
@@ -375,7 +377,7 @@ fn map_ambient_demo_two_velociraptor_pack_is_its_own() {
 #[test]
 fn triassic_changes_to_the_base_spawn_group_are_kept() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let own = parse(&std::fs::read(p.tri.join("HUNTDAT/_RES.TXT")).expect("own"));
@@ -435,7 +437,7 @@ fn engine_spots(res: &ResTxt) -> Vec<(String, Vec<usize>)> {
 #[test]
 fn real_add_on_trophy_spots_are_what_the_engine_binds() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let mut failed = Vec::new();
@@ -519,7 +521,7 @@ fn group_spots(res: &ResTxt) -> Vec<(String, Vec<usize>)> {
 #[test]
 fn real_standalone_trophy_groups_are_preserved() {
     let Some(p) = paths() else {
-        eprintln!("skipped: local source/ assets not present");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let own = |dir: &Path| {

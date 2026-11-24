@@ -8529,3 +8529,65 @@ of it and was not done. That path stays a hardware check.
 - **Tests.** `tests/hunter_models.rs` (synthetic, CI): per-map models with the same animation names and different data, both orders beside a plain game, a missing animation, unmapped condition words, a time condition, a missing file, character and menu provenance; judged by `common::hunter::kill` on the animation data; six fail on the code before D2, and removing the animals' `hunterFile` blocks or the hunter's condition translation fails four and five. `tests/real_hunter_models.rs` (local assets, prints `SKIPPED` without them).
 - **Open.** Matching the hunter by model file means two hunters sharing a file are not told apart (none seen). A model number a game's own models lack is unplayed in the source and stays so.
 
+
+## C6-R1: CI hardening, regression coverage and missing-resource diagnostics
+
+Verification after D1 to D3. No gameplay behaviour changes; the build reports more.
+
+### Baseline at `d60cf19`
+
+- **`pc-ver` suite and Clippy.** `cargo test --locked --workspace --all-features` ran 1273 tests: one failed. `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` and `cargo fmt --all --check` were clean.
+- **The failure was a stale real-data test, not a product defect.** `real_condition_areas::fallen_kings_stray_conditions_hold_on_no_other_map` (D3) counted every `overwrite` block the combined game has and the source lacks as a stray condition. D2 adds `overwrite areaN { hunterFile = ... }` blocks on purpose (the animals name the hunter their map uses), so the test failed at HEAD on every machine that has the assets, and public CI cannot see it. The helper now ignores an `overwrite` that carries only `hunterFile` and has no sub-blocks; the D3 assertions are otherwise unchanged. This is why skipped real-data tests were not accepted as evidence.
+- **The Wii U warning.** `wiiu-ver/perf-probe/src/menu.rs:1340` was `if last { white } else if i == 0 { white } else { text }`; now `if last || i == 0 { white } else { text }`. Same colours on the same lines, so no behaviour test is needed. The lint is fixed, not suppressed.
+- **Not fixed: the rest of the Wii U library's lints.** `wiiu-ver/perf-probe` is its own crate, outside the `pc-ver` workspace and outside CI Clippy. `cargo clippy --release --lib` there reports about 90 other findings (72 `not_unsafe_ptr_arg_deref` on the `extern "C"` entry points, `too_many_arguments`, index loops). They are the FFI surface the C side calls and are not touched here; CI now denies only `if_same_then_else` on that crate so the fixed pattern cannot return.
+
+### Real-data tests report their skips
+
+- A `real_*` test that finds no assets used to print a line and return, which cargo counts as passed. They now call `tests/real_data::skip(reason)`: a `C2-REAL-SKIP <test>: <reason>` line, and a failure when `C2_REQUIRE_REAL_DATA` is set.
+- `tools/real_data_report.py [--require]` runs every `real_*` binary and prints `real-data tests: N total, E executed, S skipped`, naming the skipped. CI runs it without `--require` and writes the counts to the job summary. With the local assets: 21 total, 21 executed, 0 skipped (17 existing tests, plus the 4 added here in `real_resource_check` and `real_hunter_memory`; the audit's figure of 14 did not match this count). Three sites that skip one case of several (`continue` inside a loop over optional add-ons in `real_addon_identity_probe` and `real_menu_merge`) are not counted and print their own `skipped` line.
+- No asset enters the repository; no public CI step depends on a private archive.
+
+### Coverage audit and fault injection
+
+Each required check already has a synthetic test that runs in CI; none was duplicated. Each was checked by injecting a one-line defect into a disposable `git worktree` (never the active tree) and running the test binary:
+
+| Defect injected | Detected by |
+|---|---|
+| unmapped conditional `areaN` kept as a live number (D3) | `condition_areas`: 3 tests |
+| hunter's per-map `file` no longer followed by the animals (D2) | `hunter_models`: 4 tests |
+| twins of one name and model: combined index off by one | `combine_provenance`: the twins test |
+| trophy table written after the characters | `table_merge`: `two_addons_introducing_different_group_zero_stay_apart` |
+| area-table block one position late | `area_table`: 6 tests |
+| weapon-menu reordering no longer detected | `menu_merge`: `missing_and_reordered_entries_are_reported_not_applied` |
+| pack group ownership shifted | `table_merge`: `standalones_keep_their_own_groups_after_an_addon_appends` |
+| trophy group ownership shifted | `table_merge_trophy`: 8 tests |
+| kill-animation check disabled (new validator) | `resource_check`: 3 tests |
+| `secret_radar` offset 88 to 92 in Rust (D1) | compile-time assert in `hunt_setup.rs` |
+| `secret_radar` and `dynamic_time` swapped in `hunt_choice.h` (D1) | `_Static_assert` in `hunt_choice_test.c` |
+
+"Correct hunter file name, wrong animation data" is covered by `hunter_models::the_models_differ_by_data_not_by_name` (compared on animation data, as D2 does); no separate fault was injected for it.
+
+### Missing-resource diagnostics (`c2_mods::resource_check`)
+
+- **What it checks**, on the finished game (sources combined, add-ons and overlays layered, `Vfs` index lookups, no directory scans): every `file` of every character and weapon block, including those inside `overwrite` / `addition` blocks at any depth (characters under `HUNTDAT/`, weapons under `HUNTDAT/WEAPONS/`; either separator, any case, a source prefix such as `MODS/<game>/` is part of the path); and every `hunterAnim` / `hunterCarryAnim` against the animation table of the hunter model the hunt resolves to (the animal's `hunterFile` matched to a hunter's resolved `file`, else the first AI 0 character), read from the model, never from names. Hunt contexts: every area, every time of day, the animal's own menu slot picked. Findings are de-duplicated and sorted, so output is deterministic.
+- **Severities.** Required: the model of a placed character (a spawn link, a menu slot or AI 0) or a weapon, top level; the engine then never places the species or has no view model. Conditional: the model is named only under a condition, or a kill past the table only on some maps. Optional: a character nothing places, or a reference under a condition the combine made inert (`area_unmappedN`, D3). Unverified: an empty or escaping path, or a model that exists but does not parse. Never fatal: the engine skips what it cannot load, so the build logs Required and Conditional findings as warnings and the rest as info (`c2-pc` `mods_cli`, after recipe validation); nothing is repaired or substituted.
+- **Not checked:** pictures and sounds (`pic`, `.TGA`, `.WAV`), models named by files other than `_RES.TXT`, and which animals exist on which map (a Conditional animation finding may name an animal that never spawns there).
+- **Cost.** 0.4 to 0.5 s on the largest combination tested (Fallen Kings, Genesis Redux, Triassic MEE, 28 areas); about 50 ms on a small one. Models are parsed only for hunters.
+- **Tests.** `tests/resource_check.rs` (12, synthetic, CI): complete game, missing character model, conditional-only model, source prefix / separator / case aliases, missing weapon model, unplaced character, escaping path, a kill past the hunter's table with matching names, a map's own hunter judged on that map only, `hunterFile` selection, one finding for a missing hunter, determinism. `tests/real_resource_check.rs` (3, local assets).
+- **Real games.** Fallen Kings alone and combined with Genesis Redux, in both orders: no Required finding; the combine neither adds nor hides a finding of the game's own, and both orders agree. Genuine findings in Fallen Kings' own data, reported and not modified: six animals (#49 `? (Carnivores Fallen Kings beta 3.3)`, Alpha Tanycolagreus, Cetiosauriscus, Fasolasuchus, Iguanosaurus, Tanycolagreus) have `hunterAnim` 23 to 30 on maps whose hunters (`hunterfkpart2`, `3`, `5`, `6`) have 23 or 27 animations; the source plays nothing there either (D2's 17,940 uses compare equal). A model `ANIMALS/1PRIMARKIA//2TE/blank.car` that FK does not ship, under a condition D3 made inert (Optional). Triassic MEE alone, and Genesis Redux in the combination: none. Map Ambient Demo 2 over base + Fallen Kings without the Modder's Edition overlay: 15 Required findings, including the hunter (`hunter1_brach_mosa12.car`, with the base character models and four weapons the overlay supplies); with the overlay: none of those.
+
+### D2 memory follow-up (report only; nothing changed)
+
+- **What loads.** The 3DS plan counts every AI 0 character's model in a hunt's fixed linear memory (`budget.rs` `fixed`; `rules.rs` gives every AI 0 character `Role::Hunter`), the model that hunt resolves. D2 makes a varying game's hunter a character of its own, so a combined game has one hunter per varying game.
+- **Measured** (`tests/real_hunter_memory.rs`, source `.CAR` bytes, with the Modder's Edition overlay; cooked sizes need a cook run): Fallen Kings over the base, 12 maps: three hunter models loaded, 8.5 MiB on maps 1 to 8 (5.65 to 8.80 MiB on 9 to 12). On the base's own maps 1 to 5 only the base hunter (1.12 MiB) is referenced by an animal that spawns there: 7.4 MiB loaded and unreferenced; on Fallen Kings' maps 6 to 12 1.25 MiB. With Genesis Redux and Triassic MEE (28 maps): four models, 10.0 MiB, 8.5 to 8.9 MiB unreferenced on the 21 maps outside Fallen Kings' (maps 1 to 5 and 13 to 28), 2.75 MiB on maps 6 to 12. The figures are an upper bound on what a hunt wastes: a hunt picks a few animals, the test counts every animal that spawns there.
+- **Why D2's own cost is small.** Before D2 the shared hunter held the varying game's first model's animations (about 8 MB) on every map; D2 loads the map's model instead, on its maps lower, elsewhere the same (+0.1 MB). The 0.2 to 0.3 MiB is that difference. The waste above predates D2.
+- **Can unused hunters be left out?** In principle yes, per hunt: a hunter model is needed when a picked animal's resolved `hunterFile` names it, and the first AI 0 character is the fallback for any animal that names none. Not changed here: the trophy room also loads every `Role::Hunter` (`hunt.rs`) and has not been checked for needing it, and `hunterFile` matching by model file does not tell two hunters that share a file apart (D2, Open).
+- **For a separate task:** make `Role::Hunter` loading per pick (`budget.rs` `fixed`, `hunt.rs` species filter, trophy room); regression tests: picking a varying game's animal on a base map still loads its hunter; picking only base animals loads one hunter; an animal naming no hunter uses the first; a combined game with two hunters sharing a file; the real-data table in `real_hunter_memory` as the target; on hardware, measure free linear memory per map.
+
+### Platforms
+
+PC, 3DS and Wii U builds read the same combined `Vfs`; the validator only reads it. `cargo test -p c2-cook` (39) passes. The 3DS and Wii U packages were not rebuilt or run on devices; see `testing-needed.md` "C6-R1".
+
+### Still open (separate entries in `TODO.md`)
+
+D4 weapon menu naming and the free extra weapon; Old 3DS hunter-memory optimization; console runtime and hardware validation; P6 contextual species identities; trophy-room positioning conflicts.

@@ -345,6 +345,25 @@ Keep screenshots, temporary probes, test packs and investigation logs under
 `pc-ver/(testing)/` (gitignored). Cargo compilation output remains in `target/`.
 Synthetic regression tests belong in their crate's test suite; never commit game assets.
 
+### CI and real-data tests
+
+CI (`.github/workflows/ci.yml`) runs `cargo fmt --all --check`, strict Clippy
+(`--workspace --all-targets`, with and without `--all-features`) and
+`cargo test --locked --workspace --all-features` on `pc-ver/`, the 3DS cooker tests, the Wii U
+host checks (compile-time `HuntChoice` offset asserts, the portable C tests, and
+`clippy::if_same_then_else` on the Wii U library) and the MSRV build. The Wii U library as a whole
+is not under `-D warnings`: it has FFI-style lints that predate this gate (see `DECISIONS.md` C6-R1).
+
+Tests named `real_*` in `c2-mods` read game installs under `source/`, which are never in the
+repository, so public CI cannot run them. Without the assets such a test calls
+`real_data::skip`, prints a `C2-REAL-SKIP` line and returns: cargo counts that as a pass, but it is
+not validation. `tools/real_data_report.py` runs them and states how many executed and how many
+skipped (CI prints it in the job summary). On a machine with the assets, run
+`python tools/real_data_report.py --require` (also sets `C2_REQUIRE_REAL_DATA`): a skip then fails.
+Every `real_*` assertion that guards a defect also has a synthetic test that CI does run
+(`tests/condition_areas.rs`, `hunter_models.rs`, `table_merge*.rs`, `area_table.rs`,
+`combine_provenance.rs`, `resource_check.rs`, and the C and Rust `HuntChoice` layout checks).
+
 ### Build artifacts and disk use
 
 `pc-ver/target/` and `3ds-ver/target/` grow without bound across toolchain and dependency updates

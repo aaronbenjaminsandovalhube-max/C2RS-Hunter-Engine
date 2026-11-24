@@ -1524,3 +1524,13 @@ game's map or slot. The combine now rewrites it to `area_unmappedN` / `char_unma
 and holds nowhere a number is needed (a hunt), only where every condition applies (the trophy room), as in
 its own game. Packed variants and `overwrite` blocks keyed by a variant's species are unaffected: variant
 indices follow the combiner's character provenance, not these words. See `DECISIONS.md` "C6 remediation".
+
+## Per-map hunters and missing models (C6-R1)
+
+A game whose hunter changes model by map (Fallen Kings, Triassic MEE) is carried as its own AI 0
+character with its conditions (D2), so its per-map hunter models are not species and have no registry
+entry; registry presence for them is P6. `c2_mods::resource_check` reads those models: a kill number past
+the model a map selects is reported as a Conditional finding (Fallen Kings has six animals with one on
+maps 9 to 12), and a model a game names but does not ship as Required or Conditional. It reports only;
+the combined game is not changed. See `DECISIONS.md` "C6-R1".
+

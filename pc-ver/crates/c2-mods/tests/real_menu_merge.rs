@@ -6,6 +6,8 @@
 //! prints without asserting.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::bits::Bits;
@@ -97,7 +99,7 @@ fn slot_members(res: &ResTxt) -> Vec<(usize, Vec<String>)> {
 fn fallen_kings_licences_map_to_characters() {
     let s = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../source");
     let Some(fk) = game_root(&s.join("mods-extracted/fallen-kings")) else {
-        eprintln!("skipped: Fallen Kings not present");
+        real_data::skip("Fallen Kings not present");
         return;
     };
     let read = |f: &str| parse(&std::fs::read(fk.join("HUNTDAT").join(f)).expect("read"));
@@ -322,11 +324,11 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
         game_root(&s.join("mods-extracted/fallen-kings")),
         game_root(&s.join("mods-extracted/genesis-redux")),
     ) else {
-        eprintln!("skipped: local mod assets not present");
+        real_data::skip("local mod assets not present");
         return;
     };
     if !base.join("HUNTDAT").exists() || !addon.join("HUNTDAT/_MENU.TXT").exists() {
-        eprintln!("skipped: local base game or add-on not present");
+        real_data::skip("local base game or add-on not present");
         return;
     }
     let fk_res = parse(&std::fs::read(fk.join("HUNTDAT/_RES.TXT")).expect("fk res"));

@@ -4,6 +4,8 @@
 //! prints the per-case report used for docs/DECISIONS.md.
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::menu_txt::MenuData;
@@ -94,11 +96,11 @@ fn fallen_kings_basilophosaurus_survives_every_combination() {
         game_root(&s.join("mods-extracted/fallen-kings")),
         game_root(&s.join("mods-extracted/genesis-redux")),
     ) else {
-        eprintln!("skipped: local mod assets not present");
+        real_data::skip("local mod assets not present");
         return;
     };
     if !base.join("HUNTDAT").exists() {
-        eprintln!("skipped: local base game not present");
+        real_data::skip("local base game not present");
         return;
     }
     let src_fk = chars(&fk.join("HUNTDAT/_RES.TXT"));

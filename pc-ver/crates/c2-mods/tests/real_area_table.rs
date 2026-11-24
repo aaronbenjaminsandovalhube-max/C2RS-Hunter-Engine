@@ -1,6 +1,8 @@
 //! C5-C real-mod validation (local `source/` assets; skipped when absent).
 #![allow(clippy::expect_used)]
 
+mod real_data;
+
 use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::ResTxt;
@@ -115,7 +117,7 @@ fn blocks(res: &ResTxt) -> usize {
 #[test]
 fn real_area_data_follows_its_areas() {
     let Some(p) = paths() else {
-        eprintln!("skipped");
+        real_data::skip("local source/ assets not present");
         return;
     };
     let me = own_res(&p.me);

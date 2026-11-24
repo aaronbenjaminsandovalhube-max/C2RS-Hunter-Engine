@@ -32,6 +32,12 @@ jobs:
       # Feature-gated code (hunt-diagnostics and others) is linted too.
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      # The `real_*` tests read game installs that are not in the repository
+      # and pass vacuously without them. Say so: the summary counts how many
+      # executed and how many skipped (a machine with the assets runs
+      # `python tools/real_data_report.py --require`).
+      - name: Real-data coverage (skips are reported, not counted as validation)
+        run: python ../tools/real_data_report.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Builds the PC workspace with the declared rust-version (pc-ver/Cargo.toml).
   msrv:
@@ -83,6 +89,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - name: Check the Rust side of the HuntChoice ABI (compile-time offset asserts)
         run: cargo check --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml
+      - name: Lint the Wii U library for the pattern already fixed once
+        run: cargo clippy --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml -- -D clippy::if_same_then_else
       - name: Compile and run portable C tests
         shell: bash
         run: |

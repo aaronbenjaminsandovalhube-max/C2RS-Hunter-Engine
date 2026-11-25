@@ -488,6 +488,28 @@ pub fn load_mod(vanilla: &Vfs, dir: &Path) -> Result<ModSource, ModError> {
     })
 }
 
+/// `res` without the weapons its `_MENU.TXT` does not list (those past the
+/// menu's last weapon), and those weapons.
+fn split_unlisted_weapons(res: &ResTxt, vfs: &Vfs) -> (ResTxt, Vec<Block>) {
+    let listed = vfs
+        .resolve(MENU_TXT)
+        .and_then(|r| vfs.read(&r.path.clone()).ok())
+        .and_then(|b| read_res(&b).ok())
+        .and_then(|m| m.section("weapons").map(|s| s.blocks.len()));
+    let mut out = res.clone();
+    let Some(s) = listed.and_then(|n| {
+        out.sections
+            .iter_mut()
+            .find(|s| s.name.eq_ignore_ascii_case("weapons"))
+            .filter(|s| s.blocks.len() > n)
+            .map(|s| (s, n))
+    }) else {
+        return (out, Vec::new());
+    };
+    let tail = s.0.blocks.split_off(s.1);
+    (out, tail)
+}
+
 /// Vanilla plus mods, merged.
 pub struct Pack {
     pub vfs: Vfs,
@@ -1024,7 +1046,11 @@ pub fn build_with(
     let mut vfs = vanilla(bases)?;
     let n_bases = bases.len();
     let mut notes = Vec::new();
-    let vanilla_res = read_res(&vfs.read(RES_TXT)?)?;
+    let full_res = read_res(&vfs.read(RES_TXT)?)?;
+    // Weapons defined past the menu's list are not offered (the engine pairs
+    // the k-th of each): they leave the merge, so an add-on's weapon lands
+    // at its menu position, and are written after everything it adds (D4).
+    let (vanilla_res, unlisted_weapons) = split_unlisted_weapons(&full_res, &vfs);
     // Two add-ons whose ids are the same (ids made up from folder names: a
     // Dilophosaurus add-on and the mobile import's): the later one is told
     // apart, not refused.
@@ -1399,7 +1425,17 @@ pub fn build_with(
             opts.variants.len()
         ));
     }
-    if merged.res != vanilla_res {
+    if !unlisted_weapons.is_empty() {
+        if let Some(s) = merged
+            .res
+            .sections
+            .iter_mut()
+            .find(|s| s.name.eq_ignore_ascii_case("weapons"))
+        {
+            s.blocks.extend(unlisted_weapons);
+        }
+    }
+    if merged.res != full_res {
         let mut mem = MemBackend::new();
         mem.insert("HUNTDAT/_RES.TXT", merged.res.write().into_bytes());
         vfs.push("(merged _RES.TXT)", Box::new(mem));
@@ -1424,7 +1460,7 @@ pub fn build_with(
     }
     Ok(Pack {
         vfs,
-        vanilla_res,
+        vanilla_res: full_res,
         merged,
         bases: n_bases,
         mods,

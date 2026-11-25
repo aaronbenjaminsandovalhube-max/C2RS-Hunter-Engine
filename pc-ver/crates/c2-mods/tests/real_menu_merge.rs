@@ -434,10 +434,16 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
             .section("weapons")
             .map(|s| s.blocks.iter().map(name).collect())
             .unwrap_or_default();
-        let mismatched: Vec<String> = (0..after.weapons.len().max(res_w.len()))
+        // A game's menu names its weapons as it wrote them ('Tactical
+        // Rifle' for `_RES`'s 'Tac Rifle', D4) and `_RES` may define more
+        // weapons than the menu lists, so only an add-on's own are compared
+        // by name; the combined game's are D4's tests.
+        let mismatched: Vec<String> = (before.weapons.len()..after.weapons.len().max(res_w.len()))
             .filter(|&k| {
-                after.weapons.get(k).map(|w| w.0.to_ascii_lowercase())
-                    != res_w.get(k).map(|r| r.to_ascii_lowercase())
+                k < after.weapons.len() && {
+                    after.weapons.get(k).map(|w| w.0.to_ascii_lowercase())
+                        != res_w.get(k).map(|r| r.to_ascii_lowercase())
+                }
             })
             .map(|k| {
                 format!(

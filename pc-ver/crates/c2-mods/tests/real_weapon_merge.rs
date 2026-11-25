@@ -190,12 +190,18 @@ fn run(i: usize, c: &Case, p: &Paths) -> (c2_mods::Pack, c2_mods::Pack, usize) {
         })
         .collect();
     println!("   base weapons changed: {replaced:?}");
-    let kept = (base..w0.len()).filter(|&k| w0.get(k) == w1.get(k)).count();
+    // Listed weapons keep their place; the unlisted ones (past the menu's
+    // list, D4) stay at the end, after the additions.
+    let listed = o0.weapons.len().min(w0.len());
+    let shift = w1.len() - w0.len();
+    let kept = (base..w0.len())
+        .filter(|&k| w0.get(k) == w1.get(if k < listed { k } else { k + shift }))
+        .count();
     println!(
         "   standalone weapons byte-identical: {kept}/{}",
         w0.len().saturating_sub(base)
     );
-    for (k, b) in w1.iter().enumerate().skip(w0.len()) {
+    for (k, b) in w1.iter().enumerate().take(listed + shift).skip(listed) {
         let price = o1.weapons.get(k).map(|w| (w.name.clone(), w.price));
         println!(
             "   appended #{}: '{}' file {} pic1 {} picc {} bModel {} shots {} reload {}; menu {:?}",
@@ -241,10 +247,19 @@ fn run(i: usize, c: &Case, p: &Paths) -> (c2_mods::Pack, c2_mods::Pack, usize) {
         res1.section("characters").map_or(0, |s| s.blocks.len())
     );
     if !report_only() {
+        // The listed ones, then an add-on's additions, then the weapons the
+        // games define without listing them (D4): each as it was.
+        let listed = o0.weapons.len().min(w0.len());
         assert_eq!(
-            w1.get(base..w0.len()),
-            w0.get(base..),
+            w1.get(base..listed),
+            w0.get(base..listed),
             "{}: a standalone weapon changed",
+            c.label
+        );
+        assert_eq!(
+            w1.get(w1.len() - (w0.len() - listed)..),
+            w0.get(listed..),
+            "{}: an unlisted weapon changed or moved off the end",
             c.label
         );
         let res_names: Vec<String> = w1.iter().map(|b| name(b).to_ascii_lowercase()).collect();
@@ -253,12 +268,18 @@ fn run(i: usize, c: &Case, p: &Paths) -> (c2_mods::Pack, c2_mods::Pack, usize) {
             .iter()
             .map(|w| w.name.to_ascii_lowercase())
             .collect();
+        // A game's menu names its weapons as it wrote them ('Tactical
+        // Rifle' for `_RES`'s 'Tac Rifle', D4), so only an add-on's own
+        // are compared with `_RES.TXT` by name; the rest are the game
+        // without it (below).
+        let from = o0.weapons.len().min(menu_names.len());
         assert_eq!(
-            menu_names[..],
-            res_names[..menu_names.len().min(res_names.len())],
+            menu_names[from..],
+            res_names[from..menu_names.len().min(res_names.len())],
             "{}: menu weapon n is not _RES weapon n",
             c.label
         );
+        assert!(res_names.len() >= menu_names.len(), "{}", c.label);
         // Names and prices (an add-on's menu may edit a base entry's stats,
         // C1).
         let np = |v: &[c2_formats::menu_txt::MenuItem]| -> Vec<(String, i32)> {
@@ -298,7 +319,10 @@ fn speargun_checks(label: &str, p: &Paths, none: &c2_mods::Pack, pk: &c2_mods::P
         .iter()
         .position(|b| name(b) == "Speargun")
         .unwrap_or_else(|| panic!("{label}: no Speargun"));
-    assert_eq!(at, w0.len(), "{label}: Speargun appended last");
+    // At the menu's next number: past every listed weapon, before the ones
+    // a game defines without listing (D4).
+    assert_eq!(at, o0.weapons.len(), "{label}: Speargun appended");
+    assert_eq!(w1.len(), w0.len() + 1, "{label}");
     let s = &w1[at];
     assert_eq!(get(s, "file"), "speargun15e20.car", "{label}");
     assert_eq!(get(s, "pic1"), "bullet6.tga", "{label}");
@@ -431,11 +455,12 @@ fn map_ambient_demo_2_appends_its_speargun_and_keeps_every_standalone_weapon() {
             assert_eq!(w1[rifle], w0[rifle], "{}: GR Rifle", c.label);
         }
         if c.label == "base + FK + MAD2" {
-            // C1's preserved 17 / 12 / 15, plus the Speargun.
+            // C1's preserved 17 / 12 / 14 (15 before D4 listed Fallen Kings'
+            // DP12 Pitbull, which its menu does not), plus the Speargun.
             let o = MenuData::from_res(&written(&pk).0);
             assert_eq!(
                 (o.huntables.len(), o.areas.len(), o.weapons.len()),
-                (17, 12, 16),
+                (17, 12, 15),
                 "{}",
                 c.label
             );

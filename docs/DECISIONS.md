@@ -8681,3 +8681,62 @@ Every area, every single pick and every pair of picks (39,125 and 39,188 plans):
 ### Regression coverage
 
 `hunter_tests.rs`, 7 new tests: an animal on the first hunter's key pays its model's main memory; a key costs the same whichever character loaded it first (exact byte limits in linear and main memory); an animal naming its own model as hunter pays it once; a main-memory-constrained hunt places exactly what the shared key leaves; planning is deterministic; a rejected candidate leaves the plan state unchanged; a refused hunt counts a shared key once. With the previous `budget.rs` five of them fail. `a_pack_without_tables_keeps_every_hunter` is renamed `a_pack_without_tables_loads_only_the_first_hunter`.
+
+## D4: weapon menu fidelity and unlisted weapons
+
+**Scope.** `c2-mods`: `standalone/game.rs` (`Combined::weapons`, `add_menu`, `finish_weapons`), `standalone.rs`, `pack::build_with` (`split_unlisted_weapons`). Recipe and save formats, weapon definitions, ammunition, firing behaviour, hunter, character, trophy and radar code are unchanged.
+
+### Defect (C6 audit)
+
+Two behaviours of the standalone combine were not source behaviour:
+
+1. A standalone weapon's combined menu entry was built from its **`_RES.TXT` block's** `name` (plus `power`, `prec`, `loud`, `rate`), not from the game's own `_MENU.TXT` block. A game whose menu names a weapon differently showed the definition name: Genesis Redux's menu 'OU Shotgun' appeared as 'Shotgun', Fallen Kings' 'Tactical Rifle' and 'Tactical Shotgun' as 'Tac Rifle' and 'Tac Shotgun'.
+2. Every `_RES.TXT` weapon of a standalone became a menu entry, priced by `_MENU.TXT`'s `weapon` line at the same index, or **0 when the menu has none**. Fallen Kings' `_RES.TXT` defines nine weapons and its menu lists eight; DP12 Pitbull became a selectable, free 15th weapon of base + Fallen Kings.
+
+Neither was authored intent: both come from the combiner reading `_RES.TXT` where the engine reads `_MENU.TXT`.
+
+### Source semantics
+
+- **Definition, menu entry, resources are three things.** A weapon *definition* is a `_RES.TXT` `weapons` block. A *menu entry* is the k-th `weapons` block and k-th `weapon` price of `_MENU.TXT`, paired by position with the k-th definition (`MENU/PICS/WEAPON<k+1>.TGA` and `MENU/TXT/WEAPON<k+1>.TXT` are that entry's picture and text). *Resources* (`file`, `pic`/`pic1`, `picc`, `bModel`, sounds) are named by the definition and have no menu number.
+- **Display name, price, order, stats** are the menu block's and price lines'; the definition's `name` is internal (recipe rules, `Name #n`, reports).
+- **A definition past the menu's list** is defined and loaded with the game, never offered, and is not marked locked by anything in the source. The engines (original, MEE, `c2-core`) only offer menu entries; Fallen Kings ships its DP12 Pitbull exactly so. Whether the author meant it as unfinished, retired or locked is not recorded, so none of these is assumed.
+- **Other references to an unlisted weapon** are not established either way: no weapon key appears in Fallen Kings' character sections, but the definition is kept in full so any reference by name or `Name #n` (recipe rules) still resolves. A remembered hunt stores weapon picks by menu name, so an unlisted weapon is never in one.
+
+### Rule
+
+- A standalone's weapon is **listed** when its `_RES.TXT` index is below its own menu's weapon count. A listed weapon gets the menu block its game wrote (name, `power`, `prec`, `loud`, `rate`) and the game's price at that index, and its numbered menu files follow it as before.
+- An **unlisted** weapon (index at or past the menu's count) gets no menu entry, no price and no `WEAPONn` menu files; its definition, with its model, ammunition, chamber and projectile files under the game's prefix, is kept. Shared-weapon detection (same name and model) applies to unlisted weapons too.
+- **Order.** The engines pair the menu's k-th weapon with the k-th definition, so unlisted definitions are written after every listed one: the combine appends them at the end (`Combined::finish_weapons`), and `build_with` takes the combined game's trailing unlisted definitions (those past its `_MENU.TXT`'s list) out of the add-on merge and appends them again after it. An add-on's added weapon (Map Ambient Demo 2's Speargun) therefore lands at the menu's next number, ahead of the unlisted definitions, and C1's rule that a menu addition must be the menu's next entry is satisfied. Before D4 an unlisted definition in the middle of the list would have made every later menu entry name the wrong weapon.
+- **Matching** is positional and by source-local index, never by display name.
+- `c2-pc recipe`: no recipe key lists a weapon, offers an unlisted one or restricts the selection. `weapon_rules` (`allow_tranq`, `allow_trophy` by definition name) and `[recipe.skip] weapon` (removes a weapon) are unchanged and still reach an unlisted definition by name. **Not added:** a way to expose an unlisted weapon from a recipe. A future `[recipe.weapons]` key would have to say which definition (`Name` / `Name #n`), its menu name, price and picture, and where it goes; D4 does not create that format.
+
+### Intentional deviations
+
+- The merge report lists each unlisted weapon ("defined but not on its menu: kept with its files, not offered") and "In all" counts the unlisted separately.
+- An unlisted weapon's own `MENU/PICS/WEAPONn.TGA` and `MENU/TXT/WEAPONn.TXT` (Fallen Kings' `WEAPON9`) are not copied, because their number belongs to no combined menu entry. A recipe that later exposes the weapon supplies them.
+- Add-on `_RES.TXT` changes read against the base game's own weapons (C2) cannot modify an unlisted weapon by position. One of the same name would be added as a new weapon. No local add-on does this.
+
+### Results (real games: base = original game + Modder's Edition, as in C1/C2)
+
+| Weapon (source) | Before | After |
+|---|---|---|
+| Genesis Redux OU Shotgun | menu 'Shotgun' | menu 'OU Shotgun' at the price of its own menu line (100); `_RES` name 'Shotgun' |
+| Fallen Kings Tactical Rifle, Tactical Shotgun | 'Tac Rifle', 'Tac Shotgun' | 'Tactical Rifle', 'Tactical Shotgun' |
+| Fallen Kings DP12 Pitbull | menu weapon 15 at price 0 | defined (last `_RES` weapon, model/ammunition/projectile intact), not offered |
+| Map Ambient Demo 2 Speargun | menu weapon 16 (base + FK), 24 (base + FK + GR), price 80 | menu weapon 15 (base + FK) or 23 (base + FK + GR, either order), price 80, its model, `BULLET6`, `harpoon2` and numbered picture and text; `_RES` position before the unlisted tail |
+| Fallen Kings Camo Pistol | distinct | distinct from the Speargun, its own `BULLET6` icon, picture and text |
+| Genesis Redux Rifle | distinct | distinct from the base's Rifle and every other weapon |
+
+Menu weapon counts: base + FK 15 → 14 (+1 defined, unlisted); base + GR 14 → 14; base + FK + GR (both orders) 23 → 22 (+1 unlisted); each with Map Ambient Demo 2 +1. Every listed weapon's definition, model, price, picture and text were checked by `tests/real_weapon_merge.rs`, which is updated for the new layout (the menu's authored names; an add-on's weapon at the menu's next number; unlisted definitions byte-identical at the end).
+
+### Audit of the other local games (Phase 8)
+
+Menu names differ from definition names in Anachronous (six), Triassic MEE (two), Dangergrounds (three), Enchanted (five) as well; all now keep their menu names. The only game whose menu lists fewer weapons than its definitions is Fallen Kings (the JPHL Wii U probe copy lists four fewer; its main copy is consistent). Enchanted's "Survive Mode" copy lists six menu weapons for one definition; the combine adds the definitions it has and invents no entries. No duplicated entries or zero prices from missing menu metadata were found otherwise; no entry points at another weapon's definition once the order rule above applies.
+
+### Compatibility
+
+No recipe, save, `SPECIES.TOML`, ID or pack format change. A build that exposed DP12 now lists one weapon fewer: a remembered hunt keeps every pick whose name still exists. The console cookers read the combined game as before (`c2-pc recipe build` → `c2-cook`; the combine and its menu are shared by PC, 3DS and Wii U). The unlisted definition is read like Fallen Kings' own, where `_RES.TXT` already has one more weapon than the menu. Cooking succeeds; running combined games on the console is hardware-pending (`testing-needed.md`).
+
+### Tests
+
+`c2-mods` `tests/weapon_menu.rs` (7, synthetic; six fail on the pre-D4 code): authored names and prices; an unlisted weapon's definition, model, ammunition and report line, and no picture shown over another weapon; both standalone orders (same-named Rifles, each menu weapon with its own definition, price, picture and text, unlisted last); an add-on weapon at the menu's next number before the unlisted tail; no menu pictures or texts; an unlisted weapon whose model is missing; a recipe weapon restriction on an unlisted weapon. Updated: `real_weapon_merge.rs`, `real_menu_merge.rs`.

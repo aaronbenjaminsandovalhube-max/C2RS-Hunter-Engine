@@ -50,6 +50,11 @@ pub(super) struct Combined<'a> {
     pub files: Vec<(String, PathBuf)>,
     /// Weapons so far, by lowercase name and model data (to share them).
     pub weapon_cars: Vec<(String, Vec<u8>)>,
+    /// Weapons the games define but their menus do not list (D4), with
+    /// their model data to share them; written after every listed weapon
+    /// ([`Combined::finish_weapons`]) so the menu and `_RES.TXT` lists stay
+    /// in step.
+    pub unlisted_weapons: Vec<(Block, Vec<u8>)>,
     pub slugs: HashSet<String>,
     /// Where each game's parts went, in the order added.
     pub placed: Vec<Placed>,
@@ -168,7 +173,7 @@ impl Combined<'_> {
             hidden,
         };
 
-        let (new_weapons, shared) = self.weapons(&g, skip, &mut num);
+        let (new_weapons, shared) = self.weapons(&g, &gm, skip, &mut num);
         self.place_files(&g, &num, w0);
         let groups_before = [
             table_subs(&self.res, "spawntable", "spawngroup").len(),
@@ -427,6 +432,7 @@ impl Combined<'_> {
     fn weapons(
         &mut self,
         g: &Game,
+        gm: &MenuData,
         skip: &Skip,
         num: &mut Numbers,
     ) -> (Vec<(usize, Block)>, usize) {
@@ -442,19 +448,50 @@ impl Combined<'_> {
             let data = crate::pack::find_path(&g.root, &format!("WEAPONS/{file}"))
                 .and_then(|p| std::fs::read(p).ok())
                 .unwrap_or_default();
-            if let Some(j) = self
-                .weapon_cars
-                .iter()
-                .position(|(n, d)| *n == wname.to_ascii_lowercase() && *d == data)
+            // The engine pairs the menu's k-th weapon with the k-th `_RES`
+            // weapon, so one past the menu's list is defined but not
+            // offered (Fallen Kings' DP12 Pitbull): it keeps its definition
+            // and files, and is no menu entry (D4).
+            let listed = i < gm.weapons.len();
+            if listed {
+                if let Some(j) = self
+                    .weapon_cars
+                    .iter()
+                    .position(|(n, d)| *n == wname.to_ascii_lowercase() && *d == data)
+                {
+                    num.weapon_slot.push(Some(j));
+                    shared += 1;
+                    continue;
+                }
+                self.weapon_cars.push((wname.to_ascii_lowercase(), data));
+                self.n_weapons += 1;
+                num.weapon_slot.push(Some(self.n_weapons - 1));
+                new_weapons.push((i, b.clone()));
+                continue;
+            }
+            num.weapon_slot.push(None);
+            let same = |u: &(Block, Vec<u8>)| {
+                u.0.get(&["name"])
+                    .map(unquote)
+                    .is_some_and(|n| n.eq_ignore_ascii_case(&wname))
+                    && u.1 == data
+            };
+            if self.unlisted_weapons.iter().any(same)
+                || self
+                    .weapon_cars
+                    .iter()
+                    .any(|(n, d)| *n == wname.to_ascii_lowercase() && *d == data)
             {
-                num.weapon_slot.push(Some(j));
                 shared += 1;
                 continue;
             }
-            self.weapon_cars.push((wname.to_ascii_lowercase(), data));
-            self.n_weapons += 1;
-            num.weapon_slot.push(Some(self.n_weapons - 1));
-            new_weapons.push((i, b.clone()));
+            let mut b = b.clone();
+            weapon_files(&mut b, &g.slug);
+            self.unlisted_weapons.push((b, data));
+            self.report.push_str(&format!(
+                "- **{}**: weapon '{wname}' is defined but not on its menu: kept with its files, not offered\n",
+                g.name
+            ));
         }
         (new_weapons, shared)
     }
@@ -671,6 +708,13 @@ impl Combined<'_> {
         (added, renames, characters, indices)
     }
 
+    /// The unlisted weapons appended after every listed one (D4).
+    pub fn finish_weapons(&mut self) {
+        for (b, _) in std::mem::take(&mut self.unlisted_weapons) {
+            section_mut(&mut self.res, "weapons").blocks.push(b);
+        }
+    }
+
     /// The game's menu entries appended: huntables, new weapons, its kept
     /// areas' prices.
     #[allow(clippy::too_many_arguments)]
@@ -706,10 +750,15 @@ impl Combined<'_> {
                 value: gm.huntables.get(i).map_or(0, |h| h.price).to_string(),
             });
         }
+        let authored = blocks(&g.menu, "weapons");
         for (i, b) in new_weapons {
+            // The entry as the game's own menu wrote it (its name is not
+            // its `_RES` weapon's: 'Tactical Rifle' for 'Tac Rifle').
             let keep = ["name", "power", "prec", "loud", "rate"];
             let entry = Block {
-                entries: b
+                entries: authored
+                    .get(*i)
+                    .unwrap_or(b)
                     .entries
                     .iter()
                     .filter(|e| keep.iter().any(|k| e.key.eq_ignore_ascii_case(k)))

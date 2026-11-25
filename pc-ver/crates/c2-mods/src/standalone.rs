@@ -588,6 +588,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         hunter,
         files: Vec::new(),
         weapon_cars,
+        unlisted_weapons: Vec::new(),
         slugs: HashSet::new(),
         placed: Vec::new(),
     };
@@ -610,10 +611,12 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         c.add(dir, &o.skip.get(gi).cloned().unwrap_or_default(), unlisted)?;
     }
 
+    let unlisted = c.unlisted_weapons.len();
+    c.finish_weapons();
     let (n_areas, n_dinos, n_weapons) = (c.n_areas, c.n_dinos, c.n_weapons);
     let mut report = c.report;
     report.push_str(&format!(
-        "\nIn all: {n_areas} areas, {n_dinos} huntables, {n_weapons} weapons; hunter model {} animations.\n",
+        "\nIn all: {n_areas} areas, {n_dinos} huntables, {n_weapons} weapons ({unlisted} more defined, not listed); hunter model {} animations.\n",
         c.hunter.animations.len()
     ));
     let max = c2_formats::bits::Bits::LEN - 10;

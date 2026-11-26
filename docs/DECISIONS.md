@@ -8760,6 +8760,11 @@ Corrections from the final C6 audit. No recipe, save, pack or registry format ch
 - **Trophy room.** The trophy room applies every block, inert ones included. A model missing only there is still Optional, as before; the severity says nothing about the room.
 - **Tests.** `tests/resource_check.rs`: valid-only, inert-only, mixed, multiple kinds, nested headers, weapons, ordering; four of the five new tests fail on the previous code.
 
+### Wii U Clippy step in CI
+
+- **Defect.** The step C6-R1 added (`clippy ... -- -D clippy::if_same_then_else`) could not pass: `not_unsafe_ptr_arg_deref` is deny by default and reports the 72 `extern "C"` findings C6-R1 left in place, so the job stopped before its portable C tests. Reproduced on an unmodified copy of the previous commit.
+- **Fix.** The step allows that one lint (`-A clippy::not_unsafe_ptr_arg_deref`). `if_same_then_else` and every other deny-level lint still fail it; the FFI functions are unchanged.
+
 ### Real-data reporting
 
 - **Defect.** A test with several cases skipped some with its own message and counted as executed: `real_hunter_models` (Triassic MEE), `real_addon_identity_probe` (each add-on and overlay), `real_menu_merge` (overlay cases), `real_weapon_merge` (other add-ons), `real_addon_fullres` (whole-game add-ons, which also passed over a present add-on that failed to load). Some tests did not check for the base game and failed, not skipped, without it. The condition-word scan passed with no game to scan. CI piped the report to `tee` without `pipefail`, so its exit code was lost.
@@ -8767,3 +8772,11 @@ Corrections from the final C6 audit. No recipe, save, pack or registry format ch
 - **Counts.** The total is still one per test; a partial test is not split or removed.
 - **Not covered.** The condition-word scan asserts only that each game parses. Asset-gated tests outside `c2-mods` `real_*` (see `DEVELOPMENT.md`) are not counted.
 - **Tests.** `tools/test_real_data_report.py` (CI) over synthetic runs. The reporter was also run over disposable trees with no assets and with partial sets (none failed; `--require` refused them).
+
+### Found during verification, not changed
+
+Both predate these corrections and are open (reported on a combined base + Modder's Edition + Fallen Kings + Genesis Redux + Map Ambient Demo 2 game).
+
+- **Weapon conditions are not renumbered.** The standalone combine moves `areaN` / `charN` headers on characters (D3) but not on weapon blocks. Fallen Kings' per-map weapon models (`overwrite area4` to `area7`) keep their numbers while its maps become 6 to 12: its alternative models load on the base's maps 4 and 5 and on its own first two maps, and its fourth to seventh maps load the default. Seen in Wii U host hunts of the cooked install; the combined `_RES.TXT` is the one every platform reads.
+- **Wii U model slots.** Every character of a picked menu class is loaded. Four of the largest class picks, with eight weapons, load 72 models against the actor atlas's 63; `c2_actor_atlas` then fails and `main.c` stops the app (`OSFatal`). Host load only, not run on a console. `c2-core` `wiiu_install::installs_open_and_hunt`, which picks everything, fails on such an install for this reason.
+

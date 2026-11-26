@@ -92,8 +92,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - name: Check the Rust side of the HuntChoice ABI (compile-time offset asserts)
         run: cargo check --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml
+      # `not_unsafe_ptr_arg_deref` is deny by default and fires on the
+      # `extern "C"` surface the C side calls (DECISIONS.md "C6-R1"); other
+      # deny-level lints still fail here.
       - name: Lint the Wii U library for the pattern already fixed once
-        run: cargo clippy --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml -- -D clippy::if_same_then_else
+        run: cargo clippy --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml -- -A clippy::not_unsafe_ptr_arg_deref -D clippy::if_same_then_else
       - name: Compile and run portable C tests
         shell: bash
         run: |

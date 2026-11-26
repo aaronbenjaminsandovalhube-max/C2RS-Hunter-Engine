@@ -111,7 +111,9 @@ not averages; the details are in [Hardware results](#hardware-results-2026-11-08
   animal and every roamer alone on each area, plus the trophy room and both survival modes. Each
   pick is also placed at dusk and at night (placement and target test only). Its last line,
   "N hunts with problems", counts every failed item, survival included; `NOTE:` lines are the
-  mod's intent, not failures.
+  mod's intent, not failures. It also looks up every weapon's view model on each area and time:
+  a model the game lacks (or a pack cooked before per-hunt weapon models) is a `NOTE:`; a model
+  the pack lists and cannot give fails the check.
 
 | Check finding | What it means on the 3DS | Real limit? |
 |---|---|---|

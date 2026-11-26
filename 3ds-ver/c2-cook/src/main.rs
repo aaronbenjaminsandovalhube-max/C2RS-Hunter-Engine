@@ -21,7 +21,7 @@ use c2_core::dino::DinoInfo;
 use c2_core::game::WeaponInfo;
 use c2_core::model::PreparedModel;
 use c2_core::sound::SAMPLE_RATE;
-use c2_formats::cooked::{tile, write_pack, write_texture, TexFormat};
+use c2_formats::cooked::{tile, write_pack_sharing, write_texture, TexFormat};
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
@@ -37,6 +37,7 @@ mod pack_budget;
 #[path = "../../c2-3ds/src/pack_info.rs"]
 #[allow(dead_code)]
 mod pack_info;
+mod pack_weapons;
 mod plan_report;
 /// The 3DS's reading of the pack's rules (`--check` hunts by them).
 #[path = "../../c2-3ds/src/rules.rs"]
@@ -771,6 +772,11 @@ impl Cooker {
     /// `.TX`) and its sounds' samples (kept as empty sounds, so indices
     /// hold; the samples go to `C2RS/SND/{snd}{k}.PCM`).
     fn car(&mut self, vfs: &Vfs, path: &str, snd: &str) -> Result<Vec<u8>> {
+        self.car_as(vfs, path, path, snd)
+    }
+
+    /// [`Cooker::car`], packed as `name` rather than under its own path.
+    fn car_as(&mut self, vfs: &Vfs, path: &str, name: &str, snd: &str) -> Result<Vec<u8>> {
         let mut car =
             c2_formats::car::parse(&vfs.read(path)?).with_context(|| format!("parsing {path}"))?;
         let prepared = PreparedModel::from_mesh(&car.mesh);
@@ -800,7 +806,7 @@ impl Cooker {
         let bytes = c2_formats::car::write(&car);
         // Parsed, a model is a little bigger than its file.
         *self.heap.entry(self.scope.clone()).or_default() += bytes.len() * 5 / 4 / 1024;
-        self.add(path, bytes);
+        self.add(name, bytes);
         Ok(rgba)
     }
 
@@ -1452,23 +1458,7 @@ fn main() -> Result<()> {
             }
         }
     }
-    c.scope = "hunt".into();
-    for (i, w) in winfos.iter().enumerate() {
-        let path = format!("HUNTDAT/WEAPONS/{}", w.file);
-        if vfs.resolve(&path).is_none() {
-            continue;
-        }
-        c.scope = format!("wpn{i}");
-        let rgba = c.car(&vfs, &path, &format!("W{i}_"))?;
-        c.model_texture(format!("C2RS/WPN{i}.TX"), &rgba);
-        c.menu_picture(
-            &vfs,
-            &format!("WEAPON{}.TGA", i + 1),
-            &format!("C2RS/WPNPIC{i}.TX"),
-            64,
-        );
-    }
-    c.scope = "hunt".into();
+    let weapons = pack_weapons::cook(&mut c, &vfs, &winfos, rules.raw.as_ref(), &areas)?;
     // SOUNDFX: underwater, steps, screams, every call.
     c.wav(&vfs, "HUNTDAT/SOUNDFX/A_UNDERW.WAV", "U");
     for n in 1..=3 {
@@ -1598,8 +1588,12 @@ fn main() -> Result<()> {
         .collect();
     hunted.sort_by_key(|k| std::cmp::Reverse(model_cost(k) + heap_of(&format!("m:{k}"))));
     hunted.truncate(PICKS);
+    // A weapon at its costliest model (some hunts use another one).
+    let gun = |i: usize, of: &dyn Fn(&str) -> usize| {
+        weapons.scopes[i].iter().map(|s| of(s)).max().unwrap_or(0)
+    };
     let mut guns: Vec<usize> = (0..winfos.len()).collect();
-    guns.sort_by_key(|&i| std::cmp::Reverse(sum(&format!("wpn{i}"))));
+    guns.sort_by_key(|&i| std::cmp::Reverse(gun(i, &sum)));
     guns.truncate(PICKS);
     if std::env::var_os("C2COOK_DEBUG").is_some() {
         for (k, h) in &cooked_models {
@@ -1617,15 +1611,12 @@ fn main() -> Result<()> {
         }
     }
     let picks_linear: usize = hunted.iter().map(|k| model_cost(k)).sum::<usize>()
-        + guns.iter().map(|&i| sum(&format!("wpn{i}"))).sum::<usize>();
+        + guns.iter().map(|&i| gun(i, &sum)).sum::<usize>();
     let picks_heap: usize = hunted
         .iter()
         .map(|k| heap_of(&format!("m:{k}")))
         .sum::<usize>()
-        + guns
-            .iter()
-            .map(|&i| heap_of(&format!("wpn{i}")))
-            .sum::<usize>();
+        + guns.iter().map(|&i| gun(i, &heap_of)).sum::<usize>();
     println!(
         "{} pack{}: {} ({} animals, {} models, {} weapons)",
         profile.name,
@@ -1639,6 +1630,12 @@ fn main() -> Result<()> {
         cooked_models.len(),
         winfos.len()
     );
+    if weapons.alternates > 0 {
+        println!(
+            "  {} other weapon models for the maps, times or picks that use them",
+            weapons.alternates
+        );
+    }
     println!(
         "  3DS memory: base (area, hunter, ambient animals) + the 3 costliest animals and weapons"
     );
@@ -1757,6 +1754,7 @@ fn main() -> Result<()> {
         corners: c.corners.clone(),
         water: wet,
     });
+    info += &weapons.info;
     info += &format!("addons = {}\n", u8::from(addons));
     let snowy = snowy(&vfs, &areas);
     if !snowy.is_empty() {
@@ -1772,7 +1770,7 @@ fn main() -> Result<()> {
         }
     }
     c.entries.push(("C2RS/INFO.TXT".into(), info.into_bytes()));
-    let bytes = write_pack(&c.entries);
+    let bytes = write_pack_sharing(&c.entries, pack_weapons::shares_data);
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }

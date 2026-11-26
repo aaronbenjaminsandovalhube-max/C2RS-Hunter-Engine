@@ -22,6 +22,7 @@ use c2_vfs::Vfs;
 use glam::{Mat4, Vec3};
 
 use crate::gpu::{Blend, FlatVertex, Gpu, LinearBuf, Lit, Texture, Vertex, TOP_H, TOP_W};
+use crate::pack_info::WeaponModel;
 
 const CHUNK: usize = 16;
 const CHUNKS: usize = MAP_SIZE / CHUNK;
@@ -370,6 +371,7 @@ impl World {
         cars: &[Option<Car>],
         keys: &[String],
         weapon_cars: &[Option<Car>],
+        weapon_models: &[Option<WeaponModel>],
     ) -> Self {
         let dir = format!("C2RS/{}", info.area);
         let terrain =
@@ -508,7 +510,10 @@ impl World {
             species: posed(cars, &|i| {
                 format!("C2RS/M/{}.TX", keys.get(i).map_or("", String::as_str))
             }),
-            weapons: posed(weapon_cars, &|i| format!("C2RS/WPN{i}.TX")),
+            weapons: posed(weapon_cars, &|i| {
+                let model = weapon_models.get(i).and_then(Option::as_ref);
+                model.map_or_else(String::new, |m| m.texture.clone())
+            }),
             char_bufs: Vec::new(),
             weapon_buf: None,
             aim_point: None,

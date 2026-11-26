@@ -193,10 +193,16 @@ impl Sound {
         };
         let area_dir = format!("{}/", game.setup.area);
         let carried = game.setup.carried();
+        let model = |w: usize| game.weapon_models.get(w).and_then(Option::as_ref);
+        // Whether this hunt's model of weapon `w` is the one under its own
+        // number; another model's sounds are read below.
+        let own = |w: usize| model(w).is_some_and(|m| m.scope == format!("wpn{w}"));
         let wanted = |n: &str| match parse_name(n) {
             // Animal sounds are read by model, below.
             Some(Name::Id(SoundId::Species { .. })) => false,
-            Some(Name::Id(SoundId::Weapon { weapon, .. })) => carried.contains(&weapon),
+            Some(Name::Id(SoundId::Weapon { weapon, .. })) => {
+                carried.contains(&weapon) && own(weapon)
+            }
             Some(Name::Id(SoundId::Call { ai, .. })) => {
                 usize::try_from(ai).is_ok_and(|a| game.hunt.opts.targets.has(a))
             }
@@ -266,6 +272,23 @@ impl Sound {
                 }
                 (Some(Name::Ambient(k)), Some(clip)) => s.keep_ambient(k, clip),
                 _ => {}
+            }
+        }
+        // The carried weapons' other models' sounds.
+        for &weapon in carried.iter().filter(|&&w| !own(w)) {
+            let (Some(model), Some(Some(car))) = (model(weapon), game.weapon_cars.get(weapon))
+            else {
+                continue;
+            };
+            for slot in 0..car.sounds.len() {
+                if let Some(clip) = vfs
+                    .read(&model.sound(slot))
+                    .ok()
+                    .and_then(|d| Clip::new(&d))
+                {
+                    s.clips
+                        .insert(SoundId::Weapon { weapon, slot }, Rc::new(clip));
+                }
             }
         }
         // The loaded animals' sounds, by model (`C2RS/SND/M/{key}/{k}`); the

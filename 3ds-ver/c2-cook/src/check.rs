@@ -202,6 +202,8 @@ pub fn check(pack: &Path, bench: Option<&str>) -> Result<()> {
             );
         }
     }
+    let weapons_failed =
+        bench.is_none() && !crate::pack_weapons::report(pack, &vfs, &rules, &areas)?;
     let mut failed = Vec::new();
     let mut survival_failed = 0;
     let trophy_failed = bench.is_none() && !trophy_room(&vfs, &info)?;
@@ -238,6 +240,9 @@ pub fn check(pack: &Path, bench: Option<&str>) -> Result<()> {
     }
     if trophy_failed {
         failed.push("trophy room failed (animals off the map, see above)".into());
+    }
+    if weapons_failed {
+        failed.push("weapon models listed but unreadable (MISSING above)".into());
     }
     if survival_failed > 0 {
         failed.push(format!(

@@ -261,6 +261,9 @@ original format. All values little-endian.
 | 16 | index | per entry: `u16` name length, name (UTF-8, `/`-separated), `u32` offset from file start, `u32` size |
 | … | data | entries, each starting on a 16-byte boundary |
 
+Two entries may name the same range: `c2-cook` stores an alternate weapon
+model's entry once when an earlier one has the same bytes.
+
 Entries (pack version 3, one pack for the whole game):
 - `HUNTDAT/...`: game files in their original formats: the merged
   `_RES.TXT`, `MENU/TXT/*`, every area's `.MAP` as it is; every area's
@@ -283,6 +286,13 @@ Entries (pack version 3, one pack for the whole game):
   `C<i>_<k>` character i's sound k, `W<i>_<k>` weapon, `SHIP_<k>`,
   `K<ai>_<v>` call, `F<n>`/`FW<n>` steps, `H<n>` screams, `U` underwater,
   `AREAn/R<k>` / `AREAn/A<k>` the area's random / ambient sounds.
+- Other weapon models (only in games whose weapons change model between
+  hunts): `C2RS/WALT<n>.CAR` and `.TX`, sounds `C2RS/SND/WALT<n>/<k>.PCM`,
+  figures `cost.walt<n>` and `heap.walt<n>` (the weapon picture included).
+  `INFO.TXT` lines `weapon_base.<i> = KEY` name the model in weapon i's own
+  entries (the one the area-1, day, all-picked rules name) and
+  `weapon_alt.<n> = KEY` each other one; a key is the `_RES.TXT` `file`,
+  upper case with `/`. Without these lines a weapon is read by number alone.
 
 ### `.TX` — cooked texture
 | Offset | Type | Field |

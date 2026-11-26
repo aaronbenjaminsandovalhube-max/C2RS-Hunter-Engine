@@ -8829,3 +8829,59 @@ On the cooked combined game above, 8 or 9 of the 24 menu entries (in menu order)
 
 `c2-mods` `tests/wiiu_capacity.rs` (6, synthetic: exact boundary, two classes, weapons and muzzle flash, ambient animals, a missing model, survival; four fail on the previous loader, two guard against false refusals) and `c2-core` `wiiu_menu` `a_pick_too_big_for_a_hunt_is_refused_on_the_menu` (fails on the previous menu). `wiiu_install::installs_open_and_hunt` now expects the refusal and hunts the most that fit. Not run on a console or Cemu.
 
+
+## C6-F4: 3DS weapon models by hunt
+
+**Scope.** `c2-cook` (`pack_weapons.rs`, `--check`, `--plan`), `c2-3ds` (pack reading, hunt load, sound, view model, memory plan), `c2-core` `load::weapons_from`, `c2-formats` (`mee::reachable`, `cooked::write_pack_sharing`). No change to saves, recipes, `_RES.TXT`, the weapon menu, PC or Wii U. Corrects the finding under C6-F2.
+
+### Cause
+
+The cooker read a Modder's Edition `_RES.TXT` once (area 1, day, every slot picked) and cooked only the file each weapon named there, with its texture, sounds and figures under the weapon's number. The app resolves the same `_RES.TXT` for the hunt being loaded, so where a weapon's block names another file it asked for a model the pack did not have. The weapon then had no view model, no sounds, and animation lengths of zero (`WeaponAnims::default`), and the hunt was charged for the other model. Fallen Kings (8 weapons, its maps 4 to 7), Triassic MEE (times of day and maps 7 and 8) and Dangergrounds (maps 2 to 6) do this, alone or combined.
+
+### Options
+
+- **A model per area, chosen at cook time.** Rejected: conditions also name times of day and picked animals, so area copies miss cases and repeat the rest.
+- **A table in the pack from (area, time, weapon) to a model.** Rejected: picks would still need resolving, and it duplicates what the app's resolver already answers, with the chance of disagreeing with it.
+- **Each distinct model packed once, found by the file name the rules give** (chosen). The app already resolves the rules per hunt with the code PC uses, so no condition is stored or re-implemented. This is how animal models work.
+
+### Rule
+
+- A weapon's own entries are unchanged. Every other file its block can name on a packed area at any time of day, with every slot picked (`mee::reachable`; picking more only makes more blocks apply), goes in once as `C2RS/WALT<n>` with its texture, sounds and `cost.walt<n>` / `heap.walt<n>` (docs/FORMATS.md).
+- A block for a map the pack lacks, or for a word made inert (`area_unmappedN`, D3), names nothing.
+- A file the game lacks is not packed and nothing stands in for it: that hunt has the weapon without a view model, as on PC. The cooker prints the PC build's missing-model findings for weapons.
+- A hunt loads, and the memory plan charges, one model per carried weapon: the one its rules name. Other models are never loaded.
+- Entries of other models that match an earlier entry byte for byte are stored once (`write_pack_sharing`); packs without other models are written as before.
+
+### Compatibility
+
+`pack` stays 5: the change only adds entries and `INFO.TXT` lines.
+
+| | Pack from before | Pack with other models |
+|---|---|---|
+| App from before | unchanged | plays as the older pack did (it reads weapons by number; the other models are under names it never asks for) |
+| This app | read as before; those maps still lack the view model until recooked | every model |
+
+Games whose weapons keep one model cook to the same bytes as before.
+
+### Memory (Old 3DS)
+
+Resident weapon memory is one model per carried weapon, as before, and the loading sequence is unchanged. On every local game the other models' linear and main figures equal their weapon's own, so no hunt plan changed. A model that differs in size is charged as it is; a hunt that then does not fit is refused by the plan (`budget_tests`). Not counted by the plan, as for every entry: the pack index, which grew by up to 324 entries on these games.
+
+### Results (real games, Old and New 3DS targets)
+
+Thirteen game sets: Fallen Kings, Triassic MEE and Dangergrounds alone; the original game with each, with Fallen Kings and Genesis Redux or Triassic MEE in both orders, with Map Ambient Demo 2 added to Fallen Kings and Genesis Redux, with Triassic MEE as an add-on over Fallen Kings; and a built 36-area combined install. For every area, time and pick (none, slot 0, all) and every weapon, the model, texture and sounds the app selects were compared with those cooked from the file the rules name (`tests/real_weapon_models.rs`).
+
+- 96,714 contexts. 4,536 name a file the game lacks (six definitions of the combined install, and one with no file); of the other 92,178, 12,906 differed before (all no model) and none after.
+- Pack growth: 0.3 to 1.0 MiB where Fallen Kings alone has other models (they differ by skin, so their meshes and sounds are stored once), 8 to 18 MiB with Triassic MEE or Dangergrounds.
+- Every entry and `INFO.TXT` line of the older cooker's pack is unchanged. `--plan` output is identical.
+- The original game, with the Modder's Edition overlay, and Genesis Redux alone cook byte for byte as before.
+
+The comparison reads each pack's own `_RES.TXT`; that a combined game's rules name what each source's name is C6-F2's test.
+
+### Tests
+
+`c2-cook` `tests/weapon_models.rs` (7, synthetic, CI: through the cooker binary, read with the app's `rules.rs` and `pack_info.rs`; six fail with the older cooker, the seventh asserts single-model games are unchanged), `budget_tests` (the charge at the budget boundary), `c2-formats` (resolver coverage, shared entries).
+
+### Not established
+
+Nothing has run on a console or emulator: view models, sounds and animation on the affected maps are unverified there.

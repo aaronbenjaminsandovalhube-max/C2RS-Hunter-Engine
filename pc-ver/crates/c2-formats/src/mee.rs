@@ -241,6 +241,25 @@ pub fn menu_identity(raw: Option<&Block>, resolved: &Block) -> MenuIdentity {
     }
 }
 
+/// Every `key` entry that can reach `b`'s resolved block in hunt `h`: its
+/// own, and those of each conditional block whose header and enclosing
+/// headers apply, in reading order. With every slot picked in `h` this
+/// covers [`resolve`] for any picks, since picking more only makes more
+/// blocks apply.
+pub fn reachable<'a>(b: &'a Block, key: &str, h: &Hunt) -> Vec<&'a Entry> {
+    let mut out: Vec<&Entry> = b
+        .entries
+        .iter()
+        .filter(|e| e.key.eq_ignore_ascii_case(key))
+        .collect();
+    for s in &b.subs {
+        if conditional(&s.name).is_some() && applies(&s.name, h) {
+            out.extend(reachable(&s.block, key, h));
+        }
+    }
+    out
+}
+
 /// `b` with every applicable conditional block merged in and the others
 /// dropped, recursively.
 pub fn resolve(b: &Block, h: &Hunt) -> Block {
@@ -957,5 +976,46 @@ mod identity_tests {
         assert_eq!(menu_identity(Some(&b), &b), MenuIdentity::Unselectable);
         // menu_slot itself is unchanged: neither has a slot.
         assert_eq!(menu_slot(Some(&b), &b), None);
+    }
+}
+
+#[cfg(test)]
+mod reachable_tests {
+    use super::*;
+
+    #[test]
+    fn reachable_covers_what_any_picks_resolve_to() {
+        let text = "weapons {\n{\n file = 'top.car'\n overwrite area2 {\n  file = 'two.car'\n \
+                    overwrite time0 {\n   FILE = 'dawn2.car'\n  }\n }\n addition char3 {\n  \
+                    file = 'pick.car'\n }\n overwrite area_unmapped1 {\n  file = 'never.car'\n \
+                    }\n bullet {\n  file = 'sub.car'\n }\n}\n}\n.\n";
+        let res = ResTxt::parse(text).unwrap_or_else(|e| panic!("{e}"));
+        let b = &res
+            .section("weapons")
+            .unwrap_or_else(|| panic!("weapons"))
+            .blocks[0];
+        let at = |area, time| {
+            let h = Hunt {
+                area: Some(area),
+                time,
+                picked: crate::bits::Bits::ALL,
+            };
+            let all: Vec<&str> = reachable(b, "file", &h)
+                .iter()
+                .map(|e| e.value.trim().trim_matches('\''))
+                .collect();
+            for picked in [crate::bits::Bits::NONE, h.picked] {
+                let r = resolve(b, &Hunt { picked, ..h });
+                let got = r.get(&["file"]).map(|v| v.trim().trim_matches('\''));
+                assert!(
+                    got.is_some_and(|g| all.contains(&g)),
+                    "{all:?} lacks {got:?}"
+                );
+            }
+            all.join(" ")
+        };
+        assert_eq!(at(1, 1), "top.car pick.car");
+        assert_eq!(at(2, 1), "top.car two.car pick.car");
+        assert_eq!(at(2, 0), "top.car two.car dawn2.car pick.car");
     }
 }

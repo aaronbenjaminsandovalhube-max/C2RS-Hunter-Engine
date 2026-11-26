@@ -8838,6 +8838,21 @@ On the cooked combined game above, 8 or 9 of the 24 menu entries (in menu order)
 
 The cooker read a Modder's Edition `_RES.TXT` once (area 1, day, every slot picked) and cooked only the file each weapon named there, with its texture, sounds and figures under the weapon's number. The app resolves the same `_RES.TXT` for the hunt being loaded, so where a weapon's block names another file it asked for a model the pack did not have. The weapon then had no view model, no sounds, and animation lengths of zero (`WeaponAnims::default`), and the hunt was charged for the other model. Fallen Kings (8 weapons, its maps 4 to 7), Triassic MEE (times of day and maps 7 and 8) and Dangergrounds (maps 2 to 6) do this, alone or combined.
 
+### Source semantics (local games)
+
+Weapon blocks condition their model on the area and the time of day only. None uses a pick (`charN`; synthetic tests cover it). A model file carries mesh, texture, animations and sounds, so those change together. A weapon's menu name, picture and text go by its number and do not change.
+
+| Game | Weapons with another model | Condition and file |
+|---|---|---|
+| Fallen Kings | Camo Pistol, Flechette Gun, Revolver Rifle, Tac Rifle, Scout Rifle, Tac Shotgun, VENOM, Blunderbuss | areas 4, 5, 6, 7 take `…pt2`, `…pt3`, `…pt6`, `…pt5`; VENOM takes `pt2` on both 4 and 5 |
+| Triassic MEE | all eight | dawn `red/…` (six weapons), night `white/…` (those six and G-LAR), areas 7 and 8 `central…` (all eight; written after the time blocks, so it wins there) |
+| Dangergrounds | all nine | per-weapon files on areas 2 to 6, several shared between a weapon's areas |
+| Original game, Genesis Redux, Map Ambient Demo 2 | none | |
+
+Combined area numbers follow C6-F2: after the original game's five maps, Fallen Kings' 4th to 7th are 9 to 12 (17 to 20 after Genesis Redux), and Triassic MEE's 7th and 8th are 12 and 13 (19 and 20 after Fallen Kings).
+
+One condition changes firing without a model: Triassic MEE's FN-FAL sets `optic`, `recoil`, `land_power` and `land_veloc` on area 9, which its menu does not list (inert in a combined game, D3). The app's resolver applies such values per hunt as before.
+
 ### Options
 
 - **A model per area, chosen at cook time.** Rejected: conditions also name times of day and picked animals, so area copies miss cases and repeat the rest.
@@ -8869,18 +8884,23 @@ Resident weapon memory is one model per carried weapon, as before, and the loadi
 
 ### Results (real games, Old and New 3DS targets)
 
-Thirteen game sets: Fallen Kings, Triassic MEE and Dangergrounds alone; the original game with each, with Fallen Kings and Genesis Redux or Triassic MEE in both orders, with Map Ambient Demo 2 added to Fallen Kings and Genesis Redux, with Triassic MEE as an add-on over Fallen Kings; and a built 36-area combined install. For every area, time and pick (none, slot 0, all) and every weapon, the model, texture and sounds the app selects were compared with those cooked from the file the rules name (`tests/real_weapon_models.rs`).
+Eighteen games, built from local installs (`tests/real_weapon_models.rs`): Fallen Kings, Triassic MEE and Dangergrounds alone; the original game with each; Fallen Kings with Genesis Redux or Triassic MEE in both orders; Triassic MEE as an add-on over Fallen Kings; Fallen Kings and Genesis Redux in both orders with the Modder's Edition overlay, and with Map Ambient Demo 2 added both with and without that overlay; and an 89-area combined install. Add-ons are merged over the combined games as `c2-pc recipe build` does it. For every area, time and pick (none, slot 0, all) and every weapon, the model, texture and sounds the app selects were compared with those cooked from the file the rules name.
 
-- 96,714 contexts. 4,536 name a file the game lacks (six definitions of the combined install, and one with no file); of the other 92,178, 12,906 differed before (all no model) and none after.
-- Pack growth: 0.3 to 1.0 MiB where Fallen Kings alone has other models (they differ by skin, so their meshes and sounds are stored once), 8 to 18 MiB with Triassic MEE or Dangergrounds.
-- Every entry and `INFO.TXT` line of the older cooker's pack is unchanged. `--plan` output is identical.
-- The original game, with the Modder's Edition overlay, and Genesis Redux alone cook byte for byte as before.
+- 254,754 contexts in 36 packs. 2,880 name a file the game lacks, all in the two Map Ambient Demo 2 games without the overlay (the add-on points four of the original weapons at the overlay's models). Of the other 251,874, 22,770 differed before (all no model) and none after.
+- Pack growth: 0.2 to 1.0 MiB where only Fallen Kings has other models (they differ by skin, so their meshes and sounds are stored once), 7.9 to 18.2 MiB with Triassic MEE or Dangergrounds.
+- Every entry and `INFO.TXT` line of the older cooker's pack is unchanged. `--plan` output is identical, including the Old 3DS hunts it refused before.
+- The costliest single weapon model takes 676 KiB linear and 2.3 MiB main memory on the Old 3DS target, 700 KiB and 4.3 MiB on the New.
+- The original game, with the Modder's Edition overlay, and Genesis Redux alone cook byte for byte as before. So do Wii U installs (the original game, and combined with Genesis Redux and Fallen Kings).
 
 The comparison reads each pack's own `_RES.TXT`; that a combined game's rules name what each source's name is C6-F2's test.
 
 ### Tests
 
 `c2-cook` `tests/weapon_models.rs` (7, synthetic, CI: through the cooker binary, read with the app's `rules.rs` and `pack_info.rs`; six fail with the older cooker, the seventh asserts single-model games are unchanged), `budget_tests` (the charge at the budget boundary), `c2-formats` (resolver coverage, shared entries).
+
+### Found, not changed: an add-on merged over an already combined folder
+
+Passing Map Ambient Demo 2 to `c2-cook --mod` over a folder that `c2-pc recipe build` had combined replaces the combined game's 7th weapon with its Speargun: without the combine's record, the add-on's weapon number is read as that game's. A recipe listing the add-on appends it. The character form of this is under ADDON-FULLRES.
 
 ### Not established
 

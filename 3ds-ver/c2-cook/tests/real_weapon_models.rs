@@ -23,7 +23,7 @@ mod weapon_harness;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use c2_mods::standalone::{build, Ambients, Options};
+use c2_mods::standalone::{add_on_sources, build, Ambients, Options};
 use weapon_harness::*;
 
 /// The folder under `dir` that holds `HUNTDAT/_RES.TXT`.
@@ -45,6 +45,30 @@ fn game_root(dir: &Path) -> Option<PathBuf> {
     None
 }
 
+/// `games` combined over `bases` into `out`, with `addon` over them, as
+/// `c2-pc recipe build` does it. An add-on merged over the written folder
+/// instead would take its weapons by number, over another game's.
+fn combine(bases: &[PathBuf], games: &[PathBuf], addon: Option<&Path>, out: &Path) {
+    let options = Options {
+        ambients: Ambients::Tied,
+        skip: vec![Default::default(); games.len()],
+        unlisted: Vec::new(),
+    };
+    let Some(addon) = addon else {
+        build(bases, games, out, &options).expect("combine");
+        return;
+    };
+    let under = out.with_extension("combined");
+    let _ = std::fs::remove_dir_all(&under);
+    let built = build(bases, games, &under, &options).expect("combine");
+    let vanilla = c2_mods::vanilla(std::slice::from_ref(&under)).expect("combined");
+    let source = c2_mods::load_mod(&vanilla, addon).expect("add-on");
+    let pack =
+        add_on_sources(&under, vec![source], &built, &options, &Default::default()).expect("merge");
+    // `under` stays: the written game can link to its files.
+    c2_mods::pack::materialize(&pack, out).expect("write");
+}
+
 /// The games to check: name and folder.
 fn games(source: &Path, work: &Path) -> Vec<(String, PathBuf)> {
     let base = source.join("c2-original");
@@ -52,6 +76,12 @@ fn games(source: &Path, work: &Path) -> Vec<(String, PathBuf)> {
     let gr = game_root(&source.join("mods-extracted/genesis-redux"));
     let tri = game_root(&source.join("mods-extracted/triassic-mee"));
     let dg = game_root(&source.join("addons-extracted/Carnivores_Dangergrounds_patch_1"));
+    // The Modder's Edition overlay, and the add-on made for it (without the
+    // overlay, four of the base's weapons then name files the game lacks).
+    let me = source.join("mods-extracted/modders-edition");
+    let overlay = Some(me.join("Carnivores Modders Edition 1.1.1/Carnivores 2"))
+        .filter(|d| d.join("HUNTDAT").exists());
+    let mad2 = Some(me.join("Map Ambient Demo 2")).filter(|d| d.exists());
     let only = std::env::var("C2_PARITY_ONLY").ok();
     let wanted = |n: &str| only.as_ref().is_none_or(|o| o.split(',').any(|w| w == n));
     let mut out = Vec::new();
@@ -66,32 +96,51 @@ fn games(source: &Path, work: &Path) -> Vec<(String, PathBuf)> {
             _ => {}
         }
     }
-    let combos: [(&str, Vec<&Option<PathBuf>>); 7] = [
-        ("base-fk", vec![&fk]),
-        ("base-fk-gr", vec![&fk, &gr]),
-        ("base-gr-fk", vec![&gr, &fk]),
-        ("base-tri", vec![&tri]),
-        ("base-fk-tri", vec![&fk, &tri]),
-        ("base-tri-fk", vec![&tri, &fk]),
-        ("base-dangergrounds", vec![&dg]),
+    let plain = [&Some(base.clone())];
+    let modded = [&Some(base.clone()), &overlay];
+    // Name, the base layers, the standalones in order, an add-on over them.
+    type Combo<'a> = (
+        &'a str,
+        &'a [&'a Option<PathBuf>],
+        &'a [&'a Option<PathBuf>],
+        Option<&'a Option<PathBuf>>,
+    );
+    let combos: [Combo; 14] = [
+        ("base-fk", &plain, &[&fk], None),
+        ("base-fk-gr", &plain, &[&fk, &gr], None),
+        ("base-gr-fk", &plain, &[&gr, &fk], None),
+        ("base-tri", &plain, &[&tri], None),
+        ("base-fk-tri", &plain, &[&fk, &tri], None),
+        ("base-tri-fk", &plain, &[&tri, &fk], None),
+        ("base-dangergrounds", &plain, &[&dg], None),
+        ("base-me-fk-gr", &modded, &[&fk, &gr], None),
+        ("base-me-gr-fk", &modded, &[&gr, &fk], None),
+        ("base-fk-gr-mad2", &plain, &[&fk, &gr], Some(&mad2)),
+        ("base-gr-fk-mad2", &plain, &[&gr, &fk], Some(&mad2)),
+        ("base-me-fk-gr-mad2", &modded, &[&fk, &gr], Some(&mad2)),
+        ("base-me-gr-fk-mad2", &modded, &[&gr, &fk], Some(&mad2)),
+        ("base-fk-triaddon", &plain, &[&fk], Some(&tri)),
     ];
-    for (name, list) in combos {
+    for (name, bases, list, addon) in combos {
         if !wanted(name) {
             continue;
         }
-        let list: Option<Vec<PathBuf>> = list.into_iter().cloned().collect();
-        let Some(list) = list.filter(|_| base.join("HUNTDAT").exists()) else {
+        let all = |l: &[&Option<PathBuf>]| l.iter().map(|d| (*d).clone()).collect();
+        let bases: Option<Vec<PathBuf>> = all(bases);
+        let list: Option<Vec<PathBuf>> = all(list);
+        let addon = addon.map(Option::as_deref);
+        let (Some(bases), Some(list)) = (bases.filter(|_| base.join("HUNTDAT").exists()), list)
+        else {
             println!("MISSING SOURCE: {name}");
             continue;
         };
+        if addon == Some(None) {
+            println!("MISSING SOURCE: {name}");
+            continue;
+        }
         let dir = work.join(name);
         let _ = std::fs::remove_dir_all(&dir);
-        let options = Options {
-            ambients: Ambients::Tied,
-            skip: vec![Default::default(); list.len()],
-            unlisted: Vec::new(),
-        };
-        build(std::slice::from_ref(&base), &list, &dir, &options).expect(name);
+        combine(&bases, &list, addon.flatten(), &dir);
         out.push((name.to_string(), dir));
     }
     for g in std::env::var("C2_PARITY_GAMES")

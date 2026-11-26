@@ -1141,7 +1141,7 @@ pub fn build_with(
         .base_weapons
         .unwrap_or_else(|| vanilla_res.section("weapons").map_or(0, |s| s.blocks.len()));
     for m in &mut mods {
-        crate::weapon_merge::bound(m, &vanilla_res, base_weapons, &mut notes);
+        crate::weapon_merge::bound(m, &vanilla_res, base_weapons, opts.base_areas, &mut notes);
     }
     let weapon_places = {
         let changes = res_changes(&mods, opts, &vanilla_res, &mut Vec::new())?;

@@ -90,10 +90,14 @@ pub struct Placed {
     pub name: String,
 }
 
+mod conditions;
 mod dialect;
 mod game;
 pub mod leave_out;
 mod skip;
+
+pub(crate) use conditions::bound_conditions;
+use conditions::{header, sorted, Conditions};
 pub use dialect::{spawn_layer, to_dialect, SPAWN_LAYER};
 pub use skip::{base_parts, parts, parts_in, Parts, Skip};
 
@@ -231,45 +235,6 @@ fn renumber(name: &str, prefix: &str, map: &dyn Fn(usize) -> Option<usize>) -> O
         name.get(..prefix.len())?,
         &rest[digits.len()..]
     ))
-}
-
-/// Renumbers `areaN` / `charN` words of a conditional header.
-///
-/// A word its game has nothing for (an area it has no listed map for, a
-/// huntable slot past its characters) never held in a hunt there, and must
-/// not start to when the numbers move: left as written it would name
-/// whichever area or slot another game has at that number. It is rewritten
-/// to `area_unmappedN` / `char_unmappedN`: no number, so no hunt matches it,
-/// while the block stays whole for what applies every condition (the trophy
-/// room). Each such word as written (`area44`) is added to `unmapped`.
-fn header(
-    h: &str,
-    area: &dyn Fn(u32) -> Option<u32>,
-    slot: &dyn Fn(u32) -> Option<u32>,
-    unmapped: &mut Vec<String>,
-) -> String {
-    h.split_whitespace()
-        .map(|w| {
-            let l = w.to_ascii_lowercase();
-            let num = |p: &str| l.strip_prefix(p).and_then(|d| d.parse::<u32>().ok());
-            if let Some(n) = num("area") {
-                // The engine's `area0` is area 10.
-                let to = area(if n == 0 { 10 } else { n });
-                return to.map_or_else(|| inert(w, "area", unmapped), |g| format!("area{g}"));
-            }
-            if let Some(n) = num("char") {
-                return slot(n).map_or_else(|| inert(w, "char", unmapped), |g| format!("char{g}"));
-            }
-            w.to_string()
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `areaN` as `area_unmappedN` (likewise `char`), noting the word.
-fn inert(w: &str, kind: &str, unmapped: &mut Vec<String>) -> String {
-    unmapped.push(w.to_ascii_lowercase());
-    format!("{kind}_unmapped{}", &w[kind.len()..])
 }
 
 /// A game's weapon file in the shared `WEAPONS` folder: `<mod>_` plus its
@@ -563,7 +528,21 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         .map_or_else(|| format!("HUNTDAT/{hunter_file}"), |r| r.path.clone());
     let hunter = c2_formats::car::parse(&vfs.read(&hunter_path)?)?;
 
-    let weapon_cars: Vec<(String, Vec<u8>)> = blocks(&res, "weapons")
+    // The base's weapons keep their numbers, which the games come after: a
+    // word past its own maps or menu must not come to name one of theirs.
+    let mut res = res;
+    let mut stray = Vec::new();
+    if !games.is_empty() {
+        let slots = base_menu.huntables.len() as u32;
+        for s in &mut res.sections {
+            if s.name.eq_ignore_ascii_case("weapons") {
+                for b in &mut s.blocks {
+                    stray.extend(bound_conditions(b, base_area_count, Some(slots)));
+                }
+            }
+        }
+    }
+    let weapon_cars: Vec<(String, Vec<u8>, Conditions)> = blocks(&res, "weapons")
         .iter()
         .map(|b| {
             let name = b.get(&["name"]).map(unquote).unwrap_or_default();
@@ -571,13 +550,21 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
             let data = vfs
                 .read(&format!("HUNTDAT/WEAPONS/{file}"))
                 .unwrap_or_default();
-            (name.to_ascii_lowercase(), data)
+            (name.to_ascii_lowercase(), data, Conditions::of(b))
         })
         .collect();
 
     let mut c = game::Combined {
         o,
-        report: String::from("# Combined game\n\n"),
+        report: if stray.is_empty() {
+            String::from("# Combined game\n\n")
+        } else {
+            format!(
+                "# Combined game\n\n- **base**: {} weapon condition word(s) name an area or character the base does not have ({}): made inert\n",
+                stray.len(),
+                sorted(&stray).join(", ")
+            )
+        },
         base_res: res.clone(),
         res,
         menu,

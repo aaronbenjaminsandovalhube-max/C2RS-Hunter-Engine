@@ -74,7 +74,7 @@ fn an_addition_past_the_base_is_appended_not_put_over_a_standalones_weapon() {
     // Read against the combined game, its weapon 3 replaced Camo Pistol.
     assert_eq!(weapon_changes(&m), vec!["#2=Speargun"]);
     let mut notes = Vec::new();
-    bound(&mut m, &combined(), 2, &mut notes);
+    bound(&mut m, &combined(), 2, None, &mut notes);
     assert_eq!(weapon_changes(&m), vec!["+Speargun"]);
     assert_eq!(m.weapon_own.len(), 1);
     assert_eq!(m.weapon_own[0].1, 2);
@@ -118,7 +118,7 @@ fn base_weapon_changes_stay_in_place() {
         ]),
         &combined(),
     );
-    bound(&mut m, &combined(), 2, &mut Vec::new());
+    bound(&mut m, &combined(), 2, None, &mut Vec::new());
     assert_eq!(weapon_changes(&m), vec!["#0=Pistol"]);
     assert!(m.weapon_own.is_empty());
     let (_t, mut m) = addon(
@@ -129,10 +129,10 @@ fn base_weapon_changes_stay_in_place() {
         ]),
         &combined(),
     );
-    bound(&mut m, &combined(), 2, &mut Vec::new());
+    bound(&mut m, &combined(), 2, None, &mut Vec::new());
     assert_eq!(weapon_changes(&m), vec!["#1=Harpoon"]);
     let (_t, mut m) = addon("copy", &game(&base()), &combined());
-    bound(&mut m, &combined(), 2, &mut Vec::new());
+    bound(&mut m, &combined(), 2, None, &mut Vec::new());
     assert!(weapon_changes(&m).is_empty());
 }
 
@@ -144,7 +144,7 @@ fn a_name_a_standalone_uses_is_still_an_addition() {
     w.push(weapon("Camo Pistol", "addon_camo.car", 7));
     let (_t, mut m) = addon("namesake", &game(&w), &combined());
     assert_eq!(weapon_changes(&m), vec!["#2=Camo Pistol"]);
-    bound(&mut m, &combined(), 2, &mut Vec::new());
+    bound(&mut m, &combined(), 2, None, &mut Vec::new());
     assert_eq!(weapon_changes(&m), vec!["+Camo Pistol"]);
     let merged = merge(&combined(), &[("namesake".into(), m.res_changes.clone())]);
     let w = &merged.res.section("weapons").expect("weapons").blocks;
@@ -161,7 +161,7 @@ fn without_its_own_res_a_change_past_the_base_becomes_an_addition() {
     // A loose add-on: no `_RES.TXT` of its own to read.
     m.map.push(("HUNTDAT/x.car".into(), "x.car".into()));
     let mut notes = Vec::new();
-    bound(&mut m, &combined(), 2, &mut notes);
+    bound(&mut m, &combined(), 2, None, &mut notes);
     assert_eq!(weapon_changes(&m), vec!["+Speargun"]);
     assert!(m.weapon_own.is_empty());
     assert!(!notes.is_empty());
@@ -220,7 +220,7 @@ fn missing_files_and_a_menu_out_of_step_are_reported() {
     let mut w = base();
     w.push(weapon("Speargun", "speargun.car", 9));
     let (_t, mut m) = addon("check", &game(&w), &combined());
-    bound(&mut m, &combined(), 2, &mut Vec::new());
+    bound(&mut m, &combined(), 2, None, &mut Vec::new());
     let merged = merge(&combined(), &[("check".into(), m.res_changes.clone())]);
     let mut vfs = Vfs::new();
     let mut files = c2_vfs::MemBackend::new();

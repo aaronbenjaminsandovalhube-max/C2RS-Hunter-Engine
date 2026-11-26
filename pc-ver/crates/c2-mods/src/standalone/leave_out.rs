@@ -160,6 +160,12 @@ pub fn layer(vfs: &Vfs, skip: &Skip) -> Result<Option<MemBackend>> {
         }
     }
     drop_blocks(&mut res, "weapons", &skip.weapons, &|_| true);
+    // The kept weapons' conditions name the kept maps and animals.
+    for s in &mut res.sections {
+        if s.name.eq_ignore_ascii_case("weapons") {
+            s.blocks.iter_mut().for_each(&fix);
+        }
+    }
     // _MENU.TXT (else the menu's lists in _RES.TXT): the entries and prices.
     match &mut menu {
         Some(m) => {

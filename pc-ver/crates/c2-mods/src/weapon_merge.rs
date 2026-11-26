@@ -36,6 +36,10 @@
 //! - its menu entry is appended by C1 (`crate::menu_merge`) at that same
 //!   position, only when its own `_MENU.TXT` lists it.
 //!
+//! A condition of an add-on's weapon that names a map past the base game's
+//! is made inert over standalones, as their maps follow the base's (as for
+//! the area table, C5-C).
+//!
 //! Weapons are not renamed: combined games already hold same-named weapons
 //! (Genesis Redux's Rifle beside the base's), which recipes tell apart as
 //! `Name #2`; an addition comes after them, so no existing `#n` moves.
@@ -45,6 +49,7 @@ use c2_vfs::{key, Vfs};
 
 use crate::pack::ModSource;
 use crate::res_merge::{block_changes, block_id, Change, Merged};
+use crate::standalone::bound_conditions;
 
 fn is_weapons(section: &str) -> bool {
     section.eq_ignore_ascii_case("weapons")
@@ -72,12 +77,49 @@ fn own_weapons(m: &ModSource) -> Option<Section> {
     res.sections.into_iter().find(|s| is_weapons(&s.name))
 }
 
+/// [`reread`], then the conditions of what `m` adds or changes kept to the
+/// base game's maps when other games' come after them (`areas`: the base's
+/// count; `None`: every map is the add-on's to name).
+pub(crate) fn bound(
+    m: &mut ModSource,
+    merged: &ResTxt,
+    base: usize,
+    areas: Option<usize>,
+    notes: &mut Vec<String>,
+) {
+    reread(m, merged, base, notes);
+    let Some(areas) = areas.and_then(|a| u32::try_from(a).ok()) else {
+        return;
+    };
+    let id = &m.manifest.info.id;
+    for c in &mut m.res_changes {
+        let (Change::Add { section, block } | Change::Modify { section, block, .. }) = c else {
+            continue;
+        };
+        if !is_weapons(section) {
+            continue;
+        }
+        let stray = bound_conditions(block, areas, None);
+        if !stray.is_empty() {
+            notes.push(format!(
+                "`{id}`: weapon '{}' has conditions for {}, past the base game's {areas} areas, which are other games' maps here: made inert",
+                label(block),
+                stray.join(", ")
+            ));
+        }
+    }
+    // The additions are found again by their blocks ([`placements`]).
+    for (b, _) in &mut m.weapon_own {
+        bound_conditions(b, areas, None);
+    }
+}
+
 /// Re-reads add-on `m`'s weapon changes against the base game's own
 /// weapons, the first `base` of `merged` (the game the add-ons go over), and
 /// records each addition's index in the add-on ([`ModSource::weapon_own`]).
 /// Without its own `_RES.TXT` (a loose add-on), a change to a weapon past
 /// the base becomes an addition and its index stays unknown.
-pub(crate) fn bound(m: &mut ModSource, merged: &ResTxt, base: usize, notes: &mut Vec<String>) {
+fn reread(m: &mut ModSource, merged: &ResTxt, base: usize, notes: &mut Vec<String>) {
     let at: Vec<usize> = m
         .res_changes
         .iter()

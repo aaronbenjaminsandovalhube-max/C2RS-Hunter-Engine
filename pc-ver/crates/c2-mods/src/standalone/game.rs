@@ -13,7 +13,7 @@ use c2_vfs::key;
 use super::{
     area_number, blocks, carried, fail, find_ci, game_hunter, prefix_files, read_res, renumber,
     section_mut, set, skip, table_subs, tie, ties, to_dialect, unquote, walk, weapon_file,
-    weapon_files, Moves, Options, Placed, Result, Skip, Unlisted,
+    weapon_files, Conditions, Moves, Options, Placed, Result, Skip, Unlisted,
 };
 use crate::variants::canonical;
 use crate::ModError;
@@ -48,8 +48,9 @@ pub(super) struct Combined<'a> {
     pub hunter: Car,
     /// The games' files: where each goes, where it is.
     pub files: Vec<(String, PathBuf)>,
-    /// Weapons so far, by lowercase name and model data (to share them).
-    pub weapon_cars: Vec<(String, Vec<u8>)>,
+    /// Weapons so far, by lowercase name and model data (to share them),
+    /// with where their conditions can hold.
+    pub weapon_cars: Vec<(String, Vec<u8>, Conditions)>,
     /// Weapons the games define but their menus do not list (D4), with
     /// their model data to share them; written after every listed weapon
     /// ([`Combined::finish_weapons`]) so the menu and `_RES.TXT` lists stay
@@ -173,14 +174,16 @@ impl Combined<'_> {
             hidden,
         };
 
-        let (new_weapons, shared) = self.weapons(&g, &gm, skip, &mut num);
+        let unlisted_from = self.unlisted_weapons.len();
+        let (new_weapons, shared) = self.weapons(&g, &gm, skip, &gone, &mut num);
         self.place_files(&g, &num, w0);
         let groups_before = [
             table_subs(&self.res, "spawntable", "spawngroup").len(),
             table_subs(&self.res, "packtable", "packgroup").len(),
             table_subs(&self.res, "trophytable", "trophygroup").len(),
         ];
-        let (added, renames, characters, indices) = self.add_res(&g, &num, &gone, &new_weapons);
+        let (added, renames, characters, indices) =
+            self.add_res(&g, &num, &gone, &new_weapons, unlisted_from);
         let groups = [
             groups_before[0]..table_subs(&self.res, "spawntable", "spawngroup").len(),
             groups_before[1]..table_subs(&self.res, "packtable", "packgroup").len(),
@@ -434,10 +437,13 @@ impl Combined<'_> {
         g: &Game,
         gm: &MenuData,
         skip: &Skip,
+        gone: &Gone,
         num: &mut Numbers,
     ) -> (Vec<(usize, Block)>, usize) {
         let mut new_weapons = Vec::new();
         let mut shared = 0;
+        // The weapons before this game's.
+        let before = self.weapon_cars.len();
         for (i, b) in blocks(&g.res, "weapons").iter().enumerate() {
             if skip.weapons.contains(&(i as u32 + 1)) {
                 num.weapon_slot.push(None);
@@ -448,6 +454,11 @@ impl Combined<'_> {
             let data = crate::pack::find_path(&g.root, &format!("WEAPONS/{file}"))
                 .and_then(|p| std::fs::read(p).ok())
                 .unwrap_or_default();
+            let mut b = b.clone();
+            skip::drop_refs(&mut b, &gone.areas, &gone.slots);
+            // A weapon with conditions of its own keeps its definition: the
+            // one it would share has not got them.
+            let plain = Conditions::of(&b) == Conditions::None;
             // The engine pairs the menu's k-th weapon with the k-th `_RES`
             // weapon, so one past the menu's list is defined but not
             // offered (Fallen Kings' DP12 Pitbull): it keeps its definition
@@ -457,16 +468,23 @@ impl Combined<'_> {
                 if let Some(j) = self
                     .weapon_cars
                     .iter()
-                    .position(|(n, d)| *n == wname.to_ascii_lowercase() && *d == data)
+                    .enumerate()
+                    .position(|(j, (n, d, c))| {
+                        plain
+                            && *n == wname.to_ascii_lowercase()
+                            && *d == data
+                            && (*c == Conditions::None || (*c == Conditions::OwnMaps && j < before))
+                    })
                 {
                     num.weapon_slot.push(Some(j));
                     shared += 1;
                     continue;
                 }
-                self.weapon_cars.push((wname.to_ascii_lowercase(), data));
+                self.weapon_cars
+                    .push((wname.to_ascii_lowercase(), data, Conditions::of(&b)));
                 self.n_weapons += 1;
                 num.weapon_slot.push(Some(self.n_weapons - 1));
-                new_weapons.push((i, b.clone()));
+                new_weapons.push((i, b));
                 continue;
             }
             num.weapon_slot.push(None);
@@ -475,17 +493,17 @@ impl Combined<'_> {
                     .map(unquote)
                     .is_some_and(|n| n.eq_ignore_ascii_case(&wname))
                     && u.1 == data
+                    && Conditions::of(&u.0) == Conditions::None
             };
-            if self.unlisted_weapons.iter().any(same)
-                || self
-                    .weapon_cars
-                    .iter()
-                    .any(|(n, d)| *n == wname.to_ascii_lowercase() && *d == data)
+            if plain
+                && (self.unlisted_weapons.iter().any(same)
+                    || self.weapon_cars.iter().any(|(n, d, c)| {
+                        *n == wname.to_ascii_lowercase() && *d == data && *c == Conditions::None
+                    }))
             {
                 shared += 1;
                 continue;
             }
-            let mut b = b.clone();
             weapon_files(&mut b, &g.slug);
             self.unlisted_weapons.push((b, data));
             self.report.push_str(&format!(
@@ -560,6 +578,7 @@ impl Combined<'_> {
         num: &Numbers,
         gone: &Gone,
         new_weapons: &[(usize, Block)],
+        unlisted_from: usize,
     ) -> (
         usize,
         HashMap<String, String>,
@@ -678,6 +697,20 @@ impl Combined<'_> {
             section_mut(&mut self.res, "characters").blocks.push(b);
             added += 1;
         }
+        // Its weapons' conditions name its maps and menu, like its
+        // characters'.
+        for (b, _) in &mut self.unlisted_weapons[unlisted_from..] {
+            moves.conditions(b);
+        }
+        let weapons: Vec<Block> = new_weapons
+            .iter()
+            .map(|(_, b)| {
+                let mut b = b.clone();
+                weapon_files(&mut b, &g.slug);
+                moves.conditions(&mut b);
+                b
+            })
+            .collect();
         if moves.trophy_dropped.get() > 0 {
             self.report.push_str(&format!(
                 "- **{}**: {} `tropgroup` link(s) name a trophy group the game does not have: left out\n",
@@ -700,11 +733,7 @@ impl Combined<'_> {
         if let Some(b) = own_hunter {
             section_mut(&mut self.res, "characters").blocks.push(b);
         }
-        for (_, b) in new_weapons {
-            let mut b = b.clone();
-            weapon_files(&mut b, &g.slug);
-            section_mut(&mut self.res, "weapons").blocks.push(b);
-        }
+        section_mut(&mut self.res, "weapons").blocks.extend(weapons);
         (added, renames, characters, indices)
     }
 

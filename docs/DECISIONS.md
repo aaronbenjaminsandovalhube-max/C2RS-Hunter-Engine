@@ -8780,3 +8780,30 @@ Both predate these corrections and are open (reported on a combined base + Modde
 - **Weapon conditions are not renumbered.** The standalone combine moves `areaN` / `charN` headers on characters (D3) but not on weapon blocks. Fallen Kings' per-map weapon models (`overwrite area4` to `area7`) keep their numbers while its maps become 6 to 12: its alternative models load on the base's maps 4 and 5 and on its own first two maps, and its fourth to seventh maps load the default. Seen in Wii U host hunts of the cooked install; the combined `_RES.TXT` is the one every platform reads.
 - **Wii U model slots.** Every character of a picked menu class is loaded. Four of the largest class picks, with eight weapons, load 72 models against the actor atlas's 63; `c2_actor_atlas` then fails and `main.c` stops the app (`OSFatal`). Host load only, not run on a console. `c2-core` `wiiu_install::installs_open_and_hunt`, which picks everything, fails on such an install for this reason.
 
+## C6-F2: weapon conditions in combined games
+
+**Scope.** `c2-mods` (the standalone combine, `[recipe.skip]` of base parts, the add-on weapon merge). No recipe, save, pack or registry format change; the runtime reads weapon conditions as before.
+
+### Defect
+
+The combine renumbered the `areaN` / `charN` words of characters, hunters and tables (D3) but copied weapon blocks with only their file names changed. Their words then named other games' maps: Fallen Kings' `overwrite area4` to `area7` weapon models (its eight listed weapons) loaded on the base's maps 4 and 5 and its own first two maps, and its fourth to seventh maps got the defaults. Triassic MEE's `area7` / `area8` models were misplaced the same way. Measured by `tests/real_weapon_conditions.rs` before the change: 2,316 of 12,441 weapon / map / time / pick contexts differ from the source.
+
+### Rule
+
+- A standalone's weapons, listed and unlisted, get the same treatment as its characters: words of left-out areas and slots are dropped (a block left with none of a kind goes), the rest are renumbered at any depth, and a word the game has nothing for is made inert (`area_unmappedN`), reported with the characters'.
+- `[recipe.skip]` of base parts renumbers the kept base weapons' words.
+- The base's own weapons keep their numbers when standalones follow; a word past the base's maps or huntables is made inert and reported. No local base has one.
+- An add-on's weapon (added or changed) over standalones: a word naming a map past the base's is made inert and reported (the area table's rule, C5-C). Over the base alone it stays as written. Its `charN` words are not changed, like its characters'.
+- **Sharing.** A weapon with an earlier one's name and model is shared only if it has no condition of its own, and the earlier one has none, or comes from another source and has only conditions that name maps (which never hold on this game's). Otherwise it keeps its own definition and menu entry, after the earlier one, so `Name #n` numbers do not move. Before, the later game's conditions were lost, and an earlier time or pick condition applied to it. No local combination has such a pair (menus and weapon counts are unchanged on every one built).
+
+### Results (real games)
+
+Old and new builds of the same sources differ only in weapon condition headers of `_RES.TXT` (31 lines with Fallen Kings, 40 with Fallen Kings and Triassic MEE; Genesis Redux alone is byte-identical; reports and the pack key follow). Parity: 0 of 12,441 contexts differ. The PC render of the Camo Pistol shows Fallen Kings' fourth-map model on its own map (combined 9) and the default on the base's map 4; the old build showed them the other way round. Wii U host hunts of the cooked install load each map's resolved model.
+
+### Tests
+
+`c2-mods` `tests/weapon_conditions.rs` (7, synthetic, CI; all fail on the previous code), `tests/real_weapon_conditions.rs` (local assets, in the real-data report). The header helpers moved to `standalone/conditions.rs`.
+
+### Found, not changed: the 3DS pack holds one model per weapon
+
+`c2-cook`'s 3DS target cooks each weapon's top-level model, with its texture (`C2RS/WPN<i>.TX`) and sounds stored by weapon number. A model that only a condition names is not in the pack, so on those maps the 3DS has the weapon without its view model. This holds for Fallen Kings alone as well as combined (4 maps, 8 weapons), before and after this change; the combined pack now misses them on the right maps. The Wii U install and the PC have every model. Correcting it needs per-model weapon entries in the cooked pack, a 3DS loader and memory-plan change, and hardware validation.

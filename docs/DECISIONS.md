@@ -8740,3 +8740,15 @@ No recipe, save, `SPECIES.TOML`, ID or pack format change. A build that exposed 
 ### Tests
 
 `c2-mods` `tests/weapon_menu.rs` (7, synthetic; six fail on the pre-D4 code): authored names and prices; an unlisted weapon's definition, model, ammunition and report line, and no picture shown over another weapon; both standalone orders (same-named Rifles, each menu weapon with its own definition, price, picture and text, unlisted last); an add-on weapon at the menu's next number before the unlisted tail; no menu pictures or texts; an unlisted weapon whose model is missing; a recipe weapon restriction on an unlisted weapon. Updated: `real_weapon_merge.rs`, `real_menu_merge.rs`.
+
+## C6-F1: release corrections
+
+Corrections from the final C6 audit. No recipe, save, pack or registry format changes; no gameplay changes on the PC or 3DS.
+
+### Wii U weapon menu
+
+- **Defect.** `wiiu-ver/perf-probe/src/install.rs` listed `_RES.TXT`'s weapon definitions and used the menu only for their names, so a definition past `_MENU.TXT`'s list was offered under its definition name (D4's unlisted weapon). The eight-weapon cap hid it wherever at least eight weapons are listed. It also fed the survival weapon pick, which goes by name: an unlisted "Shotgun" could be chosen.
+- **Rule.** The Wii U offers menu entries, in menu order, as the PC and the 3DS do: the k-th is `_RES.TXT`'s k-th definition, with `WEAPONk` picture and text, and the console's cap of eight is applied to that list. An empty menu name falls back to the definition's name, as before. `hunt_setup::load` carries offered weapons only, whatever bits the choice holds; unlisted definitions stay in the hunt's rules.
+- **Menu entry without a definition.** The Wii U does not offer it (as before this change): nothing can be carried for it, and picking only it would fail the hunt load. The PC and 3DS menus list such an entry; the standalone combine writes none (D4).
+- **Prices.** The Wii U setup shows and charges no weapon prices (unchanged). The authored prices are in `Install::rules.menu`, at the same positions.
+- **Tests.** `c2-mods` `tests/wiiu_weapon_menu.rs` runs the console's `install.rs` and `hunt_setup.rs` over synthetic games, single and through the real combine and add-on merge (fixtures now shared in `tests/weapon_fixtures/`): each offered weapon alone and all together carry the model at that position; four of its five tests fail on the previous code (the fifth holds the definition-less entry behaviour). `c2-core` `wiiu_menu` `saved_picks_never_reach_a_weapon_the_menu_does_not_list` also fails on it. `c2-mods` now has `c2-core` (`portable-load`) and `libm` as dev-dependencies for this.

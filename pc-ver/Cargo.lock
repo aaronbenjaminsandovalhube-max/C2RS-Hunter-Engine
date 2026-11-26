@@ -607,8 +607,10 @@ dependencies = [
 name = "c2-mods"
 version = "0.8.0"
 dependencies = [
+ "c2-core",
  "c2-formats",
  "c2-vfs",
+ "libm",
  "png",
  "serde",
  "serde_ignored",

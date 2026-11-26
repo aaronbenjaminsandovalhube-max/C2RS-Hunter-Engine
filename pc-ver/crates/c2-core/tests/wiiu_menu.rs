@@ -643,6 +643,45 @@ fn night_equipment_is_only_offered_for_dynamic_time() {
     );
 }
 
+/// A saved weapon pick past the game's menu (its `_RES.TXT` defines a third
+/// weapon the menu does not list) is dropped, and the menu names only its own.
+#[test]
+fn saved_picks_never_reach_a_weapon_the_menu_does_not_list() {
+    let weapon = |n: &str| format!("{{\n name = '{n}'\n}}\n");
+    let mut mem = c2_vfs::MemBackend::new();
+    mem.insert(
+        "HUNTDAT/_RES.TXT",
+        format!(
+            "weapons {{\n{}{}{}}}\ncharacters {{\n}}\n",
+            weapon("Pistol"),
+            weapon("Tac Rifle"),
+            weapon("Shotgun")
+        )
+        .into_bytes(),
+    );
+    mem.insert(
+        "HUNTDAT/_MENU.TXT",
+        format!(
+            "weapons {{\n{}{}}}\ncharacters {{\n}}\n",
+            weapon("Pistol"),
+            weapon("Tactical Rifle")
+        )
+        .into_bytes(),
+    );
+    let mut vfs = c2_vfs::Vfs::new();
+    vfs.push("game", Box::new(mem));
+    let inst = install::Install::open(vfs, install::Info::default()).expect("rules");
+    let mut m = Menu::new(font());
+    m.set_install(inst);
+    assert_eq!(m.weapon_name(1), "Tactical Rifle");
+    assert_eq!(m.weapon_name(2), "");
+    // Only the unlisted one saved: the first weapon instead.
+    m.load_settings("weapons=4\n");
+    assert_eq!(m.choice.weapons, 1);
+    m.load_settings("weapons=7\n");
+    assert_eq!(m.choice.weapons, 3);
+}
+
 /// Field names of the C `HuntChoice` in declaration order, with each one's
 /// byte offset computed from its C type (u32 / u64, naturally aligned).
 fn c_hunt_choice_layout() -> (Vec<(String, usize)>, usize) {

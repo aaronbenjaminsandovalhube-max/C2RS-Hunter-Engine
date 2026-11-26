@@ -371,7 +371,8 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     let carried: Vec<usize> = if trophy || choice.observer() {
         Vec::new()
     } else {
-        (0..rules.res.weapons.len().min(32)).filter(|&i| choice.weapons & (1 << i) != 0).collect()
+        // Offered weapons only, whatever else the choice has set.
+        (0..install.weapons.len().min(rules.res.weapons.len())).filter(|&i| choice.weapons & (1 << i) != 0).collect()
     };
     if carried.is_empty() && !trophy && !choice.observer() {
         return Err(-13);

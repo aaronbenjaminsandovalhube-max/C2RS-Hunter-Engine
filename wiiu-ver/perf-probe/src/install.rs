@@ -297,6 +297,7 @@ pub struct Install {
     pub hidden: usize,
     /// The install's instance rules (`c2_formats::rules`).
     pub inst: c2_formats::rules::Rules,
+    /// The weapons offered, by menu name: the k-th is `_RES.TXT`'s k-th.
     pub weapons: Vec<String>,
     pub trophy_room: bool,
     /// The recipe's DHC OS rules (`_DHC.TXT`): the island rules the hunt
@@ -390,12 +391,15 @@ impl Install {
         animals.sort_by_key(|a| (hide(a), matches!(a.pick, Pick::Roamer(_)), a.price));
         let hidden = animals.iter().filter(|a| hide(a)).count();
         let menu_animals = animals.iter().filter(|a| matches!(a.pick, Pick::Slot(_)) && !hide(a)).count();
-        let weapons = neutral
-            .res
+        // The menu offers its listed weapons, as on the PC and the 3DS: its
+        // k-th is `_RES.TXT`'s k-th, and a definition past its list is not
+        // offered (D4). An entry with no definition could not be carried.
+        let weapons = menu
             .weapons
             .iter()
+            .zip(&neutral.res.weapons)
             .enumerate()
-            .map(|(i, w)| menu.weapons.get(i).map(|m| m.name.clone()).filter(|n| !n.is_empty()).or_else(|| w.name.clone()).unwrap_or_else(|| format!("Weapon {}", i + 1)))
+            .map(|(i, (m, w))| Some(m.name.clone()).filter(|n| !n.is_empty()).or_else(|| w.name.clone()).unwrap_or_else(|| format!("Weapon {}", i + 1)))
             .take(MAX_WEAPONS)
             .collect();
         let dhc = vfs.read(c2_formats::dhc::PATH).ok().map(|b| c2_formats::dhc::Dhc::parse(&b));

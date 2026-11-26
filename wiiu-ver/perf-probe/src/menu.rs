@@ -1196,11 +1196,24 @@ impl Menu {
                     self.go(Page::Animals);
                 }
             }
+            None if self.too_many_models() => {
+                self.go(Page::Animals);
+                self.message = Some(if self.survival() {
+                    "Too many animals in this game for survival"
+                } else {
+                    "Too many animals for one hunt: pick fewer"
+                });
+            }
             None => {
                 self.action = Action::Hunt;
                 self.loading = true;
             }
         }
+    }
+
+    /// The picks need more models than a hunt holds.
+    fn too_many_models(&self) -> bool {
+        self.install.as_ref().is_some_and(|i| crate::hunt_setup::too_many_models(i, &self.choice))
     }
 
     fn activate(&mut self, id: Id) {

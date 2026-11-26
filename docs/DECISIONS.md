@@ -8775,7 +8775,7 @@ Corrections from the final C6 audit. No recipe, save, pack or registry format ch
 
 ### Found during verification, not changed
 
-Both predate these corrections and are open (reported on a combined base + Modder's Edition + Fallen Kings + Genesis Redux + Map Ambient Demo 2 game).
+Both predate these corrections (reported on a combined base + Modder's Edition + Fallen Kings + Genesis Redux + Map Ambient Demo 2 game) and are corrected in C6-F2 and C6-F3.
 
 - **Weapon conditions are not renumbered.** The standalone combine moves `areaN` / `charN` headers on characters (D3) but not on weapon blocks. Fallen Kings' per-map weapon models (`overwrite area4` to `area7`) keep their numbers while its maps become 6 to 12: its alternative models load on the base's maps 4 and 5 and on its own first two maps, and its fourth to seventh maps load the default. Seen in Wii U host hunts of the cooked install; the combined `_RES.TXT` is the one every platform reads.
 - **Wii U model slots.** Every character of a picked menu class is loaded. Four of the largest class picks, with eight weapons, load 72 models against the actor atlas's 63; `c2_actor_atlas` then fails and `main.c` stops the app (`OSFatal`). Host load only, not run on a console. `c2-core` `wiiu_install::installs_open_and_hunt`, which picks everything, fails on such an install for this reason.
@@ -8807,3 +8807,25 @@ Old and new builds of the same sources differ only in weapon condition headers o
 ### Found, not changed: the 3DS pack holds one model per weapon
 
 `c2-cook`'s 3DS target cooks each weapon's top-level model, with its texture (`C2RS/WPN<i>.TX`) and sounds stored by weapon number. A model that only a condition names is not in the pack, so on those maps the 3DS has the weapon without its view model. This holds for Fallen Kings alone as well as combined (4 maps, 8 weapons), before and after this change; the combined pack now misses them on the right maps. The Wii U install and the PC have every model. Correcting it needs per-model weapon entries in the cooked pack, a 3DS loader and memory-plan change, and hardware validation.
+
+## C6-F3: Wii U model capacity
+
+**Scope.** `wiiu-ver/perf-probe` (`hunt_setup.rs`, `menu.rs`).
+
+### Defect
+
+The actor atlas holds 63 models. The loader trimmed ambient animals, roamers and secret animals to fit but never the picks, and a menu class loads every character behind it. A hunt needing more reached `c2_actor_atlas`, which fails, and `main.c` calls `OSFatal`.
+
+### Rule
+
+- What a hunt cannot do without is counted before loading: carried weapons, the muzzle flash, and each hunter, picked animal and displayed trophy whose model file is present (ambient animals still give way).
+- Over 63, the hunt is refused. The menu says "Too many animals for one hunt: pick fewer" on the animals page and does not start; `hunt_setup::load` returns -25 as a backstop, which the title explains. Picks are never trimmed: a hunt with fewer species than chosen would be a different hunt.
+- A survival loads every class, so on a large enough game it is refused ("Too many animals in this game for survival"). It could not start before either. Loading only a survival's roster would make it available; not done.
+- A model file that exists but cannot be read is counted, so such a game can be refused one slot early.
+
+On the cooked combined game above, 8 or 9 of the 24 menu entries (in menu order) fit with eight weapons on each of the 12 offered maps.
+
+### Tests
+
+`c2-mods` `tests/wiiu_capacity.rs` (6, synthetic: exact boundary, two classes, weapons and muzzle flash, ambient animals, a missing model, survival; four fail on the previous loader, two guard against false refusals) and `c2-core` `wiiu_menu` `a_pick_too_big_for_a_hunt_is_refused_on_the_menu` (fails on the previous menu). `wiiu_install::installs_open_and_hunt` now expects the refusal and hunts the most that fit. Not run on a console or Cemu.
+

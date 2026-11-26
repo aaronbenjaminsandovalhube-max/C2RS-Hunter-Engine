@@ -682,6 +682,65 @@ fn saved_picks_never_reach_a_weapon_the_menu_does_not_list() {
     assert_eq!(m.choice.weapons, 3);
 }
 
+/// Picks that need more models than the actor atlas holds are refused on the
+/// menu, which says so and stays on the animals page; a pick that fits starts.
+#[test]
+fn a_pick_too_big_for_a_hunt_is_refused_on_the_menu() {
+    use c2_formats::car::{self, Car};
+    let model = car::write(&Car {
+        name_raw: [0; 32],
+        mesh: Default::default(),
+        animations: vec![],
+        sounds: vec![],
+        anim_sounds: None,
+        trailing: Vec::new(),
+    });
+    // The menu's second class is more animals than there are slots.
+    let animal = |name: usize, slot: u32| {
+        format!("{{\n name = 'a{name}'\n file = 'animal.car'\n ai = 15\n callNo = {slot}\n}}\n")
+    };
+    let herd: String = std::iter::once(animal(0, 0))
+        .chain((1..=hunt_setup::MODEL_SLOTS).map(|n| animal(n, 1)))
+        .collect();
+    let res = format!(
+        "weapons {{\n{{\n name = 'Pistol'\n}}\n}}\ncharacters {{\n{herd}}}\nspawntable {{\n}}\n"
+    );
+    let menu = "weapons {\n{\n name = 'Pistol'\n}\n}\ncharacters {\n{\n name = 'Few'\n ai = 15\n}\n{\n name = 'Many'\n ai = 15\n}\n}\n";
+    let mut mem = c2_vfs::MemBackend::new();
+    mem.insert("HUNTDAT/_RES.TXT", res.into_bytes());
+    mem.insert("HUNTDAT/_MENU.TXT", menu.as_bytes().to_vec());
+    mem.insert("HUNTDAT/animal.car", model);
+    let mut vfs = c2_vfs::Vfs::new();
+    vfs.push("game", Box::new(mem));
+    let info = install::Info {
+        areas: vec!["AREA1".into()],
+        ..Default::default()
+    };
+    let inst = install::Install::open(vfs, info).expect("rules");
+    let bit = |name: &str| {
+        1u64 << inst
+            .animals
+            .iter()
+            .position(|a| a.name == name)
+            .expect("class")
+    };
+    let (few, many) = (bit("Few"), bit("Many"));
+    let mut m = Menu::new(font());
+    m.set_install(inst);
+    m.input(A);
+    assert_eq!(m.page, Page::Area);
+    m.choice.weapons = 1;
+    m.choice.animals = few | many;
+    m.input(PLUS);
+    assert_eq!(m.action, Action::None);
+    assert_eq!(m.page, Page::Animals);
+    assert!(!m.loading);
+    m.choice.animals = few;
+    m.input(PLUS);
+    assert_eq!(m.action, Action::Hunt);
+    assert!(m.loading);
+}
+
 /// Field names of the C `HuntChoice` in declaration order, with each one's
 /// byte offset computed from its C type (u32 / u64, naturally aligned).
 fn c_hunt_choice_layout() -> (Vec<(String, usize)>, usize) {

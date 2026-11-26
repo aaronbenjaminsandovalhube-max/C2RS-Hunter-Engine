@@ -14,7 +14,7 @@ use c2_core::{
 };
 use c2_formats::{bits::Bits, car::Car, mee::Tables, sav::Save, tga::Picture};
 
-use crate::install::{Install, Role, Roam};
+use crate::install::{HuntRules, Install, Role, Roam};
 
 pub const AMBIENT_POPULATION: usize = 18;
 pub const TARGET_POPULATION: usize = 48;
@@ -259,9 +259,6 @@ pub const FX_FILES: [&str; 11] = [
     "A_UNDERW.WAV", "HUM_DIE1.WAV", "HUM_DIE2.WAV", "HUM_DIE3.WAV", "HUM_DIE4.WAV",
 ];
 
-/// Loads the hunt `choice` picks, with the hunter's trophies `room`.
-/// Errors: -1 no install, -2 area, -10 nothing to hunt, -11 no landing,
-/// -12 no room for an animal, -13 no weapon, -24 no affordable survival attacker.
 /// The choice field a lock fixes (`None`: not a choice setting).
 fn lock_field(c: &mut HuntChoice, l: c2_formats::rules::Lock) -> Option<&mut u32> {
     use c2_formats::rules::Lock;
@@ -309,6 +306,10 @@ fn survival_budget(install: &Install) -> u32 {
     }
 }
 
+/// `load`'s error when the picks need more models than the actor atlas has
+/// slots.
+pub const TOO_MANY_MODELS: i32 = -25;
+
 /// What the title says when `load` fails with `status`.
 pub fn load_error_text(status: i32) -> String {
     let why = match status {
@@ -319,13 +320,15 @@ pub fn load_error_text(status: i32) -> String {
         -12 => "there is no room to place the animals",
         -13 => "no weapon could be loaded",
         -24 => "survival has no animal that can attack",
+        TOO_MANY_MODELS => "too many animals for one hunt, pick fewer",
         _ => "the game data could not be loaded",
     };
     format!("The hunt could not start: {why} ({status})")
 }
 
-pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u32) -> Result<Loaded, i32> {
-    let install = install.ok_or(-1)?;
+/// The choice as a hunt plays it: the instance's locks applied, or a
+/// survival's fixed area, weapon and kit.
+fn effective(install: &Install, choice: &HuntChoice) -> Result<HuntChoice, i32> {
     let mut fixed = *choice;
     if choice.mode == MODE_HUNT {
         apply_locks(&mut fixed, &install.inst);
@@ -345,7 +348,92 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
         fixed.flashlight = 0;
         fixed.teleport = 0;
     }
-    let choice = &fixed;
+    Ok(fixed)
+}
+
+/// What a hunt takes before anything is loaded.
+struct Selection {
+    targets: Bits,
+    roamers: Vec<Roam>,
+    rules: HuntRules,
+    /// The weapons carried (`_RES.TXT` numbers).
+    carried: Vec<usize>,
+    /// Per character: the hunter, the picked animals, the trophies on
+    /// display and (if on) the ambient animals.
+    keep: Vec<bool>,
+    /// A dialect's muzzle flash takes a model slot of its own.
+    wants_muzzle: bool,
+}
+
+/// The selection of `choice` (as [`effective`] gives it) on `area_file`;
+/// `shown`: the characters a trophy room displays.
+fn select(install: &Install, choice: &HuntChoice, area_file: &str, shown: &[usize]) -> Selection {
+    let trophy = choice.trophy();
+    let time = if trophy { c2_core::area::TimeOfDay::Day } else { choice.time_of_day() };
+    let (targets, roamers) = if trophy { (Bits::NONE, Vec::new()) } else { install.targets(if choice.mode == MODE_SURVIVAL { u64::MAX } else { choice.animals }) };
+    let rules = install.rules.hunt_with(area_file, time, targets, &roamers);
+    let carried: Vec<usize> = if trophy || choice.observer() {
+        Vec::new()
+    } else {
+        // Offered weapons only, whatever else the choice has set.
+        (0..install.weapons.len().min(rules.res.weapons.len())).filter(|&i| choice.weapons & (1 << i) != 0).collect()
+    };
+    let keep = rules
+        .roles
+        .iter()
+        .enumerate()
+        .map(|(i, r)| match r {
+            Role::Hunter => true,
+            _ if trophy => shown.contains(&i),
+            Role::Ambient => choice.ambient != 0,
+            Role::Slot(k) => targets.has(10 + k),
+            Role::Roamer | Role::Off => false,
+        })
+        .collect();
+    let wants_muzzle = carried.iter().any(|&i| {
+        rules.res.weapons.get(i).is_some_and(|d| c2_core::game::WeaponInfo::from_def(d).mee.is_some_and(|m| m.muzz_flash))
+    });
+    Selection { targets, roamers, rules, carried, keep, wants_muzzle }
+}
+
+/// The actor atlas slots a hunt cannot do without: its weapons and their
+/// muzzle flash, and each character it must have (not the ambient animals,
+/// which come while slots last, as secret animals and roamers do) whose
+/// model is there.
+fn slots_needed(install: &Install, s: &Selection) -> usize {
+    let characters = s
+        .rules
+        .res
+        .characters
+        .iter()
+        .enumerate()
+        .filter(|&(i, d)| {
+            s.keep[i]
+                && s.rules.roles[i] != Role::Ambient
+                && install.vfs.resolve(&format!("HUNTDAT/{}", c2_core::dino::DinoInfo::from_def(d).file)).is_some()
+        })
+        .count();
+    s.carried.len() + usize::from(s.wants_muzzle) + characters
+}
+
+/// Whether the picks of `choice` need more models than one hunt holds: the
+/// menu refuses such a hunt before it loads (`load` does too).
+pub fn too_many_models(install: &Install, choice: &HuntChoice) -> bool {
+    let Ok(choice) = effective(install, choice) else { return false };
+    if choice.trophy() {
+        return false;
+    }
+    let Some(area) = install.areas.get(choice.area as usize) else { return false };
+    slots_needed(install, &select(install, &choice, &area.file, &[])) > MODEL_SLOTS
+}
+
+/// Loads the hunt `choice` picks, with the hunter's trophies `room`.
+/// Errors: -1 no install, -2 area, -10 nothing to hunt, -11 no landing,
+/// -12 no room for an animal, -13 no weapon, -24 no affordable survival
+/// attacker, [`TOO_MANY_MODELS`].
+pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u32) -> Result<Loaded, i32> {
+    let install = install.ok_or(-1)?;
+    let choice = &effective(install, choice)?;
     let trophy = choice.trophy();
     // The species registry (docs/SPECIES-VARIANTS.md P11): trophies taken
     // with a registry token follow their animal; an unreadable file is left
@@ -363,33 +451,19 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     };
     let time = if trophy { c2_core::area::TimeOfDay::Day } else { choice.time_of_day() };
     let area = load::area(&install.vfs, &area_file, time).map_err(|_| -2)?;
-    let (targets, roamers) = if trophy { (Bits::NONE, Vec::new()) } else { install.targets(if choice.mode == MODE_SURVIVAL { u64::MAX } else { choice.animals }) };
-    let rules = install.rules.hunt_with(&area_file, time, targets, &roamers);
     // What to load: the hunter, the picked animals, the ambient ones (if
     // on), or the trophies on display; at most the atlas's slots with the
     // weapons, ambient animals giving way first.
-    let carried: Vec<usize> = if trophy || choice.observer() {
-        Vec::new()
-    } else {
-        // Offered weapons only, whatever else the choice has set.
-        (0..install.weapons.len().min(rules.res.weapons.len())).filter(|&i| choice.weapons & (1 << i) != 0).collect()
-    };
-    if carried.is_empty() && !trophy && !choice.observer() {
+    let shown: Vec<usize> = room.bodies.iter().filter_map(|b| usize::try_from(b.ctype).ok().filter(|&c| c != 0)).collect();
+    let selection = select(install, choice, &area_file, &shown);
+    if selection.carried.is_empty() && !trophy && !choice.observer() {
         return Err(-13);
     }
-    let shown: Vec<usize> = room.bodies.iter().filter_map(|b| usize::try_from(b.ctype).ok().filter(|&c| c != 0)).collect();
-    let mut keep: Vec<bool> = rules
-        .roles
-        .iter()
-        .enumerate()
-        .map(|(i, r)| match r {
-            Role::Hunter => true,
-            _ if trophy => shown.contains(&i),
-            Role::Ambient => choice.ambient != 0,
-            Role::Slot(k) => targets.has(10 + k),
-            Role::Roamer | Role::Off => false,
-        })
-        .collect();
+    // The console's atlas holds no more, and stops the app if asked to.
+    if slots_needed(install, &selection) > MODEL_SLOTS {
+        return Err(TOO_MANY_MODELS);
+    }
+    let Selection { targets, roamers, rules, carried, mut keep, wants_muzzle } = selection;
     // Roaming add-ons not picked whose tables put them on this map come
     // too (after the picks, before ambient animals, if there's room).
     let natives: Vec<usize> = match &rules.tables {
@@ -398,10 +472,6 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
             .collect(),
         _ => Vec::new(),
     };
-    // A dialect's muzzle flash takes a model slot of its own.
-    let wants_muzzle = carried.iter().any(|&i| {
-        rules.res.weapons.get(i).is_some_and(|d| c2_core::game::WeaponInfo::from_def(d).mee.is_some_and(|m| m.muzz_flash))
-    });
     let mut budget = MODEL_SLOTS - carried.len() - usize::from(wants_muzzle);
     for (i, r) in rules.roles.iter().enumerate() {
         if keep[i] && *r != Role::Ambient {

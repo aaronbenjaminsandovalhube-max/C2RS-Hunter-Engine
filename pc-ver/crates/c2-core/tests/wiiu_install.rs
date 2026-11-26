@@ -92,12 +92,37 @@ fn installs_open_and_hunt() {
             (1u64 << inst.animals.len()) - 1
         };
         for area in 0..inst.areas.len() as u32 {
-            let choice = hunt_setup::HuntChoice {
+            let mut choice = hunt_setup::HuntChoice {
                 area,
                 animals: all,
                 weapons: (1 << inst.weapons.len()) - 1,
                 ..Default::default()
             };
+            // A large game's every animal needs more models than a hunt
+            // holds: refused, so hunt the most that fit, in menu order.
+            if hunt_setup::too_many_models(&inst, &choice) {
+                let refused =
+                    hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 7).err();
+                assert_eq!(refused, Some(hunt_setup::TOO_MANY_MODELS), "{dir}");
+                choice.animals = (0..inst.animals.len().min(64)).fold(0, |picked, i| {
+                    let more = hunt_setup::HuntChoice {
+                        animals: picked | 1 << i,
+                        ..choice
+                    };
+                    if hunt_setup::too_many_models(&inst, &more) {
+                        picked
+                    } else {
+                        more.animals
+                    }
+                });
+                println!(
+                    "  {}: every animal is too many; hunting {} of {}",
+                    inst.areas[area as usize].file,
+                    choice.animals.count_ones(),
+                    inst.animals.len()
+                );
+                assert!(choice.animals != 0, "{dir}: no animal fits");
+            }
             let l = hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 7)
                 .unwrap_or_else(|e| {
                     panic!("{dir} {}: load error {e}", inst.areas[area as usize].file)
@@ -147,9 +172,13 @@ fn installs_open_and_hunt() {
                     mode: hunt_setup::MODE_SURVIVAL,
                     ..choice
                 };
-                let s = hunt_setup::load(Some(&inst), &survival, &hunt_setup::new_save(), 9)
-                    .expect("survival");
-                assert!(s.hunt.survival.is_some());
+                let s = hunt_setup::load(Some(&inst), &survival, &hunt_setup::new_save(), 9);
+                if hunt_setup::too_many_models(&inst, &survival) {
+                    assert_eq!(s.err(), Some(hunt_setup::TOO_MANY_MODELS), "{dir}");
+                    println!("  survival: too many animals for one hunt");
+                } else {
+                    assert!(s.expect("survival").hunt.survival.is_some());
+                }
             }
         }
         // A roaming add-on not picked still comes on its own maps.

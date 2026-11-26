@@ -375,7 +375,7 @@ Other asset-gated tests are not counted by the reporter and pass silently withou
 Every `real_*` assertion that guards a defect also has a synthetic test that CI does run
 (`tests/condition_areas.rs`, `hunter_models.rs`, `table_merge*.rs`, `area_table.rs`,
 `combine_provenance.rs`, `resource_check.rs`, `weapon_menu.rs`, `weapon_conditions.rs`,
-`wiiu_weapon_menu.rs`, and the C and Rust `HuntChoice` layout checks).
+`wiiu_weapon_menu.rs`, `wiiu_capacity.rs`, and the C and Rust `HuntChoice` layout checks).
 
 ### Build artifacts and disk use
 

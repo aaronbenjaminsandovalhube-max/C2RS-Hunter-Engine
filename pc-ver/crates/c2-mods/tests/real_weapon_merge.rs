@@ -490,9 +490,10 @@ fn other_addons_with_weapon_data_leave_standalone_weapons_alone() {
         ),
         ("base + FK + Tany", s.join("addons-extracted/Tany"), false),
     ];
+    let mut cases = real_data::Cases::default();
     for (i, (label, dir, overlay)) in extra.into_iter().enumerate() {
         if !dir.exists() {
-            eprintln!("{label}: skipped, not present");
+            cases.missing(label, "add-on not present");
             continue;
         }
         let c = Case {
@@ -502,5 +503,7 @@ fn other_addons_with_weapon_data_leave_standalone_weapons_alone() {
             addons: vec![dir],
         };
         run(100 + i, &c, &p);
+        cases.ran();
     }
+    cases.finish();
 }

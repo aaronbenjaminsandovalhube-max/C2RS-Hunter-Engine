@@ -357,12 +357,25 @@ is not under `-D warnings`: it has FFI-style lints that predate this gate (see `
 Tests named `real_*` in `c2-mods` read game installs under `source/`, which are never in the
 repository, so public CI cannot run them. Without the assets such a test calls
 `real_data::skip`, prints a `C2-REAL-SKIP` line and returns: cargo counts that as a pass, but it is
-not validation. `tools/real_data_report.py` runs them and states how many executed and how many
-skipped (CI prints it in the job summary). On a machine with the assets, run
-`python tools/real_data_report.py --require` (also sets `C2_REQUIRE_REAL_DATA`): a skip then fails.
+not validation. A test with several cases, some needing assets of their own, counts them in
+`real_data::Cases` (each missing one prints `C2-REAL-PARTIAL`; call `finish()` last). Do not skip a
+case any other way, and let a present asset that fails to load fail the test.
+
+`tools/real_data_report.py` runs each of those tests and reports how many executed in full, ran in
+part, were skipped or failed (CI prints it in the job summary; its own tests are
+`tools/test_real_data_report.py`). A failure always exits non-zero. On a machine with the assets,
+run `python tools/real_data_report.py --require` (also sets `C2_REQUIRE_REAL_DATA`): a partial or
+skipped test then fails.
+
+Other asset-gated tests are not counted by the reporter and pass silently without their variable:
+`c2-core`'s Wii U and original-game tests (`C2_ORIGINAL_HUNTDAT`, `C2_WIIU_INSTALLS`),
+`radar_authored` (`C2_FALLEN_KINGS_RES`, `C2_BILEWATERS_RES`), `dialect_weapons`
+(`C2_GAMES_DIR`) and the `c2-regress` CLI test.
+
 Every `real_*` assertion that guards a defect also has a synthetic test that CI does run
 (`tests/condition_areas.rs`, `hunter_models.rs`, `table_merge*.rs`, `area_table.rs`,
-`combine_provenance.rs`, `resource_check.rs`, and the C and Rust `HuntChoice` layout checks).
+`combine_provenance.rs`, `resource_check.rs`, `weapon_menu.rs`, `wiiu_weapon_menu.rs`, and the C
+and Rust `HuntChoice` layout checks).
 
 ### Build artifacts and disk use
 

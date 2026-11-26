@@ -211,9 +211,11 @@ fn every_kill_plays_the_sources_animation_in_combined_games() {
         return;
     };
     let mut total = (0, 0);
+    let mut cases = real_data::Cases::default();
     let mut add = |r: (usize, usize)| {
         total.0 += r.0;
         total.1 += r.1;
+        cases.ran();
     };
     add(run(&p, "fk", false, &[&p.fk], &[]));
     add(run(&p, "fk-me", true, &[&p.fk], &[]));
@@ -226,9 +228,10 @@ fn every_kill_plays_the_sources_animation_in_combined_games() {
         add(run(&p, "tri-fk", false, &[&p.tri, &p.fk], &[]));
         add(run(&p, "fk-tri", false, &[&p.fk, &p.tri], &[]));
     } else {
-        eprintln!("SKIPPED: Triassic MEE not extracted");
+        cases.missing("tri-fk, fk-tri", "Triassic MEE not extracted");
     }
     eprintln!("total: {} kill cases, {} mismatches", total.0, total.1);
     assert!(total.0 > 0, "no kill was compared");
     assert_eq!(total.1, 0);
+    cases.finish();
 }

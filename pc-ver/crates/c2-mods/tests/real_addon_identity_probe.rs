@@ -83,6 +83,10 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
         real_data::skip("Fallen Kings not present");
         return;
     };
+    if !base.join("HUNTDAT").exists() {
+        real_data::skip("local base game not present");
+        return;
+    }
     let overlay = game_root(&me.join("Carnivores Modders Edition 1.1.1"));
     let mad2 = me.join("Map Ambient Demo 2");
     let cases = [
@@ -117,6 +121,7 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
             whole_game: false,
         },
     ];
+    let mut coverage = real_data::Cases::default();
     for (i, c) in cases.iter().enumerate() {
         let Some(addon) = game_root(&c.addon).or_else(|| {
             c.addon
@@ -124,11 +129,11 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
                 .exists()
                 .then(|| c.addon.clone())
         }) else {
-            eprintln!("== {}: skipped (add-on not present)", c.label);
+            coverage.missing(c.label, "add-on not present");
             continue;
         };
         if c.label.contains("ME overlay") && c.overlay.is_none() {
-            eprintln!("== {}: skipped (overlay not present)", c.label);
+            coverage.missing(c.label, "overlay not present");
             continue;
         }
         let out =
@@ -274,6 +279,7 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
                 .collect();
             std::fs::write(dir.join(format!("{tag}.RES.TXT")), written.write()).expect("dump");
         }
+        coverage.ran();
         if std::env::var("C2_PROBE_REPORT_ONLY").is_ok() {
             let _ = std::fs::remove_dir_all(&out);
             continue;
@@ -291,4 +297,5 @@ fn review_cases_keep_every_addition_and_restrict_only_those() {
         );
         let _ = std::fs::remove_dir_all(&out);
     }
+    coverage.finish();
 }

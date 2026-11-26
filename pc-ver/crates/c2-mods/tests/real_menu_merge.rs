@@ -369,6 +369,7 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
             games: vec![gr.clone(), fk.clone()],
         },
     ];
+    let mut coverage = real_data::Cases::default();
     for (i, c) in cases.iter().enumerate() {
         // Beside the sources (hard links, not copies), removed on drop.
         let scratch = Scratch(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
@@ -380,7 +381,7 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
         let mut bases = vec![base.clone()];
         if c.overlay {
             if !me.join("HUNTDAT").exists() {
-                eprintln!("{}: skipped, no Modder's Edition overlay", c.label);
+                coverage.missing(c.label, "no Modder's Edition overlay");
                 continue;
             }
             bases.push(me.clone());
@@ -492,6 +493,7 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
                 println!("   note: {n}");
             }
         }
+        coverage.ran();
         if report_only() {
             continue;
         }
@@ -555,6 +557,7 @@ fn map_ambient_demo_2_keeps_every_combined_menu_entry() {
             );
         }
     }
+    coverage.finish();
 }
 
 /// A scratch folder removed when dropped (also when a check fails).

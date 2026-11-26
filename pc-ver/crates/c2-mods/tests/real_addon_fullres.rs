@@ -159,6 +159,10 @@ fn whole_game_add_ons_append_every_block_under_distinct_names() {
         real_data::skip("local mod assets not present");
         return;
     };
+    if !base.join("HUNTDAT").exists() {
+        real_data::skip("local base game not present");
+        return;
+    }
     let out = std::env::temp_dir().join(format!("c2-real-identity-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
     let o = Options {
@@ -178,13 +182,13 @@ fn whole_game_add_ons_append_every_block_under_distinct_names() {
             .expect("parse"),
     );
     let v = c2_mods::vanilla(std::slice::from_ref(&out)).expect("vanilla");
+    let mut cases = real_data::Cases::default();
     for dir in ["anachronous", "genesis-redux", "cclassic", "triassic-mee"] {
         let Some(root) = game_root(&s.join("mods-extracted").join(dir)) else {
+            cases.missing(dir, "add-on not extracted");
             continue;
         };
-        let Ok(m) = c2_mods::load_mod(&v, &root) else {
-            continue;
-        };
+        let m = c2_mods::load_mod(&v, &root).unwrap_or_else(|e| panic!("{dir}: {e}"));
         // Every block of its own that the diff turns into an addition or a
         // past-the-base replacement is an intended addition.
         let intended = m
@@ -211,6 +215,8 @@ fn whole_game_add_ons_append_every_block_under_distinct_names() {
         for (k, n) in lower.iter().enumerate().skip(combined.len()) {
             assert!(!lower[..k].contains(n), "{dir}: duplicate '{}'", after[k]);
         }
+        cases.ran();
     }
     let _ = std::fs::remove_dir_all(&out);
+    cases.finish();
 }

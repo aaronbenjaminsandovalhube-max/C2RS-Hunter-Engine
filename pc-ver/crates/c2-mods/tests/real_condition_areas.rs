@@ -197,6 +197,7 @@ fn scan_extracted_games_for_stray_condition_words() {
         real_data::skip("local source/ assets not present");
         return;
     };
+    let mut cases = real_data::Cases::default();
     for d in dirs.flatten() {
         let Some(root) = game_root(&d.path()) else {
             continue;
@@ -243,5 +244,8 @@ fn scan_extracted_games_for_stray_condition_words() {
             "{}: {areas} areas, {slots} huntables, stray words: {stray:?}",
             d.file_name().to_string_lossy()
         );
+        cases.ran();
     }
+    // No game found at all is a skip.
+    cases.finish();
 }

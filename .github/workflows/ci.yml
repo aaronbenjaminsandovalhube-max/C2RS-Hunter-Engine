@@ -27,6 +27,7 @@ jobs:
         with:
           workspaces: pc-ver
       - run: python ../tools/test_release_bundle.py
+      - run: python ../tools/test_real_data_report.py
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # Feature-gated code (hunt-diagnostics and others) is linted too.
@@ -34,9 +35,11 @@ jobs:
       - run: cargo test --locked --workspace --all-features
       # The `real_*` tests read game installs that are not in the repository
       # and pass vacuously without them. Say so: the summary counts how many
-      # executed and how many skipped (a machine with the assets runs
-      # `python tools/real_data_report.py --require`).
+      # executed in full, in part or not at all (a machine with the assets
+      # runs `python tools/real_data_report.py --require`).
       - name: Real-data coverage (skips are reported, not counted as validation)
+        # `bash` so a failure is not hidden by the pipe (pipefail).
+        shell: bash
         run: python ../tools/real_data_report.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Builds the PC workspace with the declared rust-version (pc-ver/Cargo.toml).

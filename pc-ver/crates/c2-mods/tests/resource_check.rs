@@ -226,3 +226,133 @@ fn findings_are_deterministic() {
     let g = Game::new(&base_files());
     assert_eq!(run(&res, &g, 2), run(&res, &g, 2));
 }
+
+/// The severity of the one missing model under `headers`, outermost first,
+/// of a placed character.
+fn under(headers: &[&str]) -> Severity {
+    let mut block = " file = 'gone.car'\n".to_string();
+    for h in headers.iter().rev() {
+        block = format!(" {h} {{\n{block} }}\n");
+    }
+    let body = common::spawn_link(0) + &block;
+    let res = game_res("pistol.car", &common::ch("Raptor", "raptor.car", 10, &body));
+    let f = run(&res, &Game::new(&base_files()), 2);
+    // Reported whatever its severity, with the innermost header.
+    assert_eq!(f.len(), 1, "{headers:?}: {f:?}");
+    assert_eq!(f[0].kind, Kind::MissingModel);
+    assert_eq!(f[0].path, "HUNTDAT/gone.car");
+    assert_eq!(f[0].condition.as_deref(), headers.last().copied());
+    f[0].severity
+}
+
+#[test]
+fn a_header_some_hunt_meets_is_conditional() {
+    for h in [
+        "overwrite area2",
+        "addition area2 time1",
+        "overwrite char0",
+        // One good word of a kind is enough, beside any number of inert ones.
+        "overwrite area2 area_unmapped9",
+        "overwrite area_unmapped9 area2",
+        "overwrite area_unmapped8 area_unmapped9 area2 time0",
+        "overwrite char0 char_unmapped9",
+        "overwrite area2 area_unmapped9 char0 char_unmapped7",
+        // The tenth area answers to the engine's `area0`.
+        "overwrite area0 area_unmapped9",
+        // A combined game's areas run past one digit.
+        "overwrite area23 area_unmapped9",
+    ] {
+        assert_eq!(under(&[h]), Severity::Conditional, "{h}");
+    }
+}
+
+#[test]
+fn a_header_only_inert_words_can_meet_is_optional() {
+    for h in [
+        "overwrite area_unmapped9",
+        "addition area_unmapped8 area_unmapped44",
+        "overwrite char_unmapped9",
+        // Every kind named must hold: a good word of one kind does not make
+        // up for a kind with only inert ones.
+        "overwrite area_unmapped9 time1",
+        "overwrite area2 char_unmapped9",
+        "overwrite area_unmapped9 char0",
+    ] {
+        assert_eq!(under(&[h]), Severity::Optional, "{h}");
+    }
+}
+
+#[test]
+fn nested_headers_must_all_be_met_at_once() {
+    for (headers, want) in [
+        (
+            ["overwrite area2", "overwrite time1"],
+            Severity::Conditional,
+        ),
+        (
+            ["overwrite area2 area_unmapped9", "addition char0"],
+            Severity::Conditional,
+        ),
+        (
+            ["overwrite area_unmapped9", "overwrite area2"],
+            Severity::Optional,
+        ),
+        (
+            ["overwrite area2", "overwrite area_unmapped9"],
+            Severity::Optional,
+        ),
+        // The one reachable word of the outer header is not the inner's.
+        (
+            ["overwrite area2 area_unmapped9", "overwrite area1"],
+            Severity::Optional,
+        ),
+    ] {
+        assert_eq!(under(&headers), want, "{headers:?}");
+    }
+}
+
+#[test]
+fn a_weapons_conditional_model_follows_the_same_rule() {
+    let weapons = |header: &str| {
+        let res = format!(
+            "weapons {{\n{{\n name = 'Pistol'\n file = 'pistol.car'\n {header} {{\n  file = 'gone.car'\n }}\n}}\n}}\ncharacters {{\n{}}}\n",
+            common::HUNTER
+        );
+        run(&res, &Game::new(&base_files()), 2)[0].severity
+    };
+    assert_eq!(
+        weapons("overwrite area1 area_unmapped9"),
+        Severity::Conditional
+    );
+    assert_eq!(weapons("overwrite area_unmapped9"), Severity::Optional);
+}
+
+#[test]
+fn mixed_conditional_findings_keep_one_order() {
+    let blocks = " overwrite area2 area_unmapped9 {\n  file = 'b.car'\n }\n \
+                  overwrite area_unmapped9 {\n  file = 'a.car'\n }\n \
+                  overwrite area1 {\n  file = 'c.car'\n }\n";
+    let res = game_res(
+        "pistol.car",
+        &common::ch(
+            "Raptor",
+            "raptor.car",
+            10,
+            &(common::spawn_link(0) + blocks),
+        ),
+    );
+    let g = Game::new(&base_files());
+    let first = run(&res, &g, 2);
+    let seen: Vec<(Severity, &str)> = first.iter().map(|f| (f.severity, &*f.path)).collect();
+    assert_eq!(
+        seen,
+        [
+            (Severity::Conditional, "HUNTDAT/c.car"),
+            (Severity::Conditional, "HUNTDAT/b.car"),
+            (Severity::Optional, "HUNTDAT/a.car"),
+        ]
+    );
+    for _ in 0..8 {
+        assert_eq!(run(&res, &g, 2), first);
+    }
+}

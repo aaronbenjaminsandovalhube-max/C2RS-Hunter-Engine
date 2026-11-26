@@ -34,7 +34,9 @@ pub enum Severity {
     /// Missing only under an `overwrite` / `addition` condition, or only in
     /// some hunts.
     Conditional,
-    /// A model of a character no menu slot picks and no table spawns.
+    /// A model of a character no menu slot picks and no table spawns, or one
+    /// named only under conditions no hunt can meet because of the combine's
+    /// inert words (the trophy room still applies those).
     Optional,
     /// Not checkable: an empty or escaping path, or a model that exists but
     /// cannot be read.
@@ -141,18 +143,48 @@ fn model_path(dir: &str, file: &str) -> Option<String> {
     ok.then(|| format!("{dir}/{f}"))
 }
 
-/// Every `file` a block names: `(condition header, value)`, at any depth.
-fn file_refs<'a>(b: &'a Block, cond: Option<&'a str>, out: &mut Vec<(Option<&'a str>, &'a str)>) {
-    out.extend(b.all("file").map(|f| (cond, f)));
+/// Every `file` a block names, at any depth: `(condition headers around it,
+/// outermost first; value)`.
+fn file_refs<'a>(b: &'a Block, conds: &[&'a str], out: &mut Vec<(Vec<&'a str>, &'a str)>) {
+    out.extend(b.all("file").map(|f| (conds.to_vec(), f)));
     for s in &b.subs {
         let lower = s.name.to_ascii_lowercase();
-        let c = if lower.contains("overwrite") || lower.contains("addition") {
-            Some(s.name.as_str())
+        if lower.contains("overwrite") || lower.contains("addition") {
+            let mut inner = conds.to_vec();
+            inner.push(&s.name);
+            file_refs(&s.block, &inner, out);
         } else {
-            cond
-        };
-        file_refs(&s.block, c, out);
+            file_refs(&s.block, conds, out);
+        }
     }
+}
+
+/// Whether some hunt meets every one of `headers` at once, as the engine
+/// reads them ([`mee::applies`]): any area they name, at any time of day,
+/// with every menu slot picked. The trophy room, where every block applies,
+/// is not a hunt.
+fn some_hunt_meets(headers: &[&str]) -> bool {
+    // The areas the headers name (`area0` is the tenth), and one more for
+    // headers that name none.
+    let named = headers.iter().flat_map(|h| {
+        h.match_indices("area").filter_map(|(at, word)| {
+            let digits: String = h[at + word.len()..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            digits.parse().ok().map(|n| if n == 0 { 10 } else { n })
+        })
+    });
+    named.chain([1]).any(|area| {
+        (0..=2).any(|time| {
+            let hunt = Hunt {
+                area: Some(area),
+                time,
+                picked: Bits::ALL,
+            };
+            headers.iter().all(|h| mee::applies(h, &hunt))
+        })
+    })
 }
 
 fn check_refs(
@@ -164,13 +196,16 @@ fn check_refs(
     top_severity: Severity,
 ) {
     let mut refs = Vec::new();
-    file_refs(block, None, &mut refs);
-    for (cond, value) in refs {
+    file_refs(block, &[], &mut refs);
+    for (conds, value) in refs {
         let file = unquote(value);
-        // A condition the combine marked `_unmapped` names an area or slot the
-        // combined game has no counterpart for: it can never apply.
+        let cond = conds.last().copied();
+        // The combine's `_unmapped` words stand for areas or slots the
+        // combined game has no counterpart for, and match no hunt. A header
+        // naming a real one beside them still applies there.
+        let inert = conds.iter().any(|c| c.contains("_unmapped")) && !some_hunt_meets(&conds);
         let severity = match cond {
-            Some(c) if c.contains("_unmapped") => Severity::Optional,
+            Some(_) if inert => Severity::Optional,
             Some(_) => Severity::Conditional,
             None => top_severity,
         };

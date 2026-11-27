@@ -8980,3 +8980,24 @@ Nothing has run on a console or emulator.
 - **Save formats.** The release adds no save field. The trophy format is the 0.8.0 draft's (character index and registry token), and the C5 notes record no save format change.
 - **Gitleaks.** The history scan reports one `generic-api-key` match: `pc-ver/crates/c2-core/src/game/weapon_info.rs` at commit `165657b`, a test fixture's field name (the identifier `c2rs_allow_trophy`), not a credential. No allowlist is added. If it becomes disruptive, use a rule scoped to that file and finding, not a broad exception.
 - **Not established.** The hidden-trophy path and the save notice on a console, and a combined game's trophies after a rebuild, have only automated checks. Older trophies' identities are not guaranteed: see the save notice.
+
+## Wii U: model texture cutouts apply per face (2026-11-27)
+
+- **Defect.** Seen on a console: the animals that had texture holes on the PC
+  before the per-face fix (2026-11-11) had them on the Wii U. The renderer set
+  the cutout attribute (`vCutout`, `terrain.frag`) to 1 for every vertex of
+  every model, so black texels were discarded on solid faces too.
+- **Rule.** The PC's, from `renderd3d.cpp: d3dFlushBuffer`: only `sfOpacity` and
+  `sfTransparent` faces are alpha-tested (`PreparedFace::is_cutout`). The Wii U
+  writes the attribute per face for animals, weapons, the muzzle flash and both
+  scenery paths. The shaders, textures and draw calls are unchanged. The muzzle
+  flash model's faces carry `sfOpacity`, so its black stays see-through.
+- **Unchanged.** `sfTransparent` faces are still cut out, not blended, on the
+  Wii U. Atlas mips still average colour over keyed-in texels only.
+- **Still affected.** By code inspection, the 3DS (`Blend::Cutout` alpha-tests
+  every opaque face) and PC VR (`fs_opaque_vr`) apply the key to solid faces.
+  Neither is changed here.
+- **Tests.** `wiiu_resident_scenery::only_flagged_faces_are_cut_out`. The
+  original-map scenery goldens were re-captured: with the cutout attribute
+  forced back to 1 the previous hashes match, so no position, UV, light or
+  vertex count changed.

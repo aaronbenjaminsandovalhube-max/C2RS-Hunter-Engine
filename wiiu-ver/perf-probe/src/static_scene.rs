@@ -241,6 +241,17 @@ pub fn resident_ranges(
     (n, vertices)
 }
 
+/// A model vertex's fourth attribute (`vCutout` in `terrain.frag`): 1 lets
+/// the texture's key cut the face, 0 draws every texel of it. Per face, since
+/// solid faces share the keyed texture with cutout ones.
+pub fn cutout_attr(face: &c2_core::model::PreparedFace) -> f32 {
+    if face.is_cutout() {
+        1.0
+    } else {
+        0.0
+    }
+}
+
 // Directly populate a resident stream without allocating/copying temporary
 // CachedGeometry vectors per object. Same transform, face order and attributes
 // as the legacy per-object CPU cache builder.
@@ -271,7 +282,7 @@ pub unsafe fn emit_scenery_model(
                 positions.add(n * 4),
                 4,
             );
-            let attr = [uv[k][0], uv[k][1], light, 1.0];
+            let attr = [uv[k][0], uv[k][1], light, cutout_attr(face)];
             core::ptr::copy_nonoverlapping(attr.as_ptr(), attrs.add(n * 4), 4);
             n += 1;
         }

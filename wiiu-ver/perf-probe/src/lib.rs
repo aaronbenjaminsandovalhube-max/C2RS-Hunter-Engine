@@ -884,7 +884,7 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
             for k in 0..3 {
                 let p = transform(posed[face.v[k] as usize]);
                 let uv = [((id % 8 * 256) as f32 + (face.uv[k][0] * 256.0).clamp(0.0, 255.0) + 0.5) / 2048.0,
-                          ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, 1.0];
+                          ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, static_scene::cutout_attr(face)];
                 unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), positions.add(n * 4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(n * 4), 4); }
                 n += 1;
             }
@@ -1172,7 +1172,7 @@ fn cache_scenery_object(sim: &mut Simulation, x: usize, z: usize, id: usize) -> 
     for (face, face_uvs) in model.faces.iter().zip(&sim.model_uvs[id]) {
         for k in 0..3 {
             positions.push(sim.transformed[face.v[k] as usize]);
-            attrs.push([face_uvs[k][0], face_uvs[k][1], light, 1.0]);
+            attrs.push([face_uvs[k][0], face_uvs[k][1], light, static_scene::cutout_attr(face)]);
         }
     }
     CachedGeometry { positions, attrs }

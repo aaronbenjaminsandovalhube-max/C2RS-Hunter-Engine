@@ -29,14 +29,14 @@ fn resident_scenery_preserves_original_visible_streams() {
     let root = std::path::Path::new(&root);
     // Captured from the previous CPU-cache builder with individual visibility
     // filtering: every visible position/UV/light float, at 100 original-map views.
-    // Day lighting since the time-of-day fix (slot 0 is dawn); the vertex
-    // counts are unchanged.
+    // Day lighting since the time-of-day fix (slot 0 is dawn), and solid faces
+    // no longer marked as cutouts; the vertex counts are unchanged.
     let golden = [
-        (895269, 0x439d7d8b1dd93462u64),
-        (868662, 0x82413da8c13d680a),
-        (418407, 0x291335f3f63be9f8),
-        (978168, 0xb46c7f163bacb666),
-        (906630, 0x1b095c5b66c4bb14),
+        (895269, 0x224b2da5b0765802u64),
+        (868662, 0x0e0d3122e746c4e6u64),
+        (418407, 0x5d67a51859684338u64),
+        (978168, 0x7bebe67b87011bd6u64),
+        (906630, 0xddd24994be8048fcu64),
     ];
     for map in 1..=5 {
         let read = |ext| std::fs::read(root.join(format!("AREAS/AREA{map}.{ext}"))).unwrap();
@@ -628,4 +628,54 @@ fn dense_scenery_window_shrinks_and_grows_back() {
         .map(|o| (o.center[0] / 256.0) as i32)
         .min();
     assert_eq!(east, Some(540 - 74));
+}
+
+/// Solid faces share a keyed texture with cutout ones; only the flagged faces
+/// may be alpha-tested, or black texels become holes in the rest.
+#[test]
+fn only_flagged_faces_are_cut_out() {
+    use c2_core::model::PreparedFace;
+    use c2_formats::model::face_flags;
+    let flags = [
+        0,
+        face_flags::DOUBLE_SIDE,
+        face_flags::OPACITY,
+        face_flags::TRANSPARENT,
+        face_flags::OPACITY | face_flags::DOUBLE_SIDE,
+    ];
+    let model = PreparedModel {
+        positions: vec![[0.0; 3]; 3],
+        faces: flags
+            .iter()
+            .map(|&flags| PreparedFace {
+                v: [0, 1, 2],
+                uv: [[0.0; 2]; 3],
+                flags,
+            })
+            .collect(),
+        texture_rgba: Vec::new(),
+    };
+    let uvs = static_scene::scenery_uvs(core::slice::from_ref(&model));
+    let floats = flags.len() * 3 * 4;
+    let (mut positions, mut attrs) = (vec![0.0f32; floats], vec![0.0f32; floats]);
+    let mut scratch = [[0.0; 4]; 3];
+    let written = unsafe {
+        static_scene::emit_scenery_model(
+            &model,
+            &uvs[0],
+            1.0,
+            [0.0; 3],
+            0,
+            &mut scratch,
+            positions.as_mut_ptr(),
+            attrs.as_mut_ptr(),
+        )
+    };
+    assert_eq!(written as usize, flags.len() * 3);
+    let cutout: Vec<f32> = attrs.chunks(4).map(|a| a[3]).collect();
+    let expected: Vec<f32> = [0.0, 0.0, 1.0, 1.0, 1.0]
+        .iter()
+        .flat_map(|&w| [w; 3])
+        .collect();
+    assert_eq!(cutout, expected);
 }

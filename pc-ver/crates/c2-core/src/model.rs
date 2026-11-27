@@ -25,6 +25,13 @@ impl PreparedFace {
     pub fn is_transparent(&self) -> bool {
         self.flags & face_flags::TRANSPARENT != 0
     }
+
+    /// Whether the texture's key (texel 0) is see-through on this face.
+    /// `renderd3d.cpp: d3dFlushBuffer` alpha-tests only the `sfOpacity` /
+    /// `sfTransparent` batch; the other faces show the same texel as black.
+    pub fn is_cutout(&self) -> bool {
+        self.flags & (face_flags::OPACITY | face_flags::TRANSPARENT) != 0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

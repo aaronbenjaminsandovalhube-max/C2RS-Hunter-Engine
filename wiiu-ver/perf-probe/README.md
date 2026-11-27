@@ -1,6 +1,7 @@
 ## Status: Wii U port
 
 Build and install: [repository instructions](#build-and-install-demo).
+Frame times on screen and v-sync: [Debug overlay and v-sync](#debug-overlay-and-v-sync).
 The dated sections below record development experiments and their validation
 at the time; they are not a single current test report. Hardware captures
 referenced below are local, ignored files; see the [port overview](../README.md).
@@ -159,10 +160,8 @@ that come in waves and normal, hardcore or custom), the trophy room
 (`TROPHY.MAP`) and the hunter record (score, trophies, kills, best wave,
 longest shot, the last kills). Prices are still to come.
 
-During play, **D-pad Left + R** toggles the debug/FPS/metrics overlay on the
-GamePad or Pro Controller. It starts visible; hiding it leaves the gameplay HUD
-and messages visible. Hold either button and tap the other to toggle once.
-The button completing the combo does not also switch ammo/vsync or the map.
+The debug overlay and v-sync controls are under
+[Debug overlay and v-sync](#debug-overlay-and-v-sync).
 
 In a hunt, + asks to leave (A yes, B no, Y restart unsaved) and D-pad Right
 pauses. Leaving saves the trophies and score to `trophy00.sav` (the
@@ -600,6 +599,59 @@ C2_ORIGINAL_HUNTDAT="$PWD/source/c2-original/HUNTDAT" cargo test --offline --rel
 Rust release/RPX builds and these checks pass. Physical-console rendering,
 rotation/cell-crossing costs, fallback behavior and draw-call overhead are not
 yet validated for this candidate. The working static-scene-v1 package is retained.
+
+## Debug overlay and v-sync
+
+Both work during a hunt, on the GamePad or a Pro Controller. Both return to
+their defaults (overlay shown, v-sync on) when a hunt is started from the menu;
+restarting after death keeps them.
+
+| To | Press |
+|---|---|
+| Hide or show the debug overlay | hold **R**, tap **D-pad Left** |
+| Turn v-sync off or on | tap **D-pad Left** |
+
+- The button pressed first also does its own job. Holding R first switches the
+  TV between the view and the map: tap R once more afterwards. Pressing both at
+  the same instant toggles only the overlay.
+- D-pad Left does not control v-sync in advanced observer hunts (it is fly) or
+  in multi-ammo hunts with half lethal rounds and half darts (it swaps them).
+- With v-sync off the picture may tear. Use it to see how fast frames are when
+  they are not held to the display's refresh.
+- Hiding the overlay leaves the hunt HUD and messages on screen.
+
+### Reading the overlay
+
+It is in the TV's top-left corner and shows averages over 30 frames, in
+milliseconds. 16.7 ms a frame is 60 FPS; 33.3 ms is 30.
+
+| Line | Meaning |
+|---|---|
+| `FRAME` | the whole frame |
+| `WAIT` | CPU time waiting for the GPU to finish the previous frame |
+| `TERRAIN`, `SCENERY`, `WATER`, `SKY` | CPU time preparing each |
+| `MAP` | CPU time repainting the map |
+| `DRAW`, `PRESENT` | CPU time submitting and showing the frame |
+| `SIM`, `ACTORS` | CPU time for the hunt's rules, and for posing animals and the weapon |
+| `T`, `S`, `A` | terrain, scenery and animal vertex counts |
+
+The five letters before the counts are the renderer's state:
+
+| Place | Values |
+|---|---|
+| 1 | `V` v-sync on, `N` off |
+| 2 | `M` tiled textures with mip levels, `F` tiled without, `L` linear |
+| 3 | `C` still-view reuse on, `B` off |
+| 4 | `R` resident scenery in use, `F` on but fallen back, `B` off |
+| 5 | `S` TV view drawn at 720p, `N` at the TV's own resolution |
+
+Without dynamic time (and always in the trophy room), clicking the right stick
+switches mip levels and clicking the left stick switches the TV view's
+resolution, for comparisons. With dynamic time, they are night vision and the
+flashlight.
+
+Each hunt also writes every frame's timings to `performance-*.csv` in the app's
+folder on the SD card (`wiiu/apps/<name>/`), up to 16 MiB.
 
 ## Build and install (demo)
 

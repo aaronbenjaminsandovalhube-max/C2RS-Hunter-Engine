@@ -139,6 +139,13 @@ With both at their defaults, the hunt plays as the original does at the mobile v
 
 A demo in Cemu and on real hardware under Aroma. The build steps are in [`wiiu-ver/perf-probe/README.md`](wiiu-ver/perf-probe/README.md), and the plan is in [WIIU.md](docs/WIIU.md).
 
+A hunt starts with a debug overlay (frame times) in the TV's top-left corner and with v-sync on. On the GamePad or a Pro Controller:
+
+- **Hide or show the debug overlay:** hold **R** and tap **D-pad Left**. Pressing R also switches the TV to the map, so tap R once more to get the view back.
+- **Turn v-sync off or on:** tap **D-pad Left**. Off, the picture may tear, but the frame times are no longer held to the display's refresh.
+
+Both go back to their defaults at the next hunt started from the menu. What the overlay shows, and the hunts where D-pad Left does something else: [Debug overlay and v-sync](wiiu-ver/perf-probe/README.md#debug-overlay-and-v-sync).
+
 ### Android and PC VR
 
 - **Android:** see [`android-ver/README.md`](android-ver/README.md). Controller bindings are in [`pc-ver/CONTROLLER.md`](pc-ver/CONTROLLER.md).

@@ -8958,6 +8958,11 @@ About 310 bytes an entry, so at most about 100 KiB for the largest case (324 ent
 
 `tests/real_weapon_models.rs`, 18 games for both targets: 36 packs, 256,356 contexts, 2,880 naming files the game lacks (reported by the cooker), 22,770 differing before C6-F4 and 0 after; no older entry or `INFO.TXT` line changed; `--plan` output identical, refusals included. The large combined game here is a newer local build (89 areas, 97 weapons) than C6-F4's. In the 28 packs of combined games checked, `_RES.TXT` and `_MENU.TXT` are byte-identical to the built folder's.
 
+`--check` with the final cooker, eight of these games for both targets (16 packs, each byte-identical to the parity run's): 12 pass. The four failures are files the games lack, not weapon models:
+
+- Base, Fallen Kings, Genesis Redux and Map Ambient Demo 2 without the Modder's Edition overlay: 1,000 hunts miss hunter and animal models that only the overlay ships, and four weapon models are reported absent. With the overlay the game passes.
+- The 89-map game (51,798 weapon hunts): one hunt misses an animal model that Fallen Kings' own `_RES.TXT` names (`ANIMALS/1PRIMARKIA//2TE/blank.car`) and does not ship.
+
 ### Tests
 
 `c2-mods` `tests/combined_base.rs` (9, synthetic; the refusals fail without the check) and `combined_base` unit tests; `c2-cook` `tests/combined_input.rs` (4, through the cooker binary; the refusal fails with the previous cooker). `tests/loose.rs`' roamer test now passes the combine's record.

@@ -157,19 +157,9 @@ impl PreparedModel {
         }
     }
 
-    /// Orders the faces solid, cutout, then blended, keeping each group's
-    /// order, for a renderer that switches its alpha test between them.
+    /// [`sort_faces_by_pass`] on this model's faces.
     pub fn sort_by_pass(&mut self) -> Passes {
-        let pass = |f: &PreparedFace| match (f.is_cutout(), f.is_transparent()) {
-            (_, true) => 2,
-            (true, false) => 1,
-            (false, false) => 0,
-        };
-        self.faces.sort_by_key(pass);
-        Passes {
-            solid: self.faces.partition_point(|f| pass(f) < 1),
-            opaque: self.faces.partition_point(|f| pass(f) < 2),
-        }
+        sort_faces_by_pass(&mut self.faces)
     }
 
     /// Radius of the bounding sphere around the origin.
@@ -178,6 +168,21 @@ impl PreparedModel {
             .iter()
             .map(|p| sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]))
             .fold(0.0, f32::max)
+    }
+}
+
+/// Orders faces solid, cutout, then blended, keeping each group's order, for
+/// a renderer that switches its alpha test between them.
+pub fn sort_faces_by_pass(faces: &mut [PreparedFace]) -> Passes {
+    let pass = |f: &PreparedFace| match (f.is_cutout(), f.is_transparent()) {
+        (_, true) => 2,
+        (true, false) => 1,
+        (false, false) => 0,
+    };
+    faces.sort_by_key(pass);
+    Passes {
+        solid: faces.partition_point(|f| pass(f) < 1),
+        opaque: faces.partition_point(|f| pass(f) < 2),
     }
 }
 

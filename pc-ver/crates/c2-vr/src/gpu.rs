@@ -27,6 +27,13 @@ impl Buffer {
     pub fn size(&self) -> u64 {
         self.size
     }
+    /// The buffer's contents; for tests reading back what the GPU wrote,
+    /// after waiting for it.
+    #[cfg(test)]
+    pub(crate) fn read(&self) -> Vec<u8> {
+        // SAFETY: the mapping holds `size` bytes for the buffer's whole life.
+        unsafe { std::slice::from_raw_parts(self.ptr, self.size as usize).to_vec() }
+    }
     /// Copies `bytes` in at `offset` (cut to the buffer's size).
     pub fn write(&self, offset: u64, bytes: &[u8]) {
         if offset >= self.size || bytes.is_empty() {
@@ -502,7 +509,7 @@ impl Gpu {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -525,7 +532,7 @@ mod tests {
     }
 
     /// A plain Vulkan device (no OpenXR), freed after `f` whatever it returns.
-    fn with_device(f: impl FnOnce(&Gpu) -> Result<()>) -> Result<()> {
+    pub(crate) fn with_device(f: impl FnOnce(&Gpu) -> Result<()>) -> Result<()> {
         // SAFETY: an instance and device made and destroyed here, the device
         // idle and its objects freed by `f` before it goes.
         unsafe {

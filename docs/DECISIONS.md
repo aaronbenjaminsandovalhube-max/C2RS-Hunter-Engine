@@ -8994,8 +8994,8 @@ Nothing has run on a console or emulator.
   flash model's faces carry `sfOpacity`, so its black stays see-through.
 - **Unchanged.** `sfTransparent` faces are still cut out, not blended, on the
   Wii U. Atlas mips still average colour over keyed-in texels only.
-- **Still affected.** By code inspection, PC VR (`fs_opaque_vr`) applies the
-  key to solid faces. The 3DS: see the next entry.
+- **Other platforms.** The 3DS and PC VR had the same fault: see the next two
+  entries.
 - **Tests.** `wiiu_resident_scenery::only_flagged_faces_are_cut_out`. The
   original-map scenery goldens were re-captured: with the cutout attribute
   forced back to 1 the previous hashes match, so no position, UV, light or
@@ -9025,3 +9025,17 @@ Nothing has run on a console or emulator.
   hardware.
 - **Tests.** `model::tests::faces_sort_into_draw_passes`; the app builds. The
   GPU state itself has no host test.
+
+## PC VR: model texture cutouts apply per face (2026-11-27)
+
+- **Defect.** Found by code inspection after the Wii U report:
+  `fs_opaque_vr` discarded keyed texels on every opaque model face.
+- **Rule.** As the other renderers. Scenery and characters draw three passes:
+  solid (`fs_opaque_vr`, no discard), cutout (`fs_cutout_vr`) and blended.
+  Faces are ordered by `c2_core::model::sort_faces_by_pass`. The sun has its
+  own pipeline and is unchanged. VR does not draw held guns yet.
+- **Tests.** `animals::tests::only_flagged_faces_are_cut_out` renders solid,
+  cutout and see-through faces off screen on a Vulkan GPU (`--ignored`) and
+  fails with the previous shader. Scenery shares the pipelines and pass spans
+  but has no render test of its own. Not checked in a headset; the Vulkan
+  validation layer was not installed.

@@ -11,14 +11,16 @@ use ash::vk;
 use c2_core::model::{PreparedModel, MODEL_TEXTURE_SIZE};
 
 use crate::gpu::{Buffer, Cleanup, Gpu, Image};
-use crate::objects::{face_order, model_pipelines, model_set, INSTANCE_BYTES, VERTEX_BYTES};
+use crate::objects::{
+    face_order, model_pipelines, model_set, Spans, INSTANCE_BYTES, PASSES, VERTEX_BYTES,
+};
 use crate::xr::DEPTH;
 
 /// One model's draw order.
 struct Faces {
     order: Vec<u32>,
     uvs: Vec<[f32; 2]>,
-    opaque: u32,
+    spans: Spans,
 }
 
 /// One posed character this frame.
@@ -37,16 +39,15 @@ pub struct Posed {
 #[derive(Clone, Copy)]
 struct Draw {
     first: u32,
-    opaque: u32,
-    total: u32,
+    spans: Spans,
 }
 
 pub struct Animals {
     faces: Vec<Option<Faces>>,
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
-    opaque: vk::Pipeline,
-    blend: vk::Pipeline,
+    /// One per pass.
+    pipelines: [vk::Pipeline; PASSES],
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     textures: Image,
@@ -84,8 +85,8 @@ impl Animals {
                 _ => texels.resize(texels.len() + size, 0),
             }
             faces.push(m.map(|p| {
-                let (order, uvs, opaque) = face_order(p);
-                Faces { order, uvs, opaque }
+                let (order, uvs, spans) = face_order(p);
+                Faces { order, uvs, spans }
             }));
         }
         if texels.is_empty() {
@@ -102,8 +103,7 @@ impl Animals {
         let (set_layout, layout, pool, set) =
             model_set(gpu, globals_layout, textures_view, sampler, &ground)?;
         let (set_layout, layout, pool) = (made.add(set_layout), made.add(layout), made.add(pool));
-        let (opaque, blend) = model_pipelines(gpu, layout, render_pass)?;
-        let (opaque, blend) = (made.add(opaque), made.add(blend));
+        let pipelines = model_pipelines(gpu, layout, render_pass)?.map(|p| made.add(p));
         let mut vertices = Vec::new();
         let mut instances = Vec::new();
         for _ in 0..DEPTH {
@@ -121,8 +121,7 @@ impl Animals {
             faces,
             set_layout,
             layout,
-            opaque,
-            blend,
+            pipelines,
             pool,
             set,
             textures,
@@ -175,8 +174,7 @@ impl Animals {
             insts.extend((p.model as u32).to_ne_bytes());
             self.draws.push(Draw {
                 first,
-                opaque: f.opaque,
-                total: f.order.len() as u32,
+                spans: f.spans,
             });
         }
         if self.draws.is_empty() {
@@ -204,16 +202,12 @@ impl Animals {
                 &[self.vertices[slot].buffer, self.instances[slot].buffer],
                 &[0, 0],
             );
-            for (pipeline, blended) in [(self.opaque, false), (self.blend, true)] {
+            for (pass, &pipeline) in self.pipelines.iter().enumerate() {
                 dev.cmd_bind_pipeline(cmd, gfx, pipeline);
                 for (i, d) in self.draws.iter().enumerate() {
-                    let (start, end) = if blended {
-                        (d.opaque, d.total)
-                    } else {
-                        (0, d.opaque)
-                    };
-                    if end > start {
-                        dev.cmd_draw(cmd, end - start, 1, d.first + start, i as u32);
+                    let v = d.spans.range(pass);
+                    if !v.is_empty() {
+                        dev.cmd_draw(cmd, v.end - v.start, 1, d.first + v.start, i as u32);
                     }
                 }
             }
@@ -232,8 +226,9 @@ impl Animals {
             {
                 gpu.destroy_buffer(b);
             }
-            dev.destroy_pipeline(self.opaque, None);
-            dev.destroy_pipeline(self.blend, None);
+            for &p in &self.pipelines {
+                dev.destroy_pipeline(p, None);
+            }
             dev.destroy_pipeline_layout(self.layout, None);
             dev.destroy_descriptor_pool(self.pool, None);
             dev.destroy_descriptor_set_layout(self.set_layout, None);
@@ -243,3 +238,7 @@ impl Animals {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "animals_tests.rs"]
+mod tests;

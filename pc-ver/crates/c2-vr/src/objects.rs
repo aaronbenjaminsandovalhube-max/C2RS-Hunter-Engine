@@ -1,9 +1,9 @@
 //! An area's objects (trees, plants, rocks) in the headset, drawn by the
 //! PC's own `model.wgsl` (naga to SPIR-V; fragment entries from
 //! `shaders/model_vr.wgsl`), as `c2-pc area_view.rs` does: every model's
-//! faces in one vertex buffer (opaque first, then see-through), the
-//! placements around the player as instances, opaque faces of every model
-//! before the blended ones. Objects are whole models out to the view range:
+//! faces in one vertex buffer (solid, cut-out, then see-through), the
+//! placements around the player as instances, each pass drawing every model
+//! before the next. Objects are whole models out to the view range:
 //! the original's far sprites (`RenderBMPModel`, past `SPRITE_CELLS`; the
 //! PC's "Far sprites") look flat in stereo and swim as the head turns
 //! (owner, 2026-10-29), so they are off unless `far_sprites` is set.
@@ -15,7 +15,8 @@ use anyhow::{anyhow, Result};
 use ash::vk;
 use c2_core::area::{Area, Placement};
 use c2_core::model::{
-    sprite_mesh, vertex_lights, PreparedFace, PreparedModel, MODEL_TEXTURE_SIZE, SPRITE_CELLS,
+    sort_faces_by_pass, sprite_mesh, vertex_lights, PreparedFace, PreparedModel,
+    MODEL_TEXTURE_SIZE, SPRITE_CELLS,
 };
 use c2_core::CELL;
 use c2_formats::rsc::object_flags;
@@ -37,12 +38,45 @@ const CHUNKS: usize = c2_formats::map::MAP_SIZE / CHUNK;
 pub(crate) const VERTEX_BYTES: u32 = 36;
 pub(crate) const INSTANCE_BYTES: u32 = 24;
 
+/// The draw passes, in order: solid, cut-out and blended faces.
+pub(crate) const PASSES: usize = 3;
+
+/// Where each pass ends among a model's vertices, in draw order.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub(crate) struct Spans {
+    solid: u32,
+    opaque: u32,
+    total: u32,
+}
+
+impl Spans {
+    /// Pass `pass`'s vertices (0 solid, 1 cut-out, 2 blended).
+    pub(crate) fn range(self, pass: usize) -> std::ops::Range<u32> {
+        match pass {
+            0 => 0..self.solid,
+            1 => self.solid..self.opaque,
+            _ => self.opaque..self.total,
+        }
+    }
+}
+
+/// `m`'s faces in draw order, and where its passes end.
+fn drawn_faces(m: &PreparedModel) -> (Vec<PreparedFace>, Spans) {
+    let mut faces = m.faces.clone();
+    let passes = sort_faces_by_pass(&mut faces);
+    let spans = Spans {
+        solid: passes.solid as u32 * 3,
+        opaque: passes.opaque as u32 * 3,
+        total: faces.len() as u32 * 3,
+    };
+    (faces, spans)
+}
+
 /// One model's faces in the shared vertex buffer.
 #[derive(Clone, Copy, Default)]
 struct Range {
     first: u32,
-    opaque: u32,
-    total: u32,
+    spans: Spans,
 }
 
 /// This frame's instances of one model.
@@ -55,8 +89,8 @@ struct Batch {
 pub struct Objects {
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
-    opaque: vk::Pipeline,
-    blend: vk::Pipeline,
+    /// One per pass.
+    pipelines: [vk::Pipeline; PASSES],
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     vertices: Buffer,
@@ -82,11 +116,10 @@ fn floats(v: &[f32]) -> impl Iterator<Item = u8> + '_ {
     v.iter().flat_map(|f| f.to_ne_bytes())
 }
 
-/// `GpuModel::new`: faces expanded to unshared vertices, opaque first.
-fn push_model(out: &mut Vec<u8>, m: &PreparedModel, vlights: &[[f32; 4]]) -> (u32, u32) {
-    let (opaque, blended): (Vec<&PreparedFace>, Vec<&PreparedFace>) =
-        m.faces.iter().partition(|f| !f.is_transparent());
-    for f in opaque.iter().chain(&blended) {
+/// `GpuModel::new`: faces expanded to unshared vertices, in draw order.
+fn push_model(out: &mut Vec<u8>, m: &PreparedModel, vlights: &[[f32; 4]]) -> Spans {
+    let (faces, spans) = drawn_faces(m);
+    for f in &faces {
         for k in 0..3 {
             let i = f.v[k] as usize;
             out.extend(floats(&m.positions.get(i).copied().unwrap_or_default()));
@@ -94,10 +127,7 @@ fn push_model(out: &mut Vec<u8>, m: &PreparedModel, vlights: &[[f32; 4]]) -> (u3
             out.extend(floats(&vlights.get(i).copied().unwrap_or_default()));
         }
     }
-    (
-        opaque.len() as u32 * 3,
-        (opaque.len() + blended.len()) as u32 * 3,
-    )
+    spans
 }
 
 /// The model shader's set 1 (texture array, sampler, ground light) with
@@ -203,13 +233,13 @@ pub(crate) fn model_set(
     }
 }
 
-/// `model.wgsl`'s opaque and see-through pipelines (vertices and instances
-/// as `VERTEX_BYTES`, `INSTANCE_BYTES`).
+/// `model.wgsl`'s pipelines, one per pass (vertices and instances as
+/// `VERTEX_BYTES`, `INSTANCE_BYTES`).
 pub(crate) fn model_pipelines(
     gpu: &Gpu,
     layout: vk::PipelineLayout,
     render_pass: vk::RenderPass,
-) -> Result<(vk::Pipeline, vk::Pipeline)> {
+) -> Result<[vk::Pipeline; PASSES]> {
     let src = format!("{COMMON}\n{MODEL}\n{MODEL_VR}");
     // SAFETY: the modules and pipelines are ours and unused until returned;
     // `temp` destroys the modules, `made` the pipelines if one fails.
@@ -219,6 +249,7 @@ pub(crate) fn model_pipelines(
     };
     let vs = temp.add(stage("vs", naga::ShaderStage::Vertex)?);
     let fs_opaque = temp.add(stage("fs_opaque_vr", naga::ShaderStage::Fragment)?);
+    let fs_cutout = temp.add(stage("fs_cutout_vr", naga::ShaderStage::Fragment)?);
     let fs_blend = temp.add(stage("fs_blend_vr", naga::ShaderStage::Fragment)?);
     let bindings = [
         vk::VertexInputBindingDescription {
@@ -262,27 +293,30 @@ pub(crate) fn model_pipelines(
         gpu,
         &desc((fs_opaque, c"fs_opaque_vr"), true, scene::Blend::Opaque),
     )?);
+    let cutout = made.add(scene::pipeline(
+        gpu,
+        &desc((fs_cutout, c"fs_cutout_vr"), true, scene::Blend::Opaque),
+    )?);
     let blend = made.add(scene::pipeline(
         gpu,
         &desc((fs_blend, c"fs_blend_vr"), false, scene::Blend::Alpha),
     )?);
     made.keep();
-    Ok((opaque, blend))
+    Ok([opaque, cutout, blend])
 }
 
 /// `push_model`'s layout for posed vertices: `order` and `uvs` per drawn
-/// vertex (opaque faces first), and how many are opaque.
-pub(crate) fn face_order(m: &PreparedModel) -> (Vec<u32>, Vec<[f32; 2]>, u32) {
-    let (opaque, blended): (Vec<&PreparedFace>, Vec<&PreparedFace>) =
-        m.faces.iter().partition(|f| !f.is_transparent());
+/// vertex, and where the passes end.
+pub(crate) fn face_order(m: &PreparedModel) -> (Vec<u32>, Vec<[f32; 2]>, Spans) {
+    let (faces, spans) = drawn_faces(m);
     let (mut order, mut uvs) = (Vec::new(), Vec::new());
-    for f in opaque.iter().chain(&blended) {
+    for f in &faces {
         for k in 0..3 {
             order.push(f.v[k]);
             uvs.push(f.uv[k]);
         }
     }
-    (order, uvs, opaque.len() as u32 * 3)
+    (order, uvs, spans)
 }
 
 impl Objects {
@@ -309,12 +343,8 @@ impl Objects {
                 vertex_lights(&o.model.mesh, sun)
             };
             let first = (verts.len() as u32) / VERTEX_BYTES;
-            let (opaque, total) = push_model(&mut verts, &p, &vl);
-            ranges.push(Range {
-                first,
-                opaque,
-                total,
-            });
+            let spans = push_model(&mut verts, &p, &vl);
+            ranges.push(Range { first, spans });
             texels.extend_from_slice(&p.texture_rgba);
         }
         let mut has_sprite = Vec::new();
@@ -324,12 +354,8 @@ impl Objects {
             let first = (verts.len() as u32) / VERTEX_BYTES;
             if sprite {
                 let p = PreparedModel::from_mesh(&sprite_mesh(&o.model.mesh, &o.sprite));
-                let (opaque, total) = push_model(&mut verts, &p, &[]);
-                ranges.push(Range {
-                    first,
-                    opaque,
-                    total,
-                });
+                let spans = push_model(&mut verts, &p, &[]);
+                ranges.push(Range { first, spans });
                 texels.extend_from_slice(&p.texture_rgba);
             } else {
                 ranges.push(Range::default());
@@ -380,14 +406,13 @@ impl Objects {
         let (set_layout, layout, pool, set) =
             model_set(gpu, globals_layout, textures_view, sampler, &ground)?;
         let (set_layout, layout, pool) = (made.add(set_layout), made.add(layout), made.add(pool));
-        let (opaque, blend) = model_pipelines(gpu, layout, render_pass)?;
+        let pipelines = model_pipelines(gpu, layout, render_pass)?;
         made.keep();
         let n = ranges.len();
         Ok(Self {
             set_layout,
             layout,
-            opaque,
-            blend,
+            pipelines,
             pool,
             set,
             vertices,
@@ -481,16 +506,13 @@ impl Objects {
                 &[self.vertices.buffer, self.instances[slot].buffer],
                 &[0, 0],
             );
-            for (pipeline, blended) in [(self.opaque, false), (self.blend, true)] {
+            for (pass, &pipeline) in self.pipelines.iter().enumerate() {
                 dev.cmd_bind_pipeline(cmd, gfx, pipeline);
                 for (r, b) in self.ranges.iter().zip(&self.batches) {
-                    let (start, end) = if blended {
-                        (r.opaque, r.total)
-                    } else {
-                        (0, r.opaque)
-                    };
-                    if end > start && b.count > 0 {
-                        dev.cmd_draw(cmd, end - start, b.count, r.first + start, b.first_instance);
+                    let v = r.spans.range(pass);
+                    if !v.is_empty() && b.count > 0 {
+                        let first = r.first + v.start;
+                        dev.cmd_draw(cmd, v.end - v.start, b.count, first, b.first_instance);
                     }
                 }
             }
@@ -504,8 +526,9 @@ impl Objects {
             for b in self.instances.iter().chain([&self.vertices, &self.ground]) {
                 gpu.destroy_buffer(b);
             }
-            dev.destroy_pipeline(self.opaque, None);
-            dev.destroy_pipeline(self.blend, None);
+            for &p in &self.pipelines {
+                dev.destroy_pipeline(p, None);
+            }
             dev.destroy_pipeline_layout(self.layout, None);
             dev.destroy_descriptor_pool(self.pool, None);
             dev.destroy_descriptor_set_layout(self.set_layout, None);
@@ -526,6 +549,7 @@ mod tests {
         for (e, s) in [
             ("vs", naga::ShaderStage::Vertex),
             ("fs_opaque_vr", naga::ShaderStage::Fragment),
+            ("fs_cutout_vr", naga::ShaderStage::Fragment),
             ("fs_blend_vr", naga::ShaderStage::Fragment),
         ] {
             let words = scene::wgsl(&src, e, s);

@@ -145,8 +145,8 @@ published and is not moved. Notes: `docs/releases/v0.8.4.md`.
 
 ### Fixed
 
-- Wii U: some models had holes in their textures. Only faces flagged as cutouts
-  are now see-through, as on the PC.
+- Wii U and 3DS: some models had holes in their textures. Only faces flagged as
+  cutouts are now see-through, as on the PC. Existing 3DS packs need no recook.
 - `url` is 2.5.9 in pc-ver, which fixes RUSTSEC-2026-0592 (stack overflow in
   `Url::origin()` on nested `blob:` URLs). The scheduled Audit workflow failed
   on main without it.

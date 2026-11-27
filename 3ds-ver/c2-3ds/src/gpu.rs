@@ -213,6 +213,17 @@ const fn transfer_flags(out: u8) -> u32 {
         | c3d::GX_TRANSFER_SCALING(sys::GX_TRANSFER_SCALE_NO)
 }
 
+/// On: only texels with alpha over a half are drawn (the cut-out key).
+fn alpha_test(on: bool) {
+    unsafe {
+        if on {
+            c3d::C3D_AlphaTest(true, sys::GPU_GREATER, 127);
+        } else {
+            c3d::C3D_AlphaTest(false, sys::GPU_ALWAYS, 0);
+        }
+    }
+}
+
 impl Gpu {
     pub fn new() -> Option<Self> {
         unsafe {
@@ -521,7 +532,7 @@ impl Gpu {
         unsafe {
             match b {
                 Blend::Cutout => {
-                    c3d::C3D_AlphaTest(true, sys::GPU_GREATER, 127);
+                    alpha_test(true);
                     c3d::C3D_AlphaBlend(
                         sys::GPU_BLEND_ADD,
                         sys::GPU_BLEND_ADD,
@@ -532,7 +543,7 @@ impl Gpu {
                     );
                 }
                 Blend::Alpha => {
-                    c3d::C3D_AlphaTest(false, sys::GPU_ALWAYS, 0);
+                    alpha_test(false);
                     c3d::C3D_AlphaBlend(
                         sys::GPU_BLEND_ADD,
                         sys::GPU_BLEND_ADD,
@@ -544,7 +555,7 @@ impl Gpu {
                 }
                 Blend::Add => {
                     // Cut-out texels still dropped (the sun's corners).
-                    c3d::C3D_AlphaTest(true, sys::GPU_GREATER, 127);
+                    alpha_test(true);
                     c3d::C3D_AlphaBlend(
                         sys::GPU_BLEND_ADD,
                         sys::GPU_BLEND_ADD,
@@ -672,6 +683,19 @@ impl Gpu {
             );
             c3d::C3D_DrawArrays(sys::GPU_TRIANGLES, first as i32, count as i32);
         }
+    }
+
+    /// Draws a model's faces: its first `solid` vertices with the texture's
+    /// key ignored (their black texels show), the rest up to `end` cut out by
+    /// it (`renderd3d.cpp: d3dFlushBuffer` alpha-tests only that batch). For
+    /// [`Blend::Cutout`] and [`Blend::Add`], whose alpha test it restores.
+    pub fn draw_faces(&mut self, buf: &LinearBuf<Vertex>, lit: Lit, solid: usize, end: usize) {
+        if solid > 0 {
+            alpha_test(false);
+            self.draw(buf, lit, 0, solid);
+            alpha_test(true);
+        }
+        self.draw(buf, lit, solid, end.saturating_sub(solid));
     }
 
     /// Draws `count` vertices (triangles) of a flat-coloured buffer, blended

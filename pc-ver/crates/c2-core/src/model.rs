@@ -34,6 +34,16 @@ impl PreparedFace {
     }
 }
 
+/// Where the draw passes end in a model's faces, once sorted by
+/// [`PreparedModel::sort_by_pass`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Passes {
+    /// Faces `0..solid` ignore the texture's key.
+    pub solid: usize,
+    /// Faces `solid..opaque` are cut out by it; the rest are blended.
+    pub opaque: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedModel {
     /// Rest pose in world units.
@@ -144,6 +154,21 @@ impl PreparedModel {
             positions,
             faces,
             texture_rgba,
+        }
+    }
+
+    /// Orders the faces solid, cutout, then blended, keeping each group's
+    /// order, for a renderer that switches its alpha test between them.
+    pub fn sort_by_pass(&mut self) -> Passes {
+        let pass = |f: &PreparedFace| match (f.is_cutout(), f.is_transparent()) {
+            (_, true) => 2,
+            (true, false) => 1,
+            (false, false) => 0,
+        };
+        self.faces.sort_by_key(pass);
+        Passes {
+            solid: self.faces.partition_point(|f| pass(f) < 1),
+            opaque: self.faces.partition_point(|f| pass(f) < 2),
         }
     }
 
@@ -384,6 +409,50 @@ mod tests {
         assert_eq!(m.texture_rgba.len(), 256 * 256 * 4);
         assert_eq!(&m.texture_rgba[..4], &[255, 255, 255, 255]);
         assert_eq!(m.texture_rgba[256 * 4 + 3], 0, "padding is transparent");
+    }
+
+    #[test]
+    fn faces_sort_into_draw_passes() {
+        use face_flags::{DOUBLE_SIDE, OPACITY, TRANSPARENT};
+        // `v[0]` tags each face with its place before sorting.
+        let flags = [
+            OPACITY,
+            0,
+            TRANSPARENT,
+            DOUBLE_SIDE,
+            OPACITY | TRANSPARENT,
+            OPACITY,
+        ];
+        let mut m = PreparedModel {
+            positions: vec![],
+            faces: flags
+                .iter()
+                .zip(0..)
+                .map(|(&flags, i)| PreparedFace {
+                    v: [i, 0, 0],
+                    uv: [[0.0; 2]; 3],
+                    flags,
+                })
+                .collect(),
+            texture_rgba: vec![],
+        };
+        assert_eq!(
+            m.sort_by_pass(),
+            Passes {
+                solid: 2,
+                opaque: 4
+            }
+        );
+        let order: Vec<u32> = m.faces.iter().map(|f| f.v[0]).collect();
+        assert_eq!(order, [1, 3, 0, 5, 2, 4]);
+        m.faces.clear();
+        assert_eq!(
+            m.sort_by_pass(),
+            Passes {
+                solid: 0,
+                opaque: 0
+            }
+        );
     }
 
     #[test]

@@ -10,13 +10,14 @@ use c2_core::dino::pose;
 use c2_core::effects::Effects;
 use c2_core::game::Hunt;
 use c2_core::model::{
-    car_anim_duration_ms, pose_car, pose_object, sprite_mesh, vertex_lights, PreparedModel,
+    car_anim_duration_ms, pose_car, pose_object, sprite_mesh, vertex_lights, Passes, PreparedModel,
     SPRITE_CELLS,
 };
 use c2_core::{CELL, H_SCALE};
 use c2_formats::car::Car;
 use c2_formats::cooked::parse_texture;
 use c2_formats::map::MAP_SIZE;
+use c2_formats::model::Mesh;
 use c2_formats::rsc::object_flags;
 use c2_vfs::Vfs;
 use glam::{Mat4, Vec3};
@@ -81,68 +82,74 @@ fn water_lit(phase: u8) -> [u8; 4] {
 /// (`renderd3d.cpp`, `almask`).
 const TRANSPARENT_ALPHA: u8 = 0x70;
 
-/// A model in GPU memory: opaque faces first, then transparent ones.
+/// A model in GPU memory: solid faces first, then cut-out, then
+/// transparent ones. `solid` and `opaque` (solid + cut-out) count vertices.
 struct Model {
     buf: LinearBuf<Vertex>,
+    solid: usize,
     opaque: usize,
     total: usize,
     tex: Option<Texture>,
 }
 
-/// Face corners of `p` posed at `pos` (or its rest pose), with `lights`
-/// (4 per vertex) as signed bytes. Returns (vertices, opaque count).
-fn corners(
-    p: &PreparedModel,
-    pos: Option<&[[f32; 3]]>,
-    lights: &[[f32; 4]],
-) -> (Vec<Vertex>, usize) {
+/// Face corners of `p` (in its face order) posed at `pos` (or its rest
+/// pose), with `lights` (4 per vertex) as signed bytes.
+fn corners(p: &PreparedModel, pos: Option<&[[f32; 3]]>, lights: &[[f32; 4]]) -> Vec<Vertex> {
     let pos = pos.unwrap_or(&p.positions);
     let mut out = Vec::with_capacity(p.faces.len() * 3);
-    let mut opaque = 0;
-    for pass in [false, true] {
-        for f in p.faces.iter().filter(|f| f.is_transparent() == pass) {
-            for k in 0..3 {
-                let v = f.v[k] as usize;
-                let lit = lights
-                    .get(v)
-                    .map_or([0; 4], |l| l.map(|x| x.clamp(-127.0, 127.0) as i8 as u8));
-                out.push(Vertex {
-                    pos: pos.get(v).copied().unwrap_or([0.0; 3]),
-                    uv: [f.uv[k][0], f.uv[k][1]],
-                    lit,
-                });
-            }
-        }
-        if !pass {
-            opaque = out.len();
+    for f in &p.faces {
+        for k in 0..3 {
+            let v = f.v[k] as usize;
+            let lit = lights
+                .get(v)
+                .map_or([0; 4], |l| l.map(|x| x.clamp(-127.0, 127.0) as i8 as u8));
+            out.push(Vertex {
+                pos: pos.get(v).copied().unwrap_or([0.0; 3]),
+                uv: [f.uv[k][0], f.uv[k][1]],
+                lit,
+            });
         }
     }
-    (out, opaque)
+    out
 }
 
 impl Model {
     /// Rewrites the vertices for a new pose (same faces, same order).
     fn repose(&mut self, p: &PreparedModel, pos: &[[f32; 3]], lights: &[[f32; 4]]) {
-        let (v, _) = corners(p, Some(pos), lights);
+        let v = corners(p, Some(pos), lights);
         if v.len() == self.total {
             self.buf.write(&v);
         }
     }
 
-    fn new(p: &PreparedModel, lights: &[[f32; 4]], tex: Option<Texture>) -> Option<Self> {
-        let (v, opaque) = corners(p, None, lights);
+    /// `passes`: from sorting `p`'s faces ([`PreparedModel::sort_by_pass`]).
+    fn new(
+        p: &PreparedModel,
+        passes: Passes,
+        lights: &[[f32; 4]],
+        tex: Option<Texture>,
+    ) -> Option<Self> {
+        let v = corners(p, None, lights);
         Some(Self {
             total: v.len(),
             buf: LinearBuf::from_slice(&v)?,
-            opaque,
+            solid: passes.solid * 3,
+            opaque: passes.opaque * 3,
             tex,
         })
+    }
+
+    /// With every face cut out by the key: the sun and moon, which are added
+    /// and have no flagged faces; the cut trims their texture's corners.
+    fn all_keyed(mut self) -> Self {
+        self.solid = 0;
+        self
     }
 
     fn draw(&self, gpu: &mut Gpu, lit: Lit) {
         let Some(t) = &self.tex else { return };
         t.bind();
-        gpu.draw(&self.buf, lit, 0, self.opaque);
+        gpu.draw_faces(&self.buf, lit, self.solid, self.opaque);
         if self.total > self.opaque {
             gpu.blend(Blend::Alpha);
             gpu.texenv(Some(TRANSPARENT_ALPHA));
@@ -157,8 +164,24 @@ impl Model {
 
 /// An animated model whose vertices are rewritten every frame.
 struct Posed {
+    /// Its faces sorted into `passes`.
     prepared: PreparedModel,
+    passes: Passes,
     tex: Option<Texture>,
+}
+
+impl Posed {
+    fn new(mesh: &Mesh, tex: Option<Texture>) -> Self {
+        let mut prepared = PreparedModel::from_mesh(mesh);
+        // The texture is on the GPU (from the .TX).
+        prepared.texture_rgba = Vec::new();
+        let passes = prepared.sort_by_pass();
+        Self {
+            prepared,
+            passes,
+            tex,
+        }
+    }
 }
 
 /// A `.CAR` drawn outside the herd (the ship, the water ring), with its own
@@ -172,13 +195,8 @@ struct Extra {
 impl Extra {
     fn load(vfs: &Vfs, car: &str, tex: &str) -> Option<Self> {
         let car = c2_formats::car::parse(&vfs.read(car).ok()?).ok()?;
-        let mut prepared = PreparedModel::from_mesh(&car.mesh);
-        prepared.texture_rgba = Vec::new();
         Some(Self {
-            posed: Posed {
-                prepared,
-                tex: load_texture(vfs, tex),
-            },
+            posed: Posed::new(&car.mesh, load_texture(vfs, tex)),
             car,
             bufs: Vec::new(),
         })
@@ -193,7 +211,7 @@ impl Extra {
             return;
         };
         let pos: Vec<[f32; 3]> = pos.iter().map(|p| p.map(|c| c * scale)).collect();
-        let (v, _) = corners(&self.posed.prepared, Some(&pos), &[]);
+        let v = corners(&self.posed.prepared, Some(&pos), &[]);
         if self.bufs.len() <= slot {
             self.bufs.resize_with(slot + 1, || None);
         }
@@ -206,7 +224,8 @@ impl Extra {
         };
         b.write(&v);
         t.bind();
-        gpu.draw(b, Lit::Signed, 0, b.len());
+        let solid = self.posed.passes.solid * 3;
+        gpu.draw_faces(b, Lit::Signed, solid, v.len());
     }
 }
 
@@ -392,13 +411,15 @@ impl World {
             .map(|(k, o)| {
                 let mut p = PreparedModel::from_mesh(&o.model.mesh);
                 p.texture_rgba = Vec::new();
+                let passes = p.sort_by_pass();
                 let unlit = object_flags::NO_LIGHT | object_flags::GROUND_LIGHT;
                 let vl = if o.info.flags & unlit != 0 {
                     Vec::new()
                 } else {
                     vertex_lights(&o.model.mesh, sun)
                 };
-                let m = Model::new(&p, &vl, load_texture(vfs, &format!("{dir}/OBJ{k}.TX")));
+                let tex = load_texture(vfs, &format!("{dir}/OBJ{k}.TX"));
+                let m = Model::new(&p, passes, &vl, tex);
                 extents.push(p.positions.iter().fold((0.0f32, 0.0f32), |(h, r), v| {
                     (h.max(v[1]), r.max(v[0].hypot(v[2])))
                 }));
@@ -421,11 +442,10 @@ impl World {
             .ok()
             .and_then(|d| c2_formats::three_df::parse(&d).ok())
             .and_then(|m| {
-                Model::new(
-                    &PreparedModel::from_mesh(&m.mesh),
-                    &[],
-                    load_texture(vfs, &format!("C2RS/{sun_name}.TX")),
-                )
+                let mut p = PreparedModel::from_mesh(&m.mesh);
+                let passes = p.sort_by_pass();
+                let tex = load_texture(vfs, &format!("C2RS/{sun_name}.TX"));
+                Model::new(&p, passes, &[], tex).map(Model::all_keyed)
             });
         let sprites = area
             .rsc
@@ -457,13 +477,7 @@ impl World {
                 .enumerate()
                 .map(|(i, c)| {
                     let c = c.as_ref()?;
-                    let mut prepared = PreparedModel::from_mesh(&c.mesh);
-                    // The texture is on the GPU (from the .TX).
-                    prepared.texture_rgba = Vec::new();
-                    Some(Posed {
-                        prepared,
-                        tex: load_texture(vfs, &tex(i)),
-                    })
+                    Some(Posed::new(&c.mesh, load_texture(vfs, &tex(i))))
                 })
                 .collect()
         };
@@ -492,14 +506,7 @@ impl World {
                 .read("C2RS/BINOC.3DF")
                 .ok()
                 .and_then(|d| c2_formats::three_df::parse(&d).ok())
-                .map(|m| {
-                    let mut prepared = PreparedModel::from_mesh(&m.mesh);
-                    prepared.texture_rgba = Vec::new();
-                    Posed {
-                        prepared,
-                        tex: load_texture(vfs, "C2RS/BINOC.TX"),
-                    }
-                }),
+                .map(|m| Posed::new(&m.mesh, load_texture(vfs, "C2RS/BINOC.TX"))),
             ring: Extra::load(vfs, "HUNTDAT/WCIRCLE2.CAR", "C2RS/RING.TX"),
             flat_buf: None,
             snow_buf: None,
@@ -1067,7 +1074,7 @@ impl World {
             let Some(pos) = pose::pose(c, car, anims) else {
                 continue;
             };
-            let (v, _) = corners(&sp.prepared, Some(&pos), &[]);
+            let v = corners(&sp.prepared, Some(&pos), &[]);
             let slot = &mut self.char_bufs[i];
             if slot.as_ref().is_none_or(|b| b.cap() < v.len()) {
                 *slot = LinearBuf::new(v.len());
@@ -1078,7 +1085,7 @@ impl World {
             let mv = *view * Mat4::from_translation(Vec3::from(c.pos)) * Mat4::from_rotation_y(a);
             gpu.set_model_view(&mv);
             tex.bind();
-            gpu.draw(buf, Lit::Signed, 0, buf.len());
+            gpu.draw_faces(buf, Lit::Signed, sp.passes.solid * 3, v.len());
         }
     }
 
@@ -1148,7 +1155,7 @@ impl World {
                 .iter()
                 .map(|v| [v[0] * widen, v[1], v[2] + z0])
                 .collect();
-            let (v, _) = corners(&b.prepared, Some(&cam), &[]);
+            let v = corners(&b.prepared, Some(&cam), &[]);
             if self.weapon_buf.as_ref().is_none_or(|x| x.cap() < v.len()) {
                 self.weapon_buf = LinearBuf::new(v.len());
             }
@@ -1161,7 +1168,7 @@ impl World {
             gpu.no_fog();
             gpu.depth(true, true);
             tex.bind();
-            gpu.draw(buf, Lit::Signed, 0, buf.len());
+            gpu.draw_faces(buf, Lit::Signed, b.passes.solid * 3, v.len());
             gpu.depth(true, false);
             return;
         }
@@ -1196,7 +1203,8 @@ impl World {
             })
             .collect();
         self.aim_point = cam.last().copied();
-        let (v, opaque) = corners(&model.prepared, Some(&cam), &[]);
+        let v = corners(&model.prepared, Some(&cam), &[]);
+        let opaque = model.passes.opaque * 3;
         if self.weapon_buf.as_ref().is_none_or(|b| b.cap() < v.len()) {
             self.weapon_buf = LinearBuf::new(v.len());
         }
@@ -1213,7 +1221,7 @@ impl World {
         gpu.no_fog();
         gpu.depth(true, true);
         tex.bind();
-        gpu.draw(buf, Lit::Signed, 0, opaque);
+        gpu.draw_faces(buf, Lit::Signed, model.passes.solid * 3, opaque);
         // See-through faces (a scope's glass) blended, as on PC.
         if v.len() > opaque {
             gpu.blend(Blend::Alpha);

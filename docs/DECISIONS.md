@@ -8994,10 +8994,34 @@ Nothing has run on a console or emulator.
   flash model's faces carry `sfOpacity`, so its black stays see-through.
 - **Unchanged.** `sfTransparent` faces are still cut out, not blended, on the
   Wii U. Atlas mips still average colour over keyed-in texels only.
-- **Still affected.** By code inspection, the 3DS (`Blend::Cutout` alpha-tests
-  every opaque face) and PC VR (`fs_opaque_vr`) apply the key to solid faces.
-  Neither is changed here.
+- **Still affected.** By code inspection, PC VR (`fs_opaque_vr`) applies the
+  key to solid faces. The 3DS: see the next entry.
 - **Tests.** `wiiu_resident_scenery::only_flagged_faces_are_cut_out`. The
   original-map scenery goldens were re-captured: with the cutout attribute
   forced back to 1 the previous hashes match, so no position, UV, light or
   vertex count changed.
+
+## 3DS: model texture cutouts apply per face (2026-11-27)
+
+- **Defect.** Found by code inspection after the Wii U report: `Blend::Cutout`
+  alpha-tested every opaque model face, so solid faces had holes at black
+  texels.
+- **Rule.** As the PC and Wii U. Each model's faces are sorted once at load into
+  solid, cutout and blended passes (`PreparedModel::sort_by_pass`, order kept
+  within a pass), and `Gpu::draw_faces` turns the alpha test off for the solid
+  range. Animals, scenery (including animated), weapons, binoculars, the ship
+  and the water ring use it. Far sprites, terrain and 2D drawing are unchanged.
+- **Sun and moon** stay alpha-tested whole (`Model::all_keyed`). They are added
+  to the sky, have no flagged faces, and the test trims their downscaled edges.
+- **Binoculars** have solid and see-through faces; the solid ones now draw
+  black texels. Their see-through faces are still cut out, not blended.
+- **Packs.** No cooker change: RGBA5551 keeps the colour of a keyed texel, so
+  existing packs draw correctly with the new app. Downscaled texels average
+  only the opaque sources, so a solid black patch's border can be a little
+  lighter than on the PC.
+- **Cost.** A model with both solid and cutout faces takes one more draw call.
+  In the original's five areas, up to about 195 scenery instances within the
+  24-cell model distance are such models, before view culling. Not measured on
+  hardware.
+- **Tests.** `model::tests::faces_sort_into_draw_passes`; the app builds. The
+  GPU state itself has no host test.

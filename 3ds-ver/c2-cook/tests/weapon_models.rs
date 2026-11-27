@@ -547,3 +547,62 @@ fn packs_of_either_age_read_as_their_builder_meant() {
         "{text}"
     );
 }
+
+#[test]
+fn a_damaged_or_unexpected_pack_loads_with_no_model_in_its_place() {
+    let s = Scratch::new("damaged");
+    let models = [("camo.car", 2, 2), ("camo_b.car", 9, 2)];
+    let dir = game(&s.0, "g", 2, TWO_MAPS, 1, &models);
+    let (new, sound, _) = parity(&s, &dir, &[], &[&dir]);
+    // The other model listed, but gone or not a model: that map has none,
+    // the first keeps its own, and `--check` fails.
+    for (tag, bytes) in [("gone", None), ("garbage", Some(b"not a model".to_vec()))] {
+        let mut entries: Vec<(String, Vec<u8>)> = new
+            .entries
+            .iter()
+            .filter(|(n, _)| *n != "C2RS/WALT0.CAR")
+            .map(|(n, (_, d))| (n.clone(), d.clone()))
+            .collect();
+        entries.extend(bytes.map(|b| ("C2RS/WALT0.CAR".to_string(), b)));
+        let out = s.0.join(format!("{tag}.c2pk"));
+        std::fs::write(&out, write_pack(&entries)).expect("write");
+        for c in contexts(&open(&out)) {
+            assert_eq!(c.model.is_some(), c.area == "AREA1", "{tag} {}", c.area);
+        }
+        let (ok, text) = check(&out);
+        assert!(
+            !ok && text.contains("MISSING: weapon 0: camo_b.car"),
+            "{tag}: {text}"
+        );
+    }
+    // Lines no cooker writes (bad or huge numbers, unknown keys, no value):
+    // read past, whatever they number.
+    let junk = "weapon_base.x = CAMO.CAR\nweapon_base.-1 = CAMO.CAR\n\
+        weapon_base.99999999999999999999999 = CAMO.CAR\nweapon_base.4000000000 = CAMO.CAR\n\
+        weapon_alt.abc = GHOST.CAR\nweapon_alt.-1 = GHOST.CAR\n\
+        weapon_alt.99999999999999999999999 = GHOST.CAR\nweapon_alt.4294967295 = GHOST.CAR\n\
+        weapon_alt = GHOST.CAR\nweapon_alt.7\nweapon_future.0 = 1\ncost.walt = x\n";
+    let mut entries: Vec<(String, Vec<u8>)> = new
+        .entries
+        .iter()
+        .map(|(n, (_, d))| (n.clone(), d.clone()))
+        .collect();
+    for (_, d) in entries.iter_mut().filter(|(n, _)| n == "C2RS/INFO.TXT") {
+        d.extend_from_slice(junk.as_bytes());
+    }
+    let out = s.0.join("junk.c2pk");
+    std::fs::write(&out, write_pack(&entries)).expect("write");
+    let junked = open(&out);
+    let read = contexts(&junked);
+    assert_eq!(read.len(), sound.len());
+    for (a, b) in read.iter().zip(&sound) {
+        assert_eq!(a.model, b.model, "{} {:?}", a.area, a.time);
+    }
+    // A listed model whose entries do not exist gives nothing.
+    let ghost = junked
+        .info
+        .weapon_model(0, "ghost.car")
+        .expect("listed in the text");
+    assert!(junked.vfs.read(&ghost.car).is_err());
+    assert!(check(&out).0);
+}

@@ -22,7 +22,8 @@ cargo run --release -p c2-cook -- --game ../source/c2-original --target o3ds --o
 #    options: --target n3ds|o3ds  --areas 1,2 (fewer areas, smaller pack)
 #             --mod DIR... or --recipe R.toml --mods DIR  (add-on mods)
 #             (--mods repeatable; --mods ID=FOLDER for one entry; a recipe with
-#             standalones: c2-pc recipe build ... --out DIR first, then --game DIR)
+#             standalones: c2-pc recipe build ... --out DIR first, then --game DIR;
+#             its add-ons go in that recipe: --mod over a built folder is refused)
 
 # 2. Build the app.
 export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM
@@ -275,6 +276,18 @@ bench 20,40,60 30   # the herd alone, 30 s per count, predation on and off
   aquatic animals; and what is left raises the picks' limits. So ambient
   animals are the first to go, and no animal is placed for a model that is
   not loaded. A pack cooked before these figures (pack 4) loads as before.
+- **Weapon models by hunt.** A Modder's Edition game can give a weapon another
+  model on some maps, at some times of day or with some animals picked (Fallen
+  Kings, Triassic MEE, Dangergrounds). The pack keeps each such model once
+  (`C2RS/WALT{n}`, with its texture, sounds and `cost.walt{n}`, `heap.walt{n}`;
+  a file that matches an earlier one byte for byte is stored once), and
+  `weapon_base.*` / `weapon_alt.*` lines in `INFO.TXT` say which model file is
+  which. The app takes the one its rules name for the hunt and loads and
+  charges that one only, so a hunt holds one model per carried weapon as
+  before. A pack cooked before this has no view model on those maps: cook it
+  again. The 0.7.1 app reads a new pack as it reads an older one. A model the
+  game itself lacks leaves the weapon without a view model,
+  as on PC; the cooker names it, and `--check` lists the hunts.
 - **Aquatic animals** (fish, sea animals and waders of Modder's Edition
   rules without a menu slot) come last, the cheapest species first, at most
   two of a species and four in all, on areas with water. Each is put in the

@@ -8,7 +8,9 @@ use std::collections::HashMap;
 /// model (by file, `C2RS/M/`) and weapon; calls by menu slot; `cost.*`
 /// (linear) and `heap.*` (main memory) lines; `dialect` for Modder's Edition
 /// rules; and the memory plan's figures (`heapbase.*`, `ambients.*`,
-/// `inst.*`).
+/// `inst.*`). A pack whose weapons change model between hunts adds
+/// `weapon_base.*` and `weapon_alt.*` lines and their entries; a build that
+/// doesn't read them plays the pack as one without them, so the version holds.
 pub const PACK_VERSION: u32 = 5;
 /// The oldest `pack` still read: 4 has no memory-plan figures, so its hunts
 /// load as they did before the plan (`budget::plan`).
@@ -19,6 +21,51 @@ pub fn kv(text: &str) -> HashMap<String, String> {
         .filter_map(|l| l.split_once('='))
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
         .collect()
+}
+
+/// A weapon model's name in `weapon_base.*` and `weapon_alt.*`: its
+/// `_RES.TXT` `file`, as the case-insensitive game files see it.
+pub fn weapon_key(file: &str) -> String {
+    file.trim().replace('\\', "/").to_ascii_uppercase()
+}
+
+/// Where the pack has one weapon view model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WeaponModel {
+    /// The `.CAR`.
+    pub car: String,
+    pub texture: String,
+    /// Sound `k` is `{sounds}{k}.PCM`.
+    pub sounds: String,
+    /// Its memory figures: `cost.{scope}` and `heap.{scope}`.
+    pub scope: String,
+}
+
+impl WeaponModel {
+    /// Weapon `index`'s own entries. The model is stored under its `file`;
+    /// the texture, sounds and figures under the weapon's number.
+    pub fn own(index: usize, file: &str) -> Self {
+        Self {
+            car: format!("HUNTDAT/WEAPONS/{file}"),
+            texture: format!("C2RS/WPN{index}.TX"),
+            sounds: format!("C2RS/SND/W{index}_"),
+            scope: format!("wpn{index}"),
+        }
+    }
+
+    /// Model `n` of those some hunts use in place of a weapon's own.
+    pub fn alternate(n: usize) -> Self {
+        Self {
+            car: format!("C2RS/WALT{n}.CAR"),
+            texture: format!("C2RS/WALT{n}.TX"),
+            sounds: format!("C2RS/SND/WALT{n}/"),
+            scope: format!("walt{n}"),
+        }
+    }
+
+    pub fn sound(&self, k: usize) -> String {
+        format!("{}{k}.PCM", self.sounds)
+    }
 }
 
 /// `C2RS/INFO.TXT`: what the cooker put in the pack.
@@ -38,7 +85,8 @@ pub struct PackInfo {
     /// Whether the pack has sounds (`c2-cook --no-sound` leaves them out).
     pub sound: bool,
     /// Linear memory a hunt may use, and what each piece takes (KiB):
-    /// `hunt` (always), `AREAn`, `m:{model}`, `wpn{i}`, `call{id}`.
+    /// `hunt` (always), `AREAn`, `m:{model}`, `wpn{i}`, `walt{n}`,
+    /// `call{id}`.
     pub linear_kb: usize,
     pub costs: HashMap<String, usize>,
     /// Main memory: the budget, each area's loading peak with the hunter
@@ -65,6 +113,13 @@ pub struct PackInfo {
     pub roam_areas: Option<HashMap<usize, Vec<String>>>,
     /// Whether the game has add-ons (`None` in older packs).
     pub addons: Option<bool>,
+    /// The model each weapon's own entries hold (`weapon_base.{i} = KEY`,
+    /// [`weapon_key`]).
+    pub weapon_bases: HashMap<usize, String>,
+    /// The models some hunts use instead (`weapon_alt.{n} = KEY`), by key.
+    /// Empty, with `weapon_bases`, in a pack whose weapons never change
+    /// model, and in packs from before the cooker packed the others.
+    pub weapon_alts: HashMap<String, usize>,
 }
 
 fn list(v: &str) -> Vec<String> {
@@ -110,7 +165,44 @@ impl PackInfo {
             }),
             addons: m.get("addons").map(|v| v.trim() != "0"),
             snow: list(&get("snow")),
+            weapon_bases: m
+                .iter()
+                .filter_map(|(k, v)| {
+                    Some((k.strip_prefix("weapon_base.")?.parse().ok()?, v.clone()))
+                })
+                .collect(),
+            weapon_alts: m
+                .iter()
+                .filter_map(|(k, v)| {
+                    Some((v.clone(), k.strip_prefix("weapon_alt.")?.parse().ok()?))
+                })
+                .collect(),
         }
+    }
+
+    /// The view model of weapon `index` in a hunt whose rules name `file`.
+    /// `None`: the pack doesn't have that model, and no other stands in for
+    /// it. A pack without alternates is read as it always was: the weapon's
+    /// own entries, with the model under `file` if the pack has it.
+    pub fn weapon_model(&self, index: usize, file: &str) -> Option<WeaponModel> {
+        if self.weapon_alts.is_empty() {
+            return Some(WeaponModel::own(index, file));
+        }
+        let key = weapon_key(file);
+        if self.weapon_bases.get(&index) == Some(&key) {
+            return Some(WeaponModel::own(index, file));
+        }
+        self.weapon_alts
+            .get(&key)
+            .map(|&n| WeaponModel::alternate(n))
+    }
+
+    /// Whose figures a hunt carrying weapon `index` takes. A weapon without
+    /// its model there keeps its own entries' (never less than it loads).
+    pub fn weapon_scope(&self, index: usize, file: &str) -> String {
+        self.weapon_model(index, file)
+            .unwrap_or_else(|| WeaponModel::own(index, file))
+            .scope
     }
 
     fn prefixed(m: &HashMap<String, String>, prefix: &str) -> HashMap<String, usize> {

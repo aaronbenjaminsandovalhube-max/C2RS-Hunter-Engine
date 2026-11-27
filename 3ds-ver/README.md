@@ -21,7 +21,8 @@ export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
 
 # 1. Cook a pack. --target o3ds for an Old 3DS / 2DS (works on every model), n3ds for New 3DS only.
 cargo run --release -p c2-cook -- --game PATH/TO/GAME --target o3ds --out GAME.c2pk
-#    add-ons:     --overlay "PATH/Carnivores 2" --mod ADDON --mod ADDON ...
+#    add-ons:     --overlay "PATH/Carnivores 2" --mod ADDON --mod ADDON ...  (all at once, over the
+#                 base game: a folder already built with add-ons or standalones takes no more)
 #    a recipe:    --recipe ../recipes/NAME.toml --mods DOWNLOADS   (each recipe's header has its command)
 #    over budget: --force writes it anyway; the 3DS menu then refuses picks that don't fit
 
@@ -111,7 +112,9 @@ not averages; the details are in [Hardware results](#hardware-results-2026-11-08
   animal and every roamer alone on each area, plus the trophy room and both survival modes. Each
   pick is also placed at dusk and at night (placement and target test only). Its last line,
   "N hunts with problems", counts every failed item, survival included; `NOTE:` lines are the
-  mod's intent, not failures.
+  mod's intent, not failures. It also looks up every weapon's view model on each area and time:
+  a model the game lacks (or a pack cooked before per-hunt weapon models) is a `NOTE:`; a model
+  the pack lists and cannot give fails the check.
 
 | Check finding | What it means on the 3DS | Real limit? |
 |---|---|---|

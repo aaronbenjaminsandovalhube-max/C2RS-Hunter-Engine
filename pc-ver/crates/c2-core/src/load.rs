@@ -184,14 +184,24 @@ pub fn weapons(vfs: &Vfs, res: &ResData) -> Vec<LoadedWeapon> {
 
 /// [`weapons`], reading the view model only for weapons `keep` accepts.
 pub fn weapons_with(vfs: &Vfs, res: &ResData, keep: &dyn Fn(usize) -> bool) -> Vec<LoadedWeapon> {
+    weapons_from(vfs, res, &|i, info| {
+        keep(i).then(|| format!("HUNTDAT/WEAPONS/{}", info.file))
+    })
+}
+
+/// [`weapons`], reading each view model from the path `model` gives it
+/// (`None`: no model), for packs that keep some models elsewhere.
+pub fn weapons_from(
+    vfs: &Vfs,
+    res: &ResData,
+    model: &dyn Fn(usize, &WeaponInfo) -> Option<String>,
+) -> Vec<LoadedWeapon> {
     res.weapons
         .iter()
         .enumerate()
         .map(|(i, d)| {
             let info = WeaponInfo::from_def(d);
-            let car = keep(i)
-                .then(|| optional_car(vfs, &format!("HUNTDAT/WEAPONS/{}", info.file)))
-                .flatten();
+            let car = model(i, &info).and_then(|p| optional_car(vfs, &p));
             let anims = car
                 .as_ref()
                 .map(|c| WeaponAnims::from_car(&info, c))

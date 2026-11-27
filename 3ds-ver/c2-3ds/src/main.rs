@@ -639,6 +639,7 @@ fn hunt(
         &game.cars,
         &game.keys,
         &game.weapon_cars,
+        &game.weapon_models,
     );
     world.stands = stands::Stands::new(vfs, &game);
     if world.stands.is_some() {

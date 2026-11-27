@@ -250,6 +250,13 @@ folders.
   are matched by key and position. Two mods changing the same entry
   differently is a conflict; the later mod wins.
 - The merged `_RES.TXT` is written in a normalised layout (comments dropped).
+- **Build everything in one step.** An add-on is read against the base game
+  it was made for, so give all add-ons together over that game (`--mod A
+  --mod B`, or one recipe). A folder already built with add-ons, or combined
+  from standalone games, takes no further add-ons: it does not record where
+  the base game's entries end, so a new weapon or animal would replace one
+  already there. `c2-pc` and `c2-cook` refuse and say how to build instead.
+  `--overlay` copies files over a game as they are, built or not.
 
 ## `mod.toml`
 Optional. Without one, the manifest is inferred. To see (or save) the

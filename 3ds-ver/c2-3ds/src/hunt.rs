@@ -30,7 +30,7 @@ pub const TICK_MS: u32 = 20;
 /// Most ticks run in one frame (40 ms of game time).
 pub const MAX_TICKS: u32 = 4;
 
-use crate::pack_info::kv;
+use crate::pack_info::{kv, WeaponModel};
 pub use crate::pack_info::{PackInfo, PACK_OLDEST, PACK_VERSION};
 
 impl PackInfo {
@@ -220,6 +220,9 @@ pub struct Game {
     /// Per character, the name its model is cooked under (`C2RS/M/`).
     pub keys: Vec<String>,
     pub weapon_cars: Vec<Option<Car>>,
+    /// Per weapon, where the pack has its model for this hunt (`None`: it
+    /// doesn't).
+    pub weapon_models: Vec<Option<WeaponModel>>,
     pub events: Vec<GameEvent>,
     acc_ms: f32,
     /// Ticks run by the last `update`.
@@ -595,7 +598,18 @@ impl Game {
         let res = &rules.res;
         progress("weapons");
         let carried = setup.carried();
-        let weapons = load::weapons_with(vfs, res, &|i| carried.contains(&i));
+        // `res` is resolved for this hunt: a weapon's model can depend on
+        // the area, the time of day and the picks (Modder's Edition rules).
+        let weapon_models: Vec<Option<WeaponModel>> = res
+            .weapons
+            .iter()
+            .enumerate()
+            .map(|(i, d)| info.weapon_model(i, d.file.as_deref().unwrap_or_default()))
+            .collect();
+        let weapons = load::weapons_from(vfs, res, &|i, _| {
+            let model = weapon_models.get(i)?.as_ref()?;
+            carried.contains(&i).then(|| model.car.clone())
+        });
         let mut weapon_cars = Vec::new();
         let mut weapon_info = Vec::new();
         for w in weapons {
@@ -698,6 +712,7 @@ impl Game {
             cars,
             keys,
             weapon_cars,
+            weapon_models,
             events: Vec::new(),
             acc_ms: 0.0,
             ticks_last: 0,

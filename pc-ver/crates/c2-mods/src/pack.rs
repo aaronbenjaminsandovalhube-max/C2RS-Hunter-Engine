@@ -1043,6 +1043,13 @@ pub fn build_with(
     mods: Vec<ModSource>,
     opts: &BuildOptions,
 ) -> Result<Pack, ModError> {
+    // `base_weapons` is part of the combine's record (`add_on_sources`);
+    // without it a game with others merged in takes no add-ons (C6-F5).
+    if !mods.is_empty() && opts.base_weapons.is_none() {
+        if let Some(base) = crate::combined_base::find(bases)? {
+            return Err(crate::combined_base::refusal(base, &mods));
+        }
+    }
     let mut vfs = vanilla(bases)?;
     let n_bases = bases.len();
     let mut notes = Vec::new();
@@ -1625,7 +1632,7 @@ fn pack_key(pack: &Pack) -> Result<String, ModError> {
         }
     }
     h.update(pack.report().as_bytes());
-    Ok(format!("{:x}", h.finalize()))
+    Ok(crate::recipe::hex_lower(&h.finalize()))
 }
 
 /// Where a pack is written before it replaces `out`: beside it.

@@ -8829,3 +8829,144 @@ On the cooked combined game above, 8 or 9 of the 24 menu entries (in menu order)
 
 `c2-mods` `tests/wiiu_capacity.rs` (6, synthetic: exact boundary, two classes, weapons and muzzle flash, ambient animals, a missing model, survival; four fail on the previous loader, two guard against false refusals) and `c2-core` `wiiu_menu` `a_pick_too_big_for_a_hunt_is_refused_on_the_menu` (fails on the previous menu). `wiiu_install::installs_open_and_hunt` now expects the refusal and hunts the most that fit. Not run on a console or Cemu.
 
+
+## C6-F4: 3DS weapon models by hunt
+
+**Scope.** `c2-cook` (`pack_weapons.rs`, `--check`, `--plan`), `c2-3ds` (pack reading, hunt load, sound, view model, memory plan), `c2-core` `load::weapons_from`, `c2-formats` (`mee::reachable`, `cooked::write_pack_sharing`). No change to saves, recipes, `_RES.TXT`, the weapon menu, PC or Wii U. Corrects the finding under C6-F2.
+
+### Cause
+
+The cooker read a Modder's Edition `_RES.TXT` once (area 1, day, every slot picked) and cooked only the file each weapon named there, with its texture, sounds and figures under the weapon's number. The app resolves the same `_RES.TXT` for the hunt being loaded, so where a weapon's block names another file it asked for a model the pack did not have. The weapon then had no view model, no sounds, and animation lengths of zero (`WeaponAnims::default`), and the hunt was charged for the other model. Fallen Kings (8 weapons, its maps 4 to 7), Triassic MEE (times of day and maps 7 and 8) and Dangergrounds (maps 2 to 6) do this, alone or combined.
+
+### Source semantics (local games)
+
+Weapon blocks condition their model on the area and the time of day only. None uses a pick (`charN`; synthetic tests cover it). A model file carries mesh, texture, animations and sounds, so those change together. A weapon's menu name, picture and text go by its number and do not change.
+
+| Game | Weapons with another model | Condition and file |
+|---|---|---|
+| Fallen Kings | Camo Pistol, Flechette Gun, Revolver Rifle, Tac Rifle, Scout Rifle, Tac Shotgun, VENOM, Blunderbuss | areas 4, 5, 6, 7 take `…pt2`, `…pt3`, `…pt6`, `…pt5`; VENOM takes `pt2` on both 4 and 5 |
+| Triassic MEE | all eight | dawn `red/…` (six weapons), night `white/…` (those six and G-LAR), areas 7 and 8 `central…` (all eight; written after the time blocks, so it wins there) |
+| Dangergrounds | all nine | per-weapon files on areas 2 to 6, several shared between a weapon's areas |
+| Original game, Genesis Redux, Map Ambient Demo 2 | none | |
+
+Combined area numbers follow C6-F2: after the original game's five maps, Fallen Kings' 4th to 7th are 9 to 12 (17 to 20 after Genesis Redux), and Triassic MEE's 7th and 8th are 12 and 13 (19 and 20 after Fallen Kings).
+
+One condition changes firing without a model: Triassic MEE's FN-FAL sets `optic`, `recoil`, `land_power` and `land_veloc` on area 9, which its menu does not list (inert in a combined game, D3). The app's resolver applies such values per hunt as before.
+
+### Options
+
+- **A model per area, chosen at cook time.** Rejected: conditions also name times of day and picked animals, so area copies miss cases and repeat the rest.
+- **A table in the pack from (area, time, weapon) to a model.** Rejected: picks would still need resolving, and it duplicates what the app's resolver already answers, with the chance of disagreeing with it.
+- **Each distinct model packed once, found by the file name the rules give** (chosen). The app already resolves the rules per hunt with the code PC uses, so no condition is stored or re-implemented. This is how animal models work.
+
+### Rule
+
+- A weapon's own entries are unchanged. Every other file its block can name on a packed area at any time of day, with every slot picked (`mee::reachable`; picking more only makes more blocks apply), goes in once as `C2RS/WALT<n>` with its texture, sounds and `cost.walt<n>` / `heap.walt<n>` (docs/FORMATS.md).
+- A block for a map the pack lacks, or for a word made inert (`area_unmappedN`, D3), names nothing.
+- A file the game lacks is not packed and nothing stands in for it: that hunt has the weapon without a view model, as on PC. The cooker prints the PC build's missing-model findings for weapons.
+- A hunt loads, and the memory plan charges, one model per carried weapon: the one its rules name. Other models are never loaded.
+- Entries of other models that match an earlier entry byte for byte are stored once (`write_pack_sharing`); packs without other models are written as before.
+
+### Compatibility
+
+`pack` stays 5: the change only adds entries and `INFO.TXT` lines.
+
+| | Pack from before | Pack with other models |
+|---|---|---|
+| App from before | unchanged | plays as the older pack did (it reads weapons by number; the other models are under names it never asks for) |
+| This app | read as before; those maps still lack the view model until recooked | every model |
+
+Games whose weapons keep one model cook to the same bytes as before.
+
+### Memory (Old 3DS)
+
+Resident weapon memory is one model per carried weapon, as before, and the loading sequence is unchanged. On every local game the other models' linear and main figures equal their weapon's own, so no hunt plan changed. A model that differs in size is charged as it is; a hunt that then does not fit is refused by the plan (`budget_tests`). Not counted by the plan, as for every entry: the pack index, which grew by up to 324 entries on these games.
+
+### Results (real games, Old and New 3DS targets)
+
+Eighteen games, built from local installs (`tests/real_weapon_models.rs`): Fallen Kings, Triassic MEE and Dangergrounds alone; the original game with each; Fallen Kings with Genesis Redux or Triassic MEE in both orders; Triassic MEE as an add-on over Fallen Kings; Fallen Kings and Genesis Redux in both orders with the Modder's Edition overlay, and with Map Ambient Demo 2 added both with and without that overlay; and an 89-area combined install. Add-ons are merged over the combined games as `c2-pc recipe build` does it. For every area, time and pick (none, slot 0, all) and every weapon, the model, texture and sounds the app selects were compared with those cooked from the file the rules name.
+
+- 254,754 contexts in 36 packs. 2,880 name a file the game lacks, all in the two Map Ambient Demo 2 games without the overlay (the add-on points four of the original weapons at the overlay's models). Of the other 251,874, 22,770 differed before (all no model) and none after.
+- Pack growth: 0.2 to 1.0 MiB where only Fallen Kings has other models (they differ by skin, so their meshes and sounds are stored once), 7.9 to 18.2 MiB with Triassic MEE or Dangergrounds.
+- Every entry and `INFO.TXT` line of the older cooker's pack is unchanged. `--plan` output is identical, including the Old 3DS hunts it refused before.
+- The costliest single weapon model takes 676 KiB linear and 2.3 MiB main memory on the Old 3DS target, 700 KiB and 4.3 MiB on the New.
+- The original game, with the Modder's Edition overlay, and Genesis Redux alone cook byte for byte as before. So do Wii U installs (the original game, and combined with Genesis Redux and Fallen Kings).
+
+The comparison reads each pack's own `_RES.TXT`; that a combined game's rules name what each source's name is C6-F2's test.
+
+### Tests
+
+`c2-cook` `tests/weapon_models.rs` (7, synthetic, CI: through the cooker binary, read with the app's `rules.rs` and `pack_info.rs`; six fail with the older cooker, the seventh asserts single-model games are unchanged), `budget_tests` (the charge at the budget boundary), `c2-formats` (resolver coverage, shared entries).
+
+### Found, not changed: an add-on merged over an already combined folder
+
+Passing Map Ambient Demo 2 to `c2-cook --mod` over a folder that `c2-pc recipe build` had combined replaces the combined game's 7th weapon with its Speargun: without the combine's record, the add-on's weapon number is read as that game's. A recipe listing the add-on appends it. The character form of this is under ADDON-FULLRES. Such a merge is refused since C6-F5.
+
+### Not established
+
+Nothing has run on a console or emulator: view models, sounds and animation on the affected maps are unverified there.
+
+## C6-F5: add-ons are not merged over a built game; 3DS pack compatibility
+
+**Scope.** The shared add-on merge in `c2-mods` (used by `c2-cook`, `c2-pc` and the launcher) and the cooker's usage text. No recipe, save, pack or registry format change.
+
+### Cause
+
+An add-on is read against the base game it was made for: `_RES.TXT` entries by name, then position, and menu files by number. The combine passes that base's boundaries to the merge (`Built`, through `add_on_sources`: weapons, characters, menu, areas, tables). A written folder does not hold them. `c2-cook --mod`, `c2-pc mod build` and `play --mod`, and a recipe without standalones merged straight over whatever folder they were given:
+
+- Over a combined game (base and Fallen Kings, real files), Map Ambient Demo 2's Speargun replaced Fallen Kings' Camo Pistol as weapon 7. The cooker wrote the pack and exited successfully.
+- Over a folder built with one add-on (synthetic), a second add-on's weapon replaced the first's. Given together over the base game, both are appended.
+
+The launcher does neither: with standalones it runs `c2-pc recipe build` and cooks that folder without add-ons, and otherwise passes all add-ons together over the base and overlays.
+
+### Options
+
+- **Make the direct merge keep identities.** Rejected: it needs a record the folder does not hold, so a new stored format and a second path for the combine's add-on rules.
+- **Refuse, naming the supported route** (chosen).
+
+### Rule
+
+- A base folder is a built game when an animal's model is under `MODS/` (a combined game; an add-on's own hunter model there has `ai` 0 and does not count), or its `MERGE_REPORT.md` lists add-ons in the load order. Each base and overlay folder is read on its own, so an overlay cannot hide one.
+- Merging add-ons over a built game is refused (`ModError::CombinedBase`), before anything is written. This includes a built game used as the base of a further combine that then adds add-ons.
+- Unchanged: the combine's own add-on merge, add-ons over a base game and its overlays, a built game without add-ons given, a folder built from a recipe with no add-ons, and `--overlay`. An overlay is a raw copy: its files, `_RES.TXT` included, replace the game's by design, and it is not guarded.
+- Recognition is by content. A folder assembled by hand with neither mark is merged as before; so is a built folder whose report was removed and which has no `MODS/` animal. A combined game passed around as a game of its own now takes add-ons only through a rebuild.
+
+### 3DS pack compatibility (C6-F4 entries)
+
+The pack version stays 5. Checked with the reader sources (`pack_info.rs`, `rules.rs`, the shared loader and file index) built from `v0.7.1`, from the `v0.8.0` tag and from this tree, over packs of base and Fallen Kings and of base and Triassic MEE cooked by this tree, by the cooker before C6-F4 and by `v0.7.1`. For every weapon of every area, time and pick (1,620 and 1,638 contexts) they compared model, texture, sounds, animation timings and memory figures, and the sound entries a sound load lists:
+
+| App | Pack | Result |
+|---|---|---|
+| `v0.7.1`, `v0.8.0` | with other models | identical to the same app reading either older pack |
+| this | older (either cooker) | identical to the old readers |
+| this | with other models | only the contexts without a model before (288 and 573) change: each now has one |
+
+The app's `sound.rs` and `world.rs` have no host build. By reading them: both released and current sound loads list only names without a folder (plus the area's), so `C2RS/SND/WALT{n}/` is never listed, and a weapon whose model or texture cannot be read is not drawn. `v0.7.0` uses the same pack version and was not run. Damaged and unexpected entries are covered by `tests/weapon_models.rs`: a missing or invalid alternate gives no model and fails `--check`; unparsable or huge `weapon_*` lines are ignored; no pack number indexes an array.
+
+### Memory (Old 3DS)
+
+Opening a pack, measured on a 64-bit PC (the 3DS is 32-bit, so its figures are lower; not measured there):
+
+| Game | Entries | File table and `INFO.TXT`, added | Peak while opening, added |
+|---|---|---|---|
+| base and Fallen Kings | 2,705 + 198 | 61 KiB (0.95 to 1.01 MiB) | 51 KiB |
+| base and Triassic MEE | 1,826 + 126 | 38 KiB | 34 KiB |
+
+About 310 bytes an entry, so at most about 100 KiB for the largest case (324 entries). The memory plan does not count the file index of any pack; the Old 3DS plan budgets 34 MiB of about 39 MiB of heap. Lookups are binary searches. Entries with identical bytes are stored once: base and Fallen Kings' other models name 29.4 MiB and store 0.24 MiB, Triassic MEE's 28.5 MiB and 16.7 MiB. A hunt still loads and is charged one model per carried weapon. In every local game the other models' figures equal their weapon's own, so a dearer model is covered by `budget_tests` only.
+
+### Results on the integrated tree
+
+`tests/real_weapon_models.rs`, 18 games for both targets: 36 packs, 256,356 contexts, 2,880 naming files the game lacks (reported by the cooker), 22,770 differing before C6-F4 and 0 after; no older entry or `INFO.TXT` line changed; `--plan` output identical, refusals included. The large combined game here is a newer local build (89 areas, 97 weapons) than C6-F4's. In the 28 packs of combined games checked, `_RES.TXT` and `_MENU.TXT` are byte-identical to the built folder's.
+
+`--check` with the final cooker, eight of these games for both targets (16 packs, each byte-identical to the parity run's): 12 pass. The four failures are files the games lack, not weapon models:
+
+- Base, Fallen Kings, Genesis Redux and Map Ambient Demo 2 without the Modder's Edition overlay: 1,000 hunts miss hunter and animal models that only the overlay ships, and four weapon models are reported absent. With the overlay the game passes.
+- The 89-map game (51,798 weapon hunts): one hunt misses an animal model that Fallen Kings' own `_RES.TXT` names (`ANIMALS/1PRIMARKIA//2TE/blank.car`) and does not ship.
+
+### Tests
+
+`c2-mods` `tests/combined_base.rs` (9, synthetic; the refusals fail without the check) and `combined_base` unit tests; `c2-cook` `tests/combined_input.rs` (4, through the cooker binary; the refusal fails with the previous cooker). `tests/loose.rs`' roamer test now passes the combine's record.
+
+### Not established
+
+Nothing has run on a console or emulator.

@@ -380,9 +380,12 @@ fn fixed(info: &PackInfo, rules: &HuntRules, req: &Request, heap: usize, hunters
             k.linear += info.cost(&format!("m:{key}"));
         }
     }
-    for w in &req.weapons {
-        k.linear += info.cost(&format!("wpn{w}"));
-        k.heap += info.heap(&format!("wpn{w}"));
+    // Each carried weapon's model in this hunt (`rules` are resolved for it).
+    for &w in &req.weapons {
+        let file = rules.res.weapons.get(w).and_then(|d| d.file.as_deref());
+        let scope = info.weapon_scope(w, file.unwrap_or_default());
+        k.linear += info.cost(&scope);
+        k.heap += info.heap(&scope);
     }
     // The targets' calls (sounds and button picture), loaded per pick.
     k.linear += (10..Bits::LEN)

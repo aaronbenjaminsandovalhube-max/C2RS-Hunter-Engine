@@ -15,7 +15,7 @@
 
 use crate::error::{FormatError, FormatErrorKind};
 use crate::reader::Reader;
-use alloc::{format, string::String, string::ToString, vec, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, string::ToString, vec, vec::Vec};
 
 pub const PACK_MAGIC: &[u8; 4] = b"C2PK";
 pub const PACK_VERSION: u32 = 1;
@@ -125,9 +125,19 @@ pub fn parse_pack(data: &[u8]) -> Result<Vec<(PackEntry, &[u8])>, FormatError> {
 /// Writes a pack. Entry names should be unique; offsets are assigned here.
 /// Data is aligned to 16 bytes.
 pub fn write_pack(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
+    write_pack_sharing(entries, |_| false)
+}
+
+/// [`write_pack`], storing once the bytes of an entry `shares` accepts (by
+/// name) when an earlier entry holds the same: both then point at them. The
+/// format is unchanged, as an entry is only a name and a range.
+pub fn write_pack_sharing(entries: &[(String, Vec<u8>)], shares: impl Fn(&str) -> bool) -> Vec<u8> {
     let index_len: usize = entries.iter().map(|(n, _)| 2 + n.len() + 8).sum();
     let mut offset = (PACK_HEADER_LEN + index_len).next_multiple_of(16);
     let mut out = Vec::new();
+    // Where each distinct piece of data goes, and which entries write theirs.
+    let mut first: BTreeMap<&[u8], usize> = BTreeMap::new();
+    let mut own = Vec::with_capacity(entries.len());
     out.extend_from_slice(PACK_MAGIC);
     out.extend_from_slice(&PACK_VERSION.to_le_bytes());
     out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
@@ -135,11 +145,17 @@ pub fn write_pack(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     for (name, data) in entries {
         out.extend_from_slice(&(name.len() as u16).to_le_bytes());
         out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(&(offset as u32).to_le_bytes());
+        let shared = first.get(data.as_slice()).copied().filter(|_| shares(name));
+        let at = shared.unwrap_or(offset);
+        out.extend_from_slice(&(at as u32).to_le_bytes());
         out.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        offset = (offset + data.len()).next_multiple_of(16);
+        if shared.is_none() {
+            first.entry(data).or_insert(offset);
+            offset = (offset + data.len()).next_multiple_of(16);
+        }
+        own.push(shared.is_none());
     }
-    for (_, data) in entries {
+    for ((_, data), _) in entries.iter().zip(own).filter(|(_, own)| *own) {
         out.resize(out.len().next_multiple_of(16), 0);
         out.extend_from_slice(data);
     }
@@ -322,6 +338,31 @@ mod tests {
         assert_eq!(got.ok(), Some(entries));
         assert!(parse_pack(&bytes[..20]).is_err());
         assert!(parse_pack(b"C2PKxxxx").is_err());
+    }
+
+    #[test]
+    fn shared_entries_store_their_bytes_once_and_read_back_the_same() {
+        let entries = vec![
+            ("BASE".to_string(), vec![7; 40]),
+            ("ALT/SAME".to_string(), vec![7; 40]),
+            ("ALT/OTHER".to_string(), vec![9; 40]),
+            ("TWIN".to_string(), vec![9; 40]),
+            ("ALT/EMPTY".to_string(), vec![]),
+        ];
+        let read = |bytes: &[u8]| {
+            parse_pack(bytes).ok().map(|v| {
+                v.into_iter()
+                    .map(|(e, d)| (e.name, d.to_vec()))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let plain = write_pack(&entries);
+        let shared = write_pack_sharing(&entries, |n| n.starts_with("ALT/"));
+        assert_eq!(read(&plain).as_ref(), Some(&entries));
+        assert_eq!(read(&shared).as_ref(), Some(&entries));
+        // One 48-byte aligned copy saved: only an accepted name shares.
+        assert_eq!(plain.len() - shared.len(), 48);
+        assert_eq!(write_pack_sharing(&entries, |_| false), plain);
     }
 
     #[test]

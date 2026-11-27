@@ -452,3 +452,47 @@ fn a_costly_first_variant_does_not_refuse_a_hunt_its_cheapest_fits() {
     assert!(p.fits);
     assert_eq!(p.huntables, vec![(VELO, 1), (ALLO, 1)]);
 }
+
+#[test]
+fn a_hunt_is_charged_the_weapon_model_its_rules_name() {
+    // Weapon 0's own entries hold `base.car`; some hunts name `alt.car`,
+    // which takes 600 KiB more linear memory and 300 KiB more main memory.
+    let info = |linear: usize, heap: usize| {
+        let mut i = pack(linear, heap, true);
+        i.weapon_bases.insert(0, "BASE.CAR".into());
+        i.weapon_alts.insert("ALT.CAR".into(), 0);
+        i.costs.insert("walt0".into(), 900);
+        i.heaps.insert("walt0".into(), 400);
+        i
+    };
+    let hunt = |file: &str| {
+        let mut r = rules(false);
+        r.res.weapons = vec![c2_formats::res_txt::WeaponDef {
+            file: Some(file.into()),
+            ..Default::default()
+        }];
+        r
+    };
+    let at = |linear: usize, file: &str| plan(&info(linear, 30000), &hunt(file), &three_picks());
+    // The budget the hunt fits exactly with the weapon's own model.
+    let own = at(FIXED + FLOOR, "base.car");
+    assert!(own.fits);
+    assert_eq!(own.used.linear, FIXED + FLOOR);
+    // The same console refuses the same picks on the other model's hunt, one
+    // KiB short included, and takes them with room for it.
+    assert!(!at(FIXED + FLOOR, "alt.car").fits);
+    assert!(!at(FIXED + FLOOR + 599, "alt.car").fits);
+    let other = at(FIXED + FLOOR + 600, "alt.car");
+    assert!(other.fits);
+    assert_eq!(other.used.linear, FIXED + FLOOR + 600);
+    assert_eq!(other.used.heap, own.used.heap + 300);
+    // So does the plan of a pack without the plan's figures.
+    let unplanned = |file: &str| {
+        let mut i = info(30000, 30000);
+        i.heap_bases.clear();
+        plan(&i, &hunt(file), &three_picks()).used.linear
+    };
+    assert_eq!(unplanned("alt.car"), unplanned("base.car") + 600);
+    // A model the pack lacks keeps the weapon's own figures.
+    assert_eq!(at(30000, "gone.car").used, at(30000, "base.car").used);
+}

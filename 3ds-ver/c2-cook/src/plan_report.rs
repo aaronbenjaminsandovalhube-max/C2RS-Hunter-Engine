@@ -123,8 +123,6 @@ pub fn report(pack: &Path) -> Result<()> {
     let info = PackInfo::parse(&String::from_utf8_lossy(&vfs.read("C2RS/INFO.TXT")?));
     let rules = Rules::load(&vfs)?;
     let inst = c2_core::load::rules(&vfs);
-    let mut guns: Vec<usize> = (0..rules.menu.weapons.len()).collect();
-    guns.sort_by_key(|&w| std::cmp::Reverse(info.cost(&format!("wpn{w}"))));
     println!(
         "{} ({}, pack {}): budget linear {:.0} / heap {:.0} MiB",
         pack.display(),
@@ -142,6 +140,13 @@ pub fn report(pack: &Path) -> Result<()> {
             .iter()
             .map(|d| c2_core::dino::DinoInfo::from_def(d).name)
             .collect();
+        // Costliest first, by each weapon's model on this area.
+        let mut guns: Vec<usize> = (0..rules.menu.weapons.len()).collect();
+        guns.sort_by_key(|&w| {
+            let file = hr.res.weapons.get(w).and_then(|d| d.file.as_deref());
+            let scope = info.weapon_scope(w, file.unwrap_or_default());
+            std::cmp::Reverse(info.cost(&scope))
+        });
         let rule_secrets: Vec<(usize, usize)> = inst
             .secrets_on(area)
             .filter_map(|s| {

@@ -460,9 +460,10 @@ pub struct Built {
     /// The base game's spawn, pack and trophy groups (the games' come
     /// after).
     pub base_groups: [usize; 3],
-    /// A base that was itself a combined game: this combine's record does
-    /// not say where its own base ends, so it takes no add-ons (C6-F5).
-    pub combined_base: Option<PathBuf>,
+    /// A base that already had games or add-ons merged in: this combine's
+    /// record does not say where its own base ends, so it takes no add-ons
+    /// (C6-F5).
+    pub merged_base: Option<crate::MergedBase>,
 }
 
 /// Builds the modpack: `bases` (vanilla, then the Modder's Edition overlay)
@@ -473,7 +474,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
             "unlisted huntables given for more games than there are",
         ));
     }
-    let combined_base = crate::combined_base::find(bases)?;
+    let merged_base = crate::combined_base::find(bases)?;
     let vfs = crate::vanilla(bases)?;
     let res = ResTxt::parse(&String::from_utf8_lossy(&vfs.read("HUNTDAT/_RES.TXT")?))?;
     // The base's menu: its `_MENU.TXT`, or its `_RES.TXT` when that lists
@@ -638,7 +639,7 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
         games: c.placed,
         base_menu: base_menu_res,
         base_groups,
-        combined_base,
+        merged_base,
     })
 }
 
@@ -704,7 +705,7 @@ pub fn add_on_sources(
     opts: &crate::BuildOptions,
 ) -> Result<crate::Pack> {
     use crate::res_merge::{block_id, Change};
-    if let Some(base) = built.combined_base.as_ref().filter(|_| !sources.is_empty()) {
+    if let Some(base) = built.merged_base.as_ref().filter(|_| !sources.is_empty()) {
         return Err(crate::combined_base::refusal(base.clone(), &sources));
     }
     let base_areas = built.base_areas;

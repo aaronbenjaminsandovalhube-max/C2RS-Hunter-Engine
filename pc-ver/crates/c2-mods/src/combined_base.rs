@@ -1,12 +1,14 @@
-//! A combined game is not a base for the add-on merge (C6-F5).
+//! A game with others merged into it is not a base for the add-on merge
+//! (C6-F5).
 //!
 //! An add-on is written against the base game: its `_RES.TXT` entries are
 //! read by name, then position, against the game it goes over, and its menu
-//! files go by number. In a game combined from standalones, the positions
-//! past the base's belong to other games, and only the combine's record
-//! ([`crate::standalone::Built`]) says where the base ends. A written folder
-//! does not carry that record, so merging over it would replace another
-//! game's weapons, animals, pictures and tables. It is refused instead.
+//! files go by number. In a game combined from standalones, or built with
+//! add-ons, the positions past the base's belong to those, and only the
+//! build knows where the base ends ([`crate::standalone::Built`] for a
+//! combine). A written folder does not carry that record, so merging over it
+//! would replace another game's or add-on's weapons, animals, pictures and
+//! tables. It is refused instead.
 //!
 //! Overlays are not refused: they are raw copies over the game, by design.
 
@@ -14,8 +16,17 @@ use std::path::{Path, PathBuf};
 
 use c2_formats::res_txt::{c_atoi, ResTxt};
 
-use crate::pack::{find_path, find_root, ModSource};
+use crate::pack::{find_path, find_root, ModSource, REPORT_FILE};
 use crate::ModError;
+
+/// A game folder with others merged into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedBase {
+    pub path: PathBuf,
+    /// The add-ons it was built with (its `MERGE_REPORT.md`); empty for a
+    /// game combined from standalones.
+    pub addons: Vec<String>,
+}
 
 /// Whether `res` is a combined game's: an animal's model is under the
 /// combine's `MODS/<game>/`. (An add-on's own hunter model goes there too,
@@ -28,20 +39,48 @@ fn is_combined_game(res: &ResTxt) -> bool {
     })
 }
 
-/// The first of `bases` (the game folder and its overlays) that holds a
-/// combined game. Each is read on its own, so an overlay laid over one does
-/// not hide it. A folder without a readable `_RES.TXT` is not one: the merge
-/// itself reports it.
-pub(crate) fn find(bases: &[PathBuf]) -> Result<Option<PathBuf>, ModError> {
+/// The add-ons a `MERGE_REPORT.md` lists in its load order: ``N. `id` ``
+/// lines. Its base layers are listed by name, without the backticks.
+fn reported_addons(report: &str) -> Vec<String> {
+    report
+        .lines()
+        .skip_while(|l| l.trim() != "## Load order")
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .filter_map(|l| {
+            let (n, rest) = l.split_once(". `")?;
+            n.parse::<usize>().ok()?;
+            Some(rest.split_once('`')?.0.to_string())
+        })
+        .collect()
+}
+
+/// The first of `bases` (the game folder and its overlays) that has games or
+/// add-ons merged into it. Each is read on its own, so an overlay laid over
+/// one does not hide it. A folder without a readable `_RES.TXT` is not one:
+/// the merge itself reports it.
+pub(crate) fn find(bases: &[PathBuf]) -> Result<Option<MergedBase>, ModError> {
     for base in bases {
-        let Some(file) = find_root(base)
-            .as_deref()
-            .and_then(|root| find_path(root, "HUNTDAT/_RES.TXT"))
-        else {
+        let Some(root) = find_root(base) else {
             continue;
         };
-        if is_combined_game(&read(&file)?) {
-            return Ok(Some(base.clone()));
+        let merged = |addons| {
+            Some(MergedBase {
+                path: base.clone(),
+                addons,
+            })
+        };
+        if let Some(file) = find_path(&root, "HUNTDAT/_RES.TXT") {
+            if is_combined_game(&read(&file)?) {
+                return Ok(merged(Vec::new()));
+            }
+        }
+        // `materialize` writes the report beside `HUNTDAT`.
+        if let Ok(report) = std::fs::read(root.join(REPORT_FILE)) {
+            let addons = reported_addons(&String::from_utf8_lossy(&report));
+            if !addons.is_empty() {
+                return Ok(merged(addons));
+            }
         }
     }
     Ok(None)
@@ -52,15 +91,26 @@ fn read(file: &Path) -> Result<ResTxt, ModError> {
     crate::detect::read_res(&data)
 }
 
-/// The refusal for `mods` over the combined game `base`.
-pub(crate) fn refusal(base: PathBuf, mods: &[ModSource]) -> ModError {
+fn quoted<'a>(ids: impl Iterator<Item = &'a str>) -> String {
+    ids.map(|id| format!("`{id}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The refusal for `mods` over `base`.
+pub(crate) fn refusal(base: MergedBase, mods: &[ModSource]) -> ModError {
+    let what = if base.addons.is_empty() {
+        "a game combined from standalones".to_string()
+    } else {
+        format!(
+            "a game already built with add-ons ({})",
+            quoted(base.addons.iter().map(String::as_str))
+        )
+    };
     ModError::CombinedBase {
-        base,
-        addons: mods
-            .iter()
-            .map(|m| format!("`{}`", m.manifest.info.id))
-            .collect::<Vec<_>>()
-            .join(", "),
+        base: base.path,
+        what,
+        addons: quoted(mods.iter().map(|m| m.manifest.info.id.as_str())),
     }
 }
 
@@ -73,6 +123,16 @@ mod tests {
         ResTxt::parse(&text)
             .map(|r| is_combined_game(&r))
             .unwrap_or(false)
+    }
+
+    #[test]
+    fn a_report_lists_its_add_ons_not_its_base_layers() {
+        let report = "# Merge report\n\n## Load order\n\n0. vanilla\n1. base overlay /games/me\n\
+                      2. `spear` \u{2014} Spear (1 file)\n3. `net` \u{2014} Net (1 file)\n\n## Conflicts\n\n\
+                      4. `not-a-layer`\n";
+        assert_eq!(reported_addons(report), ["spear", "net"]);
+        assert!(reported_addons("## Load order\n\n0. vanilla\n").is_empty());
+        assert!(reported_addons("1. `loose text`\n").is_empty());
     }
 
     #[test]

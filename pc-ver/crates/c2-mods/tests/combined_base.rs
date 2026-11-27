@@ -1,7 +1,8 @@
-//! C6-F5: add-ons merged straight over a combined game (`c2-cook --mod`,
-//! `c2-pc mod build`, `--recipe` over a combined folder) are refused, since
-//! they would replace another game's weapons by number; the recipe's own
-//! route (`add_on_sources`) and raw overlays work as before. Synthetic games.
+//! C6-F5: add-ons merged straight over a combined game, or over a folder
+//! built with add-ons (`c2-cook --mod`, `c2-pc mod build`, `--recipe` over
+//! such a folder), are refused, since they would replace weapons by number;
+//! the combine's own route (`add_on_sources`) and raw overlays work as
+//! before. Synthetic games.
 #![allow(clippy::expect_used)]
 
 mod weapon_fixtures;
@@ -157,7 +158,7 @@ fn the_combine_appends_the_add_on_and_keeps_hidden_weapons() {
     let w = World::new("cb-recipe");
     let addon = spear(&w);
     let built = w.build(&[&w.kings, &w.redux]);
-    assert_eq!(built.combined_base, None);
+    assert_eq!(built.merged_base, None);
     let before: Vec<(String, Vec<u8>)> = {
         let g = read(c2_mods::build(std::slice::from_ref(&w.out), Vec::new()).expect("alone"));
         g.defined()
@@ -210,7 +211,7 @@ fn a_combined_game_used_as_a_base_takes_no_add_ons() {
         &options(1),
     )
     .expect("a further combine");
-    assert_eq!(built.combined_base.as_ref(), Some(&w.out));
+    assert_eq!(built.merged_base.as_ref().map(|b| &b.path), Some(&w.out));
     let bases = [again.clone()];
     let result = c2_mods::standalone::add_on_sources(
         &again,
@@ -232,4 +233,77 @@ fn a_combined_game_used_as_a_base_takes_no_add_ons() {
         &Default::default(),
     );
     assert!(none.is_ok(), "a combine without add-ons is unchanged");
+}
+
+/// A second add-on made for the base game, its third weapon too.
+fn net_gun(w: &World) -> PathBuf {
+    let res = base_res().replace(
+        "}\ncharacters",
+        &format!(
+            "{}}}\ncharacters",
+            weapon("Net Gun", "net.car", "bullet6.tga", 3)
+        ),
+    );
+    let d = w.root.join("net");
+    write(
+        &d,
+        &[
+            ("HUNTDAT/_RES.TXT", res.as_bytes()),
+            ("HUNTDAT/WEAPONS/net.car", b"net model"),
+        ],
+    );
+    d
+}
+
+/// A built folder's weapons, by name.
+fn built_with(w: &World, folder: &str, addons: &[&PathBuf]) -> (PathBuf, Vec<String>) {
+    let bases = [w.base.clone()];
+    let pack = c2_mods::build(&bases, sources(&bases, addons)).expect("build");
+    let out = w.root.join(folder);
+    c2_mods::pack::materialize(&pack, &out).expect("write");
+    (out, weapon_names(&pack))
+}
+
+#[test]
+fn add_ons_are_not_stacked_on_a_folder_built_with_add_ons() {
+    let w = World::new("cb-stacked");
+    let (first, second) = (spear(&w), net_gun(&w));
+    // Together over the base game, both are appended.
+    let (_, together) = built_with(&w, "together", &[&first, &second]);
+    assert_eq!(together, ["Pistol", "Rifle", "Speargun", "Net Gun"]);
+    // One over a folder that already has the other would replace it.
+    let (one, _) = built_with(&w, "one", &[&first]);
+    let before = snapshot(&one);
+    let message = refused(std::slice::from_ref(&one), &[&second]);
+    for part in [
+        "already built with add-ons (`spear`)",
+        "`net`",
+        "--mod A --mod B",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert!(snapshot(&one) == before, "the built folder changed");
+    // Nor under a combine's add-ons.
+    let built = c2_mods::standalone::build(
+        std::slice::from_ref(&one),
+        std::slice::from_ref(&w.redux),
+        &w.root.join("over-one"),
+        &options(1),
+    )
+    .expect("combine");
+    assert_eq!(
+        built.merged_base.map(|b| b.addons),
+        Some(vec!["spear".to_string()])
+    );
+}
+
+#[test]
+fn a_folder_built_without_add_ons_takes_them() {
+    let w = World::new("cb-plain-build");
+    let addon = spear(&w);
+    let (plain, _) = built_with(&w, "plain", &[]);
+    let bases = [plain];
+    let g = read(c2_mods::build(&bases, sources(&bases, &[&addon])).expect("add-on"));
+    let names: Vec<String> = g.defined().into_iter().map(|d| d.0).collect();
+    assert_eq!(names, ["Pistol", "Rifle", "Speargun"]);
 }

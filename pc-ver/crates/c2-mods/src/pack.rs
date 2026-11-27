@@ -1044,7 +1044,7 @@ pub fn build_with(
     opts: &BuildOptions,
 ) -> Result<Pack, ModError> {
     // `base_weapons` is part of the combine's record (`add_on_sources`);
-    // without it a combined game cannot take add-ons (C6-F5).
+    // without it a game with others merged in takes no add-ons (C6-F5).
     if !mods.is_empty() && opts.base_weapons.is_none() {
         if let Some(base) = crate::combined_base::find(bases)? {
             return Err(crate::combined_base::refusal(base, &mods));

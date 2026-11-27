@@ -8970,3 +8970,13 @@ About 310 bytes an entry, so at most about 100 KiB for the largest case (324 ent
 ### Not established
 
 Nothing has run on a console or emulator.
+
+## 0.8.4 release: tag, changelog and save notice
+
+- **Tag.** The first published release is `v0.8.4`. The local `v0.8.0` tag (on the 0.8.0 draft commit, never pushed) is not moved. The `v0.8.4` tag goes on the final commit, after the hardware checks in `testing-needed.md` pass and the owner approves the release.
+- **Scope.** The 0.8.0 draft's changelog section and the work merged after it (the C-series add-on merges, the D-series Wii U and hunter-model fixes, the radar and species fixes) are one `0.8.4` section. `docs/releases/v0.8.0.md` stays as the draft's notes.
+- **Versions.** The PC, 3DS and Android workspaces are 0.8.4. The Android workspace had stayed at 0.5.3; its manifest is `versionName` 0.8.4, `versionCode` 804.
+- **Save notice.** The launcher keeps a list of one-time notices (`app/update_notice.rs`). The 0.8.4 notice asks for a save backup before upgrading or rebuilding a modpack; says older trophies can still load but are not guaranteed to show as before, since one made before the registry takes its animal from its old index until its first registry load (SPECIES-VARIANTS D41; a reordered instance keeps that index reading); and says a trophy hidden for a missing skin is not deleted (its registry token is kept). Storage cleanup removes only install and backup folders. The game does not check the age of a save, so this notice is the only warning; a version check would be a new feature.
+- **Save formats.** The release adds no save field. The trophy format is the 0.8.0 draft's (character index and registry token), and the C5 notes record no save format change.
+- **Gitleaks.** The history scan reports one `generic-api-key` match: `pc-ver/crates/c2-core/src/game/weapon_info.rs` at commit `165657b`, a test fixture's field name (the identifier `c2rs_allow_trophy`), not a credential. No allowlist is added. If it becomes disruptive, use a rule scoped to that file and finding, not a broad exception.
+- **Not established.** The hidden-trophy path and the save notice on a console, and a combined game's trophies after a rebuild, have only automated checks. Older trophies' identities are not guaranteed: see the save notice.

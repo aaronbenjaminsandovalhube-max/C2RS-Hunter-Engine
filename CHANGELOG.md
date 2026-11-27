@@ -2,30 +2,17 @@
 
 ## Unreleased
 
-Dependency fixes for the Dependabot pull requests and the audit failure on
-main. The version and release notes are set when this is tagged.
+Nothing yet.
 
-### Fixed
+## 0.8.4 — 2026-11-27
 
-- `url` is 2.5.9 in pc-ver, which fixes RUSTSEC-2026-0592 (stack overflow in
-  `Url::origin()` on nested `blob:` URLs). The scheduled Audit workflow failed
-  on main without it.
-
-### Changed
-
-- Dependencies: `zip` 9.8.2, `rfd` 0.18.0, `toml` 1.2.1, `toml_edit` 0.25.20
-  and `sha2` 0.11 (pc-ver). The 3DS and Android lockfiles are synced to the
-  new `sha2` version.
-- Digests are written as hex by `c2_mods::recipe::hex_lower`; sha2 0.11 output
-  no longer implements `{:x}`. The produced values are unchanged.
-
-## 0.8.0 — 2026-11-18
-
-The Advanced DHC OS UI (map, dinosaur and gun carousels) with Worlds (map
-groups), a species registry and the Variant manager, creature behavior with the
-hunter's trust, a weapon hands editor, a map editor for zone spawns, the Field
-Guide with hunter records, tallies and console support, Android on a PC base,
-and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
+The first published release of the Advanced DHC OS UI (map, dinosaur and gun
+carousels) with Worlds (map groups), a species registry and the Variant manager,
+creature behavior with the hunter's trust, a weapon hands editor, a map editor
+for zone spawns, the Field Guide with hunter records, tallies and console
+support, Android on a PC base, and a launcher storage view. It also carries the
+fixes made after the 0.8.0 draft. The draft's local `v0.8.0` tag was never
+published and is not moved. Notes: `docs/releases/v0.8.4.md`.
 
 ### Added
 
@@ -124,9 +111,43 @@ and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
   title. Saves and trophies are not migrated.
 - Wii U: a failed hunt load shows its reason and code on the title and returns
   to the menu with the hunter's picks, instead of stopping until HOME.
+- Add-ons are no longer merged over a built game. A folder that is a combined
+  game, or was built with add-ons, takes no further add-ons: `c2-cook --mod`,
+  `c2-pc mod build`, `play --mod` and a recipe without standalones refuse it and
+  name the supported route. Put every add-on in one recipe, or pass them together
+  over the base game (`c2-pc combine GAME... --base BASE --mod ADDON`). Raw
+  overlays are unchanged.
+- 3DS packs load a weapon's own model for the hunt it plays (per-map weapon
+  models). Packs cooked before this release need cooking again.
+- A hunt loads the first hunter and the hunters its animals' kills play on,
+  rather than every hunter model. A standalone's hunter models are kept, so its
+  kills play its own animations.
+- Radar: a map's authored visibility is honoured, and a "Secret dinos on radar"
+  setting controls whether secret animals show (`secret_radar` on the Wii U).
+- Variant manager: a grouped issue tree and a needs list. Species cautions and
+  orphans are listed.
+- Add-on merges keep the add-on's own pieces: same-named blocks stay distinct,
+  the add-on's `_MENU.TXT` is merged by its changes, its weapons are read against
+  the base game's and appended past it, its spawn, pack and trophy groups are
+  kept and their links follow, a new trophy table is written before the
+  characters, and area table blocks follow their areas.
+- Combined weapon conditions name their own game's maps, and a condition word a
+  game has nothing for is not used.
+- Wii U: a hunt that needs more models than the atlas holds is refused with a
+  message instead of failing; the menu offers the weapons its menu lists.
+- Dependencies: `zip` 9.8.2, `rfd` 0.18.0, `toml` 1.2.1, `toml_edit` 0.25.20 and
+  `sha2` 0.11 (pc-ver). The 3DS and Android lockfiles are synced to the new
+  `sha2` version. Digests are written as hex by `c2_mods::recipe::hex_lower`;
+  sha2 0.11 output no longer implements `{:x}`. The produced values are
+  unchanged.
+- Launcher: a second one-time notice covers saves and backups (see
+  Compatibility).
 
 ### Fixed
 
+- `url` is 2.5.9 in pc-ver, which fixes RUSTSEC-2026-0592 (stack overflow in
+  `Url::origin()` on nested `blob:` URLs). The scheduled Audit workflow failed
+  on main without it.
 - PC, Android: hunts and the 3D model viewers no longer need storage buffers in
   the vertex shader, which some older drivers lack (Mesa's r600, for Radeon HD
   5000 and 6000 series GPUs on Linux). The terrain, fog zones and model light
@@ -162,8 +183,52 @@ and a launcher storage view. Notes: `docs/releases/v0.8.0.md`.
   group owner's rules for every variant, so a custom-rarity albino scored as the
   normal skin.
 
+- Damaged or unexpected weapon-model packs load safely: a listed model that is
+  missing or not a model leaves that hunt without a view model (and fails
+  `--check`), and unreadable `weapon_*` lines are skipped.
+- A kill plays the hunter animation that the animal's own game gives it on that
+  map, not another game's.
+- A model key that a hunter and an animal share is charged the same way in any
+  order by the memory plan.
+- A menu weapon keeps its game's menu name and price, and a weapon the menu does
+  not list is not offered.
+- An animal that a condition turns into a context animal (AI 0) is carried into
+  the combined game.
+- A kill by a context animal is not recorded under the huntable species it
+  resembles.
+- Packed variants follow the combiner's indices, so a skin keeps its source's
+  identity. A category species' slot maps to the combined menu.
+- Wii U: the HuntChoice C header carries `secret_radar`, with its layout checked
+  on both sides. A locked setting keeps the player's own value.
+- Wii U: a condition header that a hunt meets stays conditional in the real-data
+  report, which tells full, partial, skipped and failed apart.
+
+### Compatibility
+
+- **Saves and backups.** Keep a copy of your save folder before you play this
+  version; the launcher shows a one-time notice that says so. On PC the save
+  folder is `c2rs` in your user data. Older trophies can still load, but are not
+  guaranteed to show as before: one made before the species registry takes its
+  animal from its old index until its first registry load, so changed animal
+  order or skins can change which animal it shows.
+  A trophy whose skin the instance no longer has is hidden, not deleted, and
+  returns when the skin does or when the recipe answers its rebind. Settings >
+  Storage removes only leftover install and backup folders.
+- **Combined games.** Rebuild a combined game and its add-ons from the recipe. A
+  build that adds an add-on to a folder already built with add-ons now stops
+  with an error (see Changed).
+- **3DS packs.** Packs cooked before this release need cooking again, for the
+  per-map weapon models.
+- **Recipes made before 0.8.0.** The launcher's notice and the Variant manager
+  list what changed, as in the 0.8.0 draft.
+
 ### Internal
 
+- `c2-cook` tests the add-on refusal through the cooker binary
+  (`tests/combined_input.rs`).
+- Regression test for `sha256_file` across read chunks.
+- Workspace versions are 0.8.4 for PC, 3DS and Android; the Android manifest
+  `versionCode` is 804.
 - `c2-parity --picked` takes plain menu slots; a slot past the last is refused.
 - The Field Guide's shared 2D book (`c2_core::dhc::book`) serves the 3DS and
   Wii U.

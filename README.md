@@ -12,7 +12,7 @@ A fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), wit
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
-**v0.8.0:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.0) · [Release notes](docs/releases/v0.8.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**v0.8.4:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.4) · [Release notes](docs/releases/v0.8.4.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
 
 ---
 
@@ -33,7 +33,7 @@ The core game is the original Carnivores 2. These optional features go beyond it
 - **Dynamic time:** an optional 60-minute day/night cycle, with night vision and a flashlight as equipment. See [Dynamic time](docs/DYNAMIC_TIME.md).
 - **Advanced Dinosaur Behavior and AI:** an advanced setting; today, predation (carnivores hunt herbivores). See [Predation](docs/MODDING.md#predation-carnivores-hunt-herbivores) and the [planned behavior](docs/BEHAVIOR.md).
 - **Survival:** Classic and Modded wave modes, and an optional hardcore night. See [Playing on PC](docs/PLAYING.md#survival).
-- **Mods, combined automatically:** add-ons, Modder's Edition games, standalone games and mobile-game animals in one install. See [Modding](docs/MODDING.md) and [recipes](#mods-and-recipes).
+- **Mods, combined automatically:** add-ons, Modder's Edition games, standalone games and mobile-game animals in one install. Build a combined game and its add-ons together through the recipe workflow: an add-on is refused over a game that is already combined. See [Modding](docs/MODDING.md) and [recipes](#mods-and-recipes).
 - **Multi ammo, advanced observer and map zoom:** PC options for tranquilizer splits, free-flying observer hunts and a zoomable map. See [PC options](docs/PLAYING.md#pc-options).
 - **3DS handheld settings:** "3DS friendly" animal detection range and a dinosaur run-speed slider. See [3DS](#nintendo-3ds).
 
@@ -81,7 +81,7 @@ The core game is the original Carnivores 2. These optional features go beyond it
 | Platform | State | Notes |
 |---|---|---|
 | **PC** (Linux; Windows experimental) | Playable, feature-rich | The full original game, plus add-ons, Modder's Edition and standalone games, Carnivores: Ice Age, mobile-game animals, survival and a balance editor. Bugs mostly appear when many mods are combined. |
-| **Nintendo 3DS** (homebrew) | Nearly complete | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Tested on real 3DS and 2DS hardware. |
+| **Nintendo 3DS** (homebrew) | Nearly complete | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; the combined-game and per-map weapon model checks for v0.8.4 are pending. |
 | **Wii U** (homebrew) | Demo, being optimized | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
 | **PC VR** (OpenXR) | Early first draft | Menus, hunt setup and walking the areas, with animals that hunt you. No weapons yet. Tested with a PS VR2 on Linux through Monado. |
 | **Android** | First build | The PC game in an APK, built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work. Tested on an Android device. See [`android-ver/README.md`](android-ver/README.md). |
@@ -94,9 +94,9 @@ Mobile conversion and mixed-mod compatibility still need gameplay testing. See t
 ## Get started on PC
 
 1. Download the bundle for your system from the
-   [v0.8.0 release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.0):
-   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.0/windows.zip)
-   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.0/linux.tar).
+   [v0.8.4 release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.4):
+   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.4/windows.zip)
+   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.4/linux.tar).
 2. Extract the **whole archive** into a writable folder and keep its files together.
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
 4. Choose **New instance**, select your own game folder (the one that contains `HUNTDAT/`), save, then press **Play**.

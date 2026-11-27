@@ -120,6 +120,11 @@ cargo run --release -p c2-pc -- play GAME --standalone GAME_DIR                 
 cargo run --release -p c2-pc -- play GAME --recipe ../recipes/c2-mee-addons.toml --mods DOWNLOADS --overlay "PATH/Carnivores 2"
 ```
 
+Give the add-ons of one game together: in one recipe, or in one command with several `--mod` flags.
+A folder that is already combined, or was built with add-ons, takes no `--mod`; the command stops and
+says how to build it instead. Build a combined game and its add-ons through the recipe workflow
+([MODDING.md](MODDING.md#how-mods-are-combined)).
+
 Add `--classic` to a `--recipe` command to play it as **Play Vanilla**: the same game, prices and
 saves, without the recipe's enhanced rules (predation, custom flee limits, spawn rules, locked
 settings) and with the opt-in enhancements in Options (teleport, dynamic time, multi ammo and the

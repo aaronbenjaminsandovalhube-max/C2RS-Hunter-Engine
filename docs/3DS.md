@@ -14,6 +14,10 @@
   `3ds-ver/Cargo.lock` pins the commits.
 
 ## Build and run
+
+Packs cooked before v0.8.4 need cooking again: a pack now loads each weapon's model for the hunt it plays.
+Its add-ons go in one recipe or on one `--mod` line over the base game; see [MODDING.md](MODDING.md).
+
 From `3ds-ver/`:
 ```
 # 1. Cook your game into a pack (runs on the PC): every area, animal and

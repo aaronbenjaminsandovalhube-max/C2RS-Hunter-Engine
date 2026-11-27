@@ -5,12 +5,14 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.8.0
+## Current milestone: v0.8.4
 
-v0.8.0 adds the Advanced DHC OS UI with Worlds (map groups), a species registry
-and the Variant manager, creature behavior phases 1 and 2, the Field Guide with
+v0.8.4 is the first published release of the 0.8.0 work: the Advanced DHC OS UI
+with Worlds (map groups), a species registry and the Variant manager, creature
+behavior phases 1 and 2, the Field Guide with
 hunter records and console support, Android on a PC base and a launcher storage
-view ([v0.8.0 notes](releases/v0.8.0.md)). v0.7.1 fixes the Wii U hunt setup's shared structure and the 3DS title page
+view ([v0.8.4 notes](releases/v0.8.4.md), which also carry the fixes made after the
+0.8.0 draft and the combined-game rule for add-ons). v0.7.1 fixes the Wii U hunt setup's shared structure and the 3DS title page
 layout, and brings CI back to green on the current stable toolchain
 ([v0.7.1 notes](releases/v0.7.1.md)). v0.7.0 added the survival switch,
 poisonous fog, scuba gear, advanced binoculars and the DHC OS field manual,

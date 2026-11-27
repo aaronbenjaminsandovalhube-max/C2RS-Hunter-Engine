@@ -275,7 +275,14 @@ impl Menu {
                     c.rect([r[0], r[1], r[2] * f.max(0.02), r[3]], look.on);
                 }
                 Item::Toggle(t) => {
-                    c.rect(r, if self.setting_on(t) { look.on } else { look.panel });
+                    c.rect(
+                        r,
+                        if self.setting_on(t) {
+                            look.on
+                        } else {
+                            look.panel
+                        },
+                    );
                 }
                 Item::Clear => c.rect(
                     r,

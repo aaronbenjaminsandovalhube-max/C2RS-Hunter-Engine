@@ -31,6 +31,11 @@ mod area_sounds;
 #[allow(dead_code)]
 mod budget;
 mod check;
+/// The 3DS Field Guide's places and file layout, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/guide_layout.rs"]
+#[allow(dead_code)]
+mod guide_layout;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
 /// written here.
@@ -46,11 +51,6 @@ mod rules;
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]
 mod title_layout;
-/// The 3DS Field Guide's places and file layout, tested here on the host.
-#[cfg(test)]
-#[path = "../../c2-3ds/src/menu/guide_layout.rs"]
-#[allow(dead_code)]
-mod guide_layout;
 mod wiiu;
 
 const USAGE: &str = "usage:
@@ -1394,7 +1394,11 @@ fn main() -> Result<()> {
             Some(p) => p.2 = p.2.or(k.menu),
             None => {
                 if vfs.resolve(&format!("HUNTDAT/{}", k.file)).is_some() {
-                    c.portrait(&vfs, &format!("HUNTDAT/{}", k.file), &format!("C2RS/MENU/R/{key}.TX"));
+                    c.portrait(
+                        &vfs,
+                        &format!("HUNTDAT/{}", k.file),
+                        &format!("C2RS/MENU/R/{key}.TX"),
+                    );
                 }
                 pictured.push((key, k.file.clone(), k.menu));
             }

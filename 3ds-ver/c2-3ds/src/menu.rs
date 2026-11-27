@@ -2227,7 +2227,9 @@ impl Menu {
             (Step::Area, _) => ("Pick a place and the time of day".into(), pal.dim),
             (Step::Animals, _) => ("Pick the animals to hunt".into(), pal.dim),
             (Step::Gear, _) => ("Pick weapons and gear".into(), pal.dim),
-            (Step::Title | Step::Settings | Step::Hunters | Step::Guide, _) => (String::new(), pal.dim),
+            (Step::Title | Step::Settings | Step::Hunters | Step::Guide, _) => {
+                (String::new(), pal.dim)
+            }
         };
         c.text(gpu, 8.0, 226.0, 1.0, col, &msg);
         self.c = c;

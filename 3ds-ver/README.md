@@ -21,7 +21,8 @@ export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
 
 # 1. Cook a pack. --target o3ds for an Old 3DS / 2DS (works on every model), n3ds for New 3DS only.
 cargo run --release -p c2-cook -- --game PATH/TO/GAME --target o3ds --out GAME.c2pk
-#    add-ons:     --overlay "PATH/Carnivores 2" --mod ADDON --mod ADDON ...
+#    add-ons:     --overlay "PATH/Carnivores 2" --mod ADDON --mod ADDON ...  (all at once, over the
+#                 base game: a folder already built with add-ons or standalones takes no more)
 #    a recipe:    --recipe ../recipes/NAME.toml --mods DOWNLOADS   (each recipe's header has its command)
 #    over budget: --force writes it anyway; the 3DS menu then refuses picks that don't fit
 

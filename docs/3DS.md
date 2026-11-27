@@ -22,7 +22,8 @@ cargo run --release -p c2-cook -- --game ../source/c2-original --target o3ds --o
 #    options: --target n3ds|o3ds  --areas 1,2 (fewer areas, smaller pack)
 #             --mod DIR... or --recipe R.toml --mods DIR  (add-on mods)
 #             (--mods repeatable; --mods ID=FOLDER for one entry; a recipe with
-#             standalones: c2-pc recipe build ... --out DIR first, then --game DIR)
+#             standalones: c2-pc recipe build ... --out DIR first, then --game DIR;
+#             its add-ons go in that recipe: --mod over a built folder is refused)
 
 # 2. Build the app.
 export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM
@@ -284,7 +285,8 @@ bench 20,40,60 30   # the herd alone, 30 s per count, predation on and off
   which. The app takes the one its rules name for the hunt and loads and
   charges that one only, so a hunt holds one model per carried weapon as
   before. A pack cooked before this has no view model on those maps: cook it
-  again. A model the game itself lacks leaves the weapon without a view model,
+  again. The 0.7.1 app reads a new pack as it reads an older one. A model the
+  game itself lacks leaves the weapon without a view model,
   as on PC; the cooker names it, and `--check` lists the hunts.
 - **Aquatic animals** (fish, sea animals and waders of Modder's Edition
   rules without a menu slot) come last, the cheapest species first, at most

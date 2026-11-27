@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use c2_formats::car::{self, Animation, Car};
 use c2_formats::model::{Mesh, Vertex};
-use c2_mods::{build, load_mod, vanilla};
+use c2_mods::{build, build_with, load_mod, vanilla, BuildOptions};
 
 const RES: &str = "weapons {\n{\n name = 'Pistol'\n power = 1\n}\n}\ncharacters {\n{\n name = 'Hunter'\n file = 'hunter.car'\n ai = 0\n}\n{\n name = 'Parasaurolophus'\n ai = 10\n}\n{\n name = 'Spinosaurus'\n file = 'spino.car'\n ai = 16\n}\n}\n.\n";
 
@@ -924,7 +924,14 @@ fn an_add_on_never_gives_a_combined_roamer_another_games_menu_slot() {
     );
     let bases = [base.clone()];
     let v = vanilla(&bases).expect("vanilla");
-    let pack = build(&bases, vec![load_mod(&v, &a).expect("add-on")]).expect("build");
+    // As the combine merges add-ons (`add_on_sources`): with its record of
+    // the base's weapons, without which a combined game takes none (C6-F5).
+    let record = BuildOptions {
+        base_weapons: Some(1),
+        ..Default::default()
+    };
+    let sources = vec![load_mod(&v, &a).expect("add-on")];
+    let pack = build_with(&bases, sources, &record).expect("build");
     let chars = characters(&pack);
     let slot = |name: &str| {
         let b = chars

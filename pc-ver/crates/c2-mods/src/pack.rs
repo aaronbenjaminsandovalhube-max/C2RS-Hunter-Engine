@@ -1043,6 +1043,13 @@ pub fn build_with(
     mods: Vec<ModSource>,
     opts: &BuildOptions,
 ) -> Result<Pack, ModError> {
+    // `base_weapons` is part of the combine's record (`add_on_sources`);
+    // without it a combined game cannot take add-ons (C6-F5).
+    if !mods.is_empty() && opts.base_weapons.is_none() {
+        if let Some(base) = crate::combined_base::find(bases)? {
+            return Err(crate::combined_base::refusal(base, &mods));
+        }
+    }
     let mut vfs = vanilla(bases)?;
     let n_bases = bases.len();
     let mut notes = Vec::new();

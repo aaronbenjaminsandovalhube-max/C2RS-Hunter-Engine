@@ -15,6 +15,7 @@ pub mod hunter;
 pub mod ice_age;
 pub use c2_formats::item_keys;
 mod area_merge;
+mod combined_base;
 pub mod legacy;
 pub mod loose;
 pub mod manifest;
@@ -76,6 +77,17 @@ pub enum ModError {
     NotAPack(PathBuf),
     #[error("standalone games: {0}")]
     Standalone(String),
+    /// Add-ons over a combined game without the combine's record
+    /// (`combined_base`).
+    #[error(
+        "{base} is a game combined from standalones, so add-ons cannot be merged over it ({addons}). \
+         An add-on's weapons, animals and menu files go by the numbers of the base game it was made \
+         for; the folder does not record where those end, so it would replace another game's. \
+         Build them together instead: list the add-on in the recipe that combines the games and run \
+         `c2-pc recipe build`, or run `c2-pc combine GAME... --base BASE --mod ADDON --out DIR`. \
+         Then use the built folder on its own, without add-ons."
+    )]
+    CombinedBase { base: PathBuf, addons: String },
 }
 
 /// An I/O error on `path` as [`ModError::Io`], for `map_err`.

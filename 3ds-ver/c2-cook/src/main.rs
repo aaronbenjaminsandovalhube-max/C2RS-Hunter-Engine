@@ -75,6 +75,9 @@ const USAGE: &str = "usage:
 
   --overlay  a game folder copied over GAME_DIR first (e.g. the Modder's
              Edition, which most add-ons are made for); repeatable
+  --mod      an add-on merged over GAME_DIR and the overlays; repeatable. Not
+             over a game combined from standalones: add it to the recipe that
+             combines them (`c2-pc recipe build`), then cook that folder
   --balance  prices and scores over the game (a balance file; see `c2-pc balance`)
   --menu-art the menu style: a game folder whose title art is used (Ice Age's)
   --phone-game  a game built from your APK (`c2-pc mobile-base`): with

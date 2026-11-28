@@ -5,6 +5,8 @@ timeout_seconds = 7200
 portable_c_tests = true
 capture_requires = ["build-engines"]
 original_requires = ["build-original-hook"]
+# Keep the Wine work folders (native-work/, several gigabytes) after the audit.
+# keep_native_work = true
 
 [[test]]
 name = "workspace-all-features"

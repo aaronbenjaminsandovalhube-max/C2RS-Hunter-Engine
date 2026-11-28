@@ -125,6 +125,51 @@ elif args[0] == 'pdf':
             names = [s['name'] for s in json.loads((output / 'audit.json').read_text())['steps']]
             self.assertEqual(names, ['build-engines', 'kill_animations-c2-rust'])
 
+    def native_stages(self, root, **extra):
+        """An original-engine tour and the same install's native textures, run
+        with a fake engine that makes a work folder as the real ones do."""
+        install, linked = root/'install', root/'users-folder'
+        install.mkdir(); linked.mkdir()
+        (linked/'document').write_text('the player\'s own')
+        fake = root/'fake-engine'
+        fake.write_text('#!' + sys.executable + '\n' + f'''
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+if '--work' in args:
+    work = Path(args[args.index('--work')+1])
+    (work/'prefix').mkdir(parents=True, exist_ok=True)
+    if not (work/'prefix/user').is_symlink():
+        (work/'prefix/user').symlink_to({str(linked)!r})
+''')
+        fake.chmod(0o755)
+        config = dict(portable_c_tests=False, regress=str(fake), pc=str(fake),
+                      game=[dict(id='genesis-redux', path=str(install), original=True,
+                                 scenarios=['tour', 'kills'])],
+                      textures=dict(original_input=str(root/'textures.json')),
+                      # Another id for the same install.
+                      original_texture=[dict(id='genesis', path=str(install), sources=['a'])], **extra)
+        audit = Audit(config, root/'audit')
+        audit.run()
+        works = {step['name']: step['argv'][step['argv'].index('--work')+1]
+                 for step in audit.steps if '--work' in step['argv']}
+        return audit, works, linked
+
+    def test_native_stages_of_one_game_share_a_work_folder_removed_afterwards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit, works, linked = self.native_stages(Path(tmp).resolve())
+            self.assertEqual(set(works), {'tour-genesis-redux-original', 'kills-genesis-redux-original',
+                                          'texture-original-genesis'})
+            self.assertEqual(set(works.values()), {str(audit.output/'native-work/genesis-redux')})
+            self.assertFalse((audit.output/'native-work').exists())
+            # A Wine prefix links to the user's folders: only the links go.
+            self.assertEqual((linked/'document').read_text(), 'the player\'s own')
+
+    def test_native_work_folders_can_be_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit, _, _ = self.native_stages(Path(tmp).resolve(), keep_native_work=True)
+            self.assertTrue((audit.output/'native-work/genesis-redux/prefix').is_dir())
+
     def test_gameplay_items_pair_by_name_and_keep_results_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

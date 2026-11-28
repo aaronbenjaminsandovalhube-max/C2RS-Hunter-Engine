@@ -221,7 +221,9 @@ the recognized Genesis build uses dynamic buffers with an adapter limit of
 8192. The original model texture limit remains 256×256.
 
 The runner uses its own game copy and Wine prefix and never alters the owned
-installation. Each run writes to a new private output directory. It renders
+installation. `--work` may be the work folder of an original gameplay run of the
+same install (the master audit shares one per game); before each capture the
+install's saves replace whatever hunter is in the copy. Each run writes to a new private output directory. It renders
 into a separate surface, with the **same integer animation time, camera target,
 distance, yaw, pitch, projection and background** as the Rust capture. Models
 are centered without terrain, AI, spawning, weapons or combat. The original

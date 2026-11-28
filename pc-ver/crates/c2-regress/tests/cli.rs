@@ -35,6 +35,60 @@ fn lists_games_and_their_status() {
     assert!(text.contains("fallen-kings") && text.contains("Planned"));
 }
 
+/// A binary run from another checkout (an older build, kept while the tree
+/// moves on) still records the commit it was built from.
+#[test]
+fn build_info_names_the_binarys_commit_not_the_checkouts() {
+    let repo = tmp("other-checkout");
+    let git = |args: &[&str]| {
+        let o = Command::new("git")
+            .current_dir(&repo)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .args([
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/nonexistent",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    };
+    git(&["init", "-q"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "unrelated"]);
+    let head = git(&["rev-parse", "--short=12", "HEAD"]);
+
+    let o = bin()
+        .arg("build-info")
+        .current_dir(&repo)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["checkout"]["commit"], head.as_str());
+    assert_eq!(v["checkout"]["dirty"], false);
+    let built = c2_regress::output::ENGINE_COMMIT;
+    if built == "unknown" {
+        assert!(v["build"]["commit"].is_null());
+    } else {
+        assert_eq!(v["build"]["commit"], built[..12]);
+        assert_ne!(v["build"]["commit"], head.as_str());
+    }
+    let binary = std::fs::read(env!("CARGO_BIN_EXE_c2-regress")).unwrap();
+    let hash = c2_mods::recipe::hex_lower(&<sha2::Sha256 as sha2::Digest>::digest(binary));
+    assert_eq!(v["build"]["binary_sha256"], hash.as_str());
+    std::fs::remove_dir_all(&repo).unwrap();
+}
+
 #[test]
 fn unsupported_games_are_reported_not_run() {
     for game in ["c1", "fallen-kings"] {

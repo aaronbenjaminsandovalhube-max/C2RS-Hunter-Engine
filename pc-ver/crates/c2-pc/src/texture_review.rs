@@ -34,8 +34,8 @@ pub fn run(
     limit: Option<usize>,
     keep_models: bool,
 ) -> Result<()> {
-    let engine_commit = env!("C2_ENGINE_COMMIT");
-    let engine_dirty = env!("C2_ENGINE_DIRTY") != "false";
+    let engine_commit = c2_regress::output::ENGINE_COMMIT;
+    let engine_dirty = c2_regress::output::engine_dirty();
     let text = std::fs::read_to_string(manifest)?;
     let mut config = Config::parse(&text)?;
     config.keep_models |= keep_models;
@@ -449,7 +449,7 @@ pub fn run(
     let adapter = gpu.adapter_info();
     write_json(
         &out.join("review.json"),
-        &json!({"kind":"private-texture-review","asset_type":config.asset_type(),"engine":"rust","engine_commit":engine_commit,"engine_dirty":engine_dirty,"schema":2,"human_approval":"pending","manifest":text,"adapter":adapter.name,"driver":adapter.driver,"resolution":[width,height],"channel_tolerance":tolerance,"allowed_changed_fraction":allowed,"animals":animals,"failures":failures,"errors":errors,"captures":records}),
+        &json!({"kind":"private-texture-review","asset_type":config.asset_type(),"engine":"rust","engine_commit":engine_commit,"engine_dirty":engine_dirty,"engine_binary_sha256":c2_regress::output::binary_sha256(),"schema":2,"human_approval":"pending","manifest":text,"adapter":adapter.name,"driver":adapter.driver,"resolution":[width,height],"channel_tolerance":tolerance,"allowed_changed_fraction":allowed,"animals":animals,"failures":failures,"errors":errors,"captures":records}),
     )?;
     println!("Review: {}", out.join("report.html").display());
     ensure!(

@@ -39,6 +39,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
 
 /// `work/game` holds a copy of `game` (made once per content hash), so
 /// the game's own files (logs, saves) are never written in the install.
+/// `work/game-source.json` records which install it is a copy of, as
+/// `tools/texture-review-original.py` does, so both can use one folder.
 pub fn game_copy(game: &Path, work: &Path, content_hash: &str) -> Result<PathBuf> {
     let dir = work.join("game");
     let stamp = work.join("game.content");
@@ -49,8 +51,22 @@ pub fn game_copy(game: &Path, work: &Path, content_hash: &str) -> Result<PathBuf
         copy_tree(game, &dir)?;
         std::fs::write(&stamp, content_hash)?;
     }
+    write_source(game, work)?;
     pin_config(&dir)?;
     Ok(dir)
+}
+
+fn write_source(game: &Path, work: &Path) -> Result<()> {
+    let Some(exe) = find_ci(game, "v_soft.ren") else {
+        return Ok(());
+    };
+    let source = std::fs::canonicalize(game)?;
+    let identity = serde_json::json!({
+        "source": source.to_string_lossy(),
+        "executable_sha256": super::sha_file(&exe),
+    });
+    std::fs::write(work.join("game-source.json"), identity.to_string())?;
+    Ok(())
 }
 
 /// Modder's Edition forks read `config.cfg`, whose `resolution` overrides
@@ -297,6 +313,37 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("BitBlt"));
+    }
+
+    #[test]
+    fn a_work_folder_is_reused_and_names_its_install() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("c2-work-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (game, work) = (root.join("install"), root.join("work"));
+        std::fs::create_dir_all(&game)?;
+        std::fs::create_dir_all(&work)?;
+        std::fs::write(game.join("V_SOFT.REN"), b"abc")?;
+        std::fs::write(game.join("trophy00.sav"), b"hunter")?;
+        let copy = game_copy(&game, &work, "one")?;
+        assert!(!copy.join("trophy00.sav").exists());
+        // Kept between stages while the game's content is the same.
+        std::fs::write(copy.join("marker"), b"")?;
+        assert_eq!(game_copy(&game, &work, "one")?, copy);
+        assert!(copy.join("marker").exists());
+        let identity: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(work.join("game-source.json"))?)?;
+        assert_eq!(
+            identity,
+            serde_json::json!({
+                "source": std::fs::canonicalize(&game)?.to_string_lossy(),
+                "executable_sha256":
+                    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            })
+        );
+        game_copy(&game, &work, "two")?;
+        assert!(!copy.join("marker").exists());
+        std::fs::remove_dir_all(&root)?;
+        Ok(())
     }
 
     #[test]

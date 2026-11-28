@@ -1,4 +1,6 @@
-//! Stamp the compiled engine, rather than whichever checkout runs the binary.
+//! Stamps the commit a binary was built from, so a run record names the code
+//! that ran, not whatever is checked out when it runs. `c2-pc` links this
+//! crate and reads the same stamp.
 use std::{path::Path, process::Command};
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {

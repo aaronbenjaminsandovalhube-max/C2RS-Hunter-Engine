@@ -22,9 +22,14 @@ usage:
   c2-regress run     --scenario FILE --game-id ID --game DIR [--out ROOT] [--repeat N]
                      [--label TEXT] [--no-render] [--size WxH] [--c2-pc PATH]
                         [--baseline RUN_DIR] [--thresholds FILE] [--same-state] [--inject FAULT]
-                     [--engine rust|original] [--hook-dir DIR]
+                     [--engine rust|original] [--hook-dir DIR] [--work DIR]
      --engine original: the game's own hunt executable under Wine, driven by
-     the hook (pc-ver/crates/c2-regress/original/build.sh)
+     the hook (pc-ver/crates/c2-regress/original/build.sh). --work: where the
+     game copy and Wine prefix are kept, one folder per game, reused between
+     runs (default: ROOT/_original/<game id>)
+  c2-regress build-info
+                     the commit this binary was built from and its hash, and
+                     the checkout it is run in
   c2-regress compare BASELINE_DIR CANDIDATE_DIR [--thresholds FILE] [--same-state]
                      [--fail-on-warn]
   c2-regress report  RUN_DIR
@@ -51,7 +56,7 @@ the visual comparison did not run though it could have (a baseline or
 candidate recorded without the render pass).";
 
 const SWITCHES: [&str; 4] = ["--no-render", "--fail-on-warn", "--same-state", "--replace"];
-const VALUE_FLAGS: [&str; 19] = [
+const VALUE_FLAGS: [&str; 20] = [
     "--area",
     "--baseline",
     "--c2-pc",
@@ -71,6 +76,7 @@ const VALUE_FLAGS: [&str; 19] = [
     "--size",
     "--thresholds",
     "--to",
+    "--work",
 ];
 
 struct Args {
@@ -352,7 +358,12 @@ fn run(a: &Args) -> Result<ExitCode> {
             .status()
             .with_context(|| format!("starting {}", exe.display()))?;
         match output::read_json(&dir.join("render.json")) {
-            Ok(r) if status.success() => render = Some(r),
+            Ok(r) if status.success() => {
+                if let Some(why) = output::build_mismatch(&r["build"]) {
+                    eprintln!("WARNING: {why}");
+                }
+                render = Some(r);
+            }
             _ => {
                 render_failed = true;
                 render_missing = Some(format!("the render pass failed: {status}"));
@@ -412,7 +423,9 @@ fn run_original(
     let label = a.get("--label").unwrap_or("");
     let dir = output::run_dir(root, file.id(), &def.id, "original-wine", label);
     std::fs::create_dir_all(&dir)?;
-    let work = root.join("_original").join(&def.id);
+    let work = a
+        .get("--work")
+        .map_or_else(|| root.join("_original").join(&def.id), PathBuf::from);
     let o = Original {
         file,
         def,
@@ -444,6 +457,15 @@ fn compare_cmd(a: &Args) -> Result<ExitCode> {
     let (word, code) = verdict(true, Some(&v), a.has("--fail-on-warn"));
     eprintln!("{word}");
     Ok(ExitCode::from(code))
+}
+
+fn build_info() -> Result<ExitCode> {
+    let v = serde_json::json!({
+        "build": output::build_info(),
+        "checkout": output::checkout_info(),
+    });
+    println!("{}", serde_json::to_string_pretty(&v)?);
+    Ok(ExitCode::SUCCESS)
 }
 
 /// `menu-parity`: `c2-pc menu-parity` in a fresh run folder, whose `data/`
@@ -561,6 +583,7 @@ fn main() -> ExitCode {
         "species" => species(&a),
         "run" => run(&a),
         "compare" => compare_cmd(&a),
+        "build-info" => build_info(),
         "report" => match a.words.first() {
             Some(d) => html::write(Path::new(d)).map(|()| ExitCode::SUCCESS),
             None => Err(anyhow::anyhow!("report takes RUN_DIR\n\n{USAGE}")),

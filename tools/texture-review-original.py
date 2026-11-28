@@ -287,6 +287,17 @@ def pin_config(game):
     path.write_text('\n'.join(lines + [f'{key} {value}' for key, value in pins.items()])+'\n')
 
 
+def restore_saves(source, game):
+    """The install's saves, whatever a shared work folder's earlier hunts left
+    (the regression tour writes a hunter of its own)."""
+    for path in list(game.iterdir()):
+        if path.suffix.lower() == '.sav':
+            path.unlink()
+    for path in source.iterdir():
+        if path.suffix.lower() == '.sav' and path.is_file():
+            shutil.copy2(path, game/path.name)
+
+
 def winpath(path):
     return 'Z:' + str(path.resolve()).replace('/', '\\')
 
@@ -453,6 +464,9 @@ def run(args):
             shutil.copytree(source_game, game, ignore=shutil.ignore_patterns(
                 '*.log', '*.ini', 'd3d9.dll', 'dxgi.dll', 'opengl32.dll', 'reshade-shaders'))
             stamp.write_text(json.dumps(identity))
+        restore_saves(source_game, game)
+        # A launch that writes no log must not be judged by an earlier hunt's.
+        (game/'c2hook.log').unlink(missing_ok=True)
         pin_config(game)
         copied_exe = ci(game, 'v_soft.ren')
         if sha(copied_exe) != identity['executable_sha256']:

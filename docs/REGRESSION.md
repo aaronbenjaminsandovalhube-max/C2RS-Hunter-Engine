@@ -31,7 +31,12 @@ above does not overwrite it. Run the Python command from the repository root.
 It prints the absolute path to the new master `report.html` before starting.
 Open that file locally after completion, or during the run to see completed
 steps. A full audit can take substantial time and disk space, especially the
-exhaustive animation captures and separate Wine game copies.
+exhaustive animation captures. The original-engine stages of one game install
+(gameplay scenarios and native textures) share a Wine work folder, prefix and
+game copy, in the audit's `native-work/`. These are working copies of several
+gigabytes with no results in them, so the audit removes them when it ends,
+also after a failure or an interruption. Set top-level
+`keep_native_work = true` to keep them (the native scene review needs one).
 
 To check configuration without starting tests or captures, or to choose an
 explicit new destination:
@@ -181,6 +186,7 @@ Synthetic orchestration/report tests (no game data, GPU or Wine):
 python3 -m unittest discover -s tools -p 'test_regression_audit.py'
 ```
 
+CI runs every `tools/test_*.py` (packages in `tools/requirements-test.txt`).
 These tests exercise continuation after failure, prerequisite blocking, timeouts,
 `--only`, capture pairing, coverage states, findings, review storage and the
 review server with synthetic fixtures. They do not establish visual fidelity
@@ -337,7 +343,9 @@ Only a scenario run does any of this; nothing in normal play calls it.
   and the sound logic run as normal. The render pass uses a silent audio
   output.
 - **Fresh profile**: a new in-memory player save, not the player's own. The
-  render pass uses default PC settings, not the saved ones.
+  render pass uses default PC settings, not the saved ones. Its data folder is
+  `data/` inside the run folder, empty at the start: it reads and writes nothing
+  in the user's data folder and imports no hunter save from the game folder.
 - Simulation time advances by fixed 10 ms ticks counted by the script. No
   wall-clock sleeps.
 
@@ -573,6 +581,9 @@ cargo build --release -p c2-pc -p c2-regress
 
 # Rebuild report.html of a run
 ./target/release/c2-regress report RUN_DIR
+
+# The commit a binary was built from and its hash, and the current checkout
+./target/release/c2-regress build-info
 ```
 
 `--game` is the folder that holds `HUNTDAT/`. No game path is built in.
@@ -604,7 +615,7 @@ comparisons.
 
 | File | Contents |
 |---|---|
-| `manifest.json` | Scenario id, version and file hash; game and area; platform; build (version, commit, dirty, profile); content hash and the hash of every game file read (`source_sha256`: the game folder's own file, where play generated the one read; see [Prepared games](#prepared-games)); seed; settings; hardware; renderer (adapter, backend, resolution). |
+| `manifest.json` | Scenario id, version and file hash; game and area; platform; the builds and checkout ([Build identity](#build-identity)); content hash and the hash of every game file read (`source_sha256`: the game folder's own file, where play generated the one read; see [Prepared games](#prepared-games)); seed; settings; hardware; renderer (adapter, backend, resolution). |
 | `metrics.json` | Result; functional counts; UI screens; simulation tick and per-section timings; render frame statistics; memory; determinism across repeats; `state_hash_version` and the checkpoint state hashes. |
 | `events.jsonl` | One line per stage start/end, action, check and checkpoint, by tick, from the headless run and the render pass (`source`). |
 | `tick_times.csv` | Headless: each tick's sections (`prof::SECTIONS`) and total, ms. |
@@ -614,6 +625,21 @@ comparisons.
 | `comparison.json`, `comparison/` | Against a baseline, with difference images. |
 | `report.html` | All of the above, readable in a browser. |
 | `render.json`, `render.log` | The render pass's own results, folded into the files above. |
+
+### Build identity
+
+`c2-regress` and `c2-pc` are stamped with their commit when built, so a record
+names the code that ran even after the checkout has moved on.
+
+| Field in `manifest.json` | Meaning |
+|---|---|
+| `build` | The `c2-regress` binary: version, `commit` and `dirty` (uncommitted or untracked files) as built, profile, `binary_sha256`. The run folder's name carries this commit. |
+| `render_build` | The same for the `c2-pc` binary that rendered. `null` without a render pass, or when `c2-pc` is too old to say. A build from other source than `c2-regress` prints a warning. |
+| `checkout` | The git checkout the run was started in: commit and dirty flag. It says nothing about the binaries. |
+| `original.hook_build` | Original-engine runs: the hashes of `c2hook.dll` and `c2launch.exe`, and the source `build.sh` built them from while its record still matches the hook. |
+
+Records made before 2026-11-28 have only `build`, with the commit of the
+checkout at run time.
 
 No video is recorded (`recording.mp4`): the renderer has no encoder, and
 adding one would add a heavy dependency.
@@ -831,9 +857,9 @@ non-identical Genesis repeats recorded on 2026-11-12 did not recur.
 display and no network, without gamescope. Audio falls back to none. Two runs
 gave identical state hashes, but 28 of 30 screenshots differed from each other
 by at most 4 levels per channel (up to 4% of pixels), inside the default
-tolerance; the cause was not examined. `c2-pc regress` imports the game
-folder's hunter saves into the user data folder when that folder has none, so
-give it a private `XDG_DATA_HOME`.
+tolerance; the cause was not examined. (At that time `c2-pc regress` also
+imported the game folder's hunter saves into an empty user data folder; it now
+keeps its data in the run folder.)
 
 ### 3DS in Azahar: go, with app changes
 
@@ -850,6 +876,7 @@ give it a private `XDG_DATA_HOME`.
   `[Miscellaneous] check_for_update_on_start=false`; `[UI] firstStart=false`,
   `confirmClose=false`, `enable_discord_presence=false`,
   `calloutFlags=4294967295`.
+- The app must be built with `--features autotest` to read a script.
 - Virtual SD: `$XDG_DATA_HOME/azahar-emu/sdmc/3ds/c2rs/` with the pack and
   `autotest.txt`, and any file at `sdmc/3ds/dspfirm.cdc`. Screenshots appear
   under `shots/` there; the log under `$XDG_DATA_HOME/azahar-emu/log/`.
@@ -975,7 +1002,9 @@ How it works (`pc-ver/crates/c2-regress/original/`, `src/original/`):
     session was locked. The screen is still read before the first frame.
 - A copy of the game folder (without wrapper DLLs, logs and saves) and a
   Wine prefix with an 800x600 virtual desktop are kept in
-  `regression-sim-recordings/_original/<game>/`. A run whose screenshots
+  `regression-sim-recordings/_original/<game>/`, or the folder `--work`
+  names, and reused. `tools/texture-review-original.py` can use the same
+  folder; it restores the install's saves in the copy first. A run whose screenshots
   are not 800x600 fails: the game did not run in the virtual desktop.
 - The stages are ours, as key presses with the original's default keys,
   with screenshots at the same checkpoint names. The tour does not read

@@ -66,6 +66,9 @@ pub struct Args<'a> {
 }
 
 pub fn run(a: &Args) -> Result<()> {
+    // The hunt loads a hunter on the way in. Without this it would be the
+    // user's, or the game folder's save copied into their data folder.
+    crate::save::isolate(Path::new(a.out).join("data"));
     let file = ScenarioFile::load(Path::new(a.scenario))?;
     let def = file.game(a.game_id)?;
     let s = file.for_game(def)?;
@@ -184,6 +187,7 @@ pub fn run(a: &Args) -> Result<()> {
     }
     let (_, peak) = c2_regress::metrics::process_memory();
     let render = json!({
+        "build": c2_regress::output::build_info(),
         "adapter": info.name,
         "backend": format!("{:?}", info.backend),
         "device_type": format!("{:?}", info.device_type),
@@ -206,3 +210,7 @@ pub fn run(a: &Args) -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "regress_tests.rs"]
+mod tests;

@@ -14,7 +14,9 @@ use serde_json::{json, Map, Value};
 use crate::game::Game;
 use crate::headless::RunData;
 use crate::metrics::{process_memory, unavailable, Stats};
-use crate::output::{build_info, event_json, hardware, stage_json, write_json, write_jsonl};
+use crate::output::{
+    build_info, checkout_info, event_json, hardware, stage_json, write_json, write_jsonl,
+};
 use crate::scenario_file::{GameDef, ScenarioFile};
 
 pub struct RunContext<'a> {
@@ -293,6 +295,9 @@ fn manifest(ctx: &RunContext) -> Value {
         "platform": ctx.platform,
         "mode": if ctx.render.is_some() { "headless+render" } else { "headless" },
         "build": build_info(),
+        // The PC renderer's own binary (`c2-pc regress`), which can be older.
+        "render_build": ctx.render.as_ref().map(|r| r["build"].clone()),
+        "checkout": checkout_info(),
         "content": { "sha256": ctx.game.content_hash, "files": files },
         "seed": s.seed,
         "settings": {

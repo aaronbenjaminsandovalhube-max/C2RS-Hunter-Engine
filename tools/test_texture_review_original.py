@@ -167,6 +167,20 @@ class NativeAdapterTests(unittest.TestCase):
             self.assertIn('custom keep\n', text)
             self.assertNotIn('renderer 1', text)
 
+    def test_a_shared_work_copy_gets_the_installs_saves_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            install, game = Path(tmp)/'install', Path(tmp)/'game'
+            install.mkdir(); game.mkdir()
+            (install/'trophy00.sav').write_bytes(b'owned')
+            # What a regression tour leaves in the folder it shares.
+            (game/'trophy00.sav').write_bytes(b'regression hunter')
+            (game/'TROPHY01.SAV').write_bytes(b'stray')
+            (game/'v_soft.ren').write_bytes(b'kept')
+            original.restore_saves(install, game)
+            self.assertEqual(sorted(p.name for p in game.iterdir()), ['trophy00.sav', 'v_soft.ren'])
+            self.assertEqual((game/'trophy00.sav').read_bytes(), b'owned')
+            self.assertEqual((install/'trophy00.sav').read_bytes(), b'owned')
+
     def test_pose_mismatch_is_a_capture_failure_even_when_native_image_exists(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as tmp:

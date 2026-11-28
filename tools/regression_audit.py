@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import time
@@ -39,6 +40,7 @@ class Audit:
         self.needed = {*config.get('capture_requires', []), *config.get('original_requires', [])}
         self.variables = dict(repo=repo, audit=self.output)
         self.steps, self.pairs = [], []
+        self.native_work = {}
         self.interrupted = False
 
     def save(self):
@@ -117,10 +119,36 @@ class Audit:
         except KeyboardInterrupt:
             self.interrupted = True
         finally:
+            self.discard_native_work()
             self.save()
         return 130 if self.interrupted else int(
             any(s['status'] != 'passed' for s in self.steps) or
             any(p['status'] != 'complete' for p in self.pairs))
+
+    def work_folder(self, game_path, name):
+        """One Wine work folder (prefix and game copy) per game install: every
+        original-engine stage of that game, gameplay and textures, reuses it."""
+        source = Path(expand(game_path, self.variables)).resolve()
+        return self.native_work.setdefault(source, self.output / 'native-work' / name)
+
+    def discard_native_work(self):
+        """Removes the working copies, gigabytes that every run rebuilds.
+        Captures and logs are in the stages' own folders."""
+        root = self.output / 'native-work'
+        if self.config.get('keep_native_work') or not root.is_dir():
+            return
+        # A stage stopped at its timeout can leave its prefix's server running.
+        for prefix in root.glob('*/prefix'):
+            try:
+                subprocess.run(['wineserver', '-k'], env=dict(os.environ, WINEPREFIX=str(prefix)),
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        # rmtree removes a prefix's links to the user's folders, never their targets.
+        try:
+            shutil.rmtree(root)
+        except OSError as exc:
+            print(f'Could not remove {root}: {exc}', flush=True)
 
     def testing(self):
         for step in self.config.get('test', []) + self.config.get('build', []):
@@ -160,6 +188,8 @@ class Audit:
                             '--game', expand(game['path'], self.variables), '--repeat', repeat,
                             '--engine', engine, '--out', str(target), '--c2-pc', pc,
                             '--label', 'audit']
+                    if engine == 'original':
+                        argv += ['--work', str(self.work_folder(game['path'], gid))]
                     if engine == 'rust' and game.get('baseline'):
                         argv += ['--baseline', expand(game['baseline'], self.variables)]
                     prerequisites = list(self.config.get('capture_requires', []))
@@ -187,7 +217,7 @@ class Audit:
             argv = ['python3', str(self.repo / 'tools/texture-review-original.py'),
                     '--reference', str(self.output / 'texture-original_input'),
                     '--game', expand(native['path'], self.variables), '--out', str(target),
-                    '--work', str(self.output / 'native-work' / native['id'])]
+                    '--work', str(self.work_folder(native['path'], native.get('game', native['id'])))]
             for source in native['sources']:
                 argv += ['--source', source]
             self.command(name, argv, requires=['texture-original_input', *self.config.get('original_requires', [])])

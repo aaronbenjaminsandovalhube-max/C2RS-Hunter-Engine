@@ -14,6 +14,16 @@ pub const MAX_PLAYERS: i32 = 10;
 /// writes saves into a scratch folder).
 pub static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// Set for a run that must start from an empty roster ([`isolate`]).
+static NO_IMPORT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+/// Keeps this run's player data in `dir` and imports no game folder's saves,
+/// so nothing of any player's is read or written (`c2-pc regress`).
+pub fn isolate(dir: PathBuf) {
+    let _ = DATA_DIR.set(dir);
+    let _ = NO_IMPORT.set(());
+}
+
 /// Per-user data directory: `$XDG_DATA_HOME/c2rs` (`~/.local/share/c2rs`),
 /// `%APPDATA%\c2rs` on Windows, `~/Library/Application Support/c2rs` on macOS.
 pub fn data_dir() -> PathBuf {
@@ -95,7 +105,8 @@ fn find_saves(dir: &Path) -> Vec<(i32, PathBuf)> {
 
 /// First run: copy the game's saves into our data dir.
 fn import(game_dir: &Path) {
-    if INSTANCE.get().is_some() || !find_saves(&saves_dir()).is_empty() {
+    if NO_IMPORT.get().is_some() || INSTANCE.get().is_some() || !find_saves(&saves_dir()).is_empty()
+    {
         return;
     }
     for (reg, p) in find_saves(game_dir) {

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use crate::game::Game;
 use crate::metrics::unavailable;
-use crate::output::{build_info, write_json, write_jsonl};
+use crate::output::{build_info, checkout_info, write_json, write_jsonl};
 use crate::scenario_file::{GameDef, ScenarioFile};
 use checks::{changed, load_bmp, AMMO, CALL_ICON, WHOLE};
 
@@ -340,6 +340,23 @@ fn record(
     Ok(!failed)
 }
 
+/// The hook binaries a run used. `build.sh` records the source they were
+/// built from; it is reported only while that record matches the hook.
+fn hook_build(dir: &Path) -> Value {
+    let hook = sha_file(&dir.join("c2hook.dll"));
+    let built = crate::output::read_json(&dir.join("hook-provenance.json"))
+        .ok()
+        .filter(|p| p["hook_sha256"] == hook.as_str());
+    let field = |k: &str| built.as_ref().map_or(Value::Null, |p| p[k].clone());
+    json!({
+        "c2hook_sha256": hook,
+        "c2launch_sha256": sha_file(&dir.join("c2launch.exe")),
+        "source_commit": field("engine_commit"),
+        "source_dirty": field("engine_dirty"),
+        "source_sha256": field("hook_source_sha256"),
+    })
+}
+
 /// What a run of the original was: scenario, game, the hunt executable and
 /// its command line, the hook and the game's files.
 pub(super) fn manifest(o: &Original, args: &str, exe: &Path, repeats: usize) -> Value {
@@ -356,6 +373,7 @@ pub(super) fn manifest(o: &Original, args: &str, exe: &Path, repeats: usize) -> 
         "platform": "original-wine",
         "mode": "original",
         "build": build_info(),
+        "checkout": checkout_info(),
         "original": {
             "hunt_executable": exe.file_name().map(|n| n.to_string_lossy().into_owned()),
             "hunt_executable_sha256": sha_file(exe),
@@ -363,6 +381,7 @@ pub(super) fn manifest(o: &Original, args: &str, exe: &Path, repeats: usize) -> 
             "frame_ms": script::FRAME_MS,
             "wine": wine_version,
             "hook": "c2hook.dll: virtual timeGetTime, scripted input, growable heap",
+            "hook_build": hook_build(o.hook_dir),
         },
         "content": { "sha256": o.game.content_hash, "files": files },
         "seed": unavailable("the original seeds rand() from its clock, which starts at a fixed value"),

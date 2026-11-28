@@ -369,10 +369,9 @@ part, were skipped or failed (CI prints it in the job summary; its own tests are
 run `python tools/real_data_report.py --require` (also sets `C2_REQUIRE_REAL_DATA`): a partial or
 skipped test then fails.
 
-Other asset-gated tests are not counted by the reporter and pass silently without their variable:
-`c2-core`'s Wii U and original-game tests (`C2_ORIGINAL_HUNTDAT`, `C2_WIIU_INSTALLS`),
-`radar_authored` (`C2_FALLEN_KINGS_RES`, `C2_BILEWATERS_RES`), `dialect_weapons`
-(`C2_GAMES_DIR`) and the `c2-regress` CLI test.
+Other asset-gated tests are not counted by the reporter and pass silently without their variable.
+[TEST-INVENTORY.md](TEST-INVENTORY.md) lists them, with every test entry point, its requirements
+and the ignored tests.
 
 Every `real_*` assertion that guards a defect also has a synthetic test that CI does run
 (`tests/condition_areas.rs`, `hunter_models.rs`, `table_merge*.rs`, `area_table.rs`,

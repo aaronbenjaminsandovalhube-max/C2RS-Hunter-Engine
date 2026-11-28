@@ -185,7 +185,7 @@ def archive_run(run, archive, reviewer, notes='', prune=False, role='rust', keep
     # particularly useful for duplicate animation frames and model copies.
     known = {}
     try:
-        with tarfile.open(temporary, 'w|xz', preset=6, format=tarfile.PAX_FORMAT) as tar:
+        with tarfile.open(temporary, 'x:xz', preset=6, format=tarfile.PAX_FORMAT) as tar:
             for name, info in files.items():
                 path = run / name
                 if digest(path) != info['sha256']:

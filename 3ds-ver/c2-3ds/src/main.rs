@@ -17,6 +17,7 @@ mod menu;
 mod pack_info;
 mod rules;
 mod save;
+mod script;
 mod settings;
 mod shot;
 mod sound;
@@ -37,7 +38,7 @@ use crate::draw2d::{Canvas, WHITE};
 use crate::gpu::Gpu;
 use crate::hunt::{Game, PackInfo, Pad, Setup, PACK_OLDEST, PACK_VERSION};
 use crate::menu::Menu;
-use crate::shot::Script;
+use crate::script::Script;
 use crate::ui::{Tap, Ui};
 use crate::world::{Poser, World};
 
@@ -413,7 +414,7 @@ impl Io<'_> {
         self.hid.scan_input();
         let (mut held, mut down) = (self.hid.keys_held(), self.hid.keys_down());
         if let Some(s) = self.script.as_ref() {
-            let (h, d) = s.keys(self.frame);
+            let (h, d) = shot::keys(s, self.frame);
             held |= h;
             down |= d;
         }
@@ -435,7 +436,10 @@ impl Io<'_> {
                 self.shot_n += 1;
                 format!("shot{:03}", self.shot_n)
             })
-            .or_else(|| self.script.as_ref().and_then(|s| s.shot(self.frame)))?;
+            .or_else(|| {
+                let s = self.script.as_ref()?;
+                s.shot(self.frame).map(str::to_string)
+            })?;
         let p = format!("{}/shots/{name}.tga", dir());
         Some(match shot::save_top(&p) {
             Ok(()) => format!("saved {p}"),
@@ -893,16 +897,16 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
         );
     }
     let mut gpu = Gpu::new().context("citro3d init failed")?;
+    let (script, mut note) = shot::load_script(dir());
     let mut io = Io {
         apt,
         gfx,
         hid,
-        script: Script::load(&format!("{}/autotest.txt", dir())),
+        script,
         frame: 0,
         touch: Touch::default(),
         shot_n: 0,
     };
-    let mut note = None;
     loop {
         let Some(setup) = menu(&vfs, &info, &mut gpu, &mut io, note.take())? else {
             return Ok(());

@@ -208,9 +208,20 @@ c2-3ds-builder --cia NAME --tools DIR --out SD_DIR [--target o3ds|n3ds] [--art-f
 Azahar runs the `.3dsx` directly (`azahar c2-3ds.3dsx`); put the pack in its
 SD folder (`~/.local/share/azahar-emu/sdmc/3ds/c2rs/`). Azahar gives a
 `.3dsx` 96 MiB even in Old 3DS mode, so it won't show Old 3DS memory
-problems; the cooker's measured peak is the check for those. An
-`autotest.txt` in the same folder drives the app without input and saves
-screenshots (format in `c2-3ds/src/shot.rs`):
+problems; the cooker's measured peak is the check for those.
+
+A test build drives itself from an `autotest.txt` in the same folder, without
+input, and saves screenshots:
+```
+cargo 3ds build --release -p c2-3ds --features autotest
+```
+Only that build reads the file. A release build ignores it and says so on the
+menu, so a script left on a card cannot take over a player's session; do not
+ship a test build. The script is read strictly (format in
+`c2-3ds/src/script.rs`): an unknown command or key, or a missing, extra or
+unreadable argument, refuses the whole script. The app then runs none of it,
+shows the line on the menu and writes it to `autotest-error.txt` beside the
+script.
 ```
 wait 120
 shot start
@@ -227,7 +238,8 @@ animals, placed and then gathered about the player, with frame times for
 each, then the herd stepped alone. Use an observer hunt (its health
 refills). Results are appended to `bench.txt` beside the packs; method and
 figures are in [PREDATION-PERF.md](PREDATION-PERF.md). The parts are also
-test-script commands, for use once a script has reached a hunt:
+test-script commands (test builds only), for use once a script has reached a
+hunt:
 ```
 animals 60          # make the main population 60 (as the game places them)
 animals 60 12       # ... and move them within 12 cells of the player

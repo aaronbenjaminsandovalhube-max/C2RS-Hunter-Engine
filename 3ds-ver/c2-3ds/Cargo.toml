@@ -5,6 +5,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Test builds only: read the app folder's `autotest.txt` and play it
+# (`src/script.rs`). Release builds ignore the file.
+autotest = []
+
 [lints.rust]
 # The GPU is driven through citro3d's C API.
 unsafe_code = "allow"

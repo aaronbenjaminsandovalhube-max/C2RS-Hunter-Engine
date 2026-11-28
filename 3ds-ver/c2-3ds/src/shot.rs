@@ -1,27 +1,16 @@
 //! Screenshots (L+SELECT, for bug reports) and the test script
-//! (`sdmc:/3ds/c2rs/autotest.txt`, used to check builds in an emulator).
+//! (`sdmc:/3ds/c2rs/autotest.txt`, used to check builds in an emulator;
+//! its format is in `script.rs`).
 //!
-//! Script lines, each taking effect after the previous one's frames:
-//! ```text
-//! wait 120            # do nothing for 120 frames
-//! hold up+r 60        # hold keys: a b x y l r zl zr start select
-//!                     #   up down left right (D-Pad), press = first frame only
-//! press a             # one frame
-//! shot NAME           # save shots/NAME.tga
-//! cam X Z ALPHA BETA   # put the hunter there (world units, radians), paused
-//! tap X Y             # tap the bottom screen at pixel (X, Y)
-//! animals 60 [CELLS]  # in a hunt: 60 animals, or 60 within CELLS of you
-//! prof NAME           # in a hunt: frame times since the last command
-//! bench 20,40,60 [S]  # in a hunt: the herd alone, S seconds per count
-//! quit
-//! ```
-//! The last three write to `bench.txt` (`bench.rs`).
+//! Only a build with the `autotest` feature reads the script. In any other
+//! build a file left on the card does nothing but say so on the menu, so it
+//! cannot take over a player's session.
 
 use std::io::Write;
 
 use ctru::prelude::KeyPad;
 
-use crate::bench::Cmd;
+use crate::script::{Button, Script};
 
 /// Writes the top screen (400x240) as a TGA, and the bottom one (320x240)
 /// next to it as `<name>_b.tga`.
@@ -67,144 +56,56 @@ fn save(screen: ctru_sys::gfxScreen_t, width: usize, path: &str) -> std::io::Res
     std::fs::File::create(path)?.write_all(&out)
 }
 
-enum Step {
-    Wait,
-    Hold(KeyPad, u32),
-    Press(KeyPad),
-    Shot(String),
-    /// Put the hunter at world (x, z) looking (alpha, beta) and pause.
-    Cam([f32; 4]),
-    Tap(f32, f32),
-    Bench(crate::bench::Cmd),
-    Quit,
-}
-
-pub struct Script {
-    /// Each step with the frame it starts on.
-    steps: Vec<(u32, Step)>,
-}
-
-fn keys(s: &str) -> KeyPad {
-    s.split('+').fold(KeyPad::empty(), |k, n| {
-        k | match n.trim().to_ascii_lowercase().as_str() {
-            "a" => KeyPad::A,
-            "b" => KeyPad::B,
-            "x" => KeyPad::X,
-            "y" => KeyPad::Y,
-            "l" => KeyPad::L,
-            "r" => KeyPad::R,
-            "zl" => KeyPad::ZL,
-            "zr" => KeyPad::ZR,
-            "start" => KeyPad::START,
-            "select" => KeyPad::SELECT,
-            "up" => KeyPad::DPAD_UP,
-            "down" => KeyPad::DPAD_DOWN,
-            "left" => KeyPad::DPAD_LEFT,
-            "right" => KeyPad::DPAD_RIGHT,
-            _ => KeyPad::empty(),
+fn pad(buttons: &[Button]) -> KeyPad {
+    buttons.iter().fold(KeyPad::empty(), |k, b| {
+        k | match b {
+            Button::A => KeyPad::A,
+            Button::B => KeyPad::B,
+            Button::X => KeyPad::X,
+            Button::Y => KeyPad::Y,
+            Button::L => KeyPad::L,
+            Button::R => KeyPad::R,
+            Button::Zl => KeyPad::ZL,
+            Button::Zr => KeyPad::ZR,
+            Button::Start => KeyPad::START,
+            Button::Select => KeyPad::SELECT,
+            Button::Up => KeyPad::DPAD_UP,
+            Button::Down => KeyPad::DPAD_DOWN,
+            Button::Left => KeyPad::DPAD_LEFT,
+            Button::Right => KeyPad::DPAD_RIGHT,
         }
     })
 }
 
-impl Script {
-    pub fn load(path: &str) -> Option<Self> {
-        let text = std::fs::read_to_string(path).ok()?;
-        let mut steps = Vec::new();
-        let mut at = 0u32;
-        for line in text.lines() {
-            let line = line.split('#').next().unwrap_or("").trim();
-            let mut p = line.split_whitespace();
-            let (Some(cmd), a, b) = (p.next(), p.next(), p.next()) else {
-                continue;
-            };
-            let n = |s: Option<&str>| s.and_then(|v| v.parse().ok()).unwrap_or(1u32);
-            let (step, len) = match cmd {
-                "wait" => (Step::Wait, n(a)),
-                "hold" => (Step::Hold(keys(a.unwrap_or("")), n(b)), n(b)),
-                "press" => (Step::Press(keys(a.unwrap_or(""))), 2),
-                "shot" => (Step::Shot(a.unwrap_or("shot").to_string()), 1),
-                "quit" => (Step::Quit, 1),
-                "animals" => {
-                    let near = b.and_then(|v| v.parse().ok());
-                    (Step::Bench(Cmd::Animals(n(a) as usize, near)), 1)
-                }
-                "prof" => (Step::Bench(Cmd::Prof(a.unwrap_or("prof").to_string())), 1),
-                "bench" => {
-                    let counts = a
-                        .unwrap_or("20,40,60")
-                        .split(',')
-                        .filter_map(|v| v.trim().parse().ok())
-                        .collect();
-                    let secs = b.and_then(|v| v.parse().ok()).unwrap_or(60);
-                    (Step::Bench(Cmd::Herd(counts, secs)), 1)
-                }
-                "tap" => {
-                    let n = |s: Option<&str>| s.and_then(|v| v.parse().ok()).unwrap_or(0.0);
-                    (Step::Tap(n(a), n(b)), 2)
-                }
-                "cam" => {
-                    let v: Vec<f32> = line
-                        .split_whitespace()
-                        .skip(1)
-                        .filter_map(|x| x.parse().ok())
-                        .collect();
-                    if v.len() < 4 {
-                        continue;
-                    }
-                    (Step::Cam([v[0], v[1], v[2], v[3]]), 1)
-                }
-                _ => continue,
-            };
-            steps.push((at, step));
-            at += len;
-        }
-        Some(Self { steps })
-    }
+/// The script's (held, pressed) keys on `frame`.
+pub fn keys(script: &Script, frame: u32) -> (KeyPad, KeyPad) {
+    let (held, down) = script.keys(frame);
+    (pad(held), pad(down))
+}
 
-    fn current(&self, frame: u32) -> Option<&(u32, Step)> {
-        self.steps.iter().rev().find(|(at, _)| *at <= frame)
+/// The script in `dir`, if this build reads one, and what the menu should
+/// say about the file. A refused script runs none of its lines; the reason
+/// is also written to `autotest-error.txt` for the tool that started it.
+pub fn load_script(dir: &str) -> (Option<Script>, Option<String>) {
+    let path = format!("{dir}/autotest.txt");
+    if !cfg!(feature = "autotest") {
+        let note = std::path::Path::new(&path)
+            .exists()
+            .then(|| "autotest.txt ignored: not a test build".to_string());
+        return (None, note);
     }
-
-    /// (held, pressed this frame).
-    pub fn keys(&self, frame: u32) -> (KeyPad, KeyPad) {
-        match self.current(frame) {
-            Some((at, Step::Hold(k, n))) if frame < at + n => {
-                (*k, if frame == *at { *k } else { KeyPad::empty() })
-            }
-            Some((at, Step::Press(k))) if frame == *at => (*k, *k),
-            _ => (KeyPad::empty(), KeyPad::empty()),
-        }
-    }
-
-    pub fn shot(&self, frame: u32) -> Option<String> {
-        match self.current(frame) {
-            Some((at, Step::Shot(n))) if *at == frame => Some(n.clone()),
-            _ => None,
-        }
-    }
-
-    pub fn cam(&self, frame: u32) -> Option<[f32; 4]> {
-        match self.current(frame) {
-            Some((at, Step::Cam(c))) if *at == frame => Some(*c),
-            _ => None,
-        }
-    }
-
-    pub fn tap(&self, frame: u32) -> Option<(f32, f32)> {
-        match self.current(frame) {
-            Some((at, Step::Tap(x, y))) if *at == frame => Some((*x, *y)),
-            _ => None,
-        }
-    }
-
-    pub fn bench(&self, frame: u32) -> Option<&Cmd> {
-        match self.current(frame) {
-            Some((at, Step::Bench(c))) if *at == frame => Some(c),
-            _ => None,
-        }
-    }
-
-    pub fn done(&self, frame: u32) -> bool {
-        matches!(self.current(frame), Some((_, Step::Quit)))
-    }
+    let errors = format!("{dir}/autotest-error.txt");
+    // An earlier run's refusal is not this one's.
+    let _ = std::fs::remove_file(&errors);
+    let why = match std::fs::read_to_string(&path) {
+        Ok(text) => match Script::parse(&text) {
+            Ok(script) => return (Some(script), None),
+            Err(e) => e.to_string(),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (None, None),
+        Err(e) => e.to_string(),
+    };
+    let why = format!("autotest.txt refused: {why}");
+    let _ = std::fs::write(errors, format!("{why}\n"));
+    (None, Some(why))
 }

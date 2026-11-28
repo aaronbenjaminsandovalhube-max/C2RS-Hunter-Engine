@@ -2,7 +2,7 @@
 //! In a hunt, SELECT (pause) then X runs [`Sequence`]: every count in
 //! [`COUNTS`] placed as the game places them, then gathered about the
 //! player (start an observer hunt: its health refills), frame figures for
-//! each, then the herd alone. The test script (`shot.rs`) has the parts:
+//! each, then the herd alone. The test script (`script.rs`) has the parts:
 //!
 //! - `animals N [CELLS]`: the hunt's main population made N
 //!   ([`c2_core::dino::predation::bench::fill`]), and with CELLS moved
@@ -21,6 +21,7 @@ use c2_core::rng::MsRand;
 use c2_formats::predation::Predation;
 
 use crate::hunt::Game;
+pub use crate::script::Cmd;
 
 /// The parts of a frame, as the pause screen splits it.
 const PARTS: [&str; 5] = ["frame", "sim", "world", "2d", "wait"];
@@ -85,17 +86,6 @@ const MEASURE: u32 = 900;
 const MEASURE_NEAR: u32 = 600;
 const HERD_SECS: u32 = 30;
 const NEAR_CELLS: f32 = 12.0;
-
-/// A script command ([`crate::shot::Script::bench`]) or a [`Sequence`] step.
-#[derive(Debug, Clone)]
-pub enum Cmd {
-    Animals(usize, Option<f32>),
-    Prof(String),
-    Herd(Vec<usize>, u32),
-    /// Only starts the frame figures over.
-    Reset,
-    Done,
-}
 
 /// The whole measurement, one command after another.
 pub struct Sequence {

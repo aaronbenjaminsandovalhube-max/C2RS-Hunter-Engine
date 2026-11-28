@@ -1,9 +1,9 @@
 # Test inventory
 
-Every test entry point and what it needs, as of 2026-11-28. This is the input
-for the test catalog of the regression overhaul (phase RT-2). Update it when a
-test gains or loses a requirement. How to run and read the gameplay scenarios
-is in [REGRESSION.md](REGRESSION.md).
+Every test entry point and what it needs, as of 2026-11-28. The machine-readable
+form is the test catalog: `c2test list` shows it and `c2test doctor` says what
+can run on a computer ([REGRESSION.md](REGRESSION.md#test-catalog-c2test)).
+This page explains what the catalog entries stand for.
 
 "CI" is the public workflows, which have no game files, no GPU tests, no
 emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of

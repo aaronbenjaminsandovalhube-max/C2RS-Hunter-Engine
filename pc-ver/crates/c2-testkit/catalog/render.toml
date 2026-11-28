@@ -1,0 +1,134 @@
+# Tests that draw: the ignored GPU tests (nothing else runs them) and the
+# texture reviews, ours and the original engine's.
+schema = 1
+
+[[test]]
+id = "gpu/pc"
+name = "PC renderer GPU tests"
+description = "c2-pc's ignored tests: water, fog, night, shaders and texture keys drawn off screen."
+category = "render"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-pc", "--no-fail-fast", "--", "--ignored", "--test-threads=1"]
+[test.requires]
+tools = ["cargo"]
+gpu = true
+
+[[test]]
+id = "gpu/vr"
+name = "PC VR GPU tests"
+description = "c2-vr's ignored tests on a Vulkan device, without a headset."
+category = "render"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-vr", "--no-fail-fast", "--", "--ignored", "--test-threads=1"]
+[test.requires]
+tools = ["cargo"]
+gpu = true
+
+[[test]]
+id = "texture/compact"
+name = "Texture review, compact"
+description = "The routine sweep of isolated animals from the compact manifest."
+category = "visual"
+adapter = "texture-review"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+args = ["texture-review", "--manifest", "{data:texture_compact}", "--out", "{run}/review"]
+[test.requires]
+tools = ["cargo"]
+data = ["texture_compact"]
+gpu = true
+
+[[test]]
+id = "texture/exhaustive"
+name = "Texture review, every animation"
+description = "The exhaustive sweep of every animal's animations."
+category = "visual"
+adapter = "texture-review"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 7200
+[test.run]
+args = ["texture-review", "--manifest", "{data:texture_exhaustive}", "--out", "{run}/review"]
+[test.requires]
+tools = ["cargo"]
+data = ["texture_exhaustive"]
+gpu = true
+
+[[test]]
+id = "texture/original-input"
+name = "Texture review for original matching"
+description = "Our captures with their models and poses, which the original-engine captures replay."
+category = "visual"
+adapter = "texture-review"
+platforms = ["pc-linux"]
+timeout_seconds = 3600
+[test.run]
+args = ["texture-review", "--manifest", "{data:texture_original}", "--out", "{run}/review", "--keep-models"]
+[test.requires]
+tools = ["cargo"]
+data = ["texture_original"]
+gpu = true
+
+[[test]]
+id = "texture/original/c2"
+name = "Native textures: Carnivores 2"
+description = "The original executable draws the same animals at the same poses (needs the matching run)."
+category = "visual"
+adapter = "texture-review"
+platforms = ["original-wine"]
+timeout_seconds = 3600
+[test.run]
+args = ["tools/texture-review-original.py", "--game", "{game:c2}", "--source", "pc-carnivores-2"]
+[test.requires]
+tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
+python = ["numpy", "PIL"]
+games = ["c2"]
+data = ["texture_original"]
+
+[[test]]
+id = "texture/original/ice-age"
+name = "Native textures: Ice Age"
+description = "The original executable draws the same animals at the same poses (needs the matching run)."
+category = "visual"
+adapter = "texture-review"
+platforms = ["original-wine"]
+timeout_seconds = 3600
+[test.run]
+args = ["tools/texture-review-original.py", "--game", "{game:ice-age}", "--source", "pc-ice-age"]
+[test.requires]
+tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
+python = ["numpy", "PIL"]
+games = ["ice-age"]
+data = ["texture_original"]
+
+[[test]]
+id = "texture/original/genesis-redux"
+name = "Native textures: Genesis Redux"
+description = "The original executable draws the same animals and critters at the same poses (needs the matching run)."
+category = "visual"
+adapter = "texture-review"
+platforms = ["original-wine"]
+timeout_seconds = 3600
+[test.run]
+args = ["tools/texture-review-original.py", "--game", "{game:genesis-redux}", "--source", "genesis-2-0", "--source", "genesis-2-0-critters"]
+[test.requires]
+tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
+python = ["numpy", "PIL"]
+games = ["genesis-redux"]
+data = ["texture_original"]
+
+[[test]]
+id = "scene/original"
+name = "Native scene review"
+description = "tools/scene-review-original.py on a kept audit work folder (docs/REGRESSION.md)."
+category = "visual"
+adapter = "manual"
+platforms = ["original-wine"]

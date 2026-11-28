@@ -192,6 +192,70 @@ These tests exercise continuation after failure, prerequisite blocking, timeouts
 review server with synthetic fixtures. They do not establish visual fidelity
 or replace a full audit on owned game data.
 
+## Test catalog (`c2test`)
+
+The catalog lists every test entry point with what it needs, and `c2test` says
+which can run on this computer. It does not run tests yet; the audit above does.
+
+```sh
+cd pc-ver
+cargo run -p c2-testkit -- list [--category NAME] [--platform NAME] [--json]
+cargo run -p c2-testkit -- import-audit ../source/regression-audit.toml
+cargo run -p c2-testkit -- doctor [--config FILE] [--platform NAME] [--json]
+```
+
+Entries are in `pc-ver/crates/c2-testkit/catalog/`; scenario entries
+(`scenario/<scenario>/<game>`, with `/original` for the original engine) are
+generated from the scenario files. To add a test, add an entry. A test that
+reads a new game-data variable, or a new ignored test, fails `c2-testkit`'s own
+tests until an entry covers it.
+
+The private configuration is `c2test/config.toml` in the user's configuration
+folder (`~/.config` on Linux, `%APPDATA%` on Windows), or `--config FILE`.
+`import-audit` writes one from an audit configuration, lists what it left out
+and never overwrites a file. Paths may start with `{repo}`; relative ones start
+at the file's folder. Unknown keys are errors.
+
+```toml
+[games]                      # folders holding HUNTDAT, by the catalog's ids
+c2 = "{repo}/source/c2-original"
+ice-age = "/path/to/Carnivores Ice Age"
+[data]
+texture_compact = "{repo}/source/texture-review.toml"
+wiiu_installs = ["/path/to/install"]
+[3ds]
+azahar = "/path/to/azahar"
+[store]
+path = "{repo}/regression-sim-recordings/lab"
+```
+
+`[data]` also takes `games_dir`, `fallen_kings_res`, `bilewaters_res`,
+`texture_exhaustive`, `texture_original`, `pack_3ds` and `android_apk`. Further
+sections: `[pc]` (`build_dir`, `wine`, `python`, `wine_prefixes`, `work_dir`,
+`captures`), `[3ds]` (`app`, `pack`, `sd_dir`, `profile_template`, `captures`,
+`models`) and `[wiiu]` (`cemu`, `app`, `install`, `profile_template`,
+`captures`).
+
+`doctor` prints tool versions, wrong paths in the configuration (including an
+output folder inside a game folder) and one state per test:
+
+| State | Meaning |
+|---|---|
+| `ready` | Everything it needs is there |
+| `blocked` | Something is missing; each thing is named |
+| `unchecked` | Nothing known missing, but something could not be checked |
+| `manual`, `hardware-only` | A person runs it, with a console or headset if hardware |
+| `planned`, `unsupported` | No runner yet, or it will not run (also: not on this system) |
+
+`ready` is about prerequisites, not a result, and files named inside a texture
+manifest are not checked. `doctor` runs no test or emulator and writes nothing.
+It exits 1 when a configured path is wrong, 2 for a bad catalog, configuration
+or command line.
+
+Result and session records (`c2_testkit::record`) are defined for the runner:
+an outcome (completed, crashed, timed out, cancelled, blocked, infrastructure
+error) and a separate verdict, where nothing but a completed run can pass.
+
 ## Validating a change
 
 Much of this project's code is written with AI assistance. A fix or an

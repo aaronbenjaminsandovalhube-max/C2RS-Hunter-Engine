@@ -1,0 +1,10 @@
+# Scenario entries are generated from the scenario files, one per game
+# section. Only what those files do not say is here: the games each
+# scenario also runs in the original engine under Wine.
+schema = 1
+
+[original]
+vanilla_map2_four_dinos = ["c2", "ice-age"]
+kill_animations = ["c2", "ice-age"]
+behaviours = ["c2", "ice-age"]
+standalone_map2_four_dinos = ["genesis-redux"]

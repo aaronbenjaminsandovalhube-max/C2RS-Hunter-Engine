@@ -1,0 +1,80 @@
+# Consoles, phones and headsets. Emulator runs wait for the console script
+# protocol; the hardware checks are the lists in testing-needed.md.
+schema = 1
+
+[[test]]
+id = "3ds/azahar"
+name = "3DS runs in Azahar"
+description = "A test build driven by autotest.txt, unattended."
+category = "boot"
+adapter = "azahar"
+platforms = ["3ds-azahar"]
+planned = "needs the console script protocol and the Azahar adapter (TODO RT-6, RT-7)"
+[test.requires]
+emulator = "azahar"
+
+[[test]]
+id = "wiiu/cemu"
+name = "Wii U runs in Cemu"
+description = "The app driven by a script, unattended."
+category = "boot"
+adapter = "cemu"
+platforms = ["wiiu-cemu"]
+planned = "needs the console script protocol and the Cemu adapter (TODO RT-6, RT-8)"
+[test.requires]
+emulator = "cemu"
+
+[[test]]
+id = "android/predation-bench"
+name = "Predation bench on a phone"
+description = "The predation bench over adb (android-ver/bench-predation.sh)."
+category = "performance"
+adapter = "command"
+platforms = ["android"]
+timeout_seconds = 3600
+[test.run]
+args = ["android-ver/bench-predation.sh", "{game:c2}"]
+[test.requires]
+tools = ["adb", "android-ndk"]
+games = ["c2"]
+hardware = true
+
+[[test]]
+id = "hardware/3ds"
+name = "3DS hardware checks"
+description = "Hand checks on Old and New 3DS, with the SELECT, X bench for frame times."
+category = "hardware"
+adapter = "manual"
+platforms = ["3ds-hardware"]
+[test.requires]
+hardware = true
+
+[[test]]
+id = "hardware/wiiu"
+name = "Wii U hardware checks"
+description = "Hand checks on a Wii U, with the performance CSV (wiiu-ver/tools/summarize-performance.py)."
+category = "hardware"
+adapter = "manual"
+platforms = ["wiiu-hardware"]
+[test.requires]
+hardware = true
+
+[[test]]
+id = "hardware/android"
+name = "Phone checks"
+description = "Hand checks of touch, sound, lifecycle and frame rate on a phone."
+category = "hardware"
+adapter = "manual"
+platforms = ["android"]
+[test.requires]
+hardware = true
+
+[[test]]
+id = "hardware/headset"
+name = "VR headset checks"
+description = "Hand checks of PC VR in a headset."
+category = "hardware"
+adapter = "manual"
+platforms = ["headset"]
+[test.requires]
+hardware = true

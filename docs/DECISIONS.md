@@ -1,5 +1,38 @@
 # Decisions and deviations
 
+## 2026-11-28 — Regression test catalog and `c2test` (RT-2)
+
+- **Catalog.** TOML files in `c2-testkit/catalog/`, read from the checkout, strict about unknown keys
+  and names. Scenario entries are generated from the scenario files, one per game section; only the
+  games the original engine also runs are declared in the catalog.
+- **Asset-gated tests have entries of their own.** Many pass without running when game files are
+  missing. Each such group is an entry with its requirements, so it shows as blocked. Tests in the
+  crate fail when a test reads a variable no entry sets, or is ignored with no entry that runs it.
+- **Fields only with a reader.** Retry, expected outputs, comparison profile and review policy
+  arrive with the runner and comparison (RT-3, RT-5), as do retention numbers and per-platform
+  arguments in the private configuration.
+- **`doctor` only looks.** It runs no test and no emulator and writes nothing. It checks that
+  configured files and folders exist, not what a manifest inside them lists. A graphics adapter is
+  detected on Linux (render nodes); elsewhere the test is `unchecked`, not `ready`.
+- **Records.** Outcome (what happened to the run) and verdict are separate; a pass, warning, review
+  or "not compared" needs a completed run; a result's target (host, emulator, hardware) follows from
+  its platform.
+
+## 2026-11-28 — Regression test system: structure (RT-D1, D2, D3, D10)
+
+Approved.
+
+- **RT-D1.** A Rust library and `c2test` command line in `pc-ver/crates/c2-testkit`. Growing the
+  Python audit has no typed model to share with a GUI. The audit stays until `c2test` reaches parity.
+- **RT-D2.** Existing runners become adapters. `c2-regress` stays the PC and original-engine runner;
+  cargo, unittest and C tests keep their harnesses, and cargo results come from its text output. The
+  testkit depends on the `c2-regress` library, never the reverse.
+- **RT-D3.** The GUI is a separate crate, `c2-testlab`, on eframe/egui: a developer tool, not in
+  release bundles.
+- **RT-D10.** Test definitions are tracked in the repository. Machine paths live in a private
+  configuration in the user's configuration folder (`--config` overrides it), which can be imported
+  from `regression-audit.toml`.
+
 ## 2026-11-28 — Regression records name the binary that ran
 
 - **Defect.** `c2-regress` asked git for the commit when it ran, so a manifest could name a commit

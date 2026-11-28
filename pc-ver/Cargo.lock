@@ -690,6 +690,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "c2-testkit"
+version = "0.8.4"
+dependencies = [
+ "anyhow",
+ "c2-regress",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "c2-vfs"
 version = "0.8.4"
 dependencies = [

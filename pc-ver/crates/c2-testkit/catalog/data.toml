@@ -1,0 +1,252 @@
+# Tests that read your game files. Without their requirements the tests behind
+# these entries pass without running, which is why each needs an entry: here
+# they are blocked instead.
+schema = 1
+
+[[test]]
+id = "data/original-hunt"
+name = "Core tests on the original game"
+description = "c2-core's hunts, maps and Wii U menu and renderer streams on Carnivores 2."
+category = "integration"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--all-features", "--no-fail-fast", "--lib", "--test", "portable_original_hunt", "--test", "wiiu_herbivore_hunt", "--test", "wiiu_install", "--test", "wiiu_menu", "--test", "wiiu_resident_scenery", "--test", "wiiu_resident_terrain", "--test", "wiiu_static_scene"]
+env = { C2_ORIGINAL_HUNTDAT = "{game:c2}/HUNTDAT" }
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+
+[[test]]
+id = "data/regress-cli"
+name = "Canonical scenario through the CLI"
+description = "c2-regress runs its canonical scenario headless on Carnivores 2."
+category = "integration"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-regress", "--test", "cli"]
+env = { C2_ORIGINAL_DIR = "{game:c2}" }
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+
+[[test]]
+id = "data/launcher-overview"
+name = "Launcher map overview"
+description = "The launcher draws a map overview from the game in source/c2-original."
+category = "integration"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-launcher", "--lib", "overview_reads_without_building_the_game"]
+[test.requires]
+tools = ["cargo"]
+repo = ["source/c2-original/HUNTDAT"]
+
+[[test]]
+id = "data/wiiu-installs"
+name = "Cooked Wii U installs"
+description = "Every cooked install opens and hunts, and every animal has a menu picture."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--all-features", "--no-fail-fast", "--test", "wiiu_install", "--test", "wiiu_menu"]
+env = { C2_WIIU_INSTALLS = "{data:wiiu_installs}" }
+[test.requires]
+tools = ["cargo"]
+data = ["wiiu_installs"]
+
+[[test]]
+id = "data/dialect-weapons"
+name = "Weapons of extracted games"
+description = "Every weapon of the games in the games folder fires until empty."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--test", "dialect_weapons"]
+env = { C2_GAMES_DIR = "{data:games_dir}" }
+[test.requires]
+tools = ["cargo"]
+data = ["games_dir"]
+
+[[test]]
+id = "data/radar-fallen-kings"
+name = "Authored radar, Fallen Kings"
+description = "Fallen Kings' own radar marks."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--test", "radar_authored", "fallen_kings_bosses"]
+env = { C2_FALLEN_KINGS_RES = "{data:fallen_kings_res}" }
+[test.requires]
+tools = ["cargo"]
+data = ["fallen_kings_res"]
+
+[[test]]
+id = "data/radar-bilewaters"
+name = "Authored radar, Bilewaters"
+description = "A Bilewaters animal hidden from the radar when picked."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--test", "radar_authored", "bilewaters_hornet_is_hidden_when_picked"]
+env = { C2_BILEWATERS_RES = "{data:bilewaters_res}" }
+[test.requires]
+tools = ["cargo"]
+data = ["bilewaters_res"]
+
+[[test]]
+id = "data/real-report"
+name = "Real-data merge and recipe tests"
+description = "c2-mods' real_* tests on the installs under source/, reporting which ran in full, in part or not at all."
+category = "content"
+adapter = "real-data"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+args = ["tools/real_data_report.py", "--require"]
+[test.requires]
+tools = ["cargo", "python"]
+repo = ["source/c2-original", "source/mods-extracted"]
+
+[[test]]
+id = "data/format-parity"
+name = "Format parity"
+description = "Every file of the two original games parses and writes back."
+category = "content"
+adapter = "parity"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["run", "--locked", "-p", "c2-parity", "--", "scan", "{game:c2}", "{game:ice-age}"]
+[test.requires]
+tools = ["cargo"]
+games = ["c2", "ice-age"]
+
+[[test]]
+id = "data/menu-parity"
+name = "Menu parity"
+description = "The DHC OS menus and the original hunt setup start the same hunts from the same picks."
+category = "functional"
+adapter = "menu-parity"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+args = ["menu-parity", "--game", "{game:c2}", "--game-id", "c2"]
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+gpu = true
+
+[[test]]
+id = "data/pack-check"
+name = "3DS pack check"
+description = "A cooked 3DS pack loads and plays a short hunt for each animal."
+category = "boot"
+adapter = "cooker"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "3ds-ver"
+args = ["+stable", "run", "--release", "--locked", "-p", "c2-cook", "--", "--check", "{data:pack_3ds}"]
+[test.requires]
+tools = ["cargo"]
+data = ["pack_3ds"]
+
+[[test]]
+id = "data/pack-plan"
+name = "3DS memory plan"
+description = "The memory plan the 3DS makes for each area of a cooked pack."
+category = "performance"
+adapter = "cooker"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 600
+[test.run]
+dir = "3ds-ver"
+args = ["+stable", "run", "--release", "--locked", "-p", "c2-cook", "--", "--plan", "{data:pack_3ds}"]
+[test.requires]
+tools = ["cargo"]
+data = ["pack_3ds"]
+
+[[test]]
+id = "data/predation-bench"
+name = "Predation bench"
+description = "The herd's step and think times at 20, 40 and 60 animals, headless."
+category = "performance"
+adapter = "parity"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["run", "--release", "--locked", "-p", "c2-parity", "--", "predation", "{game:c2}/HUNTDAT/AREAS/AREA1.MAP", "--count", "20,40,60"]
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+
+[[test]]
+id = "data/core-timings"
+name = "Wii U timings and data dumps"
+description = "The ignored c2-core tests on the original game: menu draw times, the largest scenery windows, time-of-day data."
+category = "performance"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--all-features", "--no-fail-fast", "--test", "wiiu_herbivore_hunt", "--test", "wiiu_menu", "--test", "wiiu_resident_scenery", "--", "--ignored"]
+env = { C2_ORIGINAL_HUNTDAT = "{game:c2}/HUNTDAT" }
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+
+[[test]]
+id = "data/cooker-weapon-models"
+name = "3DS weapon models of local games"
+description = "Every hunt of every local game loads its weapons' models, in packs cooked from source/."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux"]
+timeout_seconds = 7200
+[test.run]
+dir = "3ds-ver"
+args = ["+stable", "test", "--locked", "-p", "c2-cook", "--test", "real_weapon_models", "--", "--ignored"]
+env = { C2_SOURCE_DIR = "{repo}/source", C2_PARITY_DIR = "{run}" }
+[test.requires]
+tools = ["cargo"]
+repo = ["source/c2-original"]
+
+[[test]]
+id = "data/android-apk-rename"
+name = "Android package rename"
+description = "The launcher renames a real, built c2rs.apk."
+category = "functional"
+adapter = "cargo"
+platforms = ["pc-linux"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-launcher", "--lib", "renames_a_real_apk", "--", "--ignored"]
+env = { C2RS_APK = "{data:android_apk}", C2RS_OUT = "{run}/renamed.apk" }
+[test.requires]
+tools = ["cargo", "android-sdk"]
+data = ["android_apk"]

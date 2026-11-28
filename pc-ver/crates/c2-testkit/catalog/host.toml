@@ -1,0 +1,101 @@
+# Tests that run on a development computer without game files. Tests inside
+# them that need game files pass without running there: those have entries of
+# their own in data.toml (docs/TEST-INVENTORY.md).
+schema = 1
+
+[[test]]
+id = "pc-workspace"
+name = "PC workspace tests"
+description = "Every PC crate's tests with all features, including the Wii U sources built on the host."
+category = "unit"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "--workspace", "--all-features", "--no-fail-fast"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "portable-hunt"
+name = "Portable core, hunt"
+description = "c2-core as the consoles build it: no std, the shared hunt."
+category = "unit"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--no-default-features", "--features", "portable-hunt", "--no-fail-fast"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "portable-load"
+name = "Portable core, loader"
+description = "c2-core without std, loading hunts from game folders."
+category = "unit"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-core", "--no-default-features", "--features", "portable-load", "--no-fail-fast"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "cooker"
+name = "3DS cooker and app logic"
+description = "c2-cook's tests, with the 3DS app's host-testable modules."
+category = "unit"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "3ds-ver"
+args = ["+stable", "test", "--locked", "-p", "c2-cook", "--no-fail-fast"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "android-host"
+name = "Android app, host tests"
+description = "The Android crate's launch arguments, tested without the SDK."
+category = "unit"
+adapter = "cargo"
+platforms = ["pc-linux"]
+timeout_seconds = 1800
+[test.run]
+dir = "android-ver"
+args = ["test", "--locked", "--no-fail-fast"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "wiiu-c"
+name = "Wii U portable C tests"
+description = "The Wii U app's C headers on the host; the stream upload test also in its legacy build."
+category = "unit"
+adapter = "c-tests"
+platforms = ["pc-linux"]
+timeout_seconds = 600
+[test.run]
+dir = "wiiu-ver/perf-probe/tests"
+[test.requires]
+tools = ["cc"]
+
+[[test]]
+id = "python-tools"
+name = "Tool tests"
+description = "Every tools/test_*.py; the report page's script check skips without Node."
+category = "unit"
+adapter = "python-unittest"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 600
+[test.run]
+args = ["-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"]
+[test.requires]
+tools = ["python"]
+python = ["numpy", "PIL"]

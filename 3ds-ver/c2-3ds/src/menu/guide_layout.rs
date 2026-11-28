@@ -132,7 +132,7 @@ mod tests {
         }
         // The file's lines end above the screen's bottom.
         assert!(FILE_Y + FILE_LINES as f32 * FILE_LINE <= 240.0);
-        assert!(FILE_CHARS * 8 <= 392);
+        const { assert!(FILE_CHARS * 8 <= 392) };
     }
 
     #[test]

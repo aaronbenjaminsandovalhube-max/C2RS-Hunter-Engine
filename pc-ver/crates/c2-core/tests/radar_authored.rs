@@ -3,6 +3,8 @@
 //! `read_picked_anywhere`), `Tuning`, and the shared radar classifier.
 //! Synthetic data always; Fallen Kings' own file when `C2_FALLEN_KINGS_RES`
 //! names it (skipped otherwise).
+// Reads `_RES.TXT` through `c2_core::mee`, which portable-hunt leaves out.
+#![cfg(any(feature = "std", feature = "portable-load"))]
 
 use c2_core::dino::Tuning;
 use c2_core::game::radar::{classify, RadarInput, RadarKind, RadarPolicy};

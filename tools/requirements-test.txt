@@ -1,0 +1,3 @@
+# Packages the tool tests (tools/test_*.py) need beyond the standard library.
+numpy==2.5.5
+pillow==13.0.0

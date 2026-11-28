@@ -348,8 +348,9 @@ Synthetic regression tests belong in their crate's test suite; never commit game
 ### CI and real-data tests
 
 CI (`.github/workflows/ci.yml`) runs `cargo fmt --all --check`, strict Clippy
-(`--workspace --all-targets`, with and without `--all-features`) and
-`cargo test --locked --workspace --all-features` on `pc-ver/`, the 3DS cooker tests, the Wii U
+(`--workspace --all-targets`, with and without `--all-features`),
+`cargo test --locked --workspace --all-features` and the `c2-core` `portable-hunt` and
+`portable-load` suites on `pc-ver/`, every `tools/test_*.py`, the 3DS cooker tests, the Wii U
 host checks (compile-time `HuntChoice` offset asserts, the portable C tests, and
 `clippy::if_same_then_else` on the Wii U library) and the MSRV build. The Wii U library as a whole
 is not under `-D warnings`: it has FFI-style lints that predate this gate (see `DECISIONS.md` C6-R1).

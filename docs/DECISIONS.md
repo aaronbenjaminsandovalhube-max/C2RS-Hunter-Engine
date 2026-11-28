@@ -1,5 +1,43 @@
 # Decisions and deviations
 
+## 2026-11-28 — Regression records name the binary that ran
+
+- **Defect.** `c2-regress` asked git for the commit when it ran, so a manifest could name a commit
+  the binary was not built from.
+- **Rule.** The stamp `c2-pc` already carried moved into `c2-regress`'s build script, which `c2-pc`
+  links: one source for both. `build` in a manifest is the binary (commit, dirty flag, SHA-256),
+  `render_build` the renderer's, `checkout` the checkout at run time. `dirty` now counts untracked
+  files, which can be compiled in. Original-engine runs record the hook's hashes and source.
+- **Cost.** `c2-regress` and `c2-pc` rebuild when any file of the checkout changes, as `c2-pc` did.
+
+## 2026-11-28 — `c2-pc regress` keeps its player data in the run folder
+
+- **Defect.** Loading the hunt, before the scenario replaces it, imported the game folder's hunter
+  saves into an empty user data folder, and took the screenshots' brightness from whatever save was
+  there.
+- **Rule.** The run's data folder is `<run>/data`, with the import off. Other commands are as before.
+  Screenshots made on a machine with a saved hunter may differ from new ones.
+
+## 2026-11-28 — 3DS test scripts: test builds only, read strictly
+
+- **Opt-in build.** `autotest.txt` is read only by a build with the `autotest` feature; other builds
+  report that they ignored it. Chosen over a script consumed on use, which still takes over one
+  session. Emulator and hardware script runs need the test build, so the tested binary differs from
+  the released one by this feature. L+SELECT screenshots and the SELECT, X bench are unchanged.
+- **Strict.** Unknown commands were skipped, unknown keys held nothing and unreadable numbers became
+  1 or 0, so a mistyped script ran and looked as if it had passed. Any bad line now refuses the
+  whole script (`autotest-error.txt`). `shot` and `prof` names are limited to letters, digits, `-`
+  and `_`; `tap` must be on the screen.
+- The parser is `c2-3ds/src/script.rs`, built into `c2-cook` for its tests.
+
+## 2026-11-28 — One Wine work folder per game in an audit
+
+Each original-engine stage built its own prefix and game copy, about 11 GB of the 2026-11-23 audit.
+The stages of one install now share a folder (`c2-regress --work`, the same `--work` for native
+textures), and the audit deletes the folders when it ends. A shared copy records its install in
+`game-source.json`; the texture runner restores the install's saves in it first, since the gameplay
+runner writes its own hunter.
+
 ## 2026-11-23 — Advanced DHC OS UI: island lists hide instead of restricting
 
 On the Advanced UI's dinosaur and gun carousels, a map whose `[[settings.dhc.islands]]` lists

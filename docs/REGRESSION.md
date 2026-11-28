@@ -736,13 +736,203 @@ headless run of the canonical scenario on Carnivores 2.
 | PC, Windows | Should build as on Linux; not run. Process memory is unavailable there. |
 | PC: Fallen Kings | **Planned** (no reference baseline yet). |
 | Original engines (Wine): Carnivores 2, Ice Age | **Implemented and run**: `--engine original`; see [Original engines](#original-engines). |
-| 3DS (Azahar) | **Planned.** `c2_core::scenario` builds for the consoles' `portable-hunt` target, so the 3DS app can run the same script. How Azahar would start it, read its log and capture screens has not been investigated yet. `c2-cook --check` already plays cooked packs headless on the PC. |
-| Wii U (Cemu) | **Planned.** Same core module; Cemu's automation and logging not yet investigated. |
+| 3DS (Azahar) | **Planned**; automation shown to work ([Automation feasibility](#automation-feasibility-rt-1)). `c2_core::scenario` runs in the app with the PC's state hashes. `c2-cook --check` already plays cooked packs headless on the PC. |
+| Wii U (Cemu) | **Planned**; automation shown to work with limits ([Automation feasibility](#automation-feasibility-rt-1)). Same core module. |
 | Android | **Planned.** The app hosts `c2-pc`, so `c2-pc regress` is the likely route; storage paths and adb collection not yet worked out. |
 
 Emulator timings would describe the emulator on the host, not the console.
 They must never be compared with hardware runs or read as console
 performance.
+
+## Automation feasibility (RT-1)
+
+What can run unattended, measured on a Linux test host on 2026-11-28 with
+Wine 11.22, gamescope 3.17, Azahar 2126.2 and Cemu 2.6. The probes were
+throwaway scripts and patched copies of the console apps, kept out of the
+repository; **nothing below is implemented in the tracked tools yet.** Every
+run started from an empty profile. Emulator results say nothing about hardware
+behaviour, performance or memory fit.
+
+| Adapter | Verdict | Needs | Not covered |
+|---|---|---|---|
+| PC (`c2-regress`, offscreen) | **Go** | A private data folder | Repeat screenshots are not byte-identical |
+| Original engine under Wine | **Go** | Headless session, add-on installers off, text smoothing pinned | Genesis kills (no hook support) |
+| 3DS in Azahar | **Go**, with app changes | Completion marker, fixed seed, one step per frame | Old 3DS memory limit, audio |
+| Wii U in Cemu | **Limited go**, with app changes | Interpreter mode (or accept a recompiler fault), CPU-copy capture, in-app exit marker | Menu input, audio, any hardware behaviour |
+| 3DS and Wii U hardware | Not tested | A person at the console | Everything above on hardware |
+
+### Isolated headless session
+
+Used by the Wine, Azahar and Cemu runs. No window opened, no host input was
+sent and the host screen was never read.
+
+```sh
+RUN=/path/to/a/new/run/folder          # gitignored
+mkdir -p "$RUN/home"
+RT=$(mktemp -d "$XDG_RUNTIME_DIR/c2-XXXXXX")
+env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS \
+    HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home/.config" \
+    XDG_DATA_HOME="$RUN/home/.local/share" XDG_CACHE_HOME="$RUN/home/.cache" \
+    XDG_RUNTIME_DIR="$RT" C2_RUN_ID="$(basename "$RT")" \
+    timeout -k 10 600 gamescope --backend headless -W 800 -H 600 -- \
+    sh -c '"$@"; echo $? > "$0/status"' "$RUN" unshare -cn COMMAND...
+```
+
+- The child gets gamescope's own X display and no Wayland display. A private
+  runtime folder also hides the host's Wayland, audio and input sockets. Keep
+  it short: Unix socket paths are limited to about 107 bytes.
+- `unshare -cn` gives the program an empty network namespace, without
+  privileges. Both emulators then showed only a loopback interface.
+- **gamescope's exit status is unusable**: it ended with 134 or 139 (its own
+  teardown) after successful children, and 124 at the time limit. Record the
+  child's status inside the session.
+- At the time limit no process was left, including one started with `setsid`.
+  To check, look for the run's variable in `/proc/*/environ` (verified to find
+  every process of a live session).
+- Third-party implicit Vulkan layers load into the session; disable the ones
+  that interfere with their own disable variables.
+
+### Original engine under Wine: go
+
+Run `c2-regress run --engine original ...` as `COMMAND`, with:
+
+- `WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree,mshtml=d"`. With a private
+  home the first boot of a prefix hung (the cached .NET runtime installer is
+  hidden from it) until `mscoree` and `mshtml` were disabled. With the menu
+  builder enabled, first boot writes `.desktop` files and MIME entries into the
+  home folder; disabled, it writes none.
+- The desktop's X text settings, merged before the run with
+  `xrdb -nocpp -merge FILE` (`Xft.antialias: 1`, `Xft.dpi: 96`,
+  `Xft.hinting: 1`, `Xft.hintstyle: hintslight`, `Xft.rgba: rgb`). Without
+  them GDI text is unsmoothed: Genesis Redux differed in 3 of 32 checkpoints,
+  525 to 627 pixels of its top-left text. Wine's `FontSmoothing` registry
+  values did not change this.
+- `xrdb` runs before `unshare`; `-nocpp` is needed for paths with spaces.
+
+Compared byte for byte with captures made earlier on a desktop session (same
+scenario, game files, executable, Wine version and command line):
+
+| Run | Checkpoints identical | Repeats |
+|---|---|---|
+| Carnivores 2 tour | 26 of 26, also with networking cut off | identical |
+| Ice Age tour | 26 of 26 | identical |
+| Carnivores 2 kills | 7 of 7 | identical |
+| Genesis Redux tour, text settings pinned | 32 of 32 | identical |
+
+The session's sound server was out of reach and the captures did not change.
+Nothing was written to the host's menus, Wine prefix or app data. A run stopped
+at the time limit leaves its script and screenshots but **no `manifest.json` or
+`metrics.json`**: an orchestrator must record the partial run itself. The
+non-identical Genesis repeats recorded on 2026-11-12 did not recur.
+
+### PC renderer: go
+
+`c2-regress run` (headless pass and render pass) works with no X or Wayland
+display and no network, without gamescope. Audio falls back to none. Two runs
+gave identical state hashes, but 28 of 30 screenshots differed from each other
+by at most 4 levels per channel (up to 4% of pixels), inside the default
+tolerance; the cause was not examined. `c2-pc regress` imports the game
+folder's hunter saves into the user data folder when that folder has none, so
+give it a private `XDG_DATA_HOME`.
+
+### 3DS in Azahar: go, with app changes
+
+- Extract the AppImage (`--appimage-extract`) and start
+  `squashfs-root/usr/bin/azahar APP.3dsx`: an AppImage cannot mount itself
+  inside the network namespace, and its `AppRun` hook fails on a path with
+  spaces.
+- Seed `$XDG_CONFIG_HOME/azahar-emu/qt-config.ini`, writing each key with
+  `key\default=false`: `[Renderer] graphics_api=2` (Vulkan),
+  `resolution_factor=1`, `use_vsync=false`, `use_disk_shader_cache=false`,
+  `async_shader_compilation=false`, `async_presentation=false`;
+  `[System] init_clock=1`, `is_new_3ds`; `[Audio] output_type=1`,
+  `input_type=1`; `[Debugging] enable_rpc_server=false`;
+  `[Miscellaneous] check_for_update_on_start=false`; `[UI] firstStart=false`,
+  `confirmClose=false`, `enable_discord_presence=false`,
+  `calloutFlags=4294967295`.
+- Virtual SD: `$XDG_DATA_HOME/azahar-emu/sdmc/3ds/c2rs/` with the pack and
+  `autotest.txt`, and any file at `sdmc/3ds/dspfirm.cdc`. Screenshots appear
+  under `shots/` there; the log under `$XDG_DATA_HOME/azahar-emu/log/`.
+- Vulkan and OpenGL both ran. OpenGL differed from Vulkan in 5 of 20 pictures
+  by 1 or 2 pixels, so the renderer belongs in a baseline key. Switching to
+  New 3DS with the same pack changed no picture or hash.
+- **Completion needs the app.** When the app exits, the emulator stays open and
+  its log does not say so. It ignored `SIGTERM` in every run: after the app's
+  own marker file, `SIGKILL` (status 137).
+- The log records host hardware and OS details: sanitize before keeping or
+  publishing it.
+- Neither the earlier OpenGL dialog nor the hang when started from a
+  non-interactive shell occurred.
+
+**Repeatability.** With a probe app that used a fixed seed and one 20 ms step
+per frame while a script is loaded, two fresh profiles gave 20 identical
+pictures and 41 identical state hashes through the menus and a hunt. The
+unchanged app gave identical menu pictures and different hunt pictures (10 of
+20): the emulator alone does not make a hunt repeatable.
+
+### Wii U in Cemu: limited go
+
+- Extract the AppImage and start `usr/bin/Cemu -g APP.rpx`, after sourcing
+  `apprun-hooks/linuxdeploy-plugin-gtk.sh` with `APPDIR` set.
+- Seed `$XDG_CONFIG_HOME/Cemu/settings.xml`: `check_update`,
+  `use_discord_presence`, `vk_warning`, `gp_download`, `play_boot_sound` and
+  `fullscreen` false; `Graphic/api` 1, `VSync` 0, `AsyncCompile` false; volumes
+  0; `logflag` `2305843009750697988` (a value with Coreinit logging on).
+  Without a settings file, and also with a missing RPX, Cemu stays up with no
+  `log.txt` at all: check paths before launch and treat a missing log as a
+  failed start. With `logflag` 0 no `OSReport` line reaches the log.
+- Cooked install: `c2-cook --game DIR --target wiiu --out
+  $XDG_DATA_HOME/Cemu/sdcard/wiiu/apps/carnivores-probe`.
+- **Exit and failure behaviour.** `SYSLaunchMenu` and `OSFatal` are
+  unsupported calls: the first leaves the emulator running, and `OSFatal`
+  **returns**, so a Rust panic ends in the app's endless loop, not in an exit.
+  Detect completion and panics from log lines with a heartbeat time limit. A
+  guest memory fault ends Cemu with status 1 and a `PPC stack trace` in
+  `log.txt`. `SIGTERM` ends it cleanly (status 0). SD files the app has not
+  closed were empty after termination.
+- With no controller configured, `VPADRead` returned one sample, no error and
+  no buttons. A script protocol inside the app needs no controller.
+- **Recompiler fault.** Running the shared scenario inside the app, 41 of 93
+  `Director` records came out with their `name` string at address 1 under the
+  recompiler, in every run, and freeing them crashed the app. The same binary
+  under `--force-interpreter` produced none. Simulation results were the same
+  in both modes. This points at Cemu 2.6's recompiler, not the compiler; it is
+  not isolated to an instruction. The `c2-formats` `opt-level = 1` workaround
+  (DECISIONS.md, 2026-10-30) was not retested this way. Whether shipped code
+  paths are affected is unknown. An adapter should record the CPU mode and
+  default to the interpreter.
+- **CEMU-01** (hunt freeze after loading) did not reproduce: three 45-second
+  launches of the unchanged auto-hunt build each reached the hunt and recorded
+  about 2,000 profiled frames. The auto-hunt build skips the setup pages, which were not
+  driven.
+
+**Frame capture.** `GX2CopySurface` of the TV and GamePad colour buffers to a
+`LINEAR_ALIGNED` surface left the guest memory untouched in Cemu, also 20
+frames later. The same copy to a `LINEAR_SPECIAL` surface returned the picture
+(Cemu 2.6's source forces a readback for a 2D-tiled source copied to that
+destination). Sequence: `GX2DrawDone`, `DCInvalidateRange` on the source,
+`GX2CopySurface`, `GX2DrawDone`, then write the file. TV 1920x1080 (pitch
+1920), GamePad 854x480 (pitch 854), RGBA8. Neither method is verified on
+hardware.
+
+**Repeatability.** With a fixed seed and one 16 ms step per frame, three runs
+(two recompiler, one interpreter) gave identical state hashes and identical
+GamePad pictures. TV pictures were identical outside the on-screen timing
+panel, which a script run must hide or mask. The shader cache was empty in
+every run.
+
+### Simulation across platforms
+
+The canonical Carnivores 2 tour (10 ms ticks, seed 20261107) was run through
+`c2_core::scenario` on the PC (standard maths and the portable `libm` build;
+raw game folder, 3DS pack and Wii U install), in the 3DS app under Azahar and
+in the Wii U app under Cemu. All gave the same 63-line log: 26 checkpoint
+state hashes and animal positions every 50 ticks. So state hashes are
+comparable across these builds **for this scenario**, which pins its animals
+and exercises a limited part of the simulation. Hardware is untested, and
+equality is a thing to check per scenario, not to assume. This does not make
+hunts in the three frontends comparable: their step lengths, set-up and seeds
+differ.
 
 ## Original engines
 

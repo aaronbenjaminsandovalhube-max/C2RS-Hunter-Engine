@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 env:
+  # The Rust release builds use, kept equal in ci.yml, windows.yml and
+  # release-bundles.yml (tools/test_release_toolchain.py). parity.yml
+  # watches newer stable Rust.
+  RELEASE_RUST: "1.100.1"
   CARGO_TERM_COLOR: always
 
 permissions:
@@ -20,8 +25,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Sound (kira / cpal: ALSA) and gamepads (gilrs: udev).
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
+          toolchain: ${{ env.RELEASE_RUST }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -88,12 +94,13 @@ jobs:
         working-directory: 3ds-ver
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
+          toolchain: ${{ env.RELEASE_RUST }}
           components: clippy
-      - run: cargo +stable clippy --locked -p c2-cook --all-targets -- -D warnings
-      - run: cargo +stable test --locked -p c2-cook
-      - run: cargo +stable build --locked --release -p c2-cook
+      - run: cargo +${{ env.RELEASE_RUST }} clippy --locked -p c2-cook --all-targets -- -D warnings
+      - run: cargo +${{ env.RELEASE_RUST }} test --locked -p c2-cook
+      - run: cargo +${{ env.RELEASE_RUST }} build --locked --release -p c2-cook
 
   # The Android crate's host tests (no NDK). The Wii U's Rust tests have no
   # job of their own: `c2-core` and `c2-mods` build its sources in the `pc` job.
@@ -105,7 +112,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: android-ver
@@ -115,7 +124,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
       - name: Check the Rust side of the HuntChoice ABI (compile-time offset asserts)
         run: cargo check --locked --release --lib --manifest-path wiiu-ver/perf-probe/Cargo.toml
       # `not_unsafe_ptr_arg_deref` is deny by default and fires on the

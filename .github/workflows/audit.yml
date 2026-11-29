@@ -2,6 +2,7 @@ name: Audit
 
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "41 5 * * *"   # daily; the advisory database changes between commits

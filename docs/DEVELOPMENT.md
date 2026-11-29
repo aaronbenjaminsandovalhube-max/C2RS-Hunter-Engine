@@ -333,6 +333,7 @@ See [RELEASING.md](RELEASING.md) for the release process and the root
 ## 8. Conventions
 
 - Rust stable for everything in `pc-ver/`; `3ds-ver/` is nightly, pinned in its own `rust-toolchain.toml`.
+  CI and release builds use one pinned stable version ([RELEASING.md](RELEASING.md#release-toolchain)).
 - `thiserror` for library errors, `anyhow` only in binaries.
 - `tracing` for logs.
 - No `unwrap()`/`expect()` on data from files. Ever.

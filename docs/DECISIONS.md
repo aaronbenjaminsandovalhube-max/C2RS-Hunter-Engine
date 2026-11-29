@@ -6,6 +6,17 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — Release order, toolchain pin and CI triggers (RV-RELEASE-PROCESS)
+
+- **Order.** A release tag is created only after CI has passed on its exact commit
+  ([RELEASING.md](RELEASING.md)). The v0.8.4 tag preceded its CI run; it is published and stays.
+- **Toolchain.** Rust 1.100.1, which CI and the published v0.8.4 bundles used, pinned for CI, Windows and
+  the release bundles. An older pin would have moved release builds backwards. The scheduled Parity
+  workflow keeps testing, and now lints, with the newest stable.
+- **Triggers.** CI, Windows and Audit run on pushes to `main` and on pull requests, so a push no longer
+  runs them twice and a tag push runs none. A branch needs a pull request for CI.
+- **Open.** Build provenance and signing.
+
 ## 2026-11-29 — One recovery policy for the launcher's settings files
 
 - **Finding.** `balance.toml` had RV-S7's fault: a file that did not parse became an empty balance without

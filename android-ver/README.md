@@ -52,6 +52,10 @@ when running the launcher from this tree.
   the app as `@mipmap/ic_launcher`; the engine APK from `build-apk.sh` has none.
   Without the SDK, an unnamed instance uses `c2rs.apk` as it is. Renaming an instance
   later makes another app; uninstall the old one by hand.
+- **Updates need the same key.** Android installs an app over an earlier one only when both are signed with
+  the same key. Keep `debug.keystore`, and copy it to any other computer you build on. With another key the
+  install is refused until the app is uninstalled, which deletes its folder under `Android/data/`: copy the
+  saves (`c2rs/`) off the phone first.
 - **Build and install over adb** does that on the connected device (USB debugging
   on; adb from the tools folder, `PATH` or `$ANDROID_HOME/platform-tools`). The game
   is pushed as `game.new` and swapped in for `game/` only when complete. Saves

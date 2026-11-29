@@ -47,11 +47,8 @@ fn only_an_active_registry_is_read_and_it_names_the_record() {
     let _ = std::fs::remove_dir_all(&dir);
     let h = dir.join("HUNTDAT");
     std::fs::create_dir_all(&h).expect("dir");
-    std::fs::write(
-        h.join("SPECIES.TOML"),
-        SPECIES.replace("active = true\n", ""),
-    )
-    .expect("write");
+    // No newline in the pattern: a Windows checkout gives the fixture CRLF.
+    std::fs::write(h.join("SPECIES.TOML"), SPECIES.replace("active = true", "")).expect("write");
     assert!(
         active_registry(&h).is_none(),
         "a shadow build's file is not read"

@@ -36,6 +36,7 @@ This release also includes the work originally intended for the 0.8.0 draft. Tha
 - Dialect animals now correctly read the Modder's Edition `smellK` setting as their smell factor. Console packs need to be rebuilt to receive this fix.
 - The `_PREDATION.TXT` fights flag now accepts any letter case.
 - Dependency updates, including `url` 2.5.9, addressing RUSTSEC-2026-0592.
+- Test suite (internal): the registry-skin test no longer trips Clippy 1.100's `needless_range_loop`, and the species-play registry test no longer depends on the fixture's line endings, so CI passes on Linux and Windows.
 
 ## Compatibility and saves
 

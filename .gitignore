@@ -61,7 +61,6 @@ regression-sim-recordings/
 # Regression screenshots and review captures are not published (too large for
 # the repository); the engine and tools stay so anyone can generate their own.
 /assets/regression-test/
-newest-mods-credits-etc
 
 # Android builds (android-ver/) and signing keys
 *.apk

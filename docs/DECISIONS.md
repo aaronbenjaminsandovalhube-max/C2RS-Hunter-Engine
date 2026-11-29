@@ -6,6 +6,18 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — Bundle notices, and audits for every workspace (RV-R7, RV-DEPS)
+
+- **Notices.** `tools/third_party_notices.py` builds `THIRD-PARTY-NOTICES.txt` from `cargo metadata` for
+  the bundled packages and the target platform (normal dependencies only), with the license files each
+  crate ships. A crate without one is covered by the standard Apache-2.0 text if it offers that license;
+  a Boost-licensed crate needs no notice with binaries; anything else fails the build. Chosen over a new
+  tool dependency (`cargo-about`).
+- **Bundle guides.** README, playing guide and the notes for the workspace version are required; their
+  links to files outside the archive are left pointing at the repository.
+- **Audit policy.** One `pc-ver/deny.toml` for all four workspaces, with the rust3ds git sources
+  allowed by URL (`Cargo.lock` pins the commits) and the 3DS triple among the targets.
+
 ## 2026-11-28 — Dev capture (RT-D12)
 
 Approved; not implemented. A developer build collects screenshots and frame metrics on PC (Windows and

@@ -117,21 +117,6 @@ fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
         })
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    v.sort();
-    for p in v {
-        if p.is_dir() {
-            walk(&p, out);
-        } else {
-            out.push(p);
-        }
-    }
-}
-
 fn section_mut<'a>(res: &'a mut ResTxt, name: &str) -> &'a mut Section {
     let i = match res
         .sections

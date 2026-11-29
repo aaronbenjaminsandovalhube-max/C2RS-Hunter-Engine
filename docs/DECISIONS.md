@@ -6,6 +6,16 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — Mod folder walks end (RV-S3)
+
+- **Finding, reproduced.** The loose add-on and standalone walks followed linked folders without limit: a
+  folder linking to itself listed one file 42 times, and two such links double the work at every level.
+- **Policy.** Linked folders are still followed, since a mod or one of its folders is often a link to
+  where it was unpacked. A link to a folder already being walked, or to one holding it, is not entered.
+  A walk stops at 16 folders down or 4096 folders (`c2-mods/src/walk.rs`); a loose add-on reports it.
+- **Not changed.** `DirBackend` (recipe checks) never followed linked folders. Recipe searches were
+  already limited in depth.
+
 ## 2026-11-29 — Bundle notices, and audits for every workspace (RV-R7, RV-DEPS)
 
 - **Notices.** `tools/third_party_notices.py` builds `THIRD-PARTY-NOTICES.txt` from `cargo metadata` for

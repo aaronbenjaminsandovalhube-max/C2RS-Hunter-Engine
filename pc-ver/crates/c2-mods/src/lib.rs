@@ -41,6 +41,7 @@ pub mod table_merge;
 mod triassic;
 pub mod validate;
 pub mod variants;
+mod walk;
 mod weapon_merge;
 pub mod weapon_rules;
 pub mod world;

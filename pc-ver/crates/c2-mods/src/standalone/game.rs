@@ -12,10 +12,11 @@ use c2_vfs::key;
 
 use super::{
     area_number, blocks, carried, fail, find_ci, game_hunter, prefix_files, read_res, renumber,
-    section_mut, set, skip, table_subs, tie, ties, to_dialect, unquote, walk, weapon_file,
-    weapon_files, Conditions, Moves, Options, Placed, Result, Skip, Unlisted,
+    section_mut, set, skip, table_subs, tie, ties, to_dialect, unquote, weapon_file, weapon_files,
+    Conditions, Moves, Options, Placed, Result, Skip, Unlisted,
 };
 use crate::variants::canonical;
+use crate::walk;
 use crate::ModError;
 
 /// One standalone game, read.
@@ -517,9 +518,7 @@ impl Combined<'_> {
     /// Where each of the game's files goes in the combined game (`w0`: the
     /// weapons before it).
     fn place_files(&mut self, g: &Game, num: &Numbers, w0: usize) {
-        let mut all = Vec::new();
-        walk(&g.root, &mut all);
-        for p in all {
+        for p in walk::files(&g.root) {
             let Ok(rel) = p.strip_prefix(&g.root) else {
                 continue;
             };

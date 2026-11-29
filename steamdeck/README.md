@@ -1,18 +1,29 @@
-# Steamdeck installation script for the gui launcher
+# Steam Deck installer for the launcher
 
-to run the installation script you can run this one liner here:
+Run the installer in Desktop Mode (Konsole):
 
-```
+```sh
 curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash
+```
 
-#to update:
+To update an existing install:
 
- curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash -s -- --update
- ```
+```sh
+curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash -s -- --update
+```
+
+The script builds the latest commit of `main`, not a tagged release.
 
 # Notice
-I recommend that you setup your instances in desktop mode first, to ensure you have your file paths set correctly. Trying to set the folder path currently doesnt work in big picture mode because it tries bringing up a pop up window and can sometimes behave eradically. Outside of setting up the folder locations works in big picture just fine.
-Also you will definitely want to setup a custom controller scheme for the time being, we are working on smoother controller integration on the steamdeck
+
+Set up your instances in Desktop Mode first, so that your file paths are set correctly. Choosing a folder
+does not currently work in Big Picture mode: it opens a pop-up window and can behave erratically. Everything
+other than choosing folders works well in Big Picture mode.
+
+For now you will also want to set up a custom controller layout. Smoother controller support on the Steam
+Deck is being worked on.
 
 # Performance
-The Steamdeck showed consistently stable 60 fps across multiple mods and with the higher view distance and render distance settings
+
+The Steam Deck held a stable 60 fps across multiple mods with the higher view distance and render distance
+settings.

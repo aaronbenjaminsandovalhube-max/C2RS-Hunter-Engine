@@ -4,7 +4,7 @@
        width="100%">
 </p>
 
-*Actual gameplay captured from the Rust reimplementation of Carnivores 2 (1998). Not footage from the original PC release.*
+*Actual gameplay captured from the Rust reimplementation of Carnivores 2 (1999). Not footage from the original PC release.*
 
 # Carnivores Classic, rebuilt in Rust for PC, 3DS and beyond
 
@@ -182,7 +182,7 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 
 - This is an unofficial fan project, not affiliated with or endorsed by Action Forms, Tatem Games, or any mod author.
 - The repository contains no game data, mod files or original source code, and never will. You supply your own copy of the game and download mods from their authors.
-- The original Carnivores 2 C++ source, released publicly in 2013, was used **as a reference only** to match behaviour and file formats. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
+- The original Carnivores 2 C++ source, released publicly in 2013 ([mirror](https://github.com/videogamepreservation/carnivores2)), was used **as a reference only** to match behaviour and file formats. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
 - The code is under the [MIT License](LICENSE).
 
 ## Thanks

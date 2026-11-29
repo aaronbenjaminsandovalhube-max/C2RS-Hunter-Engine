@@ -1,64 +1,246 @@
-# v0.8.4
+# Changelog
 
-This is the first officially published release of the Advanced DHC OS UI, bringing together Worlds (map groups), the species registry and Variant manager, creature behavior and hunter trust, a weapon hands editor, map editing for zone spawns, the Field Guide and hunter records, console support, Android builds using a PC game base, and launcher storage management. All completely optional!
+## Unreleased
 
-This release also includes the work originally intended for the 0.8.0 draft. That draft was never published, and its local tag remains untouched. Everything introduced in [v0.7.1](v0.7.1.md) is still included, along with the fixes and improvements made since then. See [CHANGELOG.md](../../CHANGELOG.md) for the complete history.
+Nothing yet.
 
-## Read before updating
+## 0.8.4 — 2026-11-28
 
-- **Add-ons cannot be merged into an already-built game.** Combined games and builds that already contain add-ons cannot accept additional add-ons afterward. Commands like `c2-cook --mod`, `c2-pc mod build`, `play --mod`, and recipes without standalones will refuse to do this and explain which route was attempted. To build a game with multiple add-ons, include all of them in the same recipe and run `c2-pc recipe build`, or combine them together over the base game using `c2-pc combine GAME... --base BASE --mod ADDON`. See [MODDING.md](../MODDING.md).
-- **Back up your saves before playing.** Keep a copy of your save folder before updating. The launcher will show a one-time notice reminding you to do this.
-- **3DS packs need to be rebuilt.** Packs cooked before this release must be cooked again to include the per-map weapon models.
-- **Recipes created before 0.8.0 may behave differently.** Review every instance in the Variant manager under the Add-ons page. The launcher also includes a notice explaining the changes introduced in 0.8.0.
+The first published release of the Advanced DHC OS UI (map, dinosaur and gun
+carousels) with Worlds (map groups), a species registry and the Variant manager,
+creature behavior with the hunter's trust, a weapon hands editor, a map editor
+for zone spawns, the Field Guide with hunter records, tallies and console
+support, Android on a PC base, and a launcher storage view. It also carries the
+fixes made after the 0.8.0 draft. The draft's local `v0.8.0` tag was never
+published and is not moved. Notes: `docs/releases/v0.8.4.md`.
 
-## Highlights
+### Added
 
-- **Advanced DHC OS UI (PC and Android, opt-in).** Enable it under Options > DHC OS > Advanced DHC OS UI. Maps are displayed in 3D-relief carousels, alongside carousels for dinosaurs and weapons. Equipment is presented in a touch-friendly list, with support for keyboard, controller, and touchscreen input.
-- **Worlds (map groups).** Maps can now be organized into named Worlds using `[[settings.dhc.map_groups]]`, with animals and weapons assigned exclusively to each group. Maps that aren't assigned to a group are automatically placed in an "Other maps" World.
-- **Species registry and Variant manager.** Species and skins now share a unified registry across the base game, standalones, and add-ons, with stable variant IDs. The launcher's Variant manager, located on the Add-ons page, lets you inspect hunt-menu entries, their skins, spawn shares, scores, and menu identities, along with a preview of how a build would change.
-- **Creature behavior and hunter trust (PC and Android, opt-in).** Animals can use different behavioral archetypes, form herds and packs, and juveniles can follow their guardians. The hunter's trust system allows eligible animals to become trusted and eventually friendly when the hunter remains crouched, keeps a distance of 6–24 cells, and avoids firing or calling. Enable this through `[settings.behavior] enabled`.
-- **Weapon hands editor (mod authors).** Use `c2-pc hands` or Options > Weapon hands on an instance's launcher page to hide the arm and gun components that shouldn't appear in gun-only views, allowing weapons to display correctly in the armoury carousel.
-- **Map editor.** Zones now display their spawn rules. Per-area fixed starting and exit points can be saved to `_WORLD.TXT`, although hunts don't use these points yet.
-- **Field Guide and hunter records (PC, Android, 3DS, Wii U).** Includes search and filtering, skin selection for animals with multiple skins, unidentified species displayed as "???", and a shared process for recording completed hunts.
-- **Radar.** Maps now respect their authored radar visibility, and a new "Secret dinos on radar" setting determines whether secret animals appear.
-- **Android using a PC base.** Games built from a PC Carnivores 2 installation can now run with the DHC OS terminal and Advanced DHC OS UI.
-- **Launcher storage view.** Settings > Storage displays storage usage and allows leftover installation and backup folders to be removed after confirmation.
+- Advanced DHC OS UI (PC, Android; off by default, Options > DHC OS): the map
+  carousel draws every visible area as a 3D relief; a dinosaur carousel and a
+  gun carousel follow (a scoped weapon shows its menu picture); equipment is a
+  touch-sized list with time of day, tranquilizer and the total score
+  multiplier. BEGIN HUNT and the observation probe sit in the bottom bar. Pad
+  and touch input are supported.
+- Field Guide (PC, Android): files can be browsed with Left/Right, and a
+  finished hunt goes into the hunter's record on the PC, Android, 3DS and Wii U
+  through one shared step. The record keeps deploys, kills (by skin variant),
+  rounds and binocular scans. Secret species and skin variants appear in the
+  guide once found; a species with skins lists them under SKINS FOUND.
+- Android: a game built from a PC Carnivores 2 install plays with the DHC OS
+  terminal and the Advanced DHC OS UI fixed on. An APK base keeps the phone
+  menus.
+- Launcher: Settings > Storage shows data and build-output sizes and removes
+  known leftover install and backup folders after confirmation.
+- Species registry (PC, Android, 3DS, Wii U; on by default on PC, set with
+  `[settings.species] registry = "off" | "shadow" | "active"`): one list of
+  species and skins across the base game, standalones and add-ons, with
+  stable variant IDs. A recipe can place, merge or leave out skins, set scores
+  and spawn shares (`[[settings.species.rarity]]`) and link species across
+  mods (`[[settings.species.link]]`), correct a variant's menu identity
+  (`[[settings.species.identity]]`) and rebind an old ID
+  (`[[settings.species.rebind]]`). A model-only skin spawns with a copy of
+  its species' entry. Recipes that use scores, rarity or links are written as
+  schema 2. Hunter records, the Field Guide and trophies use the registry's
+  names, so each skin is recorded and unlocked on its own.
+- Variant manager (launcher, Add-ons page): every hunt-menu entry with its
+  skins, spawn shares, score and menu identity, with a preview of what a build
+  would change. Variant cards from earlier recipes convert to links, and
+  add-on characters that a later add-on replaces are listed.
+- `c2-pc mod estimate` and the launcher's species panel show each skin's share
+  of simulated hunts, labelled as estimates.
+- Field Guide: search and filters for kind, status and map; a skin box for
+  animals with several skins; unidentified species listed as "???" with the
+  maps they are reported on; ambient and aquatic animals; herds and young shown
+  in a file. A mod can ship a picture per model in `MENU/PICS/SKINS/`.
+- Field Guide on the 3DS and Wii U: filtered lists, 2D pictures, and skins drawn
+  from their models. The Wii U gains the DHC OS look (Settings: `dhc_terminal`,
+  on by default), with a boot log and setup lists.
+- Worlds (map groups): `[[settings.dhc.map_groups]]` names a set of maps, with
+  animals and weapons exclusive to it. Maps outside every group fall under an
+  automatic "Other maps" World, and hidden items are refused by every platform.
+  The Advanced DHC OS UI (PC, Android) opens on a World stage with a coloured
+  globe per World; choosing one limits the map carousel to its maps. The
+  launcher has a colour picker per World.
+- Creature behavior (`[settings.behavior] enabled`, PC and Android): per-animal
+  archetypes, sense multipliers and friend and foe lists; herds that wander near
+  their leader; juveniles that follow a guardian; adults that circle young
+  against a threat; and packs that share prey and close in from spread angles.
+  The launcher's Advanced tab has a per-animal grid. Existing AI is unchanged.
+- Creature behavior, hunter relationship (PC and Android): `_BEHAVIOR.TXT` and
+  the recipe's `hunter = { ... }` table set each species' starting stance toward
+  the hunter (wary, trusted or friendly), whether it can be trusted, and the
+  trust timings. Quiet company (a crouched hunter 6 to 24 cells away, with no
+  shots or calls) makes an eligible animal trusted, then friendly; a shot, a
+  call, or standing up or running close resets it. The launcher's creature grid
+  has a Hunter column, and the Field Guide's HERDING section shows whether a
+  species accepts the hunter. Stance, weapon, sound and scent responses to the
+  hunter are still to come, and no scores change.
+- Predation: a "Custom" priority (`[settings.predation] priority = "custom"`)
+  gives a per-animal preference for the hunter.
+- Launcher: a one-time notice that recipes made before 0.8.0 can behave
+  differently.
+- Weapon hands editor, for mod authors: so a gun model's arms and other parts
+  that gun-only views should hide can be removed, and the weapon works in the
+  DHC OS armoury carousel. `c2-pc hands <game|HUNTDAT|dir|file.car>`, or Options >
+  Weapon hands... on an instance's launcher page, shows each weapon model with
+  the faces those views hide tinted red; a click hides or shows a mesh piece.
+  Edits go to the author's own `hands.txt`, which overrides `_HANDS.TXT` for the
+  models it names, and each change prints a block to ship in a mod's
+  `HUNTDAT/_HANDS.TXT`. A recipe can carry the rules as `[[settings.hands]]`, and
+  its Advanced page can copy the author's rules for the instance's weapons.
+- Map editor: selecting a zone shows its spawn rule, offering only the animals
+  its map allows. Per-area `fixed_start` and `fixed_exit` points
+  (`[[settings.world.areas]]`, written to `_WORLD.TXT`) are set in the editor,
+  with a gold ring on the fixed start; hunts do not read them yet. The mission
+  editor has its own map section to pick, and add, entry and exit points.
+- `c2-pc area|hunt --bench FRAMES` times frames with the ground drawn and
+  skipped.
 
-## Fixes
+### Changed
 
-- Hunts and 3D model viewers no longer require storage buffers in vertex shaders, fixing compatibility with Mesa's r600 driver on Radeon HD 5000 and 6000 series GPUs. If a shader or driver limit isn't supported, the hunt now fails with an explanatory message instead of crashing.
-- OpenGL texture arrays with a single layer, or square textures with a layer count divisible by six, are no longer incorrectly interpreted as regular or cubemap textures.
-- Survival spawns on Mount Ravan work again when objects block off the spawn box, and the starting budget can no longer fall below the automatically calculated budget.
-- Add-on merges now correctly preserve add-on content, including same-named blocks, menu changes, weapons read against the base game, spawn groups, pack and trophy groups, and area blocks.
-- Combined games now use the correct hunter kill animation for the game associated with the map, preserve menu weapon names and prices, carry over contextual animals without incorrectly awarding them the huntable species' record, and preserve packed variants' original identities.
-- Wii U hunts that exceed the model atlas capacity are now refused with a message instead of proceeding. Failed hunt loads display their reason on the title screen, and the weapon menu now offers the weapons listed by the game's menu.
-- Damaged or unexpected weapon-model packs can now be loaded safely.
-- Dialect animals now correctly read the Modder's Edition `smellK` setting as their smell factor. Console packs need to be rebuilt to receive this fix.
-- The `_PREDATION.TXT` fights flag now accepts any letter case.
-- Dependency updates, including `url` 2.5.9, addressing RUSTSEC-2026-0592.
-- Test suite (internal): the registry-skin test no longer trips Clippy 1.100's `needless_range_loop`, and the species-play registry test no longer depends on the fixture's line endings, so CI passes on Linux and Windows.
+- Launcher: section labels are white in both looks.
+- 3DS: the DHC OS settings and hunt-selection options fit inside their boxes.
+- 3DS and Wii U now record deploys, rounds and scans as the PC does; on the 3DS
+  a death or a restart at the exit prompt records the hunt (no trophies).
+- Dependencies: toml 1.1.8, toml_edit 0.25.19, glam 0.34.3, kira 0.12.6, wgpu
+  and naga 30.0.2. `url` 2.5.9 fixes RUSTSEC-2026-0592 (a stack overflow in
+  `Url::origin()` on nested `blob:` URLs), which failed the audit workflow.
+- Dev builds use `debug = "line-tables-only"`.
+- Wii U: the flat `carnivores-probe` install is retired; installs are per
+  title. Saves and trophies are not migrated.
+- Wii U: a failed hunt load shows its reason and code on the title and returns
+  to the menu with the hunter's picks, instead of stopping until HOME.
+- Add-ons are no longer merged over a built game. A folder that is a combined
+  game, or was built with add-ons, takes no further add-ons: `c2-cook --mod`,
+  `c2-pc mod build`, `play --mod` and a recipe without standalones refuse it and
+  name the supported route. Put every add-on in one recipe, or pass them together
+  over the base game (`c2-pc combine GAME... --base BASE --mod ADDON`). Raw
+  overlays are unchanged.
+- 3DS packs load a weapon's own model for the hunt it plays (per-map weapon
+  models). Packs cooked before this release need cooking again.
+- A hunt loads the first hunter and the hunters its animals' kills play on,
+  rather than every hunter model. A standalone's hunter models are kept, so its
+  kills play its own animations.
+- Radar: a map's authored visibility is honoured, and a "Secret dinos on radar"
+  setting controls whether secret animals show (`secret_radar` on the Wii U).
+- Variant manager: a grouped issue tree and a needs list. Species cautions and
+  orphans are listed.
+- Add-on merges keep the add-on's own pieces: same-named blocks stay distinct,
+  the add-on's `_MENU.TXT` is merged by its changes, its weapons are read against
+  the base game's and appended past it, its spawn, pack and trophy groups are
+  kept and their links follow, a new trophy table is written before the
+  characters, and area table blocks follow their areas.
+- Combined weapon conditions name their own game's maps, and a condition word a
+  game has nothing for is not used.
+- Wii U: a hunt that needs more models than the atlas holds is refused with a
+  message instead of failing; the menu offers the weapons its menu lists.
+- Dependencies: `zip` 9.8.2, `rfd` 0.18.0, `toml` 1.2.1, `toml_edit` 0.25.20 and
+  `sha2` 0.11 (pc-ver). The 3DS and Android lockfiles are synced to the new
+  `sha2` version. Digests are written as hex by `c2_mods::recipe::hex_lower`;
+  sha2 0.11 output no longer implements `{:x}`. The produced values are
+  unchanged.
+- Launcher: a second one-time notice covers saves and backups (see
+  Compatibility).
 
-## Compatibility and saves
+### Fixed
 
-- **Trophies.** Older trophies can still load, but their appearance isn't guaranteed to remain the same. Trophies created before the species registry use their original animal index until they are first loaded with the registry enabled (see `docs/SPECIES-VARIANTS.md`, D41). If the animals or skins in an instance have since changed order, a trophy may display a different animal. Check your trophy room after updating. Trophies hidden because a skin is missing aren't deleted; they'll return when the skin becomes available again or the recipe resolves the rebind.
-- **Save folders.** PC saves are stored in `c2rs` under your user data directory (`~/.local/share/c2rs` on Linux or `%APPDATA%\c2rs` on Windows). On 3DS, back up the `trophy0N.sav` files in `/3ds/c2rs/` along with each pack's own saves.
-- **Storage cleanup.** Settings > Storage only removes leftover install and backup folders. Game installations and save files are never deleted.
-- **Wii U.** Installs are handled separately for each title. Saves and trophies from the older flat `carnivores-probe` installation are not migrated.
+- Wii U, 3DS and PC VR: some models had holes in their textures. Only faces
+  flagged as cutouts are now see-through, as on the PC. Existing 3DS packs need
+  no recook.
+- `url` is 2.5.9 in pc-ver, which fixes RUSTSEC-2026-0592 (stack overflow in
+  `Url::origin()` on nested `blob:` URLs). The scheduled Audit workflow failed
+  on main without it.
+- PC, Android: hunts and the 3D model viewers no longer need storage buffers in
+  the vertex shader, which some older drivers lack (Mesa's r600, for Radeon HD
+  5000 and 6000 series GPUs on Linux). The terrain, fog zones and model light
+  read their map data from textures. A shader or limit the driver lacks now
+  ends the hunt's loading with a message instead of closing the game.
+- PC, Android (OpenGL backend): texture arrays with one layer, or with a
+  multiple of six on a square texture, were taken for plain or cube textures,
+  so some models drew black or with another model's texture.
+- Survival: "Survival spawn blocked; retrying" on Mount Ravan (AREA5). Routing
+  round trees and rocks walled off the spawn box, so no wave animal could
+  be placed. The box now falls back to terrain-only routing when objects
+  would close it off. Details in `docs/DECISIONS.md`.
+- `_PREDATION.TXT`: the fights flag is read without regard to case, so `True`
+  or `On` no longer turns carnivore fights off.
+- Survival: the starting budget never falls below the automatic one (the
+  larger of 10 and twice the cheapest eligible price). A Wii U install locking
+  50 points against a Classic roster failed to load with error -24.
+- Add-on merge: a combined game's characters keep their own menu identity. An
+  add-on no longer gives Anachronous's area-9 Carnotaurus, a roamer, the
+  Genesis Carnotaurus slot, which brought it to every map as a target.
+- Dialect animals read the Modder's Edition `smellK` key as their smell
+  factor, as the original engine does, so they smell the hunter again. Console
+  packs need rebuilding to pick this up.
+- Add-ons with one copy per game (`C+`, `C2`, `ME_Res`, as in Saurophaganax)
+  use the copy made for each base, so the result no longer depends on the
+  folder the add-on was added from.
+- Species registry: a species whose call number names another entry's menu slot
+  (Genesis Troodon) is marked unselectable in active builds, so it is never
+  picked as that entry and still spawns and calls by its own rules.
+- Hunts with nearby seeds no longer start their skin streams with nearly the
+  same draw.
+- Species registry: a drawn skin scores by its own rules. Kill scores used the
+  group owner's rules for every variant, so a custom-rarity albino scored as the
+  normal skin.
 
-## Known issues
+- Damaged or unexpected weapon-model packs load safely: a listed model that is
+  missing or not a model leaves that hunt without a view model (and fails
+  `--check`), and unreadable `weapon_*` lines are skipped.
+- A kill plays the hunter animation that the animal's own game gives it on that
+  map, not another game's.
+- A model key that a hunter and an animal share is charged the same way in any
+  order by the memory plan.
+- A menu weapon keeps its game's menu name and price, and a weapon the menu does
+  not list is not offered.
+- An animal that a condition turns into a context animal (AI 0) is carried into
+  the combined game.
+- A kill by a context animal is not recorded under the huntable species it
+  resembles.
+- Packed variants follow the combiner's indices, so a skin keeps its source's
+  identity. A category species' slot maps to the combined menu.
+- Wii U: the HuntChoice C header carries `secret_radar`, with its layout checked
+  on both sides. A locked setting keeps the player's own value.
+- Wii U: a condition header that a hunt meets stays conditional in the real-data
+  report, which tells full, partial, skipped and failed apart.
 
-- Creature behavior phases 3, 4, and 6 (predator capabilities, needs and habitat, and auto mode) are not implemented yet. Phase 5 currently includes only the trust system; hunter stance, weapon, sound, and scent responses are still pending. Phases 1, 2, and 5 are PC and Android only.
-- Fixed starting and exit points saved by the map editor aren't used by hunts yet.
-- Combined games don't yet report conflicts when multiple sources claim the same trophy-room position.
-- Field Guide text search on Android still needs a soft-keyboard hook. Touch-based filter chips work.
+### Compatibility
 
+- **Saves and backups.** Keep a copy of your save folder before you play this
+  version; the launcher shows a one-time notice that says so. On PC the save
+  folder is `c2rs` in your user data. Older trophies can still load, but are not
+  guaranteed to show as before: one made before the species registry takes its
+  animal from its old index until its first registry load, so changed animal
+  order or skins can change which animal it shows.
+  A trophy whose skin the instance no longer has is hidden, not deleted, and
+  returns when the skin does or when the recipe answers its rebind. Settings >
+  Storage removes only leftover install and backup folders.
+- **Combined games.** Rebuild a combined game and its add-ons from the recipe. A
+  build that adds an add-on to a folder already built with add-ons now stops
+  with an error (see Changed).
+- **3DS packs.** Packs cooked before this release need cooking again, for the
+  per-map weapon models.
+- **Recipes made before 0.8.0.** The launcher's notice and the Variant manager
+  list what changed, as in the 0.8.0 draft.
 
-## Downloads
+### Internal
 
-The desktop bundles (`windows.zip` and `linux.tar`) are attached through the Release bundles workflow. They don't include game data, so you'll need your own Carnivores 2 installation.
-
-Console payloads and third-party tools are distributed separately. See [BUNDLE.md](../BUNDLE.md).
-
+- The registry-skin test no longer trips Clippy 1.100's `needless_range_loop`,
+  and the species-play registry test no longer depends on the fixture's line
+  endings, so CI passes on Linux and Windows.
+- `c2-cook` tests the add-on refusal through the cooker binary
+  (`tests/combined_input.rs`).
+- Regression test for `sha256_file` across read chunks.
+- Workspace versions are 0.8.4 for PC, 3DS and Android; the Android manifest
+  `versionCode` is 804.
+- `c2-parity --picked` takes plain menu slots; a slot past the last is refused.
+- The Field Guide's shared 2D book (`c2_core::dhc::book`) serves the 3DS and
+  Wii U.
+- `c2-parity spawns --hash` prints a per-seed placement fingerprint.
+- Shader checks run without a GPU (`c2-pc` `render_shader_tests.rs`, with naga
+  as a dev-dependency).
 
 ## 0.7.1 — 2026-11-17
 

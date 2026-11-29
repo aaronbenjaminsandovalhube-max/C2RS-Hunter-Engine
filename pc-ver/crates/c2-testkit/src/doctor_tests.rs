@@ -84,6 +84,8 @@ fn test(id: &str, requires: Requires) -> Test {
         planned: None,
         unsupported: None,
         timeout_seconds: None,
+        needs: Vec::new(),
+        outputs: Vec::new(),
         run: Run::default(),
         requires,
     }

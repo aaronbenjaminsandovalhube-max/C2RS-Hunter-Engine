@@ -101,3 +101,78 @@ fn an_imported_configuration_is_checked_and_never_overwritten() {
     assert!(text(&o).contains("game c2"));
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+/// A checkout with two tests that run a shell: one passes, one fails.
+#[cfg(target_os = "linux")]
+#[test]
+fn run_show_history_and_gc_work_from_the_command_line() {
+    let home = tmp("run");
+    let checkout = home.join("checkout");
+    let catalog = checkout.join("pc-ver/crates/c2-testkit/catalog");
+    std::fs::create_dir_all(&catalog).unwrap();
+    std::fs::create_dir_all(checkout.join("pc-ver/crates/c2-regress/scenarios")).unwrap();
+    let entry = |id: &str, script: &str| {
+        format!(
+            "[[test]]\nid = \"{id}\"\nname = \"{id}\"\ndescription = \"d\"\ncategory = \"unit\"\n\
+             adapter = \"command\"\nplatforms = [\"pc-linux\"]\n[test.run]\n\
+             args = [\"sh\", \"-c\", \"{script}\"]\n"
+        )
+    };
+    let later = entry("later", "true").replace("[test.run]", "planned = \"later\"\n[test.run]");
+    let text_catalog = format!(
+        "schema = 1\n{}{}{later}",
+        entry("good", "echo fine"),
+        entry("bad", "exit 4"),
+    );
+    std::fs::write(catalog.join("t.toml"), text_catalog).unwrap();
+    let store = home.join("store");
+    let with = |args: &[&str]| {
+        let mut all = args.to_vec();
+        all.extend([
+            "--repo",
+            checkout.to_str().unwrap(),
+            "--store",
+            store.to_str().unwrap(),
+        ]);
+        run(&home, &all)
+    };
+    let code = |args: &[&str], expected: i32| {
+        let o = with(args);
+        assert_eq!(o.status.code(), Some(expected), "{args:?}: {}", text(&o));
+        text(&o)
+    };
+    assert!(code(&["run", "--all", "--dry-run"], 0).contains("3 tests would run"));
+    assert!(!store.exists());
+    code(&["show"], 2);
+    code(&["run", "good", "--all", "--catagory", "unit"], 2);
+    assert!(code(&["run", "good"], 0).contains("1 pass"));
+    // A failure is 1; nothing run, though nothing failed, is 3.
+    assert!(code(&["run", "--all"], 1).contains("exit code 4"));
+    code(&["run", "later"], 3);
+    let shown = code(&["show", "latest"], 0);
+    assert!(
+        shown.contains("planned: later") && shown.contains("finished"),
+        "{shown}"
+    );
+    let history = code(&["history", "--test", "bad"], 0);
+    assert_eq!(history.lines().count(), 1, "{history}");
+    assert!(code(&["cancel"], 2).contains("has finished"));
+    // A record left partial by a run that is gone cannot be cancelled.
+    let latest = std::fs::read_dir(store.join("sessions"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .max()
+        .unwrap()
+        .join("session.json");
+    let record = std::fs::read_to_string(&latest).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&record).unwrap();
+    value["finished_utc"] = serde_json::Value::Null;
+    std::fs::write(&latest, value.to_string()).unwrap();
+    assert!(code(&["cancel"], 2).contains("no run is in progress"));
+    std::fs::write(&latest, record).unwrap();
+    code(&["pin", "latest"], 0);
+    assert!(code(&["history", "--limit", "1"], 0).contains("pinned"));
+    assert!(code(&["gc"], 0).contains("Nothing was changed"));
+    code(&["gc", "--apply"], 0);
+    std::fs::remove_dir_all(&home).unwrap();
+}

@@ -148,6 +148,13 @@ pub struct Store {
     /// Where runs are kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// `gc` keeps this many of the latest runs of each test and platform
+    /// (default 10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_per_test: Option<u32>,
+    /// `gc` keeps failed and partial sessions this many days (default 30).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_failure_days: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -224,6 +231,8 @@ models = ["o3ds", "n3ds"]
 cemu = "Cemu"
 [store]
 path = "runs"
+keep_per_test = 3
+keep_failure_days = 7
 "#;
         let c = Config::parse("config.toml", text).unwrap();
         assert_eq!(c.data[&DataKey::WiiuInstalls].list(), ["a", "b"]);

@@ -1,11 +1,13 @@
-//! The regression test system's shared types (docs/REGRESSION.md, "Test
-//! catalog"): what the tests are ([`catalog`]), where this machine keeps
-//! what they need ([`config`]), whether each can run here ([`doctor`]) and
-//! how a run is recorded ([`record`]).
+//! The regression test system (docs/REGRESSION.md, "Test catalog" and
+//! "Running tests"): what the tests are ([`catalog`]), where this machine
+//! keeps what they need ([`config`]), whether each can run here
+//! ([`doctor`]), running them ([`run`], [`adapter`]) and what is kept of
+//! each run ([`record`], [`store`]).
 //!
-//! Existing runners stay what they are; the catalog names them and later
+//! Existing runners stay what they are; the catalog names them and the
 //! adapters start them (DECISIONS.md, RT-D2).
 
+pub mod adapter;
 pub mod catalog;
 pub mod config;
 pub mod doctor;
@@ -13,6 +15,9 @@ pub mod host;
 pub mod import;
 pub mod platform;
 pub mod record;
+pub mod run;
+pub mod store;
+pub mod time;
 
 /// Why a catalog, configuration or record was refused.
 #[derive(Debug, thiserror::Error)]

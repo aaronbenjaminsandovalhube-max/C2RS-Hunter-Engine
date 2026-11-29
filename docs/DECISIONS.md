@@ -1,5 +1,27 @@
 # Decisions and deviations
 
+## 2026-11-28 — Regression runs: store and host runner (RT-3, RT-D4)
+
+- **RT-D4.** Approved. Runs are folders of JSON, logs and pictures with a rebuildable index; no
+  database. Records carry a schema version.
+- **No new external dependency.** The lock is `std`'s file lock; processes are found through
+  `/proc` and signalled with `kill` (`taskkill` on Windows), keeping `unsafe_code = "deny"`.
+- **Ctrl-C.** Without a signal-handling crate, Ctrl-C ends `c2test` with the test: the session
+  stays partial and names the running test. `c2test cancel` records a cancellation. Recording
+  Ctrl-C as one would need such a dependency (`ctrlc`), which is not approved.
+- **Process tree.** Children stay in the runner's process group so Ctrl-C reaches them. Each job
+  gets an environment variable of its own, which finds daemons that left the tree (Linux).
+  `wineserver -k` per prefix arrives with the original-engine adapter (RT-4).
+- **One lock per user,** not named locks: tests run one at a time, so nothing yet needs finer
+  ones.
+- **Retention.** Defaults: the last 10 runs of each test and platform, failures and partial
+  sessions for 30 days, pinned and unreadable sessions always. Configurable; `gc` previews unless
+  given `--apply`.
+- **Retry** is a fixed rule (one, for infrastructure errors), so the catalog has no field for it.
+  Per-platform arguments wait for the capture runners that need them (RT-4).
+- **Python audit.** It stays. Findings, reviews, coverage states and the linked report need the
+  capture runners and reports (RT-4, RT-12) before it can be retired.
+
 ## 2026-11-28 — Regression test catalog and `c2test` (RT-2)
 
 - **Catalog.** TOML files in `c2-testkit/catalog/`, read from the checkout, strict about unknown keys

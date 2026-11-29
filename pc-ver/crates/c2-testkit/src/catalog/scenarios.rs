@@ -71,10 +71,11 @@ fn entry(scenario: &ScenarioFile, file: &str, game: &GameDef, original: bool) ->
         planned,
         unsupported,
         timeout_seconds: Some(TIMEOUT),
+        needs: Vec::new(),
+        outputs: Vec::new(),
         run: Run {
-            dir: None,
             args,
-            env: BTreeMap::new(),
+            ..Run::default()
         },
         requires,
     }

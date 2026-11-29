@@ -29,6 +29,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Menu parity | `c2-regress menu-parity` | Game data, GPU | No | No |
 | Pack check and memory plan | `c2-cook --check PACK`, `--plan PACK` | A cooked pack | No | No |
 | Predation bench | `c2-parity predation`; `android-ver/bench-predation.sh` | Game data; adb and the NDK for Android | No | No |
+| Builds the captures use | `cargo build --release -p c2-pc -p c2-regress` (`pc-ver`); `sh pc-ver/crates/c2-regress/original/build.sh` | clang, lld-link and Wine headers for the hook | The workspace, not these | Yes |
 | Console runs | 3DS `autotest.txt` (test build), SELECT then X; Wii U performance CSV (`wiiu-ver/tools/summarize-performance.py`) | Emulator or console | No | No |
 | Hand checks | `testing-needed.md` | People and devices | No | No |
 

@@ -41,6 +41,14 @@ fn python(config: &Config, repo: &Path, host: &dyn Host) -> Result<(PathBuf, Str
     Ok((path, text))
 }
 
+pub(super) fn python_path(
+    config: &Config,
+    repo: &Path,
+    host: &dyn Host,
+) -> Result<PathBuf, String> {
+    python(config, repo, host).map(|v| v.0)
+}
+
 pub(super) fn missing_python(
     modules: &[String],
     config: &Config,

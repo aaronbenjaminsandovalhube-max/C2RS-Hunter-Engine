@@ -83,8 +83,36 @@ platforms = ["pc-linux"]
 timeout_seconds = 600
 [test.run]
 dir = "wiiu-ver/perf-probe/tests"
+variants = { stream_upload_legacy_test = ["stream_upload_test", "-DC2_RANGE_UPLOAD=0"] }
 [test.requires]
 tools = ["cc"]
+
+[[test]]
+id = "build/engines"
+name = "Release engine and regression runner"
+description = "c2-pc and c2-regress as the captures use them."
+category = "build"
+adapter = "command"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 3600
+[test.run]
+dir = "pc-ver"
+args = ["cargo", "build", "--locked", "--release", "-p", "c2-pc", "-p", "c2-regress"]
+[test.requires]
+tools = ["cargo"]
+
+[[test]]
+id = "build/original-hook"
+name = "Original-engine hook"
+description = "The 32-bit launcher and hook the Wine captures load, built with clang."
+category = "build"
+adapter = "command"
+platforms = ["pc-linux"]
+timeout_seconds = 600
+[test.run]
+args = ["sh", "pc-ver/crates/c2-regress/original/build.sh"]
+[test.requires]
+tools = ["clang", "lld-link", "wine-headers"]
 
 [[test]]
 id = "python-tools"

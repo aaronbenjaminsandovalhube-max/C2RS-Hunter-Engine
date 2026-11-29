@@ -194,8 +194,9 @@ or replace a full audit on owned game data.
 
 ## Test catalog (`c2test`)
 
-The catalog lists every test entry point with what it needs, and `c2test` says
-which can run on this computer. It does not run tests yet; the audit above does.
+The catalog lists every test entry point with what it needs. `c2test` says which
+can run on this computer and [runs the host tests](#running-tests-c2test-run).
+Captures, comparisons and the linked report still need the audit above.
 
 ```sh
 cd pc-ver
@@ -234,7 +235,7 @@ path = "{repo}/regression-sim-recordings/lab"
 sections: `[pc]` (`build_dir`, `wine`, `python`, `wine_prefixes`, `work_dir`,
 `captures`), `[3ds]` (`app`, `pack`, `sd_dir`, `profile_template`, `captures`,
 `models`) and `[wiiu]` (`cemu`, `app`, `install`, `profile_template`,
-`captures`).
+`captures`). `[store]` also takes `keep_per_test` and `keep_failure_days`.
 
 `doctor` prints tool versions, wrong paths in the configuration (including an
 output folder inside a game folder) and one state per test:
@@ -252,9 +253,93 @@ manifest are not checked. `doctor` runs no test or emulator and writes nothing.
 It exits 1 when a configured path is wrong, 2 for a bad catalog, configuration
 or command line.
 
-Result and session records (`c2_testkit::record`) are defined for the runner:
-an outcome (completed, crashed, timed out, cancelled, blocked, infrastructure
-error) and a separate verdict, where nothing but a completed run can pass.
+### Running tests (`c2test run`)
+
+```sh
+cd pc-ver
+cargo run -p c2-testkit -- run pc-workspace wiiu-c        # tests by id
+cargo run -p c2-testkit -- run --group data --dry-run     # preview a group
+cargo run -p c2-testkit -- run --category unit --label before-merge
+cargo run -p c2-testkit -- run --all
+```
+
+`--group NAME` selects every `NAME/...` test; `--category` and `--platform`
+narrow a selection, or make one alone. Nothing runs without a selection. Tests a
+selected one `needs` are added and run first, and a test whose need did not pass
+is blocked. `--dry-run` prints the queue with each test's `doctor` state and
+writes nothing.
+
+Runners exist for cargo tests, the Python tool tests, the Wii U C tests, the
+real-data report, parity, the cooker checks and plain commands (the builds).
+Captures (scenarios, texture, scene and menu parity) and emulator runs are
+recorded as `unsupported`; use the audit or the runner itself for those.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Something ran and nothing failed or was blocked |
+| 1 | A test failed, crashed, timed out, was cancelled or hit an infrastructure error |
+| 2 | Usage, catalog, configuration or store error; another run is in progress |
+| 3 | Nothing failed, but a selected test was blocked, or none ran |
+
+Each result has an outcome (completed, crashed, timed out, cancelled, blocked,
+infrastructure error) and a separate verdict; only a completed run can pass.
+
+- **Reading output.** A cargo or unittest run passes only with its summary
+  printed and at least one test run. Output the runner cannot read fails.
+- **Verdicts.** The real-data report with partial or skipped tests is `warn`. A
+  successful performance entry is `not-compared`. A missing declared output
+  turns a pass into a failure.
+- **Retry.** Only an infrastructure error (a command that cannot start) is run a
+  second time, once; both logs are kept and the result says so.
+- **Isolation.** Tests run one at a time. A lock in your configuration folder
+  refuses a second session. A test inherits none of the variables catalog
+  entries set (`C2_ORIGINAL_DIR` and the like), so it reads only what its own
+  entry names, and none of the variables `cargo run` adds.
+- **Stopping.** `c2test cancel` from another terminal ends the running test and
+  records the rest as cancelled. Ctrl-C ends the run and `c2test` with it: the
+  session stays partial and names the test that was running.
+- **Processes.** On a timeout or cancellation, and after a test that leaves
+  processes behind, they are ended. Linux finds them through `/proc`, including
+  daemons that left the process tree (also a build cache or adb server the test
+  started); Windows ends the tree with `taskkill`; macOS ends the command only.
+
+On Windows, `cargo run` keeps `c2test.exe` open, so a test that rebuilds the PC
+workspace cannot replace it. Build once and start a copy, or set
+`pc.build_dir` to another folder.
+
+### Sessions and history
+
+Sessions are kept in `store.path`, `--store DIR`, or
+`regression-sim-recordings/lab/` (gitignored, and the store writes its own
+`.gitignore`). A store inside a game folder is refused.
+
+```
+sessions/<UTC>-<id>/session.json    the record, saved before and after each test
+sessions/<UTC>-<id>/runs/NNN-<test>/log.txt, out/
+index.json                          a cache; `history --rebuild` makes it again
+```
+
+A record names the checkout's commit and dirty flag, the definition's hash, tool
+versions, the content hash of the game folders a test read (`HUNTDAT`), the hash
+of a pack or APK it ran, and each kept file's hash. Records hold local paths:
+do not publish them. Each test's `work/` folder is removed when it ends.
+
+```sh
+c2test show [SESSION]          # latest by default; --json for the record
+c2test history [--test ID]
+c2test import AUDIT_OR_RUN_DIR # an audit.json folder or one c2-regress run
+c2test pin SESSION             # and unpin
+c2test gc                      # preview; --apply removes
+```
+
+`import` reads the source and copies nothing: the session refers to its files,
+and removing the session leaves them. Audit steps that are not scenario captures
+appear as `audit/<step>`.
+
+`gc` removes a session only if nothing protects it: it is not pinned, its record
+can be read, it has no failure and is not partial within 30 days, and it holds
+none of the last 10 runs of any test on a platform (blocked and cancelled
+results do not count as runs). Only folders under `sessions/` are candidates.
 
 ## Validating a change
 

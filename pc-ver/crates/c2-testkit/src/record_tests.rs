@@ -11,6 +11,7 @@ fn result(outcome: Outcome, verdict: Verdict) -> TestResult {
         reason: None,
         started_utc: "20261128T000000Z".into(),
         seconds: 1.5,
+        retried: None,
         build: Build::default(),
         content_sha256: None,
         seed: None,
@@ -28,6 +29,9 @@ fn session(results: Vec<TestResult>) -> Session {
         id: "s1".into(),
         started_utc: "20261128T000000Z".into(),
         finished_utc: None,
+        running: None,
+        label: None,
+        source: None,
         environment: Environment::default(),
         results,
     }

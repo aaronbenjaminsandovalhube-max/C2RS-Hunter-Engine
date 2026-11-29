@@ -110,6 +110,10 @@ pub struct TestResult {
     pub reason: Option<String>,
     pub started_utc: String,
     pub seconds: f64,
+    /// Why the test was run a second time: its first attempt ended in an
+    /// infrastructure error. At most once.
+    #[serde(default)]
+    pub retried: Option<String>,
     #[serde(default)]
     pub build: Build,
     /// Hash of the game files the run read.
@@ -145,6 +149,15 @@ pub struct Session {
     pub started_utc: String,
     /// `None`: the session is partial (still running, or it was killed).
     pub finished_utc: Option<String>,
+    /// The test that was running when this was written.
+    #[serde(default)]
+    pub running: Option<String>,
+    #[serde(default)]
+    pub label: Option<String>,
+    /// For an imported session, the folder it was read from. Its files stay
+    /// there: this record refers to them and owns none.
+    #[serde(default)]
+    pub source: Option<String>,
     pub environment: Environment,
     #[serde(default)]
     pub results: Vec<TestResult>,

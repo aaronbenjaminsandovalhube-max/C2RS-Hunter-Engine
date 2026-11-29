@@ -1,6 +1,6 @@
 [package]
 name = "c2-testkit"
-description = "Test catalog, machine configuration and result model of the regression system (c2test)"
+description = "Test catalog, runner and run history of the regression system (c2test)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,8 +15,10 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+c2-mods.workspace = true
 c2-regress = { path = "../c2-regress" }
 serde.workspace = true
 serde_json = "1"
+sha2.workspace = true
 thiserror.workspace = true
 toml.workspace = true

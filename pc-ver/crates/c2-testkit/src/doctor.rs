@@ -61,10 +61,13 @@ pub struct Checked {
     pub availability: Availability,
 }
 
+/// Tools by name: each one's version, or why it is missing.
+pub type Tools = BTreeMap<Tool, Result<String, String>>;
+
 #[derive(Debug, Serialize)]
 pub struct Report {
-    /// Each tool some test needs: its version, or why it is missing.
-    pub tools: BTreeMap<Tool, Result<String, String>>,
+    /// Each tool some test needs.
+    pub tools: Tools,
     /// Configured paths that cannot be used.
     pub problems: Vec<String>,
     pub tests: Vec<Checked>,
@@ -77,13 +80,24 @@ pub struct Doctor<'a> {
 }
 
 impl Doctor<'_> {
-    pub fn check(&self, catalog: &Catalog) -> Report {
-        let mut tools = BTreeMap::new();
-        for tool in catalog.tests.iter().flat_map(|t| &t.requires.tools) {
+    /// Each tool one of `tests` needs: its version, or why it is missing.
+    pub fn tools<'t>(&self, tests: impl IntoIterator<Item = &'t Test>) -> Tools {
+        let mut tools = Tools::new();
+        for tool in tests.into_iter().flat_map(|t| &t.requires.tools) {
             tools
                 .entry(*tool)
                 .or_insert_with(|| tools::check(*tool, self.config, self.repo, self.host));
         }
+        tools
+    }
+
+    /// The Python the tool tests run with.
+    pub fn python(&self) -> Result<PathBuf, String> {
+        tools::python_path(self.config, self.repo, self.host)
+    }
+
+    pub fn check(&self, catalog: &Catalog) -> Report {
+        let tools = self.tools(&catalog.tests);
         let tests = catalog
             .tests
             .iter()
@@ -99,7 +113,8 @@ impl Doctor<'_> {
         }
     }
 
-    fn runs_here(&self, p: Platform) -> bool {
+    /// Whether this computer can start a run on `p`.
+    pub fn runs_here(&self, p: Platform) -> bool {
         match p {
             Platform::PcLinux | Platform::OriginalWine | Platform::Azahar | Platform::Cemu => {
                 self.host.os() == "linux"
@@ -109,11 +124,8 @@ impl Doctor<'_> {
         }
     }
 
-    fn availability(
-        &self,
-        t: &Test,
-        tools: &BTreeMap<Tool, Result<String, String>>,
-    ) -> Availability {
+    /// Whether `t` can run here, with the [`Doctor::tools`] it needs.
+    pub fn availability(&self, t: &Test, tools: &Tools) -> Availability {
         if let Some(why) = &t.unsupported {
             return Availability::Unsupported(why.clone());
         }
@@ -184,7 +196,7 @@ impl Doctor<'_> {
     }
 
     /// A configured game folder.
-    fn game(&self, id: &str) -> Result<PathBuf, String> {
+    pub fn game(&self, id: &str) -> Result<PathBuf, String> {
         let configured = self
             .config
             .games
@@ -200,7 +212,7 @@ impl Doctor<'_> {
         Ok(path)
     }
 
-    fn data(&self, key: DataKey) -> Result<Vec<PathBuf>, String> {
+    pub fn data(&self, key: DataKey) -> Result<Vec<PathBuf>, String> {
         let name = key.key();
         let configured = self
             .config
@@ -309,6 +321,21 @@ impl Doctor<'_> {
         out
     }
 
+    /// Why runs must not write into `path`: it is inside a game's folder.
+    pub fn inside_a_game(&self, path: &Path) -> Option<String> {
+        let at = real(path);
+        self.config
+            .games
+            .iter()
+            .find(|(_, g)| at.starts_with(real(&self.config.resolve(g, self.repo))))
+            .map(|(id, _)| {
+                format!(
+                    "{} is inside game {id}, which runs must not write to",
+                    path.display()
+                )
+            })
+    }
+
     /// Folders runs write into: they may not exist yet, but must never be
     /// inside a game's own folder.
     fn output_problems(&self) -> Vec<String> {
@@ -321,11 +348,6 @@ impl Doctor<'_> {
             ("wiiu.captures", &c.wiiu.captures),
             ("store.path", &c.store.path),
         ];
-        let games: Vec<(&String, PathBuf)> = c
-            .games
-            .iter()
-            .map(|(id, p)| (id, real(&c.resolve(p, self.repo))))
-            .collect();
         let mut out = Vec::new();
         for (name, path) in outputs {
             let Some(p) = path else { continue };
@@ -333,12 +355,8 @@ impl Doctor<'_> {
             if p.exists() && !p.is_dir() {
                 out.push(format!("{name}: {} is not a folder", p.display()));
             }
-            let at = real(&p);
-            if let Some((id, _)) = games.iter().find(|(_, g)| at.starts_with(g)) {
-                out.push(format!(
-                    "{name}: {} is inside game {id}, which runs must not write to",
-                    p.display()
-                ));
+            if let Some(why) = self.inside_a_game(&p) {
+                out.push(format!("{name}: {why}"));
             }
         }
         out

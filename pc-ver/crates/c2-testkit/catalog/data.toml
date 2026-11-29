@@ -230,7 +230,7 @@ timeout_seconds = 7200
 [test.run]
 dir = "3ds-ver"
 args = ["+stable", "test", "--locked", "-p", "c2-cook", "--test", "real_weapon_models", "--", "--ignored"]
-env = { C2_SOURCE_DIR = "{repo}/source", C2_PARITY_DIR = "{run}" }
+env = { C2_SOURCE_DIR = "{repo}/source", C2_PARITY_DIR = "{work}" }
 [test.requires]
 tools = ["cargo"]
 repo = ["source/c2-original"]

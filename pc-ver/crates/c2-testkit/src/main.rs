@@ -1,5 +1,7 @@
 //! `c2test`: the regression system's command line (docs/REGRESSION.md,
-//! "Test catalog").
+//! "Test catalog" and "Running tests").
+
+mod cli;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -24,19 +26,49 @@ usage:
                       a configuration from a regression-audit.toml; never
                       overwrites one
 
+  c2test run          [ID...] [--group NAME] [--category NAME]
+                      [--platform NAME] [--all] [--label TEXT] [--dry-run]
+                      runs the selected tests, one at a time, into a new
+                      session; --group data selects every data/ test
+  c2test show         [SESSION] [--json]     one session (default: latest)
+  c2test history      [--test ID] [--limit N] [--rebuild]
+  c2test gc           [--apply]
+                      what retention would remove; removes only with --apply
+  c2test pin | unpin  SESSION                a pinned session is kept
+  c2test cancel       [SESSION]              stops a running session
+  c2test import       DIR...
+                      records an audit folder or c2-regress run folder as a
+                      session; reads them only
+
   --repo DIR          the checkout (default: the one holding the current folder)
   --config FILE       default: c2test/config.toml in your configuration folder
+  --store DIR         where sessions are kept (default: store.path, else
+                      regression-sim-recordings/lab in the checkout)
+  SESSION             latest, a session id, or the start of one
 
-Exit codes: 0 done; 1 doctor found configured paths that are wrong; 2 usage,
-catalog or configuration error.";
+Exit codes: 0 done; 1 doctor found configured paths that are wrong, or a test
+failed, crashed, timed out or was cancelled; 2 usage, catalog, configuration
+or store error; 3 nothing failed, but a selected test was blocked, or none ran.";
 
-const VALUE_FLAGS: [&str; 5] = ["--repo", "--config", "--category", "--platform", "--out"];
+const VALUE_FLAGS: [&str; 10] = [
+    "--repo",
+    "--config",
+    "--category",
+    "--platform",
+    "--out",
+    "--store",
+    "--group",
+    "--label",
+    "--test",
+    "--limit",
+];
+const SWITCHES: [&str; 5] = ["--json", "--all", "--apply", "--rebuild", "--dry-run"];
 
 #[derive(Debug, Default)]
 struct Args {
     words: Vec<String>,
     values: Vec<(String, String)>,
-    json: bool,
+    switches: Vec<String>,
 }
 
 impl Args {
@@ -53,8 +85,8 @@ impl Args {
             if !allowed.contains(&word.as_str()) {
                 bail!("this command takes no {word}\n\n{USAGE}");
             }
-            if word == "--json" {
-                a.json = true;
+            if SWITCHES.contains(&word.as_str()) {
+                a.switches.push(word.clone());
             } else if VALUE_FLAGS.contains(&word.as_str()) {
                 match it.next() {
                     Some(v) if !v.starts_with("--") => a.values.push((word.clone(), v.clone())),
@@ -70,6 +102,19 @@ impl Args {
             .iter()
             .find(|(k, _)| k == flag)
             .map(|(_, v)| v.as_str())
+    }
+
+    /// Every value of a flag that may be repeated.
+    fn all_of(&self, flag: &str) -> Vec<String> {
+        self.values
+            .iter()
+            .filter(|(k, _)| k == flag)
+            .map(|(_, v)| v.clone())
+            .collect()
+    }
+
+    fn has(&self, switch: &str) -> bool {
+        self.switches.iter().any(|s| s == switch)
     }
 
     fn platform(&self) -> Result<Option<Platform>> {
@@ -120,7 +165,7 @@ fn list(a: &Args, out: &mut dyn std::io::Write) -> Result<ExitCode> {
         .iter()
         .filter(|t| matches(t, platform) && category.is_none_or(|c| t.category.key() == c))
         .collect();
-    if a.json {
+    if a.has("--json") {
         writeln!(out, "{}", serde_json::to_string_pretty(&tests)?)?;
     } else {
         let width = tests.iter().map(|t| t.id.len()).max().unwrap_or(0);
@@ -209,7 +254,7 @@ fn doctor(a: &Args, out: &mut dyn std::io::Write) -> Result<ExitCode> {
         host: &host,
     }
     .check(&catalog);
-    if a.json {
+    if a.has("--json") {
         writeln!(out, "{}", serde_json::to_string_pretty(&report)?)?;
     } else {
         print_report(&report, from.as_deref(), out)?;
@@ -278,6 +323,9 @@ fn run(raw: &[String], out: &mut dyn std::io::Write) -> Result<ExitCode> {
             doctor(&a, out)
         }
         "import-audit" => import_audit(&Args::parse(rest, &["--repo", "--out"])?, out),
+        "run" | "show" | "history" | "gc" | "pin" | "unpin" | "cancel" | "import" => {
+            cli::command(command, rest, out)
+        }
         "--help" | "-h" | "help" => {
             writeln!(out, "{USAGE}")?;
             Ok(ExitCode::SUCCESS)

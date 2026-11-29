@@ -33,6 +33,8 @@ pub enum Category {
     Performance,
     Content,
     Hardware,
+    /// A program other tests start.
+    Build,
 }
 
 impl Category {
@@ -48,6 +50,7 @@ impl Category {
             Self::Performance => "performance",
             Self::Content => "content",
             Self::Hardware => "hardware",
+            Self::Build => "build",
         }
     }
 }
@@ -101,8 +104,9 @@ pub enum Emulator {
 }
 
 /// How the runner starts the test. Values may name `{repo}`, `{run}` (the
-/// run's output folder), `{game:ID}` and `{data:KEY}`; the last two must be
-/// among the test's requirements.
+/// run's output folder), `{work}` (its folder for working copies, removed
+/// after the run), `{game:ID}` and `{data:KEY}` (both among the test's
+/// requirements) and `{dep:ID}` (the output folder of a test it `needs`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Run {
@@ -110,6 +114,9 @@ pub struct Run {
     pub dir: Option<String>,
     pub args: Vec<String>,
     pub env: BTreeMap<String, String>,
+    /// C tests only: further builds of a source, by the name of the build:
+    /// the source's stem, then its extra compiler flags.
+    pub variants: BTreeMap<String, Vec<String>>,
 }
 
 /// What a computer needs before the test can run.
@@ -145,6 +152,14 @@ pub struct Test {
     /// Why it will not be run.
     pub unsupported: Option<String>,
     pub timeout_seconds: Option<u32>,
+    /// Tests that must pass earlier in the same session. Selecting this one
+    /// selects them too.
+    #[serde(default)]
+    pub needs: Vec<String>,
+    /// Files, relative to `{run}`, the test must leave: without them it has
+    /// not passed.
+    #[serde(default)]
+    pub outputs: Vec<String>,
     #[serde(default)]
     pub run: Run,
     #[serde(default)]
@@ -199,6 +214,7 @@ impl Catalog {
         for test in scenarios::tests(repo, &original)? {
             catalog.add(&mut seen, "scenario files", test, repo)?;
         }
+        catalog.check_needs()?;
         Ok(catalog)
     }
 
@@ -218,6 +234,36 @@ impl Catalog {
             ));
         }
         self.tests.push(test);
+        Ok(())
+    }
+
+    /// Every `needs` names a test, and none leads back to itself.
+    fn check_needs(&self) -> Result<(), Error> {
+        fn visit<'a>(
+            catalog: &'a Catalog,
+            id: &'a str,
+            path: &mut Vec<&'a str>,
+        ) -> Result<(), String> {
+            if path.contains(&id) {
+                return Err(format!(
+                    "needs go in a circle: {} -> {id}",
+                    path.join(" -> ")
+                ));
+            }
+            let test = catalog
+                .get(id)
+                .ok_or_else(|| format!("needs {id:?}, which is not a test"))?;
+            path.push(id);
+            for next in &test.needs {
+                visit(catalog, next, path)?;
+            }
+            path.pop();
+            Ok(())
+        }
+        for test in &self.tests {
+            visit(self, &test.id, &mut Vec::new())
+                .map_err(|why| Error::invalid("catalog", format!("test {:?}: {why}", test.id)))?;
+        }
         Ok(())
     }
 
@@ -255,7 +301,7 @@ fn parse(name: &str, text: &str) -> Result<File, Error> {
     Ok(file)
 }
 
-/// A path from the repository root that stays inside it.
+/// A relative path that stays inside the folder it starts from.
 fn in_repo(path: &str) -> bool {
     !path.contains(['\\', ':', '{']) && path.split('/').all(|p| !matches!(p, "" | "." | ".."))
 }
@@ -314,10 +360,17 @@ fn validate(t: &Test, repo: &Path) -> Result<(), String> {
     if let Some(p) = t.requires.repo.iter().find(|p| !in_repo(p)) {
         return Err(format!("requires.repo {p:?} leaves the checkout"));
     }
+    if let Some(p) = t.outputs.iter().find(|p| !in_repo(p)) {
+        return Err(format!("output {p:?} leaves the run folder"));
+    }
+    if !t.run.variants.is_empty() && t.adapter != Adapter::CTests {
+        return Err("run.variants are for C tests only".into());
+    }
     for value in t.run.args.iter().chain(t.run.env.values()) {
         for name in placeholders(value)? {
             let declared = match name.split_once(':') {
-                None => matches!(name, "repo" | "run"),
+                None => matches!(name, "repo" | "run" | "work"),
+                Some(("dep", id)) => t.needs.iter().any(|n| n == id),
                 Some(("game", id)) => t.requires.games.iter().any(|g| g == id),
                 Some(("data", key)) => t.requires.data.iter().any(|k| k.key() == key),
                 Some(_) => false,

@@ -25,5 +25,5 @@ Deck is being worked on.
 
 # Performance
 
-The Steam Deck held a stable 60 fps across multiple mods with the higher view distance and render distance
-settings.
+Performance varies with the game, map, settings and hardware. Some configurations reach 60 fps on the Steam
+Deck, including with mods and longer view distances, but that is not guaranteed.

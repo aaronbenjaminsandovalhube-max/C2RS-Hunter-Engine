@@ -1,5 +1,20 @@
 # Decisions and deviations
 
+## 2026-11-28 — Dev capture (RT-D12)
+
+Approved; not implemented. A developer build collects screenshots and frame metrics on PC (Windows and
+Linux), Android, 3DS and Wii U.
+
+- **Activation.** The builder writes a marker into the pack or install, under a separate install name;
+  the main menu and hunts show it. Chosen over a second set of capture binaries, so that the shipped
+  binary is the one measured, and enabled from the launcher's developer options. `autotest.txt` remains
+  limited to `autotest` builds.
+- **Profile.** A developer profile is prefilled, with unlimited points; its saves stay in that install.
+- **Maps.** Maps are picked one at a time, or through **All maps**, which runs each in turn.
+- **Failures.** A map that fails to load is skipped. A hunt that is too large has dinosaurs and weapons
+  removed until it fits; if that cannot make it fit, the map is skipped. Normal play still never trims
+  picks (C6-F3).
+
 ## 2026-11-28 — Regression captures run from `c2test` (RT-4, RT-D7)
 
 - **Headless by default.** Original-engine tests run in a headless gamescope session without a

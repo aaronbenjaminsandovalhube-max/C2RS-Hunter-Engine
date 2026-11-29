@@ -12,7 +12,15 @@ permissions:
 
 jobs:
   cargo-deny:
+    # One job per lockfile, so a failure names its workspace.
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [pc-ver, 3ds-ver, android-ver, wiiu-ver/perf-probe]
+    name: cargo-deny (${{ matrix.workspace }})
     runs-on: ubuntu-latest
+    # Run from pc-ver/ for every workspace: its stable toolchain is enough to
+    # read the metadata (3ds-ver/ pins nightly), and the policy file is there.
     defaults:
       run:
         working-directory: pc-ver
@@ -22,7 +30,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: pc-ver
-          key: cargo-deny
+          key: cargo-deny-${{ strategy.job-index }}
       # Pinned to the version the policy in pc-ver/deny.toml was checked against.
       - run: cargo install cargo-deny --version 0.20.2 --locked
-      - run: cargo deny --locked check advisories licenses bans sources
+      - run: >-
+          cargo deny --locked
+          --manifest-path "$GITHUB_WORKSPACE/${{ matrix.workspace }}/Cargo.toml"
+          --config "$GITHUB_WORKSPACE/pc-ver/deny.toml"
+          check advisories licenses bans sources

@@ -1,5 +1,7 @@
-# cargo-deny policy for the PC workspace. Run from pc-ver/:
+# cargo-deny policy for all four workspaces. Run from pc-ver/:
 #   cargo deny --locked check advisories licenses bans sources
+# For another workspace, add before `check` (absolute paths):
+#   --manifest-path <workspace>/Cargo.toml --config <repo>/pc-ver/deny.toml
 #
 # Exceptions are narrowly scoped to one advisory ID each, reviewed 2026-11-12.
 # Re-review them when eframe or egui is bumped and remove any that no longer
@@ -12,6 +14,7 @@ targets = [
     "x86_64-unknown-linux-gnu",
     "x86_64-pc-windows-msvc",
     "aarch64-linux-android",
+    "armv6k-nintendo-3ds",
 ]
 
 [advisories]
@@ -59,3 +62,10 @@ wildcards = "allow"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The 3DS bindings are not published at the revisions in use; 3ds-ver/Cargo.lock pins each commit.
+allow-git = [
+    "https://github.com/rust3ds/citro3d-rs",
+    "https://github.com/rust3ds/ctru-rs",
+    "https://github.com/rust3ds/pthread-3ds.git",
+    "https://github.com/rust3ds/shim-3ds.git",
+]

@@ -2,6 +2,7 @@
 name = "c2-wiiu-terrain-probe"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 publish = false
 [lib]
 crate-type = ["staticlib"]

@@ -62,9 +62,8 @@ impl Launcher {
             return;
         }
         self.ui.balance.edits = edits;
-        if let Err(e) = self.ui.balance.store() {
-            self.ui.note = Some((format!("Balance not saved: {e}"), theme::red()));
-        }
+        let told = self.ui.balance.store();
+        self.report_save("Balance", told);
     }
 
     /// Keeps the launcher and the editor in step each frame: the instance

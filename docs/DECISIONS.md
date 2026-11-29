@@ -6,6 +6,17 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — One recovery policy for the launcher's settings files
+
+- **Finding.** `balance.toml` had RV-S7's fault: a file that did not parse became an empty balance without
+  a word, and the next save wrote over it or removed it.
+- **Policy** (`c2-launcher/src/safe_file.rs`, for `launcher.toml` and `balance.toml`). A file that can't be
+  read or parsed is renamed to `<name>.broken` and the launcher says what it uses instead and how to get
+  the file back. This also happens before a save, if the file stopped parsing while the launcher ran; if it
+  can't be renamed, it is neither written nor removed. Saves replace the file whole.
+- **Recovery** is by hand (correct the kept file, rename it, restart); there is no button for it. Unknown
+  keys in a file that parses are still ignored and are dropped by the next save.
+
 ## 2026-11-29 — A size ceiling for PNG pictures (RV-S10)
 
 - **Finding, confirmed.** `png` 0.18.1 limits its own buffers, not the caller's picture buffer

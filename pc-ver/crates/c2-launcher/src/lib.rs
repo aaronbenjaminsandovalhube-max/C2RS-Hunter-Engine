@@ -18,6 +18,7 @@ mod jobs;
 mod publish;
 mod recipe_edit;
 mod recipe_page;
+mod safe_file;
 mod storage;
 mod wiiu;
 mod windows;

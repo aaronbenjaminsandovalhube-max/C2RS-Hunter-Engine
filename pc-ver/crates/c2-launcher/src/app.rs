@@ -256,8 +256,12 @@ impl Launcher {
         style(&cc.egui_ctx);
         let pending = crate::publish::pending(&crate::config::data_dir());
         let unfinished = (!pending.is_empty()).then(|| format!("Unfinished install transactions: {}. Inspect data (new output) and previous (backup); close other launchers before recovery.", pending.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")));
-        let notes: Vec<String> = unread.into_iter().chain(unfinished).collect();
-        let mut balance = crate::balance::Editor::load();
+        let (mut balance, unread_balance) = crate::balance::Editor::load();
+        let notes: Vec<String> = unread
+            .into_iter()
+            .chain(unread_balance)
+            .chain(unfinished)
+            .collect();
         balance.mobile = cfg_mobile(&cfg);
         let ui = View {
             mode,
@@ -360,8 +364,15 @@ impl Launcher {
 
     fn save(&mut self) {
         self.cfg.remember_builds();
-        if let Err(e) = self.cfg.store() {
-            self.ui.note = Some((format!("Settings not saved: {e}"), theme::red()));
+        let told = self.cfg.store();
+        self.report_save("Settings", told);
+    }
+
+    /// Shows what a settings save has to say, if anything.
+    fn report_save(&mut self, what: &str, saved: Result<Option<String>, String>) {
+        let told = saved.unwrap_or_else(|e| Some(format!("{what} not saved: {e}")));
+        if let Some(m) = told {
+            self.ui.note = Some((m, theme::red()));
         }
     }
 

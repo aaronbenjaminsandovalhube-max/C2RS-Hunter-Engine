@@ -1,5 +1,14 @@
 # Decisions and deviations
 
+## 2026-11-28 — `c2-pc regress` draws by the run's clock
+
+- **Defect.** 28 of 30 screenshots differed between identical runs by up to 4 levels per channel
+  (RT-1). The renderer took water, sky, wind and scenery animation from the wall clock.
+- **Rule.** The render pass sets the render clock from its own frame count (10 ms a frame) before
+  each tick. Three runs of the Carnivores 2 tour then gave identical pictures. Play is unchanged.
+- **Effect.** Screenshots recorded before this differ slightly from new ones; published baselines
+  hold no screenshots. `data/render-repeat` fails when two runs differ.
+
 ## 2026-11-28 — Regression runs: store and host runner (RT-3, RT-D4)
 
 - **RT-D4.** Approved. Runs are folders of JSON, logs and pictures with a rebuildable index; no

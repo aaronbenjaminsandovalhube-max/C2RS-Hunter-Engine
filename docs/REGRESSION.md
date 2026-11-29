@@ -1006,7 +1006,8 @@ non-identical Genesis repeats recorded on 2026-11-12 did not recur.
 display and no network, without gamescope. Audio falls back to none. Two runs
 gave identical state hashes, but 28 of 30 screenshots differed from each other
 by at most 4 levels per channel (up to 4% of pixels), inside the default
-tolerance; the cause was not examined. (At that time `c2-pc regress` also
+tolerance. The cause was the render pass animating by the wall clock; it now
+uses the run's clock and repeats are identical (DECISIONS.md). (At that time `c2-pc regress` also
 imported the game folder's hunter saves into an empty user data folder; it now
 keeps its data in the run folder.)
 

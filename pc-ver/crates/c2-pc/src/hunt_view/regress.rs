@@ -44,6 +44,12 @@ impl HuntView {
         }
     }
 
+    /// Draws as at `ms` into the run instead of by the wall clock, so
+    /// water, sky, wind and animated scenery come out the same in every run.
+    pub(crate) fn regress_clock(&mut self, ms: u32) {
+        self.view.capture = Some((ms, false));
+    }
+
     pub(crate) fn regress_hunt(&self) -> &c2_core::game::Hunt {
         &self.hunt
     }

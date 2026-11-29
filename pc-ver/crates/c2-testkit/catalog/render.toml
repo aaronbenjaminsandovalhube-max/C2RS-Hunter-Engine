@@ -18,6 +18,23 @@ tools = ["cargo"]
 gpu = true
 
 [[test]]
+id = "data/render-repeat"
+name = "PC render passes repeat"
+description = "Two render passes of the canonical scenario on Carnivores 2 draw identical pictures."
+category = "render"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-pc", "render_passes_repeat", "--", "--ignored"]
+env = { C2_ORIGINAL_DIR = "{game:c2}" }
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]
+gpu = true
+
+[[test]]
 id = "gpu/vr"
 name = "PC VR GPU tests"
 description = "c2-vr's ignored tests on a Vulkan device, without a headset."

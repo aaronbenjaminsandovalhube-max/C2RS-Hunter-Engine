@@ -151,6 +151,7 @@ pub fn run(a: &Args) -> Result<()> {
             view.regress_picker(screen, open);
         }
         fe.open = view.regress_open_picker();
+        view.regress_clock(frame_no.saturating_mul(scenario::TICK_MS as u32));
         view.regress_tick(&gpu, &plan.input);
         let lost = view.regress_hold(&hold);
         let caps = d.observe(view.regress_hunt(), &mut fe, &lost);

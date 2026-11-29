@@ -169,7 +169,9 @@ pub struct AreaView {
     /// depth tint on: the ground loses colour by it. 0: no tint.
     pub water_depth: f32,
     start: Instant,
-    /// Fixed clock and sky isolation for native renderer diagnostics only.
+    /// A fixed render clock in milliseconds in place of the wall clock
+    /// (regression runs and renderer diagnostics), and whether to draw the
+    /// sky alone (diagnostics).
     pub(crate) capture: Option<(u32, bool)>,
     pub fps: f32,
 }

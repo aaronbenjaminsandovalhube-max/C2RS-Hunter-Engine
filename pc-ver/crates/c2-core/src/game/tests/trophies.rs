@@ -131,9 +131,9 @@ fn a_registry_skin_scores_by_its_own_rules() {
     hunt.herd.species.push(hunt.herd.species[1].clone());
     hunt.herd.species[1].info.base_score = 20.0;
     hunt.herd.species[2].info.base_score = 50.0;
-    for i in 1..=2 {
-        hunt.herd.species[i].tuning.mee_ai = Some(ai::STEGO);
-        hunt.herd.species[i].variant = Some(Variant {
+    for (i, sp) in hunt.herd.species.iter_mut().enumerate().skip(1).take(2) {
+        sp.tuning.mee_ai = Some(ai::STEGO);
+        sp.variant = Some(Variant {
             owner: 1,
             token: 100 + i as u64,
             skin: String::new(),

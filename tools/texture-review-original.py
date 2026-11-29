@@ -310,8 +310,17 @@ def work_lock(work):
         yield
 
 
+def dll_overrides(user):
+    """No menu builder (it writes into the home folder) and no .NET or Gecko
+    installers (they can hang a prefix's first boot); the user's come after."""
+    ours = 'winemenubuilder.exe=d;mscoree,mshtml=d'
+    return f'{ours};{user}' if user else ours
+
+
 def run_wine(prefix, hook, game, executable, script, timeout):
-    env = dict(__import__('os').environ, WINEPREFIX=str(prefix.resolve()), WINEDEBUG='-all',
+    environ = __import__('os').environ
+    env = dict(environ, WINEPREFIX=str(prefix.resolve()), WINEDEBUG='-all',
+               WINEDLLOVERRIDES=dll_overrides(environ.get('WINEDLLOVERRIDES')),
                C2H_SCRIPT='c2-regression-script.txt', C2H_EXIT='500', C2H_FRAME_MS='20')
     def invoke(args, **kwargs):
         try:

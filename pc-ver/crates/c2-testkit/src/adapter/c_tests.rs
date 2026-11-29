@@ -52,11 +52,13 @@ pub(super) fn plan(t: &Test, context: &Context) -> Result<Vec<Step>, NoPlan> {
             name: format!("compile {name}"),
             spec: context.spec(t, "cc".into(), args)?,
             needs_previous: false,
+            status: None,
         });
         steps.push(Step {
             name,
             spec: context.spec(t, binary.into(), Vec::new())?,
             needs_previous: true,
+            status: None,
         });
     }
     Ok(steps)

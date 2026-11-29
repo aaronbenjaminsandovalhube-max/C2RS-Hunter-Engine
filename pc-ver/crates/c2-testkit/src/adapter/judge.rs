@@ -3,7 +3,9 @@
 //! read must never count as a pass.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use super::capture;
 use crate::catalog::{Adapter, Category, Test};
 use crate::record::{Outcome, Verdict};
 use crate::run::process::End;
@@ -26,7 +28,7 @@ pub struct Judgement {
 }
 
 impl Judgement {
-    fn new(outcome: Outcome, verdict: Verdict, reason: impl Into<String>) -> Self {
+    pub(super) fn new(outcome: Outcome, verdict: Verdict, reason: impl Into<String>) -> Self {
         let reason = reason.into();
         Self {
             outcome,
@@ -36,11 +38,11 @@ impl Judgement {
         }
     }
 
-    fn pass() -> Self {
+    pub(super) fn pass() -> Self {
         Self::new(Outcome::Completed, Verdict::Pass, "")
     }
 
-    fn fail(reason: impl Into<String>) -> Self {
+    pub(super) fn fail(reason: impl Into<String>) -> Self {
         Self::new(Outcome::Completed, Verdict::Fail, reason)
     }
 
@@ -246,7 +248,7 @@ fn real_data(code: i32, output: &str) -> Judgement {
 }
 
 /// A program that reports with its exit code.
-fn program(code: i32, output: &str) -> Judgement {
+pub(super) fn program(code: i32, output: &str) -> Judgement {
     if code == 0 {
         return Judgement::pass();
     }
@@ -259,7 +261,7 @@ fn program(code: i32, output: &str) -> Judgement {
     }
 }
 
-fn step(t: &Test, s: &StepEnd) -> Judgement {
+fn step(t: &Test, s: &StepEnd, out: &Path) -> Judgement {
     match &s.end {
         End::Cancelled => Judgement::new(Outcome::Cancelled, Verdict::Skipped, "cancelled"),
         End::TimedOut => Judgement::new(Outcome::TimedOut, Verdict::Fail, "timed out"),
@@ -275,36 +277,39 @@ fn step(t: &Test, s: &StepEnd) -> Judgement {
             Adapter::Cargo => cargo_test(*code, &s.output),
             Adapter::PythonUnittest => unittest(*code, &s.output),
             Adapter::RealData => real_data(*code, &s.output),
+            Adapter::Regress => capture::regress(*code, &s.output, out),
+            Adapter::TextureReview => capture::texture(t, *code, &s.output, out),
+            Adapter::MenuParity => capture::menu_parity(*code, &s.output, out),
             _ => program(*code, &s.output),
         },
     }
 }
 
 /// The result of a test from the steps that ran: the worst of them, naming
-/// the ones that did not pass.
-pub fn judge(t: &Test, steps: &[StepEnd]) -> Judgement {
+/// the ones that did not pass. `out` is its `{run}` folder.
+pub fn judge(t: &Test, steps: &[StepEnd], out: &Path) -> Judgement {
     let judged: Vec<(&str, Judgement)> = steps
         .iter()
-        .map(|s| (s.name.as_str(), step(t, s)))
+        .map(|s| (s.name.as_str(), step(t, s, out)))
         .collect();
     let Some(worst) = judged.iter().map(|(_, j)| j).max_by_key(|j| j.rank()) else {
         return Judgement::fail("nothing ran");
     };
-    let mut out = worst.clone();
+    let mut result = worst.clone();
     if steps.len() > 1 {
         let why: Vec<String> = judged
             .iter()
             .filter(|(_, j)| j.rank() > 0)
             .map(|(name, j)| format!("{name}: {}", j.reason.as_deref().unwrap_or_default()))
             .collect();
-        out.reason = (!why.is_empty()).then(|| why.join("; "));
+        result.reason = (!why.is_empty()).then(|| why.join("; "));
     }
     // A time or a speed that nothing compares is a measurement, not a pass.
-    if t.category == Category::Performance && out.verdict == Verdict::Pass {
-        out.verdict = Verdict::NotCompared;
-        out.reason = Some("measured; nothing compares the figures yet".into());
+    if t.category == Category::Performance && result.verdict == Verdict::Pass {
+        result.verdict = Verdict::NotCompared;
+        result.reason = Some("measured; nothing compares the figures yet".into());
     }
-    out
+    result
 }
 
 #[cfg(test)]

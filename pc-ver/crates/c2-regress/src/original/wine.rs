@@ -109,11 +109,30 @@ pub fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
         })
 }
 
-fn wine(prefix: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new("wine");
+/// Parts of Wine a capture must not start: the menu builder writes entries
+/// into the home folder, and the .NET and Gecko installers can hang the first
+/// boot of a prefix. The user's own overrides come after, so they win.
+fn dll_overrides(user: Option<&str>) -> String {
+    const OURS: &str = "winemenubuilder.exe=d;mscoree,mshtml=d";
+    match user.filter(|u| !u.is_empty()) {
+        Some(user) => format!("{OURS};{user}"),
+        None => OURS.to_string(),
+    }
+}
+
+/// `program` in the capture's own prefix.
+fn in_prefix(program: &str, prefix: &Path) -> Command {
+    let user = std::env::var("WINEDLLOVERRIDES").ok();
+    let mut c = Command::new(program);
     c.env("WINEPREFIX", prefix)
         .env("WINEDEBUG", "-all")
-        .args(args);
+        .env("WINEDLLOVERRIDES", dll_overrides(user.as_deref()));
+    c
+}
+
+fn wine(prefix: &Path, args: &[&str]) -> Command {
+    let mut c = in_prefix("wine", prefix);
+    c.args(args);
     c.stdout(Stdio::null()).stderr(Stdio::null());
     c
 }
@@ -125,10 +144,8 @@ pub fn prefix(work: &Path) -> Result<PathBuf> {
     let p = std::path::absolute(work.join("prefix"))?;
     if !p.join("system.reg").exists() {
         std::fs::create_dir_all(&p)?;
-        let output = Command::new("wineboot")
+        let output = in_prefix("wineboot", &p)
             .arg("-i")
-            .env("WINEPREFIX", &p)
-            .env("WINEDEBUG", "-all")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
@@ -296,6 +313,14 @@ pub fn run(l: &Launch) -> Result<Option<i32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captures_start_no_menu_builder_or_installers() {
+        let ours = "winemenubuilder.exe=d;mscoree,mshtml=d";
+        assert_eq!(dll_overrides(None), ours);
+        assert_eq!(dll_overrides(Some("")), ours);
+        assert_eq!(dll_overrides(Some("d3d9=n")), format!("{ours};d3d9=n"));
+    }
 
     #[test]
     fn missing_required_hooks_fail_and_optional_ones_do_not() {

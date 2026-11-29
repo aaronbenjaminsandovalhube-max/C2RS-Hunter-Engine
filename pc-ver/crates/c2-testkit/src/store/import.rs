@@ -11,6 +11,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::Store;
 use crate::platform::Platform;
+use crate::provenance;
 use crate::record::{Build, Environment, Outcome, Session, TestResult, Verdict, SCHEMA};
 use crate::{read, Error};
 
@@ -66,7 +67,8 @@ fn started(dir: &Path, file: &Path) -> Result<String, Error> {
     Ok(crate::time::stamp(seconds))
 }
 
-fn result(test: String, platform: Platform, started_utc: &str) -> TestResult {
+/// A passed result with nothing yet known about it.
+pub(crate) fn empty_result(test: String, platform: Platform, started_utc: &str) -> TestResult {
     TestResult {
         test,
         definition_sha256: String::new(),
@@ -120,7 +122,7 @@ fn step_test(step: &Step) -> (String, Platform) {
 
 fn audit_step(file: &str, step: &Step, started_utc: &str) -> Result<TestResult, Error> {
     let (test, platform) = step_test(step);
-    let mut r = result(test, platform, started_utc);
+    let mut r = empty_result(test, platform, started_utc);
     let why = |otherwise: &str| step.reason.clone().unwrap_or_else(|| otherwise.to_string());
     let (outcome, verdict, reason) = match step.status.as_str() {
         "passed" => (Outcome::Completed, Verdict::Pass, None),
@@ -233,27 +235,9 @@ fn regress(dir: &Path) -> Result<Session, Error> {
         (format!("scenario/{scenario}/{game}"), Platform::PcLinux)
     };
     let when = started(dir, &path)?;
-    let mut r = result(test, platform, &when);
+    let mut r = empty_result(test, platform, &when);
     r.definition_sha256 = text(&manifest["scenario"]["file_sha256"]).unwrap_or_default();
-    r.build.commit = text(&manifest["build"]["commit"]);
-    r.build.dirty = manifest["build"]["dirty"].as_bool();
-    if let Some(sha) = text(&manifest["build"]["binary_sha256"]) {
-        r.build.sha256.insert("c2-regress".into(), sha);
-    }
-    if let Some(sha) = text(&manifest["render_build"]["binary_sha256"]) {
-        r.build.sha256.insert("c2-pc".into(), sha);
-    }
-    r.content_sha256 = text(&manifest["content"]["sha256"]);
-    r.seed = manifest["seed"].as_u64();
-    r.renderer =
-        text(&manifest["renderer"]["adapter"]).or_else(|| text(&manifest["renderer"]["backend"]));
-    if let Some([w, h]) = manifest["renderer"]["resolution"]
-        .as_array()
-        .map(Vec::as_slice)
-    {
-        let side = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
-        r.resolution = side(w).zip(side(h)).map(|(w, h)| [w, h]);
-    }
+    provenance::scenario(&manifest, &mut r);
     // Without metrics the run did not finish.
     let metrics = dir.join("metrics.json");
     let finished = metrics.exists();

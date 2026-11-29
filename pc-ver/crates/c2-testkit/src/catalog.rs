@@ -94,6 +94,10 @@ pub enum Tool {
     Adb,
     AndroidSdk,
     AndroidNdk,
+    /// The headless session the original engine runs in.
+    Gamescope,
+    Xrdb,
+    Unshare,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,8 +109,11 @@ pub enum Emulator {
 
 /// How the runner starts the test. Values may name `{repo}`, `{run}` (the
 /// run's output folder), `{work}` (its folder for working copies, removed
-/// after the run), `{game:ID}` and `{data:KEY}` (both among the test's
-/// requirements) and `{dep:ID}` (the output folder of a test it `needs`).
+/// after the run), `{bin}` (the release binaries), `{repeat}` and `{size}`
+/// (capture settings), `{game:ID}` and `{data:KEY}` (both among the test's
+/// requirements), `{shared:ID}` (a working folder for one of its games,
+/// shared by the session's tests and removed when it ends) and `{dep:ID}`
+/// (the output folder of a test it `needs`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Run {
@@ -369,9 +376,9 @@ fn validate(t: &Test, repo: &Path) -> Result<(), String> {
     for value in t.run.args.iter().chain(t.run.env.values()) {
         for name in placeholders(value)? {
             let declared = match name.split_once(':') {
-                None => matches!(name, "repo" | "run" | "work"),
+                None => matches!(name, "repo" | "run" | "work" | "bin" | "repeat" | "size"),
                 Some(("dep", id)) => t.needs.iter().any(|n| n == id),
-                Some(("game", id)) => t.requires.games.iter().any(|g| g == id),
+                Some(("game" | "shared", id)) => t.requires.games.iter().any(|g| g == id),
                 Some(("data", key)) => t.requires.data.iter().any(|k| k.key() == key),
                 Some(_) => false,
             };

@@ -5,6 +5,7 @@
 //! Tests run one after another: GPU captures, emulators and builds must not
 //! share a computer, and no host test is declared safe to run beside others.
 
+mod captures;
 mod execute;
 mod hashes;
 pub mod process;

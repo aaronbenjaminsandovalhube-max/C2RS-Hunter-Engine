@@ -14,6 +14,7 @@ pub mod doctor;
 pub mod host;
 pub mod import;
 pub mod platform;
+pub mod provenance;
 pub mod record;
 pub mod run;
 pub mod store;

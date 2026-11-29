@@ -151,8 +151,9 @@ category = "functional"
 adapter = "menu-parity"
 platforms = ["pc-linux", "pc-windows"]
 timeout_seconds = 1800
+needs = ["build/engines"]
 [test.run]
-args = ["menu-parity", "--game", "{game:c2}", "--game-id", "c2"]
+args = ["menu-parity", "--game", "{game:c2}", "--game-id", "c2", "--out", "{run}", "--c2-pc", "{bin}/c2-pc"]
 [test.requires]
 tools = ["cargo"]
 games = ["c2"]

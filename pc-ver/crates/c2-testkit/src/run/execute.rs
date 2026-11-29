@@ -5,19 +5,24 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::process::{self, End};
-use super::{hashes, passed, Planned};
+use super::{captures, hashes, passed, Planned};
+use crate::adapter::headless::{self, Headless};
 use crate::adapter::{self, Context, Judgement, NoPlan, Step, StepEnd};
 use crate::catalog::{Adapter, Test};
 use crate::config::DataKey;
 use crate::doctor::{Availability, Doctor, Tools};
+use crate::platform::Platform;
 use crate::record::{Artifact, ArtifactKind, Build, Outcome, Session, TestResult, Verdict};
 use crate::Error;
 
 /// For a test whose entry names no limit.
 const TIMEOUT: u32 = 7200;
+/// Scenario repeats and picture size when the configuration says nothing.
+const REPEAT: u32 = 5;
+const SIZE: &str = "960x540";
 const LOG: &str = "log.txt";
 const FIRST_LOG: &str = "log.attempt1.txt";
 
@@ -31,6 +36,10 @@ pub(super) struct Job<'a> {
     pub folder: &'a Path,
     pub run: &'a str,
     pub unset: &'a [String],
+    /// The test's place in the queue, from 1.
+    pub number: usize,
+    /// The session's shared working folders.
+    pub shared: &'a Path,
     /// `{run}` of each test that passed.
     pub outputs: &'a BTreeMap<String, PathBuf>,
     /// Content hashes already made, by the games they cover.
@@ -141,39 +150,103 @@ impl Job<'_> {
         for key in &t.requires.data {
             data.insert(*key, self.doctor.data(*key).map_err(blocked)?);
         }
+        let platform = self.planned.platform;
+        let original = platform == Platform::OriginalWine;
         let python = match t.adapter {
-            Adapter::PythonUnittest | Adapter::RealData => {
-                Some(self.doctor.python().map_err(blocked)?)
-            }
-            _ => None,
+            Adapter::PythonUnittest | Adapter::RealData => true,
+            Adapter::TextureReview => original,
+            _ => false,
         };
+        let python = python
+            .then(|| self.doctor.python().map_err(blocked))
+            .transpose()?;
         let deps = t
             .needs
             .iter()
             .filter_map(|n| Some((n.clone(), self.outputs.get(n)?.clone())))
             .collect();
-        let config = self.doctor.config;
+        let (config, repo, host) = (self.doctor.config, self.doctor.repo, self.doctor.host);
+        let build_dir = config
+            .pc
+            .build_dir
+            .as_ref()
+            .map(|d| config.resolve(d, repo));
+        let bin = build_dir
+            .clone()
+            .unwrap_or_else(|| repo.join("pc-ver/target"))
+            .join("release");
+        let repeat = original
+            .then_some(config.pc.original_repeat)
+            .flatten()
+            .or(config.pc.repeat)
+            .unwrap_or(REPEAT);
+        let baseline = config.baselines.get(&t.id).map(|b| {
+            if b == "published" {
+                b.clone()
+            } else {
+                config.resolve(b, repo).display().to_string()
+            }
+        });
+        let mut env = config.env.get(&platform).cloned().unwrap_or_default();
+        // A configured Wine is also the one its own tools come from.
+        if let Some(folder) = config
+            .pc
+            .wine
+            .as_ref()
+            .filter(|_| original)
+            .and_then(|w| config.resolve(w, repo).parent().map(Path::to_path_buf))
+        {
+            let mut search = vec![folder];
+            if let Some(path) = host.env("PATH") {
+                search.extend(std::env::split_paths(&path));
+            }
+            let joined =
+                std::env::join_paths(search).map_err(|e| blocked(format!("pc.wine: {e}")))?;
+            env.entry("PATH".into())
+                .or_insert_with(|| joined.to_string_lossy().into_owned());
+        }
+        let headless = if original && !self.doctor.visible {
+            let runtime = host
+                .env("XDG_RUNTIME_DIR")
+                .ok_or_else(|| blocked("the headless session needs XDG_RUNTIME_DIR"))?;
+            // Short, as socket paths are limited; the session's own.
+            let name = self.session.id.rsplit('-').next().unwrap_or_default();
+            Some(Headless {
+                home: self.shared.join("_home"),
+                runtime: Path::new(&runtime).join(format!("c2t-{name}-{}", self.number)),
+            })
+        } else {
+            None
+        };
         Ok(Context {
-            repo: self.doctor.repo.to_path_buf(),
+            repo: repo.to_path_buf(),
             out: run.join("out"),
             work: run.join("work"),
             games,
             data,
             deps,
             python,
-            build_dir: config
-                .pc
-                .build_dir
-                .as_ref()
-                .map(|d| config.resolve(d, self.doctor.repo)),
+            build_dir,
             unset: self.unset.to_vec(),
+            platform,
+            bin,
+            shared: self.shared.to_path_buf(),
+            repeat,
+            size: config.pc.size.clone().unwrap_or_else(|| SIZE.into()),
+            baseline,
+            env,
+            headless,
+            python_user_base: host
+                .env("PYTHONUSERBASE")
+                .map(PathBuf::from)
+                .or_else(|| host.env("HOME").map(|h| Path::new(&h).join(".local"))),
         })
     }
 
     /// What the record says about the code and files tested.
     fn provenance(&mut self, context: &Context, result: &mut TestResult) -> Result<(), Not> {
         let t = self.planned.test;
-        for tool in &t.requires.tools {
+        for tool in &self.doctor.needed_tools(t) {
             if let Some(Ok(version)) = self.tools.get(tool) {
                 let name = serde_json::to_value(tool)
                     .ok()
@@ -236,7 +309,7 @@ impl Job<'_> {
             // The command writes through the same file position.
             let from = file.stream_position().map_err(io(log))?;
             let job = format!("{}_{}_{i}", self.session.id, self.run);
-            let finished = process::run(
+            let mut finished = process::run(
                 &step.spec,
                 &file,
                 &job,
@@ -244,6 +317,10 @@ impl Job<'_> {
                 self.cancelled,
             );
             leftovers += finished.leftovers;
+            // What surrounds the command does not say how it ended.
+            if let Some(status) = &step.status {
+                finished.end = headless::inner_end(finished.end, status);
+            }
             let all = std::fs::read(log).map_err(io(log))?;
             let output = all.get(from as usize..).unwrap_or_default();
             let stop = matches!(
@@ -296,9 +373,16 @@ impl Job<'_> {
             for dir in [&context.out, &context.work] {
                 std::fs::create_dir_all(dir).map_err(io(dir))?;
             }
-            let (ends, left) = self.attempt(steps, &log)?;
+            captures::prepare(context)?;
+            let since = SystemTime::now();
+            let attempted = self.attempt(steps, &log);
+            captures::finish(context);
+            let (ends, left) = attempted?;
             leftovers += left;
-            let judged = adapter::judge(self.test(), &ends);
+            let judged = adapter::judge(self.test(), &ends, &context.out);
+            if context.platform == Platform::OriginalWine && judged.outcome != Outcome::Completed {
+                captures::salvage(context, since);
+            }
             if judged.outcome != Outcome::InfrastructureError
                 || result.retried.is_some()
                 || (self.cancelled)()
@@ -333,7 +417,14 @@ impl Job<'_> {
             result.reason = Some(format!("did not leave {}", missing.join(", ")));
         }
         let mut kept = vec![LOG.to_string(), FIRST_LOG.to_string()];
-        kept.extend(self.test().outputs.iter().map(|o| format!("out/{o}")));
+        let adapter = self.test().adapter;
+        let files = if captures::is_capture(adapter) {
+            captures::describe(adapter, &context.out, result);
+            captures::evidence(&context.out)
+        } else {
+            self.test().outputs.clone()
+        };
+        kept.extend(files.iter().map(|o| format!("out/{o}")));
         result.artifacts = kept
             .iter()
             .filter_map(|p| self.artifact(&format!("{}/{p}", self.run)))

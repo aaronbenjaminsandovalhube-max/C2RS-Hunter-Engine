@@ -56,6 +56,8 @@ impl Dir {
             store: &store,
             lock: &self.0.join("run.lock"),
             cancel: &AtomicBool::new(false),
+            visible: false,
+            keep_work: false,
         }
         .run(&queue, Some("synthetic"), observe)
     }
@@ -296,7 +298,7 @@ fn what_cannot_run_here_is_blocked_or_unsupported_never_passed() {
     let mut planned = sh("planned", "true");
     planned.planned = Some("later".into());
     let mut capture = sh("capture", "true");
-    capture.adapter = Adapter::Regress;
+    capture.adapter = Adapter::SceneReview;
     let s = dir.run(vec![game, planned, capture]);
     assert_eq!(
         ends(&s),

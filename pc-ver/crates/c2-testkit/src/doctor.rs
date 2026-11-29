@@ -77,16 +77,31 @@ pub struct Doctor<'a> {
     pub config: &'a Config,
     pub repo: &'a Path,
     pub host: &'a dyn Host,
+    /// The original engine may open on this desktop, so it needs no headless
+    /// session.
+    pub visible: bool,
 }
 
 impl Doctor<'_> {
     /// Each tool one of `tests` needs: its version, or why it is missing.
     pub fn tools<'t>(&self, tests: impl IntoIterator<Item = &'t Test>) -> Tools {
         let mut tools = Tools::new();
-        for tool in tests.into_iter().flat_map(|t| &t.requires.tools) {
+        for tool in tests.into_iter().flat_map(|t| self.needed_tools(t)) {
             tools
-                .entry(*tool)
-                .or_insert_with(|| tools::check(*tool, self.config, self.repo, self.host));
+                .entry(tool)
+                .or_insert_with(|| tools::check(tool, self.config, self.repo, self.host));
+        }
+        tools
+    }
+
+    /// The tools `t` needs here: its own and, unless it may open a window,
+    /// the headless session for the original engine.
+    pub fn needed_tools(&self, t: &Test) -> Vec<Tool> {
+        let mut tools = t.requires.tools.clone();
+        // Only the original engine's entries run under Wine alone.
+        let original = t.platforms == [Platform::OriginalWine] && t.adapter != Adapter::Manual;
+        if original && !self.visible {
+            tools.extend([Tool::Gamescope, Tool::Xrdb, Tool::Unshare]);
         }
         tools
     }
@@ -106,9 +121,11 @@ impl Doctor<'_> {
                 availability: self.availability(t, &tools),
             })
             .collect();
+        let mut problems = self.problems();
+        problems.extend(self.baseline_problems(catalog));
         Report {
             tools,
-            problems: self.problems(),
+            problems,
             tests,
         }
     }
@@ -143,8 +160,8 @@ impl Doctor<'_> {
             return Availability::Unsupported(format!("runs on {} only", on.join(", ")));
         }
         let r = &t.requires;
-        let mut missing: Vec<String> = r
-            .tools
+        let mut missing: Vec<String> = self
+            .needed_tools(t)
             .iter()
             .filter_map(|tool| tools.get(tool)?.as_ref().err().cloned())
             .collect();
@@ -318,6 +335,27 @@ impl Doctor<'_> {
             }
         }
         out.extend(self.output_problems());
+        out
+    }
+
+    /// Baselines that name no test, or a folder that is not there. The
+    /// catalog must be whole, or other platforms' tests read as unknown.
+    fn baseline_problems(&self, catalog: &Catalog) -> Vec<String> {
+        let mut out = Vec::new();
+        for (test, baseline) in &self.config.baselines {
+            if catalog.get(test).is_none() {
+                out.push(format!("baselines.{test:?}: there is no such test"));
+            }
+            if baseline != "published" {
+                let path = self.config.resolve(baseline, self.repo);
+                if !path.is_dir() {
+                    out.push(format!(
+                        "baselines.{test:?}: {} is not a folder",
+                        path.display()
+                    ));
+                }
+            }
+        }
         out
     }
 

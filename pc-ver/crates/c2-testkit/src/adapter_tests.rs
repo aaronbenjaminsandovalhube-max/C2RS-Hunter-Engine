@@ -1,5 +1,6 @@
 //! Planning, with a made-up context.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::*;
@@ -39,6 +40,15 @@ fn context() -> Context {
         python: Some("/py".into()),
         build_dir: Some("/build".into()),
         unset: vec!["CARGO".into()],
+        platform: Platform::PcLinux,
+        bin: "/bin-dir".into(),
+        shared: "/session/shared".into(),
+        repeat: 3,
+        size: "640x480".into(),
+        baseline: None,
+        env: BTreeMap::new(),
+        headless: None,
+        python_user_base: Some("/home/x/.local".into()),
     }
 }
 
@@ -100,12 +110,110 @@ fn commands_and_python_take_their_program() {
 }
 
 #[test]
+fn captures_start_the_built_binaries_with_the_configured_baseline() {
+    let mut c = context();
+    c.env.insert("LAYER_OFF".into(), "1".into());
+    let mut t = test(Adapter::Regress);
+    t.run.args = [
+        "run",
+        "--repeat",
+        "{repeat}",
+        "--size",
+        "{size}",
+        "--work",
+        "{shared:c2}",
+    ]
+    .map(String::from)
+    .to_vec();
+    let spec = &plan(&t, &c).unwrap()[0].spec;
+    assert_eq!(spec.program, PathBuf::from("/bin-dir").join("c2-regress"));
+    let shared = PathBuf::from("/session/shared").join("c2");
+    assert_eq!(
+        spec.args,
+        [
+            "run",
+            "--repeat",
+            "3",
+            "--size",
+            "640x480",
+            "--work",
+            shared.to_str().unwrap()
+        ]
+    );
+    assert_eq!(spec.env["LAYER_OFF"], "1");
+    c.baseline = Some("published".into());
+    let steps = plan(&t, &c).unwrap();
+    assert_eq!(steps[0].spec.args[7..], ["--baseline", "published"]);
+    let review = test(Adapter::TextureReview);
+    let spec = &plan(&review, &c).unwrap()[0].spec;
+    assert_eq!(spec.program, PathBuf::from("/bin-dir").join("c2-pc"));
+    assert_eq!(spec.args, ["--baseline", "published"]);
+    // The original's captures are Python's, and take no baseline.
+    c.platform = Platform::OriginalWine;
+    let step = &plan(&review, &c).unwrap()[0];
+    assert_eq!(step.spec.program, PathBuf::from("/py"));
+    assert!(step.spec.args.is_empty() && step.status.is_none());
+}
+
+#[test]
+fn the_original_engine_is_put_inside_the_headless_session() {
+    let mut c = context();
+    c.platform = Platform::OriginalWine;
+    c.headless = Some(headless::Headless {
+        home: "/session/shared/_home".into(),
+        runtime: "/run/user/c2t".into(),
+    });
+    let mut t = test(Adapter::Regress);
+    t.run.args = vec!["run".into()];
+    let step = &plan(&t, &c).unwrap()[0];
+    let spec = &step.spec;
+    assert_eq!(spec.program, PathBuf::from("gamescope"));
+    assert_eq!(spec.args[..3], ["--backend", "headless", "-W"]);
+    let program = PathBuf::from("/bin-dir").join("c2-regress");
+    assert_eq!(
+        spec.args[spec.args.len() - 2..],
+        [program.to_str().unwrap(), "run"]
+    );
+    assert!(spec.args.iter().any(|a| a.contains("unshare -cn")));
+    assert!(spec.env["HOME"].starts_with("/session/shared/_home"));
+    assert_eq!(spec.env["XDG_RUNTIME_DIR"], "/run/user/c2t");
+    assert_eq!(spec.env["PYTHONUSERBASE"], "/home/x/.local");
+    for gone in ["DISPLAY", "WAYLAND_DISPLAY", "CARGO"] {
+        assert!(spec.unset.iter().any(|u| u == gone), "{gone}");
+    }
+    assert!(step.status.is_some());
+    // Our own engine is never wrapped.
+    c.platform = Platform::PcLinux;
+    assert!(plan(&t, &c).unwrap()[0].status.is_none());
+}
+
+#[test]
+fn the_sessions_status_file_says_how_the_program_ended() {
+    use crate::run::process::End;
+    let file = std::env::temp_dir().join(format!("c2-status-{}", std::process::id()));
+    for (written, expected) in [
+        ("0\n", End::Exited(0)),
+        ("3\n", End::Exited(3)),
+        ("139\n", End::Signalled(11)),
+    ] {
+        std::fs::write(&file, written).unwrap();
+        // Whatever the compositor itself ended with.
+        for session in [End::Exited(139), End::Signalled(6), End::Exited(0)] {
+            assert_eq!(headless::inner_end(session, &file), expected);
+        }
+    }
+    assert_eq!(headless::inner_end(End::TimedOut, &file), End::TimedOut);
+    std::fs::remove_file(&file).unwrap();
+    assert!(matches!(
+        headless::inner_end(End::Exited(0), &file),
+        End::NotStarted(_)
+    ));
+}
+
+#[test]
 fn runners_that_do_not_exist_yet_say_so() {
     for adapter in [
-        Adapter::Regress,
-        Adapter::TextureReview,
         Adapter::SceneReview,
-        Adapter::MenuParity,
         Adapter::Azahar,
         Adapter::Cemu,
         Adapter::Manual,

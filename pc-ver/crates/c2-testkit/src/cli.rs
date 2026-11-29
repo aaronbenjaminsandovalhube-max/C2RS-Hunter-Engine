@@ -145,6 +145,7 @@ fn run(a: &Args, out: &mut dyn Write) -> Result<ExitCode> {
             config: &s.config,
             repo: &s.repo,
             host: &host,
+            visible: a.has("--visible"),
         };
         let tools = doctor.tools(queue.iter().map(|p| p.test));
         for p in &queue {
@@ -175,6 +176,8 @@ fn run(a: &Args, out: &mut dyn Write) -> Result<ExitCode> {
         store: &s.store,
         lock: &s.lock,
         cancel: &cancel,
+        visible: a.has("--visible"),
+        keep_work: a.has("--keep-work"),
     };
     // A reader that goes away must not stop the tests.
     let mut show = |event: Event| {
@@ -437,6 +440,7 @@ fn import(a: &Args, out: &mut dyn Write) -> Result<ExitCode> {
         config: &s.config,
         repo: &s.repo,
         host: &System,
+        visible: false,
     };
     if let Some(why) = doctor.inside_a_game(s.store.root()) {
         bail!("store: {why}");
@@ -463,6 +467,8 @@ pub(crate) fn command(name: &str, rest: &[String], out: &mut dyn Write) -> Resul
             "--all",
             "--label",
             "--dry-run",
+            "--visible",
+            "--keep-work",
         ],
         "show" => &["--json"],
         "history" => &["--test", "--limit", "--rebuild"],

@@ -11,6 +11,7 @@ use crate::Error;
 
 #[derive(Debug, Deserialize)]
 struct Audit {
+    repeat: Option<u32>,
     #[serde(default)]
     game: Vec<Game>,
     #[serde(default)]
@@ -30,6 +31,8 @@ struct Game {
     /// A texture entry's game id, when not its own.
     game: Option<String>,
     baseline: Option<String>,
+    #[serde(default)]
+    scenarios: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,10 +101,24 @@ pub fn audit(file: &str, text: &str) -> Result<Imported, Error> {
         config: Config::default(),
         left_out: Vec::new(),
     };
+    out.config.pc.repeat = audit.repeat;
     for g in &audit.game {
         out.game(&g.id, &g.path);
         if let Some(b) = &g.baseline {
-            out.left_out.push(format!("game {}: baseline {b}", g.id));
+            // The audit compares each of the game's scenarios with it.
+            let kept = if b == "published" {
+                b.clone()
+            } else {
+                anchored(b)
+            };
+            for scenario in &g.scenarios {
+                out.config
+                    .baselines
+                    .insert(format!("scenario/{scenario}/{}", g.id), kept.clone());
+            }
+            if g.scenarios.is_empty() {
+                out.left_out.push(format!("game {}: baseline {b}", g.id));
+            }
         }
     }
     for g in &audit.original_texture {
@@ -179,6 +196,7 @@ argv = ["cargo", "build"]
 id = "c2"
 path = "{repo}/source/c2"
 baseline = "published"
+scenarios = ["behaviours"]
 [[game]]
 id = "genesis-redux"
 path = "games/genesis"
@@ -210,14 +228,10 @@ path = "games/ice"
             i.config.data[&DataKey::TextureOriginal].list(),
             ["{repo}/o.toml"]
         );
+        assert_eq!(i.config.pc.repeat, Some(5));
+        assert_eq!(i.config.baselines["scenario/behaviours/c2"], "published");
         let left = i.left_out.join("\n");
-        for named in [
-            "baseline published",
-            "variable OTHER",
-            "2 test commands",
-            "build (",
-            "repeat (",
-        ] {
+        for named in ["variable OTHER", "2 test commands", "build ("] {
             assert!(left.contains(named), "{named}: {left}");
         }
         assert!(!left.contains("second"), "{left}");

@@ -111,7 +111,13 @@ fn config(repo: &Path, text: &str) -> Config {
 }
 
 fn check(repo: &Path, config: &Config, host: &Fake, tests: Vec<Test>) -> Report {
-    Doctor { config, repo, host }.check(&Catalog { tests })
+    Doctor {
+        config,
+        repo,
+        host,
+        visible: false,
+    }
+    .check(&Catalog { tests })
 }
 
 fn only(repo: &Path, config: &Config, host: &Fake, t: Test) -> Availability {
@@ -345,4 +351,47 @@ fn a_link_into_a_game_is_still_inside_it() {
     );
     let p = check(repo, &c, &Fake::default(), Vec::new()).problems;
     assert!(p.iter().any(|p| p.contains("inside game c2")), "{p:?}");
+}
+
+#[test]
+fn the_original_engine_needs_the_headless_session_unless_it_may_open() {
+    let dir = Dir::new("headless");
+    let repo = &dir.0;
+    let mut original = test("original", Requires::default());
+    original.platforms = vec![Platform::OriginalWine];
+    original.adapter = Adapter::Regress;
+    // A computer with Wine but none of the session's tools.
+    let host = Fake::default();
+    let a = only(repo, &Config::default(), &host, original.clone());
+    for why in ["XDG_RUNTIME_DIR", "xrdb", "unshare"] {
+        blocked_for(&a, why);
+    }
+    // Allowed to open a window, it needs none of them.
+    let config = Config::default();
+    let visible = Doctor {
+        config: &config,
+        repo,
+        host: &host,
+        visible: true,
+    };
+    assert!(visible.needed_tools(&original).is_empty());
+    // Our own engine never does.
+    let ours = test("ours", Requires::default());
+    assert_eq!(only(repo, &config, &host, ours), Availability::Ready);
+}
+
+#[test]
+fn a_baseline_must_name_a_test_and_a_run_that_is_there() {
+    let dir = Dir::new("baselines");
+    let repo = &dir.0;
+    std::fs::create_dir_all(repo.join("run")).unwrap();
+    let c = config(
+        repo,
+        "[baselines]\na = \"published\"\nb = \"run\"\nc = \"gone\"\n",
+    );
+    let tests = ["a", "b"].map(|id| test(id, Requires::default())).to_vec();
+    let report = check(repo, &c, &Fake::default(), tests);
+    assert_eq!(report.problems.len(), 2, "{:?}", report.problems);
+    assert!(report.problems[0].contains("no such test"));
+    assert!(report.problems[1].contains("is not a folder"));
 }

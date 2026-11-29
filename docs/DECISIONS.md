@@ -1,5 +1,27 @@
 # Decisions and deviations
 
+## 2026-11-28 — Regression captures run from `c2test` (RT-4, RT-D7)
+
+- **Headless by default.** Original-engine tests run in a headless gamescope session without a
+  network, with a private home and runtime folder. Without those tools they are blocked;
+  `--visible` is the explicit consent to open a window.
+- **Endings.** gamescope's exit status is unusable, so a wrapper script writes the program's own
+  status; none is an infrastructure error, retried once.
+- **Ownership.** One game copy and Wine prefix per game and session, removed with the session
+  (`--keep-work` keeps them). Their Wine servers are stopped first.
+- **Verdicts.** A capture passes only when something judged it. Our texture review without a
+  baseline is `not-compared`; captures differing from the original are `needs-review`, not `fail`:
+  renderers differ, and thresholds are RT-5's to measure.
+- **Baselines** are opt-in per test in the private configuration; nothing compares with a published
+  baseline unasked. The versioned reference and baseline stores are RT-5.
+- **Genesis repeats.** The 2026-11-12 non-identical original tour repeats did not recur: 5 headless
+  repeats were identical and equal to the desktop audit (32 of 32). No cause was established; no
+  mask is applied.
+- **Performance warnings** are read from `comparison.json`: `c2-regress run` exits 0 with them.
+- **Wine overrides** (menu builder, .NET and Gecko installers off) are set by the runners
+  themselves, so desktop runs get them too. X text settings are merged only inside the headless
+  session: the desktop's are left alone.
+
 ## 2026-11-28 — `c2-pc regress` draws by the run's clock
 
 - **Defect.** 28 of 30 screenshots differed between identical runs by up to 4 levels per channel

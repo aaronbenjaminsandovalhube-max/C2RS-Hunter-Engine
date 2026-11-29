@@ -7,15 +7,19 @@ use std::path::{Path, PathBuf};
 
 use crate::catalog::{placeholders, Adapter, Test};
 use crate::config::DataKey;
+use crate::platform::Platform;
 use crate::run::process::Spec;
 
 mod c_tests;
+pub mod capture;
+pub mod headless;
 mod judge;
 
+use headless::Headless;
 pub use judge::{judge, Judgement, StepEnd};
 
 /// What the runner knows when it plans a test.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Context {
     pub repo: PathBuf,
     /// The folder `{run}` names: what the test leaves behind.
@@ -31,6 +35,22 @@ pub struct Context {
     pub build_dir: Option<PathBuf>,
     /// Variables of this process the command must not inherit.
     pub unset: Vec<String>,
+    /// The platform the result is for.
+    pub platform: Platform,
+    /// The release binaries (`{bin}`).
+    pub bin: PathBuf,
+    /// Where the session keeps the folders its tests share (`{shared:ID}`).
+    pub shared: PathBuf,
+    pub repeat: u32,
+    pub size: String,
+    /// The run the configuration compares this test with.
+    pub baseline: Option<String>,
+    /// The configuration's variables for this platform.
+    pub env: BTreeMap<String, String>,
+    /// The session the original engine runs in; `None` on the desktop.
+    pub headless: Option<Headless>,
+    /// Where this user's Python packages are, for a private home.
+    pub python_user_base: Option<PathBuf>,
 }
 
 /// One command of a test.
@@ -40,6 +60,9 @@ pub struct Step {
     pub spec: Spec,
     /// Run only if the step before it exited with 0.
     pub needs_previous: bool,
+    /// Where the command's real ending is written, when what is started only
+    /// surrounds it.
+    pub status: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,10 +81,14 @@ impl Context {
                 "repo" => path(&self.repo),
                 "run" => path(&self.out),
                 "work" => path(&self.work),
+                "bin" => path(&self.bin),
+                "repeat" => self.repeat.to_string(),
+                "size" => self.size.clone(),
                 _ => return None,
             },
             Some(("game", id)) => path(self.games.get(id)?),
             Some(("dep", id)) => path(self.deps.get(id)?),
+            Some(("shared", id)) if self.games.contains_key(id) => path(&self.shared.join(id)),
             Some(("data", key)) => {
                 let (_, paths) = self.data.iter().find(|(k, _)| k.key() == key)?;
                 // A list is written as the system writes a search path.
@@ -105,7 +132,7 @@ impl Context {
 
     /// A command of `t`, with the test's own variables.
     fn spec(&self, t: &Test, program: PathBuf, args: Vec<String>) -> Result<Spec, NoPlan> {
-        let mut env = BTreeMap::new();
+        let mut env = self.env.clone();
         if program == Path::new("cargo") {
             // Its output is read, so it must not be coloured.
             env.insert("CARGO_TERM_COLOR".to_string(), "never".to_string());
@@ -136,23 +163,45 @@ impl Context {
 
 /// The commands that run `t`.
 pub fn plan(t: &Test, context: &Context) -> Result<Vec<Step>, NoPlan> {
+    let mut steps = commands(t, context)?;
+    if context.platform == Platform::OriginalWine {
+        if let Some(session) = &context.headless {
+            for (i, step) in steps.iter_mut().enumerate() {
+                let status = context.work.join(format!("status-{i}"));
+                headless::wrap(step, session, context, status);
+            }
+        }
+    }
+    Ok(steps)
+}
+
+fn commands(t: &Test, context: &Context) -> Result<Vec<Step>, NoPlan> {
     let one = |program: PathBuf, args: Vec<String>| -> Result<Vec<Step>, NoPlan> {
         Ok(vec![Step {
             name: t.id.clone(),
             spec: context.spec(t, program, args)?,
             needs_previous: false,
+            status: None,
         }])
+    };
+    let python = || {
+        context
+            .python
+            .clone()
+            .ok_or_else(|| NoPlan::Broken("no Python".into()))
+    };
+    // The arguments, with the configured run to compare with.
+    let compared = || -> Result<Vec<String>, NoPlan> {
+        let mut args = context.args(t)?;
+        if let Some(baseline) = &context.baseline {
+            args.extend(["--baseline".into(), baseline.clone()]);
+        }
+        Ok(args)
     };
     let unsupported = |why: &str| Err(NoPlan::Unsupported(why.to_string()));
     match t.adapter {
         Adapter::Cargo | Adapter::Parity | Adapter::Cooker => one("cargo".into(), context.args(t)?),
-        Adapter::PythonUnittest | Adapter::RealData => {
-            let python = context
-                .python
-                .clone()
-                .ok_or_else(|| NoPlan::Broken("no Python".into()))?;
-            one(python, context.args(t)?)
-        }
+        Adapter::PythonUnittest | Adapter::RealData => one(python()?, context.args(t)?),
         Adapter::CTests => c_tests::plan(t, context),
         Adapter::Command => {
             let mut args = context.args(t)?;
@@ -168,12 +217,16 @@ pub fn plan(t: &Test, context: &Context) -> Result<Vec<Step>, NoPlan> {
             };
             one(program, args)
         }
-        Adapter::Regress | Adapter::TextureReview | Adapter::SceneReview | Adapter::MenuParity => {
-            unsupported(
-                "c2test has no runner for captures yet: use tools/regression_audit.py or the \
-             runner itself (docs/REGRESSION.md)",
-            )
+        Adapter::Regress => one(context.bin.join("c2-regress"), compared()?),
+        Adapter::MenuParity => one(context.bin.join("c2-regress"), context.args(t)?),
+        // The original's captures replay ours and are compared as they go.
+        Adapter::TextureReview if context.platform == Platform::OriginalWine => {
+            one(python()?, context.args(t)?)
         }
+        Adapter::TextureReview => one(context.bin.join("c2-pc"), compared()?),
+        Adapter::SceneReview => unsupported(
+            "c2test has no runner for scene reviews: use tools/scene-review-original.py",
+        ),
         Adapter::Azahar | Adapter::Cemu => unsupported("c2test has no emulator runner yet"),
         Adapter::Manual => unsupported("a person runs it"),
     }

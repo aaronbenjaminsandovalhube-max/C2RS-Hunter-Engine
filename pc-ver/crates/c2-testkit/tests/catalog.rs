@@ -203,6 +203,7 @@ fn without_a_configuration_no_asset_test_is_ready() {
         config: &Config::default(),
         repo: &root,
         host: &System,
+        visible: false,
     }
     .check(&catalog);
     assert_eq!(report.tests.len(), catalog.tests.len());

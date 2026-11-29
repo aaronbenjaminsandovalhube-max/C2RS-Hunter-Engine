@@ -85,6 +85,32 @@ fn folder(
         .ok_or_else(|| format!("{name} not found (set {})", variables.join(" or ")))
 }
 
+/// gamescope's version, without its log's colours and prefix.
+fn gamescope(host: &dyn Host) -> Result<String, String> {
+    if host.env("XDG_RUNTIME_DIR").is_none() {
+        return Err("the headless session needs XDG_RUNTIME_DIR".into());
+    }
+    let path = host
+        .find("gamescope")
+        .ok_or("gamescope is not installed (or run with --visible)")?;
+    let text = host
+        .output(&path, &["--version"])
+        .ok_or_else(|| format!("gamescope: {} --version failed", path.display()))?;
+    let line = text
+        .lines()
+        .find_map(|l| l.find("gamescope version").map(|at| &l[at..]))
+        .map_or_else(|| first_line(&text), str::to_string);
+    Ok(line)
+}
+
+/// `unshare`, tried: some systems refuse an unprivileged namespace.
+fn unshare(host: &dyn Host) -> Result<String, String> {
+    let (path, version) = version(host, "unshare", None, &["unshare"])?;
+    host.output(&path, &["-cn", "true"])
+        .ok_or("unshare: this system refuses a private network namespace")?;
+    Ok(version)
+}
+
 pub(super) fn check(
     tool: Tool,
     config: &Config,
@@ -128,5 +154,12 @@ pub(super) fn check(
             None,
         ),
         Tool::AndroidNdk => folder(host, "the Android NDK", &["ANDROID_NDK_HOME"], None),
+        Tool::Gamescope => gamescope(host),
+        Tool::Xrdb => host
+            .find("xrdb")
+            .and_then(|p| host.output(&p, &["-version"]))
+            .map(|t| first_line(&t))
+            .ok_or_else(|| "xrdb is not installed".to_string()),
+        Tool::Unshare => unshare(host),
     }
 }

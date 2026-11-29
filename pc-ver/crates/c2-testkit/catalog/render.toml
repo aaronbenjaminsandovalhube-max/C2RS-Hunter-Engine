@@ -57,6 +57,7 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["pc-linux", "pc-windows"]
 timeout_seconds = 3600
+needs = ["build/engines"]
 [test.run]
 args = ["texture-review", "--manifest", "{data:texture_compact}", "--out", "{run}/review"]
 [test.requires]
@@ -72,6 +73,7 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["pc-linux", "pc-windows"]
 timeout_seconds = 7200
+needs = ["build/engines"]
 [test.run]
 args = ["texture-review", "--manifest", "{data:texture_exhaustive}", "--out", "{run}/review"]
 [test.requires]
@@ -87,6 +89,7 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["pc-linux"]
 timeout_seconds = 3600
+needs = ["build/engines"]
 [test.run]
 args = ["texture-review", "--manifest", "{data:texture_original}", "--out", "{run}/review", "--keep-models"]
 [test.requires]
@@ -102,9 +105,9 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["original-wine"]
 timeout_seconds = 3600
-needs = ["texture/original-input"]
+needs = ["build/original-hook", "texture/original-input"]
 [test.run]
-args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--game", "{game:c2}", "--source", "pc-carnivores-2"]
+args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--out", "{run}/review", "--work", "{shared:c2}", "--hook-dir", "{dep:build/original-hook}", "--game", "{game:c2}", "--source", "pc-carnivores-2"]
 [test.requires]
 tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
 python = ["numpy", "PIL"]
@@ -119,9 +122,9 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["original-wine"]
 timeout_seconds = 3600
-needs = ["texture/original-input"]
+needs = ["build/original-hook", "texture/original-input"]
 [test.run]
-args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--game", "{game:ice-age}", "--source", "pc-ice-age"]
+args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--out", "{run}/review", "--work", "{shared:ice-age}", "--hook-dir", "{dep:build/original-hook}", "--game", "{game:ice-age}", "--source", "pc-ice-age"]
 [test.requires]
 tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
 python = ["numpy", "PIL"]
@@ -136,9 +139,9 @@ category = "visual"
 adapter = "texture-review"
 platforms = ["original-wine"]
 timeout_seconds = 3600
-needs = ["texture/original-input"]
+needs = ["build/original-hook", "texture/original-input"]
 [test.run]
-args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--game", "{game:genesis-redux}", "--source", "genesis-2-0", "--source", "genesis-2-0-critters"]
+args = ["tools/texture-review-original.py", "--reference", "{dep:texture/original-input}/review", "--out", "{run}/review", "--work", "{shared:genesis-redux}", "--hook-dir", "{dep:build/original-hook}", "--game", "{game:genesis-redux}", "--source", "genesis-2-0", "--source", "genesis-2-0-critters"]
 [test.requires]
 tools = ["cargo", "python", "wine", "clang", "lld-link", "wine-headers"]
 python = ["numpy", "PIL"]

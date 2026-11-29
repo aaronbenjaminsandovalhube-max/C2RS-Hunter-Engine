@@ -19,13 +19,22 @@ const TIMEOUT: u32 = 1800;
 
 fn entry(scenario: &ScenarioFile, file: &str, game: &GameDef, original: bool) -> Test {
     let id = scenario.id();
-    let mut args = vec![
-        "run".to_string(),
-        "--scenario".into(),
-        format!("{{repo}}/{DIR}/{file}"),
-        "--game-id".into(),
-        game.id.clone(),
-    ];
+    let mut args: Vec<String> = [
+        "run",
+        "--scenario",
+        &format!("{{repo}}/{DIR}/{file}"),
+        "--game-id",
+        &game.id,
+        "--out",
+        "{run}",
+        "--label",
+        "c2test",
+        "--repeat",
+        "{repeat}",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut needs = Vec::new();
     let mut requires = Requires::default();
     let (mut planned, mut unsupported) = (None, None);
     match game.status {
@@ -33,12 +42,25 @@ fn entry(scenario: &ScenarioFile, file: &str, game: &GameDef, original: bool) ->
             args.extend(["--game".into(), format!("{{game:{}}}", game.id)]);
             requires.games = vec![game.id.clone()];
             requires.tools = vec![Tool::Cargo];
+            needs.push("build/engines".to_string());
             if original {
-                args.extend(["--engine".into(), "original".into()]);
+                needs.push("build/original-hook".to_string());
+                args.extend(
+                    [
+                        "--engine",
+                        "original",
+                        "--hook-dir",
+                        "{dep:build/original-hook}",
+                        "--work",
+                        &format!("{{shared:{}}}", game.id),
+                    ]
+                    .map(String::from),
+                );
                 requires
                     .tools
                     .extend([Tool::Wine, Tool::Clang, Tool::LldLink, Tool::WineHeaders]);
             } else {
+                args.extend(["--size", "{size}", "--c2-pc", "{bin}/c2-pc"].map(String::from));
                 requires.gpu = true;
             }
         }
@@ -71,7 +93,7 @@ fn entry(scenario: &ScenarioFile, file: &str, game: &GameDef, original: bool) ->
         planned,
         unsupported,
         timeout_seconds: Some(TIMEOUT),
-        needs: Vec::new(),
+        needs,
         outputs: Vec::new(),
         run: Run {
             args,

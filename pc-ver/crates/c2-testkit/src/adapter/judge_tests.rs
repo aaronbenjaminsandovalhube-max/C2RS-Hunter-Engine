@@ -3,8 +3,13 @@
 use super::*;
 use crate::adapter::tests::test;
 
+/// Judging with no files to read: what a runner printed is all there is.
+fn judged(t: &Test, steps: &[StepEnd]) -> Judgement {
+    judge(t, steps, Path::new("/nonexistent"))
+}
+
 fn run(adapter: Adapter, code: i32, output: &str) -> Judgement {
-    judge(
+    judged(
         &test(adapter),
         &[StepEnd {
             name: "t".into(),
@@ -158,7 +163,7 @@ fn each_ending_has_its_outcome() {
             Verdict::Skipped,
         ),
     ] {
-        let j = judge(
+        let j = judged(
             &test(Adapter::Cargo),
             &[StepEnd {
                 name: "t".into(),
@@ -180,7 +185,7 @@ fn several_steps_give_the_worst_and_name_what_did_not_pass() {
         output: String::new(),
     };
     let t = test(Adapter::CTests);
-    let j = judge(
+    let j = judged(
         &t,
         &[
             step("compile a", End::Exited(0)),
@@ -190,19 +195,19 @@ fn several_steps_give_the_worst_and_name_what_did_not_pass() {
     );
     assert_eq!(j.outcome, Outcome::Crashed);
     assert_eq!(why(&j), "a: ended by signal 6; compile b: exit code 1");
-    let j = judge(
+    let j = judged(
         &t,
         &[step("compile a", End::Exited(0)), step("a", End::Exited(0))],
     );
     assert_eq!((j.verdict, j.reason), (Verdict::Pass, None));
-    assert_eq!(judge(&t, &[]).verdict, Verdict::Fail);
+    assert_eq!(judged(&t, &[]).verdict, Verdict::Fail);
 }
 
 #[test]
 fn a_measurement_is_not_a_pass() {
     let mut t = test(Adapter::Parity);
     t.category = Category::Performance;
-    let j = judge(
+    let j = judged(
         &t,
         &[StepEnd {
             name: "t".into(),

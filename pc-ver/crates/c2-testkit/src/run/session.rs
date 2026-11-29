@@ -7,6 +7,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::captures;
 use super::execute::{self, Job};
 use super::Planned;
 use crate::catalog::Catalog;
@@ -52,6 +53,11 @@ pub struct Runner<'a> {
     pub lock: &'a Path,
     /// Set from another thread to stop the session.
     pub cancel: &'a AtomicBool,
+    /// Run the original engine in a window on this desktop instead of the
+    /// headless session.
+    pub visible: bool,
+    /// Keep the session's shared working folders.
+    pub keep_work: bool,
 }
 
 /// The run lock, held until dropped.
@@ -115,6 +121,7 @@ impl Runner<'_> {
             config: self.config,
             repo: self.repo,
             host: self.host,
+            visible: self.visible,
         }
     }
 
@@ -190,6 +197,10 @@ impl Runner<'_> {
         let cancelled = || self.cancel.load(Ordering::Relaxed) || self.store.cancel_requested(&id);
         let mut outputs: BTreeMap<String, PathBuf> = BTreeMap::new();
         let mut hashes = BTreeMap::new();
+        let shared = captures::Shared {
+            path: dir.join("shared"),
+            keep: self.keep_work,
+        };
         for (i, planned) in queue.iter().enumerate() {
             session.running = Some(planned.test.id.clone());
             self.store.save(&session)?;
@@ -207,6 +218,8 @@ impl Runner<'_> {
                 folder: &dir,
                 run: &run,
                 unset: &unset,
+                number: i + 1,
+                shared: &shared.path,
                 outputs: &outputs,
                 hashes: &mut hashes,
                 cancelled: &cancelled,
@@ -221,6 +234,8 @@ impl Runner<'_> {
                 observe(Event::Finished(r));
             }
         }
+        // Before the record says the session is over.
+        drop(shared);
         session.finished_utc = Some(crate::time::now());
         self.store.save(&session)?;
         Ok(session)

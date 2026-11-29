@@ -131,6 +131,7 @@ fn declared_placeholders_are_accepted() {
         "one.toml",
         &format!(
             "{GOOD}[test.run]\nargs = [\"{{repo}}/a\", \"{{run}}\", \"{{game:c2}}\", \
+             \"{{bin}}\", \"{{repeat}}\", \"{{size}}\", \"{{shared:c2}}\", \
              \"{{data:games_dir}}\"]\n[test.requires]\ngames = [\"c2\"]\ndata = [\"games_dir\"]\n"
         ),
     );
@@ -174,12 +175,26 @@ status = "planned"
 fn scenario_files_make_one_entry_per_game() {
     let repo = Repo::new("scenarios");
     std::fs::write(repo.0.join(scenarios::DIR).join("walk.toml"), SCENARIO).unwrap();
+    // Scenario entries need the builds, which are entries too.
+    let build = |id: &str| {
+        GOOD.replace("schema = 1", "")
+            .replace("\"a\"", &format!("\"{id}\""))
+    };
+    let builds = format!("{}{}", build("build/engines"), build("build/original-hook"));
     repo.file("s.toml", "schema = 1\n[original]\nwalk = [\"c2\"]\n");
+    let missing = repo.refused();
+    assert!(missing.contains("build/engines"), "{missing}");
+    repo.file(
+        "s.toml",
+        &format!("schema = 1\n[original]\nwalk = [\"c2\"]\n{builds}"),
+    );
     let c = Catalog::load(&repo.0).unwrap();
     let ids: Vec<&str> = c.tests.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(
         ids,
         [
+            "build/engines",
+            "build/original-hook",
             "scenario/walk/c2",
             "scenario/walk/c2/original",
             "scenario/walk/c1",
@@ -189,9 +204,21 @@ fn scenario_files_make_one_entry_per_game() {
     let ours = c.get("scenario/walk/c2").unwrap();
     assert_eq!(ours.requires.games, ["c2"]);
     assert!(ours.requires.gpu);
+    assert_eq!(ours.needs, ["build/engines"]);
+    assert!(ours.run.args.iter().any(|a| a == "{bin}/c2-pc"));
     let original = c.get("scenario/walk/c2/original").unwrap();
     assert!(original.requires.tools.contains(&Tool::Wine));
-    assert!(original.run.args.ends_with(&["original".to_string()]));
+    assert_eq!(original.needs, ["build/engines", "build/original-hook"]);
+    let after = |flag: &str| {
+        let args = &original.run.args;
+        args.windows(2)
+            .find(|w| w[0] == flag)
+            .map(|w| w[1].as_str())
+    };
+    assert_eq!(after("--engine"), Some("original"));
+    assert_eq!(after("--work"), Some("{shared:c2}"));
+    assert_eq!(after("--hook-dir"), Some("{dep:build/original-hook}"));
+    assert_eq!(after("--out"), Some("{run}"));
     let c1 = c.get("scenario/walk/c1").unwrap();
     assert_eq!(c1.unsupported.as_deref(), Some("no loader"));
     assert!(c.get("scenario/walk/fk").unwrap().planned.is_some());
@@ -201,7 +228,10 @@ fn scenario_files_make_one_entry_per_game() {
         ("walk = [\"ice-age\"]", "ice-age"),
         ("run = [\"c2\"]", "no such scenario"),
     ] {
-        repo.file("s.toml", &format!("schema = 1\n[original]\n{original}\n"));
+        repo.file(
+            "s.toml",
+            &format!("schema = 1\n[original]\n{original}\n{builds}"),
+        );
         let e = repo.refused();
         assert!(e.contains(why), "{why}: {e}");
     }

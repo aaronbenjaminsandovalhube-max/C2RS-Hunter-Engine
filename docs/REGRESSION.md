@@ -195,8 +195,8 @@ or replace a full audit on owned game data.
 ## Test catalog (`c2test`)
 
 The catalog lists every test entry point with what it needs. `c2test` says which
-can run on this computer and [runs the host tests](#running-tests-c2test-run).
-Captures, comparisons and the linked report still need the audit above.
+can run on this computer and [runs them](#running-tests-c2test-run), captures
+included. The linked report, findings and reviews still need the audit above.
 
 ```sh
 cd pc-ver
@@ -237,6 +237,23 @@ sections: `[pc]` (`build_dir`, `wine`, `python`, `wine_prefixes`, `work_dir`,
 `models`) and `[wiiu]` (`cemu`, `app`, `install`, `profile_template`,
 `captures`). `[store]` also takes `keep_per_test` and `keep_failure_days`.
 
+Captures read these:
+
+```toml
+[pc]
+repeat = 5             # scenario repeats; original_repeat for the original engine
+size = "960x540"       # the render pass
+[baselines]            # what a capture test is compared with
+"scenario/vanilla_map2_four_dinos/c2" = "published"
+"texture/compact" = "{repo}/regression-sim-recordings/approved-compact"
+[env.original-wine]    # variables for one platform's tests, e.g. to keep a
+DISABLE_LAYER = "1"    # graphics overlay out of the headless session
+```
+
+A baseline applies to scenario entries and to our engine's texture reviews:
+`published` (scenarios only), or the folder of an earlier run. `import-audit`
+brings over `repeat` and each game's baseline.
+
 `doctor` prints tool versions, wrong paths in the configuration (including an
 output folder inside a game folder) and one state per test:
 
@@ -270,9 +287,38 @@ is blocked. `--dry-run` prints the queue with each test's `doctor` state and
 writes nothing.
 
 Runners exist for cargo tests, the Python tool tests, the Wii U C tests, the
-real-data report, parity, the cooker checks and plain commands (the builds).
-Captures (scenarios, texture, scene and menu parity) and emulator runs are
-recorded as `unsupported`; use the audit or the runner itself for those.
+real-data report, parity, the cooker checks, plain commands (the builds),
+scenarios in both engines, texture reviews and menu parity. Scene reviews and
+emulator runs are recorded as `unsupported`.
+
+#### Captures
+
+A capture needs `build/engines` (and, in the original, `build/original-hook`),
+so selecting one builds first and uses that session's hook.
+
+| Capture | Verdict |
+|---|---|
+| Scenario | `pass`; `fail` with the failed stages or differing repeats; with a baseline, `warn` for performance warnings and `not-compared` when the visual comparison did not run |
+| Our texture review | `not-compared` without a baseline (the captures are valid, nothing judges them), else `pass` or `fail` |
+| Original texture review | `needs-review` when captures differ from the original beyond the tolerance, else `pass` |
+| Menu parity | `pass`, or `fail` when the menus start different hunts |
+
+Each also needs its record (`metrics.json`, `review.json`, `menu_parity.json`):
+a run that left none has not passed. Everything under the run's `out/` is kept
+and hashed, except working data (`data/`, `models/`, `poses/`). The result
+names the binaries, the original executable, the hook, the Wine version, the
+renderer and the resolution the record names.
+
+The original engine's tests share one game copy and Wine prefix per game in the
+session's `shared/` folder, removed when the session ends (`--keep-work` keeps
+it, for example for the native scene review). A run that does not finish keeps
+the pictures and hook log captured so far under `out/partial/`.
+
+They run in the [headless session](#isolated-headless-session): no window, no
+input to this desktop, no screen reading and no network. It needs Linux,
+gamescope, `xrdb`, `unshare` with unprivileged namespaces and
+`XDG_RUNTIME_DIR`; without them the tests are blocked. `--visible` runs them on
+the desktop instead, where a window opens.
 
 | Exit code | Meaning |
 |---|---|
@@ -289,8 +335,9 @@ infrastructure error) and a separate verdict; only a completed run can pass.
 - **Verdicts.** The real-data report with partial or skipped tests is `warn`. A
   successful performance entry is `not-compared`. A missing declared output
   turns a pass into a failure.
-- **Retry.** Only an infrastructure error (a command that cannot start) is run a
-  second time, once; both logs are kept and the result says so.
+- **Retry.** Only an infrastructure error (a command that cannot start, Wine that
+  cannot set up its prefix, a headless session that ends without the program's
+  status) is run a second time, once; both logs are kept and the result says so.
 - **Isolation.** Tests run one at a time. A lock in your configuration folder
   refuses a second session. A test inherits none of the variables catalog
   entries set (`C2_ORIGINAL_DIR` and the like), so it reads only what its own
@@ -924,8 +971,9 @@ performance.
 What can run unattended, measured on a Linux test host on 2026-11-28 with
 Wine 11.22, gamescope 3.17, Azahar 2126.2 and Cemu 2.6. The probes were
 throwaway scripts and patched copies of the console apps, kept out of the
-repository; **nothing below is implemented in the tracked tools yet.** Every
-run started from an empty profile. Emulator results say nothing about hardware
+repository. `c2test` now implements the headless session for the original
+engine; **the emulator parts are not implemented yet.** Every run started from
+an empty profile. Emulator results say nothing about hardware
 behaviour, performance or memory fit.
 
 | Adapter | Verdict | Needs | Not covered |
@@ -999,6 +1047,12 @@ Nothing was written to the host's menus, Wine prefix or app data. A run stopped
 at the time limit leaves its script and screenshots but **no `manifest.json` or
 `metrics.json`**: an orchestrator must record the partial run itself. The
 non-identical Genesis repeats recorded on 2026-11-12 did not recur.
+
+Through `c2test` later that day (headless, 5 repeats each), every original-engine
+scenario of Carnivores 2, Ice Age and Genesis Redux repeated identically and all
+125 checkpoints matched the desktop audit byte for byte, as did the 60 native and
+Rust texture pictures of Carnivores 2. Our engine's 545 pictures of two runs were
+identical, the published baselines passed, and each injected fault failed.
 
 ### PC renderer: go
 
@@ -1156,6 +1210,8 @@ How it works (`pc-ver/crates/c2-regress/original/`, `src/original/`):
   names, and reused. `tools/texture-review-original.py` can use the same
   folder; it restores the install's saves in the copy first. A run whose screenshots
   are not 800x600 fails: the game did not run in the virtual desktop.
+  The prefix starts no menu builder (it writes into the home folder) and no
+  .NET or Gecko installer (`WINEDLLOVERRIDES`; your own value is added after).
 - The stages are ours, as key presses with the original's default keys,
   with screenshots at the same checkpoint names. The tour does not read
   the original's memory, so its checks use the pictures: a weapon fired when its ammo

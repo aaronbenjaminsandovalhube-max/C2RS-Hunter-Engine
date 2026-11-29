@@ -109,8 +109,9 @@ category = "build"
 adapter = "command"
 platforms = ["pc-linux"]
 timeout_seconds = 600
+outputs = ["c2launch.exe", "c2hook.dll", "hook-provenance.json"]
 [test.run]
-args = ["sh", "pc-ver/crates/c2-regress/original/build.sh"]
+args = ["sh", "pc-ver/crates/c2-regress/original/build.sh", "{run}"]
 [test.requires]
 tools = ["clang", "lld-link", "wine-headers"]
 

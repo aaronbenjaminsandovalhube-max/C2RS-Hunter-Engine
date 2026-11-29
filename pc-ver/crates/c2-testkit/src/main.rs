@@ -19,7 +19,7 @@ const USAGE: &str = "\
 usage:
   c2test list         [--category NAME] [--platform NAME] [--json]
                       every test: id, category, platforms, name
-  c2test doctor       [--config FILE] [--platform NAME] [--json]
+  c2test doctor       [--config FILE] [--platform NAME] [--visible] [--json]
                       tools, configured paths, and whether each test can run
                       here; runs no test and writes nothing
   c2test import-audit AUDIT.toml [--out FILE]
@@ -28,8 +28,12 @@ usage:
 
   c2test run          [ID...] [--group NAME] [--category NAME]
                       [--platform NAME] [--all] [--label TEXT] [--dry-run]
+                      [--visible] [--keep-work]
                       runs the selected tests, one at a time, into a new
-                      session; --group data selects every data/ test
+                      session; --group data selects every data/ test. The
+                      original engine runs headless; --visible lets it open
+                      on this desktop instead. --keep-work keeps its game
+                      copies and Wine prefixes
   c2test show         [SESSION] [--json]     one session (default: latest)
   c2test history      [--test ID] [--limit N] [--rebuild]
   c2test gc           [--apply]
@@ -62,7 +66,15 @@ const VALUE_FLAGS: [&str; 10] = [
     "--test",
     "--limit",
 ];
-const SWITCHES: [&str; 5] = ["--json", "--all", "--apply", "--rebuild", "--dry-run"];
+const SWITCHES: [&str; 7] = [
+    "--json",
+    "--all",
+    "--apply",
+    "--rebuild",
+    "--dry-run",
+    "--visible",
+    "--keep-work",
+];
 
 #[derive(Debug, Default)]
 struct Args {
@@ -243,17 +255,22 @@ fn print_report(report: &Report, from: Option<&Path>, out: &mut dyn std::io::Wri
 
 fn doctor(a: &Args, out: &mut dyn std::io::Write) -> Result<ExitCode> {
     let repo = a.repo()?;
-    let mut catalog = Catalog::load(&repo)?;
+    let catalog = Catalog::load(&repo)?;
     let platform = a.platform()?;
-    catalog.tests.retain(|t| matches(t, platform));
     let host = System;
     let (config, from) = configuration(a, &host)?;
-    let report = Doctor {
+    let mut report = Doctor {
         config: &config,
         repo: &repo,
         host: &host,
+        visible: a.has("--visible"),
     }
     .check(&catalog);
+    // The whole catalog is checked, so a baseline of a test on another
+    // platform is not taken for unknown; only the listing is narrowed.
+    report
+        .tests
+        .retain(|t| catalog.get(&t.id).is_some_and(|t| matches(t, platform)));
     if a.has("--json") {
         writeln!(out, "{}", serde_json::to_string_pretty(&report)?)?;
     } else {
@@ -316,7 +333,8 @@ fn run(raw: &[String], out: &mut dyn std::io::Write) -> Result<ExitCode> {
             list(&a, out)
         }
         "doctor" => {
-            let a = Args::parse(rest, &["--repo", "--config", "--platform", "--json"])?;
+            let flags = ["--repo", "--config", "--platform", "--visible", "--json"];
+            let a = Args::parse(rest, &flags)?;
             if !a.words.is_empty() {
                 bail!("doctor takes no {:?}\n\n{USAGE}", a.words);
             }

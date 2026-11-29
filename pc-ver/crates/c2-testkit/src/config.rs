@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::platform::Platform;
 use crate::{read, Error};
 
 /// A file or folder a test reads, other than a game.
@@ -96,6 +97,15 @@ pub struct Pc {
     pub work_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captures: Option<String>,
+    /// How often a scenario runs, to show it repeats (default 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<u32>,
+    /// The same in the original engine, when it should differ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_repeat: Option<u32>,
+    /// The render pass's pictures, as `WxH` (default 960x540).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +178,14 @@ pub struct Config {
     pub three_ds: ThreeDs,
     pub wiiu: WiiU,
     pub store: Store,
+    /// Capture test id to the run it is compared with: `published`, or the
+    /// folder of an earlier run.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub baselines: BTreeMap<String, String>,
+    /// Variables a platform's tests also get, such as the switch that keeps
+    /// a graphics overlay out of the headless session.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<Platform, BTreeMap<String, String>>,
     /// The folder relative paths start from.
     #[serde(skip)]
     pub base: PathBuf,
@@ -224,6 +242,9 @@ games_dir = "games"
 pack_3ds = "p.c2pk"
 [pc]
 wine = "/opt/wine/bin/wine"
+repeat = 3
+original_repeat = 2
+size = "1280x720"
 [3ds]
 azahar = "azahar"
 models = ["o3ds", "n3ds"]
@@ -233,10 +254,16 @@ cemu = "Cemu"
 path = "runs"
 keep_per_test = 3
 keep_failure_days = 7
+[baselines]
+"scenario/behaviours/c2" = "published"
+[env.original-wine]
+DISABLE_LAYER = "1"
 "#;
         let c = Config::parse("config.toml", text).unwrap();
         assert_eq!(c.data[&DataKey::WiiuInstalls].list(), ["a", "b"]);
         assert_eq!(c.three_ds.models, [Model::O3ds, Model::N3ds]);
+        assert_eq!(c.env[&Platform::OriginalWine]["DISABLE_LAYER"], "1");
+        assert_eq!(c.baselines["scenario/behaviours/c2"], "published");
         let written = toml::to_string(&c).unwrap();
         assert_eq!(Config::parse("again", &written).unwrap(), c);
     }

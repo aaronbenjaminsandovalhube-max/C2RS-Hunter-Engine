@@ -94,6 +94,10 @@ class NativeAdapterTests(unittest.TestCase):
             launch = next(call for call in run.call_args_list
                           if 'c2launch.exe' in str(call.args[0]))
             self.assertEqual(launch.kwargs['env']['C2H_SCRIPT'], 'c2-regression-script.txt')
+            overrides = launch.kwargs['env']['WINEDLLOVERRIDES']
+            self.assertTrue(overrides.startswith('winemenubuilder.exe=d;mscoree,mshtml=d'))
+            self.assertEqual(original.dll_overrides('d3d9=n'),
+                             'winemenubuilder.exe=d;mscoree,mshtml=d;d3d9=n')
 
     def test_wine_startup_failure_preserves_stderr_and_stops_its_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:

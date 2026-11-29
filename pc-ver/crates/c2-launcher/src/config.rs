@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod game_root;
+mod persist;
 pub use game_root::game_root;
 use game_root::same_game;
 
@@ -405,23 +406,6 @@ pub fn recipes_dir() -> PathBuf {
 }
 
 impl Config {
-    pub fn load() -> Self {
-        let mut c: Self = std::fs::read_to_string(path())
-            .ok()
-            .and_then(|t| toml::from_str(&t).ok())
-            .unwrap_or_default();
-        if c.fix_instance_games() {
-            let _ = c.store();
-        }
-        c
-    }
-
-    pub fn store(&self) -> Result<(), String> {
-        let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(data_dir()).map_err(|e| e.to_string())?;
-        std::fs::write(path(), text).map_err(|e| e.to_string())
-    }
-
     /// The add-ons to load, in order: a folder of add-ons (dropped as one)
     /// is its add-ons (`c2_mods::expand_addons`).
     /// `--skip N=...` for the standalones that are on (`N` counts those).

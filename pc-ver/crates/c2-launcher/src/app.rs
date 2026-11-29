@@ -251,16 +251,18 @@ fn game_blocker(game: Option<&Path>, instance: bool) -> Option<String> {
 
 impl Launcher {
     pub fn new(cc: &eframe::CreationContext<'_>, mode: Mode) -> Self {
-        let cfg = Config::load();
+        let (cfg, unread) = Config::load();
         theme::set_look(cfg.look);
         style(&cc.egui_ctx);
         let pending = crate::publish::pending(&crate::config::data_dir());
+        let unfinished = (!pending.is_empty()).then(|| format!("Unfinished install transactions: {}. Inspect data (new output) and previous (backup); close other launchers before recovery.", pending.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")));
+        let notes: Vec<String> = unread.into_iter().chain(unfinished).collect();
         let mut balance = crate::balance::Editor::load();
         balance.mobile = cfg_mobile(&cfg);
         let ui = View {
             mode,
             tab: Tab::Instances,
-            note: (!pending.is_empty()).then(|| (format!("Unfinished install transactions: {}. Inspect data (new output) and previous (backup); close other launchers before recovery.", pending.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")), theme::red())),
+            note: (!notes.is_empty()).then(|| (notes.join("\n"), theme::red())),
             balance,
             recipe_page: None,
             recipe_edit: None,

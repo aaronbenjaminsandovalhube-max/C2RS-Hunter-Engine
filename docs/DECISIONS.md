@@ -6,6 +6,14 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — Launcher settings are replaced whole and never silently dropped (RV-S7)
+
+- **Finding.** `launcher.toml` was written in place, and a file that did not parse became the defaults
+  without a word; the next save then overwrote it.
+- **Save.** A temporary file beside it is written, synced and renamed over it. A linked file stays a link.
+- **Load.** A file that can't be read or parsed is renamed to `launcher.toml.broken` (numbered if taken)
+  and the launcher says so and starts with the defaults. A missing file is a first run, as before.
+
 ## 2026-11-29 — The view above a game folder opens only the recipe's files (RV-S4)
 
 - **Finding.** A recipe path that starts with the names of the chosen folder and its parents opens that

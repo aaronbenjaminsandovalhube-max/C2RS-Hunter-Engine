@@ -6,6 +6,12 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — 0.8.6 release candidate
+
+- **Number.** The release after 0.8.4 is 0.8.6; there is no 0.8.5. Android `versionCode` is 806.
+- **Notices.** No new one-time launcher notice: saves, recipes and console packs are unchanged from 0.8.4.
+- **Tag.** Not created yet: [RELEASING.md](RELEASING.md) puts it after CI on the exact commit.
+
 ## 2026-11-29 — Release order, toolchain pin and CI triggers (RV-RELEASE-PROCESS)
 
 - **Order.** A release tag is created only after CI has passed on its exact commit

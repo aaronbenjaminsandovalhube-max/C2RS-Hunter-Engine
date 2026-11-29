@@ -4,6 +4,43 @@
 
 Nothing yet.
 
+## 0.8.6 — 2026-11-29
+
+A maintenance release after the v0.8.4 review: safer handling of mod folders,
+recipes and settings files. No save, recipe or console pack format changes.
+Notes: `docs/releases/v0.8.6.md`.
+
+### Changed
+
+- Launcher: a `launcher.toml` or `balance.toml` that can't be read or parsed is
+  renamed to `<name>.broken`, with a message saying what is used instead and how
+  to get the file back. Before, it silently became the defaults and the next
+  save wrote over it. Saves now replace the file whole.
+- A recipe's files are looked for at most five folders above the folder chosen
+  for an entry, and only the files the recipe lists are opened there.
+- PNG pictures of more than 8192 x 8192 pixels are not decoded.
+- Desktop bundles include the README, the playing guide, the release notes and
+  third-party license notices.
+- Release builds, CI and Windows use Rust 1.100.1. CI, Windows and Audit run on
+  pushes to `main` and on pull requests.
+- `async-executor` 1.14.1 and `clipboard-win` 5.4.3 replace yanked versions.
+
+### Fixed
+
+- A linked folder pointing back into itself no longer repeats a mod's files or
+  stalls a build. Linked folders are still followed.
+- A failed or interrupted combined-game export keeps the earlier one and can be
+  run again.
+- Steam Deck installer: SteamOS's read-only root is enabled again after an
+  error or Ctrl-C during the package step, and builds use the committed lockfile.
+
+### Internal
+
+- `c2-pc menu-parity` no longer reports a difference for an animal the Advanced
+  DHC OS UI leaves off its carousel.
+- `cargo deny` checks all four workspaces; a test checks documentation links.
+- Documentation index, version history, and the Android signing-key requirement.
+
 ## 0.8.4 — 2026-11-28
 
 The first published release of the Advanced DHC OS UI (map, dinosaur and gun

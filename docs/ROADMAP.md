@@ -5,7 +5,11 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.8.4
+## Current milestone: v0.8.6
+
+v0.8.6 is a maintenance release after a review of v0.8.4: safer handling of mod
+folders, recipes and settings files, a Steam Deck installer fix and a pinned
+release toolchain ([v0.8.6 notes](releases/v0.8.6.md)).
 
 v0.8.4 is the first published release of the 0.8.0 work: the Advanced DHC OS UI
 with Worlds (map groups), a species registry and the Variant manager, creature

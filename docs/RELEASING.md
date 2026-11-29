@@ -5,7 +5,8 @@
    lockfiles, including `wiiu-ver/perf-probe/Cargo.lock`. Keep dependency versions unchanged
    unless an update is part of the release.
 2. Add a dated entry to the root `CHANGELOG.md`, notes in
-   `docs/releases/vX.Y.Z.md`, and update `docs/ROADMAP.md` and README links/status.
+   `docs/releases/vX.Y.Z.md`, a row in the [version history](releases/README.md),
+   and update `docs/ROADMAP.md` and README links/status.
    Describe platform evidence and unresolved limits explicitly.
 3. With the [release toolchain](#release-toolchain), run PC workspace formatting,
    Clippy with warnings denied, and locked tests; portable core/VFS checks; host

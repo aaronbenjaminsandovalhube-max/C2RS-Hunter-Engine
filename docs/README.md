@@ -47,4 +47,4 @@ repository.
 
 - [Releasing](RELEASING.md): versions, checks, tags and bundles.
 - [Roadmap](ROADMAP.md): priorities and validation gaps.
-- Release notes: [releases/](releases/).
+- [Version history](releases/README.md) and the release notes for each version.

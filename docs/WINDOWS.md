@@ -163,7 +163,8 @@ These fields help separate guest input behavior from engine changes.
 
 Before sharing, redact private paths/usernames and identifiers from logs. Share
 GPU/driver names rather than an unredacted full system inventory. Put review
-files under `pc-ver/(testing)/windows-vm/` in this checkout (gitignored), or attach
+files under `pc-ver/(testing)/windows-vm/` in this checkout (gitignored: see
+[local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts)), or attach
 the redacted log to a GitHub issue. Do not include game assets or SDK files.
 To clear the diagnostic settings in that PowerShell session afterwards:
 

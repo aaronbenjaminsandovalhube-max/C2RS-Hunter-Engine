@@ -1,5 +1,11 @@
 # Decisions and deviations
 
+Finding an entry: the first part runs newest first, down to 2026-10-17. Later entries were also added at
+the end of the file, where they run oldest first, some titled by task ID instead of date. Search for the
+date, task ID or feature, or use the outline button above the file on GitHub. `pc-ver/(testing)/` paths
+name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
+repository.
+
 ## 2026-11-28 — Dev capture (RT-D12)
 
 Approved; not implemented. A developer build collects screenshots and frame metrics on PC (Windows and

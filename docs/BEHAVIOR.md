@@ -7,7 +7,7 @@ beyond the original game. Its first part, predation, is implemented
 awareness, a slice of phase 3 that came first
 ([MODDING.md](MODDING.md#awareness-suspicion-investigating-searching);
 see "Awareness" under Phases), phase 1, creature behavior
-([MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-and-herds);
+([MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-herds-and-the-hunter);
 see "Phase 1 as implemented" under Phases), phase 2, herds (see
 "Phase 2 as implemented"), and the trust slice of phase 5, the hunter
 relationship (see "Phase 5 (trust slice) as implemented"). Everything
@@ -55,7 +55,7 @@ is tracked in [ROADMAP.md](ROADMAP.md); decisions go in
 loading; it is the predation part of this setting. The new parts go in
 `[settings.behavior]`, written into the built game as
 `HUNTDAT/_BEHAVIOR.TXT`. The design draft below covers every phase;
-the keys as implemented are in [MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-and-herds)
+the keys as implemented are in [MODDING.md](MODDING.md#creature-behavior-archetypes-senses-friends-foes-herds-and-the-hunter)
 (`senses` uses `sight`, `hearing`, `smell` and `*_range`; `capabilities`
 takes the names in the capability list; the `herd` table became
 `juveniles` and `juvenile_scale` keys, with membership from `friends` and

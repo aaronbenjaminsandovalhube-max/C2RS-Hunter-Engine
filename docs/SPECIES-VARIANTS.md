@@ -20,6 +20,9 @@ Revision 2 added the identity guarantees (§3.2), score scaling (§3.7), the Fie
 
 The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species registry").
 
+Paths under `pc-ver/(testing)/` are
+[local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts), not in the repository.
+
 **Terms:**
 
 - **Character:** one `_RES.TXT` `characters` block.
@@ -32,6 +35,20 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 - **Cross-mod link:** species from different sources joined explicitly by the user.
 
 ---
+
+## Contents
+
+- [0. Decisions in force for this design](#0-decisions-in-force-for-this-design)
+- [1. Assessment of the current pipeline](#1-assessment-of-the-current-pipeline)
+- [2. How each source encodes skins and rarity](#2-how-each-source-encodes-skins-and-rarity)
+- [3. Canonical model](#3-canonical-model)
+- [4. Migration](#4-migration)
+- [5. Implementation phases](#5-implementation-phases)
+- [6. Regression cases](#6-regression-cases)
+- [7. Resolved questions](#7-resolved-questions)
+- [8. Implementation record (P1-P4, shadow mode)](#8-implementation-record-p1-p4-shadow-mode)
+- [Condition words that name nothing (D3)](#condition-words-that-name-nothing-d3)
+- [Per-map hunters and missing models (C6-R1)](#per-map-hunters-and-missing-models-c6-r1)
 
 ## 0. Decisions in force for this design
 

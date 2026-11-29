@@ -173,7 +173,7 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 | `android-ver/` | the Android APK build of the PC game |
 | `psvr2-ver/`, `steamdeck/` | PS VR2 research notes and the Steam Deck install script |
 | `recipes/` | mod recipes: credits, links and hashes only |
-| `docs/` | guides, decisions and the [spec](docs/DEVELOPMENT.md) |
+| `docs/` | [guides](docs/README.md), decisions and the [spec](docs/DEVELOPMENT.md) |
 | `source/` | **gitignored**: your own game, mods and reference material |
 
 ---

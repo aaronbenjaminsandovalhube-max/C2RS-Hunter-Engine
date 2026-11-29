@@ -35,6 +35,11 @@ Dependencies are checked for licences, yanked versions and security advisories
 with cargo-deny; the policy is in `pc-ver/deny.toml`. To run it locally, install
 cargo-deny 0.20.2 (`cargo install cargo-deny --version 0.20.2 --locked`) and run
 `cargo deny --locked check advisories licenses bans sources` from `pc-ver/`.
+CI checks the other workspaces' lockfiles the same way; the comment at the top of
+`pc-ver/deny.toml` shows the options to add.
+
+Links between the Markdown files are checked by `python3 tools/test_doc_links.py`;
+a new guide under `docs/` also goes into the [documentation index](docs/README.md).
 
 ## Releases
 

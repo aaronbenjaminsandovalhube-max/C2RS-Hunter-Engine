@@ -6,6 +6,15 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — The standalone export is staged (RV-S9)
+
+- **Finding, reproduced.** The combined-game export deleted the output folder and wrote into it. A failed
+  or interrupted export lost the earlier one and left a folder without its marker, which every later
+  export refused.
+- **Fix.** It is written to `<out>.partial` and swapped in when complete, as packs are (`materialize`).
+  A failed export removes the partial folder and keeps the earlier output.
+- **Left as is.** A folder left half-written by an earlier version has no marker and is still refused.
+
 ## 2026-11-29 — Launcher settings are replaced whole and never silently dropped (RV-S7)
 
 - **Finding.** `launcher.toml` was written in place, and a file that did not parse became the defaults

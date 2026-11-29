@@ -12,8 +12,9 @@ use sha2::{Digest, Sha256};
 use c2_vfs::{key, Backend, DirBackend, Vfs};
 
 use crate::detect::{is_data, read_res, RES_TXT};
+use crate::loose::MapBackend;
 use crate::manifest::{slug, Manifest};
-use crate::pack::{load_loose, mod_root, open_root, BuildOptions, ModSource};
+use crate::pack::{find_path, load_loose, mod_root, open_root, BuildOptions, ModSource};
 use crate::res_merge::diff;
 use crate::ModError;
 
@@ -676,11 +677,17 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
     l
 }
 
+/// How many folders above the one given for an entry a recipe's paths may
+/// start from: as far down a download as [`crate::pack::find_game_root`]
+/// finds its game.
+const WRAPPER_DEPTH: usize = 5;
+
 /// When paths of `m` start with the last folder names of `dir` (a recipe
 /// pinned from the unpacked download, `dir` the game folder in it, as the
 /// launcher remembers it; a download can hold more than one game), `dir`
-/// seen from the folder above those, so those paths are found. Its root
-/// stays `dir`'s, as found.
+/// seen from the folder above those, so those paths are found. Only the
+/// entry's own files are looked up there: the folder above is not read
+/// through. Its root stays `dir`'s, as found.
 fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
     let names: Vec<String> = dir
         .components()
@@ -694,7 +701,7 @@ fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
         .keys()
         .filter_map(|p| {
             let parts: Vec<&str> = p.split('/').collect();
-            (1..parts.len().min(names.len() + 1))
+            (1..parts.len().min(names.len() + 1).min(WRAPPER_DEPTH + 1))
                 .rev()
                 .find(|&k| (0..k).all(|i| names[k - 1 - i].eq_ignore_ascii_case(parts[i])))
         })
@@ -706,9 +713,20 @@ fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
         .iter()
         .find(|c| c.3 == m.loose)
         .map_or_else(|| dir.to_path_buf(), |c| c.1.clone());
-    if let Ok(b) = DirBackend::new(above) {
-        cands.push((dir_name(dir), root, Box::new(b), m.loose));
-    }
+    let map = m
+        .files
+        .keys()
+        .filter(|p| c2_vfs::is_safe_relative_path(p))
+        .filter_map(|p| {
+            let file = find_path(above, p).filter(|f| f.is_file())?;
+            // The folder's own spelling.
+            let spelt = file.strip_prefix(above).ok()?.components();
+            let spelt: Vec<_> = spelt.map(|c| c.as_os_str().to_string_lossy()).collect();
+            Some((spelt.join("/"), file))
+        })
+        .collect();
+    let listed = MapBackend { map };
+    cands.push((dir_name(dir), root, Box::new(listed), m.loose));
 }
 
 /// Every entry of a recipe, its kind and whether it is a whole game
@@ -1061,6 +1079,54 @@ mod tests {
         let g = g.unwrap_or_default();
         assert!(g.complete(), "{g:?}");
         assert_eq!(g.root.as_deref(), Some(game.as_path()));
+    }
+
+    /// The view from above a game folder opens the recipe's files only, not
+    /// everything beside them.
+    #[test]
+    fn the_view_from_above_holds_only_the_listed_files() {
+        let dir = std::env::temp_dir().join(format!("c2rs-above-listed-{}", std::process::id()));
+        let game = dir.join("Downloads/game");
+        std::fs::create_dir_all(game.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"x").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.join("private.txt"), b"p").unwrap_or_else(|e| panic!("{e}"));
+        let m = RecipeMod {
+            id: "game".into(),
+            files: [
+                ("downloads/GAME/HUNTDAT/X.CAR".to_string(), sha256(b"x")),
+                ("downloads/GAME/missing.car".to_string(), sha256(b"x")),
+                ("downloads/GAME/../../private.txt".to_string(), sha256(b"p")),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let mut cands = Vec::new();
+        above_view(&m, &game, &mut cands);
+        let seen: Vec<Vec<String>> = cands.iter().map(|c| c.2.files()).collect();
+        let found = check_folder(&m, &game, false);
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(seen, [["Downloads/game/HUNTDAT/X.CAR"]]);
+        assert_eq!(found.ok.len(), 1, "{found:?}");
+    }
+
+    /// A download wraps its game a few folders down; paths naming more
+    /// folders than that do not reach further up.
+    #[test]
+    fn the_view_from_above_does_not_climb_past_a_downloads_wrappers() {
+        let dir = std::env::temp_dir().join(format!("c2rs-above-deep-{}", std::process::id()));
+        let game = dir.join("a/b/c/d/e/f/g");
+        std::fs::create_dir_all(&game).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(game.join("x.car"), b"x").unwrap_or_else(|e| panic!("{e}"));
+        let entry = |path: &str| RecipeMod {
+            id: "g".into(),
+            files: [(path.to_string(), sha256(b"x"))].into(),
+            ..Default::default()
+        };
+        let near = check_folder(&entry("c/d/e/f/g/x.car"), &game, false);
+        let far = check_folder(&entry("a/b/c/d/e/f/g/x.car"), &game, false);
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        assert!(near.complete(), "{near:?}");
+        assert!(!far.complete(), "{far:?}");
     }
 
     #[test]

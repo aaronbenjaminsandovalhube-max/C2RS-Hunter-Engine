@@ -6,6 +6,14 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — The view above a game folder opens only the recipe's files (RV-S4)
+
+- **Finding.** A recipe path that starts with the names of the chosen folder and its parents opens that
+  folder from above. The whole ancestor was indexed, so `Downloads/<folder>/...` read through everything
+  beside the downloads, and a longer path reached higher. Reproduced with a synthetic tree.
+- **Policy.** Only the entry's listed files are looked up above the folder, with the same path safety rules
+  as other reads, and no more than five folders up: as far down a download as its game is searched for.
+
 ## 2026-11-29 — Mod folder walks end (RV-S3)
 
 - **Finding, reproduced.** The loose add-on and standalone walks followed linked folders without limit: a

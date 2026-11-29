@@ -26,8 +26,10 @@ entry as its historical record.
 
 `release-bundles.yml` builds the exact release tag on Windows x64 (static MSVC
 runtime) and Ubuntu 22.04 x64. It includes the launcher, PC/VR engines, cooker,
-builder interfaces, tracked TOML recipes/base hashes, platform guides and a
-SHA-256 manifest. It never copies `source/`, a whole build directory or private
+builder interfaces, tracked TOML recipes/base hashes, the README, the playing and
+platform guides, the notes for the workspace version (the build fails without
+`docs/releases/vX.Y.Z.md`), third-party license notices generated from the
+lockfiles and a SHA-256 manifest. It never copies `source/`, a whole build directory or private
 recipe instances. Console payloads and third-party tools remain separate;
 [the bundle guide](BUNDLE.md) lists their requirements.
 

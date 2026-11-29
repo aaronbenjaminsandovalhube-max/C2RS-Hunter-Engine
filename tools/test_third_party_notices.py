@@ -1,0 +1,78 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    'third_party_notices', Path(__file__).with_name('third_party_notices.py'))
+notices = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(notices)
+
+APACHE = 'Apache License\nsynthetic terms\nEND OF TERMS AND CONDITIONS'
+
+
+class NoticesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def package(self, name, license, files=(), source='registry'):
+        folder = self.root / name
+        folder.mkdir()
+        (folder / 'Cargo.toml').write_text('synthetic')
+        for file, text in files:
+            path = folder / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        return {'id': name, 'name': name, 'version': '1.0.0', 'license': license,
+                'source': source, 'manifest_path': str(folder / 'Cargo.toml')}
+
+    def test_only_normal_external_dependencies_of_the_bundled_packages(self):
+        packages = [self.package(name, 'MIT', source=source) for name, source in (
+            ('app', None), ('local', None), ('direct', 'registry'), ('deep', 'registry'),
+            ('dev-only', 'registry'), ('build-only', 'registry'), ('unused', 'registry'))]
+
+        def node(name, *deps):
+            return {'id': name, 'deps': [
+                {'pkg': pkg, 'dep_kinds': [{'kind': kind}]} for pkg, kind in deps]}
+
+        metadata = {'packages': packages, 'workspace_members': ['app', 'local'], 'resolve': {'nodes': [
+            node('app', ('local', None), ('dev-only', 'dev'), ('build-only', 'build')),
+            node('local', ('direct', None)), node('direct', ('deep', None)), node('deep'),
+            node('dev-only'), node('build-only'), node('unused')]}}
+        found = notices.dependencies(metadata, ('app',))
+        self.assertEqual(sorted(p['name'] for p in found), ['deep', 'direct'])
+        with self.assertRaisesRegex(ValueError, 'absent'):
+            notices.dependencies(metadata, ('app', 'absent'))
+
+    def test_license_files_are_included_once_including_nested_ones(self):
+        shared = 'synthetic MIT text'
+        first = self.package('first', 'MIT', [('LICENSE-MIT', shared), ('fonts/OFL.txt', 'font terms'),
+                                              ('src/license.rs', 'code, not a license')])
+        second = self.package('second', 'MIT', [('LICENSE', shared + '\r\n')])
+        text = notices.render([second, first, first]).decode()
+        self.assertEqual(text.count(shared), 1)
+        self.assertEqual(text.count('first 1.0.0'), 1)
+        self.assertIn('fonts/OFL.txt: text', text)
+        self.assertIn('font terms', text)
+        self.assertNotIn('code, not a license', text)
+        self.assertNotIn(str(self.root), text)
+
+    def test_crate_without_a_file_uses_the_standard_apache_text(self):
+        donor = self.package('donor', 'Apache-2.0', [('LICENSE-APACHE', APACHE)])
+        bare = self.package('bare', 'MIT OR Apache-2.0')
+        boost = self.package('boost', 'BSL-1.0')
+        text = notices.render([donor, bare, boost]).decode()
+        self.assertIn('Appendix: Apache License 2.0', text)
+        self.assertIn('used under Apache-2.0', text)
+        self.assertIn('Boost Software License', text)
+
+    def test_crate_whose_terms_cannot_be_included_fails(self):
+        for name, license in (('mit', 'MIT'), ('apache', 'Apache-2.0')):
+            with self.assertRaisesRegex(ValueError, name):
+                notices.render([self.package(name, license)])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -29,6 +29,10 @@ Recipes contain credits, download links and hashes; download their content from
 the authors and select your own base game. The archive contains no `source/`,
 personal instances, game data or mod data.
 
-Both v0.5.3 release builds passed, and the downloaded archives were verified against the
-v0.5.3 tagged commit, including file hashes and Windows runtime dependencies. Gameplay and
-clean-machine testing remain pending; Windows remains experimental.
+`THIRD-PARTY-NOTICES.txt` lists the Rust crates inside the executables with their
+license texts. `README.md`, the [playing guide](PLAYING.md) and this version's
+release notes (`docs/releases/`) are included; links in them to files that are not
+in the archive refer to the repository.
+
+What was checked for a release, and what is still pending, is listed under
+**Validation** in its release notes. Windows remains experimental.

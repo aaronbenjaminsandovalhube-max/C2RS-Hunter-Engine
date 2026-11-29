@@ -6,6 +6,14 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — A size ceiling for PNG pictures (RV-S10)
+
+- **Finding, confirmed.** `png` 0.18.1 limits its own buffers, not the caller's picture buffer
+  (`Decoder::set_limits`), so a header claiming a huge size reached an allocation that large.
+- **Fix.** `c2_mods::mobile::decode_png` refuses more than 8192 x 8192 pixels (256 MiB as RGBA) before
+  allocating. The PC menu's second decoder now calls it. `c2-regress` decodes only its own captures and
+  is unchanged.
+
 ## 2026-11-29 — The standalone export is staged (RV-S9)
 
 - **Finding, reproduced.** The combined-game export deleted the output folder and wrote into it. A failed

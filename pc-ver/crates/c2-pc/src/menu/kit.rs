@@ -23,22 +23,7 @@ struct Pic {
 }
 
 fn decode_png(data: &[u8]) -> Option<Pic> {
-    let mut d = png::Decoder::new(std::io::Cursor::new(data));
-    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut r = d.read_info().ok()?;
-    let mut buf = vec![0; r.output_buffer_size()?];
-    let info = r.next_frame(&mut buf).ok()?;
-    let (w, h) = (info.width as usize, info.height as usize);
-    let ch = info.color_type.samples();
-    let mut px = Vec::with_capacity(w * h * 4);
-    for p in buf[..w * h * ch].chunks(ch) {
-        px.extend_from_slice(&match ch {
-            4 => [p[0], p[1], p[2], p[3]],
-            3 => [p[0], p[1], p[2], 255],
-            2 => [p[0], p[0], p[0], p[1]],
-            _ => [p[0], p[0], p[0], 255],
-        });
-    }
+    let (w, h, px) = c2_mods::mobile::decode_png(data)?;
     Some(Pic { w, h, px })
 }
 

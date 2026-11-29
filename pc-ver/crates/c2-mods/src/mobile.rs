@@ -213,11 +213,20 @@ pub(crate) fn help_picture(apk: &Apk, keys: &[String]) -> Option<(usize, usize, 
         .and_then(|d| decode_png(&d))
 }
 
-/// An RGBA PNG (8-bit, any colour type).
+/// The most pixels [`decode_png`] takes: 8192 x 8192, 256 MiB as RGBA, far
+/// past phone art or an icon. A PNG's header can claim any size, and the
+/// decoder's own limits don't cover the picture's buffer.
+const MAX_PNG_PIXELS: u64 = 8192 * 8192;
+
+/// An RGBA PNG (8-bit, any colour type), up to [`MAX_PNG_PIXELS`].
 pub fn decode_png(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
     let mut d = png::Decoder::new(Cursor::new(data));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = d.read_info().ok()?;
+    let (w, h) = r.info().size();
+    if u64::from(w) * u64::from(h) > MAX_PNG_PIXELS {
+        return None;
+    }
     let mut buf = vec![0; r.output_buffer_size()?];
     let info = r.next_frame(&mut buf).ok()?;
     let (w, h) = (info.width as usize, info.height as usize);
@@ -1062,6 +1071,28 @@ pub struct Import {
 mod tests {
     use super::*;
     use crate::mobile_anims::tests::model;
+
+    /// A blank 8-bit grey PNG.
+    fn grey_png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, w, h);
+        e.set_color(png::ColorType::Grayscale);
+        e.set_depth(png::BitDepth::Eight);
+        let mut writer = e.write_header().unwrap_or_else(|e| panic!("{e}"));
+        writer
+            .write_image_data(&vec![0; w as usize * h as usize])
+            .unwrap_or_else(|e| panic!("{e}"));
+        writer.finish().unwrap_or_else(|e| panic!("{e}"));
+        out
+    }
+
+    #[test]
+    fn a_picture_past_the_size_ceiling_is_not_decoded() {
+        let small = decode_png(&grey_png(3, 2)).map(|(w, h, px)| (w, h, px.len()));
+        assert_eq!(small, Some((3, 2, 24)));
+        // One row more than the ceiling, as a whole, valid picture.
+        assert!(decode_png(&grey_png(8192, 8193)).is_none());
+    }
 
     fn cat() -> Cat {
         let anims = [

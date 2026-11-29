@@ -24,7 +24,9 @@ pub struct Store {
 }
 
 /// `YYYYMMDDTHHMMSSZ-` and eight hex digits: the only folder names this
-/// reads as sessions, so a name can never lead elsewhere.
+/// reads as sessions, so a name can never lead elsewhere. The first three
+/// digits count the sessions of that second, so names sort as they were made;
+/// the others are random.
 pub fn valid_id(id: &str) -> bool {
     id.split_once('-').is_some_and(|(stamp, tail)| {
         crate::time::seconds(stamp).is_some()
@@ -84,6 +86,17 @@ impl Store {
         Ok(())
     }
 
+    /// The next count among the sessions stamped `stamp`.
+    fn following(&self, stamp: &str) -> Result<u32, Error> {
+        let prefix = format!("{stamp}-");
+        Ok(self
+            .ids()?
+            .iter()
+            .filter_map(|id| u32::from_str_radix(id.strip_prefix(&prefix)?.get(..3)?, 16).ok())
+            .max()
+            .map_or(0, |n| n + 1))
+    }
+
     /// A new, empty session folder and its id.
     pub fn create_session(&self, stamp: &str) -> Result<(String, PathBuf), Error> {
         self.create()?;
@@ -91,7 +104,9 @@ impl Store {
         loop {
             let mut hasher = RandomState::new().build_hasher();
             hasher.write_u32(std::process::id());
-            let id = format!("{stamp}-{:08x}", hasher.finish() as u32);
+            let random = hasher.finish() as u32 & 0x000f_ffff;
+            let count = self.following(stamp)?.min(0xfff);
+            let id = format!("{stamp}-{count:03x}{random:05x}");
             if !valid_id(&id) {
                 return Err(Error::invalid(id, "not a session id"));
             }

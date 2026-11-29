@@ -126,6 +126,19 @@ fn sessions_are_saved_found_and_kept_out_of_git() {
 }
 
 #[test]
+fn sessions_of_one_second_keep_the_order_they_were_made_in() {
+    let dir = Dir::new("order");
+    let store = dir.store();
+    let made: Vec<String> = (0..20).map(|_| save(&store, 1, true, vec![])).collect();
+    assert_eq!(store.ids().unwrap(), made);
+    assert_eq!(&store.resolve("latest").unwrap(), made.last().unwrap());
+    // Removing one does not give its place to a newer session.
+    fs::remove_dir_all(store.dir(&made[3]).unwrap()).unwrap();
+    let next = save(&store, 1, true, vec![]);
+    assert_eq!(store.resolve("latest").unwrap(), next);
+}
+
+#[test]
 fn a_record_that_breaks_the_rules_is_neither_saved_nor_read() {
     let dir = Dir::new("corrupt");
     let store = dir.store();

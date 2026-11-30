@@ -25,6 +25,7 @@ use crate::animals::{Animals, Posed};
 use crate::gpu::{Buffer, Cleanup, Gpu, Image};
 use crate::objects::Objects;
 use crate::scene::{self, Eye, Frame, Scene};
+use crate::shader_data::{self, floats, Globals};
 use crate::sky::Sky;
 use crate::xr::DEPTH;
 
@@ -44,18 +45,6 @@ const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
 const TERRAIN: &str = include_str!("../../c2-pc/src/shaders/terrain.wgsl");
 const TERRAIN_VR: &str = include_str!("../shaders/terrain_vr.wgsl");
 
-/// `GlobalsData` in `c2-pc/src/render.rs` (`Globals` in `common.wgsl`).
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Globals {
-    view_proj: [f32; 16],
-    proj: [f32; 16],
-    cam_pos: [f32; 4],
-    fog_color: [f32; 4],
-    fog: [f32; 4],
-    misc: [f32; 4],
-}
-
 /// `Params` in `terrain.wgsl`.
 #[derive(Clone, Copy, Default)]
 struct Params {
@@ -71,26 +60,6 @@ struct Params {
 
 /// Bytes of [`Params`] (with the shader's padding).
 const PARAMS_SIZE: u64 = 48;
-
-fn floats(v: &[f32]) -> Vec<u8> {
-    v.iter().flat_map(|f| f.to_ne_bytes()).collect()
-}
-
-impl Globals {
-    fn bytes(&self) -> Vec<u8> {
-        let mut v = floats(&self.view_proj);
-        for a in [
-            &self.proj[..],
-            &self.cam_pos,
-            &self.fog_color,
-            &self.fog,
-            &self.misc,
-        ] {
-            v.extend(floats(a));
-        }
-        v
-    }
-}
 
 impl Params {
     fn bytes(&self) -> Vec<u8> {
@@ -242,20 +211,7 @@ impl TerrainScene {
         area: Area,
         sun: Option<c2_core::model::PreparedModel>,
     ) -> Result<Self> {
-        let m = &area.map;
-        let light = area.light_map();
-        let cells: Vec<u8> = (0..m.height.len())
-            .flat_map(|i| {
-                let size = c2_formats::map::MAP_SIZE;
-                let phase = area.water_phase(i % size, i / size);
-                let a = u32::from(m.height[i])
-                    | u32::from(light[i]) << 8
-                    | u32::from(m.water[i]) << 16
-                    | u32::from(phase) << 24;
-                let b = u32::from(m.texture1[i]) | u32::from(m.flags[i]) << 16;
-                [a.to_ne_bytes(), b.to_ne_bytes()].concat()
-            })
-            .collect();
+        let cells = shader_data::terrain_cells(&area);
         let mut waters: Vec<f32> = area
             .rsc
             .waters
@@ -592,20 +548,8 @@ impl TerrainScene {
         let rot = Quat::from_rotation_y(self.yaw) * eye.rot;
         let view = Mat4::from_rotation_translation(rot, pos).inverse();
         let proj = projection(eye.tan, NEAR, far * 1.5);
-        let f = self.fog_rgb;
-        let g = Globals {
-            view_proj: (proj * view).to_cols_array(),
-            proj: proj.to_cols_array(),
-            cam_pos: pos.extend(1.0).to_array(),
-            fog_color: [f[0], f[1], f[2], 1.0],
-            fog: [far * 0.6, far, 0.0, 0.0],
-            misc: [
-                f32::from(u8::from(self.area.time.night_vision())),
-                self.start.elapsed().as_secs_f32(),
-                1.0,
-                0.0,
-            ],
-        };
+        let time_s = self.start.elapsed().as_secs_f32();
+        let g = Globals::new(&self.area, view, proj, pos, self.fog_rgb, far, time_s);
         (g, view)
     }
 }
@@ -837,8 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn uniforms_match_the_shaders() {
-        assert_eq!(Globals::default().bytes().len(), 192);
+    fn params_match_the_shader() {
         assert_eq!(Params::default().bytes().len() as u64, PARAMS_SIZE);
         // The size the shader declares, so a field added there fails here.
         let src = format!("{COMMON}\n{TERRAIN}\n{TERRAIN_VR}");

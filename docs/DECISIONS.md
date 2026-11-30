@@ -9388,3 +9388,27 @@ Nothing has run on a console or emulator.
 - **Limit.** A hand-edited recipe left at an older schema is still opened and
   stripped by an older launcher; `RECIPE-SETTINGS.md` says to set 3.
 
+
+## 2026-11-29 — PC VR: upload what the PC's shaders declare
+
+`c2-vr` compiles the PC's shaders, but its copies of the data they read had
+fallen behind. Found by code reading and fixed:
+
+- `Globals` was 192 bytes against 288 in `common.wgsl`, so the shaders read
+  past the buffer. Ambient light (`misc.w`) was also written 0, which draws
+  every `texel` black.
+- `model.wgsl`'s ground light and `terrain.wgsl`'s cells held one time of day
+  in the older, smaller layouts. Both now carry the PC's records: one word per
+  cell with dawn, day and night light, and four words per terrain cell.
+- `VIn.dither` and `SunIn.layer`/`alpha` had no vertex attributes.
+
+`Globals` takes the values a PC hunt writes with its optional effects off:
+the hunt's time as `daylight`, brightness and ambient 1, no stars,
+flashlight, night looks, water tint, sky glow or reflections. The Rust sides
+sit in `c2-vr/src/shader_data.rs` (instance layouts beside their pipelines);
+tests compare them with the shaders as naga parses them, and an ignored GPU
+test draws the sky and a ground-lit object off screen at each time of day.
+
+The ground itself is still not fed its chunk instances (see the 2026-11-14
+high-end view entry), so its records are checked on the CPU only.
+Nothing here has been seen in a headset.

@@ -17,6 +17,8 @@
   trophies: no ship, score or trophy stand for them.
 - A shared recipe can no longer write files outside the recipes folder. Recipes naming such paths do not
   load, and Import and Export never replace a patch and leave nothing behind when they fail.
+- PC VR: the sky, sun, objects and animals are lit again instead of black, and ground-lit objects take the
+  light of their own cell at dawn, day and night.
 
 ### Internal
 

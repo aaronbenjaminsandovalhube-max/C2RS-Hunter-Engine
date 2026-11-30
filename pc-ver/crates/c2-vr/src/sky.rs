@@ -21,8 +21,21 @@ use crate::xr::DEPTH;
 const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
 const SKY: &str = include_str!("../../c2-pc/src/shaders/sky.wgsl");
 const SKY_VR: &str = include_str!("../shaders/sky_vr.wgsl");
-/// `SunVertex` (view-space position, uv).
-const SUN_VERTEX_BYTES: u32 = 20;
+/// `SunVertex` (view-space position, uv, layer, alpha): `sky.wgsl`'s
+/// `SunIn`.
+pub(crate) const SUN_VERTEX_BYTES: u32 = 28;
+pub(crate) const SUN_ATTRIBUTES: [vk::VertexInputAttributeDescription; 4] = {
+    use scene::attribute as attr;
+    use vk::Format as F;
+    [
+        attr(0, 0, F::R32G32B32_SFLOAT, 0),
+        attr(1, 0, F::R32G32_SFLOAT, 12),
+        attr(2, 0, F::R32_SFLOAT, 20),
+        attr(3, 0, F::R32_SFLOAT, 24),
+    ]
+};
+/// The sun's texture layer (`shaders/sky_vr.wgsl`: after the area's sky).
+const SUN_LAYER: f32 = 1.0;
 
 pub struct Sky {
     set_layout: vk::DescriptorSetLayout,
@@ -178,20 +191,6 @@ impl Sky {
                 stride: SUN_VERTEX_BYTES,
                 input_rate: vk::VertexInputRate::VERTEX,
             }];
-            let sun_attrs = [
-                vk::VertexInputAttributeDescription {
-                    location: 0,
-                    binding: 0,
-                    format: vk::Format::R32G32B32_SFLOAT,
-                    offset: 0,
-                },
-                vk::VertexInputAttributeDescription {
-                    location: 1,
-                    binding: 0,
-                    format: vk::Format::R32G32_SFLOAT,
-                    offset: 12,
-                },
-            ];
             let sky = made.add(scene::pipeline(
                 gpu,
                 &scene::PipelineDesc {
@@ -215,7 +214,7 @@ impl Sky {
                     depth: None,
                     blend: scene::Blend::Additive,
                     bindings: &sun_binding,
-                    attributes: &sun_attrs,
+                    attributes: &SUN_ATTRIBUTES,
                 },
             )?);
             made.keep();
@@ -256,7 +255,7 @@ impl Sky {
         let mut bytes = Vec::with_capacity(self.sun_tris.len() * SUN_VERTEX_BYTES as usize);
         for (p, uv) in &self.sun_tris {
             let q = Vec3::from(*p) + c;
-            for f in [q.x, q.y, q.z, uv[0], uv[1]] {
+            for f in [q.x, q.y, q.z, uv[0], uv[1], SUN_LAYER, 1.0] {
                 bytes.extend_from_slice(&f.to_ne_bytes());
             }
         }

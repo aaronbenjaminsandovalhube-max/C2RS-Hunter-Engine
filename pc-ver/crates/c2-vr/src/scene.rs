@@ -197,6 +197,21 @@ pub struct PipelineDesc<'a> {
     pub attributes: &'a [vk::VertexInputAttributeDescription],
 }
 
+/// One vertex input of [`PipelineDesc::attributes`].
+pub const fn attribute(
+    location: u32,
+    binding: u32,
+    format: vk::Format,
+    offset: u32,
+) -> vk::VertexInputAttributeDescription {
+    vk::VertexInputAttributeDescription {
+        location,
+        binding,
+        format,
+        offset,
+    }
+}
+
 /// A triangle-list pipeline, viewport and scissor set per draw.
 pub fn pipeline(gpu: &Gpu, d: &PipelineDesc<'_>) -> Result<vk::Pipeline> {
     let blend = match d.blend {

@@ -24,6 +24,7 @@ use glam::Vec3;
 
 use crate::gpu::{Buffer, Cleanup, Gpu, Image};
 use crate::scene;
+use crate::shader_data;
 use crate::xr::DEPTH;
 
 const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
@@ -34,9 +35,25 @@ const MODEL_VR: &str = include_str!("../shaders/model_vr.wgsl");
 const CHUNK: usize = 32;
 const CHUNKS: usize = c2_formats::map::MAP_SIZE / CHUNK;
 /// `ModelVertex` (pos, uv, vlight) and `Instance` (offset, turns, light,
-/// layer) in `c2-pc render.rs`.
+/// layer, dither) in `c2-pc render.rs`: `model.wgsl`'s `VIn`. VR leaves the
+/// dither 0.
 pub(crate) const VERTEX_BYTES: u32 = 36;
-pub(crate) const INSTANCE_BYTES: u32 = 24;
+pub(crate) const INSTANCE_BYTES: u32 = 28;
+/// `VIn`'s locations: binding 0 per vertex, binding 1 per instance.
+pub(crate) const MODEL_ATTRIBUTES: [vk::VertexInputAttributeDescription; 8] = {
+    use scene::attribute as attr;
+    use vk::Format as F;
+    [
+        attr(0, 0, F::R32G32B32_SFLOAT, 0),
+        attr(1, 0, F::R32G32_SFLOAT, 12),
+        attr(2, 0, F::R32G32B32A32_SFLOAT, 20),
+        attr(3, 1, F::R32G32B32_SFLOAT, 0),
+        attr(4, 1, F::R32_SFLOAT, 12),
+        attr(5, 1, F::R32_SFLOAT, 16),
+        attr(6, 1, F::R32_UINT, 20),
+        attr(7, 1, F::R32_SFLOAT, 24),
+    ]
+};
 
 /// The draw passes, in order: solid, cut-out and blended faces.
 pub(crate) const PASSES: usize = 3;
@@ -263,22 +280,6 @@ pub(crate) fn model_pipelines(
             input_rate: vk::VertexInputRate::INSTANCE,
         },
     ];
-    let attr = |location, binding, format, offset| vk::VertexInputAttributeDescription {
-        location,
-        binding,
-        format,
-        offset,
-    };
-    use vk::Format as F;
-    let attributes = [
-        attr(0, 0, F::R32G32B32_SFLOAT, 0),
-        attr(1, 0, F::R32G32_SFLOAT, 12),
-        attr(2, 0, F::R32G32B32A32_SFLOAT, 20),
-        attr(3, 1, F::R32G32B32_SFLOAT, 0),
-        attr(4, 1, F::R32_SFLOAT, 12),
-        attr(5, 1, F::R32_SFLOAT, 16),
-        attr(6, 1, F::R32_UINT, 20),
-    ];
     let desc = |frag, depth_write, blend| scene::PipelineDesc {
         vert: (vs, c"vs"),
         frag,
@@ -287,7 +288,7 @@ pub(crate) fn model_pipelines(
         depth: Some(depth_write),
         blend,
         bindings: &bindings,
-        attributes: &attributes,
+        attributes: &MODEL_ATTRIBUTES,
     };
     let opaque = made.add(scene::pipeline(
         gpu,
@@ -372,8 +373,7 @@ impl Objects {
         let (textures, textures_view) =
             made.texture(gpu.texture_array(MODEL_TEXTURE_SIZE as u32, &texels, layers)?);
         let vertices = made.buffer(gpu.buffer_with(&verts, vk::BufferUsageFlags::VERTEX_BUFFER)?);
-        let mut ground = area.light_map().to_vec();
-        ground.resize(ground.len().div_ceil(4).max(1) * 4, 0);
+        let ground = shader_data::ground_light(area);
         let ground = made.buffer(gpu.buffer_with(&ground, vk::BufferUsageFlags::STORAGE_BUFFER)?);
         let sampler = made.add(gpu.linear_sampler(false)?);
 
@@ -434,7 +434,7 @@ impl Objects {
     /// cells; sprites face `yaw` (radians, 0 looking toward -z).
     pub fn prepare(&mut self, slot: usize, head: Vec3, radius: u32, yaw: f32) {
         let n_models = self.has_sprite.len();
-        let mut per: Vec<Vec<[u8; 24]>> = vec![Vec::new(); self.ranges.len()];
+        let mut per: Vec<Vec<[u8; INSTANCE_BYTES as usize]>> = vec![Vec::new(); self.ranges.len()];
         let facing = yaw / std::f32::consts::FRAC_PI_2;
         let sprite_d2 = (SPRITE_CELLS * CELL).powi(2);
         let r = radius as i32;
@@ -443,7 +443,7 @@ impl Objects {
         let lo = |c: i32| ((c - r).max(0) as usize) / CHUNK;
         let hi = |c: i32| (((c + r).max(0) as usize) / CHUNK).min(CHUNKS - 1);
         let instance = |pos: [f32; 3], turns: f32, light: f32, layer: u32| {
-            let mut b = [0u8; 24];
+            let mut b = [0u8; INSTANCE_BYTES as usize];
             for (i, f) in [pos[0], pos[1], pos[2], turns, light].iter().enumerate() {
                 b[i * 4..i * 4 + 4].copy_from_slice(&f.to_ne_bytes());
             }

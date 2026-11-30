@@ -172,6 +172,7 @@ impl Animals {
             insts.extend(floats(&p.offset));
             insts.extend(floats(&[p.turns, p.light]));
             insts.extend((p.model as u32).to_ne_bytes());
+            insts.extend(floats(&[0.0])); // dither
             self.draws.push(Draw {
                 first,
                 spans: f.spans,

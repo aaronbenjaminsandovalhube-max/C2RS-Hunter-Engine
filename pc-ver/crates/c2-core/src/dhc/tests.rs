@@ -677,6 +677,7 @@ fn beeps_follow_what_an_action_did() {
 mod files;
 mod filter;
 mod guide;
+mod listing;
 mod prep;
 mod specimens;
 mod wild_class;

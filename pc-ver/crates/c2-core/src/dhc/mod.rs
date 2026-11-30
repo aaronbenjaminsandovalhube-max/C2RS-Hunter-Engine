@@ -177,6 +177,23 @@ pub fn island_hides(island: Option<&Island>, tab: Tab, name: &str) -> bool {
     }
 }
 
+/// The entries of `order` that a list of `tab` shows on `island`: all but
+/// those it hides ([`island_hides_at`]), in `order`'s order. Entries are
+/// indices into the menu's `names`. The setup lists of every front end, and
+/// the rows moved over in them, come from this; what an island merely does
+/// not issue stays listed, as restricted.
+pub fn island_listed<S: AsRef<str>>(
+    island: Option<&Island>,
+    tab: Tab,
+    names: &[S],
+    order: impl IntoIterator<Item = usize>,
+) -> Vec<usize> {
+    order
+        .into_iter()
+        .filter(|&i| !island_hides_at(island, tab, names, i))
+        .collect()
+}
+
 /// The World the menus list maps no group holds under, last.
 pub const OTHER_MAPS: &str = "Other maps";
 
@@ -257,6 +274,12 @@ impl Rules {
     pub fn hides(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
         let names = cat.list(tab);
         i < names.len() && island_hides_at(self.island(cat, area), tab, names, i)
+    }
+
+    /// The items of `tab` area `area`'s setup lists show ([`island_listed`]).
+    pub fn listed(&self, cat: &Catalog, area: usize, tab: Tab) -> Vec<usize> {
+        let names = cat.list(tab);
+        island_listed(self.island(cat, area), tab, names, 0..names.len())
     }
 
     /// The map groups ("Worlds") with the areas the catalog has of each,

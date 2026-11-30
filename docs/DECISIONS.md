@@ -9308,3 +9308,31 @@ Nothing has run on a console or emulator.
   Closing that needs per-component `openat` without link following; not done for a copy the player starts.
   The path rules limit where a patch goes, not its name: inside the destination a recipe can still add any
   new file.
+
+## Instance locks on blood and the death animation (2026-11-29)
+
+- **Need.** An instance has to be able to keep blood and the death animation
+  off permanently, for example in a game a child plays.
+- **Format.** Two switches in the existing lock mechanism: `blood` and
+  `death_animation` under `[settings.rules.locks]`, `lock blood 0` and
+  `lock death_animation 0` in `_RULES.TXT`. True, false or unlocked, as the
+  other switches. No recipe schema change.
+- **Play Vanilla** keeps these two and drops every other lock
+  (`Lock::CONTENT`): a classic session must not bypass them. Neither marks a
+  recipe as enhanced.
+- **Application.** As every lock, in memory over the player's settings, with
+  the row hidden. The PC and 3DS also apply the two to each hunt's options
+  from the game's rules (`HuntOptions::apply_content_locks`), so a start that
+  skips the menu (`c2-pc hunt`) or a mode with its own options obeys them. The
+  Wii U applies them to the choice in every mode, not only regular hunts.
+- **Death animation** means the hunter's death camera, which shows the kill
+  animation. Dinosaurs' kills and meals among themselves are not affected.
+- **VR** reads these two locks only, from the `--recipe` it is started with
+  and from a built game's `_RULES.TXT` (the recipe's value wins); it builds no
+  pack. An unreadable recipe stops the start rather than playing without a
+  lock. VR has no death prompt, so with the animation locked off the view goes
+  black and the main menu comes up at once.
+- **Limits.** Not tamper protection. Builds without the keys ignore them; an
+  older launcher loads such a recipe with "unknown key" warnings and drops the
+  keys on any save (verified against the previous recipe code). A schema bump
+  would make older builds refuse the recipe instead; it was not made.

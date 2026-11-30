@@ -49,12 +49,13 @@ Treatments:
 | `[[settings.world.missions]]` | fixed challenges that use those points ([MODDING.md](MODDING.md#missions)) | **Off** (with `[settings.world]`) |
 | `[[settings.rules.areas]]` | per-area huntable caps | **Off** |
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
-| `[settings.rules.locks]` | settings the instance fixes | **Off** (no locks in the classic `_RULES.TXT`; see below) |
+| `[settings.rules.locks]` | settings the instance fixes | **Off**, except `blood` and `death_animation`, which are **Kept** (see below) |
 
-The classic `_RULES.TXT` holds only `times` and `hidden`, in the existing
-format. When neither is set, the classic pack has no `_RULES.TXT`.
+The classic `_RULES.TXT` holds only `times`, `hidden` and the `blood` and
+`death_animation` locks, in the existing format. When none of them is set, the
+classic pack has no `_RULES.TXT`.
 
-Locks are dropped as a whole. A lock that forces an enhanced feature on
+The other locks are dropped. A lock that forces an enhanced feature on
 (`dynamic_time`, `advanced_observer`, `multi_ammo`, `teleport`,
 `all_huntable` set to true) is listed among the recipe's advanced sections.
 The others (`mobile_radar`, `secret_dinos`, `survival_budget`, `secret_radar`, or a feature
@@ -68,8 +69,8 @@ below says **Off**.
 |---|---|---|---|
 | `render_distance` | 0 | render distance slider | Kept |
 | `fog` | 0 | original view range and fog | Kept |
-| `blood` | 1 | blood sprays and trails | Kept |
-| `death_animation` | 1 | death camera | Kept |
+| `blood` | 1 | blood sprays and trails | Kept (an instance lock still applies) |
+| `death_animation` | 1 | death camera | Kept (an instance lock still applies) |
 | `model_distance` | 0 | model/sprite switch distance | Kept |
 | `map_heading` | 0 | map shows the hunter's heading | Kept |
 | `map_mobile` | 0 | mobile map style | Kept |
@@ -112,6 +113,47 @@ below says **Off**.
 The classic session applies these as an in-memory override, the way instance
 locks already apply (`c2-pc/src/instance_rules.rs`). The override is never
 stored: `c2rs.cfg` keeps the player's own values.
+
+## Locking blood and the death animation
+
+An instance can fix both, for example to keep them off in a game a child
+plays. In the launcher they are two rows of the Advanced page's locked
+settings; in the recipe:
+
+```toml
+[settings.rules.locks]
+blood = false            # no blood sprays or wounded animals' trails
+death_animation = false  # a black screen and the prompt at once
+```
+
+`true` locks them on, and a missing key leaves the player's own setting. The
+built game's `_RULES.TXT` holds them as `lock blood 0` and
+`lock death_animation 0`.
+
+- The lock is applied in memory only. The player's settings file keeps their
+  own value, and the in-game settings row is hidden.
+- Both hold in every mode (hunts, hardcore hunts, survival, the trophy room)
+  and in Play Vanilla. Neither makes a recipe enhanced.
+- Blood off: no hit sprays (the experimental knife's included) and no trails.
+- Death animation off: the hunter's death shows a black screen and the
+  restart or leave prompt at once, in place of the death camera and the kill
+  animation it shows. Dinosaurs killing and eating each other are not
+  affected. The Wii U shows its death screen (on the menu's dark background)
+  at once. VR has no prompt: the view goes black and the main menu comes up.
+- PC, Android, 3DS, Wii U and VR obey them. VR reads them from the recipe it
+  is started with, and from a built game's `_RULES.TXT`; it reads no other
+  setting or lock (it draws no blood effects yet).
+
+Limits. A lock is a setting, not tamper protection.
+
+- An app, game or launcher built before these locks ignores them. Update both
+  the app and the launcher; for the 3DS and Wii U, rebuild the game too.
+- An older launcher reads a recipe that has them, with a warning for each
+  unknown key, and **removes them from the recipe when it saves it**, even
+  without a change to the rules.
+- Anyone who can edit the recipe or the built game, install another build, or
+  play the game files outside the instance (another instance, or the launcher
+  with the instance not in use) can remove or avoid them.
 
 ## Engine behaviour
 
@@ -170,7 +212,8 @@ target lacks (`c2_mods::validate`).
 | Predation (`_PREDATION.TXT`) | Yes | Yes (the PC game) | Yes | Experimental | Yes |
 | Custom flee limits (`_FLEE.TXT`) | Yes, with Bounded fleeing on | Yes (the PC game) | Experimental | Experimental (Settings) | With `--bounded-flee` |
 | Awareness (`_BEHAVIOR.TXT`) | Yes (experimental) | Yes (the PC game) | No: the original's alarm | No: the original's alarm | No: the original's alarm |
-| Times, hidden animals, locks, spawn rules (`_RULES.TXT`) | Yes | Yes (the PC game) | Yes | Yes | No |
+| Times, hidden animals, locks, spawn rules (`_RULES.TXT`) | Yes | Yes (the PC game) | Yes | Yes | Only the blood and death animation locks |
+| Blood and death animation locks | Yes, in Play Vanilla too | Yes (the PC game) | Yes (untested on hardware) | Yes (untested on hardware) | Yes (untested in a headset) |
 | Hardcore hunt (`hunt` lines in `_RULES.TXT`) | Yes | Yes (the PC game; no touch buttons) | No: regular hunts | No: regular hunts | No: regular hunts |
 | Variants | Yes | Yes (the PC game) | No: the cooker refuses them | No: refused at install | Not checked |
 | DHC OS terminal (`_DHC.TXT`) | Yes, with its option on; island rules in the original menu too | Untested (the PC game; no touch layout yet); island rules in the phone pages | Yes, with Settings > DHC on (hunt setup pages); island rules in the hexagon menu too (untested on hardware) | No terminal; island rules in the original menu (untested) | No |

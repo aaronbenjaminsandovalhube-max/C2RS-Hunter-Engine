@@ -581,6 +581,8 @@ all_huntable = false
 secret_dinos = 4                 # unpicked huntables per map (0: none)
 survival_budget = 500            # starting survival points (0: from menu prices)
 secret_radar = false             # "Secret dinos on radar": false is the original's radar visibility
+blood = false                    # no blood sprays or trails; kept in Play Vanilla
+death_animation = false          # black screen and the prompt at once; kept in Play Vanilla
 
 [[settings.rules.areas]]
 area = "Vengar Peninsula"        # the area's name, as the balance editor lists it
@@ -604,12 +606,17 @@ areas = ["Vengar Peninsula"]     # empty: every area
   being reordered. `Raptor #2` is the second animal named Raptor. Names the
   built game doesn't have are skipped.
 - The built game gets `HUNTDAT/_RULES.TXT` (areas by map name, `AREA3`).
-  PC, Android, 3DS and Wii U read it. The 3DS and Wii U lock only the
-  settings they have: mobile map, teleport, all dinos, multi ammo, advanced
-  observer and a survival budget above 0, plus dynamic time on the Wii U.
-  Secret dinos per map is PC and Android only. On the 3DS each secret animal is loaded
+  PC, Android, 3DS and Wii U read it (VR only its blood and death animation
+  locks). The 3DS and Wii U lock only the settings they have: blood, death
+  animation, mobile map, teleport, all dinos, multi ammo, advanced observer,
+  secret dinos on radar and a survival budget above 0, plus dynamic time on
+  the Wii U. Secret dinos per map is PC and Android only. On the 3DS each secret animal is loaded
   like a pick and takes memory; on the Wii U it takes a model slot, if one
   is free.
+- `blood` and `death_animation` hold in every mode and in Play Vanilla. They
+  are settings, not tamper protection: older builds ignore them and an older
+  launcher drops them when it saves the recipe
+  ([RECIPE-SETTINGS.md](RECIPE-SETTINGS.md#locking-blood-and-the-death-animation)).
 - Ammo per weapon is on the Balance tab (`shots` in `[settings.balance]`).
 
 ### Standalone games

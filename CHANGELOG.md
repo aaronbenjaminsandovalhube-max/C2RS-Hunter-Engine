@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Instances can lock blood and the death animation on or off (launcher: Advanced page; recipe:
+  `[settings.rules.locks]`). The locks also hold in Play Vanilla and VR. Older apps and launchers ignore
+  them, and an older launcher removes them when it saves the recipe.
+
 ### Fixed
 
 - Modder's Edition water animals, waders and wary flyers with no score or trophy spot no longer count as

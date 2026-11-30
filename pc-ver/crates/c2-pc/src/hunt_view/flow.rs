@@ -1,0 +1,172 @@
+//! A hunt's end: finishing and saving it once, the original prompt's keys,
+//! and what the view does next. No drawing, so it runs without a window.
+
+use std::path::PathBuf;
+
+use c2_core::game::{Hunt, HuntEnd, HuntRecord, HuntSummary, Outcome};
+use c2_formats::sav::Save;
+use c2_pad::Action as Pad;
+use winit::keyboard::KeyCode;
+
+use crate::input::Input;
+
+#[cfg(test)]
+mod tests;
+
+/// What the view does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Step {
+    /// A new hunt on the same area.
+    Restart,
+    /// The hunt is over: silence, then the menu (or the game closes).
+    Over,
+}
+
+/// What the record calls the hunt's map, area and weapons, and the hunter's
+/// files.
+#[derive(Debug, Clone)]
+pub(super) struct Books {
+    pub sav: PathBuf,
+    pub rec: PathBuf,
+    /// The map's file stem and the area's name.
+    pub map: String,
+    pub area: String,
+    pub weapons: Vec<String>,
+}
+
+/// What a finished hunt still has to write.
+#[derive(Debug, Default)]
+struct Unsaved {
+    /// The save of a hunt left alive.
+    room: Option<Box<Save>>,
+    /// Record lines, oldest first.
+    record: Vec<HuntRecord>,
+}
+
+pub(super) struct Flow {
+    books: Books,
+    /// The hunt is over (saved if left alive).
+    pub done: bool,
+    unsaved: Unsaved,
+}
+
+impl Flow {
+    pub fn new(books: Books) -> Self {
+        Flow {
+            books,
+            done: false,
+            unsaved: Unsaved::default(),
+        }
+    }
+
+    /// Finishes the hunt, if it isn't finished, and queues what it keeps:
+    /// the record's lines and, left alive, the save.
+    fn finish(&mut self, hunt: &mut Hunt) -> Option<HuntSummary> {
+        let completed = hunt.outcome() == Some(Outcome::Exited);
+        let weapons = &self.books.weapons;
+        let weapon = |i: usize| weapons.get(i).cloned().unwrap_or_default();
+        let done = hunt.finish(&HuntEnd {
+            completed,
+            map: &self.books.map,
+            area: &self.books.area,
+            weapon: &weapon,
+        })?;
+        if completed {
+            self.unsaved.room = Some(Box::new(hunt.room.clone()));
+        }
+        self.unsaved.record.extend(done.record);
+        Some(done.summary)
+    }
+
+    /// Writes what is queued: the save first, then the record. What fails
+    /// stays queued, and nothing written is written again.
+    fn save(&mut self) -> anyhow::Result<()> {
+        if let Some(room) = &self.unsaved.room {
+            crate::save::store_at(&self.books.sav, room)?;
+            self.unsaved.room = None;
+        }
+        while let Some(lines) = self.unsaved.record.first() {
+            crate::save::add_to_record(&self.books.rec, lines)?;
+            self.unsaved.record.remove(0);
+        }
+        Ok(())
+    }
+
+    fn save_or_log(&mut self) {
+        if let Err(e) = self.save() {
+            tracing::error!("{e:#}");
+        }
+    }
+
+    /// A new hunt was asked for: the one given up is recorded first (the
+    /// deploy, its kills, rounds and scans; no points or trophies).
+    pub fn restart(&mut self, hunt: &mut Hunt) -> Step {
+        self.finish(hunt);
+        self.save_or_log();
+        Step::Restart
+    }
+
+    /// The hunt left alive (saved) or died. A death from the menu goes back
+    /// to it; otherwise the hunt starts over. A survival ends this way too.
+    pub fn outcome(&mut self, hunt: &mut Hunt, from_menu: bool) -> Option<Step> {
+        if self.done {
+            return None;
+        }
+        let outcome = hunt.outcome()?;
+        self.finish(hunt);
+        self.save_or_log();
+        if outcome == Outcome::Died && !from_menu {
+            return Some(Step::Restart);
+        }
+        self.done = true;
+        Some(Step::Over)
+    }
+
+    /// The next hunt on the same area (what couldn't be written stays).
+    pub fn next_hunt(&mut self) {
+        self.done = false;
+    }
+}
+
+impl Drop for Flow {
+    /// One more try at anything that could not be written.
+    fn drop(&mut self) {
+        self.save_or_log();
+    }
+}
+
+/// The original prompt's keys and the pause keys, once a frame. `prompt`:
+/// the prompt was up as the frame began (the pad answers it then); `p_free`:
+/// P is bound to nothing; `enter`: Enter answers yes. Whether a new hunt was
+/// asked for.
+pub(super) fn prompt_keys(
+    hunt: &mut Hunt,
+    input: &Input,
+    prompt: bool,
+    p_free: bool,
+    enter: bool,
+) -> bool {
+    let pad = &input.pad;
+    if input.pressed(KeyCode::KeyY)
+        || (enter && input.pressed(KeyCode::Enter))
+        || (prompt && pad.pressed(Pad::Jump))
+    {
+        hunt.confirm_exit();
+    }
+    if prompt && pad.pressed(Pad::FireMode) {
+        hunt.exit_prompt = false;
+    }
+    if pad.pressed(Pad::Pause) {
+        hunt.toggle_pause();
+    }
+    // Pause; P too (laptops lack the key) unless P is bound to something.
+    if input.pressed(KeyCode::Pause) || (p_free && input.pressed(KeyCode::KeyP)) {
+        hunt.toggle_pause();
+    }
+    if input.pressed(KeyCode::KeyN) {
+        hunt.exit_prompt = false;
+    }
+    !hunt.opts.trophy
+        && (input.pressed(KeyCode::KeyR) || pad.pressed(Pad::NextWeapon))
+        && hunt.show_exit()
+}

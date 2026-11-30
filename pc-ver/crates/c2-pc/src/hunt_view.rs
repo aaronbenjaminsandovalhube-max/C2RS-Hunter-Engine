@@ -10,8 +10,7 @@ use anyhow::Result;
 use c2_core::area::TimeOfDay;
 use c2_core::dino::{Herd, PlaceOptions};
 use c2_core::game::{
-    GameEvent, Hunt, HuntInput, HuntOptions, Outcome, SurvivalKind, SurvivalOptions, WeaponInfo,
-    Weapons,
+    GameEvent, Hunt, HuntInput, HuntOptions, SurvivalKind, SurvivalOptions, WeaponInfo, Weapons,
 };
 use c2_core::player::{Controls, Player};
 use c2_core::rng::MsRand;
@@ -38,6 +37,7 @@ use c2_core::sound::SoundCmd;
 mod debug;
 mod draw;
 mod extras;
+mod flow;
 mod gauges;
 mod hardcore;
 mod lights;
@@ -202,8 +202,8 @@ pub struct HuntView {
     /// Seconds left of the new weapon's hexagon (the phone's look).
     weapon_flash: f32,
     seed: u32,
-    /// The hunt is over (saved if left alive).
-    done: bool,
+    /// Finishing, saving and what follows the hunt.
+    flow: flow::Flow,
     audio: Audio,
     effects: EffectsView,
     sounds: SoundBank,
@@ -301,11 +301,11 @@ impl Scene for HuntView {
     }
 
     fn wants_exit(&self) -> bool {
-        self.done && !self.setup.from_menu
+        self.flow.done && !self.setup.from_menu
     }
 
     fn next(&mut self) -> Option<crate::scene::MakeScene> {
-        if !(self.done && self.setup.from_menu) {
+        if !(self.flow.done && self.setup.from_menu) {
             return None;
         }
         let (game_dir, reg) = (self.setup.game_dir.clone(), self.setup.reg);

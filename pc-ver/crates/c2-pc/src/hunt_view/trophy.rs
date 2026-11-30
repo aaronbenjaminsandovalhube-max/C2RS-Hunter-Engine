@@ -1,5 +1,4 @@
-//! The trophy room's keys and prompts, trophy plaques, and the hunter's
-//! kill record.
+//! The trophy room's keys and prompts, and trophy plaques.
 
 use super::*;
 
@@ -47,35 +46,6 @@ impl HuntView {
             if input.pressed(key) && !self.hunt.move_current_trophy(self.view.area(), dir) {
                 self.message = Some(("No free stand that way".into(), 2.0));
             }
-        }
-    }
-
-    /// This hunt into the hunter's record (`trophy0N.rec`;
-    /// `c2_core::game::Hunt::take_record` says what counts): its kills, the
-    /// hunt for `completed` (left alive), the deploy, rounds and hits, and
-    /// the animals identified through the binoculars.
-    pub(super) fn record_kills(&mut self, completed: bool) {
-        let area = crate::save::area_title(&self.setup.game_dir, self.hunt.area_no);
-        let map = self
-            .setup
-            .map
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let infos = &self.weapon_infos;
-        let weapon = |i: usize| infos.get(i).map_or_else(String::new, |w| w.name.clone());
-        let end = c2_core::game::HuntEnd {
-            completed,
-            map: &map,
-            area: &area,
-            weapon: &weapon,
-        };
-        let Some(lines) = self.hunt.take_record(&end) else {
-            return;
-        };
-        let path = crate::save::slot_path(self.setup.reg).with_extension("rec");
-        if let Err(e) = crate::save::add_to_record(&path, &lines) {
-            tracing::error!("{e:#}");
         }
     }
 

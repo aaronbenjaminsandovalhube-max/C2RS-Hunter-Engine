@@ -170,6 +170,7 @@ impl HuntView {
         }
         fit_view(&mut view, &hunt, &setup);
         let prev_cam = hunt.camera().0;
+        let books = books(&setup, &hunt, &weapon_infos);
         let effects = EffectsView::new(gpu, view.globals(), &huntdat);
         Ok(Self {
             view,
@@ -221,7 +222,7 @@ impl HuntView {
             picker_axis: 0,
             weapon_flash: 0.0,
             seed,
-            done: false,
+            flow: super::flow::Flow::new(books),
             audio: Audio::new(),
             effects,
             sounds,
@@ -230,6 +231,23 @@ impl HuntView {
             wet: Default::default(),
             droplets: crate::render::DropletRenderer::new(gpu),
         })
+    }
+}
+
+/// What the record calls this hunt's map, area and weapons, and the
+/// hunter's files.
+fn books(setup: &HuntSetup, hunt: &Hunt, weapons: &[WeaponInfo]) -> super::flow::Books {
+    let sav = crate::save::slot_path(setup.reg);
+    super::flow::Books {
+        rec: sav.with_extension("rec"),
+        sav,
+        map: setup
+            .map
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        area: crate::save::area_title(&setup.game_dir, hunt.area_no),
+        weapons: weapons.iter().map(|w| w.name.clone()).collect(),
     }
 }
 

@@ -71,8 +71,16 @@ impl HuntView {
         }
     }
 
+    /// A new hunt asked for: the one given up is recorded first.
+    pub(super) fn restart_hunt(&mut self) {
+        if self.flow.restart(&mut self.hunt) == flow::Step::Restart {
+            self.restart();
+        }
+    }
+
     /// A fresh hunt on the same area, reloading the saved trophy room.
-    pub(super) fn restart(&mut self) {
+    fn restart(&mut self) {
+        self.flow.next_hunt();
         self.audio.stop_all();
         self.last_jump_tap = None;
         self.fire_was_down = false;
@@ -360,34 +368,15 @@ impl HuntView {
         } else {
             self.exit_focus = 0;
         }
-        if input.pressed(KeyCode::KeyY)
-            || (!term_prompt && input.pressed(KeyCode::Enter))
-            || (prompt && pad.pressed(Pad::Jump))
-        {
-            self.hunt.confirm_exit();
-        }
-        if prompt && pad.pressed(Pad::FireMode) {
-            self.hunt.exit_prompt = false;
-        }
         if pad.pressed(Pad::Crouch) && !map_pick {
             self.pad_crouch = !self.pad_crouch;
         }
-        if pad.pressed(Pad::Pause) {
-            self.hunt.toggle_pause();
-        }
-        // Pause; P too (laptops lack the key) unless P is bound to something.
-        if input.pressed(KeyCode::Pause) || (!self.key_bound(80) && input.pressed(KeyCode::KeyP)) {
-            self.hunt.toggle_pause();
-        }
-        if input.pressed(KeyCode::KeyN) {
-            self.hunt.exit_prompt = false;
-        }
+        let p_free = !self.key_bound(80);
+        let again = flow::prompt_keys(&mut self.hunt, input, prompt, p_free, !term_prompt);
         if self.hunt.opts.trophy {
             self.trophy_keys(input);
-        } else if (input.pressed(KeyCode::KeyR) || pad.pressed(Pad::NextWeapon))
-            && self.hunt.show_exit()
-        {
-            self.restart();
+        } else if again {
+            self.restart_hunt();
         }
         if pressed(k.show) || pad.pressed(Pad::Draw) {
             self.pending.toggle_weapon = true;
@@ -507,28 +496,10 @@ impl HuntView {
 
     /// The hunt left alive (saved) or died.
     fn check_outcome(&mut self) {
-        match self.hunt.outcome() {
-            Some(Outcome::Exited) if !self.done => {
-                if let Err(e) = crate::save::store(&self.hunt.room) {
-                    tracing::error!("{e:#}");
-                }
-                self.record_kills(true);
-                self.audio.stop_all();
-                self.done = true;
-            }
-            // Dying discards this hunt's trophies (the save isn't written).
-            // From the menu, go back to it; otherwise start over. A
-            // survival ends this way: its kills and wave are recorded.
-            Some(Outcome::Died) if !self.done => {
-                self.record_kills(false);
-                if self.setup.from_menu {
-                    self.audio.stop_all();
-                    self.done = true;
-                } else {
-                    self.restart();
-                }
-            }
-            _ => {}
+        match self.flow.outcome(&mut self.hunt, self.setup.from_menu) {
+            Some(flow::Step::Over) => self.audio.stop_all(),
+            Some(flow::Step::Restart) => self.restart(),
+            None => {}
         }
     }
 

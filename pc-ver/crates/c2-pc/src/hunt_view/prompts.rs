@@ -115,7 +115,7 @@ impl HuntView {
     pub(super) fn exit_button(&mut self, i: usize) {
         match i {
             0 => self.hunt.confirm_exit(),
-            1 if !self.hunt.opts.trophy => self.restart(),
+            1 if !self.hunt.opts.trophy => self.restart_hunt(),
             2 => self.hunt.exit_prompt = false,
             _ => {}
         }

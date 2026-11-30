@@ -336,7 +336,7 @@ impl HuntView {
         if self.hunt.show_exit() {
             let places = HuntKit::menu_places(self.screen, 3);
             match places.iter().position(|&r| inside(tap, r)) {
-                Some(0) => self.restart(),
+                Some(0) => self.restart_hunt(),
                 Some(1) => self.hunt.exit_prompt = false,
                 Some(2) => self.hunt.confirm_exit(),
                 _ => {}

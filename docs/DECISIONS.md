@@ -9782,3 +9782,14 @@ Nothing here has been seen in a headset.
   with nothing locked behaves as the original. Shared simulation, so every platform has it.
 - **Tests.** Synthetic: `c2-core` `game::tests::trophies::a_full_room_overwrites_the_last_unlocked_stand`.
 
+## 2026-11-30 — A hunt is finished once, and a PC restart records it
+
+- **PC restart.** Restart, alive or dead, now records the hunt given up (deployment, shots, kills and scans; a
+  death if the hunter was dead), as the 3DS and Wii U do. It saves no points or trophies: only a hunt the
+  player escapes from keeps those. Before, PC and Android recorded nothing, so a restart erased a death. In
+  every look.
+- **Once.** The core takes a hunt's record once (`Hunt::take_record`). What cannot be written stays queued and
+  is tried again at the next save and when the hunt closes; nothing written is written again.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`, which also pins the classic death and leave
+  flow (the prompt at 6 s, the menu at 12 s, the keys, what is saved).
+

@@ -324,9 +324,52 @@ features = []                   # reserved for exe-patch features
 ```
 
 ## Recipes
-A recipe (`recipes/*.toml`, format in `recipes/example.toml`) names each mod
-with its credit, URL and the SHA-256 of every file it uses, plus the load
-order, explicit conflict winners and optional text patches of our own.
+A recipe (`recipes/*.toml`) names each mod with its credit, URL and the
+SHA-256 of every file it uses, plus the load order, explicit conflict winners
+and optional text patches of our own.
+
+The format, with made-up mods and hashes (`recipe new`, below, writes a real
+one):
+```toml
+[recipe]
+id = "example"
+name = "Example pack"
+version = "0.1"              # your pack's version: free text, never compared
+schema = 1                   # the recipe file format; missing means 1
+base = "c2-vanilla"          # checked against bases/c2-vanilla.toml
+
+[[mods]]
+id = "example-raptors"
+credit = "Original Author"
+url = "https://example.com/mod-page"
+# folder = "Raptor Pack v2"  # optional: the folder name under --mods
+files = { "HUNTDAT/VELO2.CAR" = "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+[[mods]]
+id = "example-textures"
+credit = "Other Author"
+url = "https://example.com/textures"
+files = { "HUNTDAT/MENU/MENUM.TGA" = "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+[load_order]
+order = ["example-textures", "example-raptors"]
+
+# Both mods could provide the same file; this one picks the winner.
+[[resolve]]
+path = "HUNTDAT/MENU/MENUM.TGA"
+winner = "example-textures"
+
+# A _RES.TXT entry changed by two mods: keep one mod's version.
+# [[resolve]]
+# entry = "characters:Velociraptor"
+# winner = "example-raptors"
+
+# Our own small edit, applied after merging (a unified diff, path relative to
+# this file).
+# [[patches]]
+# target = "_RES.TXT"
+# patch = "patches/example/res-balance.patch"
+```
 
 ```
 # You: make a recipe from mods you have (pins every file they use)

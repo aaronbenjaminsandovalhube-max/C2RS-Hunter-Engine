@@ -20,7 +20,7 @@ class BundleTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        for name in (*bundle.DOCS, NOTES, 'recipes/bases/c2-vanilla.toml', 'recipes/example.toml'):
+        for name in (*bundle.DOCS, NOTES, 'recipes/bases/c2-vanilla.toml'):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('synthetic fixture')

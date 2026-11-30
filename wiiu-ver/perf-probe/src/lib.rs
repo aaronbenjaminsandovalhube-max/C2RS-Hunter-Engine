@@ -190,6 +190,19 @@ const KIND_WEAPON: u32 = 4;
 const KIND_CHAR: u32 = KIND_WEAPON + install::MAX_WEAPONS as u32;
 /// Tapped call (index + 1) in `c2_move_tick`'s flags.
 const CALL_SHIFT: u32 = 26;
+// ABI contract with `ffi_layout.h` (tests/ffi_layout_test.c asserts the same
+// table), checked by any build, including a host `cargo check`.
+macro_rules! ffi_offsets {
+    ($t:ident, $size:expr, $($f:ident = $o:expr),*) => {
+        const _: () = assert!(core::mem::size_of::<$t>() == $size);
+        $(const _: () = assert!(core::mem::offset_of!($t, $f) == $o);)*
+    };
+}
+ffi_offsets!(Snapshot, 28, x = 0, y = 4, z = 8, yaw_milli = 12, speed_milli = 16, sprint = 20,
+    crouch = 24);
+ffi_offsets!(HudState, 40, ammo = 0, weapon_ready = 4, call = 8, weapon = 12, kills = 16,
+    prompt = 20, lethal = 24, tranq = 28, darts = 32, mode = 36);
+ffi_offsets!(RadarBlip, 12, x = 0, z = 4, rgba = 8);
 #[repr(C)]
 pub struct Snapshot {
     x: i32,

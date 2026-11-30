@@ -10,6 +10,7 @@
 ### Internal
 
 - 3DS: `draw.txt` records an animal in view that could not be drawn, and why.
+- Wii U: the layouts shared by the C and Rust sides are asserted at compile time.
 
 ## 0.8.6 — 2026-11-29
 

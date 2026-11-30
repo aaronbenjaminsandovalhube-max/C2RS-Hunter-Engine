@@ -1,3 +1,4 @@
+#include "ffi_layout.h"
 #include <coreinit/debug.h>
 #include <coreinit/cache.h>
 #include <coreinit/screen.h>
@@ -76,11 +77,8 @@ extern uint32_t c2_call_count(void *);
 extern uint32_t c2_call_page(void *);
 extern int32_t c2_call_at(void *, uint32_t, uint32_t);
 extern int32_t c2_call_label(void *, uint32_t, char *, uint32_t);
-typedef struct { float x, z; uint32_t rgba; } RadarBlip;
 extern void c2_set_radar(void *, uint32_t);
 extern uint32_t c2_radar_blips(void *, RadarBlip *, uint32_t);
-typedef struct { int32_t ammo; uint32_t weapon_ready; int32_t call; int32_t weapon; uint32_t kills; uint32_t prompt;
-                 int32_t lethal, tranq; uint32_t darts; uint32_t mode; } HudState;
 extern void c2_hud_state(void *, HudState *);
 extern uint32_t c2_hunt_dead(void *, uint32_t *, uint32_t *);
 extern int32_t c2_restart_hunt(void *, uint32_t);
@@ -89,7 +87,6 @@ extern void c2_scenery_camera(void *, float *);
 extern void c2_static_view_key(void *, float *);
 extern int32_t c2_terrain_atlas(void *, uint8_t *, uint32_t);
 extern uint32_t c2_terrain_vertices(void *, float *, float *);
-typedef struct { int32_t x, y, z, yaw_milli, speed_milli; uint32_t sprint, crouch; } Snapshot;
 extern void c2_move_tick(void *, float, float, float, float, uint32_t, Snapshot *);
 extern void c2_move_destroy(void *);
 void *c2_move_alloc(size_t n, size_t a) {

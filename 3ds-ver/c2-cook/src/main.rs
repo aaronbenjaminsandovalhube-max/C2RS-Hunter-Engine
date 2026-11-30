@@ -42,6 +42,7 @@ mod guide_layout;
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/item_grid.rs"]
 mod item_grid;
+mod overlay_check;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
 /// written here.
@@ -69,7 +70,8 @@ const USAGE: &str = "usage:
   c2-cook --game <GAME_DIR> [--overlay DIR]... [--mod MOD]...
           [--recipe RECIPE.toml --mods DIR...] [--balance FILE] [--areas N,N]
           [--phone-game DIR --phone-pictures weapons,animals,scope]
-          [--offer-survival] [--accept-base] [--target n3ds|o3ds] [--force]
+          [--offer-survival] [--accept-base] [--accept-overlay ID]...
+          [--target n3ds|o3ds] [--force]
           --out <PACK.c2pk>
 
   c2-cook --game <GAME_DIR> ... --target wiiu [--title NAME] --out <DIR>
@@ -92,6 +94,9 @@ const USAGE: &str = "usage:
              combines them (`c2-pc recipe build`), then cook that folder
   --accept-base  with --recipe: cook although --game differs from the recipe's
              base game (another version of the same game)
+  --accept-overlay  with --recipe: cook with the folder given as --mods ID=FOLDER
+             for the recipe's pinned overlay ID although its files differ
+             (another release or your own edit of it); repeatable
   --balance  prices and scores over the game (a balance file; see `c2-pc balance`)
   --menu-art the menu style: a game folder whose title art is used (Ice Age's)
   --phone-game  a game built from your APK (`c2-pc mobile-base`): with
@@ -299,6 +304,9 @@ struct Args {
     recipe: Option<PathBuf>,
     /// `--accept-base`: cook over a game that differs from the recipe's base.
     accept_base: bool,
+    /// `--accept-overlay ID` (repeatable): cook with that pinned overlay's
+    /// folder although it differs from the recipe.
+    accept_overlays: Vec<String>,
     /// `--mods` (repeatable): downloads folders, or a mod's own folder.
     mods_dirs: Vec<PathBuf>,
     balance: Option<PathBuf>,
@@ -340,6 +348,7 @@ fn parse_args() -> Result<Args> {
             "--recipe" => a.recipe = Some(val()?.into()),
             "--mods" => a.mods_dirs.push(val()?.into()),
             "--accept-base" => a.accept_base = true,
+            "--accept-overlay" => a.accept_overlays.push(val()?),
             "--balance" => a.balance = Some(val()?.into()),
             "--menu-art" => a.menu_art = Some(val()?.into()),
             // Older launchers' survival choices: survival is always
@@ -586,16 +595,11 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         // The recipe's own overlays, when it lists them, over the game.
         if !recipe.overlays.is_empty() {
             bases.truncate(1);
-            for l in c2_mods::recipe::locate_games(&recipe.overlays, &a.mods_dirs) {
-                match (&l.root, l.complete()) {
-                    (Some(root), true) => bases.push(root.clone()),
-                    _ => bail!(
-                        "overlay '{}' is missing or doesn't match (get it from {})",
-                        l.id,
-                        if l.url.is_empty() { "?" } else { &l.url }
-                    ),
-                }
-            }
+            bases.extend(overlay_check::folders(
+                &recipe,
+                &a.mods_dirs,
+                &a.accept_overlays,
+            )?);
         }
         let game = &bases[..];
         let vanilla = c2_mods::vanilla(game)?;

@@ -30,6 +30,8 @@ cargo run --release -p c2-cook -- --game ../source/c2-original --target o3ds --o
 #             its add-ons go in that recipe: --mod over a built folder is refused)
 #             (with --recipe, --game must be the recipe's base game; --accept-base
 #             for another version of it)
+#             (a pinned overlay must match too; --accept-overlay ID uses the
+#             folder given as --mods ID=FOLDER although it differs)
 
 # 2. Build the app.
 export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM

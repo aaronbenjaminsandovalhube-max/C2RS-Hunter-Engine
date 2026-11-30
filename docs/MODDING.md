@@ -176,12 +176,13 @@ know when answering:
 
   Only the Field Guide changes: AI, spawns, score, trophies and your record
   do not, and animals found before stay found. It needs the species registry
-  active and a new build (consoles: build and copy the game again). An answer
+  active and a new build (consoles: build and copy the game again; for now a
+  recipe with add-ons only gets no species answers on consoles). An answer
   on a huntable animal, or for a species no longer in the recipe, does
-  nothing; the preview notes say so and the recipe keeps it. Update every app
-  that plays the game: an older PC or Android app plays a game built with an
-  answer without its species registry, and an older launcher drops the answer
-  when it saves the recipe.
+  nothing; the preview notes say so and the recipe keeps it. The built game
+  keeps the answers in `HUNTDAT/_GUIDE.TXT`: an older app ignores it and shows
+  the game's own classes, with everything else as before. An older launcher
+  drops the answer when it saves the recipe.
 - The `dhc-os*` recipes in `recipes/` are experimental; their species
   answers are not verified references.
 

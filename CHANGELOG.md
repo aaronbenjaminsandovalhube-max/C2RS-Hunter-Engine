@@ -29,6 +29,10 @@
   accepted with **Use this folder anyway** (`--accept-overlay`); VR did not load them. `c2-vr play` also no
   longer takes the argument after a flag such as `--accept-base` as that flag's value. VR still checks no
   base game and loads no add-ons or standalone games.
+- Same-named dinosaurs and guns: `Name #2` is the second one in the game's menu order in every menu. The PC
+  and Android DHC OS terminal and Advanced DHC OS UI, and the 3DS and Wii U animal lists, counted their own
+  price-sorted lists, so island rules and another World's exclusives could fall on the wrong entry. The 3DS
+  and Wii U now count roaming add-ons after the menu's own animals for `hidden` animals too, as the PC does.
 - Recipes: an unmodified base game is no longer refused because of an overlay. The base check read the game
   with the Modder's Edition copied over it and reported its four replaced files as differences. It now reads
   the game alone; `c2-pc recipe base` no longer takes `--overlay`.

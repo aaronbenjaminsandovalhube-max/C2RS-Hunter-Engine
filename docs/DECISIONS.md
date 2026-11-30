@@ -9687,3 +9687,30 @@ Nothing here has been seen in a headset.
   where `c2-pc` also takes a folder with one such folder in it.
 - **Tests.** Synthetic: `c2-vr` `play_tests`, `c2-mods` `tests/overlay_accept.rs` (2 new) and the launcher's
   `operation_tests/overlay.rs` (Play in VR's arguments). Not run in a headset.
+
+## 2026-11-30 — `Name #2` counts in the game's menu order in every menu
+
+- **Meaning.** `Name #2` is the second entry of that name in the game's menu order: the menu's own entries
+  (`_MENU.TXT`, else `_RES.TXT`), then the entries added after them (roaming add-ons, in `_RES.TXT` order).
+  The balance file, recipe weapon rules and the PC original menu already count this way (`item_keys`,
+  2026-11-23).
+- **Fault.** The key was counted over whatever list a menu passed in. The PC terminal and Advanced DHC OS UI
+  catalog and the 3DS and Wii U animal lists are sorted by price, and the terminal and Field Guide lists leave
+  entries out, so an island list, a World's exclusive or a dimmed item could name another entry there.
+- **One mechanism.** A key is made from the whole menu-order list before it is sorted, filtered or truncated,
+  and the entry carries it: `c2_core::dhc::Item::key`, set by `Item::of_menu` and read through `Catalog::key`
+  by every rule query (`Rules`, the field manual's areas, surveys and armoury). An item without a key takes it
+  from its place, for lists already in menu order. The Wii U's own lists carry the same key
+  (`install::Animal::key`).
+- **Roaming add-ons.** The 3DS and Wii U judged a roamer's `hide` rule by its name alone. They now count it
+  after the menu's animals and every earlier roamer, listed or not, as the PC does, and its island key counts
+  the same way. This changes only a listed roamer with an earlier namesake: one whose name differs in letter
+  case or spacing, or one whose earlier namesake is a roamer that console does not offer. `Raptor` no longer
+  names it; `Raptor #2` does.
+- **Unchanged.** Display order, prices, saved picks, survival choices, hunt rules and the file formats. Games
+  without same-named entries behave as before. Secret animals (`_RULES.TXT`) and `_WORLD.TXT` names still count
+  over every `_RES.TXT` character, the same on every platform; the PC menus still list only the first animal of
+  a name.
+- **Tests.** Synthetic: `c2-core` `dhc::tests::keys` (price order unlike menu order, an unlisted entry ahead of
+  a duplicate), `tests/wiiu_menu_hidden/same_name.rs`, and `c2-pc` `menu::terminal::catalog`. The 3DS menu has
+  no host tests; it uses the shared constructor and was build-checked.

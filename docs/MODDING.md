@@ -247,7 +247,7 @@ writes one; add-on weapons are often too cheap next to the others):
 start = 500                 # a new hunter's points
 
 [[animals]]
-name = "Manospondylus"      # as the menu lists it; a second "Raptor" is "Raptor #2"
+name = "Manospondylus"      # the menu's name; the second "Raptor" is "Raptor #2"
 price = 400                 # roaming add-ons have no price of their own
 score = 45                  # basescore
 
@@ -639,8 +639,11 @@ areas = ["Vengar Peninsula"]     # empty: every area
   cells from the hunter, after the game's own secret dinos are counted, so
   they always come. The area caps count the picked animals only.
 - Areas and animals are named, not numbered, so the rules survive add-ons
-  being reordered. `Raptor #2` is the second animal named Raptor. Names the
-  built game doesn't have are skipped.
+  being reordered. `Raptor #2` is the second animal named Raptor. In `hidden`
+  it counts in the [game's menu order](#same-named-entries); in `secrets`,
+  among all the characters of `_RES.TXT`, which gives another number only if
+  an earlier character off the menu has the name too, or `_MENU.TXT` orders
+  the menu differently. Names the built game doesn't have are skipped.
 - The built game gets `HUNTDAT/_RULES.TXT` (areas by map name, `AREA3`).
   PC, Android, 3DS and Wii U read it (VR only its blood and death animation
   locks). The 3DS and Wii U lock only the settings they have: blood, death
@@ -1194,6 +1197,15 @@ times = ["dawn", "day"]      # empty: every time the instance offers
   pick or time is refused. A [World](#worlds-map-groups)'s exclusives are the
   exception: off their maps they are not listed at all. Wii U and VR have no
   terminal; VR ignores the rules, and the build warns for both.
+
+#### Same-named entries
+
+Where animals or weapons share a name, `Rifle` is the first in the game's
+menu order and `Rifle #2` the second, as the balance editor lists them;
+roaming add-ons count after the menu's own animals. Every menu that applies
+island lists, World exclusives and `hidden` animals reads them that way,
+however it sorts its list and whichever entries it leaves out. The PC and
+Android menus list only the first animal of a name.
 
 #### Worlds (map groups)
 

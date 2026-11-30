@@ -29,6 +29,8 @@
   accepted with **Use this folder anyway** (`--accept-overlay`); VR did not load them. `c2-vr play` also no
   longer takes the argument after a flag such as `--accept-base` as that flag's value. VR still checks no
   base game and loads no add-ons or standalone games.
+- Variant manager: moving a dinosaur's only skin to another species now takes its emptied entry off the hunt
+  menu, as the manager says; it stayed listed. Build the instance again.
 - Same-named dinosaurs and guns: `Name #2` is the second one in the game's menu order in every menu. The PC
   and Android DHC OS terminal and Advanced DHC OS UI, and the 3DS and Wii U animal lists, counted their own
   price-sorted lists, so island rules and another World's exclusives could fall on the wrong entry. The 3DS

@@ -26,8 +26,6 @@
 
 use std::collections::BTreeMap;
 
-use c2_formats::res_txt::{Block, ResTxt};
-
 use super::confirm::model_only_id;
 use super::packed::{Packed, PackedModel, PackedMorph, PackedSpecies, PackedVariant};
 use super::settings::{Entry, MergeChoice, SpeciesSettings};
@@ -403,44 +401,6 @@ pub fn unused(packed: &Packed, settings: &SpeciesSettings) -> Vec<VariantId> {
         .filter(|c| locate(packed, &c.id).is_some())
         .map(|c| VariantId(c.id.clone()))
         .collect()
-}
-
-/// The hunt-menu names to hide because the recipe leaves out every variant
-/// of their menu species; `menu` is the combined hunt menu in slot order.
-pub fn hidden_names(
-    packed: &Packed,
-    settings: &SpeciesSettings,
-    combined: &ResTxt,
-    menu: &[String],
-) -> Vec<String> {
-    let blocks: &[Block] = combined.section("characters").map_or(&[], |s| &s.blocks);
-    let mut out = Vec::new();
-    for sp in packed.sources.iter().flat_map(|s| &s.species) {
-        if sp.slot.is_none() {
-            continue;
-        }
-        let vs: Vec<&PackedVariant> = sp.morphs.iter().flat_map(|m| &m.variants).collect();
-        if vs.is_empty()
-            || !vs
-                .iter()
-                .all(|v| settings.entry_of(&v.id.0) == Some(Entry::Unused))
-        {
-            continue;
-        }
-        for v in vs {
-            let Some(b) = blocks.get(v.index) else {
-                continue;
-            };
-            if let c2_formats::mee::MenuIdentity::Slot(k) = super::identity::today_of(b) {
-                if let Some(name) = menu.get(k) {
-                    if !out.contains(name) {
-                        out.push(name.clone());
-                    }
-                }
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]

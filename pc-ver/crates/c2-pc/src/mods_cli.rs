@@ -715,7 +715,7 @@ pub fn prepare_build(
         )
         .context("species registry: skin entries")?;
         // Cross-mod links' members leave the hunt menu (P9), and so do menu
-        // species the recipe leaves out entirely (D53).
+        // entries the recipe's answers leave without an animal (D53).
         let mut hide = crate::species_cli::link_hidden(
             &pack,
             &registries,
@@ -731,22 +731,14 @@ pub fn prepare_build(
                 hide.join(", ")
             );
         }
-        let unused = crate::species_cli::unused_hidden(
-            &pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species,
-            &menu,
-        )
-        .context("species registry: skins left out")?;
-        if !unused.is_empty() {
+        let emptied = ids.emptied_menu_names(&menu);
+        if !emptied.is_empty() {
             tracing::info!(
-                "species registry: left out, off the hunt menu: {}",
-                unused.join(", ")
+                "species registry: no animal left, off the hunt menu: {}",
+                emptied.join(", ")
             );
         }
-        for n in unused {
+        for n in emptied {
             if !hide.contains(&n) {
                 hide.push(n);
             }

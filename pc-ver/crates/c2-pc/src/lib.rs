@@ -49,6 +49,8 @@ mod species_estimate;
 mod species_guard_tests;
 #[cfg(test)]
 mod species_identity_tests;
+#[cfg(test)]
+mod species_menu_tests;
 mod species_play;
 mod texture_review;
 #[cfg(test)]

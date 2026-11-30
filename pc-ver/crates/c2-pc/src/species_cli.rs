@@ -740,32 +740,6 @@ pub fn link_hidden(
     Ok(hide)
 }
 
-/// The hunt-menu names of menu species the recipe leaves out entirely
-/// (D53, active builds only; [`c2_mods::species::placement::hidden_names`]).
-pub fn unused_hidden(
-    pack: &c2_mods::Pack,
-    registries: &[Registry],
-    addons: &[AddonSource],
-    merged: &ResTxt,
-    settings: &c2_mods::species::settings::SpeciesSettings,
-    menu: &[String],
-) -> Result<Vec<String>> {
-    if !settings
-        .skins()
-        .iter()
-        .any(|c| c.entry == Some(c2_mods::species::settings::Entry::Unused))
-    {
-        return Ok(Vec::new());
-    }
-    let res = read_res(&pack.vfs, "HUNTDAT/_RES.TXT")?;
-    let (p, _) = packed_for(&res, registries, addons, merged);
-    // Slots as the merge left them: the identity layer has already made
-    // these characters unselectable.
-    Ok(c2_mods::species::placement::hidden_names(
-        &p, settings, merged, menu,
-    ))
-}
-
 /// The hunt-load check (P4): reads the pack's `SPECIES.TOML`, if there is
 /// one, and logs how it matches the loaded game. Never acted on.
 pub fn check_hunt(huntdat: &Path) {

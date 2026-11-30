@@ -14,7 +14,7 @@ use crate::mods_cli::{build_recipe, SpeciesMode};
 
 /// Genesis-like: Stegosaurus's two sexes on slot 0, and a Troodon whose
 /// `callNo` is that slot, spawned by its own night rule on map 1.
-const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\n\
+pub(crate) const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\n\
 spawntable {\r\n spawngroup {\r\n  spawnmin = 1\r\n  spawnmax = 2\r\n }\r\n}\r\n\
 characters {\r\n{\r\n name = 'Hunter'\r\n ai = 0\r\n file = 'hunter.car'\r\n}\r\n\
 {\r\n name = 'Stegosaurus (F)'\r\n file = 'stego_f.car'\r\n ai = 10\r\n callNo = 0\r\n\
@@ -24,10 +24,11 @@ characters {\r\n{\r\n name = 'Hunter'\r\n ai = 0\r\n file = 'hunter.car'\r\n}\r\
 {\r\n name = 'Troodon'\r\n file = 'troodon.car'\r\n ai = 13\r\n callNo = 0\r\n\
  overwrite area1 time2 {\r\n  spawninfo {\r\n   spawngroup = 0\r\n   spawnratio = 1\r\n  }\r\n }\r\n}\r\n}\r\n\
 prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n}\r\n.\r\n";
-const MENU: &str = "characters {\r\n{\r\n name = 'Stegosaurus'\r\n ai = 10\r\n}\r\n}\r\n\
+pub(crate) const MENU: &str =
+    "characters {\r\n{\r\n name = 'Stegosaurus'\r\n ai = 10\r\n}\r\n}\r\n\
 prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n dino = 0\r\n}\r\n.\r\n";
 
-fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+pub(crate) fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let dir = std::env::temp_dir().join(format!("c2rs-species-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let h = dir.join("game/HUNTDAT");
@@ -42,7 +43,12 @@ fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     (dir.clone(), recipe, dir.join("game"))
 }
 
-fn build(recipe: &Path, game: &Path, out: &Path, mode: SpeciesMode) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn build(
+    recipe: &Path,
+    game: &Path,
+    out: &Path,
+    mode: SpeciesMode,
+) -> BTreeMap<String, Vec<u8>> {
     build_recipe(
         recipe,
         &[game.to_path_buf()],

@@ -9714,3 +9714,20 @@ Nothing here has been seen in a headset.
 - **Tests.** Synthetic: `c2-core` `dhc::tests::keys` (price order unlike menu order, an unlisted entry ahead of
   a duplicate), `tests/wiiu_menu_hidden/same_name.rs`, and `c2-pc` `menu::terminal::catalog`. The 3DS menu has
   no host tests; it uses the shared constructor and was build-checked.
+
+## 2026-11-30 — A menu entry the recipe empties leaves the hunt menu (D53)
+
+- **Defect, reproduced with real and synthetic data.** Moving a dinosaur's only skin to another species gave
+  its character the new menu slot but left the old entry listed, although the Variant manager says the entry
+  leaves the hunt menu. Picking it alone still applied its slot conditions to an animal that now counts as
+  another pick. Only entries whose skins were all left out (`entry = "unused"`) were hidden.
+- **Rule.** After the recipe's species answers (placements, identity corrections and left-out skins), a menu
+  slot that had an animal one of them took away, and that now picks none, is hidden by its entry's key
+  (`Name #2` for the second of that name). An animal moved in keeps the entry. A slot the registry empties by
+  its own rules is left as it was. `identity::Resolution::emptied_menu_names` replaces the left-out-only rule.
+- **One change for left-out skins.** An entry whose own species is left out now stays listed if another
+  animal was moved into it.
+- **Not changed.** The entry stays in `_MENU.TXT`, so menu slot numbers and saves are unaffected; spawn
+  conditions naming the hidden slot remain and can no longer be picked. Mod files are not touched.
+- **Tests.** Synthetic: `c2-mods` `species::placement::tests` and `c2-pc` `species_menu_tests`. Not checked in
+  a menu.

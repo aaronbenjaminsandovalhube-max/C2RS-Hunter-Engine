@@ -131,6 +131,8 @@ know when answering:
   forbidden: it can be what a modpack wants. A species that already uses the
   skin's model cannot take it again (the model paths are compared with
   repeated slashes collapsed); Apply is disabled and the reason shown.
+- **An emptied dinosaur leaves the hunt menu.** When your answers move its only skin elsewhere, leave all its
+  skins out or stop it being picked, the build hides its menu entry. An animal moved into it keeps it listed.
 - **Saved answers are never rewritten.** "Answers to check" lists saved
   placements that mix sources or animals or repeat a model, and an identity
   answer that picks an animal otherwise than its own mod declares is listed

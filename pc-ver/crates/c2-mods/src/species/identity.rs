@@ -43,6 +43,8 @@ use super::packed::Packed;
 use super::settings::{IdentityChoice, MenuChoice};
 use super::{Registry, VariantId, HUNTABLE};
 
+mod emptied;
+
 /// A huntable's menu identity as the registry resolves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Identity {

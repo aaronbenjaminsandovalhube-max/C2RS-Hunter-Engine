@@ -67,7 +67,7 @@ impl Menu {
                 })
                 .collect(),
             1 => self
-                .term_animals()
+                .listed_animals()
                 .into_iter()
                 .map(|i| {
                     let (p, it) = &self.dinos[i];
@@ -267,7 +267,7 @@ impl Menu {
                 None => (String::new(), 0, None),
             },
             1 => match self
-                .term_animals()
+                .listed_animals()
                 .get(row)
                 .and_then(|&i| self.dinos.get(i))
             {

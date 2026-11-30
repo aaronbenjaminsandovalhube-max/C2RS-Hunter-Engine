@@ -31,6 +31,8 @@ mod dhc_screens;
 mod guide;
 mod guide_draw;
 mod guide_layout;
+mod item_grid;
+mod listing;
 mod plan;
 mod settings_ui;
 mod terminal;
@@ -40,6 +42,7 @@ mod tranq;
 
 use crate::settings::Settings;
 use crate::ui::load;
+use item_grid::{by_item, gear_items, Cell, OFF_PAGE};
 use plan::{MemKey, Memory, O_SECRET};
 pub use terminal::Keys;
 use title_layout::TitleButton;
@@ -273,9 +276,6 @@ enum Pick {
     Roamer(Roam),
 }
 
-/// One cell of a hexagon grid: centre and radius.
-type Cell = (f32, f32, f32);
-
 /// `n` flat-topped hexagons in rows of `cols`, centred across the bottom
 /// screen, the first row's centres at `top + h/2`.
 fn grid(n: usize, cols: usize, r: f32, top: f32) -> Vec<Cell> {
@@ -307,10 +307,6 @@ fn unstick(mut save: Save, menu: &c2_formats::menu_txt::MenuData) -> Save {
 
 /// Settings > "Test points": what the picks are paid from.
 const TEST_POINTS: i32 = 1_000_000;
-
-/// Where `paged` puts the items not on the page shown (radius 0: not
-/// drawn, never hit).
-const OFF_PAGE: Cell = (-1000.0, -1000.0, 0.0);
 
 /// A grid of hexagons in pages: the cells by item, how many pages, the
 /// page shown.
@@ -1091,21 +1087,25 @@ impl Menu {
             let (cols, r) = band(bands, n);
             paged(n, cols, r, bottom, page, picked)
         };
+        // A grid over the items listed, its cells by item index.
+        let over = |shown: &[usize], items: usize, bands: &Bands, bottom: f32| {
+            let g = lay(shown.len(), bands, bottom);
+            Paged {
+                cells: by_item(shown, &g.cells, items),
+                ..g
+            }
+        };
         match step {
             Step::Area => lay(self.areas.len(), AREA_BANDS, 162.0),
             Step::Animals => {
-                let n = self
-                    .dinos
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, d)| {
-                        !self.hidden_dinos.has(*i)
-                            && (self.settings.all_huntable || !matches!(d.0, Pick::Roamer(_)))
-                    })
-                    .count();
-                lay(n, ANIMAL_BANDS, 210.0)
+                let shown = self.listed_animals();
+                over(&shown, self.dinos.len(), ANIMAL_BANDS, 210.0)
             }
-            Step::Gear => lay(self.weapons.len() + self.equip.len() + 1, GEAR_BANDS, 162.0),
+            Step::Gear => {
+                let (nw, ne) = (self.weapons.len(), self.equip.len());
+                let shown = gear_items(&self.listed_weapons(), nw, ne);
+                over(&shown, nw + ne + 1, GEAR_BANDS, 162.0)
+            }
             _ => paged(0, 1, 1.0, 1.0, None, 0),
         }
     }
@@ -1225,11 +1225,7 @@ impl Menu {
                 }
             }
             Step::Title => match title_layout::hit(&self.title_layout(), x, y) {
-                Some(TitleButton::Play) => {
-                    self.survival = None;
-                    self.extra_dinos = Bits::NONE;
-                    self.step = Step::Area;
-                }
+                Some(TitleButton::Play) => self.open_setup(),
                 Some(TitleButton::Survival) => self.survival_pick = true,
                 Some(TitleButton::Trophies) if self.trophy_room => {
                     return Some(self.trophy_setup());
@@ -1431,7 +1427,11 @@ impl Menu {
     /// A / the Next (or Hunt) button.
     pub fn next(&mut self) -> Option<Setup> {
         match self.step {
-            Step::Title => self.step = Step::Area,
+            Step::Title => {
+                self.drop_hidden();
+                self.term_fit();
+                self.step = Step::Area;
+            }
             Step::Settings | Step::Hunters | Step::Guide => self.back(),
             Step::Area if !self.trophy() => self.step = Step::Animals,
             Step::Animals => self.step = Step::Gear,

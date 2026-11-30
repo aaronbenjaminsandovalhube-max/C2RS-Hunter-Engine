@@ -177,18 +177,9 @@ impl Menu {
         }
     }
 
-    /// The animals listed (indices in `dinos`), as the grid lists them.
-    pub(super) fn term_animals(&self) -> Vec<usize> {
-        (0..self.dinos.len())
-            .filter(|&i| {
-                !self.hidden_dinos.has(i)
-                    && (self.settings.all_huntable || !matches!(self.dinos[i].0, Pick::Roamer(_)))
-            })
-            .collect()
-    }
-
     pub(super) fn gear_rows(&self) -> Vec<GearRow> {
-        let mut v: Vec<GearRow> = (0..self.weapons.len()).map(GearRow::Weapon).collect();
+        let weapons = self.listed_weapons().into_iter();
+        let mut v: Vec<GearRow> = weapons.map(GearRow::Weapon).collect();
         v.extend((0..self.equip.len()).map(GearRow::Equip));
         v.extend([GearRow::Ammo, GearRow::Tranq, GearRow::Observe]);
         v
@@ -198,7 +189,7 @@ impl Menu {
     pub(super) fn term_len(&self) -> usize {
         match self.term_list() {
             0 => self.areas.len(),
-            1 => self.term_animals().len(),
+            1 => self.listed_animals().len(),
             _ => self.gear_rows().len(),
         }
     }
@@ -261,6 +252,18 @@ impl Menu {
                 self.time = t;
             }
         }
+        self.term_fit();
+    }
+
+    /// Keeps the focused rows within the area's lists, and reads the focused
+    /// item's description again: another area may list another item there.
+    pub(super) fn term_fit(&mut self) {
+        let animals = self.listed_animals().len();
+        let gear = self.gear_rows().len();
+        for (list, n) in [(1, animals), (2, gear)] {
+            self.term.rows[list] = self.term.rows[list].min(n.saturating_sub(1));
+        }
+        self.term.desc = None;
     }
 
     fn cycle_time(&mut self) {
@@ -282,7 +285,9 @@ impl Menu {
             0 => {
                 if let Some(a) = self.areas.get(row) {
                     let price_now = self.areas.get(self.area).map_or(0, |a| a.1.price);
-                    if a.1.price > price_now && self.remaining() + price_now - a.1.price < 0 {
+                    // The picks the new area hides are dropped there.
+                    let back = price_now + self.hidden_cost(row);
+                    if a.1.price > price_now && self.remaining() + back - a.1.price < 0 {
                         self.term.notice = Some("INSUFFICIENT FUNDS".into());
                         return;
                     }
@@ -291,7 +296,7 @@ impl Menu {
                 }
             }
             1 => {
-                let Some(&i) = self.term_animals().get(row) else {
+                let Some(&i) = self.listed_animals().get(row) else {
                     return;
                 };
                 if !self.picked_dinos.has(i) && !self.island_allows(Tab::Targets, i) {
@@ -417,7 +422,7 @@ impl Menu {
         let row = self.term.rows[self.term_list()];
         match self.term_list() {
             0 => (row < self.areas.len()).then_some((Tab::Area, row)),
-            1 => self.term_animals().get(row).map(|&i| (Tab::Targets, i)),
+            1 => self.listed_animals().get(row).map(|&i| (Tab::Targets, i)),
             _ => match self.gear_rows().get(row)? {
                 GearRow::Weapon(i) => Some((Tab::Arms, *i)),
                 GearRow::Equip(i) => Some((Tab::Gear, *i)),
@@ -433,7 +438,7 @@ impl Menu {
         let row = self.term.rows[list];
         let (area_on, dino_on, gear_on) = match list {
             0 => (Some(row), None, None),
-            1 => (None, self.term_animals().get(row).copied(), None),
+            1 => (None, self.listed_animals().get(row).copied(), None),
             _ => (None, None, self.gear_rows().get(row).copied()),
         };
         let picked = self.area;
@@ -471,7 +476,7 @@ impl Menu {
                 .map(|(stem, _)| read(&format!("{stem}.TXT")))
                 .unwrap_or_default(),
             1 => match self
-                .term_animals()
+                .listed_animals()
                 .get(row)
                 .and_then(|&i| self.dinos.get(i))
             {

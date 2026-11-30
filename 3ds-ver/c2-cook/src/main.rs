@@ -36,6 +36,10 @@ mod check;
 #[path = "../../c2-3ds/src/menu/guide_layout.rs"]
 #[allow(dead_code)]
 mod guide_layout;
+/// The 3DS setup grids' cells by item, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/item_grid.rs"]
+mod item_grid;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
 /// written here.

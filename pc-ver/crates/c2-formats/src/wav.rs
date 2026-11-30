@@ -42,7 +42,7 @@ fn parse_fmt(data: &[u8]) -> Option<WavFormat> {
         return None;
     }
     let mut pos = 12;
-    while let Some(head) = data.get(pos..pos + 8) {
+    while let Some(head) = data.get(pos..).and_then(|tail| tail.get(..8)) {
         let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
         if &head[..4] == b"fmt " {
             let b = data.get(pos + 8..pos + 24)?;
@@ -53,7 +53,10 @@ fn parse_fmt(data: &[u8]) -> Option<WavFormat> {
                 bits: u16::from_le_bytes([b[14], b[15]]),
             });
         }
-        pos = pos.checked_add(8 + len + (len & 1))?;
+        // Checked at each step: a length near 4 GiB wraps a 32-bit `usize`.
+        pos = len
+            .checked_add(8 + (len & 1))
+            .and_then(|n| pos.checked_add(n))?;
     }
     None
 }

@@ -17,6 +17,7 @@
 
 use crate::car::{Animation, Car, Sound, ANIFX_SLOTS};
 use crate::error::{FormatError, FormatErrorKind};
+use crate::limits::{bounded, texture_rows, too_large, MAX_IMAGE_PIXELS};
 use crate::model::{Face, Mesh, Vertex, TEXTURE_WIDTH};
 use crate::reader::Reader;
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
@@ -315,11 +316,13 @@ pub fn decode_crt(data: &[u8]) -> Result<Rgba, FormatError> {
     let w = usize::from(r.u16("crt.width")?);
     let h = usize::from(r.u16("crt.height")?);
     let bpp = r.array::<1>("crt.bpp")?[0];
+    let count = bounded(w, h, MAX_IMAGE_PIXELS)
+        .ok_or_else(|| too_large("crt.size", w.saturating_mul(h)))?;
     let pixels = match bpp {
-        32 => r.bytes(w * h * 4, "crt.pixels")?.to_vec(),
+        32 => r.bytes(count * 4, "crt.pixels")?.to_vec(),
         // RGB rows (the sniper rifle's): opaque.
         24 => r
-            .bytes(w * h * 3, "crt.pixels")?
+            .bytes(count * 3, "crt.pixels")?
             .as_chunks::<3>()
             .0
             .iter()
@@ -372,9 +375,10 @@ fn tga_rgba(d: &[u8]) -> Option<Rgba> {
     let top_first = d.get(17)? & 0x20 != 0;
     let n = bpp / 8;
     let mut src = d.get(18 + id_len..)?;
-    let mut px: Vec<[u8; 4]> = Vec::with_capacity(w * h);
+    let total = bounded(w, h, MAX_IMAGE_PIXELS)?;
+    let mut px: Vec<[u8; 4]> = Vec::with_capacity(total.min(src.len()));
     let read = |p: &[u8]| [p[2], p[1], p[0], if n == 4 { p[3] } else { 255 }];
-    while px.len() < w * h {
+    while px.len() < total {
         if kind == 2 {
             px.push(read(src.get(..n)?));
             src = &src[n..];
@@ -394,11 +398,11 @@ fn tga_rgba(d: &[u8]) -> Option<Rgba> {
             }
         }
     }
-    px.truncate(w * h);
+    px.truncate(total);
     if n == 4 && px.iter().all(|p| p[3] == 0) {
         px.iter_mut().for_each(|p| p[3] = 255);
     }
-    let mut pixels = Vec::with_capacity(w * h * 4);
+    let mut pixels = Vec::with_capacity(total * 4);
     for y in 0..h {
         let row = if top_first { y } else { h - 1 - y };
         for p in &px[row * w..row * w + w] {
@@ -415,9 +419,9 @@ fn tga_rgba(d: &[u8]) -> Option<Rgba> {
 /// RGBA into a `.CAR` texture: 256 wide, `RGB555`, rows of the image
 /// (wider or narrower images are resampled to 256 columns); dim
 /// see-through texels black.
-fn car_texture(img: &Rgba) -> Vec<u16> {
+fn car_texture(img: &Rgba) -> Result<Vec<u16>, FormatError> {
     let (w, h) = (img.width.max(1), img.height);
-    let rows = h * TEXTURE_WIDTH / w;
+    let rows = texture_rows(w, h)?;
     let mut out = Vec::with_capacity(rows * TEXTURE_WIDTH);
     for y in 0..rows {
         for x in 0..TEXTURE_WIDTH {
@@ -442,7 +446,7 @@ fn car_texture(img: &Rgba) -> Vec<u16> {
             });
         }
     }
-    out
+    Ok(out)
 }
 
 const IMA_INDEX: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
@@ -617,7 +621,7 @@ pub fn car_from_in(cat: &Cat, assets: &dyn Assets, kind: &str) -> Result<Car, Fo
             if let Some(d) = assets.get(&p) {
                 let img = decode_texture(&p, &d)?;
                 mark_see_through(&mut mesh, &img);
-                mesh.texture = car_texture(&img);
+                mesh.texture = car_texture(&img)?;
                 break 'texture;
             }
         }

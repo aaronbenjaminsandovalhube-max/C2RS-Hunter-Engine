@@ -8,6 +8,7 @@
 //! mod images in other encodings decode correctly instead of as garbage.
 
 use crate::error::{FormatError, FormatErrorKind};
+use crate::limits::{bounded, too_large, MAX_IMAGE_PIXELS};
 use crate::reader::{Reader, WriteLe};
 use alloc::{format, string::String, vec, vec::Vec};
 
@@ -56,7 +57,8 @@ pub fn parse(data: &[u8]) -> Result<Picture, FormatError> {
         }
     };
 
-    let count = width * height;
+    let count = bounded(width, height, MAX_IMAGE_PIXELS)
+        .ok_or_else(|| too_large("tga.size", width.saturating_mul(height)))?;
     let mut pixels = Vec::with_capacity(count.min(r.remaining()));
     if rle {
         while pixels.len() < count {

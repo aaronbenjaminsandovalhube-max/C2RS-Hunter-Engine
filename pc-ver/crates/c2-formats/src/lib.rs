@@ -28,6 +28,7 @@ pub mod guide_class;
 pub mod hands;
 pub mod hardcore;
 pub mod item_keys;
+pub mod limits;
 pub mod map;
 pub mod mee;
 pub mod menu_txt;

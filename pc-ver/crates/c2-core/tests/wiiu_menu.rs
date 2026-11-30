@@ -68,6 +68,7 @@ mod overlay;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 mod wiiu_common;
+mod wiiu_menu_hidden;
 use menu::{button::*, Action, Id, Menu, Page, Surface};
 
 fn font() -> ui::Font {

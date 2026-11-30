@@ -96,6 +96,10 @@ pub enum Surface {
 #[path = "guide.rs"]
 mod guide;
 
+/// The setup's lists without what the picked area hides.
+#[path = "menu_lists.rs"]
+mod lists;
+
 /// What the menu asks C to do.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -462,9 +466,14 @@ impl Menu {
         c.area = c.area.min(areas.saturating_sub(1) as u32);
         c.animals &= mask(animals);
         c.weapons &= mask(weapons) as u32;
-        if c.weapons == 0 && weapons > 0 {
-            c.weapons = 1;
+        // What the area hides goes; with no weapon left, the first it lists.
+        self.drop_hidden_picks();
+        if self.choice.weapons == 0 {
+            if let Some(&w) = self.rows(2).first() {
+                self.choice.weapons = 1 << w;
+            }
         }
+        let c = &mut self.choice;
         // The instance's rules: its locked settings and times of day.
         if let Some(i) = &self.install {
             crate::hunt_setup::apply_locks(c, &i.inst);
@@ -708,7 +717,8 @@ impl Menu {
                     if self.list_geometry().is_some() {
                         self.list_items(&mut v, Id::Animal);
                     } else {
-                        for (i, r) in fit_honeycomb(self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().enumerate() {
+                        let shown = self.rows(1);
+                        for (r, i) in fit_honeycomb(shown.len(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().zip(shown) {
                             v.push((Id::Animal(i), r));
                         }
                     }
@@ -724,7 +734,8 @@ impl Menu {
                 if self.list_geometry().is_some() {
                     self.list_items(&mut v, Id::Weapon);
                 } else {
-                    for (i, r) in fit_honeycomb(self.weapon_count(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().enumerate() {
+                    let shown = self.rows(2);
+                    for (r, i) in fit_honeycomb(shown.len(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().zip(shown) {
                         v.push((Id::Weapon(i), r));
                     }
                 }
@@ -767,15 +778,15 @@ impl Menu {
     // (as on Android) that scroll, with the picture and text of the focused
     // row in the info panel beside them; the original look keeps the hexagons.
 
-    /// The page's list: its scroll slot, length, frame and row height.
+    /// The page's list: its scroll slot, rows (`rows`), frame and row height.
     fn list_geometry(&self) -> Option<(usize, usize, Rect, f32)> {
         if !self.dhc_terminal {
             return None;
         }
         match self.page {
-            Page::Area => Some((0, self.area_count(), rect(40.0, 96.0, 740.0, 396.0), 36.0)),
-            Page::Animals if !self.survival() => Some((1, self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 40.0)),
-            Page::Gear => Some((2, self.weapon_count(), rect(40.0, 96.0, 740.0, 216.0), 36.0)),
+            Page::Area => Some((0, self.rows(0).len(), rect(40.0, 96.0, 740.0, 396.0), 36.0)),
+            Page::Animals if !self.survival() => Some((1, self.rows(1).len(), rect(40.0, 96.0, 740.0, 520.0), 40.0)),
+            Page::Gear => Some((2, self.rows(2).len(), rect(40.0, 96.0, 740.0, 216.0), 36.0)),
             _ => None,
         }
     }
@@ -795,7 +806,7 @@ impl Menu {
         let Some((kind, count, frame, row)) = self.list_geometry() else { return };
         let rows = (frame.h / row) as usize;
         let first = self.scroll[kind].min(count.saturating_sub(rows));
-        for (n, i) in (first..count.min(first + rows)).enumerate() {
+        for (n, i) in self.rows(kind).into_iter().skip(first).take(rows).enumerate() {
             v.push((make(i), rect(frame.x, frame.y + n as f32 * row, frame.w - 24.0, row - 4.0)));
         }
     }
@@ -807,6 +818,7 @@ impl Menu {
         if k != kind {
             return;
         }
+        let Some(i) = self.rows(kind).iter().position(|&j| j == i) else { return };
         let rows = (frame.h / row) as usize;
         let at = &mut self.scroll[kind];
         if i < *at {
@@ -820,16 +832,19 @@ impl Menu {
     /// Up and down walk the list a row at a time, scrolling as needed;
     /// false at either end (the geometric move takes over).
     fn step_list(&mut self, dy: i32) -> bool {
-        let Some((kind, count, _, _)) = self.list_geometry() else { return false };
+        let Some((kind, _, _, _)) = self.list_geometry() else { return false };
         let Some((k, i)) = Self::list_index(self.focus) else { return false };
-        let next = i as i32 + dy;
-        if k != kind || dy == 0 || next < 0 || next as usize >= count {
+        let shown = self.rows(kind);
+        let Some(at) = shown.iter().position(|&j| j == i) else { return false };
+        let next = at as i32 + dy;
+        if k != kind || dy == 0 || next < 0 || next as usize >= shown.len() {
             return false;
         }
+        let next = shown[next as usize];
         self.focus = match kind {
-            0 => Id::Area(next as usize),
-            1 => Id::Animal(next as usize),
-            _ => Id::Weapon(next as usize),
+            0 => Id::Area(next),
+            1 => Id::Animal(next),
+            _ => Id::Weapon(next),
         };
         self.reveal();
         true
@@ -843,8 +858,10 @@ impl Menu {
         }
         let rows = (frame.h / row) as usize;
         let page = rows.saturating_sub(1).max(1);
+        let last = count.saturating_sub(rows);
+        // Another area's longer list may have left the scroll past the end.
         let at = &mut self.scroll[kind];
-        *at = if y < frame.y + frame.h * 0.5 { at.saturating_sub(page) } else { (*at + page).min(count.saturating_sub(rows)) };
+        *at = if y < frame.y + frame.h * 0.5 { (*at).min(last).saturating_sub(page) } else { (*at + page).min(last) };
         true
     }
 
@@ -1031,14 +1048,21 @@ impl Menu {
             Page::Title => Id::Play,
             Page::Area => Id::Area(self.choice.area as usize),
             Page::Animals if self.survival() => Id::SurvivalKind(self.choice.survival as usize),
-            Page::Animals => Id::Animal((0..self.animal_count()).find(|i| self.choice.animals & (1 << i) != 0).unwrap_or(0)),
-            Page::Gear => Id::Weapon((0..self.weapon_count()).find(|i| self.choice.weapons & (1 << i) != 0).unwrap_or(0)),
+            Page::Animals => self.first_row(1, self.choice.animals).map_or(Id::Next, Id::Animal),
+            Page::Gear => self.first_row(2, self.choice.weapons.into()).map_or(Id::Equip(0), Id::Weapon),
             Page::Settings => Id::RunSpeed,
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
             Page::Guide => Id::FieldGuide,
         };
         self.reveal();
+    }
+
+    /// The row list `kind` opens on: the first picked (bits of `picked`),
+    /// else its first (none: it lists nothing).
+    fn first_row(&self, kind: usize, picked: u64) -> Option<usize> {
+        let shown = self.rows(kind);
+        shown.iter().copied().find(|&i| picked & (1 << i) != 0).or_else(|| shown.first().copied())
     }
 
     fn back(&mut self) {
@@ -1109,23 +1133,6 @@ impl Menu {
             return None;
         }
         self.install.as_ref()?.island(self.choice.area as usize)
-    }
-
-    /// The name the island rules know item `id` by, and its list.
-    fn island_name(&self, id: Id) -> Option<(c2_core::dhc::Tab, &str)> {
-        use c2_core::dhc::Tab;
-        let n = self.install.as_ref()?;
-        Some(match id {
-            Id::Animal(i) => (Tab::Targets, n.animals.get(i)?.name.as_str()),
-            Id::Weapon(i) => (Tab::Arms, n.weapons.get(i)?.as_str()),
-            Id::Equip(i) => (Tab::Gear, *EQUIPMENT_NAMES.get(i)?),
-            _ => return None,
-        })
-    }
-
-    /// Whether the area's island lets item `id` be picked.
-    fn island_allows(&self, id: Id) -> bool {
-        self.island_name(id).is_none_or(|(tab, name)| c2_core::dhc::island_allows(self.island(), tab, name))
     }
 
     /// Whether item `id` is picked now.
@@ -1228,6 +1235,8 @@ impl Menu {
         match id {
             Id::Play => {
                 c.mode = MODE_HUNT;
+                // A survival's weapon may be one the hunt's area hides.
+                self.drop_hidden_picks();
                 self.go(Page::Area);
             }
             Id::Survival => {

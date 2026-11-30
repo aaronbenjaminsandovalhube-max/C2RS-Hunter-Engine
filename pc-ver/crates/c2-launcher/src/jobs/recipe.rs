@@ -100,7 +100,8 @@ impl Check {
                                 .into(),
                         )
                     }
-                    None => match c2_mods::pack::vanilla_files(&dirs) {
+                    // The game alone: any folders after it are overlays.
+                    None => match c2_mods::pack::vanilla_files(std::slice::from_ref(&first)) {
                         Err(e) => Status::Bad(e.to_string()),
                         Ok(v) => {
                             let (missing, bad) = recipe::check_base(&base, &v);

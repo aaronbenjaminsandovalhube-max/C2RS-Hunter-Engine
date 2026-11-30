@@ -13,6 +13,9 @@
 
 ### Fixed
 
+- Recipes: an unmodified base game is no longer refused because of an overlay. The base check read the game
+  with the Modder's Edition copied over it and reported its four replaced files as differences. It now reads
+  the game alone; `c2-pc recipe base` no longer takes `--overlay`.
 - Advanced Dinosaur Behavior: a carnivore that kills while swimming no longer plays the standing eating
   animation in the water. It bites once, if its model has a clip for that, and swims on; the body sinks to
   the bottom and is not scavenged. Swimming scavengers no longer stand eating either.

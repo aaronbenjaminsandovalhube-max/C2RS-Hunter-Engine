@@ -192,6 +192,47 @@ fn an_accepted_game_stays_accepted_and_a_missing_list_blocks() {
     assert!(matches!(gone_status, Status::Bad(_)), "{gone_status:?}");
 }
 
+/// The hash list describes the base game: an overlay copied over it (the
+/// first folder is the game) neither fails the check nor passes it.
+#[test]
+fn the_base_is_checked_without_its_overlays() {
+    let dir = std::env::temp_dir().join(format!("c2rs-recipe-overlay-{}", std::process::id()));
+    let game = |name: &str, data: &[u8]| {
+        let h = dir.join(name).join("HUNTDAT");
+        std::fs::create_dir_all(&h).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(h.join("X.CAR"), data).unwrap_or_else(|e| panic!("{e}"));
+        dir.join(name)
+    };
+    let (base, other, changes) = (
+        game("base", b"sa"),
+        game("other", b"zz"),
+        game("changes", b"changed"),
+    );
+    let repairs = game("repairs", b"sa");
+    std::fs::create_dir_all(dir.join("bases")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        dir.join("bases/sa.toml"),
+        format!(
+            "[base]\nid = \"sa\"\n\n[files]\n\"HUNTDAT/X.CAR\" = \"{}\"\n",
+            recipe::sha256(b"sa")
+        ),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let path = dir.join("sa.toml");
+    std::fs::write(&path, "[recipe]\nid = \"sa\"\nbase = \"sa\"\n")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let status = |dirs: Vec<PathBuf>| {
+        let mut p = Page::open(&path, None, dirs, Vec::new()).unwrap_or_else(|e| panic!("{e}"));
+        settle(&mut p);
+        p.base_status.clone()
+    };
+    let right = status(vec![base, changes]);
+    let wrong = status(vec![other, repairs]);
+    std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(right, Status::Ok(_)), "{right:?}");
+    assert!(matches!(wrong, Status::Bad(_)), "{wrong:?}");
+}
+
 #[test]
 fn entries_found_in_a_downloads_folder() {
     let dir = std::env::temp_dir().join(format!("c2rs-recipe-page-{}", std::process::id()));

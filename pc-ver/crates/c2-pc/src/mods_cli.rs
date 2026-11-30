@@ -216,7 +216,12 @@ fn verify(
     accept_base: bool,
 ) -> Result<Verified> {
     use c2_mods::recipe::{check_apk, check_base, locate, read_base};
-    let v = c2_mods::pack::vanilla_files(bases)?;
+    // Every folder given must hold game data, but the hash list describes
+    // the base game: it is checked without the overlays, which change
+    // listed files (the Modder's Edition).
+    c2_mods::pack::vanilla_files(bases)?;
+    let game = bases.first().context("which game?")?;
+    let v = c2_mods::pack::vanilla_files(std::slice::from_ref(game))?;
     println!(
         "recipe {} — {} {}",
         r.recipe.id, r.recipe.name, r.recipe.version
@@ -231,7 +236,7 @@ fn verify(
             ))
         }
         Ok(None) => None,
-        Ok(Some(b)) => match bases.first().and_then(|g| check_apk(&b, g)) {
+        Ok(Some(b)) => match check_apk(&b, game) {
             Some(true) => {
                 println!("  base '{name}': ok (built from that APK)");
                 None
@@ -961,6 +966,11 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
             write_new(a.out, &r.to_toml())
         }
         "base" => {
+            if bases.len() > 1 {
+                bail!(
+                    "a hash list describes the base game alone: leave out --overlay (a recipe pins its overlays in [[overlays]])"
+                );
+            }
             // The files as they are on disk: a hash list must not record the
             // engine's compatibility layers (`pack::vanilla`), which
             // `check_base` (over `vanilla_files`) would then never match.
@@ -1054,5 +1064,77 @@ mod tests {
         let refused = problem(&recipe, &game, true);
         std::fs::remove_dir_all(&dir).expect("clean");
         assert!(refused.is_some_and(|e| e.contains("not found")));
+    }
+
+    /// An overlay folder beside the fixture's game, its `X.CAR` holding `data`.
+    fn overlay(dir: &Path, data: &[u8]) -> PathBuf {
+        let h = dir.join("overlay/HUNTDAT");
+        std::fs::create_dir_all(&h).expect("overlay");
+        std::fs::write(h.join("X.CAR"), data).expect("file");
+        dir.join("overlay")
+    }
+
+    fn check(recipe: &Path, bases: &[PathBuf]) -> Result<Option<String>> {
+        let r = c2_mods::recipe::Recipe::load(recipe)?;
+        Ok(verify(recipe, &r, bases, &[], false)?.base_problem)
+    }
+
+    #[test]
+    fn an_overlay_changing_base_files_is_not_a_base_mismatch() {
+        let (dir, recipe, game) = fixture("overlay-over-base", true);
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"sa").expect("file");
+        let over = overlay(&dir, b"changed by the overlay");
+        let found = check(&recipe, &[game, over]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert_eq!(found.expect("verify"), None);
+    }
+
+    #[test]
+    fn an_overlay_does_not_hide_a_different_game() {
+        let (dir, recipe, game) = fixture("overlay-hides", true);
+        // The game differs; the overlay holds the listed file.
+        let over = overlay(&dir, b"sa");
+        let found = check(&recipe, &[game, over]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(found
+            .expect("verify")
+            .is_some_and(|e| e.contains("1 different")));
+    }
+
+    #[test]
+    fn an_overlay_without_game_data_is_still_an_error() {
+        let (dir, recipe, game) = fixture("overlay-empty", true);
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"sa").expect("file");
+        let found = check(&recipe, &[game, dir.join("nothing")]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(found.is_err());
+    }
+
+    #[test]
+    fn a_hash_list_is_not_made_from_a_game_with_overlays() {
+        let (dir, _, game) = fixture("base-overlay", false);
+        let over = overlay(&dir, b"changed by the overlay");
+        let out = dir.join("list.toml");
+        let mut args = RecipeArgs {
+            bases: vec![game, over],
+            mods: Vec::new(),
+            out: out.to_str(),
+            id: None,
+            name: None,
+            base_id: None,
+            standalones: Vec::new(),
+            accept_base: false,
+            classic: false,
+            species: None,
+        };
+        let refused = run_recipe(&["base".into()], &args);
+        let wrote_refused = out.exists();
+        args.bases.truncate(1);
+        let alone = run_recipe(&["base".into()], &args);
+        let wrote_alone = out.exists();
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(refused.is_err_and(|e| e.to_string().contains("--overlay")));
+        assert!(!wrote_refused);
+        assert!(alone.is_ok() && wrote_alone);
     }
 }

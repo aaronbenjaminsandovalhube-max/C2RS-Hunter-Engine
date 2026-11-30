@@ -748,8 +748,14 @@ combined game to a folder instead of playing it.
   other content, or if a link leads out of either folder.
 
 `base = "c2-vanilla"` is checked against `recipes/bases/c2-vanilla.toml`
-(hashes of every vanilla `HUNTDAT` file, from `recipe base`). A different
-game release only produces a warning.
+(hashes of every vanilla `HUNTDAT` file, from `recipe base`). The check reads
+the game alone (`--base`, or `play`'s game folder), before any `--overlay`:
+an overlay such as the Modder's Edition changes some of those files, so keep
+it in its own folder rather than copying it into the game. `c2-pc recipe
+verify`, `recipe build` and `play --recipe` stop at a different game unless
+`--accept-base` is given. An overlay is checked only when the recipe lists it
+in `[[overlays]]`, against the hashes pinned there. `recipe base` takes no
+`--overlay`. `c2-cook` does not check the base.
 A recipe for Carnivores: Ice Age as the base game says `base = "ice-age"`
 (`recipe new ... --base-id ice-age`; `recipes/bases/ice-age.toml`, made with
 `recipe base --base ICE_AGE --id ice-age`).

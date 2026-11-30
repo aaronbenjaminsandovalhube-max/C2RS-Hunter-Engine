@@ -9492,3 +9492,23 @@ Nothing here has been seen in a headset.
   clamps a water's `transp` to 0..1, which the PC and `Hunt2.cpp` do not
   (2026-11-12 entry), so water with a larger value would draw clearer than
   on PC; left for a separate change.
+
+## 2026-11-29 — The base hash list is checked against the game alone (BASE-HASH)
+
+- **Defect.** `c2-pc recipe verify`, `recipe build` and `play --recipe` checked the recipe's base list
+  against the game with its `--overlay` folders copied over it. The Modder's Edition 1.1.1 replaces four
+  files the `c2-vanilla` list holds (`HUNTDAT/AREAS/TROPHY.MAP`, `HUNTDAT/AREAS/TROPHY.RSC`,
+  `HUNTDAT/WEAPONS/BULLET2.TGA` and `HUNTDAT/_RES.TXT`), so an unmodified game was refused. The mismatch
+  was only a warning until launch protection (2026-11-07) made it stop. The launcher's recipe page checked
+  the game folder alone and passed, then `c2-pc` refused the overlays the launcher gave it.
+- **Rule.** A base list describes the base game's folder. All three callers of `check_base` compare it
+  with that folder alone; every `--overlay` folder must still hold game data. The same game is now refused
+  when it differs even if an overlay holds the listed files. A game with the overlay copied into its own
+  folder still differs.
+- **Overlays.** An overlay is hash-checked only when the recipe pins it in `[[overlays]]`. One given on
+  the command line, or taken from the launcher's settings, is not checked. Before this change such an
+  overlay failed the base check if it changed a listed file, whichever release it was.
+- **`recipe base`** refuses `--overlay`: a list holding an overlay's files would never match.
+- **Not changed.** The hash lists, the list format and `--accept-base`. `c2-cook` still checks no base.
+- **Tests.** `c2-pc` `mods_cli` (4 new) and the launcher's `the_base_is_checked_without_its_overlays`,
+  synthetic.

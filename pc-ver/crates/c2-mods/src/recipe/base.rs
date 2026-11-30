@@ -113,6 +113,9 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 }
 
 /// Base files missing or different in the user's game: `(missing, mismatched)`.
+/// `vanilla` is the base game's folder alone ([`crate::pack::vanilla_files`]
+/// of it): overlays are copied over the game afterwards and change listed
+/// files, so they are not part of this check.
 pub fn check_base(base: &Base, vanilla: &Vfs) -> (Vec<String>, Vec<String>) {
     let (mut missing, mut mismatched) = (Vec::new(), Vec::new());
     for (path, want) in &base.files {

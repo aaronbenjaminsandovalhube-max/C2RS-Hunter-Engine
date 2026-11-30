@@ -520,3 +520,40 @@ fn a_variant_scores_by_its_parents_rules() {
     // The parent's dialect keeps the full score.
     assert_eq!(score(true), 100);
 }
+
+#[test]
+fn dialect_wildlife_without_a_score_or_a_spot_is_no_trophy() {
+    use crate::dino::mee::{mee_ai, MeeInfo};
+    // Kill species 1 as a dialect animal of AI `ai_id`: (successes, trophy
+    // stand taken, met by the Field Guide).
+    let kill = |ai_id: i32, score: f32, spot: bool| {
+        let (area, mut h, _) = setup(false);
+        let sp = &mut h.herd.species[1];
+        sp.info.ai = ai_id;
+        sp.info.base_score = score;
+        sp.mee = Some(Box::new(MeeInfo::new(ai_id)));
+        sp.tuning.mee_ai = Some(ai_id);
+        sp.tuning.trophy_spot = spot;
+        h.herd.chars[0].ai = ai_id;
+        let mut ev = Vec::new();
+        h.debug_bag(&area, 0, &mut ev);
+        let stand = ev.iter().any(|e| matches!(e, GameEvent::Trophy { .. }));
+        (h.successes, stand, !h.ship.tasks.is_empty())
+    };
+    for ai_id in [
+        mee_ai::BRACH,
+        mee_ai::ICTH,
+        mee_ai::FISH,
+        mee_ai::MOSA,
+        mee_ai::BRACHDANGER,
+        mee_ai::LANDBRACH,
+        mee_ai::WARYDIMOR,
+    ] {
+        assert_eq!(kill(ai_id, 0.0, false), (0, false, false), "AI {ai_id}");
+        // One the mod scores, or gives a spot, is hunted as any other.
+        assert_eq!(kill(ai_id, 20.0, false), (1, true, true), "AI {ai_id}");
+        assert_eq!(kill(ai_id, 0.0, true), (1, true, true), "AI {ai_id}");
+    }
+    // A huntable counts as before.
+    assert_eq!(kill(ai::STEGO, 0.0, false), (1, true, true));
+}

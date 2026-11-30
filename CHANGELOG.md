@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- Modder's Edition water animals, waders and wary flyers with no score or trophy spot no longer count as
+  trophies: no ship, score or trophy stand for them.
 
 ## 0.8.6 — 2026-11-29
 

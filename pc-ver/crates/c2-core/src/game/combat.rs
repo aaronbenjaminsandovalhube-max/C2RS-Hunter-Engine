@@ -274,8 +274,8 @@ impl Hunt {
             .get(c.ctype)
             .is_some_and(|s| s.mee.is_some());
         if c.health == 0 {
-            let trophy = c.ai >= 10;
             let ct = c.ctype;
+            let trophy = self.counts_as_trophy(&self.herd.chars[index]);
             out.push(GameEvent::Killed { index, trophy });
             if trophy {
                 self.successes += 1;

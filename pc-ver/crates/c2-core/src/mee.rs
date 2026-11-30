@@ -378,6 +378,8 @@ pub fn tuning(b: &Block) -> Tuning {
         source_ai: b.get(&["sourceAi"]).map(c_atoi),
         // A missing bound is 0, as the engine's zeroed entry has it.
         depth: (lo.is_some() || hi.is_some()).then(|| (lo.unwrap_or(0), hi.unwrap_or(0))),
+        // Bound across the tables, not by the block: [`tune`] sets it.
+        trophy_spot: false,
     }
 }
 
@@ -576,8 +578,9 @@ fn native_block(b: &Block, ai_id: i32) -> bool {
 /// [`family`] with [`Tuning`] overrides (AI -1, never placed, when there is
 /// none).
 pub fn tune(species: &mut [Species], tables: &Tables) {
-    for (s, c) in species.iter_mut().zip(&tables.characters) {
+    for (i, (s, c)) in species.iter_mut().zip(&tables.characters).enumerate() {
         s.tuning = tuning(&c.block);
+        s.tuning.trophy_spot = tables.trophies.iter().any(|t| t.chars.contains(&i));
         // The dialect reads the score as a decimal (`basescore = 7.5`).
         if let Some(v) = c.block.get(&["basescore"]) {
             s.info.base_score = c_atof(v);
@@ -607,6 +610,46 @@ mod tests {
  deathtype {\n  dieAnim = 5\n  sleepAnim = 6\n }\n\
  idlegroup {\n  startChance = 0.5\n  anim = 2\n  anim = 4\n }\n\
  jumpAnim = 8\n}\n}\n.\n";
+
+    #[test]
+    fn tuning_marks_the_animals_the_trophy_tables_bind() {
+        let res = ResTxt::parse(
+            "trophytable {\n trophygroup {\n  tropinfo {\n   tropPos = 3\n  }\n }\n}\n\
+             characters {\n{\n name = 'Eel'\n ai = 32\n tropgroup = 0\n}\n\
+             {\n name = 'Fry'\n ai = 32\n}\n\
+             {\n name = 'Mosa'\n ai = 33\n tropinfo {\n  tropPos = 9\n }\n}\n}\n.\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let h = Hunt {
+            area: None,
+            time: 1,
+            picked: c2_formats::bits::Bits::NONE,
+        };
+        let m = read(&res, &h);
+        let mut species: Vec<Species> = m
+            .res
+            .characters
+            .iter()
+            .map(|d| Species {
+                info: crate::dino::DinoInfo::from_def(d),
+                variant: None,
+                record_as: None,
+                record_guarded: false,
+                trophy_id: None,
+                hunt_price: None,
+                tuning: Tuning::default(),
+                mee: None,
+                ani_time: Vec::new(),
+                frames: Vec::new(),
+                anifx: Vec::new(),
+                stock_ai: None,
+                size: 0.0,
+            })
+            .collect();
+        tune(&mut species, &m.tables);
+        let spots: Vec<bool> = species.iter().map(|s| s.tuning.trophy_spot).collect();
+        assert_eq!(spots, [true, false, true]);
+    }
 
     #[test]
     fn an_unselectable_animal_is_never_offered_but_still_roams() {

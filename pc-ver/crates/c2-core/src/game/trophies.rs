@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 
 use super::{GameEvent, Hunt, HuntKill};
 use crate::area::Area;
+use crate::dino::mee::mee_ai;
 use crate::ship::ShipEvent;
 use c2_formats::sav::TrophyItem;
 
@@ -37,6 +38,31 @@ impl Hunt {
                 }
             });
         }
+    }
+
+    /// Whether killing `c` is a hunting success (score, ship, trophy): the
+    /// original's `AI >= 10`. The dialect numbers its water animals, waders
+    /// and wary flyer from 30 on, and its engine counts one of those only
+    /// with a score or a trophy spot (`registerDamage`): without either it
+    /// is wildlife.
+    pub(super) fn counts_as_trophy(&self, c: &crate::dino::Character) -> bool {
+        if c.ai < 10 {
+            return false;
+        }
+        let Some(own) = self.herd.species.get(c.ctype) else {
+            return true;
+        };
+        if own.mee.as_ref().is_none_or(|m| m.ai < mee_ai::BRACH) {
+            return true;
+        }
+        // A recipe card member goes by its menu animal's rules and spot.
+        let identity = own.variant.as_ref().map_or(c.ctype, |v| v.owner);
+        scoring_species(&self.herd.species, c.ctype).is_some_and(|s| s.info.base_score != 0.0)
+            || self
+                .herd
+                .species
+                .get(identity)
+                .is_some_and(|s| s.tuning.trophy_spot)
     }
 
     /// `AddShipTask`: call the ship for a trophy and record it.
@@ -203,8 +229,8 @@ impl Hunt {
             return;
         }
         c.health = 0;
-        let trophy = c.ai >= 10;
         let ct = c.ctype;
+        let trophy = self.counts_as_trophy(&self.herd.chars[index]);
         out.push(GameEvent::Killed { index, trophy });
         if trophy {
             self.successes += 1;

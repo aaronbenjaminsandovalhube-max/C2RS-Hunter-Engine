@@ -9267,3 +9267,21 @@ Nothing has run on a console or emulator.
   fails with the previous shader. Scenery shares the pipelines and pass spans
   but has no render test of its own. Not checked in a headset; the Vulkan
   validation layer was not installed.
+
+## Dialect wildlife counts as a trophy only with a score or a spot (2026-11-29)
+
+- **Defect.** A kill counted as a hunting success for `AI >= 10`
+  (`combat.rs`, `trophies.rs`). The Modder's Edition numbers its water
+  animals, waders and wary flyer 30–36, so every one of them took a trophy
+  stand, called the ship and raised the success count.
+- **Source.** The engine's `registerDamage` counts any kill only for an animal
+  with a `basescore` or a trophy spot (`tropgroup`, `tropinfo`).
+- **Rule.** A ported dialect species with AI 30 or more counts only with one of
+  the two (`Hunt::counts_as_trophy`, `Tuning::trophy_spot`). Without both it is
+  wildlife: no score or stand, met by the Field Guide where it lists it. A recipe
+  card member takes its menu animal's score and spot.
+- **Data.** In the local mods' scripts about half of the distinct AI 30–36
+  animals have neither; the others keep counting, as their authors set them up.
+- **Not changed.** Huntables (AI 10–29) count with or without a score or spot,
+  and ambients below 10 never count; the source goes by the score and spot for
+  both. The original engine's games are unaffected.

@@ -104,6 +104,9 @@ pub struct Tuning {
     pub source_ai: Option<i32>,
     /// Fish / mosasaur depth limits (`mindepth`, `maxdepth`).
     pub depth: Option<(i32, i32)>,
+    /// The dialect's tables bind a trophy spot to it (`tropgroup`,
+    /// `tropinfo`: the engine's `DinoInfo.trophy`).
+    pub trophy_spot: bool,
 }
 
 impl Tuning {

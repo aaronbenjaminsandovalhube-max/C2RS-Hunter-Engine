@@ -641,10 +641,16 @@ impl Menu {
         }
         // Keep a focus the keys moved in view; the wheel scrolls apart.
         if t.screen == TScreen::Setup {
-            let (vis, n) = (draw::visible_rows(), t.cat.list(t.tab).len());
-            let (now, row) = (t.tab.index(), t.rows[t.tab.index()]);
+            // The list's rows leave out what the area hides.
+            let shown = t.listed(t.tab);
+            let (vis, n) = (draw::visible_rows(), shown.len());
+            let now = t.tab.index();
+            let row = t
+                .focused(t.tab)
+                .and_then(|i| shown.iter().position(|&j| j == i))
+                .unwrap_or(0);
             let first = &mut v.first[now];
-            if now != tab || row != before {
+            if now != tab || t.rows[now] != before {
                 *first = (*first).clamp((row + 1).saturating_sub(vis), row);
             }
             if input.scroll > 0.0 {

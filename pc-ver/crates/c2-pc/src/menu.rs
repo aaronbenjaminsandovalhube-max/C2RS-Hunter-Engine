@@ -35,6 +35,7 @@ mod draw;
 pub(crate) mod kit;
 mod last_hunt;
 mod layout;
+mod listing;
 mod load;
 mod main_menu;
 mod mobile;
@@ -331,6 +332,7 @@ impl Menu {
                 self.choice.dinos = Bits::bit(0);
                 self.choice.weapons = 1;
                 self.choice.focus = Some((1, 0));
+                self.drop_hidden();
                 Screen::Setup
             }
             "options" => Screen::Options,

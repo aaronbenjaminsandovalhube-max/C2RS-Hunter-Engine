@@ -45,10 +45,7 @@ impl Menu {
             return;
         }
         match region {
-            1 => {
-                self.choice.survival = None;
-                self.screen = Screen::Setup;
-            }
+            1 => self.open_setup(),
             2 => self.screen = Screen::Options,
             3 => {
                 if let Some(trophy) =

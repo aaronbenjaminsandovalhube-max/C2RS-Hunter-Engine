@@ -52,8 +52,12 @@ impl Menu {
 
     /// The island rules (`_DHC.TXT`) of the area picked; none: the area
     /// is unrestricted, as in the original menu.
-    fn island(&self) -> Option<&c2_core::dhc::Island> {
-        let a = self.choice.area;
+    pub(super) fn island(&self) -> Option<&c2_core::dhc::Island> {
+        self.island_of(self.choice.area)
+    }
+
+    /// [`Self::island`] of area `a`.
+    pub(super) fn island_of(&self, a: usize) -> Option<&c2_core::dhc::Island> {
         let stem = self
             .areas
             .get(a)
@@ -111,6 +115,9 @@ impl Menu {
     /// time of day to one it offers (day first), as the terminal does on
     /// arrival at an island.
     pub(super) fn prune_island(&mut self) {
+        // The lists change with the area.
+        self.drop_hidden();
+        self.fit_scroll();
         if self.island().is_none() {
             return;
         }
@@ -150,16 +157,15 @@ impl Menu {
 
     pub(super) fn row_at(&self, col: usize) -> Option<usize> {
         let c = &self.columns[col];
-        let (x, y) = self.cursor?;
+        let (_, y) = self.cursor?;
         if !inside(self.cursor, c.rect) {
             return None;
         }
-        let _ = x;
         let r = ((y - c.rect.1 - 6.0) / ROW_H).floor();
         if r < 0.0 || r as usize >= c.visible() {
             return None;
         }
-        c.order.get(r as usize + c.scroll).copied()
+        self.listed(col).get(r as usize + c.scroll).copied()
     }
 
     pub(super) fn update_setup(&mut self, input: &Input, region: u8) {
@@ -181,12 +187,10 @@ impl Menu {
         }
         // The wheel scrolls the list under the cursor.
         if input.scroll != 0.0 {
-            let cursor = self.cursor;
-            for c in &mut self.columns {
-                if inside(cursor, c.rect) {
-                    let max = c.names.len().saturating_sub(c.visible());
+            for col in 0..self.columns.len() {
+                if inside(self.cursor, self.columns[col].rect) {
                     let step = if input.scroll > 0.0 { -1 } else { 1 };
-                    c.scroll = c.scroll.saturating_add_signed(step).min(max);
+                    self.scroll_list(col, step);
                 }
             }
         }
@@ -255,6 +259,7 @@ impl Menu {
             _ => 32,
         };
         if r >= max
+            || self.hides(col, r)
             || (col == 3 && matches!(r, 4 | 5) && self.pc.dynamic_time == 0)
             || (col == 3 && r == 6 && !OFFERS_ADVANCED_BINOCULARS)
             || (col == 3 && r == 7 && !scuba_offered())
@@ -316,6 +321,10 @@ impl Menu {
             }
             2 => self.choice.weapons ^= bit,
             _ => self.choice.equip ^= bit as u32,
+        }
+        // What the new area hides goes with it, so it is not paid for.
+        if col == 0 {
+            self.drop_hidden();
         }
         // Can't spend more than the account holds.
         if self.remaining() < 0 && price > 0 {
@@ -532,8 +541,9 @@ impl Menu {
             }
             let mask = self.picked_mask(ci);
             let hover_row = self.row_at(ci);
+            let rows = self.listed(ci);
             let shown = col.scroll..col.scroll + col.visible();
-            for (row, &i) in col.order.iter().enumerate() {
+            for (row, &i) in rows.iter().enumerate() {
                 if !shown.contains(&row) {
                     continue;
                 }
@@ -541,7 +551,8 @@ impl Menu {
                 let y = col.rect.1 + 6.0 + (row - col.scroll) as f32 * ROW_H;
                 let picked = mask.has(i);
                 let price = col.prices[i];
-                let affordable = c.observer || picked || left - price >= 0;
+                let back = if ci == 0 { self.hidden_cost(i) } else { 0 };
+                let affordable = c.observer || picked || left + back - price >= 0;
                 let color = if picked {
                     PICKED
                 } else if !affordable || !self.island_allows(ci, i) {
@@ -565,7 +576,7 @@ impl Menu {
             if col.scroll > 0 {
                 self.text(out, mid, col.rect.1 - 6.0, 12.0, TEXT, "^");
             }
-            if col.scroll + col.visible() < col.names.len() {
+            if col.scroll + col.visible() < rows.len() {
                 self.text(out, mid, col.rect.1 + col.rect.3 - 8.0, 12.0, TEXT, "v");
             }
         }

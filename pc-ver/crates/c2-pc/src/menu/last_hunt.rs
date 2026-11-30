@@ -95,6 +95,8 @@ impl Menu {
             }
         }
         let old = std::mem::replace(&mut self.choice, c);
+        // What the area hides now is not brought back, or paid for.
+        self.drop_hidden();
         // What the account can't pay for, or the limits bar, is dropped.
         if self.remaining() < 0 {
             self.choice.dinos = Bits::NONE;

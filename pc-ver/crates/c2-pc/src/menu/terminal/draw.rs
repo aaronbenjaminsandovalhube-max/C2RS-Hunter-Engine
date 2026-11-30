@@ -34,7 +34,7 @@ const TIMES: [&str; 3] = ["DAWN", "DAY", "NIGHT"];
 
 impl Menu {
     /// The terminal's pointer targets on this screen.
-    pub(super) fn terminal_hits(&self) -> Vec<(Rect, Hit)> {
+    pub(in crate::menu) fn terminal_hits(&self) -> Vec<(Rect, Hit)> {
         let Some(v) = &self.term else {
             return Vec::new();
         };
@@ -55,10 +55,13 @@ impl Menu {
                         .enumerate()
                         .map(|(i, &tab)| (g.tab(i), Hit::Tab(tab))),
                 );
-                let n = t.cat.list(t.tab).len();
-                out.extend((0..n).filter_map(|i| {
-                    Some((list_rect(g.list(), v.first[t.tab.index()], i)?, Hit::Row(i)))
-                }));
+                let first = v.first[t.tab.index()];
+                let rows = t.listed(t.tab).into_iter().enumerate();
+                out.extend(
+                    rows.filter_map(|(row, i)| {
+                        Some((list_rect(g.list(), first, row)?, Hit::Row(i)))
+                    }),
+                );
                 out.push((g.time(), Hit::Time));
                 out.push((g.tranq(), Hit::Tranq));
                 out.push((g.observer(), Hit::Observer));
@@ -382,11 +385,14 @@ impl Menu {
         // The list: [x] name ... price, or why it can't be picked.
         self.term_box(out, list_r, PANEL, LINE);
         let list = t.cat.list(t.tab);
-        let focus = t.rows[t.tab.index()];
-        for (i, it) in list.iter().enumerate() {
-            let Some(r) = list_rect(list_r, v.first[t.tab.index()], i) else {
+        // What the area hides takes no row.
+        let shown = t.listed(t.tab);
+        let focus = t.focused(t.tab);
+        for (row, &i) in shown.iter().enumerate() {
+            let Some(r) = list_rect(list_r, v.first[t.tab.index()], row) else {
                 continue;
             };
+            let it = &list[i];
             let picked = t.picked(t.tab, i);
             let allowed = t.allowed(t.tab, i);
             let afford = t.affordable(t.tab, i);
@@ -405,7 +411,7 @@ impl Menu {
             } else {
                 (MD, it.price.to_string())
             };
-            let (text_c, right_c) = if i == focus {
+            let (text_c, right_c) = if Some(i) == focus {
                 self.fill(out, r, LO);
                 (INV, INV)
             } else {
@@ -423,7 +429,7 @@ impl Menu {
             );
             self.text(out, r.0 + r.2 - rw - 6.0, r.1 + 4.0, SMALL, right_c, &right);
         }
-        if list.is_empty() {
+        if shown.is_empty() {
             self.text(
                 out,
                 list_r.0 + 12.0,
@@ -438,12 +444,12 @@ impl Menu {
     }
 
     /// The focused item's picture and description, from the menu's files.
-    fn draw_term_detail(&self, out: &mut Vec<Sprite>, v: &TermView, focus: usize) {
+    fn draw_term_detail(&self, out: &mut Vec<Sprite>, v: &TermView, focus: Option<usize>) {
         let t = &v.term;
         let detail = self.geom().detail();
         self.term_box(out, detail, PANEL, LINE);
         let ti = t.tab.index();
-        let Some(&ci) = v.map[ti].get(focus) else {
+        let Some((focus, &ci)) = focus.and_then(|f| Some((f, v.map[ti].get(f)?))) else {
             return;
         };
         let col = &self.columns[ti];

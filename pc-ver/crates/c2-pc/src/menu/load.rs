@@ -632,5 +632,6 @@ impl Menu {
                 self.choice.dinos.clear(i);
             }
         }
+        self.fit_scroll();
     }
 }

@@ -13,7 +13,7 @@ use c2_core::area::TimeOfDay;
 use c2_core::dhc::book::{line_text, Book, Row, SkinTile, Sources};
 use c2_core::dhc::filter::Filter;
 use c2_core::dhc::guide::Guide;
-use c2_core::dhc::{Catalog, Item as CItem};
+use c2_core::dhc::Catalog;
 use c2_formats::bits::Bits;
 use c2_vfs::Vfs;
 
@@ -70,10 +70,11 @@ impl FieldGuide {
         let shown: Vec<usize> = (0..m.dinos.len())
             .filter(|&i| !m.hidden_dinos.has(i))
             .collect();
+        // The hunt menu's items, which keep their menu-order keys.
         let cat = Catalog {
             animals: shown
                 .iter()
-                .map(|&i| CItem::new(&m.dinos[i].1.name, m.dinos[i].1.price))
+                .filter_map(|&i| m.term.cat.animals.get(i).cloned())
                 .collect(),
             ..m.term.cat.clone()
         };

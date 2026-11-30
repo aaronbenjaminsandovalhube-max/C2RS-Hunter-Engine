@@ -87,9 +87,10 @@ impl Term {
         }
     }
 
-    /// The terminal's state for the menu's lists; `on`: the terminal is in
-    /// use (the boot log plays, once a run).
-    pub(super) fn new(vfs: &Vfs, m: &Menu, on: bool) -> Self {
+    /// The terminal's state for the menu's lists (`animals`: their names in
+    /// the game's menu order); `on`: the terminal is in use (the boot log
+    /// plays, once a run).
+    pub(super) fn new(vfs: &Vfs, m: &Menu, animals: &[String], on: bool) -> Self {
         let item = |name: &str, price: i32| CItem::new(name, price);
         let cat = Catalog {
             areas: m
@@ -103,7 +104,7 @@ impl Term {
             animals: m
                 .dinos
                 .iter()
-                .map(|(_, it)| item(&it.name, it.price))
+                .map(|(_, it)| CItem::of_menu(animals, it.place, it.price))
                 .collect(),
             weapons: m
                 .weapons

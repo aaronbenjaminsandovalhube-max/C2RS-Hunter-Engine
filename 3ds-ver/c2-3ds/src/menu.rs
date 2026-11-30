@@ -240,6 +240,9 @@ struct Item {
     pic_path: String,
     /// Loading it was tried (the pack may have none).
     pic_tried: bool,
+    /// An animal's place in the game's menu order (the menu's own, then
+    /// the roaming add-ons): `dinos` is listed in another.
+    place: usize,
 }
 
 impl Item {
@@ -250,7 +253,14 @@ impl Item {
             pic: None,
             pic_path,
             pic_tried: false,
+            place: 0,
         }
+    }
+
+    /// The item at `place` in the game's menu order.
+    fn at(mut self, place: usize) -> Self {
+        self.place = place;
+        self
     }
 
     /// Its picture loaded (`on`) or let go.
@@ -473,7 +483,7 @@ impl Menu {
                     d.price,
                     format!("C2RS/MENU/DINO{}.TX", k + 1),
                 );
-                (Pick::Slot(k), item)
+                (Pick::Slot(k), item.at(k))
             })
             .collect();
         let first = info.areas.first().cloned().unwrap_or_default();
@@ -481,13 +491,25 @@ impl Menu {
         // Survival needs every cooked candidate even when normal hunting hides
         // roaming add-ons. Hidden entries stay at the end of the menu vector.
         let roams = Rules::roams(&neutral);
-        for r in roams {
-            let name = neutral
+        let roam_name = |r: &Roam| {
+            neutral
                 .res
                 .characters
                 .get(r.char)
                 .map(|d| DinoInfo::from_def(d).name)
-                .unwrap_or_default();
+                .unwrap_or_default()
+        };
+        // The game's animals in menu order, which numbers same-named ones
+        // (`Raptor #2`): the menu's own, then every roaming add-on, listed
+        // or not.
+        let names: Vec<String> = menu
+            .huntables
+            .iter()
+            .map(|d| d.name.clone())
+            .chain(roams.iter().map(roam_name))
+            .collect();
+        for (n, &r) in roams.iter().enumerate() {
+            let name = roam_name(&r);
             let key = &neutral.keys[r.char];
             let cooked = info.costs.contains_key(&format!("m:{key}"));
             if cooked && !dinos.iter().any(|d| d.1.name == name) {
@@ -497,18 +519,14 @@ impl Menu {
                     .and_then(|k| menu.huntables.get(k))
                     .map_or(0, |d| d.price);
                 let item = Item::new(name, price, format!("C2RS/MENU/R/{key}.TX"));
-                dinos.push((Pick::Roamer(r), item));
+                dinos.push((Pick::Roamer(r), item.at(menu.huntables.len() + n)));
             }
         }
         dinos.truncate(Bits::LEN);
         // Cheapest first, left to right and top to bottom (equal prices
         // keep their order: the game's, then add-ons).
         // Animals the instance keeps off the menu go last, hidden (`hide`).
-        let names: Vec<String> = menu.huntables.iter().map(|d| d.name.clone()).collect();
-        let hide = |d: &(Pick, Item)| match &d.0 {
-            Pick::Slot(k) => inst.hides(&names, *k),
-            Pick::Roamer(_) => inst.hides(std::slice::from_ref(&d.1.name), 0),
-        };
+        let hide = |d: &(Pick, Item)| inst.hides(&names, d.1.place);
         dinos.sort_by_key(|d| {
             (
                 hide(d),
@@ -673,7 +691,7 @@ impl Menu {
         if m.remaining() < 0 {
             m.picked_equip = Bits::NONE;
         }
-        m.term = terminal::Term::new(vfs, &m, m.settings.dhc_terminal);
+        m.term = terminal::Term::new(vfs, &m, &names, m.settings.dhc_terminal);
         Ok(m)
     }
 

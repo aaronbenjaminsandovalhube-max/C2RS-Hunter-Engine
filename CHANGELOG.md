@@ -25,6 +25,10 @@
 
 ### Fixed
 
+- PC VR: a recipe's pinned overlays are loaded, found and checked as PC Play does it, including a folder
+  accepted with **Use this folder anyway** (`--accept-overlay`); VR did not load them. `c2-vr play` also no
+  longer takes the argument after a flag such as `--accept-base` as that flag's value. VR still checks no
+  base game and loads no add-ons or standalone games.
 - Recipes: an unmodified base game is no longer refused because of an overlay. The base check read the game
   with the Modder's Edition copied over it and reported its four replaced files as differences. It now reads
   the game alone; `c2-pc recipe base` no longer takes `--overlay`.

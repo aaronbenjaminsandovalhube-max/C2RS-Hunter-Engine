@@ -772,9 +772,13 @@ cargo run --release -p c2-pc -- recipe build my-pack.toml --base ../source/c2-or
 
 The whole folder is then copied over the game, as a matching one is, so a
 file it lacks stays as the base game has it, or is absent. `recipe verify`,
-`recipe build`, `recipe preview`, `play --recipe` and `c2-cook --recipe`
-take the flag. Accepting the base never accepts an overlay, nor the reverse,
-and add-ons and standalone games must always match.
+`recipe build`, `recipe preview`, `play --recipe` (`c2-pc` and `c2-vr`) and
+`c2-cook --recipe` take the flag. Accepting the base never accepts an overlay,
+nor the reverse, and add-ons and standalone games must always match.
+`c2-vr play` reads only the recipe's pinned overlays and its blood and death
+animation locks: it makes no base check and loads no add-on or standalone
+game.
+
 A recipe for Carnivores: Ice Age as the base game says `base = "ice-age"`
 (`recipe new ... --base-id ice-age`; `recipes/bases/ice-age.toml`, made with
 `recipe base --base ICE_AGE --id ice-age`).

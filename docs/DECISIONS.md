@@ -9633,7 +9633,7 @@ Nothing here has been seen in a headset.
   The flag goes to Play, Play Vanilla, the weapon hands editor, the species preview and the Android,
   Windows, 3DS and Wii U steps. The Windows step still does not pass `--accept-base`.
 - **VR.** `c2-vr` loads only `--overlay` folders, never a recipe's pinned overlays; it passes over the flag.
-  Unchanged.
+  Unchanged here; see "PC VR loads a recipe's pinned overlays" below.
 - **Tools go together.** An older `c2-pc` ignores the flag and refuses the overlay; an older `c2-cook`
   rejects the argument.
 - **Tests.** Synthetic: `c2-mods` `tests/overlay_accept.rs`, `c2-pc` `overlay_accept_tests`, `c2-cook`
@@ -9661,3 +9661,28 @@ Nothing here has been seen in a headset.
   colour's alpha carries now. The pack already holds the RSC value, so its format would not change.
 - **Test.** `c2-vr` `terrain_draw_tests::a_water_coefficient_above_one_is_not_clamped` (needs a Vulkan
   GPU): shallow water at 8 hides its bed, at 1 shows it. Not checked in a headset.
+
+## 2026-11-30 — PC VR loads a recipe's pinned overlays (VR-OVERLAYS)
+
+- **Defect, reproduced with synthetic data.** `c2-vr play` took overlays from `--overlay` only. The launcher
+  gives it PC Play's arguments, which leave out `--overlay` for a recipe that pins its overlays, so such a
+  recipe would run in VR with no overlay. No tracked recipe pins one yet.
+- **Rule.** `c2-vr play --recipe` reads the folders `c2-pc play` builds from: the game, then, for a recipe
+  pinning overlays, those in the recipe's order in place of any `--overlay` folder, found by `--mods`,
+  checked by hash and accepted with `--accept-overlay`, with the same refusals. It stops before looking for a
+  VR runtime. Without pinned overlays the `--overlay` folders are loaded as before, and `--mods` is not
+  required whatever else the recipe lists. With `--standalone`, `c2-pc` combines without reading the recipe,
+  so VR leaves the recipe's overlays aside too.
+- **Shared.** `c2_mods::recipe::recipe_folders` (the layering), `Located::report` (the lines printed about an
+  entry) and `MODS_REQUIRED`. `c2-pc` uses all three, with no change in what it accepts or prints. The cooker
+  still layers its own folders, by the same `overlay_roots` verdict.
+- **Arguments.** `c2-vr` took every option it did not know to have a value, so flags such as `--accept-base`,
+  `--classic` and `--offer-survival` swallowed the next argument. As in `c2-pc`, only listed options take one
+  now. `c2_vr::play` holds the list of `c2-pc play`'s: a new option with a value must be added there.
+- **Not in VR.** No base check: the recipe's base list is never read, any game folder loads and
+  `--accept-base` does nothing. Add-ons (`--mod`, `[[mods]]`) and standalone games (`--standalone`,
+  `[[standalones]]`) are not loaded. No pack is built and none of `c2_mods::vanilla`'s compatibility layers
+  applied: the folders are read as they are. The game and `--overlay` folders must hold `HUNTDAT` directly,
+  where `c2-pc` also takes a folder with one such folder in it.
+- **Tests.** Synthetic: `c2-vr` `play_tests`, `c2-mods` `tests/overlay_accept.rs` (2 new) and the launcher's
+  `operation_tests/overlay.rs` (Play in VR's arguments). Not run in a headset.

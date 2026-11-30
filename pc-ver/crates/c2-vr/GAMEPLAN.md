@@ -170,6 +170,9 @@ and test save compatibility between modes before sharing saves.
   (an observer's: the random mix); dying returns to the camp after 12 s.
   Checked off the headset (the canvas drawn from the game data to
   pictures, the D-pad stepped through every item); not yet in the headset.
+- Pinned overlays, 2026-11-30: `c2-vr play --recipe` finds, checks and
+  loads a recipe's `[[overlays]]` as `c2-pc play` does (`play`). Still no
+  base game check, add-ons or standalone games. Not tried in a headset.
 - Next: try the setup in the PS VR2 (text sharpness, D-pad); the weapon
   and shooting, calls, the HUD; the account; trophies in the trophy room.
 

@@ -103,7 +103,9 @@ An overlay the recipe pins is checked against its own hashes. When its folder ho
 files are missing or different, the recipe page lists them; choose the right folder, or tick **Use
 this folder anyway** for another release or your own edit of it. The instance remembers that for
 that overlay and folder only, and forgets it once the folder matches. It does not accept the base
-game, and add-ons and standalone games must always match. VR does not load pinned overlays.
+game, and add-ons and standalone games must always match. **Play in VR** finds, checks and accepts
+pinned overlays the same way, but does not check the base game or load the recipe's add-ons and
+standalone games (see [PC VR](#pc-vr-early)).
 
 ## Command line
 
@@ -300,3 +302,17 @@ lists the survival modes. In a hardcore hunt:
 `cargo run --release -p c2-vr -- play GAME` with an OpenXR runtime running (SteamVR, Monado or
 WiVRn). `c2-vr check` reports which runtime it found. Plan and status:
 `pc-ver/crates/c2-vr/GAMEPLAN.md`.
+
+With `--recipe FILE`, VR reads a recipe's pinned overlays over the game as `c2-pc play` does:
+
+```sh
+cargo run --release -p c2-vr -- play GAME --recipe my-pack.toml --mods ID=FOLDER
+```
+
+Give each pinned overlay's folder with `--mods ID=FOLDER` (or a downloads folder with `--mods DIR`),
+and add `--accept-overlay ID` to use a given folder that differs. The pinned overlays take the place
+of any `--overlay` folders, and VR does not start if one cannot be used.
+
+VR does not yet check the base game against the recipe (`--accept-base` has no effect), and loads
+neither add-ons nor standalone games. Apart from the pinned overlays, it reads only the blood and
+death animation locks from a recipe.

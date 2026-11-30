@@ -18,6 +18,7 @@ impl Scene for Menu {
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
+        self.refresh_metrics();
         if input.pad.active() || input.from_pad {
             self.pad_used = true;
         } else if input.last_pressed.is_some() || input.clicked {
@@ -102,6 +103,7 @@ impl Scene for Menu {
 
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
         self.screen_size = screen;
+        self.refresh_metrics();
         self.crt_frame.set(false);
         let out = self.compose();
         self.hud.draw(gpu, pass, screen, &out);

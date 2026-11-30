@@ -21,6 +21,7 @@ use super::*;
 
 pub(super) mod beeps;
 mod catalog;
+mod compact_setup;
 pub(super) mod crt;
 mod draw;
 mod file_view;
@@ -30,6 +31,8 @@ mod gesture;
 mod help;
 mod keyboard;
 mod login;
+mod metrics;
+mod option_rows;
 mod options;
 mod options_input;
 mod pointer;
@@ -46,7 +49,7 @@ pub(super) mod relief;
 mod skin_box;
 mod state;
 pub(super) mod viewer;
-pub(super) use options::{term_layout, BIND_CANCEL};
+pub(super) use options::BIND_CANCEL;
 pub(super) use state::UiState;
 pub(crate) mod palette;
 
@@ -620,13 +623,15 @@ impl Menu {
         }
         // A finger or a held button dragged over a list scrolls it.
         self.drag_scroll();
+        let g = self.geom();
+        let (rows_vis, index_vis) = (g.list_rows(), g.index_rows());
         let Some(v) = &mut self.term else { return };
         let t = &mut v.term;
         // Keep a focus the keys moved in view; the wheel scrolls apart.
         if t.screen == TScreen::Setup {
             // The list's rows leave out what the area hides.
             let shown = t.listed(t.tab);
-            let (vis, n) = (draw::visible_rows(), shown.len());
+            let (vis, n) = (rows_vis, shown.len());
             let now = t.tab.index();
             let row = t
                 .focused(t.tab)
@@ -645,7 +650,7 @@ impl Menu {
         }
         if t.screen == TScreen::Specimens {
             let it = t.index_tab();
-            let (vis, n, row) = (files::index_rows(), t.index_view(it).len(), t.index_row());
+            let (vis, n, row) = (index_vis, t.index_view(it).len(), t.index_row());
             let first = &mut v.index_first[it.index()];
             if (it, row) != index_before || screen_before != TScreen::Specimens {
                 *first = (*first).clamp((row + 1).saturating_sub(vis), row);

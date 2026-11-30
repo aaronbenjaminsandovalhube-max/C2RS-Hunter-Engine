@@ -137,6 +137,9 @@ pub struct PcSettings {
     /// default, not in the original). Only while the terminal is on; an
     /// instance's "Always On" (`_RULES.TXT` `advanced_dhc_ui`) fixes it on.
     pub dhc_advanced: i32,
+    /// The terminal's large sizes for small screens (1 = on; off by
+    /// default). Android chooses by the screen's density instead.
+    pub dhc_large_menu: i32,
     /// The hunt setup starts from the last hunt's picks (1 = on; off by
     /// default, not in the original).
     pub remember_hunt: i32,
@@ -221,6 +224,7 @@ impl Default for PcSettings {
             dhc_beeps: 1,
             dhc_models: 0,
             dhc_advanced: 0,
+            dhc_large_menu: 0,
             remember_hunt: 0,
             modern_waves: 0,
             modern_water_tint: 0,
@@ -318,6 +322,7 @@ impl PcSettings {
                 "dhc_beeps" => s.dhc_beeps = i32::from(v != 0),
                 "dhc_models" => s.dhc_models = i32::from(v != 0),
                 "dhc_advanced" => s.dhc_advanced = i32::from(v != 0),
+                "dhc_large_menu" => s.dhc_large_menu = i32::from(v != 0),
                 "dhc_crt_layers" => s.dhc_crt_layers = v.clamp(0, crate::menu::CRT_ALL_LAYERS),
                 "remember_hunt" => s.remember_hunt = i32::from(v != 0),
                 "modern_waves" => s.modern_waves = i32::from(v != 0),
@@ -376,7 +381,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -421,7 +426,8 @@ impl PcSettings {
             s.pitch_black_night,
             s.original_underwater_fog,
             s.modern_underwater,
-            s.remember_hunt
+            s.remember_hunt,
+            s.dhc_large_menu
         )
     }
 
@@ -626,6 +632,14 @@ mod tests {
             assert_ne!(on, d, "{key}");
             assert_eq!(PcSettings::parse(&on.to_text()), on, "{key}");
         }
+    }
+
+    #[test]
+    fn large_menu_text_is_opt_in_for_existing_settings() {
+        assert_eq!(PcSettings::parse("dhc_terminal = 1\n").dhc_large_menu, 0);
+        let on = PcSettings::parse("dhc_large_menu = 1\n");
+        assert_eq!(on.dhc_large_menu, 1);
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
     #[test]

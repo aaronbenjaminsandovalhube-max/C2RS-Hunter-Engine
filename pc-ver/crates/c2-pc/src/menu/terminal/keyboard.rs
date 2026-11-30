@@ -247,10 +247,10 @@ impl Menu {
             };
             self.term_choice(out, r, &label, at == (kb.row, kb.col), false);
         }
-        let hints = if self.pad_used {
-            "[A] TYPE  [X] ERASE  [Y] SPACE  [L]/[R] CASE  [START] OK  [B] CANCEL"
-        } else {
-            "CLICK A KEY   ENTER PRESSES THE LIT KEY   ESC CANCEL"
+        let hints = match (self.pad_used, self.ui.compact) {
+            (true, false) => "[A] TYPE  [X] ERASE  [Y] SPACE  [L]/[R] CASE  [START] OK  [B] CANCEL",
+            (true, true) => "[X] ERASE  [Y] SPACE  [L]/[R] CASE  [START] OK  [B] CANCEL",
+            (false, _) => "CLICK A KEY   ENTER PRESSES THE LIT KEY   ESC CANCEL",
         };
         self.term_status(out, hints, "");
     }

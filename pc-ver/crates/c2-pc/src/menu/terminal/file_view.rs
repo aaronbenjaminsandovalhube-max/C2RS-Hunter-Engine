@@ -8,12 +8,15 @@ use c2_core::dhc::specimen::{native_areas, unknown_lines, Line, Specimen};
 use c2_core::dhc::{survey, Tab};
 
 use super::draw::*;
-use super::files::{LINE_H, VALUE_X};
-use super::skin_box::{has_box, STRIP, STRIP_SKINS};
+use super::files::LINE_H;
+use super::geom::{Geom, TOUCH};
+use super::skin_box::{has_box, STRIP, STRIP_COMPACT};
 use super::*;
 
 /// The first fact line's top, below the file's name.
 const FACTS_Y: f32 = 42.0;
+/// A compact fact line that is not a link.
+const COMPACT_LINE: f32 = 26.0;
 
 /// A source line at least this long was broken to fit the original
 /// menu's panel: the next line goes on with its paragraph.
@@ -44,9 +47,56 @@ fn paragraphs(lines: &[String]) -> Vec<String> {
     out
 }
 
-/// File lines that fit under the name in the facts panel.
-fn file_rows() -> usize {
-    ((484.0 - 52.0) / LINE_H) as usize
+/// The height the fact lines have under the file's name.
+fn facts_room(g: Geom) -> f32 {
+    if g.compact {
+        g.file_facts().3 - 50.0
+    } else {
+        ((484.0 - 52.0) / LINE_H).floor() * LINE_H
+    }
+}
+
+/// A fact line's height: compact, a link is a finger's target.
+fn line_height(g: Geom, l: &Line) -> f32 {
+    match l {
+        _ if !g.compact => LINE_H,
+        Line::Link(..) => TOUCH,
+        _ => COMPACT_LINE,
+    }
+}
+
+/// The lines shown from line `first`, each with where it is.
+pub(super) fn shown_lines(g: Geom, lines: &[Line], first: usize) -> Vec<(usize, Rect)> {
+    let f = g.file_facts();
+    let (mut y, end) = (0.0, facts_room(g));
+    lines
+        .iter()
+        .enumerate()
+        .skip(first)
+        .map_while(|(i, l)| {
+            let h = line_height(g, l);
+            if y + h > end {
+                return None;
+            }
+            let r = (f.0 + 8.0, f.1 + FACTS_Y - 2.0 + y, f.2 - 16.0, h);
+            y += h;
+            Some((i, r))
+        })
+        .collect()
+}
+
+/// The farthest the file scrolls: the first line from which the rest fit.
+fn last_first(g: Geom, lines: &[Line]) -> usize {
+    let mut used = 0.0;
+    let fit = lines
+        .iter()
+        .rev()
+        .take_while(|l| {
+            used += line_height(g, l);
+            used <= facts_room(g)
+        })
+        .count();
+    lines.len() - fit
 }
 
 impl Menu {
@@ -63,7 +113,7 @@ impl Menu {
         }
         let (s, ox, oy) = self.canvas();
         let r = self.geom().file_pic();
-        let strip = if has_box(v) { STRIP_SKINS } else { STRIP };
+        let strip = self.model_strip(v);
         let (x, y, w, h) = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - strip);
         Some((ox + x * s, oy + y * s, w * s, h * s))
     }
@@ -157,8 +207,8 @@ impl Menu {
     /// The first file line shown: the scroll, kept within the file and,
     /// for `keep_link`, scrolled to show the focused link.
     pub(super) fn file_first(&self, v: &TermView, keep_link: bool) -> usize {
+        let g = self.geom();
         let lines = self.file_lines(v);
-        let rows = file_rows();
         let mut first = v.file_scroll;
         let at = v.term.file_link().and_then(|k| {
             lines
@@ -166,20 +216,12 @@ impl Menu {
                 .position(|l| matches!(l, Line::Link(j, _) if *j == k))
         });
         if let Some(at) = at.filter(|_| keep_link) {
-            first = first.clamp((at + 1).saturating_sub(rows), at);
+            first = first.min(at);
+            while first < at && !shown_lines(g, &lines, first).iter().any(|s| s.0 == at) {
+                first += 1;
+            }
         }
-        first.min(lines.len().saturating_sub(rows))
-    }
-
-    /// The facts panel's line `row` (from the first shown), as a rect.
-    fn fact_rect(&self, row: usize) -> Rect {
-        let f = self.geom().file_facts();
-        (
-            f.0 + 8.0,
-            f.1 + FACTS_Y - 2.0 + row as f32 * LINE_H,
-            f.2 - 16.0,
-            LINE_H,
-        )
+        first.min(last_first(g, &lines))
     }
 
     /// The open file's pointer targets: its links shown.
@@ -193,13 +235,11 @@ impl Menu {
         }
         let first = self.file_first(v, false);
         let button = has_box(v).then(|| (self.skin_button(), Hit::Skins));
-        self.file_lines(v)
-            .iter()
-            .skip(first)
-            .take(file_rows())
-            .enumerate()
-            .filter_map(|(row, l)| match l {
-                Line::Link(k, _) => Some((self.fact_rect(row), Hit::Row(*k))),
+        let lines = self.file_lines(v);
+        shown_lines(self.geom(), &lines, first)
+            .into_iter()
+            .filter_map(|(i, r)| match lines[i] {
+                Line::Link(k, _) => Some((r, Hit::Row(k))),
                 _ => None,
             })
             .chain(button)
@@ -225,7 +265,7 @@ impl Menu {
         // `viewer.rs`) or the picture.
         let p = g.file_pic();
         self.term_box(out, p, PANEL, LINE);
-        let strip = if has_box(v) { STRIP_SKINS } else { STRIP };
+        let strip = self.model_strip(v);
         if self.viewer.is_some() {
             self.fill(
                 out,
@@ -234,9 +274,14 @@ impl Menu {
             );
             let s = format!("{model}  DRAG: TURN  WHEEL: ZOOM");
             let y = p.1 + p.3 - (strip - 6.0);
+            let s = if g.compact {
+                format!("{model}  DRAG: TURN  PINCH: ZOOM")
+            } else {
+                s
+            };
             self.term_text(out, p.0 + 8.0, y, SMALL, LO, &s, p.2 - 16.0);
         } else {
-            let below = strip - STRIP;
+            let below = strip - self.sized(STRIP, STRIP_COMPACT);
             let pic_r = (p.0 + 10.0, p.1 + 10.0, p.2 - 20.0, p.3 - 20.0 - below);
             self.term_picture(out, self.pic_of(v, kind, i), pic_r);
         }
@@ -261,12 +306,13 @@ impl Menu {
             };
             let notes = k.and_then(|k| texts.get(k)).map_or(&[][..], |v| &v[..]);
             let mut y = d.1 + 28.0;
-            for l in wrap(&self.hud, SMALL, d.2 - 20.0, &paragraphs(notes)) {
-                if y > d.1 + d.3 - 16.0 {
+            let (px, pitch) = (self.text_size(SMALL), self.sized(15.0, 22.0));
+            for l in wrap(&self.hud, px, d.2 - 20.0, &paragraphs(notes)) {
+                if y > d.1 + d.3 - pitch - 1.0 {
                     break;
                 }
                 self.text(out, d.0 + 10.0, y, SMALL, LO, &l);
-                y += 15.0;
+                y += pitch;
             }
         }
         // The facts, scrolled.
@@ -279,18 +325,20 @@ impl Menu {
         let lines = self.file_lines(v);
         let first = self.file_first(v, false);
         let focus = t.file_link();
-        for (row, l) in lines.iter().skip(first).take(file_rows()).enumerate() {
-            let y = f.1 + FACTS_Y + row as f32 * LINE_H;
-            match l {
+        let shown = shown_lines(g, &lines, first);
+        let value_x = self.value_x();
+        for &(i, r) in &shown {
+            let y = self.row_text_y(r, SMALL, 2.0);
+            match &lines[i] {
                 Line::Head(h) => self.text(out, x, y, SMALL, AMBER, h),
                 Line::Fact(label, value) => {
                     self.text(out, x + 8.0, y, SMALL, LO, label);
-                    self.term_text(out, x + VALUE_X, y, SMALL, MD, value, w - VALUE_X);
+                    self.term_text(out, x + value_x, y, SMALL, MD, value, w - value_x);
                 }
                 Line::Item(s) => self.term_text(out, x + 8.0, y, SMALL, MD, s, w - 8.0),
                 Line::Link(k, s) => {
                     let c = if focus == Some(*k) {
-                        self.fill(out, self.fact_rect(row), LO);
+                        self.fill(out, r, LO);
                         INV
                     } else {
                         HI
@@ -300,7 +348,7 @@ impl Menu {
                 Line::Blank => {}
             }
         }
-        if first + file_rows() < lines.len() {
+        if shown.last().is_some_and(|s| s.0 + 1 < lines.len()) {
             self.text(out, f.0 + f.2 - 24.0, f.1 + f.3 - 18.0, SMALL, LO, "v");
         }
         if first > 0 {

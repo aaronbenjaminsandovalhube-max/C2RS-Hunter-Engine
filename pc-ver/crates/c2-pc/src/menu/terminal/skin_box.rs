@@ -13,18 +13,18 @@
 use c2_core::dhc::terminal::SKIN_COLS;
 
 use super::draw::*;
+use super::geom::TOUCH;
 use super::*;
 
 pub(super) const TILE_GAP: f32 = 6.0;
-const NAME_H: f32 = 15.0;
-const HEAD_H: f32 = 32.0;
-const DETAIL_H: f32 = 34.0;
 const BUTTON_H: f32 = 26.0;
 
 /// The bottom strip of the model's panel: the caption, and for an animal
-/// with skins the button too.
+/// with skins the button too (compact: a larger one).
 pub(super) const STRIP: f32 = 22.0;
-pub(super) const STRIP_SKINS: f32 = 52.0;
+pub(super) const STRIP_COMPACT: f32 = 30.0;
+const STRIP_SKINS: f32 = 52.0;
+const STRIP_SKINS_COMPACT: f32 = 90.0;
 
 /// Tile pictures drawn per frame (each renders a model).
 const PICS_PER_FRAME: usize = 2;
@@ -35,16 +35,40 @@ pub(super) fn has_box(v: &TermView) -> bool {
 }
 
 impl Menu {
+    /// The model panel's bottom strip for file `v`.
+    pub(super) fn model_strip(&self, v: &TermView) -> f32 {
+        if has_box(v) {
+            self.sized(STRIP_SKINS, STRIP_SKINS_COMPACT)
+        } else {
+            self.sized(STRIP, STRIP_COMPACT)
+        }
+    }
+
     /// The VIEW SKINS button, in the model panel's strip.
     pub(super) fn skin_button(&self) -> Rect {
         let p = self.geom().file_pic();
-        (p.0 + 8.0, p.1 + p.3 - 32.0, p.2 - 16.0, BUTTON_H)
+        let (up, h) = (self.sized(32.0, TOUCH + 4.0), self.sized(BUTTON_H, TOUCH));
+        (p.0 + 8.0, p.1 + p.3 - up, p.2 - 16.0, h)
     }
 
     /// The box's CLOSE button.
     fn skin_close(&self) -> Rect {
         let d = self.geom().file_text();
-        (d.0 + d.2 - 92.0, d.1 + 4.0, 84.0, 24.0)
+        let (w, h) = (self.sized(84.0, 128.0), self.sized(24.0, TOUCH));
+        (d.0 + d.2 - w - 8.0, d.1 + self.sized(4.0, 3.0), w, h)
+    }
+
+    /// The box's heading, a tile's name and the strip under the tiles.
+    fn skin_head(&self) -> f32 {
+        self.sized(32.0, TOUCH + 6.0)
+    }
+
+    fn skin_name(&self) -> f32 {
+        self.sized(15.0, 20.0)
+    }
+
+    fn skin_detail(&self) -> f32 {
+        self.sized(34.0, 46.0)
     }
 
     /// A tile's size: the picture's, and the name under it.
@@ -52,14 +76,15 @@ impl Menu {
         let d = self.geom().file_text();
         let cols = SKIN_COLS as f32;
         let w = (d.2 - 16.0 - (cols - 1.0) * TILE_GAP) / cols;
-        (w, w * 208.0 / 357.0 + NAME_H)
+        (w, w * 208.0 / 357.0 + self.skin_name())
     }
 
     /// Rows of tiles the box shows at once.
     pub(super) fn skin_rows_visible(&self) -> usize {
         let d = self.geom().file_text();
         let (_, h) = self.skin_tile_size();
-        (((d.3 - HEAD_H - DETAIL_H - 4.0 + TILE_GAP) / (h + TILE_GAP)) as usize).max(1)
+        let room = d.3 - self.skin_head() - self.skin_detail() - 4.0;
+        (((room + TILE_GAP) / (h + TILE_GAP)) as usize).max(1)
     }
 
     /// Place `i`'s tile with `first` the first row shown (none: scrolled
@@ -73,7 +98,7 @@ impl Menu {
         }
         Some((
             d.0 + 8.0 + (i % SKIN_COLS) as f32 * (w + TILE_GAP),
-            d.1 + HEAD_H + row as f32 * (h + TILE_GAP),
+            d.1 + self.skin_head() + row as f32 * (h + TILE_GAP),
             w,
             h,
         ))
@@ -99,7 +124,7 @@ impl Menu {
         self.text(
             out,
             r.0 + (r.2 - w) / 2.0,
-            r.1 + (r.3 - SMALL) / 2.0 - 1.0,
+            r.1 + (r.3 - self.text_size(SMALL)) / 2.0 - 1.0,
             SMALL,
             c,
             &label,
@@ -121,7 +146,8 @@ impl Menu {
         self.term_box(out, c, if hot { LO } else { [0.0; 4] }, MD);
         let w = self.text_width(SMALL, "CLOSE");
         let ink = if hot { INV } else { HI };
-        self.text(out, c.0 + (c.2 - w) / 2.0, c.1 + 6.0, SMALL, ink, "CLOSE");
+        let y = self.row_text_y(c, SMALL, 6.0);
+        self.text(out, c.0 + (c.2 - w) / 2.0, y, SMALL, ink, "CLOSE");
         let (tw, _) = self.skin_tile_size();
         let pic_h = tw * 208.0 / 357.0;
         for (i, slot) in slots.iter().enumerate() {
@@ -187,19 +213,26 @@ impl Menu {
             self.text(
                 out,
                 d.0 + d.2 - 24.0,
-                d.1 + d.3 - DETAIL_H - 14.0,
+                d.1 + d.3 - self.skin_detail() - 14.0,
                 SMALL,
                 LO,
                 "v",
             );
         }
         if v.skin_first > 0 {
-            self.text(out, d.0 + d.2 - 24.0, d.1 + HEAD_H - 2.0, SMALL, LO, "^");
+            self.text(
+                out,
+                d.0 + d.2 - 24.0,
+                d.1 + self.skin_head() - 2.0,
+                SMALL,
+                LO,
+                "^",
+            );
         }
         // What the focus is on, and what a pick does.
         self.fill(
             out,
-            (d.0 + 8.0, d.1 + d.3 - DETAIL_H, d.2 - 16.0, 1.0),
+            (d.0 + 8.0, d.1 + d.3 - self.skin_detail(), d.2 - 16.0, 1.0),
             LINE,
         );
         let (line1, line2) = match focus.and_then(|i| slots.get(i)) {
@@ -224,9 +257,10 @@ impl Menu {
                 "KILL IT, BE KILLED BY IT OR SCAN IT TO FIND IT",
             ),
         };
-        let y = d.1 + d.3 - DETAIL_H + 4.0;
+        let y = d.1 + d.3 - self.skin_detail() + self.sized(4.0, 2.0);
         self.term_text(out, d.0 + 10.0, y, SMALL, HI, &line1, d.2 - 20.0);
-        self.term_text(out, d.0 + 10.0, y + 15.0, SMALL, LO, line2, d.2 - 20.0);
+        let y = y + self.sized(15.0, 22.0);
+        self.term_text(out, d.0 + 10.0, y, SMALL, LO, line2, d.2 - 20.0);
     }
 
     /// Draws up to [`PICS_PER_FRAME`] of the open box's skin pictures not

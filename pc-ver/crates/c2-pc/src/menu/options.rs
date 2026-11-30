@@ -60,6 +60,11 @@ pub(super) const DHC_MODELS: &str = "DHC OS 3D specimens";
 /// and hidden when the instance fixes it on (the launcher's Always On).
 pub(super) const ADVANCED_DHC_UI: &str = crate::instance_rules::ADVANCED_DHC_UI;
 
+/// The terminal's compact sizes, on the PC (only its DHC OS tab lists the
+/// row; `option_rows::game_rows`).
+pub(super) const LARGE_MENU: Opt =
+    Opt::PcToggle("DHC OS large menu text", |p| &mut p.dhc_large_menu);
+
 /// Whether row `name` belongs to the DHC OS settings (their own tab in
 /// the terminal's look).
 pub(super) fn is_dhc_row(name: &str) -> bool {
@@ -167,17 +172,11 @@ pub(super) const ACTIONS: [(&str, KeyField); 17] = [
     ("Binoculars", |k| &mut k.binoculars),
 ];
 
-/// The value the slider on row `r` takes at `x`.
-pub(super) fn slider_at(r: Rect, x: f32) -> i32 {
-    let x0 = r.0 + r.2 - 128.0 - 8.0;
-    (((x - x0 - 4.0) / 120.0) * 255.0).clamp(0.0, 255.0) as i32
-}
-
 impl Menu {
     /// The option rows of each panel with their rectangles.
     pub(super) fn option_rows(&self) -> Vec<(Opt, Rect)> {
         if self.terminal_style() {
-            return terminal::term_layout(self.geom(), self.term_opt_tab, &self.pc).0;
+            return self.term_option_rows();
         }
         let mut out = Vec::new();
         let (game, video) = (
@@ -207,10 +206,7 @@ impl Menu {
     /// layout shows there), else the keys panel.
     pub(super) fn key_rows(&self) -> Vec<(usize, Rect)> {
         if self.terminal_style() {
-            if self.pad_layout_shown() {
-                return Vec::new();
-            }
-            return terminal::term_layout(self.geom(), self.term_opt_tab, &self.pc).1;
+            return self.term_key_rows();
         }
         (0..ACTIONS.len())
             .map(|i| {
@@ -222,7 +218,8 @@ impl Menu {
 
     pub(super) fn slider_value(&self, r: Rect) -> Option<i32> {
         let (x, _) = self.cursor?;
-        Some(slider_at(r, x))
+        let x0 = r.0 + r.2 - 128.0 - 8.0;
+        Some((((x - x0 - 4.0) / 120.0) * 255.0).clamp(0.0, 255.0) as i32)
     }
 
     /// The key binding waiting for action `a`'s key: the next key or mouse

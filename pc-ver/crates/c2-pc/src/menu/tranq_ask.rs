@@ -16,6 +16,9 @@ const BUTTONS: [Rect; 2] = [(245.0, 300.0, 145.0, 50.0), (410.0, 300.0, 145.0, 5
 /// The terminal's wider panel (its notes are longer, in capitals).
 const TERM_PANEL: Rect = (150.0, 200.0, 500.0, 190.0);
 const TERM_BUTTONS: [Rect; 2] = [(180.0, 295.0, 200.0, 44.0), (420.0, 295.0, 200.0, 44.0)];
+/// The compact terminal's.
+const COMPACT_PANEL: Rect = (80.0, 130.0, 640.0, 330.0);
+const COMPACT_BUTTONS: [Rect; 2] = [(110.0, 312.0, 280.0, 72.0), (410.0, 312.0, 280.0, 72.0)];
 
 impl Menu {
     /// The tranquilizer on or off; turned on with multi ammo, it asks
@@ -34,7 +37,7 @@ impl Menu {
     /// outside, takes the tranquilizer back off.
     pub(super) fn update_tranq_ask(&mut self, input: &Input) {
         let (panel_r, buttons) = if self.screen == Screen::Terminal {
-            (TERM_PANEL, TERM_BUTTONS)
+            self.term_tranq_rects()
         } else {
             (PANEL, BUTTONS)
         };
@@ -95,11 +98,21 @@ impl Menu {
             return self.cursor.filter(|_| input.clicked);
         }
         let tap = self.ui.gesture.tap?;
+        let (panel, buttons) = self.term_tranq_rects();
         let part = |p| {
-            let button = TERM_BUTTONS.iter().position(|&b| inside(Some(p), b));
-            (button, inside(Some(p), TERM_PANEL))
+            let button = buttons.iter().position(|&b| inside(Some(p), b));
+            (button, inside(Some(p), panel))
         };
         (part(tap.start) == part(tap.end)).then_some(tap.end)
+    }
+
+    /// The terminal's panel and buttons (Half, Full).
+    pub(super) fn term_tranq_rects(&self) -> (Rect, [Rect; 2]) {
+        if self.ui.compact {
+            (COMPACT_PANEL, COMPACT_BUTTONS)
+        } else {
+            (TERM_PANEL, TERM_BUTTONS)
+        }
     }
 
     fn cancel_tranq_ask(&mut self) {
@@ -111,7 +124,8 @@ impl Menu {
 
     pub(super) fn draw_tranq_ask(&self, out: &mut Vec<Sprite>) {
         if self.screen == Screen::Terminal {
-            self.draw_term_tranq_ask(out, TERM_PANEL, TERM_BUTTONS);
+            let (panel, buttons) = self.term_tranq_rects();
+            self.draw_term_tranq_ask(out, panel, buttons);
             return;
         }
         self.fill(out, (0.0, 0.0, 800.0, 600.0), [0.0, 0.0, 0.0, 0.5]);

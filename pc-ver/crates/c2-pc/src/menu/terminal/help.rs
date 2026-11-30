@@ -76,12 +76,13 @@ pub(super) fn key_help(action: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::options::{Opt, GAME_OPTS, MOUSE_OPTS, VIDEO_OPTS};
+    use super::super::super::options::{Opt, GAME_OPTS, LARGE_MENU, MOUSE_OPTS, VIDEO_OPTS};
     use super::*;
 
     #[test]
     fn every_option_has_a_help_line() {
-        for o in GAME_OPTS.iter().chain(&VIDEO_OPTS).chain(&MOUSE_OPTS) {
+        let all = GAME_OPTS.iter().chain(&VIDEO_OPTS).chain(&MOUSE_OPTS);
+        for o in all.chain([&LARGE_MENU]) {
             let name = match o {
                 Opt::Slider(n, _)
                 | Opt::Toggle(n, _, _)

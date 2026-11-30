@@ -74,6 +74,7 @@ impl Menu {
         color: [f32; 4],
         t: &str,
     ) {
+        let px = self.text_size(px);
         let (s, ox, oy) = self.canvas();
         let (x, y) = (ox + x * s, oy + y * s);
         out.extend(self.hud.label(x + s, y + s, px * s, SHADOW, t));
@@ -81,7 +82,7 @@ impl Menu {
     }
 
     pub(super) fn text_width(&self, px: f32, t: &str) -> f32 {
-        self.hud.label_width(px, t)
+        self.hud.label_width(self.text_size(px), t)
     }
 
     pub(super) fn image(&self, out: &mut Vec<Sprite>, id: Option<usize>, r: Rect) {

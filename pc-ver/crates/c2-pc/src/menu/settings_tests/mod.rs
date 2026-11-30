@@ -16,6 +16,7 @@ use super::*;
 use crate::pad_cursor::PadCursor;
 use crate::scene::Scene;
 
+mod compact;
 mod pad;
 mod touch;
 
@@ -62,7 +63,7 @@ fn game(root: &Path) -> PathBuf {
 /// A menu and the input devices that drive it.
 struct Rig {
     gpu: Gpu,
-    _target: crate::gpu::Target,
+    target: crate::gpu::Target,
     m: Menu,
     cursor: PadCursor,
     pads: c2_pad::Pads,
@@ -86,7 +87,7 @@ impl Rig {
             pads: c2_pad::Pads::new(),
             input: Input::default(),
             gpu,
-            _target: target,
+            target,
             m,
         }
     }
@@ -294,6 +295,24 @@ impl Rig {
 
     fn shows(&mut self, part: &str) -> bool {
         self.text().iter().any(|l| l.contains(part))
+    }
+
+    /// Writes the screen as drawn to `NAME.png` in the folder
+    /// `C2_MENU_SHOTS` names (nothing without it), for looking at layouts.
+    fn snapshot(&mut self, name: &str) {
+        let Some(dir) = std::env::var_os("C2_MENU_SHOTS") else {
+            return;
+        };
+        let crate::gpu::Target::Offscreen { texture } = &self.target else {
+            return;
+        };
+        let view = texture.create_view(&Default::default());
+        let frame = crate::gpu::Frame::new(&self.gpu, (800, 600));
+        crate::scene::render(&self.gpu, &mut self.m, &view, &frame);
+        let rgba = self.gpu.read_rgba(texture).unwrap();
+        let png = crate::png::encode_rgba(800, 600, &rgba);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(Path::new(&dir).join(format!("{name}.png")), png).unwrap();
     }
 
     /// The options row named `name`, on the tab shown.

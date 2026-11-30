@@ -189,7 +189,7 @@ impl Menu {
         };
         let (pg, t, stage) = (self.prep_geom(), &v.term, v.prep.stage);
         let mut out = vec![
-            (self.geom().back(), PrepHit::Back),
+            (self.back_rect(), PrepHit::Back),
             (pg.button(stage), PrepHit::Use),
             (pg.prev(), PrepHit::Prev),
             (pg.next(), PrepHit::Next),
@@ -394,7 +394,8 @@ impl Menu {
     /// shown lit; the account at the right in yellow.
     fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
         let corp = "DINOHUNT CORP // DHC-OS";
-        let mut x = g.l + self.text_width(PX, corp) + 24.0;
+        // Compact: past the Back button at the top left (`term_frame`).
+        let mut x = g.l + self.sized(self.text_width(PX, corp) + 24.0, 144.0);
         let worlds = !prep.groups(t).is_empty();
         for s in Stage::ALL {
             if s == Stage::World && !worlds {

@@ -6,7 +6,7 @@ use c2_core::dhc::terminal::Screen as TScreen;
 
 use super::gesture::Sample;
 use super::*;
-use super::{draw, files, skin_box};
+use super::{files, skin_box};
 
 /// What tells one page from another: a press that came down on one does
 /// nothing on the next.
@@ -105,6 +105,9 @@ impl Menu {
     /// Scrolls the list a vertical drag came down on.
     pub(super) fn drag_scroll(&mut self) {
         let g = self.geom();
+        // A fact's line is not a fixed height compact; a drag moves by one
+        // about as tall as most.
+        let line = self.sized(files::LINE_H, 36.0);
         let (_, tile) = self.skin_tile_size();
         let skin_vis = self.skin_rows_visible();
         let Some(v) = &mut self.term else { return };
@@ -118,15 +121,15 @@ impl Menu {
         match t.screen {
             TScreen::Setup => {
                 let n = t.listed(t.tab).len();
-                let rows = gesture.rows(g.list(), draw::ROW);
-                let max = n.saturating_sub(draw::visible_rows());
+                let rows = gesture.rows(g.list(), g.row());
+                let max = n.saturating_sub(g.list_rows());
                 moved(&mut v.first[t.tab.index()], rows, max);
             }
             TScreen::Specimens => {
                 let tab = t.index_tab();
                 let n = t.index_view(tab).len();
-                let rows = gesture.rows(g.index_list(), files::ROW);
-                let max = n.saturating_sub(files::index_rows());
+                let rows = gesture.rows(g.index_list(), g.row());
+                let max = n.saturating_sub(g.index_rows());
                 moved(&mut v.index_first[tab.index()], rows, max);
             }
             TScreen::Specimen if t.skin_picker().is_some() => {
@@ -137,7 +140,7 @@ impl Menu {
             }
             // The facts are kept within the file by `file_first`.
             TScreen::Specimen => {
-                let rows = gesture.rows(g.file_facts(), files::LINE_H);
+                let rows = gesture.rows(g.file_facts(), line);
                 moved(&mut v.file_scroll, rows, usize::MAX);
             }
             _ => {}

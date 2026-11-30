@@ -4,7 +4,9 @@
 //! opens the trophies' confirmation. A pointer on a slider's track sets it;
 //! anywhere else on the row only focuses it.
 
+use super::geom::Geom;
 use super::gesture::Tap;
+use super::option_rows::{self, Item};
 use super::*;
 
 /// A row the focus can rest on.
@@ -16,15 +18,22 @@ pub(in crate::menu) enum Target {
 }
 
 /// The slider's track on row `r`: the drawn bar, as tall as the row.
-pub(in crate::menu) fn slider_track(r: Rect) -> Rect {
-    (r.0 + r.2 - 128.0 - 8.0, r.1, 128.0, r.3)
+pub(super) fn slider_track(g: Geom, r: Rect) -> Rect {
+    let w = if g.compact { 260.0 } else { 128.0 };
+    (r.0 + r.2 - w - 8.0, r.1, w, r.3)
+}
+
+/// The value the slider with `track` takes at `x`.
+fn track_value(track: Rect, x: f32) -> i32 {
+    (((x - track.0 - 4.0) / (track.2 - 8.0)) * 255.0).clamp(0.0, 255.0) as i32
 }
 
 /// Whether tap `t` came down and lifted on the same row.
-fn inside_same(targets: &[(Target, Rect)], t: Tap) -> bool {
+fn inside_same(targets: &[(Target, Option<Rect>)], t: Tap) -> bool {
     targets
         .iter()
-        .any(|&(_, r)| inside(Some(t.start), r) && inside(Some(t.end), r))
+        .filter_map(|&(_, r)| r)
+        .any(|r| inside(Some(t.start), r) && inside(Some(t.end), r))
 }
 
 /// The values the count of secret animals steps through (it is a number,
@@ -65,19 +74,50 @@ pub(in crate::menu) fn pc_slider_step(name: &str, v: i32, dir: i32) -> i32 {
 }
 
 impl Menu {
-    /// The shown tab's focusable rows in order: the key bindings, then the
-    /// other rows (headings take no focus).
-    pub(in crate::menu) fn term_option_targets(&self) -> Vec<(Target, Rect)> {
-        let keys = self
-            .key_rows()
+    /// The shown tab's focusable rows in order, with where they are (none:
+    /// scrolled out of view). Headings take no focus.
+    pub(in crate::menu) fn term_option_targets(&self) -> Vec<(Target, Option<Rect>)> {
+        self.term_rows()
             .into_iter()
-            .map(|(i, r)| (Target::Key(i), r));
-        let rows = self
-            .option_rows()
-            .into_iter()
-            .filter(|(o, _)| !matches!(o, Opt::Header(_)))
-            .map(|(o, r)| (Target::Row(o), r));
-        keys.chain(rows).collect()
+            .filter_map(|p| match p.item {
+                Item::Key(i) => Some((Target::Key(i), p.rect)),
+                Item::Row(Opt::Header(_)) => None,
+                Item::Row(o) => Some((Target::Row(o), p.rect)),
+            })
+            .collect()
+    }
+
+    /// Scrolls the compact tab so that focus `focus` shows.
+    fn show_option(&mut self, focus: usize) {
+        if !self.ui.compact {
+            return;
+        }
+        let rows = self.term_rows();
+        let at = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !matches!(p.item, Item::Row(Opt::Header(_))))
+            .nth(focus)
+            .map(|(i, _)| i);
+        let visible = self.geom().opt_rows();
+        if let Some(at) = at {
+            self.ui.opt_first = option_rows::show_row(&rows, self.ui.opt_first, at, visible);
+        }
+    }
+
+    /// The wheel, or a drag down the rows, scrolls the compact tab.
+    fn scroll_term_options(&mut self, input: &Input) {
+        let g = self.geom();
+        if !g.compact {
+            self.ui.opt_first = 0;
+            return;
+        }
+        let mut rows = self.ui.gesture.rows(g.opt_wide(), g.row());
+        if input.scroll.abs() >= 0.5 {
+            rows -= input.scroll.signum() as isize;
+        }
+        let max = self.term_rows().len().saturating_sub(g.opt_rows());
+        self.ui.opt_first = self.ui.opt_first.saturating_add_signed(rows).min(max);
     }
 
     /// Unlocked trophies in the room.
@@ -106,29 +146,33 @@ impl Menu {
             }
             return;
         }
-        if input.pressed(KeyCode::Escape) || self.tapped(self.geom().back()) {
+        if input.pressed(KeyCode::Escape) || self.tapped(self.back_rect()) {
             self.store_me();
             self.pc.store();
             self.drag = None;
-            self.ui.opt_focus = 0;
+            (self.ui.opt_focus, self.ui.opt_first) = (0, 0);
             self.go_home();
             return;
         }
         if self.term_options_tabs(input) {
             return;
         }
+        self.scroll_term_options(input);
         let targets = self.term_option_targets();
         let Some(last) = targets.len().checked_sub(1) else {
             return;
         };
         let mut focus = self.ui.opt_focus.min(last);
-        if input.pressed(KeyCode::ArrowUp) {
+        let up = input.pressed(KeyCode::ArrowUp);
+        let down = input.pressed(KeyCode::ArrowDown);
+        if up {
             focus = focus.saturating_sub(1);
         }
-        if input.pressed(KeyCode::ArrowDown) {
+        if down {
             focus = (focus + 1).min(last);
         }
-        let at = |p: Option<(f32, f32)>| targets.iter().position(|(_, r)| inside(p, *r));
+        let on = |p, r: Option<Rect>| r.is_some_and(|r| inside(p, r));
+        let at = |p| targets.iter().position(|&(_, r)| on(p, r));
         let hover = self.ui.moved && !input.mouse_down && !input.touching();
         if let Some(i) = at(self.cursor).filter(|_| hover) {
             focus = i;
@@ -141,6 +185,10 @@ impl Menu {
         let enter = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
             .into_iter()
             .any(|k| input.pressed(k));
+        // The keys bring their row into view.
+        if up || down || dir != 0 || enter {
+            self.show_option(focus);
+        }
         if enter {
             self.term_option_activate(targets[focus].0);
         }
@@ -155,7 +203,12 @@ impl Menu {
     /// The pointer on the rows: a tap picks one, and a slider's track
     /// takes its value from the mouse as it goes down, from a finger as it
     /// taps or drags across. Returns the row it focused.
-    fn term_option_press(&mut self, input: &Input, targets: &[(Target, Rect)]) -> Option<usize> {
+    fn term_option_press(
+        &mut self,
+        input: &Input,
+        targets: &[(Target, Option<Rect>)],
+    ) -> Option<usize> {
+        let g = self.geom();
         let gesture = &self.ui.gesture;
         let (tap, drag, at) = (gesture.tap, gesture.drag, gesture.position());
         let mouse = input.clicked && !input.touching();
@@ -163,7 +216,7 @@ impl Menu {
         let track = |p: Option<(f32, f32)>| {
             targets.iter().enumerate().find_map(|(i, &(t, r))| match t {
                 Target::Row(o @ (Opt::Slider(..) | Opt::PcSlider(..)))
-                    if inside(p, slider_track(r)) =>
+                    if r.is_some_and(|r| inside(p, slider_track(g, r))) =>
                 {
                     Some((i, o))
                 }
@@ -190,7 +243,9 @@ impl Menu {
         if !input.mouse_down && self.ui.gesture.followed().is_none() {
             self.drag = None;
         }
-        let tapped = targets.iter().position(|&(_, r)| self.tapped(r));
+        let tapped = targets
+            .iter()
+            .position(|&(_, r)| r.is_some_and(|r| self.tapped(r)));
         if let Some(i) = tapped {
             focus = Some(i);
             match targets[i].0 {
@@ -205,9 +260,15 @@ impl Menu {
     /// Left (`dir` -1) or right on row `focus`: a slider steps, a switch
     /// flips, a key binding moves across to the mouse's column. Returns the
     /// row focused afterwards.
-    fn term_option_turn(&mut self, targets: &[(Target, Rect)], focus: usize, dir: i32) -> usize {
+    fn term_option_turn(
+        &mut self,
+        targets: &[(Target, Option<Rect>)],
+        focus: usize,
+        dir: i32,
+    ) -> usize {
         match targets[focus].0 {
-            Target::Key(_) if dir > 0 => targets
+            // The normal sizes' two columns: right goes to the mouse's.
+            Target::Key(_) if dir > 0 && !self.ui.compact => targets
                 .iter()
                 .position(|(t, _)| matches!(t, Target::Row(_)))
                 .unwrap_or(focus),
@@ -268,7 +329,8 @@ impl Menu {
             (Opt::PcSlider(a, _), Opt::PcSlider(b, _)) if *a == b => Some(*r),
             _ => None,
         });
-        let Some(v) = row.map(|r| super::super::options::slider_at(r, x)) else {
+        let g = self.geom();
+        let Some(v) = row.map(|r| track_value(slider_track(g, r), x)) else {
             return;
         };
         match held {

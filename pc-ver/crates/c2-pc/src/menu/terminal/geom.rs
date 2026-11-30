@@ -3,14 +3,20 @@
 //! the content stretches to the window's edges (the centre stays at 400),
 //! so the terminal fills a phone or a widescreen instead of sitting in a
 //! letterboxed 800x600 box. Heights stay as designed.
+//!
+//! The compact sizes (`metrics.rs` chooses them) are for small screens:
+//! list rows and tabs [`TOUCH`] units tall, main buttons [`PRIMARY`], text
+//! [`COMPACT_TEXT`], and a Back button at the bottom left.
 
 use super::*;
 
-/// The content's left edge and width, in canvas units.
+/// The content's left edge and width, in canvas units, and whether the
+/// compact sizes are in use.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::menu) struct Geom {
     pub l: f32,
     pub w: f32,
+    pub compact: bool,
 }
 
 /// Margin between the window's edge and the content.
@@ -20,7 +26,18 @@ const MARGIN: f32 = 16.0;
 pub(in crate::menu) const DESIGN_W: f32 = 768.0;
 const GAP: f32 = 12.0;
 const TAB_W: f32 = 126.0;
-const OPT_TAB_W: f32 = 144.0;
+const OPT_TAB_W: f32 = 138.0;
+/// A compact row's, tab's or small button's height.
+pub(in crate::menu) const TOUCH: f32 = 56.0;
+/// A compact main button's height.
+pub(in crate::menu) const PRIMARY: f32 = 72.0;
+/// The smallest compact text.
+pub(in crate::menu) const COMPACT_TEXT: f32 = 18.0;
+/// The compact tabs' top, and the content under them.
+const TABS_Y: f32 = 38.0;
+const BODY_Y: f32 = TABS_Y + TOUCH + 6.0;
+/// The top of the compact bottom bar (Back and the hints).
+const BAR_Y: f32 = 542.0;
 
 impl Geom {
     /// The geometry for a window `win_w` canvas units wide (never
@@ -30,7 +47,32 @@ impl Geom {
         Geom {
             l: (CW - win_w) / 2.0 + MARGIN,
             w: win_w - 2.0 * MARGIN,
+            compact: false,
         }
+    }
+
+    /// The same panels in the compact sizes, or not.
+    pub(in crate::menu) fn sized(self, compact: bool) -> Self {
+        Geom { compact, ..self }
+    }
+
+    /// `normal`, or `compact` in the compact sizes.
+    fn pick<T>(self, normal: T, compact: T) -> T {
+        if self.compact {
+            compact
+        } else {
+            normal
+        }
+    }
+
+    /// A list row's height (the setup, the index, the options).
+    pub(in crate::menu) fn row(self) -> f32 {
+        self.pick(20.0, TOUCH)
+    }
+
+    /// The top of the status bar.
+    pub(in crate::menu) fn status_y(self) -> f32 {
+        self.pick(568.0, BAR_Y)
     }
 
     pub(in crate::menu) fn right(self) -> f32 {
@@ -54,16 +96,28 @@ impl Geom {
     }
 
     pub(in crate::menu) fn back(self) -> Rect {
-        (self.l - 4.0, 572.0, 120.0, 22.0)
+        self.pick(
+            (self.l - 4.0, 572.0, 120.0, 22.0),
+            (self.l - 4.0, BAR_Y + 1.0, 140.0, TOUCH),
+        )
     }
 
     pub(in crate::menu) fn tab(self, i: usize) -> Rect {
-        (self.l + i as f32 * (TAB_W + 6.0), 44.0, TAB_W, 24.0)
+        let w = (self.w - 3.0 * 6.0) / 4.0;
+        self.pick(
+            (self.l + i as f32 * (TAB_W + 6.0), 44.0, TAB_W, 24.0),
+            (self.l + i as f32 * (w + 6.0), TABS_Y, w, TOUCH),
+        )
     }
 
     /// The options' tabs, wider than the setup's for their names.
     pub(in crate::menu) fn opt_tab(self, i: usize) -> Rect {
-        (self.l + i as f32 * (OPT_TAB_W + 6.0), 44.0, OPT_TAB_W, 24.0)
+        // Five compact tabs: GAME is split in two.
+        let w = (self.w - 4.0 * 4.0) / 5.0;
+        self.pick(
+            (self.l + i as f32 * (OPT_TAB_W + 6.0), 44.0, OPT_TAB_W, 24.0),
+            (self.l + i as f32 * (w + 4.0), TABS_Y, w, TOUCH),
+        )
     }
 
     /// The main menu's left edge for its entries' text, and a row.
@@ -72,26 +126,48 @@ impl Geom {
     }
 
     pub(in crate::menu) fn main_row(self, i: usize) -> Rect {
-        (
-            self.main_x() - 8.0,
-            120.0 + i as f32 * 32.0 - 6.0,
-            320.0,
-            28.0,
+        let x = self.main_x() - 8.0;
+        self.pick(
+            (x, 120.0 + i as f32 * 32.0 - 6.0, 320.0, 28.0),
+            // Nine entries fit between the title and the bottom bar.
+            (self.l, 36.0 + i as f32 * TOUCH, 360.0, TOUCH),
         )
     }
 
     /// The main menu's file panel, at the right.
     pub(in crate::menu) fn file_panel(self) -> Rect {
-        (self.right() - 364.0, 112.0, 364.0, 240.0)
+        self.pick(
+            (self.right() - 364.0, 112.0, 364.0, 240.0),
+            (self.right() - 364.0, 40.0, 364.0, 300.0),
+        )
     }
 
     pub(in crate::menu) fn list(self) -> Rect {
-        (self.l, 76.0, self.left_w(), 392.0)
+        let w = self.left_w();
+        self.pick((self.l, 76.0, w, 392.0), (self.l, BODY_Y, w, 436.0))
+    }
+
+    /// The setup list's rows that show at once.
+    pub(in crate::menu) fn list_rows(self) -> usize {
+        let pad = self.pick(16.0, 4.0);
+        ((self.list().3 - pad) / self.row()) as usize
+    }
+
+    /// The setup's row `row` of those shown.
+    pub(in crate::menu) fn list_row(self, row: usize) -> Rect {
+        let l = self.list();
+        let (x, y) = self.pick((4.0, 8.0), (2.0, 2.0));
+        (
+            l.0 + x,
+            l.1 + y + row as f32 * self.row(),
+            l.2 - 2.0 * x,
+            self.row(),
+        )
     }
 
     pub(in crate::menu) fn detail(self) -> Rect {
         let (x, w) = self.right_panel();
-        (x, 76.0, w, 392.0)
+        self.pick((x, 76.0, w, 392.0), (x, BODY_Y, w, 214.0))
     }
 
     pub(in crate::menu) fn budget(self) -> Rect {
@@ -102,8 +178,18 @@ impl Geom {
         (self.l + 12.0, 506.0, (self.w - 208.0).min(560.0), 12.0)
     }
 
+    /// Compact: chip `i` of the three under the detail panel; the third
+    /// is wider for its longer name.
+    fn chip(self, i: usize) -> Rect {
+        let (x, w) = self.right_panel();
+        let third = 156.0;
+        let cw = (w - third - 2.0 * 6.0) / 2.0;
+        let width = if i == 2 { third } else { cw };
+        (x + i as f32 * (cw + 6.0), 384.0, width, TOUCH)
+    }
+
     pub(in crate::menu) fn time(self) -> Rect {
-        (self.l + 8.0, 524.0, 180.0, 18.0)
+        self.pick((self.l + 8.0, 524.0, 180.0, 18.0), self.chip(0))
     }
 
     pub(in crate::menu) fn earnings_x(self) -> f32 {
@@ -111,93 +197,193 @@ impl Geom {
     }
 
     pub(in crate::menu) fn tranq(self) -> Rect {
-        (self.l + 334.0, 524.0, 110.0, 18.0)
+        self.pick((self.l + 334.0, 524.0, 110.0, 18.0), self.chip(1))
     }
 
     pub(in crate::menu) fn observer(self) -> Rect {
-        (self.l + 454.0, 524.0, 130.0, 18.0)
+        self.pick((self.l + 454.0, 524.0, 130.0, 18.0), self.chip(2))
     }
 
     pub(in crate::menu) fn deploy(self) -> Rect {
-        (self.right() - 172.0, 494.0, 160.0, 56.0)
+        let (x, w) = self.right_panel();
+        self.pick(
+            (self.right() - 172.0, 494.0, 160.0, 56.0),
+            (x, 456.0, w, PRIMARY),
+        )
     }
 
     /// The specimen index's list (left) and the focused animal (right).
     pub(in crate::menu) fn index_list(self) -> Rect {
-        (self.l, 76.0, self.left_w(), 484.0)
+        let w = self.left_w();
+        self.pick(
+            (self.l, 76.0, w, 484.0),
+            (self.l, BODY_Y + TOUCH + 6.0, w, 376.0),
+        )
     }
 
-    /// The index's search box (top of its list), the clear button beside
-    /// it, and its three filter chips beneath.
+    /// The index's rows that show at once.
+    pub(in crate::menu) fn index_rows(self) -> usize {
+        // The normal list has the search box and chips above its rows.
+        let above = self.pick(72.0, 4.0);
+        ((self.index_list().3 - above) / self.row()) as usize
+    }
+
+    /// The index's row `row` of those shown.
+    pub(in crate::menu) fn index_row(self, row: usize) -> Rect {
+        let l = self.index_list();
+        let (x, y) = self.pick((4.0, 64.0), (2.0, 2.0));
+        (
+            l.0 + x,
+            l.1 + y + row as f32 * self.row(),
+            l.2 - 2.0 * x,
+            self.row(),
+        )
+    }
+
+    /// The index's search box (top of its list; compact: its own row
+    /// above both panels), the clear button beside it, and its three filter
+    /// chips.
     pub(in crate::menu) fn index_search(self) -> Rect {
         let l = self.index_list();
-        (l.0 + 4.0, l.1 + 8.0, l.2 - 8.0 - 28.0 - 4.0, 22.0)
+        self.pick(
+            (l.0 + 4.0, l.1 + 8.0, l.2 - 8.0 - 28.0 - 4.0, 22.0),
+            (self.l, BODY_Y, 220.0, TOUCH),
+        )
     }
 
     pub(in crate::menu) fn index_clear(self) -> Rect {
         let l = self.index_list();
-        (l.0 + l.2 - 4.0 - 28.0, l.1 + 8.0, 28.0, 22.0)
+        self.pick(
+            (l.0 + l.2 - 4.0 - 28.0, l.1 + 8.0, 28.0, 22.0),
+            (self.l + 224.0, BODY_Y, TOUCH, TOUCH),
+        )
     }
 
     pub(in crate::menu) fn index_chip(self, i: usize) -> Rect {
         let l = self.index_list();
         let w = (l.2 - 8.0 - 2.0 * 4.0) / 3.0;
-        (l.0 + 4.0 + i as f32 * (w + 4.0), l.1 + 36.0, w, 22.0)
+        let cw = (self.w - 286.0 - 2.0 * 4.0) / 3.0;
+        self.pick(
+            (l.0 + 4.0 + i as f32 * (w + 4.0), l.1 + 36.0, w, 22.0),
+            (self.l + 286.0 + i as f32 * (cw + 4.0), BODY_Y, cw, TOUCH),
+        )
     }
 
     pub(in crate::menu) fn index_detail(self) -> Rect {
         let (x, w) = self.right_panel();
-        (x, 76.0, w, 484.0)
+        let list = self.index_list();
+        (x, list.1, w, list.3)
     }
 
     /// A file's picture or 3D specimen and its description (left), and
     /// its facts (right).
     pub(in crate::menu) fn file_pic(self) -> Rect {
-        (self.l, 76.0, self.left_w(), 260.0)
+        let w = self.left_w();
+        self.pick((self.l, 76.0, w, 260.0), (self.l, 40.0, w, 262.0))
     }
 
     pub(in crate::menu) fn file_text(self) -> Rect {
-        (self.l, 344.0, self.left_w(), 216.0)
+        let w = self.left_w();
+        self.pick((self.l, 344.0, w, 216.0), (self.l, 308.0, w, 230.0))
     }
 
     pub(in crate::menu) fn file_facts(self) -> Rect {
         let (x, w) = self.right_panel();
-        (x, 76.0, w, 484.0)
+        self.pick((x, 76.0, w, 484.0), (x, 40.0, w, 498.0))
     }
 
     /// Hunter records (left) and the ID panel (right).
     pub(in crate::menu) fn records(self) -> Rect {
-        (self.l, 76.0, self.left_w(), 420.0)
+        let w = self.left_w();
+        self.pick((self.l, 76.0, w, 420.0), (self.l, 40.0, w, 498.0))
+    }
+
+    /// The hunter records that show at once.
+    pub(in crate::menu) fn record_rows(self) -> usize {
+        ((self.records().3 - 38.0) / self.row_of_records()) as usize
+    }
+
+    /// A hunter list row's height.
+    pub(in crate::menu) fn row_of_records(self) -> f32 {
+        self.pick(28.0, TOUCH)
+    }
+
+    /// The hunter list's row `row` of those shown.
+    pub(in crate::menu) fn record_row(self, row: usize) -> Rect {
+        let r = self.records();
+        let h = self.row_of_records();
+        (
+            r.0 + 6.0,
+            r.1 + 34.0 + row as f32 * h,
+            r.2 - 12.0,
+            h - self.pick(4.0, 0.0),
+        )
     }
 
     pub(in crate::menu) fn id_panel(self) -> Rect {
         let (x, w) = self.right_panel();
-        (x, 76.0, w, 420.0)
+        let r = self.records();
+        (x, r.1, w, r.3)
     }
 
     pub(in crate::menu) fn id_field(self) -> Rect {
         let p = self.id_panel();
-        (p.0 + 12.0, 118.0, p.2 - 24.0, 30.0)
+        self.pick(
+            (p.0 + 12.0, 118.0, p.2 - 24.0, 30.0),
+            (p.0 + 12.0, 76.0, p.2 - 24.0, 44.0),
+        )
     }
 
     pub(in crate::menu) fn login(self) -> Rect {
         let p = self.id_panel();
-        (p.0 + 12.0, 440.0, 176.0, 44.0)
+        self.pick(
+            (p.0 + 12.0, 440.0, 176.0, 44.0),
+            (p.0 + 12.0, 378.0, p.2 - 24.0, PRIMARY),
+        )
     }
 
     pub(in crate::menu) fn delete(self) -> Rect {
         let p = self.id_panel();
-        (p.0 + p.2 - 188.0, 440.0, 176.0, 44.0)
+        self.pick(
+            (p.0 + p.2 - 188.0, 440.0, 176.0, 44.0),
+            (p.0 + 12.0, 458.0, p.2 - 24.0, PRIMARY),
+        )
+    }
+
+    /// A prompt's panel, and its Yes and No buttons.
+    pub(in crate::menu) fn prompt_panel(self) -> Rect {
+        self.pick((100.0, 90.0, 600.0, 410.0), (60.0, 44.0, 680.0, 474.0))
+    }
+
+    pub(in crate::menu) fn yes(self) -> Rect {
+        self.pick((220.0, 440.0, 170.0, 44.0), (150.0, 432.0, 240.0, PRIMARY))
+    }
+
+    pub(in crate::menu) fn no(self) -> Rect {
+        self.pick((410.0, 440.0, 170.0, 44.0), (410.0, 432.0, 240.0, PRIMARY))
     }
 
     /// The options panel under the tabs, its one wide column, and the
     /// CONTROLS tab's two.
     pub(in crate::menu) fn opt_panel(self) -> Rect {
-        (self.l, 76.0, self.w, 484.0)
+        let compact_y = TABS_Y + TOUCH;
+        self.pick(
+            (self.l, 76.0, self.w, 484.0),
+            (self.l, compact_y, self.w, BAR_Y - compact_y),
+        )
     }
 
     pub(in crate::menu) fn opt_wide(self) -> Rect {
-        (self.l + 20.0, 88.0, self.w - 40.0, 464.0)
+        let p = self.opt_panel();
+        self.pick(
+            (self.l + 20.0, 88.0, self.w - 40.0, 464.0),
+            (self.l + 20.0, p.1, self.w - 40.0, p.3),
+        )
+    }
+
+    /// The compact options' rows that show at once.
+    pub(in crate::menu) fn opt_rows(self) -> usize {
+        (self.opt_wide().3 / self.row()) as usize
     }
 
     pub(in crate::menu) fn opt_cols(self) -> [Rect; 2] {
@@ -218,7 +404,7 @@ impl Menu {
         } else {
             self.screen_size.0 as f32 / s
         };
-        Geom::for_width(win_w)
+        Geom::for_width(win_w).sized(self.ui.compact)
     }
 }
 
@@ -237,11 +423,78 @@ mod tests {
         assert_eq!(g.file_panel(), (420.0, 112.0, 364.0, 240.0));
         assert_eq!(g.opt_cols()[1], (424.0, 88.0, 340.0, 464.0));
         assert_eq!(g.delete(), (596.0, 440.0, 176.0, 44.0));
+        assert_eq!((g.list_rows(), g.index_rows()), (18, 20));
+        assert_eq!(g.list_row(0), (20.0, 84.0, 364.0, 20.0));
+        assert_eq!(g.index_row(0), (20.0, 140.0, 364.0, 20.0));
+        assert_eq!(g.record_row(1), (22.0, 138.0, 360.0, 24.0));
         // The field manual's panels sit side by side above the status bar.
         let (pic, text, facts) = (g.file_pic(), g.file_text(), g.file_facts());
         assert!(pic.1 + pic.3 < text.1 && text.1 + text.3 <= 568.0);
         assert!(pic.0 + pic.2 < facts.0 && facts.1 + facts.3 <= 568.0);
         assert_eq!(g.index_detail(), facts);
+    }
+
+    fn apart(a: Rect, b: Rect) -> bool {
+        a.0 + a.2 <= b.0 || b.0 + b.2 <= a.0 || a.1 + a.3 <= b.1 || b.1 + b.3 <= a.1
+    }
+
+    /// Each compact screen's targets are finger sized, apart and on the
+    /// canvas.
+    #[test]
+    fn compact_targets_are_finger_sized_and_apart() {
+        for win in [CW, 1330.0] {
+            let g = Geom::for_width(win).sized(true);
+            let tabs = |n| (0..n).map(move |i| g.tab(i));
+            let screens: [(&str, Vec<Rect>); 7] = [
+                (
+                    "main",
+                    (0..9).map(|i| g.main_row(i)).chain([g.back()]).collect(),
+                ),
+                (
+                    "setup",
+                    tabs(4)
+                        .chain((0..g.list_rows()).map(|i| g.list_row(i)))
+                        .chain([g.time(), g.tranq(), g.observer(), g.deploy(), g.back()])
+                        .collect(),
+                ),
+                (
+                    "index",
+                    tabs(3)
+                        .chain((0..g.index_rows()).map(|i| g.index_row(i)))
+                        .chain((0..3).map(|i| g.index_chip(i)))
+                        .chain([g.index_search(), g.index_clear(), g.back()])
+                        .collect(),
+                ),
+                (
+                    "records",
+                    (0..g.record_rows())
+                        .map(|i| g.record_row(i))
+                        .chain([g.login(), g.delete(), g.back()])
+                        .collect(),
+                ),
+                ("prompt", vec![g.yes(), g.no(), g.back()]),
+                (
+                    "options",
+                    (0..5).map(|i| g.opt_tab(i)).chain([g.back()]).collect(),
+                ),
+                ("file", vec![g.file_pic(), g.file_text(), g.file_facts()]),
+            ];
+            for (screen, rects) in screens {
+                for (i, &a) in rects.iter().enumerate() {
+                    assert!(a.3 >= TOUCH && a.2 >= TOUCH, "{screen} {a:?}");
+                    assert!(
+                        a.0 >= g.l - 4.0 && a.0 + a.2 <= g.right() + 4.0,
+                        "{screen} {a:?}"
+                    );
+                    assert!(a.1 >= 34.0 && a.1 + a.3 <= CH, "{screen} {a:?}");
+                    for &b in &rects[i + 1..] {
+                        assert!(apart(a, b), "{screen}: {a:?} {b:?}");
+                    }
+                }
+            }
+            assert!(g.deploy().3 >= PRIMARY && g.login().3 >= PRIMARY);
+            assert_eq!(g.opt_rows(), 8);
+        }
     }
 
     /// A wide window is filled edge to edge, mirrored about the centre.

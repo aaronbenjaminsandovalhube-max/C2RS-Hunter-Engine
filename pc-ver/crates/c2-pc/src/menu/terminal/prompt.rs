@@ -4,7 +4,6 @@
 //! the pad's A answers it; Y and N still answer directly, and Escape or B
 //! is No.
 
-use super::login::{NO, YES};
 use super::*;
 
 /// The prompts' key line.
@@ -32,22 +31,23 @@ impl Menu {
             *focus = !*focus;
         }
         // The pointer moves the same focus.
+        let (yes, no) = (self.geom().yes(), self.geom().no());
         if self.ui.moved && !input.touching() {
-            if inside(self.cursor, YES) {
+            if inside(self.cursor, yes) {
                 *focus = true;
-            } else if inside(self.cursor, NO) {
+            } else if inside(self.cursor, no) {
                 *focus = false;
             }
         }
         let enter = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
             .into_iter()
             .any(|k| input.pressed(k));
-        if input.pressed(KeyCode::KeyY) || self.tapped(YES) {
+        if input.pressed(KeyCode::KeyY) || self.tapped(yes) {
             Some(true)
         } else if input.pressed(KeyCode::KeyN)
             || input.pressed(KeyCode::Escape)
-            || self.tapped(NO)
-            || self.tapped(self.geom().back())
+            || self.tapped(no)
+            || self.tapped(self.back_rect())
         {
             Some(false)
         } else {
@@ -104,7 +104,7 @@ impl Menu {
         self.term_text(
             out,
             r.0 + (r.2 - w) / 2.0,
-            r.1 + (r.3 - PX) / 2.0,
+            r.1 + (r.3 - self.text_size(PX)) / 2.0,
             PX,
             ink,
             &text,

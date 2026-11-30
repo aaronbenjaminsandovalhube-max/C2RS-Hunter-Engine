@@ -8,6 +8,11 @@ use super::*;
 
 #[derive(Default)]
 pub(in crate::menu) struct UiState {
+    /// The compact sizes are in use (`metrics.rs`).
+    pub compact: bool,
+    /// The compact options' and the hunter list's first row shown.
+    pub opt_first: usize,
+    pub records_first: usize,
     /// The pointer moved this frame.
     pub moved: bool,
     /// Taps and drags.

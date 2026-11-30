@@ -11,11 +11,6 @@ use super::keyboard::{Field, Keyboard};
 use super::prompt;
 use super::*;
 
-const REC_ROW: f32 = 28.0;
-/// The waiver's and the delete prompt's answers.
-pub(super) const YES: Rect = (220.0, 440.0, 170.0, 44.0);
-pub(super) const NO: Rect = (410.0, 440.0, 170.0, 44.0);
-
 /// The waiver, ours (the original's is a picture).
 const WAIVER: [&str; 10] = [
     "DINOHUNT CORP // HUNTING LICENCE AND LIABILITY WAIVER",
@@ -40,16 +35,30 @@ enum Focus {
     Name,
 }
 
-fn record_rect(records: Rect, i: usize) -> Rect {
-    (
-        records.0 + 6.0,
-        records.1 + 34.0 + i as f32 * REC_ROW,
-        records.2 - 12.0,
-        REC_ROW - 4.0,
-    )
-}
-
 impl Menu {
+    /// The hunter list's entry `i` (the records, then the pad's NEW HUNTER;
+    /// none: scrolled out of view).
+    fn record_rect(&self, i: usize) -> Option<Rect> {
+        let g = self.geom();
+        let row = i.checked_sub(self.ui.records_first)?;
+        (row < g.record_rows()).then(|| g.record_row(row))
+    }
+
+    /// Keeps entry `i` of the hunter list in view.
+    fn show_record(&mut self, i: usize) {
+        let rows = self.geom().record_rows();
+        self.ui.records_first = self.ui.records_first.clamp((i + 1).saturating_sub(rows), i);
+    }
+
+    /// A vertical drag scrolls the hunter list.
+    fn drag_records(&mut self) {
+        let g = self.geom();
+        let rows = self.ui.gesture.rows(g.records(), g.row_of_records());
+        let entries = self.players.len() + usize::from(self.pad_used && self.can_register());
+        let max = entries.saturating_sub(g.record_rows());
+        self.ui.records_first = self.ui.records_first.saturating_add_signed(rows).min(max);
+    }
+
     /// The quit prompt (the terminal's LOG OFF).
     pub(in crate::menu) fn update_term_quit(&mut self, input: &Input) {
         match self.screen_prompt_answer(input) {
@@ -150,6 +159,7 @@ impl Menu {
             self.name.clear();
             self.ui.login_new = true;
         }
+        self.show_record(to);
     }
 
     /// Opens the on-screen keyboard for a new hunter's name.
@@ -166,7 +176,7 @@ impl Menu {
             self.update_name_keyboard(input);
             return;
         }
-        let back = input.pressed(KeyCode::Escape) || self.tapped(self.geom().back());
+        let back = input.pressed(KeyCode::Escape) || self.tapped(self.back_rect());
         if back && self.player.is_some() {
             self.go_home();
             return;
@@ -175,6 +185,7 @@ impl Menu {
             self.update_pad_records(input);
             return;
         }
+        self.drag_records();
         self.type_name(input);
         if !input.typed.is_empty() {
             self.ui.login_new = false;
@@ -182,13 +193,19 @@ impl Menu {
         let n = self.players.len();
         let down = input.pressed(KeyCode::ArrowDown) || input.scroll < 0.0;
         let up = input.pressed(KeyCode::ArrowUp) || input.scroll > 0.0;
-        if n > 0 && down {
-            self.pick_hunter(Some(self.picked.map_or(0, |i| (i + 1).min(n - 1))));
-        } else if n > 0 && up {
-            self.pick_hunter(Some(self.picked.map_or(0, |i| i.saturating_sub(1))));
+        let to = if down {
+            Some(self.picked.map_or(0, |i| (i + 1).min(n.saturating_sub(1))))
+        } else if up {
+            Some(self.picked.map_or(0, |i| i.saturating_sub(1)))
+        } else {
+            None
+        };
+        if let Some(i) = to.filter(|_| n > 0) {
+            self.pick_hunter(Some(i));
+            self.show_record(i);
         }
-        let records = self.geom().records();
-        if let Some(i) = (0..n).find(|&i| self.tapped(record_rect(records, i))) {
+        let on = |i: usize| self.record_rect(i).is_some_and(|r| self.tapped(r));
+        if let Some(i) = (0..n).find(|&i| on(i)) {
             if self.picked == Some(i) {
                 // A second click on the same hunter logs in.
                 self.submit_name();
@@ -336,26 +353,33 @@ impl Menu {
         let title = "TRANQUILIZER AMMO";
         let x = panel.0 + (panel.2 - self.text_width(PX, title)) / 2.0;
         self.text(out, x, panel.1 + 16.0, PX, HI, title);
-        for (i, note) in [
-            "HALF: LETHAL ROUNDS AND DARTS, SWAPPED IN THE HUNT",
-            "FULL: DARTS ONLY, AS THE ORIGINAL",
-        ]
-        .iter()
-        .enumerate()
-        {
-            let x = panel.0 + (panel.2 - self.text_width(SMALL, note)) / 2.0;
-            self.text(out, x, panel.1 + 46.0 + i as f32 * 18.0, SMALL, MD, note);
+        // The notes, wrapped to the panel.
+        let notes = [
+            "HALF: LETHAL ROUNDS AND DARTS, SWAPPED IN THE HUNT".to_string(),
+            "FULL: DARTS ONLY, AS THE ORIGINAL".to_string(),
+        ];
+        let (px, pitch) = (self.text_size(SMALL), self.sized(18.0, 24.0));
+        let mut y = panel.1 + self.sized(46.0, 50.0);
+        for note in notes {
+            for l in wrap(&self.hud, px, panel.2 - 20.0, std::slice::from_ref(&note)) {
+                let x = panel.0 + (panel.2 - self.text_width(SMALL, &l)) / 2.0;
+                self.text(out, x, y, SMALL, MD, &l);
+                y += pitch;
+            }
         }
         for (i, (b, label)) in buttons.iter().zip(["HALF TRANQ", "FULL TRANQ"]).enumerate() {
             self.term_choice(out, *b, label, i == self.ui.tranq_focus, false);
         }
-        let keys = if self.pad_used {
-            "LEFT/RIGHT CHOOSE   [A] ANSWER   [B] NO TRANQUILIZER"
-        } else {
-            "LEFT/RIGHT, ENTER OR H / F ANSWER   ESC NO TRANQUILIZER"
+        let keys = match (self.pad_used, self.ui.compact) {
+            (true, false) => "LEFT/RIGHT CHOOSE   [A] ANSWER   [B] NO TRANQUILIZER",
+            (true, true) => "[A] ANSWER   [B] NO TRANQUILIZER",
+            (false, false) => "LEFT/RIGHT, ENTER OR H / F ANSWER   ESC NO TRANQUILIZER",
+            (false, true) => "TAP OUTSIDE: NO TRANQUILIZER",
         };
-        let x = panel.0 + (panel.2 - self.text_width(SMALL, keys)) / 2.0;
-        self.text(out, x, panel.1 + panel.3 - 22.0, SMALL, LO, keys);
+        let w = self.text_width(SMALL, keys).min(panel.2 - 20.0);
+        let x = panel.0 + (panel.2 - w) / 2.0;
+        let y = panel.1 + panel.3 - self.sized(22.0, 36.0);
+        self.term_text(out, x, y, SMALL, LO, keys, panel.2 - 20.0);
     }
 
     pub(super) fn term_button(
@@ -382,7 +406,10 @@ impl Menu {
     fn draw_term_records(&self, out: &mut Vec<Sprite>) {
         let g = self.geom();
         let (records, id_panel, field) = (g.records(), g.id_panel(), g.id_field());
-        self.text(out, g.l, 50.0, PX, HI, "HUNTER AUTHENTICATION");
+        // Compact, the records start where the title is.
+        if !g.compact {
+            self.text(out, g.l, 50.0, PX, HI, "HUNTER AUTHENTICATION");
+        }
         self.term_box(out, records, PANEL, LINE);
         self.text(
             out,
@@ -394,7 +421,9 @@ impl Menu {
         );
         let focus = self.pad_used.then(|| self.login_focus());
         for (i, p) in self.players.iter().enumerate() {
-            let r = record_rect(records, i);
+            let Some(r) = self.record_rect(i) else {
+                continue;
+            };
             let picked = match focus {
                 Some(f) => f == Focus::Record(i),
                 None => self.picked == Some(i),
@@ -412,12 +441,16 @@ impl Menu {
             let w = self.text_width(SMALL, &score);
             let mark = if picked { ">" } else { " " };
             let name = format!("{:>2}  {}", i + 1, p.player_name().to_uppercase());
-            self.text(out, r.0 + 4.0, r.1 + 6.0, PX, c, mark);
-            self.term_text(out, r.0 + 18.0, r.1 + 6.0, PX, c, &name, r.2 - w - 40.0);
-            self.text(out, r.0 + r.2 - w - 8.0, r.1 + 7.0, SMALL, c, &score);
+            let y = self.row_text_y(r, PX, 6.0);
+            self.text(out, r.0 + 4.0, y, PX, c, mark);
+            self.term_text(out, r.0 + 18.0, y, PX, c, &name, r.2 - w - 40.0);
+            let y = self.row_text_y(r, SMALL, 7.0);
+            self.text(out, r.0 + r.2 - w - 8.0, y, SMALL, c, &score);
         }
-        if focus.is_some() && self.can_register() {
-            let r = record_rect(records, self.players.len());
+        let new = focus
+            .filter(|_| self.can_register())
+            .and_then(|_| self.record_rect(self.players.len()));
+        if let Some(r) = new {
             let on = focus == Some(Focus::New);
             if on {
                 self.fill(out, r, MD);
@@ -428,7 +461,8 @@ impl Menu {
             } else {
                 "  + NEW HUNTER"
             };
-            self.text(out, r.0 + 4.0, r.1 + 6.0, PX, c, t);
+            let y = self.row_text_y(r, PX, 6.0);
+            self.text(out, r.0 + 4.0, y, PX, c, t);
         }
         if self.players.is_empty() && focus.is_none() {
             let t = "NO RECORDS ON FILE";
@@ -451,21 +485,15 @@ impl Menu {
             ""
         };
         let shown = format!("{}{caret}", self.name.to_uppercase());
-        self.term_text(
-            out,
-            field.0 + 8.0,
-            field.1 + 8.0,
-            PX,
-            HI,
-            &shown,
-            field.2 - 16.0,
-        );
+        let y = self.row_text_y(field, PX, 8.0);
+        self.term_text(out, field.0 + 8.0, y, PX, HI, &shown, field.2 - 16.0);
         let name = self.name.trim();
         let known = self.players.iter().position(|p| p.player_name() == name);
         let mut y = field.1 + field.3 + 20.0;
+        let pitch = self.sized(22.0, 28.0);
         let mut line = |t: &str, c: [f32; 4]| {
-            self.text(out, id_panel.0 + 12.0, y, PX, c, t);
-            y += 22.0;
+            self.term_text(out, id_panel.0 + 12.0, y, PX, c, t, id_panel.2 - 24.0);
+            y += pitch;
         };
         match known.and_then(|i| self.players.get(i)) {
             Some(p) => {
@@ -523,25 +551,36 @@ impl Menu {
         danger: bool,
         focus_yes: bool,
     ) {
-        let r = (100.0, 90.0, 600.0, 410.0);
+        let g = self.geom();
+        let r = g.prompt_panel();
         self.term_box(out, r, PANEL, LINE);
         // The title on its own line, the rest wrapped to the box.
         let w = r.2 - 40.0;
-        let mut y = r.1 + 24.0;
+        let mut y = r.1 + self.sized(24.0, 18.0);
         if let Some(t) = lines.first() {
-            self.term_text(out, r.0 + 20.0, y, PX, HI, t.as_ref(), w);
-            y += 30.0;
+            // Compact, a long title takes a second line.
+            let title = [t.as_ref().to_string()];
+            let rows = if g.compact {
+                wrap(&self.hud, self.text_size(PX), w, &title)
+            } else {
+                title.to_vec()
+            };
+            for l in &rows {
+                self.term_text(out, r.0 + 20.0, y, PX, HI, l, w);
+                y += self.sized(30.0, 24.0);
+            }
+            y += self.sized(0.0, 4.0);
         }
         let rest: Vec<String> = lines
             .iter()
             .skip(1)
             .map(|l| l.as_ref().to_string())
             .collect();
-        for l in wrap(&self.hud, PX, w, &rest) {
+        for l in wrap(&self.hud, self.text_size(PX), w, &rest) {
             self.text(out, r.0 + 20.0, y, PX, MD, &l);
             y += 22.0;
         }
-        self.term_choice(out, YES, yes, focus_yes, danger);
-        self.term_choice(out, NO, no, !focus_yes, false);
+        self.term_choice(out, g.yes(), yes, focus_yes, danger);
+        self.term_choice(out, g.no(), no, !focus_yes, false);
     }
 }

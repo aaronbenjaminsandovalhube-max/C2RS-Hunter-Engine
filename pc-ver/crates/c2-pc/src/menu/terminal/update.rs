@@ -77,6 +77,13 @@ impl Menu {
             .map(|f| ((f.at.0 - ox) / s, (f.at.1 - oy) / s));
         let over_model = inside(self.cursor, pic) || inside(finger, pic);
         let tap = self.ui.gesture.tap;
+        // The compact Back button, pressed on a screen a press skips.
+        let back = g.compact.then(|| self.back_rect());
+        let on_back = back.is_some_and(|r| {
+            let canvas = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
+            input.clicked && inside(self.cursor, r)
+                || input.taps.iter().any(|&p| inside(canvas(p), r))
+        });
         // A pointer moving over a row focuses it; one held down is a press.
         let hover = self.ui.moved && !input.mouse_down && !input.touching();
         let Some(v) = &mut self.term else {
@@ -122,7 +129,7 @@ impl Menu {
             || t.screen == TScreen::Specimen && t.retrieving();
         if skipping {
             if input.last_pressed.is_some() || input.clicked || !input.taps.is_empty() {
-                acts.push(if key(KeyCode::Escape) {
+                acts.push(if key(KeyCode::Escape) || on_back {
                     Action::Back
                 } else {
                     Action::Skip

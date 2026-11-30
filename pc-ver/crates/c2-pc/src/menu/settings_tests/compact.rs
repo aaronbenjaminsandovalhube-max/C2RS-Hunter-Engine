@@ -261,3 +261,18 @@ menu_test! {
         assert!(r.m.drag.is_none());
     }
 }
+
+menu_test! {
+    fn the_compact_back_button_aborts_the_deploy_sequence(root) {
+        let mut r = compact(root);
+        r.setup(Tab::Targets);
+        r.tap(middle(r.m.geom().list_row(0)));
+        r.tap(middle(r.m.geom().tab(Tab::Arms.index())));
+        r.tap(middle(r.m.geom().list_row(0)));
+        r.tap(middle(r.m.geom().deploy()));
+        assert_eq!(r.term().screen, TScreen::Deploy);
+        r.tap(middle(r.m.back_rect()));
+        assert_eq!(r.term().screen, TScreen::Setup);
+        assert!(r.m.launch.is_none());
+    }
+}

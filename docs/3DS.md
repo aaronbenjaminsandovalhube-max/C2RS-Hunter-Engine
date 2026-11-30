@@ -247,6 +247,10 @@ prof NAME           # a line of frame times since the last command
 bench 20,40,60 30   # the herd alone, 30 s per count, predation on and off
 ```
 
+If an animal within view cannot be drawn (no model or texture, no pose, or no
+linear memory for it), `draw.txt` beside the packs says which and why, once
+per animal in each hunt. It is not drawn otherwise, and it can still attack.
+
 ## How it draws
 - The cooker converts textures to the PICA200's tiled 16-bit formats
   (terrain RGB565 in one atlas, models RGBA5551 with 1-bit alpha), scaled to

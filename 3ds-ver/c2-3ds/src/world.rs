@@ -22,6 +22,7 @@ use c2_formats::rsc::object_flags;
 use c2_vfs::Vfs;
 use glam::{Mat4, Vec3};
 
+use crate::draw_log::{DrawLog, Skip, Skipped};
 use crate::gpu::{Blend, FlatVertex, Gpu, LinearBuf, Lit, Texture, Vertex, TOP_H, TOP_W};
 use crate::pack_info::WeaponModel;
 
@@ -325,6 +326,8 @@ pub struct World {
     weapons: Vec<Option<Posed>>,
     /// One buffer per character slot, refilled when it is drawn.
     char_bufs: Vec<Option<LinearBuf<Vertex>>>,
+    /// Animals in view that could not be drawn.
+    skips: DrawLog,
     weapon_buf: Option<LinearBuf<Vertex>>,
     /// Camera-space position of the view model's last vertex: the scope's
     /// aim point (`DrawOpticCross(VCount-1)`).
@@ -522,6 +525,7 @@ impl World {
                 model.map_or_else(String::new, |m| m.texture.clone())
             }),
             char_bufs: Vec::new(),
+            skips: DrawLog::default(),
             weapon_buf: None,
             aim_point: None,
             hide_scoped: vfs.resolve("C2RS/SCOPE.TX").is_some(),
@@ -1064,14 +1068,30 @@ impl World {
             if d.x * d.x + d.z * d.z > max * max {
                 continue;
             }
+            let skip = |log: &mut DrawLog, why| {
+                let species = herd.species.get(c.ctype);
+                let animal = Skipped {
+                    index: i,
+                    ctype: c.ctype,
+                    name: species.map_or("?", |s| s.info.name.as_str()),
+                    health: c.health,
+                    metres: d.length() / 64.0,
+                };
+                log.skipped(animal, why);
+            };
             let (Some(Some(sp)), Some(Some(car))) =
                 (self.species.get(c.ctype), poser.cars.get(c.ctype))
             else {
+                skip(&mut self.skips, Skip::NoModel);
                 continue;
             };
-            let Some(tex) = &sp.tex else { continue };
+            let Some(tex) = &sp.tex else {
+                skip(&mut self.skips, Skip::NoTexture);
+                continue;
+            };
             let anims = herd.species.get(c.ctype).map_or(&[][..], |s| s.anims());
             let Some(pos) = pose::pose(c, car, anims) else {
+                skip(&mut self.skips, Skip::NoPose);
                 continue;
             };
             let v = corners(&sp.prepared, Some(&pos), &[]);
@@ -1079,7 +1099,10 @@ impl World {
             if slot.as_ref().is_none_or(|b| b.cap() < v.len()) {
                 *slot = LinearBuf::new(v.len());
             }
-            let Some(buf) = slot.as_mut() else { continue };
+            let Some(buf) = slot.as_mut() else {
+                skip(&mut self.skips, Skip::NoMemory);
+                continue;
+            };
             buf.write(&v);
             let a = pose::quarter_turns(c) * std::f32::consts::FRAC_PI_2;
             let mv = *view * Mat4::from_translation(Vec3::from(c.pos)) * Mat4::from_rotation_y(a);

@@ -10,6 +10,7 @@ mod bench;
 mod budget;
 mod dhc_look;
 mod draw2d;
+mod draw_log;
 mod gpu;
 mod hunt;
 mod instance_rules;

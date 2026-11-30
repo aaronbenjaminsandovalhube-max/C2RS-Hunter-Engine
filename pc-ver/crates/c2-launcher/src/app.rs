@@ -18,6 +18,7 @@ mod dhc_hint;
 mod edit;
 mod home;
 mod menu;
+mod new_instance;
 mod play;
 mod recipes;
 mod screen;

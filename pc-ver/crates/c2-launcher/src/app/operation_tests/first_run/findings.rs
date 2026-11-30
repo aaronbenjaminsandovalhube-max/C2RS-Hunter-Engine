@@ -123,7 +123,6 @@ fn fix_missing_takes_a_game_used_anyway() {
 }
 
 #[test]
-#[ignore = "reproduces Clone then Cancel leaving the copy; remove when fixed"]
 fn cancel_after_clone_leaves_no_copy() {
     isolated("findings::cancel_after_clone_leaves_no_copy", |scratch| {
         let dir = scratch.join("recipes");

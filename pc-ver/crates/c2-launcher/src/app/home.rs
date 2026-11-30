@@ -304,27 +304,6 @@ impl Launcher {
         }
     }
 
-    /// A new, empty instance, opened to edit.
-    fn new_instance(&mut self, name: &str) {
-        let id = crate::instances::id_from(name);
-        let to = crate::config::recipes_dir().join(format!("{id}.toml"));
-        let mut r = Recipe::default();
-        r.recipe.id = id;
-        r.recipe.name = name.trim().to_string();
-        r.recipe.version = "1".into();
-        // Made now: nothing from an earlier version to review.
-        r.settings.species.mark_reviewed();
-        let made = std::fs::create_dir_all(crate::config::recipes_dir())
-            .and_then(|()| std::fs::write(&to, r.to_toml()));
-        match made {
-            Ok(()) => {
-                self.ui.instances.refresh(&self.cfg);
-                self.edit_recipe(&to);
-            }
-            Err(e) => self.ui.note = Some((format!("Not created: {e}"), theme::red())),
-        }
-    }
-
     /// Import recipe: a shared recipe copied into the recipes folder (under
     /// a free name), with its patches and base game hash list.
     fn import_recipe(&mut self) {
@@ -385,12 +364,17 @@ impl Launcher {
         });
     }
 
-    /// The recipe file deleted, and what the launcher kept for it.
+    /// The instance deleted, and the player told.
     fn delete_instance(&mut self, path: &Path) {
-        if let Err(e) = std::fs::remove_file(path) {
-            self.ui.note = Some((format!("Not deleted: {e}"), theme::red()));
-            return;
-        }
+        self.ui.note = Some(match self.remove_instance(path) {
+            Ok(()) => (format!("Deleted {}", path.display()), theme::text()),
+            Err(e) => (format!("Not deleted: {e}"), theme::red()),
+        });
+    }
+
+    /// The recipe file deleted, and what the launcher kept for it.
+    pub(super) fn remove_instance(&mut self, path: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)?;
         self.cfg.remembered.retain(|u| u.path != path);
         self.cfg.accepted_bases.remove(path);
         self.cfg.accepted_overlays.remove(path);
@@ -401,7 +385,7 @@ impl Launcher {
         }
         self.save();
         self.ui.instances.refresh(&self.cfg);
-        self.ui.note = Some((format!("Deleted {}", path.display()), theme::text()));
+        Ok(())
     }
 }
 

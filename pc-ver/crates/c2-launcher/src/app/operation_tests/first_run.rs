@@ -1,5 +1,5 @@
 //! A new player's first screens, driven through the whole window on synthetic
-//! files. The tests marked `ignore` reproduce open defects.
+//! files.
 //!
 //! These screens save the settings, so each test runs again in a child process
 //! with every user folder pointed at a scratch one.
@@ -8,6 +8,7 @@ use crate::app::update_notice::{SAVES_084, VARIANTS_080};
 use crate::publish::tests::Temp;
 
 mod findings;
+mod new_instance;
 
 /// Set in the child process: its scratch folder.
 const SCRATCH: &str = "C2_FIRST_RUN_SCRATCH";
@@ -521,7 +522,6 @@ impl Drop for Made {
 }
 
 #[test]
-#[ignore = "reproduces + New then Cancel leaving an empty instance; remove when fixed"]
 fn cancel_after_new_leaves_no_instance() {
     isolated("cancel_after_new_leaves_no_instance", |scratch| {
         let dir = crate::config::recipes_dir();

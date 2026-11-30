@@ -132,7 +132,8 @@ impl Launcher {
     }
 
     /// Clone: the recipe saved beside it under `name` (with the folders
-    /// given for it), then opened to edit.
+    /// given for it), then opened to edit (`new_instance`: Cancel removes
+    /// the copy while it has never been saved).
     pub(super) fn clone_recipe(&mut self, from: &Path, name: &str) {
         if !self.can_start_operation() {
             return;
@@ -152,13 +153,15 @@ impl Launcher {
                 let mut c = crate::recipe_edit::renamed_for(&r, &to);
                 c.recipe.name = name.trim().to_string();
                 let old = std::fs::read_to_string(from).unwrap_or_default();
-                std::fs::write(&to, c.to_toml_over(&old)).map_err(|e| e.to_string())
+                let text = c.to_toml_over(&old);
+                new_instance::create(&to, &text).map_err(|e| e.to_string())?;
+                Ok(text)
             });
         match made {
-            Ok(()) => {
+            Ok(text) => {
                 self.recipe_saved(from, &to);
                 self.ui.note = Some((format!("Cloned to {}", to.display()), theme::text()));
-                self.edit_recipe(&to);
+                self.edit_new(&to, text);
             }
             Err(e) => self.ui.note = Some((format!("Not cloned: {e}"), theme::red())),
         }

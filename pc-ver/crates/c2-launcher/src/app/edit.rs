@@ -213,8 +213,15 @@ impl Launcher {
             return;
         };
         let (changed, working) = (e.changed(), e.working());
+        let leave = if e.unsaved_file.is_some() {
+            "Leave without saving: this new instance is removed. Your game and mod folders are \
+             not touched."
+        } else {
+            "Leave without saving: changes since the last save are lost."
+        };
         let mut save = false;
         let mut exit = false;
+        let mut cancel = false;
         let mut discard = false;
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -245,13 +252,10 @@ impl Launcher {
             {
                 discard = true;
             }
-            if ui
-                .button("Cancel")
-                .on_hover_text("Leave without saving: changes since the last save are lost.")
-                .clicked()
-            {
+            if ui.button("Cancel").on_hover_text(leave).clicked() {
                 discard = changed;
                 exit = true;
+                cancel = true;
             }
             e.note_ui(ui);
         });
@@ -262,10 +266,13 @@ impl Launcher {
             self.discard_edit();
         }
         if exit {
-            self.ui.recipe_edit = None;
+            let closed = self.ui.recipe_edit.take().filter(|_| cancel);
             self.save();
             self.ui.instances.refresh(&self.cfg);
             self.go_home();
+            if let Some((path, written)) = closed.and_then(|e| Some((e.path, e.unsaved_file?))) {
+                self.remove_unsaved(&path, &written);
+            }
         }
     }
 

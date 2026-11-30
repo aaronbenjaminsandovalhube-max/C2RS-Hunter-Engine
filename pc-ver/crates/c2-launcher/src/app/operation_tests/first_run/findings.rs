@@ -12,7 +12,6 @@ fn game_settings() -> PathBuf {
 const SWITCH: &str = "DHC OS terminal (main menu and hunt setup)";
 
 #[test]
-#[ignore = "reproduces an unreadable settings file being replaced by one switch; remove when fixed"]
 fn an_unreadable_settings_file_is_not_overwritten() {
     isolated(
         "findings::an_unreadable_settings_file_is_not_overwritten",

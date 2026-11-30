@@ -9631,7 +9631,8 @@ Nothing here has been seen in a headset.
   folder). Another folder is checked afresh; using the instance with a matching folder, or deleting it,
   clears the choice. A downloads search, **Fix missing** included, does not replace an accepted folder.
   The flag goes to Play, Play Vanilla, the weapon hands editor, the species preview and the Android,
-  Windows, 3DS and Wii U steps. The Windows step still does not pass `--accept-base`.
+  Windows, 3DS and Wii U steps. The Windows step did not pass `--accept-base` then; it does since
+  2026-11-30.
 - **VR.** `c2-vr` loads only `--overlay` folders, never a recipe's pinned overlays; it passes over the flag.
   Unchanged here; see "PC VR loads a recipe's pinned overlays" below.
 - **Tools go together.** An older `c2-pc` ignores the flag and refuses the overlay; an older `c2-cook`

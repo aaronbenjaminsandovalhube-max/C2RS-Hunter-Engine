@@ -49,6 +49,7 @@ mod new_hunt;
 mod picker;
 mod prompts;
 mod regress;
+mod screens;
 mod survival_hud;
 mod touch;
 mod trophy;
@@ -149,10 +150,12 @@ pub struct HuntView {
     map_cursor: Option<(f32, f32)>,
     /// The window's size at the last draw (taps on the light buttons).
     screen: (u32, u32),
-    /// The terminal-look exit prompt: the focused button (leave, restart,
-    /// resume) and the pointer last frame (hovering focuses on motion).
-    exit_focus: usize,
-    exit_cursor: Option<(f32, f32)>,
+    /// The DHC OS screens' mouse and touch presses.
+    pointer: screens::input::Pointer,
+    /// A screen has just closed: fire and jump wait to be let go.
+    release_wait: bool,
+    /// The last input was a touch (the screens' hints and menu tab).
+    touch_last: bool,
     map_viewport: map_viewport::MapViewport,
     teleport_pick: Option<(f32, f32)>,
     call_imgs: Vec<Option<usize>>,
@@ -292,8 +295,9 @@ impl Scene for HuntView {
         true
     }
 
+    // A DHC OS screen takes the pointer, unless a pad is working it.
     fn free_cursor(&self) -> bool {
-        self.term_exit_prompt()
+        self.dialog_open() && !self.pad_last
     }
 
     fn handles_escape(&self) -> bool {

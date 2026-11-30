@@ -2,6 +2,7 @@
 //! timing, what it saves and where it goes. Synthetic hunts, no window.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use c2_core::area::Area;
 use c2_core::dino::Herd;
@@ -17,6 +18,7 @@ use winit::keyboard::KeyCode;
 
 use super::{prompt_keys, Books, Flow, Step};
 use crate::input::Input;
+use crate::settings::PcSettings;
 
 pub(in crate::hunt_view) fn hunt() -> (Area, Hunt) {
     let area = Area::flat(10);
@@ -63,7 +65,9 @@ pub(in crate::hunt_view) struct Dir(pub PathBuf);
 
 impl Dir {
     pub fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("c2-flow-{name}-{}", std::process::id()));
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("c2-flow-{name}-{n}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch folder");
         Dir(dir)
@@ -130,7 +134,7 @@ fn press(hunt: &mut Hunt, input: &Input) -> bool {
     if input.pressed(KeyCode::Escape) || input.pad.pressed(Pad::Exit) {
         hunt.press_escape();
     }
-    prompt_keys(hunt, input, prompt, true, true)
+    prompt_keys(hunt, input, prompt, true)
 }
 
 fn run(area: &Area, hunt: &mut Hunt, ms: i32) {
@@ -147,20 +151,21 @@ fn the_classic_death_prompts_at_6_s_and_goes_to_the_menu_by_itself_at_12() {
         let mut flow = Flow::new(dir.books());
         die(&mut hunt, 100);
         assert!(!hunt.show_exit(), "the death camera first");
-        assert_eq!(flow.outcome(&mut hunt, from_menu), None);
+        assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), None);
         die(&mut hunt, 6_001);
         assert!(hunt.show_exit());
+        assert!(flow.screens.dialog().is_none(), "the original prompt only");
         // No (N, the pad's B) cannot close it while dead, and nothing
         // happens until the end.
         for i in [key(KeyCode::KeyN), pad(Pad::FireMode), Input::default()] {
             assert!(!press(&mut hunt, &i));
             assert!(hunt.show_exit());
-            assert_eq!(flow.outcome(&mut hunt, from_menu), None);
+            assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), None);
         }
         assert!(!hunt.finished() && dir.record() == Record::default());
         die(&mut hunt, 12_001);
         let step = if from_menu { Step::Over } else { Step::Restart };
-        assert_eq!(flow.outcome(&mut hunt, from_menu), Some(step));
+        assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), Some(step));
         assert_eq!(flow.done, from_menu);
         let r = dir.record();
         assert_eq!((r.deploys_on("AREA1"), r.deaths_on("AREA1")), (1, 1));
@@ -176,18 +181,20 @@ fn the_classic_leave_flow_counts_down_saves_and_returns() {
         let mut flow = Flow::new(dir.books());
         press(&mut hunt, &key(KeyCode::Escape));
         assert!(hunt.show_exit() && !hunt.paused);
+        assert_eq!(flow.after_ticks(&mut hunt, false, true), None);
+        assert!(flow.screens.dialog().is_none(), "no field menu");
         press(&mut hunt, &yes);
         assert!(!hunt.show_exit());
         run(&area, &mut hunt, 3_900);
-        assert_eq!(flow.outcome(&mut hunt, true), None);
+        assert_eq!(flow.after_ticks(&mut hunt, false, true), None);
         assert!(!dir.saved());
         run(&area, &mut hunt, 200);
         assert_eq!(hunt.outcome(), Some(Outcome::Exited));
-        assert_eq!(flow.outcome(&mut hunt, true), Some(Step::Over));
+        assert_eq!(flow.after_ticks(&mut hunt, false, true), Some(Step::Over));
         assert!(flow.done && dir.saved());
         assert_eq!(dir.record().hunts_on("AREA1"), 1);
         // The next frames add nothing.
-        assert_eq!(flow.outcome(&mut hunt, true), None);
+        assert_eq!(flow.after_ticks(&mut hunt, false, true), None);
         drop(flow);
         assert_eq!(dir.record().deploys_on("AREA1"), 1);
     }
@@ -262,11 +269,17 @@ fn a_save_that_failed_is_written_once_when_it_can_be() {
     std::fs::create_dir(dir.0.join("trophy00.sav")).expect("in the way");
     hunt.leave_now();
     run(&area, &mut hunt, 4_100);
-    assert_eq!(flow.outcome(&mut hunt, true), Some(Step::Over));
+    assert_eq!(flow.after_ticks(&mut hunt, false, true), Some(Step::Over));
     assert!(!dir.saved() && dir.record() == Record::default());
     std::fs::remove_dir(dir.0.join("trophy00.sav")).expect("cleared");
     // Closing the hunt tries once more.
     drop(flow);
     assert!(dir.saved());
     assert_eq!(dir.record().deploys_on("AREA1"), 1);
+}
+
+/// The classic flow is the one a player has unless DHC OS is turned on.
+#[test]
+fn the_terminal_screens_are_off_by_default() {
+    assert!(!crate::menu::terminal_look(&PcSettings::default()));
 }

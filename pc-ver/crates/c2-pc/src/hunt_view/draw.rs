@@ -72,7 +72,9 @@ impl HuntView {
         let ammo_start = sprites.len();
         sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
-        self.draw_kill_notice(screen, scale, &mut sprites);
+        if !self.dialog_open() {
+            self.draw_kill_notice(screen, scale, &mut sprites);
+        }
         self.draw_survival(&mut sprites, ammo_end, screen, scale);
         self.draw_teleport_countdown(screen, scale, &mut sprites);
         self.draw_hardcore(screen, scale, &mut sprites);
@@ -89,6 +91,7 @@ impl HuntView {
         self.draw_prompts(screen, scale, &mut sprites);
         self.draw_touch(&mut sprites);
         self.draw_lights(&mut sprites, scale);
+        self.draw_dialog(screen, &mut sprites);
         self.hud.draw(gpu, pass, screen, &sprites);
     }
 
@@ -347,7 +350,8 @@ impl HuntView {
             return;
         };
         let h = &self.hunt;
-        let quiet = h.paused || h.show_exit() || h.map_mode || self.picker.is_some();
+        let quiet =
+            h.paused || h.show_exit() || h.map_mode || self.picker.is_some() || self.dialog_open();
         if h.death.is_none() && !h.opts.trophy && !quiet {
             let st = Buttons {
                 ammo: h.weapons.pose().map(|_| self.kit_ammo()),

@@ -4,8 +4,8 @@
 //! as the mouse (`Input::cursor`, `clicked`), so every screen takes it as it
 //! is. Moving the mouse or touching hides the arrow; the pad resumes there.
 //! The right stick and D-pad up / down scroll lists, as the mouse wheel.
-//! Off while the cursor is captured (the hunt reads the pad itself). While
-//! it shows, "A Select  B Back" sits in the bottom right.
+//! Off while the cursor is captured or the scene reads the pad itself (the
+//! hunt and its screens). While it shows, "A Select  B Back" sits in the bottom right.
 
 use winit::keyboard::KeyCode;
 
@@ -95,7 +95,7 @@ impl PadCursor {
     /// Before the scene's update: the pad as the mouse, `size` the window.
     pub fn apply(&mut self, input: &mut Input, size: (u32, u32), dt: f32) {
         use c2_pad::Action as Pad;
-        if input.grabbed {
+        if std::mem::take(&mut input.pad_direct) || input.grabbed {
             self.shown = false;
             if self.holding {
                 input.mouse_down = false;

@@ -9793,3 +9793,39 @@ Nothing here has been seen in a headset.
 - **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`, which also pins the classic death and leave
   flow (the prompt at 6 s, the menu at 12 s, the keys, what is saved).
 
+## 2026-11-30 — DHC OS hunt screens: field menu and end-of-hunt recap
+
+PC and Android, with the DHC OS look on (APK-built games too). With it off, the pause, the leave prompt, death
+and the end of a hunt are the original's, with its timing.
+
+- **Defects in the terminal's exit panel, reproduced.** **Resume** could not close it after a death; the pad's
+  D-pad did not move its focus; the pad's **A** on **Resume** also answered "leave", so a dead hunter went
+  straight to the menu; a tap was ignored where the hunt owns the pointer (Android); a desktop click captured
+  the pointer again before the panel read it. Its first row read "Leave and save" over a death. The panel is
+  gone.
+- **Departures from the original.** The death recap waits for an answer: the menu no longer arrives by itself at
+  12 s. A hunt left alive shows a recap before the menu. Both are presentation: what is saved and when the hunt
+  ends are unchanged, and the countdown, shown here, is the original's (`1 + ExitTime / 1000`).
+- **Pause.** The field menu is the pause. Opened by Escape or Select the hunt runs on under it, as under the
+  prompt; opened by Pause or Start it is frozen. While it is open the hunter takes no input. A death closes it.
+- **Questions.** Restart and a hardcore forfeit ask, with **Keep hunting** focused. Leave does not: the menu is
+  the question and the countdown follows.
+- **Recaps.** "Hunt Successful!" (also with no kills, which it says), "You Died!", "Hunt Forfeited" and
+  "Survival Ended"; none for an observer or the trophy room. Death keeps no points or trophies, as before. The
+  hunt is finished and saved before the recap shows, so **Try again** is a restart after a save: it keeps
+  everything and changes no rule, price or random number. Kills carry the tags TRANQ and NOT TARGET; a skin is
+  named only when its ID is a name, never a path.
+- **Failed save.** Shown with the file and the system's reason: **Save again**, or leave (restart) without
+  saving, asked twice. Nothing written is written twice. With DHC OS off a failed save is logged, as before,
+  and tried once more when the hunt closes.
+- **Input.** A screen takes answers 600 ms after it opens and once every button and finger is up. A tap or click
+  acts on release over the button it began on. With touch, a game without the phone's buttons shows a MENU tab.
+- **Death line.** "connection failed, vitals offline" blinks once a second between full and half brightness,
+  whatever the CRT effects setting; the title says the same without it.
+- **Not paused on suspend.** A hunt in progress is not saved when the app is suspended: that would change when
+  points are banked.
+- **Core.** The state, words and timing are `c2_core::dhc::hunt_end` and the summary `Hunt::finish`, for the
+  consoles to draw later; their screens are unchanged.
+- **Tests.** Synthetic, headless: `c2-core` `game::tests::{summary, hunt_screens}`, `c2-pc`
+  `hunt_view::{flow::tests, screens::tests}`. Not checked by hand with a pad, a touch screen or a window.
+

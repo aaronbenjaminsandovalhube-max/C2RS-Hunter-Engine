@@ -36,6 +36,10 @@ pub struct Input {
     /// The last input was a touch: the phone's on-screen buttons show. A key,
     /// a pad or the mouse wheel hides them again.
     pub touch_mode: bool,
+    /// The scene reads the pad itself this frame: no pointer arrow and no
+    /// synthetic keys. Set by the scene's `before_update` each frame; the pad
+    /// reader consumes it.
+    pub pad_direct: bool,
     /// The scene takes the pad as keys (D-pad arrows, A Enter, B Escape,
     /// shoulders Tab) and wants no pointer arrow. Set by the scene's
     /// `before_update` each frame; the pad reader consumes it.
@@ -119,6 +123,11 @@ impl Input {
 
     pub fn held(&self, k: KeyCode) -> bool {
         self.held.contains(&k)
+    }
+
+    /// Whether any key is down.
+    pub fn any_key_held(&self) -> bool {
+        !self.held.is_empty()
     }
 
     /// True only on the frame the key went down.

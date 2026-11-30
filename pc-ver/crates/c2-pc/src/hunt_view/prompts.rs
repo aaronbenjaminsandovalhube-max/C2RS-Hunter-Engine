@@ -6,6 +6,14 @@ use super::*;
 impl HuntView {
     /// The pause and exit prompts and the one hint bar that fits.
     pub(super) fn draw_prompts(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        if self.dhc() {
+            // Its screens take the place of the pause and exit prompts.
+            self.draw_dhc_overlay(screen, out);
+            if !self.hunt.paused && !self.hunt.show_exit() && !self.dialog_open() {
+                self.draw_bars(screen, scale, out);
+            }
+            return;
+        }
         let pause_below = self.draw_pause(screen, scale, out);
         if self.hunt.show_exit() {
             self.draw_exit(screen, scale, out);
@@ -23,7 +31,14 @@ impl HuntView {
                 &[("P", "Resume"), ("Esc", "Exit menu")]
             };
             self.hint_bar(out, screen, scale, below + 8.0 * scale, true, hint);
-        } else if self.hunt.map_mode {
+        } else {
+            self.draw_bars(screen, scale, out);
+        }
+    }
+
+    /// The open map's hint bar, or the controls'.
+    fn draw_bars(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        if self.hunt.map_mode {
             let y = screen.1 as f32 - 28.0 * scale;
             self.hint_bar(out, screen, scale, y, true, self.map_hints());
         } else if self.setup.pc.hints != 0
@@ -56,109 +71,8 @@ impl HuntView {
             .map(|k| k.popup(&self.hud, screen, "Paused", out))
     }
 
-    /// Asking to leave in the DHC OS terminal's look (its option on): a
-    /// panel with the same keys as `EXIT.TGA`'s prompt.
-    fn draw_term_exit(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        use crate::menu::palette::{BG, HI, LINE, LO, MD};
-        let ((x, y, w, h), rows) = term_exit_rects(screen, scale);
-        out.extend(
-            self.hud
-                .rect(x - scale, y - scale, w + 2.0 * scale, h + 2.0 * scale, LINE),
-        );
-        out.extend(self.hud.rect(x, y, w, h, [BG[0], BG[1], BG[2], 0.94]));
-        let px = 14.0 * scale;
-        let small = 12.0 * scale;
-        let line = |out: &mut Vec<Sprite>, row: f32, size: f32, c: [f32; 4], t: &str| {
-            out.extend(
-                self.hud
-                    .label(x + 20.0 * scale, y + row * scale, size, c, t),
-            );
-        };
-        line(out, 16.0, small, LO, "DHC-OS // FIELD LINK");
-        out.extend(self.hud.rect(
-            x + 12.0 * scale,
-            y + 36.0 * scale,
-            w - 24.0 * scale,
-            scale,
-            LINE,
-        ));
-        line(out, 48.0, px, HI, "LEAVE THE HUNT?");
-        let keys = if self.pad_last {
-            ["A", "Y", "B"]
-        } else {
-            ["Y", "R", "N"]
-        };
-        let labels = [
-            format!("[{}] LEAVE AND SAVE", keys[0]),
-            format!("[{}] RESTART (THIS HUNT IS NOT SAVED)", keys[1]),
-            format!("[{}] RESUME", keys[2]),
-        ];
-        for (i, r) in labels.iter().enumerate() {
-            let on = i == self.exit_focus;
-            if on {
-                let (rx, ry, rw, rh) = rows[i];
-                out.extend(
-                    self.hud
-                        .rect(rx, ry, rw, rh, [LINE[0], LINE[1], LINE[2], 0.45]),
-                );
-            }
-            line(out, 82.0 + i as f32 * 26.0, px, if on { HI } else { MD }, r);
-        }
-    }
-
-    /// Whether the exit prompt is the terminal-look panel (clickable).
-    pub(super) fn term_exit_prompt(&self) -> bool {
-        self.hunt.show_exit() && self.kit.is_none() && crate::menu::terminal_look(&self.setup.pc)
-    }
-
-    /// Runs button `i` of the exit prompt: leave, restart, resume.
-    pub(super) fn exit_button(&mut self, i: usize) {
-        match i {
-            0 => self.hunt.confirm_exit(),
-            1 if !self.hunt.opts.trophy => self.restart_hunt(),
-            2 => self.hunt.exit_prompt = false,
-            _ => {}
-        }
-    }
-
-    /// The terminal-look prompt's buttons by keys (up/down, Enter) and
-    /// the pointer (hover focuses, a click runs).
-    pub(super) fn term_exit_input(&mut self, input: &Input) {
-        let moved = input.cursor != self.exit_cursor;
-        self.exit_cursor = input.cursor;
-        if input.pressed(KeyCode::ArrowDown) || input.pressed(KeyCode::Tab) {
-            self.exit_focus = (self.exit_focus + 1) % 3;
-        }
-        if input.pressed(KeyCode::ArrowUp) {
-            self.exit_focus = (self.exit_focus + 2) % 3;
-        }
-        let (_, rows) =
-            term_exit_rects(self.screen, (self.screen.1 as f32 / 480.0).floor().max(1.0));
-        let hit = rows.iter().position(|&(x, y, w, h)| {
-            input
-                .cursor
-                .is_some_and(|(px, py)| px >= x && py >= y && px < x + w && py < y + h)
-        });
-        if let Some(i) = hit {
-            if moved {
-                self.exit_focus = i;
-            }
-            if input.clicked && !input.grabbed {
-                self.exit_button(i);
-                return;
-            }
-        }
-        if input.pressed(KeyCode::Enter) || input.pressed(KeyCode::NumpadEnter) {
-            self.exit_button(self.exit_focus);
-        }
-    }
-
     /// Asking to leave: `EXIT.TGA` and its hints, or the kit's menu.
     fn draw_exit(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        if self.kit.is_none() && crate::menu::terminal_look(&self.setup.pc) {
-            self.draw_term_exit(screen, scale, out);
-            return;
-        }
         let mut below = screen.1 as f32 / 2.0;
         if let Some((id, w, h)) = self
             .exit_img
@@ -184,13 +98,18 @@ impl HuntView {
             k.menu(&self.hud, screen, &items, out);
             below = f32::NAN;
         }
-        let hint: &[(&str, &str)] = if self.pad_last {
-            &[("A", "Leave"), ("Y", "Restart"), ("B", "Resume")]
-        } else {
-            &[("Y", "Leave"), ("R", "Restart"), ("N", "Resume")]
-        };
         if !below.is_nan() {
-            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, hint);
+            let hint = self.exit_hints();
+            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
+        }
+    }
+
+    /// The leave prompt's hints: leave, restart, resume.
+    fn exit_hints(&self) -> [(&'static str, &'static str); 3] {
+        if self.pad_last {
+            [("A", "Leave"), ("Y", "Restart"), ("B", "Resume")]
+        } else {
+            [("Y", "Leave"), ("R", "Restart"), ("N", "Resume")]
         }
     }
 
@@ -350,22 +269,4 @@ impl HuntView {
             x += self.hud.label_width(px, a) + gap;
         }
     }
-}
-
-/// The terminal-look exit panel and its three buttons' rows.
-type PanelRects = ((f32, f32, f32, f32), [(f32, f32, f32, f32); 3]);
-
-fn term_exit_rects(screen: (u32, u32), scale: f32) -> PanelRects {
-    let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-    let (w, h) = (460.0 * scale, 176.0 * scale);
-    let (x, y) = ((sw - w) / 2.0, (sh - h) / 2.0);
-    let row = |i: usize| {
-        (
-            x + 12.0 * scale,
-            y + (82.0 + i as f32 * 26.0 - 4.0) * scale,
-            w - 24.0 * scale,
-            24.0 * scale,
-        )
-    };
-    ((x, y, w, h), [row(0), row(1), row(2)])
 }

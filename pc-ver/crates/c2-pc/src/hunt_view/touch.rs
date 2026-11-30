@@ -172,6 +172,13 @@ impl HuntView {
     pub(super) fn touch_input(&mut self, input: &mut Input) {
         let live = self.kit.is_some() && input.touch_mode;
         self.touch.hexes = self.kit.is_some() && (live || cfg!(target_os = "android"));
+        // The DHC OS screens read touches themselves.
+        if self.dhc() && self.dhc_touch(input) {
+            self.touch.on = false;
+            self.touch.release();
+            self.touch.picking = None;
+            return;
+        }
         if !live {
             self.touch.on = false;
             self.touch.release();

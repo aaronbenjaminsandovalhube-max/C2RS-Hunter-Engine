@@ -46,6 +46,12 @@ fn grab(window: &Window, on: bool) -> bool {
     ok
 }
 
+/// Whether a left click captures the pointer: the scene wants it captured
+/// and isn't showing something to click.
+fn captures_click(grabbed: bool, wants: bool, frees: bool) -> bool {
+    !grabbed && wants && !frees
+}
+
 struct App {
     make: Option<MakeScene>,
     running: Option<Running>,
@@ -200,7 +206,13 @@ impl ApplicationHandler for App {
                 r.input.dragging = down;
                 r.input.mouse_down = down;
                 r.input.clicked |= down;
-                if down && !r.input.grabbed && r.scene.grab_cursor() {
+                if down
+                    && captures_click(
+                        r.input.grabbed,
+                        r.scene.grab_cursor(),
+                        r.scene.free_cursor(),
+                    )
+                {
                     r.input.grabbed = grab(&r.window, true);
                 }
             }
@@ -297,5 +309,18 @@ impl ApplicationHandler for App {
         if let Some(r) = &self.running {
             r.window.request_redraw();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::captures_click;
+
+    #[test]
+    fn a_click_on_a_screen_that_freed_the_pointer_does_not_take_it_back() {
+        assert!(captures_click(false, true, false), "back into the hunt");
+        assert!(!captures_click(false, true, true), "a button to click");
+        assert!(!captures_click(true, true, false));
+        assert!(!captures_click(false, false, false));
     }
 }

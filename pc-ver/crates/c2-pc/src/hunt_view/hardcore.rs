@@ -127,7 +127,8 @@ impl HuntView {
             let w = self.hud.label_width(px, t);
             out.extend(self.hud.label((sw - w) / 2.0, y, px, c, t));
         };
-        if self.hunt.show_exit() && self.hunt.exit_forfeits() {
+        // (DHC OS says so in its field menu.)
+        if !self.dhc() && self.hunt.show_exit() && self.hunt.exit_forfeits() {
             let t = "Leaving without the ship forfeits this hunt: trophies and points are lost";
             centred(out, sh * 0.25, px, [1.0, 0.4, 0.3, 1.0], t);
         }

@@ -93,11 +93,20 @@ impl Hunt {
         }
     }
 
+    /// Whether the record has taken this hunt.
+    pub fn finished(&self) -> bool {
+        self.recorded
+    }
+
     /// Takes this hunt's kills and tallies as the record adds them (none:
-    /// nothing to add). Counted as deployed: a regular or hardcore hunt,
+    /// nothing to add, or the hunt is taken already: a hunt is taken once,
+    /// however often a platform finishes it). Counted as deployed: a regular or hardcore hunt,
     /// left alive or not; not survival, an observer's hunt or the trophy
     /// room. Died: the death camera ran (giving up is not a death).
     pub fn take_record(&mut self, end: &HuntEnd) -> Option<HuntRecord> {
+        if core::mem::replace(&mut self.recorded, true) {
+            return None;
+        }
         let kills = core::mem::take(&mut self.kills);
         let tally = core::mem::take(&mut self.tally);
         let wave = self.wave();

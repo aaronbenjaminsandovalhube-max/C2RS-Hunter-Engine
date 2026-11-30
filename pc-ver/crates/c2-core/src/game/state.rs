@@ -76,6 +76,8 @@ pub struct Hunt {
     pub kills: Vec<HuntKill>,
     /// Its rounds per weapon and the hunter's killer (the record's tallies).
     pub tally: super::Tally,
+    /// The record has taken this hunt ([`Hunt::take_record`]).
+    pub(super) recorded: bool,
     /// A survival (README M13) instead of a hunt.
     pub survival: Option<Survival>,
     /// Aquatic animals kept near the hunter (the consoles'; `None`: the
@@ -174,6 +176,7 @@ impl Hunt {
             area_no: 0,
             kills: Vec::new(),
             tally: Default::default(),
+            recorded: false,
             path: 0.0,
             time_s: 0.0,
             amb_rnd,

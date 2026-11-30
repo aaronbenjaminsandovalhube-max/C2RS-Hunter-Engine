@@ -11,6 +11,11 @@
 
 ### Added
 
+- Recipes: a pinned overlay with missing or different files can be used anyway, for another release or an
+  edited copy. The launcher lists the files and offers **Use this folder anyway**, remembered per instance
+  and folder; `c2-pc` and `c2-cook` take `--accept-overlay ID` for the folder given as `--mods ID=FOLDER`.
+  Accepting the base game is separate, and add-ons and standalone games must still match. Use the launcher,
+  game and cooker from the same release.
 - Instances can lock blood and the death animation on or off (launcher: Advanced page; recipe:
   `[settings.rules.locks]`). The locks also hold in Play Vanilla and VR. A locked recipe is written as
   schema 3, which older launchers and tools refuse to open; older apps ignore the locks.

@@ -757,6 +757,24 @@ verify`, `recipe build` and `play --recipe` stop at a different game unless
 in `[[overlays]]`, against the hashes pinned there. `recipe base` takes no
 `--overlay`. `c2-cook --recipe` makes the same check of `--game` and takes
 `--accept-base` too.
+
+A pinned overlay with missing or different files is refused unless
+`--accept-overlay ID` (the entry's `id`; repeatable) is given, for another
+release or your own edit of it. It covers only the folder named for that
+entry with `--mods ID=FOLDER`, which must hold at least one of the listed
+files and `HUNTDAT/_RES.TXT`; a folder found by searching a downloads folder
+is not accepted. `recipe verify` lists what differs:
+
+```
+cargo run --release -p c2-pc -- recipe verify my-pack.toml --base ../source/c2-original --mods DOWNLOADS --mods ID=FOLDER
+cargo run --release -p c2-pc -- recipe build my-pack.toml --base ../source/c2-original --mods DOWNLOADS --mods ID=FOLDER --accept-overlay ID --out DIR
+```
+
+The whole folder is then copied over the game, as a matching one is, so a
+file it lacks stays as the base game has it, or is absent. `recipe verify`,
+`recipe build`, `recipe preview`, `play --recipe` and `c2-cook --recipe`
+take the flag. Accepting the base never accepts an overlay, nor the reverse,
+and add-ons and standalone games must always match.
 A recipe for Carnivores: Ice Age as the base game says `base = "ice-age"`
 (`recipe new ... --base-id ice-age`; `recipes/bases/ice-age.toml`, made with
 `recipe base --base ICE_AGE --id ice-age`).

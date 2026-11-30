@@ -99,6 +99,12 @@ instance remembers that choice for that folder. A recipe whose base game hash li
 (`recipes/bases/`) is missing or broken is not played at all: restore the list, or remove `base`
 from the recipe to allow any game.
 
+An overlay the recipe pins is checked against its own hashes. When its folder holds a game but
+files are missing or different, the recipe page lists them; choose the right folder, or tick **Use
+this folder anyway** for another release or your own edit of it. The instance remembers that for
+that overlay and folder only, and forgets it once the folder matches. It does not accept the base
+game, and add-ons and standalone games must always match. VR does not load pinned overlays.
+
 ## Command line
 
 With a downloaded bundle, run these from the extracted folder. Replace `cargo run --release -p c2-pc --`

@@ -9606,3 +9606,36 @@ Nothing here has been seen in a headset.
   `c2-pc recipe build` made it). Only listed files are hashed (RV-S5).
 - **Tests.** `c2-cook` `base_check` (5, synthetic) and the launcher's console input test.
 
+
+## 2026-11-30 — A pinned overlay that differs can be accepted (OVERLAY-ACCEPT)
+
+- **Gap.** A pinned overlay (`[[overlays]]`) with missing or different files was always refused, while a
+  differing base game could be accepted. Another release of an overlay, or an edited copy, had no way
+  through. Needed before tracked recipes pin overlays; none does yet.
+- **Flag.** `--accept-overlay ID`, repeatable: `c2-pc recipe verify`, `build` and `preview`, `play` and
+  `hands` with `--recipe`, and `c2-cook --recipe`. It is separate from `--accept-base`, and neither covers
+  the other. Add-ons and standalone games stay strictly checked.
+- **Per overlay.** One flag per entry `id`, so accepting one overlay never passes another that changes
+  later. A single flag for every overlay was the alternative.
+- **What may be accepted.** Only the folder given for that entry (`--mods ID=FOLDER`, which the launcher
+  always passes), holding at least one listed file and `HUNTDAT/_RES.TXT`. A folder found by searching
+  `--mods DOWNLOADS` is not accepted: the search settles on whichever folder holds the most listed files,
+  which can be the base game or another mod. A folder that was not found or holds no game is never
+  accepted. Unless a folder matches, the one named for the entry is judged before any search find.
+- **Effect.** The whole folder is copied over the game, as a matching one is. A listed file it lacks stays
+  as the base has it, or is absent. Only listed files are compared (RV-S5).
+- **One verdict.** `c2_mods::recipe::Located::overlay_check` and `overlay_roots` serve `c2-pc`, the cooker
+  and the launcher's recipe page; the first two list the files that differ or are missing.
+- **Launcher.** The recipe page lists those files above **Use this folder anyway**. The choice is saved as
+  the accepted base is, apart from the recipe (`Config::accepted_overlays`: instance -> overlay id ->
+  folder). Another folder is checked afresh; using the instance with a matching folder, or deleting it,
+  clears the choice. A downloads search, **Fix missing** included, does not replace an accepted folder.
+  The flag goes to Play, Play Vanilla, the weapon hands editor, the species preview and the Android,
+  Windows, 3DS and Wii U steps. The Windows step still does not pass `--accept-base`.
+- **VR.** `c2-vr` loads only `--overlay` folders, never a recipe's pinned overlays; it passes over the flag.
+  Unchanged.
+- **Tools go together.** An older `c2-pc` ignores the flag and refuses the overlay; an older `c2-cook`
+  rejects the argument.
+- **Tests.** Synthetic: `c2-mods` `tests/overlay_accept.rs`, `c2-pc` `overlay_accept_tests`, `c2-cook`
+  `tests/overlay_accept.rs`, the launcher's `recipe_page` and `operation_tests` overlay modules, and its
+  console, preview and VR argument tests.

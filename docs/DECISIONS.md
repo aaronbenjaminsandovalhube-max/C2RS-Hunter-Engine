@@ -9762,3 +9762,13 @@ Nothing here has been seen in a headset.
   purpose use fewer spaces.
 - **Tests.** Synthetic and headless: `c2-launcher` `operation_tests/first_run`, `recipe_page` and
   `source_strings`, and `c2-android`'s notice. Not checked by hand in a window or on a device.
+
+## 2026-11-30 — A death cancels the evacuation
+
+- **Defect, reproduced.** A hunter killed during the 4 s evacuation countdown kept counting down, so the hunt
+  ended when the countdown did and cut the death short. The original's `AddDeadBody` clears `ExitTime`
+  ("Transportation cancelled.").
+- **Rule.** The death cancels the countdown, then runs as any other: the prompt after 6 s, the hunt ending at
+  12 s. Shared simulation, so it applies on every platform and look. The original's message is not shown.
+- **Tests.** Synthetic: `c2-core` `game::tests::session::death_cancels_the_evacuation`.
+

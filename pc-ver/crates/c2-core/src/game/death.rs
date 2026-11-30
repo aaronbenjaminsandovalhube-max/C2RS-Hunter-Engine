@@ -79,6 +79,9 @@ impl Hunt {
             return;
         }
         self.health = 0;
+        // `AddDeadBody`: a pending evacuation is cancelled ("Transportation
+        // cancelled."); the death runs its course.
+        self.exit_time = 0;
         self.tally.killed_by = by.and_then(|i| self.herd.chars.get(i)).map(|c| c.ctype);
         self.bin_mode = false;
         self.weapons.optic_mode = false;

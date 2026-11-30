@@ -20,8 +20,10 @@ use crate::ModError;
 
 mod base;
 mod keep_comments;
+mod paths;
 mod schema;
 pub use base::*;
+pub use paths::*;
 pub use schema::{FIRST as FIRST_SCHEMA, RESERVED, SCHEMA};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -842,17 +844,14 @@ pub fn new_recipe(
     Ok(r)
 }
 
-/// A patch path inside the recipe's folder (no absolute paths or `..`).
+/// A patch's file inside the recipe's folder ([`recipe_file_path`]). A
+/// loaded recipe passed this already; one built in memory has not.
 fn patch_path(recipe_path: &Path, p: &str) -> Result<PathBuf, ModError> {
-    let rel = Path::new(p);
-    if rel
-        .components()
-        .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
-    {
-        return Err(ModError::Recipe(format!(
+    let rel = recipe_file_path(p).ok_or_else(|| {
+        ModError::Recipe(format!(
             "patch path {p:?} must stay inside the recipe folder"
-        )));
-    }
+        ))
+    })?;
     Ok(recipe_path.parent().unwrap_or(Path::new(".")).join(rel))
 }
 
@@ -1183,6 +1182,8 @@ patch = "patches/ultimate-c2/res-balance.patch"
             sha256(b"abc"),
             "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert!(patch_path(Path::new("r/x.toml"), "../evil.patch").is_err());
+        for p in ["../evil.patch", r"..\evil.patch"] {
+            assert!(patch_path(Path::new("r/x.toml"), p).is_err(), "{p}");
+        }
     }
 }

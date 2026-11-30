@@ -8,7 +8,8 @@
 //! use nothing new (docs/SPECIES-VARIANTS.md D4). The
 //! author's `[recipe] version` is free text and is never compared.
 //! Unknown keys load (an older build reading a newer recipe's additions)
-//! and are reported as warnings.
+//! and are reported as warnings. A recipe naming a path outside its own
+//! folder is refused too ([`Recipe::check_paths`]).
 
 use super::Recipe;
 
@@ -42,8 +43,8 @@ impl Recipe {
     }
 
     /// Parses a recipe, with a warning for each key this build ignores
-    /// (unknown or reserved). Errors on bad TOML and on a `schema` this build
-    /// can't read.
+    /// (unknown or reserved). Errors on bad TOML, on a `schema` this build
+    /// can't read and on a path [`Recipe::check_paths`] refuses.
     pub fn parse_checked(text: &str) -> Result<(Self, Vec<String>), toml::de::Error> {
         let de = toml::Deserializer::parse(text)?;
         let mut ignored = Vec::new();
@@ -64,6 +65,7 @@ impl Recipe {
             }
             _ => {}
         }
+        r.check_paths().map_err(invalid)?;
         let warnings = ignored
             .into_iter()
             .map(|p| {

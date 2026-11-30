@@ -181,9 +181,11 @@ pub(crate) fn build(
             let ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
             dinos.push(Dino {
                 modified: skins.iter().any(|k| k.modified)
-                    || ids
-                        .iter()
-                        .any(|i| s.score_of(i).is_some() || s.rarity_of(i).is_some())
+                    || ids.iter().any(|i| {
+                        s.score_of(i).is_some()
+                            || s.rarity_of(i).is_some()
+                            || s.class_of(i).is_some()
+                    })
                     || s.merged_into(&ids[0]).is_some()
                     || s.merge_of(&ids[0]).is_some(),
                 review: skins.iter().any(|k| k.review),

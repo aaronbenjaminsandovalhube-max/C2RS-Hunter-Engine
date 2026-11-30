@@ -129,6 +129,18 @@ fn a_skin_placed_in_another_source_keeps_its_own_origin() {
 }
 
 #[test]
+fn a_field_guide_class_marks_its_dinosaur_as_modified() {
+    let mut s = SpeciesSettings::default();
+    s.set_class(
+        "indo:menu:indo",
+        Some(c2_mods::species::guide_class::GuideClass::Ambient),
+    );
+    let t = build(&review(), &s, &[], &names());
+    assert!(t[1].dinos[0].modified);
+    assert!(t[0].dinos.iter().all(|d| !d.modified));
+}
+
+#[test]
 fn modified_and_review_follow_the_recipe_and_the_issues() {
     let mut s = SpeciesSettings::default();
     s.set_secret("genesis:igu_m", true);

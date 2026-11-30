@@ -163,6 +163,16 @@ fn dino_ui(
             {
                 v.add = Some((d.species[0].clone(), String::new()));
             }
+            let species = |id: &String| {
+                review
+                    .sources
+                    .iter()
+                    .flat_map(|s| &s.species)
+                    .find(|sp| &sp.id == id)
+            };
+            for sp in d.species.iter().filter_map(species) {
+                review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
+            }
             egui::CollapsingHeader::new(
                 RichText::new("Advanced: score, rarity, menu identity, secrets")
                     .color(theme::dim()),
@@ -170,15 +180,8 @@ fn dino_ui(
             .id_salt(("variant-advanced", &d.species[0]))
             .default_open(false)
             .show(ui, |ui| {
-                for id in &d.species {
-                    if let Some(sp) = review
-                        .sources
-                        .iter()
-                        .flat_map(|s| &s.species)
-                        .find(|sp| &sp.id == id)
-                    {
-                        review::species_advanced_ui(ui, ctx, sp, acts);
-                    }
+                for sp in d.species.iter().filter_map(species) {
+                    review::species_advanced_ui(ui, ctx, sp, acts);
                 }
             });
         });

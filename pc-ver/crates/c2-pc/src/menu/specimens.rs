@@ -300,10 +300,11 @@ impl Specimens {
                     .and_then(|s| c2_formats::mee::area_of(&s.to_string_lossy()))
             })
             .collect();
-        let wild = match dialect {
-            Some(res) => c2_core::dhc::wild::wildlife(res, &numbers),
-            None => c2_core::dhc::book::original_wild(data, areas.len()),
-        };
+        let classes = registry
+            .as_ref()
+            .map(crate::species_play::guide_classes)
+            .unwrap_or_default();
+        let wild = c2_core::dhc::wild_class::listing(dialect, data, &numbers, &classes);
         for w in wild {
             let name = w.name.trim();
             let known = facts

@@ -76,6 +76,12 @@ pub fn guide_skins(p: &Packed) -> Vec<SkinSet> {
     c2_core::dhc::guide::skin_sets(&reg)
 }
 
+/// The Field Guide classes the recipe set
+/// (`c2_core::dhc::wild_class::classes`), as the consoles get them too.
+pub fn guide_classes(p: &Packed) -> Vec<c2_core::dhc::wild_class::Classed> {
+    c2_core::dhc::wild_class::classes(&c2_mods::species::cooked::cook(p))
+}
+
 /// The combined character index of the default variant of the species the
 /// record and the Field Guide call `animal` (§3.6), for its model and
 /// facts instead of a name lookup (F1, F4).

@@ -26,6 +26,7 @@ pub mod specimen;
 pub mod survey;
 pub mod terminal;
 pub mod wild;
+pub mod wild_class;
 
 #[cfg(test)]
 mod tests;

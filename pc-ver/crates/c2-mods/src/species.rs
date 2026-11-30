@@ -19,6 +19,7 @@ pub mod cooked;
 pub mod estimates;
 mod facts;
 mod group;
+pub mod guide_class;
 pub mod identity;
 mod ids;
 pub mod links;

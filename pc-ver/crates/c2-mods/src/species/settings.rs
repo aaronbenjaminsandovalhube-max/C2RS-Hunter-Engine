@@ -40,6 +40,9 @@
 //! [[settings.species.rarity.maps]]  # one map's own weights (the built game's map number)
 //! area = 7
 //! weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
+//! [[settings.species.class]]     # an ambient or aquatic species' Field Guide class
+//! species = "genesis:aquatic:models/fish/fish.car"
+//! guide = "aquatic"              # | "water_ambient" | "ambient" (none: the game's rule)
 //! ```
 //!
 //! `[[skin]]` replaces the earlier `[[confirm]]` and `reject` keys, which
@@ -353,6 +356,10 @@ pub struct SpeciesSettings {
     /// Cross-mod links (recipe schema 2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub link: Vec<LinkChoice>,
+    /// Field Guide classes set by hand ([`super::guide_class`]): the guide
+    /// only, so they need no newer schema.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub class: Vec<super::guide_class::ClassChoice>,
 }
 
 impl SpeciesSettings {

@@ -50,6 +50,8 @@ pub struct SpeciesReview {
     pub auto: Vec<String>,
     /// Left out of the game by the recipe (D53).
     pub unused: bool,
+    /// Ambient wildlife or an aquatic animal (P12); none for a huntable.
+    pub wild: Option<super::Wild>,
     /// Its morphs (D1), each with its skins and their share of it in the
     /// mod's own split.
     pub morphs: Vec<MorphReview>,
@@ -236,6 +238,7 @@ pub fn review(packed: &Packed, res: &ResTxt) -> Review {
                         .map(|m| m.id.0.clone())
                         .collect(),
                     unused: sp.unused,
+                    wild: sp.wild,
                     morphs: sp
                         .morphs
                         .iter()

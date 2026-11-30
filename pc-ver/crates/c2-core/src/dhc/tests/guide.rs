@@ -44,7 +44,7 @@ fn rex_skins() -> SkinSet {
     }
 }
 
-fn scan(animal: &str, skin: &str) -> Scan {
+pub(super) fn scan(animal: &str, skin: &str) -> Scan {
     Scan {
         animal: animal.into(),
         skin: skin.into(),

@@ -304,6 +304,7 @@ pub fn record(packed: &mut Packed, generated: &[Generated]) {
                 wild: None,
                 named: Some(name.clone()),
                 unused: false,
+                guide: None,
             });
             continue;
         }

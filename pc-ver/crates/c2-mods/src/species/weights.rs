@@ -178,6 +178,7 @@ mod tests {
             wild: None,
             named: None,
             unused: false,
+            guide: None,
         }
     }
 

@@ -96,6 +96,15 @@ pub struct PackedSpecies {
     /// picked, not in the record or the Field Guide.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unused: bool,
+    /// The Field Guide class the recipe sets for it
+    /// ([`super::guide_class`]). Written only when set: a build without an
+    /// answer writes the same file as before.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::guide_class::optional_word"
+    )]
+    pub guide: Option<super::guide_class::GuideClass>,
 }
 
 /// A model-only skin the user confirmed (a model file with no entry).
@@ -450,6 +459,7 @@ pub fn pack(sources: &[(&Registry, Mapping<'_>)], combined: &ResTxt) -> (Packed,
                 },
                 named: None,
                 unused: false,
+                guide: None,
             });
         }
         out.sources.push(PackedSource {

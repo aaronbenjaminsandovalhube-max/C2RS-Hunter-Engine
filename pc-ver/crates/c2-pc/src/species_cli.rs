@@ -563,6 +563,11 @@ pub fn final_packed(
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
         notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
     }
+    notes.extend(c2_mods::species::guide_class::apply(
+        &mut p,
+        &settings.class,
+        active,
+    ));
     packed::record_names(&mut p, res, menu);
     (p, c2_mods::species::orphans::collapse(notes))
 }

@@ -22,6 +22,7 @@ use c2_formats::species_reg::Registry;
 use super::filter::{Facts, Filter, Kind};
 use super::guide::{Find, Guide, SkinSet, Unlisted, UNKNOWN_NAME};
 use super::specimen::{native_areas, unknown_lines, Line, Specimen};
+use super::wild::Animal;
 use super::{survey, Catalog, Rules};
 use crate::record::Record;
 
@@ -208,11 +209,13 @@ impl Book {
                 unlisted.push((u, entries.len() - 1));
             }
         }
-        // Ambient wildlife and aquatic animals (P12).
-        let wild = match s.raw {
-            Some(raw) => super::wild::wildlife(raw, s.areas),
-            None => original_wild(s.res, s.areas.len()),
-        };
+        // Ambient wildlife and aquatic animals (P12), in the classes the
+        // recipe set.
+        let classes = s
+            .registry
+            .map(super::wild_class::classes)
+            .unwrap_or_default();
+        let wild = super::wild_class::listing(s.raw, s.res, s.areas, &classes);
         for w in wild {
             if listed(&w.name, &unlisted) {
                 continue;
@@ -418,21 +421,39 @@ impl Book {
 
 /// An original game's ambient wildlife (AI 1 to 9): found on any map.
 pub fn original_wild(res: &ResData, areas: usize) -> Vec<Unlisted> {
+    first_of_name(original_animals(res, areas))
+}
+
+/// [`original_wild`] before its names are joined: one entry per character.
+pub fn original_animals(res: &ResData, areas: usize) -> Vec<Animal> {
+    res.characters
+        .iter()
+        .enumerate()
+        .filter_map(|(index, d)| {
+            let (name, ai) = (d.name.as_deref()?.trim(), d.ai?);
+            let kind = Find::of_wild(ai, d.basescore.unwrap_or(0) as f32)?;
+            (!name.is_empty()).then(|| Animal {
+                index,
+                name: name.to_string(),
+                kind,
+                areas: (0..areas).collect(),
+            })
+        })
+        .collect()
+}
+
+/// An original game's `animals` as the guide lists them: each name once,
+/// with the kind of its first entry.
+pub fn first_of_name(animals: Vec<Animal>) -> Vec<Unlisted> {
     let mut out: Vec<Unlisted> = Vec::new();
-    for d in &res.characters {
-        let (Some(name), Some(ai)) = (d.name.as_deref().map(str::trim), d.ai) else {
-            continue;
-        };
-        let Some(kind) = Find::of_wild(ai, d.basescore.unwrap_or(0) as f32) else {
-            continue;
-        };
-        if name.is_empty() || out.iter().any(|u| same(&u.name, name)) {
+    for a in animals {
+        if out.iter().any(|u| same(&u.name, &a.name)) {
             continue;
         }
         out.push(Unlisted {
-            name: name.to_string(),
-            areas: (0..areas).collect(),
-            kind,
+            name: a.name,
+            areas: a.areas,
+            kind: a.kind,
         });
     }
     out

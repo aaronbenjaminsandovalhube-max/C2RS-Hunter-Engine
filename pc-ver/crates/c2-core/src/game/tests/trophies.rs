@@ -98,6 +98,7 @@ fn a_guarded_context_kill_keeps_the_hosts_token_and_survives_room_remapping() {
                 name: "Raptor".into(),
                 ai: Some(15),
             }),
+            guide: None,
         }],
         ..Default::default()
     };

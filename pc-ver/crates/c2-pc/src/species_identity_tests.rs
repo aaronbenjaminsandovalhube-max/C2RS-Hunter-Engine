@@ -667,6 +667,60 @@ fn a_secret_skin_reaches_the_field_guide_and_changes_nothing_else() {
     let _ = std::fs::remove_dir_all(&base_dir);
 }
 
+/// The fixture with a swimmer and a land ambient, built with `recipe`.
+fn build_wild(name: &str, recipe: &str, classic: bool) -> (PathBuf, PathBuf) {
+    let (dir, path, game) = fixture(name);
+    let wild = "{\r\n name = 'Fish'\r\n file = 'fish.car'\r\n ai = 31\r\n}\r\n\
+{\r\n name = 'Moschops'\r\n file = 'mosh.car'\r\n ai = 1\r\n}\r\n}\r\nprices {";
+    let res = RES.replacen("}\r\nprices {", wild, 1);
+    std::fs::write(game.join("HUNTDAT/_RES.TXT"), res).expect("res");
+    for m in ["fish.car", "mosh.car"] {
+        std::fs::write(game.join("HUNTDAT").join(m), b"model").expect("car");
+    }
+    std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
+    let out = dir.join("out");
+    build_recipe(&path, &[game], &[], None, &out, true, classic, None)
+        .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
+    (dir, out.join("HUNTDAT"))
+}
+
+#[test]
+fn a_field_guide_class_is_written_into_the_game_and_changes_nothing_else() {
+    use c2_formats::species_reg::GuideClass;
+    // One answer applies; a stale one and one on a huntable do nothing.
+    let answers: String = [
+        ("base:aquatic:fish.car", "ambient"),
+        ("base:menu:stegosaurus", "aquatic"),
+        ("gone:ambient:x.car", "aquatic"),
+    ]
+    .iter()
+    .map(|(s, g)| format!("[[settings.species.class]]\nspecies = \"{s}\"\nguide = \"{g}\"\n"))
+    .collect();
+    let (base_dir, base) = build_wild("class-base", "", false);
+    let text = |h: &Path, f: &str| std::fs::read_to_string(h.join(f)).expect(f);
+    // Play and Play Vanilla alike.
+    for (name, classic) in [("class", false), ("class-classic", true)] {
+        let (dir, huntdat) = build_wild(name, &answers, classic);
+        for f in ["_RES.TXT", "_MENU.TXT"] {
+            assert_eq!(text(&huntdat, f), text(&base, f), "{f}");
+        }
+        let toml = text(&huntdat, "SPECIES.TOML");
+        assert_eq!(
+            toml.replace("guide = \"ambient\"\n", ""),
+            text(&base, "SPECIES.TOML")
+        );
+        let p = crate::species_play::active_registry(&huntdat).expect("registry");
+        let classes = crate::species_play::guide_classes(&p);
+        let got: Vec<(&str, GuideClass)> = classes
+            .iter()
+            .map(|c| (c.animal.as_str(), c.class))
+            .collect();
+        assert_eq!(got, [("Fish", GuideClass::Ambient)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
 #[test]
 fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     // D54: the same recipe previewed and built.

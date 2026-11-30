@@ -405,6 +405,14 @@ pub fn build_recipe(
             recipe_path.display()
         );
     }
+    // Shadow builds report this from the registry's own notes.
+    if species == SpeciesMode::Off && !s.class.is_empty() {
+        tracing::warn!(
+            "{}: Field Guide classes ([[settings.species.class]]) need the species registry \
+             active; not applied",
+            recipe_path.display()
+        );
+    }
     let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");

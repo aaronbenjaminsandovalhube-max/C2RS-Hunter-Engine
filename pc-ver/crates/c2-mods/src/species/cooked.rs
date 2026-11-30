@@ -118,6 +118,7 @@ pub fn cook(p: &Packed) -> Registry {
                 // The record guard's base comes from the written game's
                 // `_RES.TXT` (`Registry::set_bases`), not from this file.
                 base: None,
+                guide: sp.guide,
             });
         }
     }

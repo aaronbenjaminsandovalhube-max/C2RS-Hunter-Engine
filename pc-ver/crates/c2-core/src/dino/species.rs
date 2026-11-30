@@ -194,6 +194,8 @@ pub struct Species {
     /// The model's reach from its origin, in world units (vertices `* 2`):
     /// how far the death camera stands back from a big killer.
     pub size: f32,
+    /// The model's clips a swimming kill can be shown with.
+    pub bites: super::predation::water::BiteClips,
 }
 
 impl Species {
@@ -226,6 +228,7 @@ impl Species {
             anifx,
             stock_ai,
             size,
+            bites: super::predation::water::BiteClips::read(car),
         }
     }
 

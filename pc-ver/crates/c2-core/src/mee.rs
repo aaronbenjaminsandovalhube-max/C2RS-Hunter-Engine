@@ -644,6 +644,7 @@ mod tests {
                 anifx: Vec::new(),
                 stock_ai: None,
                 size: 0.0,
+                bites: Default::default(),
             })
             .collect();
         tune(&mut species, &m.tables);

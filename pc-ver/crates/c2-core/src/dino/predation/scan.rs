@@ -59,7 +59,7 @@ pub(super) struct Scan {
     charged: Near,
     /// The nearest sensed animal it hunts.
     prey: Near,
-    /// The nearest smelled herbivore body not yet eaten.
+    /// The nearest smelled herbivore body not yet eaten (or sunk).
     body: Near,
 }
 
@@ -98,7 +98,8 @@ impl Scan {
                 charged = wants.charged && rel == Rel::Charges;
                 prey = wants.prey && rel == Rel::Hunts;
             }
-            if wants.body && t.health == 0 && !t.predation.eaten {
+            let left = !t.predation.eaten && !t.predation.sunk;
+            if wants.body && t.health == 0 && left {
                 body = rules.kind(t.ctype).role == Role::Herbivore;
             }
             if !(predator || yielder || charged || prey || body) {

@@ -253,6 +253,17 @@ impl MeeInfo {
         }
     }
 
+    /// How far under the surface `AnimateHuntable` swims it, before
+    /// scaling.
+    pub fn swim_below(&self) -> f32 {
+        (self.water_level + 20) as f32
+    }
+
+    /// `AnimateTRex`'s [`swim_below`](Self::swim_below).
+    pub fn trex_swim_below(&self) -> f32 {
+        (self.water_level - 20) as f32
+    }
+
     /// `AddAnim`: a new logical phase showing model animation `model`.
     pub fn add_anim(&mut self, model: i32) -> usize {
         self.anim_index.push(model.max(0) as usize);

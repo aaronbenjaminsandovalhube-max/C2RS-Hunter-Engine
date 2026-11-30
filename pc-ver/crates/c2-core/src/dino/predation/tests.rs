@@ -15,7 +15,12 @@ use crate::dino::{
 use crate::rng::MsRand;
 
 pub(crate) fn species(name: &str, ai_id: i32, price: i32) -> Species {
-    let car = Car {
+    species_from(name, ai_id, price, &car())
+}
+
+/// Twelve one-second clips, unnamed.
+fn car() -> Car {
+    Car {
         name_raw: [0; 32],
         mesh: Default::default(),
         animations: (0..12)
@@ -29,7 +34,10 @@ pub(crate) fn species(name: &str, ai_id: i32, price: i32) -> Species {
         sounds: vec![],
         anim_sounds: None,
         trailing: Vec::new(),
-    };
+    }
+}
+
+fn species_from(name: &str, ai_id: i32, price: i32, car: &Car) -> Species {
     let info = DinoInfo {
         name: name.into(),
         file: String::new(),
@@ -48,7 +56,7 @@ pub(crate) fn species(name: &str, ai_id: i32, price: i32) -> Species {
         danger_call: false,
         runs_as: None,
     };
-    let mut sp = Species::new(info, &car);
+    let mut sp = Species::new(info, car);
     sp.hunt_price = Some(price);
     sp
 }
@@ -175,7 +183,10 @@ fn hunter(area: &Area) -> HunterView {
 }
 
 fn herd(p: &Predation, area: &Area, at: &[(usize, f32)]) -> Herd {
-    let species = roster();
+    herd_of(roster(), p, area, at)
+}
+
+fn herd_of(species: Vec<Species>, p: &Predation, area: &Area, at: &[(usize, f32)]) -> Herd {
     let rules = Rules::new(p, &species);
     let mut h = Herd {
         species,
@@ -494,7 +505,7 @@ fn a_charging_herbivore_gores_without_its_kill_clip() {
     let run_clip = h.chars[1].phase;
     // Its AI struck the animal (no kill clip: that is for the hunter).
     let p = h.predation.as_deref().unwrap();
-    p.settle(1, &mut h.chars, &h.species, true);
+    p.settle(1, &mut h.chars, &h.species, &area, true);
     assert_eq!(h.chars[0].health, 0);
     assert_eq!(h.chars[1].phase, run_clip);
     assert_eq!(h.chars[1].predation.eat_phase, None);
@@ -506,3 +517,4 @@ mod regressions;
 mod respawn;
 mod score;
 mod targets;
+mod water;

@@ -313,7 +313,7 @@ impl Herd {
                 c.aware_hunter = false;
                 c.heard_shot = false;
             }
-            if predation::step::feeding(c, sp, ctx.dt) {
+            if predation::water::biting(c, i, sp, ctx) || predation::step::feeding(c, sp, ctx.dt) {
                 continue;
             }
             ctx.flee = self.flee.as_deref().map(|t| t.limits(c.ctype));
@@ -364,12 +364,14 @@ impl Herd {
                 p => p,
             };
             let before = self.eco.as_ref().map(|e| e.before(c));
+            let height = c.pos[1];
             animate(c, i, sp, ctx, pack, leader, group, carrier);
+            predation::water::sink(c, height, ctx.dt);
             if let (Some(e), Some(b)) = (self.eco.as_ref(), before) {
                 e.after_step(i, b, &mut self.chars, ctx.rng);
             }
             if let Some(p) = self.predation.as_deref() {
-                p.finish(i, &mut self.chars, &self.species, ctx.struck);
+                p.finish(i, &mut self.chars, &self.species, ctx.area, ctx.struck);
             }
         }
         ctx.target = Target::default();

@@ -22,7 +22,8 @@ use alloc::{vec, vec::Vec};
 use c2_formats::predation::Priority;
 
 use super::scan::{dist2, Scan, Wants};
-use super::{Drive, Kind, Role, Rules};
+use super::{water, Drive, Kind, Role, Rules};
+use crate::area::Area;
 use crate::dino::mee::KillType;
 use crate::dino::{
     ai, hunt, trex, CarnivoreParams, Character, Ctx, HunterView, Species, Target, TargetKind,
@@ -103,8 +104,13 @@ pub struct Track {
     /// Eating: ms left, and the clip.
     pub eat_ms: i32,
     pub eat_phase: Option<usize>,
+    /// Swimming: the clip of the one bite playing ([`super::water`]).
+    pub bite: Option<usize>,
     /// A body: a scavenger has eaten from it.
     pub eaten: bool,
+    /// A body a swimming carnivore killed in the water: it sinks, and no
+    /// scavenger takes it.
+    pub sunk: bool,
     /// A body: killed by an animal, not the hunter.
     pub killed_by_animal: bool,
     /// A body killed by an animal: ms before it may come back.
@@ -336,7 +342,8 @@ impl Predators {
         if Self::idle(c) || k.role == Role::None {
             return Goal::None;
         }
-        if t.eat_ms > 0 || (matches!(t.goal, Goal::Run(_)) && t.until > 0) {
+        let busy_with_kill = t.eat_ms > 0 || t.bite.is_some();
+        if busy_with_kill || (matches!(t.goal, Goal::Run(_)) && t.until > 0) {
             return t.goal;
         }
         let alive = |n: usize| {
@@ -403,6 +410,7 @@ impl Predators {
             let body = |j: usize, x: &Character| {
                 x.health == 0
                     && !x.predation.eaten
+                    && !x.predation.sunk
                     && r.kind(x.ctype).role == Role::Herbivore
                     && j != i
             };
@@ -422,7 +430,7 @@ impl Predators {
     /// is, alarming it as needed. `None`: it runs as usual.
     pub fn steer(&self, i: usize, chars: &mut [Character], species: &[Species]) -> Option<Steer> {
         let c = chars.get(i)?;
-        if c.health == 0 || c.predation.eat_ms > 0 {
+        if c.health == 0 || c.predation.eat_ms > 0 || c.predation.bite.is_some() {
             return None;
         }
         let k = self.rules.kind(c.ctype);
@@ -501,10 +509,18 @@ impl Predators {
 
     /// After character `i`'s step: `struck` when its AI struck the animal
     /// it was steered at ([`Ctx::strike`]). Kills, eats, or ends the goal.
-    /// Carnivores eat with their ground-feeding clip ([`feed_phase`]);
-    /// herbivores gore and run on, as the original's Chasmosaurus does
-    /// (their AIs play no kill clip for an animal).
-    pub fn settle(&self, i: usize, chars: &mut [Character], species: &[Species], struck: bool) {
+    /// Carnivores eat with their ground-feeding clip ([`feed_phase`]), or
+    /// bite once when swimming ([`super::water`]); herbivores gore and run
+    /// on, as the original's Chasmosaurus does (their AIs play no kill clip
+    /// for an animal).
+    pub fn settle(
+        &self,
+        i: usize,
+        chars: &mut [Character],
+        species: &[Species],
+        area: &Area,
+        struck: bool,
+    ) {
         let Some(c) = chars.get(i) else { return };
         // Goals are re-picked every THINK_MS but settled every step: one
         // shot dead in between must not kill or eat.
@@ -534,24 +550,33 @@ impl Predators {
         let reached = struck || dist2(&chars[i], t) < reach * reach;
         match goal {
             Goal::Hunt(_) | Goal::Charge(_) if reached && t.health != 0 => {
+                let sp = species.get(chars[i].ctype);
+                let swims = matches!(goal, Goal::Hunt(_))
+                    && sp.is_some_and(|s| water::swimming(&chars[i], s, area));
+                let at = t.pos;
+                let sunk = swims && area.land_up_h(at[0], at[2]) > area.land_height(at[0], at[2]);
                 let tp = &mut chars[j];
                 tp.health = 0;
                 tp.blood_ttime = 0;
                 tp.predation = Track {
                     killed_by_animal: true,
                     respawn: BODY_MS,
+                    sunk,
                     ..Track::default()
                 };
-                let sp = species.get(chars[i].ctype);
                 let c = &mut chars[i];
                 c.state = 0;
                 c.afraid_time = 0;
                 c.predation.goal = Goal::None;
                 if matches!(goal, Goal::Hunt(_)) {
                     c.predation.rest = HUNT_REST_MS;
-                    feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
-                    if c.predation.eat_phase.is_some() {
-                        c.predation.eat_ms = FEED_MS;
+                    if let Some(sp) = sp.filter(|_| swims) {
+                        water::bite(c, sp);
+                    } else {
+                        feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
+                        if c.predation.eat_phase.is_some() {
+                            c.predation.eat_ms = FEED_MS;
+                        }
                     }
                 } else {
                     c.predation.rest = CHARGE_REST_MS;
@@ -567,16 +592,22 @@ impl Predators {
                 let at = [t.pos[0], t.pos[2]];
                 chars[j].predation.eaten = true;
                 let sp = species.get(chars[i].ctype);
+                let swims = sp.is_some_and(|s| water::swimming(&chars[i], s, area));
                 let c = &mut chars[i];
                 c.state = 0;
                 c.afraid_time = 0;
-                feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
-                c.predation.eat_ms = match (c.predation.eat_phase, sp) {
-                    (Some(ph), Some(sp)) => sp.time(ph),
-                    _ => 0,
+                let busy = if let Some(sp) = sp.filter(|_| swims) {
+                    water::bite(c, sp)
+                } else {
+                    feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
+                    c.predation.eat_ms = match (c.predation.eat_phase, sp) {
+                        (Some(ph), Some(sp)) => sp.time(ph),
+                        _ => 0,
+                    };
+                    c.predation.eat_ms
                 };
                 c.predation.goal = Goal::Run(at);
-                c.predation.until = c.predation.eat_ms + RUN_MS;
+                c.predation.until = busy + RUN_MS;
                 c.predation.rest = RUN_REST_MS;
             }
             _ => {}

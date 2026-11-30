@@ -242,7 +242,7 @@ pub fn animate(
     c.move_character_avoid(ctx.area, c.lookx * k, c.lookz * k, !m.can_swim, avoid);
 
     if on_water && m.can_swim {
-        c.pos[1] = ctx.area.land_up_h(c.pos[0], c.pos[2]) - (m.water_level - 20) as f32 * c.scale;
+        c.pos[1] = ctx.area.land_up_h(c.pos[0], c.pos[2]) - m.trex_swim_below() * c.scale;
         c.beta /= 2.0;
         c.tggamma = 0.0;
     } else {

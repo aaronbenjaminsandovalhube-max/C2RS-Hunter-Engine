@@ -4,6 +4,7 @@
 //! [`Herd::step_scheduled`]: crate::dino::Herd::step_scheduled
 
 use super::run::{resume_phase, Predators};
+use crate::area::Area;
 use crate::dino::{Character, Species};
 
 /// Feeding on a kill: plays the eating clip, standing, in place of the AI.
@@ -54,9 +55,10 @@ impl Predators {
         i: usize,
         chars: &mut [Character],
         species: &[Species],
+        area: &Area,
         struck: Option<usize>,
     ) {
         let hit = struck.is_some_and(|n| chars[i].predation.goal.target() == Some(n));
-        self.settle(i, chars, species, hit);
+        self.settle(i, chars, species, area, hit);
     }
 }

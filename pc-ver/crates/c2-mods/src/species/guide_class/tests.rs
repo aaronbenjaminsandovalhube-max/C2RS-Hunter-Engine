@@ -2,6 +2,8 @@
 
 use c2_formats::res_txt::ResTxt;
 
+use c2_formats::species_reg::Registry as Cooked;
+
 use super::super::packed::{pack, record_names, Mapping, Packed};
 use super::super::settings::Entry;
 use super::super::{cooked, discover, Source};
@@ -117,65 +119,156 @@ fn game() -> (ResTxt, Vec<String>, super::super::Registry) {
     (res, menu, reg)
 }
 
-fn built(choices: &[ClassChoice], active: bool) -> (Packed, Vec<String>) {
+type Built = (Packed, Vec<(String, GuideClass)>, Vec<String>);
+
+fn built(choices: &[ClassChoice], active: bool) -> Built {
     let (res, menu, reg) = game();
     let (mut p, _) = pack(&[(&reg, Mapping::Prefix(None))], &res);
     p.active = active;
-    let notes = apply(&mut p, choices, active);
     record_names(&mut p, &res, &menu);
-    (p, notes)
+    let (classes, notes) = select(&p, choices, active);
+    (p, classes, notes)
 }
 
-#[test]
-fn an_answer_reaches_species_toml_and_the_cooked_registry() {
-    let (plain, notes) = built(&[], true);
-    assert!(notes.is_empty());
-    let before = plain.to_toml().unwrap_or_else(|e| panic!("{e}"));
-    assert!(!before.contains("guide"));
-
-    let choices = parse(&answer(FISH, "ambient")).settings.species.class;
-    let (p, notes) = built(&choices, true);
-    assert!(notes.is_empty(), "{notes:?}");
-    let after = p.to_toml().unwrap_or_else(|e| panic!("{e}"));
-    // The one line more; grouping, IDs and names as without it.
-    assert_eq!(after.replace("guide = \"ambient\"\n", ""), before);
-    assert_ne!(after, before);
-    assert_eq!(Packed::parse(&after), Ok(p.clone()));
-
-    let reg = cooked::cook(&p);
-    let mut classed: Vec<(&str, Option<GuideClass>)> = reg
+/// The cooked characters' classes, by name.
+fn cooked_classes(reg: &Cooked) -> Vec<(&str, Option<GuideClass>)> {
+    let mut out: Vec<_> = reg
         .characters
         .iter()
         .map(|c| (c.animal.as_str(), c.guide))
         .collect();
-    classed.sort_by_key(|c| c.0);
+    out.sort_by_key(|c| c.0);
+    out
+}
+
+/// The keys of a species in `SPECIES.TOML` as the build before classes wrote
+/// it (commit cb6d763). Its reader refuses any other
+/// (`deny_unknown_fields`) and then plays without the registry.
+const EARLIER_SPECIES_KEYS: [&str; 13] = [
+    "animal",
+    "category",
+    "default",
+    "id",
+    "menu_slot",
+    "models",
+    "morphs",
+    "name",
+    "named",
+    "rarity",
+    "slot",
+    "unused",
+    "wild",
+];
+
+#[test]
+fn species_toml_keeps_its_earlier_shape_with_an_answer() {
+    let (plain, classes, notes) = built(&[], true);
+    assert!(classes.is_empty() && notes.is_empty());
+    let before = plain.to_toml().unwrap_or_else(|e| panic!("{e}"));
+
+    let choices = parse(&answer(FISH, "ambient")).settings.species.class;
+    let (p, classes, notes) = built(&choices, true);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(classes, [(FISH.to_string(), GuideClass::Ambient)]);
+    let after = p.to_toml().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(after, before, "byte-identical with an answer");
+    // The keys of each species table, read from the text (a fingerprint
+    // is past what `toml::Table` holds).
+    let mut species = 0;
+    let mut table = "";
+    for line in after.lines() {
+        if line.starts_with('[') {
+            table = line;
+            species += usize::from(line == "[[sources.species]]");
+        } else if let Some((key, _)) = line.split_once(" = ") {
+            if table == "[[sources.species]]" {
+                assert!(EARLIER_SPECIES_KEYS.contains(&key), "{key}");
+            }
+        }
+    }
+    assert_eq!(species, 3);
+}
+
+#[test]
+fn the_games_file_classes_the_cooked_registry() {
+    let choices = parse(&answer(FISH, "ambient")).settings.species.class;
+    let (p, classes, _) = built(&choices, true);
+    let text = c2_formats::guide_class::to_text(&classes);
+    let plain = cooked::cook(&p);
+    let mut reg = plain.clone();
+    assert_eq!(cook_in(&mut reg, &p, text.as_bytes()), Ok(()));
     assert_eq!(
-        classed,
+        cooked_classes(&reg),
         [
             ("Fish", Some(GuideClass::Ambient)),
             ("Moschops", None),
             ("Stegosaurus", None)
         ]
     );
-    assert_eq!(
-        c2_formats::species_reg::Registry::parse(&reg.to_text()),
-        Ok(reg)
-    );
+    assert_eq!(Cooked::parse(&reg.to_text()), Ok(reg));
+    // An answer for a huntable or a species not there is ignored.
+    let other = c2_formats::guide_class::to_text(&[
+        ("base:menu:stegosaurus".into(), GuideClass::Aquatic),
+        ("gone:ambient:x.car".into(), GuideClass::Aquatic),
+    ]);
+    let mut reg = plain.clone();
+    assert_eq!(cook_in(&mut reg, &p, other.as_bytes()), Ok(()));
+    assert_eq!(reg, plain);
+    // An unreadable file changes nothing, and says so.
+    for bad in [&b"version\t1\nclass\tfish\tx:y\n"[..], b"\xff\xfe"] {
+        let mut reg = plain.clone();
+        let e = cook_in(&mut reg, &p, bad).err().unwrap_or_default();
+        assert!(e.contains(PATH), "{e}");
+        assert_eq!(reg, plain);
+    }
 }
 
 #[test]
-fn an_answer_that_does_nothing_is_reported_and_writes_nothing() {
+fn the_file_is_written_only_with_answers_and_removed_without() {
+    let dir = std::env::temp_dir().join(format!("c2rs-guide-file-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    // No folder and nothing to write: nothing to do.
+    assert!(write(&dir, &[]).is_ok());
+    assert!(!dir.exists());
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let file = dir.join("_GUIDE.TXT");
+    let one = [(FISH.to_string(), GuideClass::Aquatic)];
+    write(&dir, &one).unwrap_or_else(|e| panic!("{e}"));
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    assert_eq!(c2_formats::guide_class::parse(&text), Ok(one.to_vec()));
+    write(&dir, &[]).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!file.exists());
+    // Another case of the name goes too.
+    std::fs::write(dir.join("_guide.txt"), "old").unwrap_or_else(|e| panic!("{e}"));
+    write(&dir, &[]).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(std::fs::read_dir(&dir).map(Iterator::count).ok(), Some(0));
+    // A link into a source is replaced, not written through.
+    #[cfg(unix)]
+    {
+        let source = dir.join("source.txt");
+        std::fs::write(&source, "theirs").unwrap_or_else(|e| panic!("{e}"));
+        std::os::unix::fs::symlink(&source, &file).unwrap_or_else(|e| panic!("{e}"));
+        write(&dir, &one).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            std::fs::read_to_string(&source).ok().as_deref(),
+            Some("theirs")
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_answer_that_does_nothing_is_reported_and_not_carried() {
     let choice = |species: &str| ClassChoice {
         species: species.into(),
         guide: GuideClass::Aquatic,
     };
-    let (plain, _) = built(&[], true);
     let choices = [
         choice("gone:ambient:x.car"),
         choice("base:menu:stegosaurus"),
     ];
-    let (p, notes) = built(&choices, true);
-    assert_eq!(p, plain);
+    let (_, classes, notes) = built(&choices, true);
+    assert!(classes.is_empty());
     assert_eq!(
         notes,
         [
@@ -185,7 +278,7 @@ fn an_answer_that_does_nothing_is_reported_and_writes_nothing() {
         ]
     );
     // A source's several stale answers are one note, like other answers.
-    let (_, notes) = built(
+    let (_, _, notes) = built(
         &[choice("gone:ambient:x.car"), choice("gone:aquatic:y.car")],
         true,
     );
@@ -193,22 +286,17 @@ fn an_answer_that_does_nothing_is_reported_and_writes_nothing() {
         super::super::orphans::collapse(notes),
         ["2 answers kept for gone, not in this recipe"]
     );
-    // Without the active registry nothing is written.
-    let (p, notes) = built(&[choice(FISH)], false);
-    assert_eq!(p, built(&[], false).0);
+    // Without the active registry nothing is carried.
+    let (_, classes, notes) = built(&[choice(FISH)], false);
+    assert!(classes.is_empty());
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains("registry active"), "{notes:?}");
     // The first of two answers counts.
     let mut twice = [choice(FISH), choice(FISH)];
     twice[1].guide = GuideClass::Ambient;
-    let (p, notes) = built(&twice, true);
+    let (_, classes, notes) = built(&twice, true);
     assert!(notes[0].contains("answered twice"), "{notes:?}");
-    let guides: Vec<_> = p.sources[0]
-        .species
-        .iter()
-        .filter_map(|s| s.guide)
-        .collect();
-    assert_eq!(guides, [GuideClass::Aquatic]);
+    assert_eq!(classes, [(FISH.to_string(), GuideClass::Aquatic)]);
 }
 
 #[test]
@@ -225,7 +313,7 @@ fn a_species_left_out_takes_no_class() {
         .map(|sp| sp.id.0.clone())
         .unwrap_or_default();
     s.set_class(&id, Some(GuideClass::Aquatic));
-    let notes = apply(&mut p, &s.class, true);
+    let (classes, notes) = select(&p, &s.class, true);
+    assert!(classes.is_empty());
     assert!(notes[0].contains("left out"), "{notes:?}");
-    assert!(p.sources[0].species.iter().all(|sp| sp.guide.is_none()));
 }

@@ -667,8 +667,8 @@ fn a_secret_skin_reaches_the_field_guide_and_changes_nothing_else() {
     let _ = std::fs::remove_dir_all(&base_dir);
 }
 
-/// The fixture with a swimmer and a land ambient, built with `recipe`.
-fn build_wild(name: &str, recipe: &str, classic: bool) -> (PathBuf, PathBuf) {
+/// The fixture with a swimmer and a land ambient.
+fn wild_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let (dir, path, game) = fixture(name);
     let wild = "{\r\n name = 'Fish'\r\n file = 'fish.car'\r\n ai = 31\r\n}\r\n\
 {\r\n name = 'Moschops'\r\n file = 'mosh.car'\r\n ai = 1\r\n}\r\n}\r\nprices {";
@@ -677,40 +677,63 @@ fn build_wild(name: &str, recipe: &str, classic: bool) -> (PathBuf, PathBuf) {
     for m in ["fish.car", "mosh.car"] {
         std::fs::write(game.join("HUNTDAT").join(m), b"model").expect("car");
     }
-    std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
+    (dir, path, game)
+}
+
+/// Builds `recipe` (TOML after `[recipe]`) from `game` into `dir`'s `out`.
+fn build_in(dir: &Path, path: &Path, game: &Path, recipe: &str, classic: bool) -> PathBuf {
+    std::fs::write(path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
     let out = dir.join("out");
-    build_recipe(&path, &[game], &[], None, &out, true, classic, None)
-        .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
-    (dir, out.join("HUNTDAT"))
+    build_recipe(
+        path,
+        &[game.to_path_buf()],
+        &[],
+        None,
+        &out,
+        true,
+        classic,
+        None,
+    )
+    .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
+    out.join("HUNTDAT")
+}
+
+fn class_answers(answers: &[(&str, &str)]) -> String {
+    answers
+        .iter()
+        .map(|(s, g)| format!("[[settings.species.class]]\nspecies = \"{s}\"\nguide = \"{g}\"\n"))
+        .collect()
 }
 
 #[test]
-fn a_field_guide_class_is_written_into_the_game_and_changes_nothing_else() {
-    use c2_formats::species_reg::GuideClass;
+fn a_field_guide_class_is_written_beside_the_game_and_changes_nothing_else() {
+    use c2_formats::guide_class::GuideClass;
     // One answer applies; a stale one and one on a huntable do nothing.
-    let answers: String = [
+    let answers = class_answers(&[
         ("base:aquatic:fish.car", "ambient"),
         ("base:menu:stegosaurus", "aquatic"),
         ("gone:ambient:x.car", "aquatic"),
-    ]
-    .iter()
-    .map(|(s, g)| format!("[[settings.species.class]]\nspecies = \"{s}\"\nguide = \"{g}\"\n"))
-    .collect();
-    let (base_dir, base) = build_wild("class-base", "", false);
+    ]);
     let text = |h: &Path, f: &str| std::fs::read_to_string(h.join(f)).expect(f);
+    let (base_dir, path, game) = wild_fixture("class-base");
+    let base = build_in(&base_dir, &path, &game, "", false);
+    assert!(!base.join("_GUIDE.TXT").exists());
     // Play and Play Vanilla alike.
     for (name, classic) in [("class", false), ("class-classic", true)] {
-        let (dir, huntdat) = build_wild(name, &answers, classic);
-        for f in ["_RES.TXT", "_MENU.TXT"] {
+        let (dir, path, game) = wild_fixture(name);
+        let huntdat = build_in(&dir, &path, &game, &answers, classic);
+        for f in ["_RES.TXT", "_MENU.TXT", "SPECIES.TOML"] {
             assert_eq!(text(&huntdat, f), text(&base, f), "{f}");
         }
-        let toml = text(&huntdat, "SPECIES.TOML");
         assert_eq!(
-            toml.replace("guide = \"ambient\"\n", ""),
-            text(&base, "SPECIES.TOML")
+            c2_formats::guide_class::parse(&text(&huntdat, "_GUIDE.TXT")),
+            Ok(vec![(
+                "base:aquatic:fish.car".to_string(),
+                GuideClass::Ambient
+            )])
         );
         let p = crate::species_play::active_registry(&huntdat).expect("registry");
-        let classes = crate::species_play::guide_classes(&p);
+        let classes = crate::species_play::guide_classes(&huntdat, &p);
         let got: Vec<(&str, GuideClass)> = classes
             .iter()
             .map(|c| (c.animal.as_str(), c.class))
@@ -719,6 +742,40 @@ fn a_field_guide_class_is_written_into_the_game_and_changes_nothing_else() {
         let _ = std::fs::remove_dir_all(&dir);
     }
     let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+#[test]
+fn a_rebuild_without_an_answer_leaves_no_guide_file() {
+    let (dir, path, game) = wild_fixture("class-stale");
+    let answers = class_answers(&[("base:aquatic:fish.car", "aquatic")]);
+    let off = "[settings.species]\nregistry = \"off\"\n";
+    // Into the same folder each time: answers cleared, no longer applying,
+    // or the registry off.
+    for without in [
+        String::new(),
+        class_answers(&[("gone:ambient:x.car", "aquatic")]),
+        format!("{off}{answers}"),
+    ] {
+        let huntdat = build_in(&dir, &path, &game, &answers, false);
+        assert!(huntdat.join("_GUIDE.TXT").exists());
+        // The same inputs again keep the folder, and the file.
+        build_in(&dir, &path, &game, &answers, false);
+        assert!(huntdat.join("_GUIDE.TXT").exists());
+        build_in(&dir, &path, &game, &without, false);
+        assert!(!huntdat.join("_GUIDE.TXT").exists(), "{without}");
+    }
+    // Nor does a source's own file reach a build with no answer.
+    std::fs::write(
+        game.join("HUNTDAT/_GUIDE.TXT"),
+        "version\t1\nclass\taquatic\tbase:aquatic:fish.car\n",
+    )
+    .expect("source file");
+    for _ in 0..2 {
+        let huntdat = build_in(&dir, &path, &game, "", false);
+        assert!(!huntdat.join("_GUIDE.TXT").exists());
+        assert!(game.join("HUNTDAT/_GUIDE.TXT").exists(), "the source's own");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

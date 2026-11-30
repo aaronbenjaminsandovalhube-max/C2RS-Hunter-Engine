@@ -105,7 +105,7 @@ fn preview(
     let menu = c2_mods::standalone::parts_in(&p.pack.vfs)
         .map(|parts| parts.huntables)
         .unwrap_or_default();
-    let (packed, notes) = crate::species_cli::final_packed(
+    let (packed, _, notes) = crate::species_cli::final_packed(
         &res,
         &menu,
         &p.registries,

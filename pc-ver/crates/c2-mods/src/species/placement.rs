@@ -123,7 +123,6 @@ fn alone(p: &mut Packed, si: usize, v: PackedVariant, kind: &str, unused: bool) 
         wild: None,
         named: None,
         unused,
-        guide: None,
         id,
     };
     p.sources[si].species.push(sp);
@@ -327,7 +326,6 @@ fn merge(p: &mut Packed, m: &MergeChoice) -> Result<(), String> {
         wild: head.wild,
         named: Some(m.name.clone()),
         unused: false,
-        guide: None,
         id,
     };
     let at = first.min(ps.species.len());

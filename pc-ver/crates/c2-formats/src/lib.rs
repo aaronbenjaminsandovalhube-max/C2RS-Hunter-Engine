@@ -24,6 +24,7 @@ pub mod cooked;
 pub mod dhc;
 pub mod ecosystem;
 pub mod flee;
+pub mod guide_class;
 pub mod hands;
 pub mod hardcore;
 pub mod item_keys;

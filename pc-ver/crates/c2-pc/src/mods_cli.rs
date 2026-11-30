@@ -447,6 +447,10 @@ pub fn build_recipe(
         ..
     } = p;
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+    // An earlier build's Field Guide classes, or a source's, never stay: the
+    // registry below writes this build's.
+    c2_mods::species::guide_class::write(&out.join("HUNTDAT"), &[])
+        .with_context(|| format!("removing {}", c2_mods::species::guide_class::PATH))?;
     if species != SpeciesMode::Off {
         match crate::species_cli::write_packed(
             out,
@@ -774,6 +778,12 @@ pub fn prepare_build(
              not applied",
             recipe_path.display()
         );
+    }
+    // Named in the build report, so a build without them, an older c2-pc's
+    // too, replaces this build's folder and its `_GUIDE.TXT` with it.
+    if species == SpeciesMode::Active && !r.settings.species.class.is_empty() {
+        pack.notes
+            .push("Field Guide classes set by the recipe".into());
     }
     // The Field Guide pictures modders supply for their models (D56).
     let pictures = c2_mods::skin_pictures::layer(&pack.vfs);

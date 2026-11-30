@@ -468,10 +468,13 @@ pub fn write_packed(
     let menu = c2_mods::standalone::parts(out)
         .map(|parts| parts.huntables)
         .unwrap_or_default();
-    let (p, notes) = final_packed(&res, &menu, registries, addons, merged, settings, build);
+    let (p, classes, notes) =
+        final_packed(&res, &menu, registries, addons, merged, settings, build);
     let text = p.to_toml().map_err(anyhow::Error::msg)?;
     let path = out.join(packed::PATH);
     std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+    c2_mods::species::guide_class::write(&out.join("HUNTDAT"), &classes)
+        .context(c2_mods::species::guide_class::PATH)?;
     let all: Vec<&Registry> = registries
         .iter()
         .chain(addons.iter().map(|a| &a.registry))
@@ -497,7 +500,8 @@ pub fn write_packed(
 /// menu in slot order. `build.active`: the build acts on it, so the file
 /// says so. `settings`' answers are applied to it
 /// ([`c2_mods::species::confirm::apply`]), and each species gets the name
-/// the record and the Field Guide use ([`packed::record_names`]). The same
+/// the record and the Field Guide use ([`packed::record_names`]). With it,
+/// the Field Guide classes the game carries beside it. The same
 /// for a build ([`write_packed`]) and the launcher's preview.
 #[allow(clippy::too_many_arguments)]
 pub fn final_packed(
@@ -508,7 +512,11 @@ pub fn final_packed(
     merged: &ResTxt,
     settings: &c2_mods::species::settings::SpeciesSettings,
     build: &BuildFacts<'_>,
-) -> (packed::Packed, Vec<String>) {
+) -> (
+    packed::Packed,
+    Vec<(String, c2_mods::species::guide_class::GuideClass)>,
+    Vec<String>,
+) {
     let (active, lost, generated) = (build.active, build.lost, build.generated);
     let (mut p, mut notes) = packed_for(res, registries, addons, merged);
     p.active = active;
@@ -563,13 +571,10 @@ pub fn final_packed(
         notes.extend(c2_mods::species::rarity::apply(&mut p, &settings.rarity));
         notes.extend(c2_mods::species::links::apply(&mut p, &settings.link));
     }
-    notes.extend(c2_mods::species::guide_class::apply(
-        &mut p,
-        &settings.class,
-        active,
-    ));
+    let (classes, more) = c2_mods::species::guide_class::select(&p, &settings.class, active);
+    notes.extend(more);
     packed::record_names(&mut p, res, menu);
-    (p, c2_mods::species::orphans::collapse(notes))
+    (p, classes, c2_mods::species::orphans::collapse(notes))
 }
 
 /// The registry's menu identities for the game `pack` is about to write

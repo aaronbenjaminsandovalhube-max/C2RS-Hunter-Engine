@@ -302,7 +302,7 @@ impl Specimens {
             .collect();
         let classes = registry
             .as_ref()
-            .map(crate::species_play::guide_classes)
+            .map(|p| crate::species_play::guide_classes(huntdat, p))
             .unwrap_or_default();
         let wild = c2_core::dhc::wild_class::listing(dialect, data, &numbers, &classes);
         for w in wild {

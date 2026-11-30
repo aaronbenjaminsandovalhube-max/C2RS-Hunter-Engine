@@ -419,9 +419,28 @@ fn species_registry(vfs: &Vfs) -> Result<Option<MemBackend>> {
     {
         reg.set_bases(&res);
     }
+    if let Err(e) = guide_classes(vfs, &p, &mut reg) {
+        eprintln!("  {e}; the Field Guide uses the game's own classes");
+    }
     let mut m = MemBackend::new();
     m.insert(c2_formats::species_reg::PATH, reg.to_text().into_bytes());
     Ok(Some(m))
+}
+
+/// The recipe's Field Guide classes (`HUNTDAT/_GUIDE.TXT`, D63) set on the
+/// cooked registry. Nothing without the file; an error (the registry left as
+/// it was) when there is one that can't be read.
+fn guide_classes(
+    vfs: &Vfs,
+    p: &c2_mods::species::packed::Packed,
+    reg: &mut c2_formats::species_reg::Registry,
+) -> std::result::Result<(), String> {
+    use c2_mods::species::guide_class::{cook_in, PATH};
+    if vfs.resolve(PATH).is_none() {
+        return Ok(());
+    }
+    let file = vfs.read(PATH).map_err(|e| format!("{PATH}: {e}"))?;
+    cook_in(reg, p, &file)
 }
 
 fn offer_survival(vfs: &Vfs) -> MemBackend {
@@ -1873,6 +1892,52 @@ mod tests {
             .characters
             .iter()
             .all(|c| c.base.is_none()));
+    }
+
+    /// `_GUIDE.TXT` reaches the cooked registry's `char` lines; one that
+    /// can't be read leaves the registry as without it.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn the_cooked_registry_carries_the_games_guide_classes() {
+        use c2_formats::guide_class::GuideClass;
+        let mut p = c2_mods::species::packed::Packed::parse(include_str!(
+            "../../../pc-ver/crates/c2-pc/src/species_play/fixture_species.toml"
+        ))
+        .expect("fixture");
+        let sp = p
+            .sources
+            .iter_mut()
+            .flat_map(|s| &mut s.species)
+            .find(|sp| sp.animal.as_deref() == Some("Utahraptor (F)"))
+            .expect("roamer");
+        sp.wild = Some(c2_mods::species::Wild::Ambient);
+        let classes = [(sp.id.0.clone(), GuideClass::Aquatic)];
+        let cook = |guide: Option<String>| {
+            let mut m = MemBackend::new();
+            let toml = p.to_toml().expect("toml");
+            m.insert(c2_mods::species::packed::PATH, toml.into_bytes());
+            if let Some(g) = guide {
+                m.insert(c2_formats::guide_class::PATH, g.into_bytes());
+            }
+            let mut vfs = Vfs::new();
+            vfs.push("game", Box::new(m));
+            let mut out = Vfs::new();
+            let layer = species_registry(&vfs).expect("cooks").expect("active");
+            out.push("cooked", Box::new(layer));
+            let text = out.read(c2_formats::species_reg::PATH).expect("cooked");
+            String::from_utf8(text).expect("utf8")
+        };
+        let plain = cook(None);
+        assert!(!plain.contains("guide="));
+        let classed = cook(Some(c2_formats::guide_class::to_text(&classes)));
+        let reg = c2_formats::species_reg::Registry::parse(&classed).expect("parses");
+        let got: Vec<(usize, GuideClass)> = reg
+            .characters
+            .iter()
+            .filter_map(|c| Some((c.index, c.guide?)))
+            .collect();
+        assert_eq!(got, [(4, GuideClass::Aquatic)]);
+        assert_eq!(cook(Some("nonsense".into())), plain);
     }
 
     #[test]

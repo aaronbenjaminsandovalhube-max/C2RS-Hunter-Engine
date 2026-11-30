@@ -8,13 +8,19 @@
 //! A class changes the guide only: heading, filter, unlock and map count.
 //! AI, spawns, score, trophies, records, grouping and species IDs are the
 //! build's own either way.
+//!
+//! A built game carries the answers in `HUNTDAT/_GUIDE.TXT`
+//! ([`c2_formats::guide_class`]), never in `SPECIES.TOML`: a reader from
+//! before them refuses a field it does not know, and would lose the registry.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
-pub use c2_formats::species_reg::GuideClass;
+pub use c2_formats::guide_class::{GuideClass, PATH};
+use c2_formats::species_reg::Registry as Cooked;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::packed::Packed;
+use super::packed::{Packed, PackedSpecies};
 use super::settings::SpeciesSettings;
 
 /// One species' class.
@@ -43,22 +49,6 @@ mod word {
     }
 }
 
-/// [`word`] for an optional class (`SPECIES.TOML`).
-pub(super) mod optional_word {
-    use super::*;
-
-    pub fn serialize<S: Serializer>(c: &Option<GuideClass>, s: S) -> Result<S::Ok, S::Error> {
-        match c {
-            Some(c) => word::serialize(c, s),
-            None => s.serialize_none(),
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<GuideClass>, D::Error> {
-        word::deserialize(d).map(Some)
-    }
-}
-
 impl SpeciesSettings {
     /// The Field Guide class set for `species`, if any.
     pub fn class_of(&self, species: &str) -> Option<GuideClass> {
@@ -84,18 +74,32 @@ impl SpeciesSettings {
     }
 }
 
-/// Writes `choices` onto `packed`'s ambient and aquatic species, for an
-/// `active` build. Returns a note for each answer that does nothing; the
-/// recipe keeps every one of them.
-pub fn apply(packed: &mut Packed, choices: &[ClassChoice], active: bool) -> Vec<String> {
+fn species<'a>(packed: &'a Packed, id: &str) -> Option<&'a PackedSpecies> {
+    packed
+        .sources
+        .iter()
+        .flat_map(|s| &s.species)
+        .find(|sp| sp.id.0 == id)
+}
+
+/// The answers of `choices` that an `active` build carries: those on an
+/// ambient or aquatic species of `packed`. And a note for each that does
+/// nothing; the recipe keeps every one of them.
+pub fn select(
+    packed: &Packed,
+    choices: &[ClassChoice],
+    active: bool,
+) -> (Vec<(String, GuideClass)>, Vec<String>) {
+    let mut classes = Vec::new();
     if choices.is_empty() {
-        return Vec::new();
+        return (classes, Vec::new());
     }
     if !active {
-        return vec![format!(
+        let note = format!(
             "Field Guide classes need the species registry active; {} not applied",
             choices.len()
-        )];
+        );
+        return (classes, vec![note]);
     }
     let mut notes = Vec::new();
     let mut seen = BTreeSet::new();
@@ -107,12 +111,7 @@ pub fn apply(packed: &mut Packed, choices: &[ClassChoice], active: bool) -> Vec<
             ));
             continue;
         }
-        let species = packed
-            .sources
-            .iter_mut()
-            .flat_map(|s| &mut s.species)
-            .find(|sp| sp.id.0 == *id);
-        match species {
+        match species(packed, id) {
             // `orphans::collapse` reads this wording.
             None => notes.push(format!("Field Guide class of '{id}': not in the game")),
             Some(sp) if sp.unused => notes.push(format!(
@@ -121,10 +120,63 @@ pub fn apply(packed: &mut Packed, choices: &[ClassChoice], active: bool) -> Vec<
             Some(sp) if sp.wild.is_none() => notes.push(format!(
                 "Field Guide class of '{id}': not an ambient or aquatic species; not applied"
             )),
-            Some(sp) => sp.guide = Some(c.guide),
+            Some(_) => classes.push((id.clone(), c.guide)),
         }
     }
-    notes
+    (classes, notes)
+}
+
+/// Makes `huntdat`'s `_GUIDE.TXT` hold `classes`, removing it when there are
+/// none. An earlier one, in any case of its name, is removed first, so
+/// nothing is written through a link into a source's files.
+pub fn write(huntdat: &Path, classes: &[(String, GuideClass)]) -> std::io::Result<()> {
+    let name = PATH.rsplit('/').next().unwrap_or(PATH);
+    match std::fs::read_dir(huntdat) {
+        Ok(entries) => {
+            for e in entries {
+                let e = e?;
+                if e.file_name().to_string_lossy().eq_ignore_ascii_case(name) {
+                    std::fs::remove_file(e.path())?;
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && classes.is_empty() => return Ok(()),
+        Err(e) => return Err(e),
+    }
+    if classes.is_empty() {
+        return Ok(());
+    }
+    std::fs::write(
+        huntdat.join(name),
+        c2_formats::guide_class::to_text(classes),
+    )
+}
+
+/// Sets the classes of `file` (a `_GUIDE.TXT`'s bytes) on `cooked`, the
+/// registry cooked from `packed`: on every character of each species. An
+/// answer for a species that is not ambient or aquatic there is ignored. An
+/// unreadable file changes nothing.
+pub fn cook_in(cooked: &mut Cooked, packed: &Packed, file: &[u8]) -> Result<(), String> {
+    let text = std::str::from_utf8(file).map_err(|e| format!("{PATH}: {e}"))?;
+    for (id, class) in c2_formats::guide_class::parse(text)? {
+        let Some(sp) = species(packed, &id).filter(|sp| sp.wild.is_some() && !sp.unused) else {
+            continue;
+        };
+        let own: BTreeSet<usize> = sp
+            .morphs
+            .iter()
+            .flat_map(|m| &m.variants)
+            .map(|v| v.index)
+            .collect();
+        for c in cooked
+            .characters
+            .iter_mut()
+            .filter(|c| own.contains(&c.index))
+        {
+            c.guide = Some(class);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

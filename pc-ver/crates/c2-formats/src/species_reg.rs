@@ -21,7 +21,8 @@
 //! `char` names a character for the hunter's record and its trophies;
 //! `guide=<aquatic|water_ambient|ambient>` is the Field Guide class the
 //! recipe set for its species ([`GuideClass`]; empty base fields come before
-//! it when the base is unknown). Readers before it ignore the field.
+//! it when the base is unknown). Readers before it read the line's first
+//! eight fields only and ignore it.
 //! `group` starts a skin group: each spawn of the owner draws one of the
 //! members by the weights (a map's own, else the group's) from the herd's
 //! skin stream. Member flags: `o` it also spawns by its own rules, `s` it
@@ -41,6 +42,8 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
+
+pub use crate::guide_class::GuideClass;
 
 pub const PATH: &str = "HUNTDAT/_SPECIES.TXT";
 pub const VERSION: u32 = 1;
@@ -101,43 +104,10 @@ pub struct Character {
     /// The block's own name and AI with no area, time or pick applied (the
     /// P4 record guard's base). `None`: unknown, so the guard is skipped.
     pub base: Option<Base>,
-    /// The Field Guide class the recipe set for its species. `None`: the
-    /// guide's own rule.
+    /// The Field Guide class the recipe set for its species
+    /// (`_GUIDE.TXT`, [`crate::guide_class`]). `None`: the guide's own
+    /// rule.
     pub guide: Option<GuideClass>,
-}
-
-/// A Field Guide class a recipe sets by hand for an ambient or aquatic
-/// species (`[[settings.species.class]]`). It changes the guide's heading,
-/// filter, unlock and map count only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GuideClass {
-    /// An aquatic dinosaur: unlocked by a find, counted on its map.
-    Aquatic,
-    /// Listed from the start, under the aquatic filter.
-    WaterAmbient,
-    /// Land ambient wildlife, listed from the start.
-    Ambient,
-}
-
-impl GuideClass {
-    pub const ALL: [GuideClass; 3] = [
-        GuideClass::Aquatic,
-        GuideClass::WaterAmbient,
-        GuideClass::Ambient,
-    ];
-
-    /// Its word in a recipe, `SPECIES.TOML` and `_SPECIES.TXT`.
-    pub fn word(self) -> &'static str {
-        match self {
-            GuideClass::Aquatic => "aquatic",
-            GuideClass::WaterAmbient => "water_ambient",
-            GuideClass::Ambient => "ambient",
-        }
-    }
-
-    pub fn from_word(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.word() == word)
-    }
 }
 
 impl Registry {
@@ -558,6 +528,44 @@ mod tests {
         assert!(text.contains("char\t1\t0\t-\tFish\t\n"), "{text}");
         assert!(text.contains("char\t1\t0\t-\tFish\t\tFish\t\n"), "{text}");
         assert!(Registry::parse("version\t1\nchar\t1\t5\t-\tX\t\t\t\tguide=fish\n").is_err());
+    }
+
+    /// Console apps from before the field read a `char` line's fields by
+    /// place, the first eight at most: with a class those are what they were,
+    /// absent base fields being empty.
+    #[test]
+    fn a_guide_class_leaves_the_fields_older_readers_take() {
+        let base = Some(Base {
+            name: "Fish".into(),
+            ai: Some(31),
+        });
+        for base in [None, base] {
+            let mut r = Registry {
+                characters: vec![Character {
+                    index: 3,
+                    token: 7,
+                    aliases: vec![8],
+                    animal: "Fish".into(),
+                    skin: "base:fish.car".into(),
+                    base,
+                    guide: None,
+                }],
+                ..Default::default()
+            };
+            let fields = |r: &Registry| -> Vec<String> {
+                let text = r.to_text();
+                let line = text.lines().find(|l| l.starts_with("char")).unwrap_or("");
+                let mut f: Vec<String> = line.split('\t').map(str::to_string).collect();
+                f.resize(f.len().max(8), String::new());
+                f
+            };
+            let before = fields(&r);
+            r.characters[0].guide = Some(GuideClass::Aquatic);
+            let after = fields(&r);
+            assert_eq!(before.len(), 8);
+            assert_eq!(after[..8], before[..]);
+            assert_eq!(after[8..], ["guide=aquatic".to_string()]);
+        }
     }
 
     #[test]

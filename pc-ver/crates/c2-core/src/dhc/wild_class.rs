@@ -1,9 +1,10 @@
 //! The Field Guide classes a recipe sets by hand
 //! (`[[settings.species.class]]`, docs/SPECIES-VARIANTS.md D63), applied to
 //! the ambient and aquatic list before the guide reads it. The built game
-//! carries them in its species registry, so the PC game and the consoles
-//! read one answer. Only the guide changes: the record keeps its names, so a
-//! find made under either class stays.
+//! carries them in `_GUIDE.TXT`, which the PC game and the console cooker set
+//! on the cooked registry, so every platform reads one answer. Only the
+//! guide changes: the record keeps its names, so a find made under either
+//! class stays.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;

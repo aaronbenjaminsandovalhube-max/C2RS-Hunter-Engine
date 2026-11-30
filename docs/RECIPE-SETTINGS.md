@@ -37,7 +37,7 @@ Treatments:
 | `[[settings.weapon_restrictions]]` | per-weapon ammo and trophy eligibility | Kept |
 | `[settings.rules] times` | times of day offered | Kept |
 | `[settings.rules] hidden` | animals kept off the hunt menu | Kept |
-| `[settings.species]` | the species registry: `registry` (active by default; shadow, off), skin placements (`[[skin]]`) and merges, rebinds, menu identity corrections, species scores, custom rarity and cross-mod links, the `version`/`reviewed` markers and `legacy_confirm` ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.9-§8.26, D40-D54) | Kept (both record kills the same way; scores are kept as Balance's are) |
+| `[settings.species]` | the species registry: `registry` (active by default; shadow, off), skin placements (`[[skin]]`) and merges, rebinds, menu identity corrections, species scores, custom rarity and cross-mod links, Field Guide classes (`[[class]]`, D63), the `version`/`reviewed` markers and `legacy_confirm` ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md) §8.9-§8.26, D40-D54) | Kept (both record kills the same way; scores are kept as Balance's are) |
 | `[settings.rules] scuba_gear` | scuba gear offered on the gear list (new equipment) | **Off** (no `scuba` line) |
 | `[settings.predation]` | Advanced Dinosaur Behavior and AI: carnivores hunt herbivores | **Off** (no `_PREDATION.TXT`) |
 | `[settings.flee]` | custom bounded-flee limits | **Off** (no `_FLEE.TXT`) |

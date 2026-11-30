@@ -156,6 +156,32 @@ know when answering:
   or trophy groups.
 - **Answers for a mod you removed are kept.** The preview says once per mod
   "N answers kept for <mod>, not in this recipe".
+- **Field Guide class.** An ambient or aquatic species has a "Field Guide
+  class" picker, for the animals the guide files wrongly. By default ("From
+  the game") land ambients (AI 1 to 9) and water animals worth no points are
+  listed from the start, and water animals and waders (AI 30 to 34) worth
+  points are aquatic dinosaurs: found first, and counted on their maps. So a
+  wading Brachiosaurus can show as aquatic and a scoreless swimmer as
+  ambient wildlife. The recipe keeps your choice:
+  ```toml
+  [[settings.species.class]]
+  species = "genesis:aquatic:models/fish/fish.car"   # the species ID
+  guide = "aquatic"                                  # or "water_ambient", "ambient"
+  ```
+  | `guide` | Heading | Listed | Filter | Map's aquatic count |
+  |---|---|---|---|---|
+  | `aquatic` | AQUATIC | once found | aquatic | yes |
+  | `water_ambient` | AMBIENT WILDLIFE | from the start | aquatic | no |
+  | `ambient` | AMBIENT WILDLIFE | from the start | ambient | no |
+
+  Only the Field Guide changes: AI, spawns, score, trophies and your record
+  do not, and animals found before stay found. It needs the species registry
+  active and a new build (consoles: build and copy the game again). An answer
+  on a huntable animal, or for a species no longer in the recipe, does
+  nothing; the preview notes say so and the recipe keeps it. Update every app
+  that plays the game: an older PC or Android app plays a game built with an
+  answer without its species registry, and an older launcher drops the answer
+  when it saves the recipe.
 - The `dhc-os*` recipes in `recipes/` are experimental; their species
   answers are not verified references.
 

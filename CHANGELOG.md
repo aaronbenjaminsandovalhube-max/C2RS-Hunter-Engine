@@ -7,6 +7,9 @@
 - Instances can lock blood and the death animation on or off (launcher: Advanced page; recipe:
   `[settings.rules.locks]`). The locks also hold in Play Vanilla and VR. Older apps and launchers ignore
   them, and an older launcher removes them when it saves the recipe.
+- Variant manager: a "Field Guide class" picker on ambient and aquatic species (`[[settings.species.class]]`)
+  files one as an aquatic dinosaur, water ambient or land ambient. The Field Guide only; build the game again.
+  Older apps play a game built with such an answer without its species registry.
 
 ### Fixed
 

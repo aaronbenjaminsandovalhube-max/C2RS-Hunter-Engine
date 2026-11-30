@@ -294,6 +294,8 @@ Workflow:
 
 Optional per standalone: `skip = { areas = [..], huntables = [..], weapons = [..] }` (numbers from 1, left out when combined; `docs/MODDING.md`); `[recipe.skip]` (same shape) leaves parts of the base game itself out (the game with its overlays, in its menu order), also with add-ons and standalones combined, so they can stand in for them. `[settings] menu = "game:<standalone id>"` picks a standalone's own menu screens.
 
+Optional species answers (`[settings.species]`, `docs/SPECIES-VARIANTS.md`): among them `[[settings.species.class]]` (`species`, `guide = "aquatic" | "water_ambient" | "ambient"`) sets an ambient or aquatic species' Field Guide class by hand; none keeps the game's rule (D63).
+
 Optional per mod: `folder = "..."` (folder name hint). `[[resolve]]` takes `path` (a file) or `entry = "characters:T-Rex"` (a `_RES.TXT` entry).
 
 Paths a recipe names are checked when it is loaded, and a recipe that breaks a rule does not load. `[[patches]] patch` is a file inside the recipe's folder, under the safe path rules used for game files (`c2_vfs::is_safe_relative_path`): relative, no `..`, drive or other `:`, `<>"|?*`, control characters, trailing dot or space, or reserved device name; `\` is read as `/` on every host. `base` is the name of a file in `bases/`, without folders.

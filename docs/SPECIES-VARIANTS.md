@@ -111,6 +111,7 @@ Paths under `pc-ver/(testing)/` are
 | D56 | Field Guide pictures: a mod can ship a picture per model in its `MENU/PICS/SKINS/` (named like the model), which the build copies to `HUNTDAT/MENU/PICS/SKINS/<model key>.TGA`. A hunt menu picture belongs to the model it was drawn for, its menu species' default variant before the recipe's placements (`PackedVariant::menu`; `menu=<slot>` on the cooked `skin` line), and stays with that variant wherever it is placed; the entry's other skins never use it. A skin's picture: the modder's, then its own menu picture, then one drawn from the model, on every platform. DECISIONS.md 2026-11-20. |
 | D57 | A packed variant is the source character the combiner placed, never a name or model lookalike. The standalone combine records `(source character index, combined index)` for every character it places (`standalone::Placed::indices`; the dialect conversion's dropped blocks are accounted for), a build carries them to the written game (`addon::follow`) and `packed::Mapping::Combined` maps by them. A block must still have its variant's model and, for a dialect source, top-level AI, else the variant is left out with a note and never searched for. Sources that keep their order (the base, a single source) map in source order (`Mapping::Prefix`), also requiring the model and AI. `packed::check_sources` compares each variant with its source registry (character, model, AI) and rejects one combined character claimed twice. `SpeciesId`/`VariantId` values, `SPECIES.TOML`'s fields and `VERSION`, recipes and saved answers are unchanged; no record or trophy is reinterpreted. DECISIONS.md 2026-11-23. |
 | D58 | P0.1: `check_sources` also requires a source's characters to keep their order in the combined game (twins identical in name, model and AI are told apart only by it); the base is mapped by its own indices (the combiner's, else identity); a source it cannot check against its own registry is listed in `Check::unverified`; a short provenance list is an error, never a position. Add-on merge semantics and IDs unchanged. |
+| D63 | Field Guide classes set by hand are a recipe answer, `[[settings.species.class]]` (`species` = a species ID, `guide` = `aquatic`, `water_ambient` or `ambient`); none keeps D52's rule, which does not change. `aquatic`: CLASS AQUATIC, unlocked by a find and counted on its maps; `water_ambient`: listed from the start under the aquatic filter, CLASS AMBIENT WILDLIFE; `ambient`: land ambient, listed from the start. The guide only: AI, spawns, score, trophies, records, grouping and IDs are unchanged. An active build writes it as `guide` on the species in `SPECIES.TOML` (cooked as `guide=` on its `char` lines), read by every platform's guide through `dhc::wild_class`. All of the species' characters make one entry under its record name. An answer for a species not in the build, on one that is not ambient or aquatic, on one left out, or without the active registry does nothing, is reported and is kept. Schema 1; Play Vanilla keeps it with the other species settings (D40). A species the map rules name as a secret animal stays a secret dinosaur (§8.32). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -1532,6 +1533,36 @@ after every standalone's, and its numbered menu files follow them (base + Fallen
 weapon 16, `WEAPON7.tga` becomes `WEAPON16.tga`, Camo Pistol stays weapon 7 with its own picture and
 ammunition icon). Its menu entry is listed only when its own `_MENU.TXT` lists it. Fallen Kings' grouped
 licences, their slots and their contextual resolution do not involve weapons and are unchanged.
+
+### 8.32 Field Guide classes set by hand (D63)
+
+| Part | Code | Tests |
+|---|---|---|
+| Recipe | `c2-mods/src/species/guide_class.rs` (`ClassChoice`, `class_of`, `set_class`) | `species::guide_class::tests` (round trip, unchanged files, classic) |
+| Build | `guide_class::apply` from `c2-pc/src/species_cli.rs` (`final_packed`, so the preview reports it too); `PackedSpecies::guide`; `cooked.rs`; `c2_formats::species_reg` (`GuideClass`) | `species::guide_class::tests`, `a_field_guide_class_is_written_into_the_game_and_changes_nothing_else` |
+| Guide | `c2-core/src/dhc/wild_class.rs` (`classes`, `listing`), used by `dhc/book.rs` (consoles) and `c2-pc/src/menu/specimens.rs` (PC, Android) | `dhc::tests::wild_class` |
+| Launcher | `variants/review/guide_class.rs`, under each ambient or aquatic dinosaur of the Variant manager | `review::guide_class::tests` |
+
+**The entry.** A classed species is one guide entry under its record name, with the areas of all its
+characters, also those with other names, which the automatic rule lists one by one. A character of the
+same name that belongs to a differently named species adds nothing to it.
+
+**Finds.** The record is only read. A kill, death or sighting is kept under the species' name whatever
+its class, so a species changed to `aquatic` is found if the hunter met it before, and `???` (on the
+maps it is reported on; off the guide when on none) if not. Changing it back lists it from the start.
+
+**Limits.**
+
+- The answer is by species ID, which rests on the default skin's model: a mod that moves that model
+  gets a new ID, and the answer is reported as not in the game (rebinds cover skins, not this).
+- A species the map rules name as a secret animal stays a secret dinosaur.
+- **Older launchers and builds** read the recipe, warn that `settings.species.class` is an unknown key,
+  and drop the table when they save the recipe.
+- **Older apps and cookers.** `SPECIES.TOML` refuses unknown fields, so a PC or Android app older
+  than this setting plays a game built **with** an answer without its species registry, and an older
+  `c2-cook` or launcher reports the file as unreadable. A game built without an answer is unchanged.
+  Consoles read the cooked `_SPECIES.TXT`, whose older readers ignore the new field and keep the
+  automatic class; the game must be rebuilt (and re-cooked) to carry an answer.
 
 ## Condition words that name nothing (D3)
 

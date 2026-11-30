@@ -9336,3 +9336,28 @@ Nothing has run on a console or emulator.
   older launcher loads such a recipe with "unknown key" warnings and drops the
   keys on any save (verified against the previous recipe code). A schema bump
   would make older builds refuse the recipe instead; it was not made.
+
+## Field Guide classes set by hand (2026-11-29)
+
+- **Problem.** The guide reads an animal's class from its AI and score (D52), so a
+  wading Brachiosaurus (AI 30 or 34) with a score is filed as aquatic and a
+  swimmer worth no points as ambient wildlife. The data is read correctly.
+- **Decision.** The recipe may set the class per species,
+  `[[settings.species.class]]`: `aquatic`, `water_ambient` or `ambient`
+  (`SPECIES-VARIANTS.md` D63, §8.32). The automatic rule is unchanged. It affects
+  the guide's heading, filter, unlock and map count only; the trophy rule
+  (`Hunt::counts_as_trophy`), AI, spawns, score, records and species IDs do not
+  read it.
+- **One answer for every platform.** An active build writes `guide` into
+  `SPECIES.TOML`; `_SPECIES.TXT` carries it as a trailing `guide=` field on the
+  species' `char` lines, which older console readers ignore.
+- **Compatibility.** Files without an answer are byte-identical. With one,
+  readers of `SPECIES.TOML` from before the field refuse the file
+  (`deny_unknown_fields`): an older PC or Android app plays that game without
+  its registry. An older launcher drops the recipe table on save, after warning
+  of an unknown key on load. The recipe stays schema 1, as for secret marks: it
+  changes no gameplay.
+- **Play Vanilla** keeps it, as it keeps `[settings.species]` (D40).
+- **Names.** A classed species is one entry under its record name, covering all
+  its characters, so one kept under a find can always be found. A species named
+  by the map rules as a secret animal stays secret.

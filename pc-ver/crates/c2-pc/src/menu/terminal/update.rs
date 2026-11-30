@@ -83,7 +83,6 @@ impl Menu {
             self.screen = Screen::Main;
             return;
         };
-        v.last_cursor = self.cursor;
         let t = &mut v.term;
         // The question for the tranquilizer's ammo is up: it takes the input.
         t.tranq = tranq;

@@ -241,3 +241,23 @@ menu_test! {
         assert_eq!((r.m.term_opt_tab, r.m.ui.opt_focus), (3, focus));
     }
 }
+
+menu_test! {
+    fn the_mouse_holding_a_compact_slider_scrolls_nothing(root) {
+        let mut r = compact(root);
+        r.options(0);
+        let row = r.option_row("Aggressiveness");
+        let at = (row.0 + row.2 - 200.0, row.1 + 20.0);
+        r.input.cursor = Some(at);
+        (r.input.clicked, r.input.mouse_down) = (true, true);
+        r.frame();
+        for dy in [40.0, 120.0, 200.0] {
+            r.input.cursor = Some((at.0 + 60.0, at.1 + dy));
+            r.frame();
+        }
+        r.input.mouse_down = false;
+        r.frame();
+        assert_eq!(r.m.ui.opt_first, 0);
+        assert!(r.m.drag.is_none());
+    }
+}

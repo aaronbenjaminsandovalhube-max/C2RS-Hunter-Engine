@@ -115,7 +115,11 @@ impl Menu {
             self.ui.opt_first = 0;
             return;
         }
-        let mut rows = self.ui.gesture.rows(g.opt_wide(), g.row());
+        let mut rows = match self.drag {
+            // A slider held by the mouse scrolls nothing.
+            Some(_) => 0,
+            None => self.ui.gesture.rows(g.opt_wide(), g.row()),
+        };
         if input.scroll.abs() >= 0.5 {
             rows -= input.scroll.signum() as isize;
         }

@@ -202,3 +202,46 @@ menu_test! {
         assert_eq!(r.term().screen, TScreen::Setup);
     }
 }
+
+menu_test! {
+    fn the_system_keyboard_stays_off_ours(root) {
+        let mut r = Rig::signed_in(root);
+        r.m.screen = Screen::Register;
+        r.frame();
+        assert!(r.m.wants_text());
+        r.pad(Button::North);
+        assert!(!r.m.wants_text());
+        // A finger on our keyboard types there, still without the system's.
+        r.tap((170.0, 220.0));
+        assert!(!r.m.wants_text(), "{:?}", r.m.name);
+        assert_eq!(r.m.name.len(), 1);
+    }
+}
+
+menu_test! {
+    fn a_finger_on_the_name_field_opens_the_keyboard(root) {
+        let mut r = Rig::signed_in(root);
+        r.m.screen = Screen::Register;
+        r.m.name.clear();
+        r.m.picked = None;
+        r.frame();
+        let field = r.m.geom().id_field();
+        r.click(middle(field));
+        assert!(r.m.ui.keyboard.is_none(), "a mouse has a keyboard beside it");
+        r.tap(middle(field));
+        assert!(r.m.ui.keyboard.is_some());
+    }
+}
+
+menu_test! {
+    fn a_tap_skips_the_boot_log_and_picks_nothing(root) {
+        let mut r = Rig::signed_in(root);
+        r.m.term = Some(r.m.build_terminal(true));
+        r.m.screen = Screen::Terminal;
+        r.frame();
+        assert_eq!(r.term().screen, TScreen::Boot);
+        // The tap skips the log; lifting it picks nothing under it.
+        r.tap(middle(r.m.geom().main_row(0)));
+        assert_eq!(r.term().screen, TScreen::Main);
+    }
+}

@@ -2,7 +2,9 @@
 //! for the main menu and hunt setup (`c2_core::dhc`). It lists what the
 //! original menu loaded (names, prices, pictures, descriptions) under the
 //! recipe's `_DHC.TXT` rules and starts the hunt the same way the original
-//! menu does. Keyboard, mouse and the pad's pointer drive it.
+//! menu does. The keyboard, the mouse, fingers (`gesture.rs`) and the pad
+//! as keys (`pad_cursor.rs`) drive it, in its normal or compact sizes
+//! (`metrics.rs`).
 //!
 //! Off (the default), in Play Vanilla, or after "Classic menu" this
 //! session, the original menu shows. On, it also takes over from the phone
@@ -65,8 +67,6 @@ pub(super) struct TermView {
     pub(super) term: Terminal,
     /// Per tab: catalog index → the column's item index.
     pub(super) map: [Vec<usize>; 4],
-    /// The pointer last frame (hovering focuses only when it moves).
-    pub(super) last_cursor: Option<(f32, f32)>,
     /// Per tab: the list's first shown row (the wheel scrolls it without
     /// moving the focus).
     pub(super) first: [usize; 4],
@@ -275,7 +275,6 @@ impl Menu {
         TermView {
             term,
             map,
-            last_cursor: None,
             first: [0; 4],
             index_first: [0; 4],
             file_scroll: 0,

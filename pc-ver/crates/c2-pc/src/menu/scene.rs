@@ -15,7 +15,9 @@ impl Scene for Menu {
                 v.term.screen == c2_core::dhc::terminal::Screen::Specimens
                     && v.term.index_searching()
             });
-        (matches!(self.screen, Screen::Register) || search) && !pad
+        // Nor the system's keyboard over ours.
+        let ours = self.terminal_style() && self.ui.keyboard.is_some();
+        (matches!(self.screen, Screen::Register) || search) && !pad && !ours
     }
 
     fn before_update(&mut self, input: &mut Input) {
@@ -27,7 +29,7 @@ impl Scene for Menu {
         self.refresh_metrics();
         if input.pad.active() || input.from_pad {
             self.pad_used = true;
-        } else if input.last_pressed.is_some() || input.clicked {
+        } else if input.last_pressed.is_some() || input.clicked || !input.taps.is_empty() {
             self.pad_used = false;
         }
         let (s, ox, oy) = self.canvas();

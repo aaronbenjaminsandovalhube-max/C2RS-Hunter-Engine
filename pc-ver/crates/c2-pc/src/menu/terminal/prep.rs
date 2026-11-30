@@ -100,7 +100,6 @@ impl Menu {
             .filter(|_| gesture.followed().flatten().is_some());
         let tap = gesture.tap;
         let Some(v) = &mut self.term else { return };
-        v.last_cursor = self.cursor;
         let t = &mut v.term;
         t.tranq = tranq;
         t.step(dt);

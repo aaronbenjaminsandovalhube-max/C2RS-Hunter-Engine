@@ -9412,3 +9412,22 @@ test draws the sky and a ground-lit object off screen at each time of day.
 The ground itself is still not fed its chunk instances (see the 2026-11-14
 high-end view entry), so its records are checked on the CPU only.
 Nothing here has been seen in a headset.
+
+## 2026-11-29 — PC survival picks among the menu's weapons (D4 follow-up)
+
+- **Defect.** The PC chose the survival weapon among every `_RES.TXT` definition
+  (`hunt_view/load.rs`), the 3DS and Wii U among menu entries. With no shotgun found earlier, the
+  fallback (third, else last) could be a definition past `_MENU.TXT`'s list, and so could an
+  unlisted weapon with the shotgun's model or name.
+- **Rule.** The candidates are the menu's entries that have a definition: the k-th is definition k,
+  so the chosen number is the one ammunition, models, HUD pictures and the hunt already use (PC and
+  Android; VR has no weapons). `survival_weapon` is unchanged.
+- **Names.** An entry goes by its menu name, as on the consoles; an empty one by the definition's
+  name. A game whose menu calls definition k something else is therefore matched by the menu.
+- **No weapon list.** A menu with no weapons to read leaves every definition, as before. A game
+  without `_MENU.TXT` lists every `_RES.TXT` weapon (`menu_data`).
+- **Remaining difference.** The PC still looks for `shotgun.car` among the listed weapons before any
+  name. The consoles pass no model file, so where the menu renames the shotgun (Anachronous'
+  "Sighted Shotgun") they take the third listed weapon and the PC takes the shotgun. The 3DS also
+  counts menu entries that have no definition. Neither console path is changed here.
+- **Tests.** `c2-pc` `survival_weapon_tests` (7, synthetic); three fail on the previous choice.

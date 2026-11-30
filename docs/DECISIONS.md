@@ -9535,3 +9535,40 @@ Nothing here has been seen in a headset.
 - **Not changed.** The hash lists, the list format and `--accept-base`. `c2-cook` still checks no base.
 - **Tests.** `c2-pc` `mods_cli` (4 new) and the launcher's `the_base_is_checked_without_its_overlays`,
   synthetic.
+
+## 2026-11-29 — Ceilings on buffers sized by file headers and text (RV-S2)
+
+- **Finding, reproduced with synthetic data.** Where a header or a text value set a buffer's size, a few
+  bytes could ask for gigabytes and abort the program, and products of two header fields wrapped a 32-bit
+  `usize` (3DS, Wii U; release builds do not check overflow). Confirmed at: the phone TGA reader's pixel
+  buffer; a picture resampled to a 256-column model texture (a 1 x 65535 picture asks for 8 GB), for
+  characters and for area objects; an area atlas's tile count; sprite rectangles; and the cooker's
+  resampled sound (a rate of 1 Hz makes each sample 22050).
+- **`wav.rs` is not an allocation site.** The parser only reports the sample rate, and its PCM is bounded by
+  the file; the buffer sized from the rate is the cooker's. The parser does keep any rate. Its chunk walk
+  had a different fault: on a 32-bit target a chunk length near 4 GiB wrapped to no advance, so a release
+  build looped for ever. Fixed.
+- **Also found and fixed:** the plain TGA reader's run-length pixels (up to 65535 x 65535 from the input's
+  length) and its 32-bit byte count; the CRT byte count on 32 bits; the object, ambient and random-sound
+  lists of an area; the same sprite cut in the PC phone menus, the scope mask and the home-menu art, and the
+  logo scaled there.
+- **Rule** (`c2-formats/src/limits.rs`). Multiply with `bounded` and a named ceiling, and reserve no more
+  than the input can supply. Counts the input already bounds (`Reader::count_of`) need no ceiling.
+
+| Ceiling | Value | Why this value | Largest seen locally |
+| --- | --- | --- | --- |
+| Picture pixels (TGA, CRT) | 8192 x 8192 | As the PNG reader's | 2048 x 2048 |
+| Model texture rows (phone import) | 4096 | A 1:16 picture | 256 |
+| Area atlas tiles | 1024 | `Hunt.h: Textures[1024]` | 256 |
+| Area objects, ambients, random sounds | 256 each | `Hunt.h: MObjects`, `Ambient`, `RandSound` | 40 |
+| One converted sound | 64 MiB | 25 minutes at 22050 Hz mono | 7.6 MiB |
+
+  The local data: loose and zipped game and add-on files, the TGA and WAV members of the RAR archives, and
+  both phone packages.
+- **Behaviour.** A file past a ceiling is an error, as other bad counts are; the cooker leaves such a sound
+  out and says so. A sprite wider or taller than its atlas, or past its right edge, is not drawn (before, it
+  could read into the next row); rows past the bottom still repeat the last one. A home-menu logo taller
+  than the picture is left out.
+- **Residual.** A ceiling stops absurd requests, not every large one: a console can still run out of memory
+  on a file within it, and totals over many files are not capped. Release overflow checks and fuzzing of
+  `c2-formats`, also proposed by the review, are not enabled.

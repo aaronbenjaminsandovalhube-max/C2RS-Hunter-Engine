@@ -35,6 +35,9 @@
 - PC VR: the ground and water are drawn again; they had been missing since v0.5.0.
 - PC and Android survival no longer carries a weapon the game's menu does not list, such as Fallen
   Kings' DP12 Pitbull: it picks among the menu's weapons, as the 3DS and Wii U do.
+- A damaged or hostile picture, sound or phone-game file that claims an enormous size is now refused (a
+  sound is left out of a console game) instead of crashing the app or tool, and a malformed sound no longer
+  hangs the 3DS or Wii U.
 
 ### Internal
 

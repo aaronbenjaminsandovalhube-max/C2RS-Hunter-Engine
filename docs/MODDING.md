@@ -1168,8 +1168,9 @@ times = ["dawn", "day"]      # empty: every time the instance offers
   Android, 3DS (`c2-cook` packs it) and Wii U apply the island rules in the
   original menus too: a barred item is dimmed and can't be picked, changing
   the area drops what the new one doesn't issue, and a hunt with a barred
-  pick or time is refused. Wii U and VR have no terminal; VR ignores the
-  rules, and the build warns for both.
+  pick or time is refused. A [World](#worlds-map-groups)'s exclusives are the
+  exception: off their maps they are not listed at all. Wii U and VR have no
+  terminal; VR ignores the rules, and the build warns for both.
 
 #### Worlds (map groups)
 
@@ -1204,5 +1205,10 @@ other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
   the Worlds: a carousel of the same holographic globe in each World's
   colour, its maps and exclusives beside it. Choosing one limits the map
   carousel to its maps, and the dinosaur and gun carousels leave out what
-  the chosen map hides. The original menus, the plain terminal and the
-  3DS and Wii U still list hidden items as restricted.
+  the chosen map hides.
+- The other menus leave out what the picked map hides too: the plain DHC OS
+  terminal's tabs, the PC and Android original menus, and the 3DS and Wii U
+  menus. The rows, pages and scrolling cover only what is listed, and picks
+  the new map hides are dropped, and not paid for, when the map changes. A
+  survival, which brings its own map and animals, hides nothing. What a
+  map's island lists merely do not issue stays listed as restricted.

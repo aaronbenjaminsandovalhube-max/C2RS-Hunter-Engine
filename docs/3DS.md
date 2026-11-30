@@ -106,7 +106,8 @@ which pick to drop when the hunt does not fit.
 **DHC OS terminal** (Settings > **DHC**, on by default; off there for the original menus): the same three
 steps as pages of a DinoHunt Corp terminal. The bottom screen lists the
 step's items (mark, name, price, or RESTRICTED when the recipe's island
-rules leave it out); the top screen shows the focused item's picture, name,
+lists leave it out; a [World](MODDING.md#worlds-map-groups)'s exclusives are
+not listed off its maps); the top screen shows the focused item's picture, name,
 price and description, the area and time picked, the budget meter, the
 kill-score multiplier of the gear and the memory figure. D-Pad Up/Down moves,
 Left/Right pages a long list, **A** or a tap picks, **X** (or the middle
@@ -120,6 +121,7 @@ is a terminal panel (A leave, Y restart, B resume). The title, Hunter, the
 hunt options and Survival keep their look. With DHC off, the hexagon menu
 follows the same island rules: barred items are dimmed and can't be picked,
 a barred time of day is not shown, and a hunt with a barred pick is refused.
+Another World's exclusives take no hexagon.
 
 **Field Guide** (the DHC OS title's FIELD GUIDE): the bottom screen lists the
 animals (the hunt menu's, those found beyond it, and `???` for species reported

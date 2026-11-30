@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- Another World's exclusive dinosaurs and weapons are no longer listed as restricted: the DHC OS terminal,
+  the PC and Android menus, the 3DS and the Wii U leave them out of the map's lists, as the Advanced DHC OS
+  UI already did. Picks the new map hides are dropped without being paid for. Per-map allow-lists still
+  show what they leave out as restricted.
+
 ### Added
 
 - Instances can lock blood and the death animation on or off (launcher: Advanced page; recipe:

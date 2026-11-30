@@ -6,6 +6,29 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-11-29 — Hidden items are left out of every menu (ADV-WORLDS)
+
+- **Scope.** A map group's exclusives (`hide animal` / `hide weapon` in `_DHC.TXT`) are now left out of
+  the drawn lists and the row navigation outside the Advanced DHC OS UI too: the plain terminal's setup
+  tabs, the PC and Android original menus (both layouts), the 3DS menus (hexagons and terminal) and the
+  Wii U menus (both looks). This replaces "Not yet" in the 2026-11-20 World stage entry. Choosing among
+  dozens of struck-through entries made large modpacks clumsy.
+- **Restricted stays.** What a map's island `animals`, `weapons` or `equipment` lists do not issue is
+  still listed as restricted or dimmed in these menus. The Advanced UI keeps leaving it off its carousels
+  (2026-11-23). Maps and gear are never hidden, and games without map groups list as before.
+- **One filter.** `c2_core::dhc::island_listed` (and `Rules::listed`) says what a list shows. Each front
+  end draws, hit-tests, scrolls and pages that list, and picks by the menu's own item index, never by row.
+- **Picks.** A pick the new map hides is dropped on arrival and given back before the map is priced, so it
+  cannot cause "insufficient funds" (the terminal, the original menus, the 3DS terminal). It is also
+  dropped from a remembered or saved hunt, and from a survival's weapon on the way back to the hunt setup.
+  Restricted picks are priced as before. A survival ignores island rules, so it hides nothing.
+- **Focus.** The plain terminal keeps each tab's focused item; while the map hides it the list's first is
+  focused. The 3DS terminal keeps its rows, and the Wii U its scroll, within the new list.
+- **Wii U keys.** The Wii U now tells same-named entries apart with the `Name #2` keys
+  (`island_allows_at`), as the PC and 3DS do; before, a plain name matched every entry of that name.
+- **Unchanged.** The Field Guide lists every species and weapon whatever the map, `_DHC.TXT` is the same,
+  and what spawns in a hunt is not affected.
+
 ## 2026-11-29 — 0.8.6 release candidate
 
 - **Number.** The release after 0.8.4 is 0.8.6; there is no 0.8.5. Android `versionCode` is 806.

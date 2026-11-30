@@ -55,6 +55,8 @@ mod touch;
 mod trophy;
 mod update;
 pub(crate) mod variants;
+#[cfg(test)]
+mod view_tests;
 
 use picker::{Pick, HOLD_TO_PICK};
 use trophy::Ask;

@@ -27,6 +27,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Texture reviews | `c2-pc texture-review`; `tools/texture-review-original.py` | Game data, GPU; Wine, NumPy and Pillow for the original | No | Yes |
 | Native scene review | `tools/scene-review-original.py` | A kept audit work folder, Wine | No | No |
 | Render repeat | `cargo test -p c2-pc render_passes_repeat -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
+| Hunt end | `cargo test -p c2-pc a_hunts_end_in_both_looks -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
 | Menu parity | `c2-regress menu-parity` | Game data, GPU | No | No |
 | Pack check and memory plan | `c2-cook --check PACK`, `--plan PACK` | A cooked pack | No | No |
 | Predation bench | `c2-parity predation`; `android-ver/bench-predation.sh` | Game data; adb and the NDK for Android | No | No |
@@ -85,6 +86,7 @@ does.
 | Needs | Where | Count |
 |---|---|---|
 | A GPU adapter (use `--test-threads=1`) | `c2-pc`: `render*.rs`, `effects_view.rs`, `texture_review_tests.rs` | 20 |
+| A GPU adapter and `C2_ORIGINAL_DIR` | `c2-pc`: `hunt_view/view_tests.rs` | 1 |
 | A Vulkan GPU | `c2-vr`: `animals_tests.rs`, `gpu.rs`, `shader_data_tests.rs`, `terrain_draw_tests.rs` | 5 |
 | `C2_ORIGINAL_HUNTDAT`; timings and data dumps | `c2-core`: `wiiu_herbivore_hunt.rs` (2), `wiiu_menu.rs` (2), `wiiu_resident_scenery.rs` (1) | 5 |
 | Android SDK and a built APK (`C2RS_APK`, `C2RS_OUT`) | `c2-launcher`: `android/rename.rs` | 1 |

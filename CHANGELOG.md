@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Advanced DHC OS UI (PC and Android): on the equipment stage **BEGIN HUNT** is at the far right and the
+  observer button left of it. Keys and pad buttons are unchanged.
 - Another World's exclusive dinosaurs and weapons are no longer listed as restricted: the DHC OS terminal,
   the PC and Android menus, the 3DS and the Wii U leave them out of the map's lists, as the Advanced DHC OS
   UI already did. Picks the new map hides are dropped without being paid for. Per-map allow-lists still
@@ -11,6 +13,11 @@
 
 ### Added
 
+- DHC OS terminal (PC and Android, APK-built games too): the hunt has a field menu in place of the pause and
+  leave prompts, an evacuation countdown, and a recap at its end. **Hunt Successful!** lists the kills and the
+  account and offers **Try again**, after the hunt is saved; **You Died!** waits for **Retry** or **Exit to
+  menu** instead of returning to the menu by itself. A save that fails is shown and can be tried again. With
+  the terminal off, these screens are unchanged. The 3DS and Wii U keep their screens for now.
 - Recipes: a pinned overlay with missing or different files can be used anyway, for another release or an
   edited copy. The launcher lists the files and offers **Use this folder anyway**, remembered per instance
   and folder; `c2-pc` and `c2-cook` take `--accept-overlay ID` for the folder given as `--mods ID=FOLDER`.
@@ -25,6 +32,21 @@
 
 ### Fixed
 
+- A hunter killed while waiting to be evacuated now dies as at any other time, as in the original; the hunt
+  ended when the countdown did. All platforms.
+- A full trophy room no longer overwrites a locked trophy: the last unlocked stand is taken, and none when all
+  are locked. All platforms.
+- PC and Android: **Restart** now records the hunt given up (deployment, shots, kills, binocular finds, and a
+  death after one), as the 3DS and Wii U do; a restart after a death erased it. No trophies or points are
+  saved.
+- PC and Android: saves and the hunter's record are written whole or not at all, a record that can't be read is
+  no longer replaced, and a hunt that couldn't be saved is tried again when it closes.
+- PC and Android, DHC OS terminal: the leave and death panel's **Resume** did nothing after a death, the D-pad
+  did not move its focus, the pad's **A** could leave from **Resume**, taps were ignored on Android and a
+  desktop click was lost. The new screens replace it.
+- PC and Android: the original leave prompt can be answered by tapping its hints on a touch screen.
+- DHC OS terminal: the deploy sequence says **Permits filed** rather than that the account was debited; nothing
+  is taken from it.
 - PC VR: a recipe's pinned overlays are loaded, found and checked as PC Play does it, including a folder
   accepted with **Use this folder anyway** (`--accept-overlay`); VR did not load them. `c2-vr play` also no
   longer takes the argument after a flag such as `--accept-base` as that flag's value. VR still checks no

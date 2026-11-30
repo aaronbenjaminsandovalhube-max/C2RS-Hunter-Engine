@@ -19,6 +19,12 @@ for a player's custom Steam Input profile.
 | D-pad Left / Right | Reload / rack, for weapons supporting these actions |
 | Start / Select | Pause / exit prompt |
 
+With the DHC OS terminal on, Start and Select open the field menu (frozen, or with the hunt running), and it
+and the end-of-hunt screens are worked by the D-pad or left stick (LB / RB too), A to choose and B to go back;
+on a recap Y retries or tries again, and the D-pad up / down or right stick scrolls the kills. They ignore A
+and B for the first 0.6 seconds and until every button is up. Details:
+[docs/PLAYING.md](../docs/PLAYING.md#with-the-dhc-os-terminal).
+
 Menus use A to confirm and B to cancel. In the DHC OS terminal's hunt setup,
 X changes the time of day and Y switches observer mode; on the AREA, TARGETS
 and ARMS tabs, X opens the focused item's field manual file instead (the time

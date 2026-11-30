@@ -161,10 +161,59 @@ Xbox/Steam Deck labels: left stick moves (click to sprint), right stick looks (c
 lights), LT draws, RT fires, LB binoculars, RB map, A jump, B supported firing modes, X call, Y next
 weapon. Hold X/Y for the call/weapon picker; inside them, right-stick click changes the flashlight
 beam and B swaps split lethal/tranq ammo. D-pad up crouches, down changes calls, left reloads, right
-racks; Start pauses, Select opens the exit prompt. Advanced Observer uses A double-tap for flight and
+racks; Start pauses, Select opens the exit prompt (with the DHC OS terminal, the field menu: see
+[Ending a hunt](#ending-a-hunt)). Advanced Observer uses A double-tap for flight and
 X to stop or resume time. In menus, A confirms and B goes back. Full mapping, including Android's
 default-on **Fire reloads when empty** and the optional picker pause: [pc-ver/CONTROLLER.md](../pc-ver/CONTROLLER.md).
 Nintendo ports keep their own mappings.
+
+## Ending a hunt
+
+Esc (Android: Back) asks to leave; **Y** or Enter leaves, **R** restarts, **N** resumes. Leaving takes 4
+seconds, and only then are the hunt's trophies and points saved. Dying keeps neither: the prompt comes after
+the death camera, and 12 seconds after the death the game returns to the menu by itself. A hunter killed
+while waiting to leave dies as at any other time. **Restart** saves no trophies or points either, but the
+Field Guide's record keeps the hunt given up: the deployment, its shots, kills and binocular finds, and the
+death if you restart after one. In a game without the phone's own buttons, tapping **Leave**, **Restart** or
+**Resume** under the prompt answers it on a touch screen.
+
+When every stand of the trophy room is taken, a new trophy replaces the last stand that isn't locked (the
+24th, unless you locked it). With all of them locked, the kill scores but keeps no trophy.
+
+### With the DHC OS terminal
+
+With the terminal on (below), the hunt has its own screens, in games built from an APK too (PC and Android;
+the 3DS and Wii U keep their screens for now).
+
+- **Field menu.** Esc, Select or Android's Back opens it while the hunt goes on: the animals are still
+  active, and you can't move until it closes. **P**, Pause or Start opens the same menu with the hunt frozen,
+  and closes it again. **Resume hunt**, **Leave hunt** and **Restart hunt** (which asks first). A hardcore
+  hunt has **Forfeit hunt** instead of Leave, which asks too; a survival **End survival**. On a touch screen
+  a **MENU** tab at the top opens it (APK-built games use their menu tab), and the live menu also offers
+  **Pause**.
+- **Countdown.** The seconds left before evacuation show at the top of the screen.
+- **Hunt Successful!** After leaving alive, the kills with their weapon, range, trophy stand and points
+  (tagged TRANQ or NOT TARGET), and your account. The hunt is saved before this screen appears, so **Try
+  again** starts the same hunt with everything you earned: repeat hunts for points as often as you like.
+- **You Died!** The screen waits for you: what killed you, the kills and the points lost. **Retry** or
+  **Exit to menu**.
+- A forfeited hardcore hunt shows **Hunt Forfeited**, and an ended survival **Survival Ended**. Observer
+  hunts and the trophy room have no recap.
+- **Hunt not saved.** If the save can't be written, the screen names the file and why. **Save again** once the
+  problem is fixed, or leave without saving (asked twice).
+
+| Do | Keyboard | Controller | Touch or mouse |
+|---|---|---|---|
+| Move | Arrows, Tab | D-pad, left stick, LB / RB | |
+| Choose | Enter, Space | A | Tap or click the button |
+| Resume or back | Esc, N | B (Select closes the field menu) | |
+| Leave (field menu) | Y | | |
+| Restart, Retry or Try again | R | Y (recap only) | |
+| Exit to menu (recap) | Esc | B | |
+| Scroll the kill list | Up / Down, Page Up / Down, wheel | D-pad up / down, right stick | Drag |
+
+A screen takes an answer a moment (0.6 s) after it opens, once every button is up, so a shot or jump already
+held doesn't answer it. A hunt started from the command line offers **Exit game** instead of the menu.
 
 ## PC options
 
@@ -306,7 +355,7 @@ lists the survival modes. In a hardcore hunt:
 
 - The map opens first: click the drop-off spot, then the pickup zone.
 - `G` calls the ship to the pickup zone. Stand in the zone while it hovers to
-  leave with your trophies. Leaving with `Esc` loses them.
+  leave with your trophies. Leaving with `Esc` (in the terminal, **Forfeit hunt**) loses them.
 - The knife (with every weapon empty: fire stabs, `F` dodges) is experimental and unfinished.
   It is off unless the launcher's "Enable the experimental knife" is ticked.
 

@@ -15,6 +15,7 @@ use crate::gpu::tests::with_device;
 use crate::objects::{Objects, INSTANCE_BYTES, MODEL_ATTRIBUTES, VERTEX_BYTES};
 use crate::offscreen_tests::{billboard, Offscreen};
 use crate::sky::{Sky, SUN_ATTRIBUTES, SUN_VERTEX_BYTES};
+use crate::terrain_chunks::{CHUNK_ATTRIBUTES, CHUNK_BYTES, CHUNK_CELLS, CHUNK_VERTICES};
 
 const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
 const TERRAIN: &str = include_str!("../../c2-pc/src/shaders/terrain.wgsl");
@@ -216,11 +217,9 @@ fn inputs(src: &str, entry: &str) -> Vec<(u32, naga::ScalarKind, u32)> {
     out
 }
 
-// `terrain.wgsl`'s `vs_ground` and `vs_water` are left out: VR does not yet
-// feed them their chunk instances.
 #[test]
 fn vertex_attributes_match_the_shaders_inputs() {
-    use naga::ScalarKind::{Float, Uint};
+    use naga::ScalarKind::{Float, Sint, Uint};
     let described = |attributes: &[vk::VertexInputAttributeDescription], strides: &[u32]| {
         let mut end = vec![0; strides.len()];
         let out: Vec<_> = attributes
@@ -232,6 +231,7 @@ fn vertex_attributes_match_the_shaders_inputs() {
                     vk::Format::R32G32B32_SFLOAT => (Float, 3),
                     vk::Format::R32G32B32A32_SFLOAT => (Float, 4),
                     vk::Format::R32_UINT => (Uint, 1),
+                    vk::Format::R32G32B32A32_SINT => (Sint, 4),
                     f => panic!("format {f:?}"),
                 };
                 // Packed, in order.
@@ -254,6 +254,42 @@ fn vertex_attributes_match_the_shaders_inputs() {
         described(&SUN_ATTRIBUTES, &[SUN_VERTEX_BYTES])
     );
     assert!(inputs(&sky, "vs_sky").is_empty());
+    let terrain = format!("{COMMON}\n{TERRAIN}\n{TERRAIN_VR}");
+    for entry in ["vs_ground", "vs_water"] {
+        assert_eq!(
+            inputs(&terrain, entry),
+            described(&CHUNK_ATTRIBUTES, &[CHUNK_BYTES]),
+            "{entry}"
+        );
+    }
+}
+
+/// `lod_cell` splits a vertex index into cells of 6 vertices and a chunk's
+/// cells into rows: the draw's vertex count and the chunks' spacing follow.
+#[test]
+fn chunks_have_the_shaders_shape() {
+    use naga::{BinaryOperator as Op, Expression, Literal};
+    let module = parse(&format!("{COMMON}\n{TERRAIN}\n{TERRAIN_VR}"));
+    let (_, lod_cell) = module
+        .functions
+        .iter()
+        .find(|(_, f)| f.name.as_deref() == Some("lod_cell"))
+        .expect("no lod_cell in terrain.wgsl");
+    let by = |wanted: Op| -> Vec<u32> {
+        let e = &lod_cell.expressions;
+        e.iter()
+            .filter_map(|(_, x)| match *x {
+                Expression::Binary { op, right, .. } if op == wanted => match e[right] {
+                    Expression::Literal(Literal::U32(n)) => Some(n),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(by(Op::Modulo), [CHUNK_CELLS]);
+    assert_eq!(by(Op::Divide), [6, CHUNK_CELLS]);
+    assert_eq!(CHUNK_VERTICES, CHUNK_CELLS * CHUNK_CELLS * 6);
 }
 
 /// The sky and a ground-lit object through the headset's own pipelines and

@@ -27,6 +27,7 @@ use crate::objects::Objects;
 use crate::scene::{self, Eye, Frame, Scene};
 use crate::shader_data::{self, floats, Globals};
 use crate::sky::Sky;
+use crate::terrain_chunks::{self, CHUNK_ATTRIBUTES, CHUNK_BINDINGS, CHUNK_VERTICES};
 use crate::xr::DEPTH;
 
 /// World units per metre: the hunter's standing eyes (220) at
@@ -177,6 +178,8 @@ pub struct TerrainScene {
     terrain_sets: Vec<vk::DescriptorSet>,
     globals: Vec<[Buffer; 2]>,
     params: Vec<Buffer>,
+    /// Per frame in flight: the window's chunks (`terrain_chunks`).
+    chunks: Vec<Buffer>,
     storage: Vec<Buffer>,
     textures: Image,
     textures_view: vk::ImageView,
@@ -319,6 +322,9 @@ impl TerrainScene {
             let uniform = vk::BufferUsageFlags::UNIFORM_BUFFER;
             let mut globals = Vec::new();
             let mut params = Vec::new();
+            let mut chunks = Vec::new();
+            let chunk_bytes =
+                u64::from(terrain_chunks::count(RADIUS * 2) * terrain_chunks::CHUNK_BYTES);
             let mut globals_sets = Vec::new();
             let mut terrain_sets = Vec::new();
             for _ in 0..DEPTH {
@@ -327,6 +333,8 @@ impl TerrainScene {
                     made.buffer(gpu.buffer(globals_size, uniform)?),
                 ];
                 let p = made.buffer(gpu.buffer(PARAMS_SIZE, uniform)?);
+                let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
+                chunks.push(made.buffer(gpu.buffer(chunk_bytes, vertex)?));
                 let s0 = dev.allocate_descriptor_sets(
                     &vk::DescriptorSetAllocateInfo::default()
                         .descriptor_pool(pool)
@@ -401,8 +409,8 @@ impl TerrainScene {
                 render_pass,
                 depth: Some(depth_write),
                 blend,
-                bindings: &[],
-                attributes: &[],
+                bindings: &CHUNK_BINDINGS,
+                attributes: &CHUNK_ATTRIBUTES,
             };
             let ground = made.add(scene::pipeline(
                 gpu,
@@ -441,6 +449,7 @@ impl TerrainScene {
                 terrain_sets,
                 globals,
                 params,
+                chunks,
                 storage,
                 textures,
                 textures_view,
@@ -643,6 +652,9 @@ impl TerrainScene {
             eye: [center.0, center.1],
         };
         self.params[f.slot].write(0, &params.bytes());
+        let chunks = &self.chunks[f.slot];
+        chunks.write(0, &terrain_chunks::instances(params.origin, width));
+        let chunk_count = terrain_chunks::count(width);
         // Sprites turn to the head's heading (`FlyCam` yaw: 0 looks to -z).
         let look = Quat::from_rotation_y(self.yaw) * f.eyes[0].rot * Vec3::NEG_Z;
         let yaw = f32::atan2(-look.x, -look.z);
@@ -681,15 +693,18 @@ impl TerrainScene {
                 let gfx = vk::PipelineBindPoint::GRAPHICS;
                 self.sky.draw(gpu, f.cmd, f.slot, i, sets[0]);
                 dev.cmd_bind_descriptor_sets(f.cmd, gfx, self.layout, 0, &sets, &[]);
+                dev.cmd_bind_vertex_buffers(f.cmd, 0, &[chunks.buffer], &[0]);
                 dev.cmd_bind_pipeline(f.cmd, gfx, self.ground);
-                dev.cmd_draw(f.cmd, width * width * 6, 1, 0, 0);
+                dev.cmd_draw(f.cmd, CHUNK_VERTICES, chunk_count, 0, 0);
                 self.objects.draw(gpu, f.cmd, f.slot, sets[0]);
                 if let Some(a) = &self.animals {
                     a.draw(gpu, f.cmd, f.slot, sets[0]);
                 }
                 dev.cmd_bind_descriptor_sets(f.cmd, gfx, self.layout, 0, &sets, &[]);
+                // The objects and animals bound their own vertex buffers.
+                dev.cmd_bind_vertex_buffers(f.cmd, 0, &[chunks.buffer], &[0]);
                 dev.cmd_bind_pipeline(f.cmd, gfx, self.water);
-                dev.cmd_draw(f.cmd, width * width * 6, 1, 0, 0);
+                dev.cmd_draw(f.cmd, CHUNK_VERTICES, chunk_count, 0, 0);
                 if let Some(o) = overlay.as_mut() {
                     o(gpu, f.cmd, i, Mat4::from_cols_array(&g.view_proj));
                 }
@@ -739,6 +754,7 @@ impl TerrainScene {
                 .iter()
                 .flatten()
                 .chain(&self.params)
+                .chain(&self.chunks)
                 .chain(&self.storage)
             {
                 gpu.destroy_buffer(b);

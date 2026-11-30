@@ -20,6 +20,7 @@ const MARGIN: f32 = 16.0;
 pub(in crate::menu) const DESIGN_W: f32 = 768.0;
 const GAP: f32 = 12.0;
 const TAB_W: f32 = 126.0;
+const OPT_TAB_W: f32 = 144.0;
 
 impl Geom {
     /// The geometry for a window `win_w` canvas units wide (never
@@ -58,6 +59,11 @@ impl Geom {
 
     pub(in crate::menu) fn tab(self, i: usize) -> Rect {
         (self.l + i as f32 * (TAB_W + 6.0), 44.0, TAB_W, 24.0)
+    }
+
+    /// The options' tabs, wider than the setup's for their names.
+    pub(in crate::menu) fn opt_tab(self, i: usize) -> Rect {
+        (self.l + i as f32 * (OPT_TAB_W + 6.0), 44.0, OPT_TAB_W, 24.0)
     }
 
     /// The main menu's left edge for its entries' text, and a row.

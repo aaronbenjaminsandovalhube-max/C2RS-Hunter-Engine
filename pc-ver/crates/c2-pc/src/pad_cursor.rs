@@ -145,6 +145,7 @@ impl PadCursor {
         if pad.pressed(Pad::Jump) {
             input.clicked = true;
             input.mouse_down = true;
+            input.from_pad = true;
             self.holding = true;
         } else if self.holding && !pad.held(Pad::Jump) {
             input.mouse_down = false;
@@ -155,8 +156,7 @@ impl PadCursor {
             (Pad::Pause, KeyCode::Enter),
         ] {
             if pad.pressed(a) {
-                input.key(k, true);
-                self.keys.push(k);
+                self.tap(input, &[k]);
             }
         }
     }
@@ -219,6 +219,7 @@ impl PadCursor {
 
     /// `keys` down this frame (up again after it).
     fn tap(&mut self, input: &mut Input, keys: &[KeyCode]) {
+        input.from_pad = true;
         for &k in keys {
             input.key(k, true);
             self.keys.push(k);

@@ -517,6 +517,7 @@ impl Menu {
             record: Default::default(),
             clear_armed: false,
             tranq_ask: false,
+            ui: Default::default(),
             term: None,
             specimens,
             viewer: None,

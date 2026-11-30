@@ -380,7 +380,7 @@ impl Menu {
             (false, Stage::Map, false) => {
                 "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP"
             }
-            (false, Stage::Gear, true) => "[B] BACK  [A] PICK  [Y] TIME  [START] HUNT  [X] OBSERVE",
+            (false, Stage::Gear, true) => "[B] BACK  [A] PICK  [X] TIME  [START] HUNT  [Y] OBSERVE",
             (false, Stage::Gear, false) => {
                 "[ESC] BACK  UP/DOWN  ENTER PICK  T TIME  Q TRANQ  F HUNT  O OBSERVE"
             }

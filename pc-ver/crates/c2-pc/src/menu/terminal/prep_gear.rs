@@ -133,7 +133,7 @@ impl Menu {
         let time = format!("TIME: {}", TIMES[t.time.min(2)]);
         let tranq = format!("TRANQUILIZER: {}", if t.tranq { "ON" } else { "OFF" });
         let chips = [
-            (time, if pad { "(Y)" } else { "(T)" }),
+            (time, if pad { "(X)" } else { "(T)" }),
             (tranq, if pad { "(SELECT)" } else { "(Q)" }),
         ];
         for (i, (label, hint)) in chips.iter().enumerate() {

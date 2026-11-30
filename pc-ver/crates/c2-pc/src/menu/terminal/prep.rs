@@ -84,8 +84,8 @@ impl Menu {
     /// finger swipes). On the map stage use the map with Enter, Space, the
     /// pad's A or R, or a click; on the dinosaur and gun stages add with
     /// Space, A or a click, and go on with Enter or R. On the equipment
-    /// stage Enter, Space, A or a click pick the row, T / Y the time, Q /
-    /// Select the tranquilizer, F / Start begin the hunt and O / X the
+    /// stage Enter, Space, A or a click pick the row, T / X the time, Q /
+    /// Select the tranquilizer, F / Start begin the hunt and O / Y the
     /// observer's.
     pub(super) fn update_prep(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         let hits = self.prep_hits();

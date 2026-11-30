@@ -8,7 +8,8 @@ impl Scene for Menu {
     }
 
     fn wants_text(&self) -> bool {
-        matches!(self.screen, Screen::Register)
+        // A pad player in the DHC OS look types on its own keyboard.
+        matches!(self.screen, Screen::Register) && !(self.terminal_style() && self.pad_used)
     }
 
     fn before_update(&mut self, input: &mut Input) {
@@ -17,13 +18,15 @@ impl Scene for Menu {
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
-        if input.pad.active() {
+        if input.pad.active() || input.from_pad {
             self.pad_used = true;
         } else if input.last_pressed.is_some() || input.clicked {
             self.pad_used = false;
         }
         let (s, ox, oy) = self.canvas();
-        self.cursor = input.cursor.map(|(x, y)| ((x - ox) / s, (y - oy) / s));
+        let cursor = input.cursor.map(|(x, y)| ((x - ox) / s, (y - oy) / s));
+        self.ui.moved = cursor != self.cursor;
+        self.cursor = cursor;
         let p = self.cursor;
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
@@ -90,46 +93,7 @@ impl Scene for Menu {
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
         self.screen_size = screen;
         self.crt_frame.set(false);
-        let mut out = Vec::new();
-        let p = self.cursor;
-        match self.screen {
-            Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
-                self.draw_term_login(&mut out)
-            }
-            Screen::Register => self.draw_register(&mut out, self.reg.region(p)),
-            Screen::Waiver => self.board(&mut out, &self.waiver, &[self.waiver.region(p)]),
-            Screen::Delete => {
-                self.board(&mut out, &self.delete, &[self.delete.region(p)]);
-                if let Some(name) = self.picked.and_then(|i| self.players.get(i)) {
-                    let t = format!("Delete {}?", name.player_name());
-                    let x = 400.0 - self.text_width(14.0, &t) / 2.0;
-                    self.text(&mut out, x, 388.0, 14.0, BLUE, &t);
-                }
-            }
-            Screen::Main => self.draw_main(&mut out, self.main_board().region(p)),
-            Screen::Quit if self.terminal_style() => self.draw_term_quit(&mut out),
-            Screen::Quit => {
-                let r = self.quit_board.region(p);
-                self.board(&mut out, &self.quit_board, &[r]);
-            }
-            Screen::Credits => self.board(&mut out, &self.credits, &[]),
-            Screen::Setup if self.mobile.is_some() => self.draw_mobile(&mut out),
-            Screen::Setup => self.draw_setup(&mut out, self.setup.region(p)),
-            Screen::Options if self.terminal_style() => self.draw_options(&mut out, 0),
-            Screen::Options => self.draw_options(&mut out, self.options.region(p)),
-            Screen::Loading => {
-                if self.term_loading.is_some() {
-                    self.draw_term_loading(&mut out);
-                } else {
-                    self.draw_loading(&mut out);
-                }
-                self.shown_loading = true;
-            }
-            Screen::Terminal => self.draw_terminal(&mut out),
-        }
-        if self.tranq_ask && matches!(self.screen, Screen::Setup | Screen::Terminal) {
-            self.draw_tranq_ask(&mut out);
-        }
+        let out = self.compose();
         self.hud.draw(gpu, pass, screen, &out);
         // The field manual's 3D specimen, in its panel under the CRT layers.
         if let Some(r) = self.viewer_rect() {
@@ -171,5 +135,52 @@ impl Scene for Menu {
         Some(Box::new(move |gpu| {
             Ok(Box::new(HuntView::load(gpu, setup)?) as Box<dyn Scene>)
         }))
+    }
+}
+
+impl Menu {
+    /// This frame's sprites: the shown screen's, with the question over it.
+    pub(super) fn compose(&mut self) -> Vec<Sprite> {
+        let mut out = Vec::new();
+        let p = self.cursor;
+        match self.screen {
+            Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
+                self.draw_term_login(&mut out)
+            }
+            Screen::Register => self.draw_register(&mut out, self.reg.region(p)),
+            Screen::Waiver => self.board(&mut out, &self.waiver, &[self.waiver.region(p)]),
+            Screen::Delete => {
+                self.board(&mut out, &self.delete, &[self.delete.region(p)]);
+                if let Some(name) = self.picked.and_then(|i| self.players.get(i)) {
+                    let t = format!("Delete {}?", name.player_name());
+                    let x = 400.0 - self.text_width(14.0, &t) / 2.0;
+                    self.text(&mut out, x, 388.0, 14.0, BLUE, &t);
+                }
+            }
+            Screen::Main => self.draw_main(&mut out, self.main_board().region(p)),
+            Screen::Quit if self.terminal_style() => self.draw_term_quit(&mut out),
+            Screen::Quit => {
+                let r = self.quit_board.region(p);
+                self.board(&mut out, &self.quit_board, &[r]);
+            }
+            Screen::Credits => self.board(&mut out, &self.credits, &[]),
+            Screen::Setup if self.mobile.is_some() => self.draw_mobile(&mut out),
+            Screen::Setup => self.draw_setup(&mut out, self.setup.region(p)),
+            Screen::Options if self.terminal_style() => self.draw_options(&mut out, 0),
+            Screen::Options => self.draw_options(&mut out, self.options.region(p)),
+            Screen::Loading => {
+                if self.term_loading.is_some() {
+                    self.draw_term_loading(&mut out);
+                } else {
+                    self.draw_loading(&mut out);
+                }
+                self.shown_loading = true;
+            }
+            Screen::Terminal => self.draw_terminal(&mut out),
+        }
+        if self.tranq_ask && matches!(self.screen, Screen::Setup | Screen::Terminal) {
+            self.draw_tranq_ask(&mut out);
+        }
+        out
     }
 }

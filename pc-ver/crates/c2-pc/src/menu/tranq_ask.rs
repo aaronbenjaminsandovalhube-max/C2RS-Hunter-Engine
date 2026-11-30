@@ -26,6 +26,8 @@ impl Menu {
             s.options.tranq = i32::from(!on);
         }
         self.tranq_ask = !on && self.pc.multi_ammo != 0;
+        // The terminal's question starts on the last answer.
+        self.ui.tranq_focus = usize::from(self.pc.half_tranq == 0);
     }
 
     /// The question's input: a button or H / F (1 / 2); Escape, or a click
@@ -36,7 +38,29 @@ impl Menu {
         } else {
             (PANEL, BUTTONS)
         };
-        let pick = if input.pressed(KeyCode::KeyH) || input.pressed(KeyCode::Digit1) {
+        // The terminal's answers take a focus: left and right (or the
+        // pointer) move it, Enter or the pad's A answers it.
+        let mut focused = None;
+        if self.screen == Screen::Terminal {
+            if input.pressed(KeyCode::ArrowLeft) {
+                self.ui.tranq_focus = 0;
+            } else if input.pressed(KeyCode::ArrowRight) {
+                self.ui.tranq_focus = 1;
+            } else if input.pressed(KeyCode::Tab) {
+                self.ui.tranq_focus ^= 1;
+            }
+            let over = buttons.iter().position(|&b| inside(self.cursor, b));
+            if let Some(i) = over.filter(|_| self.ui.moved) {
+                self.ui.tranq_focus = i;
+            }
+            let enter = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
+                .into_iter()
+                .any(|k| input.pressed(k));
+            focused = enter.then_some(self.ui.tranq_focus == 0);
+        }
+        let pick = if focused.is_some() {
+            focused
+        } else if input.pressed(KeyCode::KeyH) || input.pressed(KeyCode::Digit1) {
             Some(true)
         } else if input.pressed(KeyCode::KeyF) || input.pressed(KeyCode::Digit2) {
             Some(false)

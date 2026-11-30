@@ -45,6 +45,8 @@ mod parity;
 mod register;
 mod roster;
 mod scene;
+#[cfg(test)]
+mod settings_tests;
 mod setup;
 mod specimens;
 mod terminal;
@@ -272,6 +274,8 @@ pub struct Menu {
     clear_armed: bool,
     /// Multi ammo's Half / Full tranq question is open.
     tranq_ask: bool,
+    /// The terminal's focus and popups.
+    ui: terminal::UiState,
     /// The terminal, once opened.
     term: Option<terminal::TermView>,
     /// The field manual's specimen files' facts.

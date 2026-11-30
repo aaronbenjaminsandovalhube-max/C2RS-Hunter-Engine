@@ -401,6 +401,17 @@ impl Hud {
         })
     }
 
+    /// The character a [`Hud::label`] glyph sprite shows (none: not text).
+    #[cfg(test)]
+    pub fn glyph_char(&self, s: &Sprite) -> Option<char> {
+        if Some(s.image) != self.font && Some(s.image) != self.font_smooth {
+            return None;
+        }
+        let col = (s.uv[0] * FONT_COLS as f32 + 1e-3) as u32;
+        let row = (s.uv[1] * FONT_ROWS as f32 + 1e-3) as u32;
+        char::from_u32(32 + row * FONT_COLS + col)
+    }
+
     pub fn image(&self, id: usize) -> Option<&Image> {
         self.images.get(id)
     }

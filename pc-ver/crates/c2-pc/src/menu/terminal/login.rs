@@ -1,10 +1,14 @@
 //! The hunter list, the waiver and deleting a hunter in the terminal's look
 //! ("hunter authentication"). The saves are handled as the original screens
-//! handle them (`register.rs`); only the drawing and the keys differ.
+//! handle them (`register.rs`); only the drawing and the keys differ. A pad
+//! player moves over the records and a NEW HUNTER entry, types a name on the
+//! on-screen keyboard (`keyboard.rs`) and deletes with X, after asking.
 
 use c2_core::dhc::terminal::{Action, Screen as TScreen};
 
 use super::draw::{AMBER, FAINT, HI, INV, LINE, LO, MD, PANEL, PX, RED, SMALL};
+use super::keyboard::{Field, Keyboard};
+use super::prompt;
 use super::*;
 
 const REC_ROW: f32 = 28.0;
@@ -26,6 +30,16 @@ const WAIVER: [&str; 10] = [
     "Accept these terms to open a hunter record.",
 ];
 
+/// The pad's focus on the hunter list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Focus {
+    Record(usize),
+    /// The NEW HUNTER entry under the records.
+    New,
+    /// A name typed that no record is picked for.
+    Name,
+}
+
 fn record_rect(records: Rect, i: usize) -> Rect {
     (
         records.0 + 6.0,
@@ -36,22 +50,9 @@ fn record_rect(records: Rect, i: usize) -> Rect {
 }
 
 impl Menu {
-    /// A yes/no prompt's answer this frame: Y, Enter or the left button;
-    /// N, Esc or the right button.
-    pub(super) fn term_prompt_answer(&self, input: &Input) -> Option<bool> {
-        let at = |r: Rect| input.clicked && inside(self.cursor, r);
-        if input.pressed(KeyCode::KeyY) || input.pressed(KeyCode::Enter) || at(YES) {
-            Some(true)
-        } else if input.pressed(KeyCode::KeyN) || input.pressed(KeyCode::Escape) || at(NO) {
-            Some(false)
-        } else {
-            None
-        }
-    }
-
     /// The quit prompt (the terminal's LOG OFF).
     pub(in crate::menu) fn update_term_quit(&mut self, input: &Input) {
-        match self.term_prompt_answer(input) {
+        match self.screen_prompt_answer(input) {
             Some(true) => self.quit = true,
             Some(false) => self.go_home(),
             None => {}
@@ -66,12 +67,14 @@ impl Menu {
             "Close the DinoHunt Corp terminal and leave the game?",
             "Your account and trophies are saved.",
         ];
-        self.draw_term_prompt(out, &lines, "[Y] LOG OFF", "[N] STAY", false);
-        self.term_status(out, "Y / ENTER LOG OFF   N / ESC STAY", "");
+        let focus = self.screen_prompt_focus();
+        self.draw_term_prompt(out, &lines, "[Y] LOG OFF", "[N] STAY", false, focus);
+        self.term_status(out, prompt::hints(self.pad_used), "");
     }
 
     /// The picked hunter's name in the field (or nothing picked).
     fn pick_hunter(&mut self, i: Option<usize>) {
+        self.ui.login_new = false;
         self.picked = i.filter(|&i| i < self.players.len());
         if let Some(i) = self.picked {
             self.name = self.players[i].player_name();
@@ -91,55 +94,175 @@ impl Menu {
             }
             return;
         }
+        match self.screen {
+            Screen::Waiver => match self.screen_prompt_answer(input) {
+                Some(true) => self.accept_waiver(),
+                Some(false) => self.screen = Screen::Register,
+                None => {}
+            },
+            Screen::Delete => match self.screen_prompt_answer(input) {
+                Some(true) => self.delete_picked(),
+                Some(false) => self.screen = Screen::Register,
+                None => {}
+            },
+            _ => self.update_term_records(input),
+        }
+    }
+
+    /// Whether a hunter record is free.
+    fn can_register(&self) -> bool {
+        (self.players.len() as i32) < save::MAX_PLAYERS
+    }
+
+    /// Where a pad's A acts on the hunter list.
+    fn login_focus(&self) -> Focus {
+        match self.picked {
+            _ if self.ui.login_new && self.can_register() => Focus::New,
+            Some(i) => Focus::Record(i),
+            None if !self.name.trim().is_empty() => Focus::Name,
+            None if self.players.is_empty() => Focus::New,
+            None => Focus::Record(0),
+        }
+    }
+
+    /// The pad's focus a record down (`down` false: up).
+    fn step_login(&mut self, down: bool) {
+        let n = self.players.len();
+        let entries = n + usize::from(self.can_register());
+        let Some(last) = entries.checked_sub(1) else {
+            return;
+        };
+        let at = match self.login_focus() {
+            Focus::Record(i) => Some(i),
+            Focus::New => Some(n),
+            Focus::Name => None,
+        };
+        let to = match (at, down) {
+            (Some(i), true) => (i + 1).min(last),
+            (Some(i), false) => i.saturating_sub(1),
+            (None, true) => 0,
+            (None, false) => last,
+        };
+        if to < n {
+            self.pick_hunter(Some(to));
+        } else {
+            self.picked = None;
+            self.name.clear();
+            self.ui.login_new = true;
+        }
+    }
+
+    /// Opens the on-screen keyboard for a new hunter's name.
+    fn open_name_keyboard(&mut self) {
+        let before = std::mem::take(&mut self.name);
+        self.picked = None;
+        self.ui.login_new = true;
+        self.ui.keyboard = Some(Keyboard::new(Field::Name, before));
+    }
+
+    /// The hunter list: the pad's frames, or the keyboard's and pointer's.
+    fn update_term_records(&mut self, input: &Input) {
+        if self.ui.keyboard.is_some() {
+            self.update_name_keyboard(input);
+            return;
+        }
         let cursor = self.cursor;
         let at = |r: Rect| input.clicked && inside(cursor, r);
         let back = input.pressed(KeyCode::Escape) || at(self.geom().back());
-        match self.screen {
-            Screen::Waiver => {
-                if input.pressed(KeyCode::KeyY) || input.pressed(KeyCode::Enter) || at(YES) {
-                    self.accept_waiver();
-                } else if back || input.pressed(KeyCode::KeyN) || at(NO) {
-                    self.screen = Screen::Register;
-                }
+        if back && self.player.is_some() {
+            self.go_home();
+            return;
+        }
+        if input.from_pad {
+            self.update_pad_records(input);
+            return;
+        }
+        self.type_name(input);
+        if !input.typed.is_empty() {
+            self.ui.login_new = false;
+        }
+        let n = self.players.len();
+        let down = input.pressed(KeyCode::ArrowDown) || input.scroll < 0.0;
+        let up = input.pressed(KeyCode::ArrowUp) || input.scroll > 0.0;
+        if n > 0 && down {
+            self.pick_hunter(Some(self.picked.map_or(0, |i| (i + 1).min(n - 1))));
+        } else if n > 0 && up {
+            self.pick_hunter(Some(self.picked.map_or(0, |i| i.saturating_sub(1))));
+        }
+        if let Some(i) = (0..n).find(|&i| at(record_rect(self.geom().records(), i))) {
+            if self.picked == Some(i) {
+                // A second click on the same hunter logs in.
+                self.submit_name();
+                return;
             }
-            Screen::Delete => {
-                if input.pressed(KeyCode::KeyY) || at(YES) {
-                    self.delete_picked();
-                } else if back || input.pressed(KeyCode::KeyN) || at(NO) {
-                    self.screen = Screen::Register;
-                }
-            }
-            _ => {
-                self.type_name(input);
-                let n = self.players.len();
-                let down = input.pressed(KeyCode::ArrowDown) || input.scroll < 0.0;
-                let up = input.pressed(KeyCode::ArrowUp) || input.scroll > 0.0;
-                if n > 0 && down {
-                    self.pick_hunter(Some(self.picked.map_or(0, |i| (i + 1).min(n - 1))));
-                } else if n > 0 && up {
-                    self.pick_hunter(Some(self.picked.map_or(0, |i| i.saturating_sub(1))));
-                }
-                if let Some(i) = (0..n).find(|&i| at(record_rect(self.geom().records(), i))) {
-                    if self.picked == Some(i) {
-                        // A second click on the same hunter logs in.
-                        self.submit_name();
-                        return;
-                    }
+            self.pick_hunter(Some(i));
+        }
+        // A finger on the name field: the on-screen keyboard (Android has
+        // the system's).
+        if !cfg!(target_os = "android") && input.touching() && at(self.geom().id_field()) {
+            self.open_name_keyboard();
+            return;
+        }
+        if input.pressed(KeyCode::Enter)
+            || input.pressed(KeyCode::NumpadEnter)
+            || at(self.geom().login())
+        {
+            self.submit_name();
+        } else if self.picked.is_some()
+            && (input.pressed(KeyCode::Delete) || at(self.geom().delete()))
+        {
+            self.screen = Screen::Delete;
+        }
+    }
+
+    /// The pad: up and down move, A logs in or opens the keyboard, X
+    /// deletes (asked first), Y types a new name.
+    fn update_pad_records(&mut self, input: &Input) {
+        if input.pressed(KeyCode::ArrowDown) {
+            self.step_login(true);
+        } else if input.pressed(KeyCode::ArrowUp) {
+            self.step_login(false);
+        }
+        let focus = self.login_focus();
+        if input.pressed(KeyCode::Enter) {
+            match focus {
+                Focus::Record(i) => {
                     self.pick_hunter(Some(i));
-                }
-                if input.pressed(KeyCode::Enter)
-                    || input.pressed(KeyCode::NumpadEnter)
-                    || at(self.geom().login())
-                {
                     self.submit_name();
-                } else if self.picked.is_some()
-                    && (input.pressed(KeyCode::Delete) || at(self.geom().delete()))
-                {
+                }
+                Focus::New => self.open_name_keyboard(),
+                Focus::Name => self.submit_name(),
+            }
+        } else if input.pressed(KeyCode::KeyT) {
+            if let Focus::Record(i) = focus {
+                self.pick_hunter(Some(i));
+                if self.picked.is_some() {
                     self.screen = Screen::Delete;
-                } else if back && self.player.is_some() {
-                    self.go_home();
                 }
             }
+        } else if input.pressed(KeyCode::KeyO) && self.can_register() {
+            self.open_name_keyboard();
+        }
+    }
+
+    /// The on-screen keyboard types the name; OK logs it in or registers
+    /// it. Typing on a real keyboard closes it.
+    fn update_name_keyboard(&mut self, input: &Input) {
+        let Some(mut kb) = self.ui.keyboard.take() else {
+            return;
+        };
+        if !input.typed.is_empty() && !input.from_pad {
+            self.type_name(input);
+            self.ui.login_new = false;
+            return;
+        }
+        match kb.press_all(input, self.cursor, &mut self.name) {
+            Some(true) if !self.name.trim().is_empty() => {
+                self.ui.login_new = false;
+                self.submit_name();
+            }
+            Some(false) => self.name = kb.before,
+            _ => self.ui.keyboard = Some(kb),
         }
     }
 
@@ -154,10 +277,11 @@ impl Menu {
             self.term_status(out, "ANY KEY: SKIP", "");
             return;
         }
+        let focus = self.screen_prompt_focus();
         let (hints, right) = match self.screen {
             Screen::Waiver => {
-                self.draw_term_prompt(out, &WAIVER, "[Y] ACCEPT", "[N] DECLINE", false);
-                ("Y / ENTER ACCEPT   N / ESC DECLINE", String::new())
+                self.draw_term_prompt(out, &WAIVER, "[Y] ACCEPT", "[N] DECLINE", false, focus);
+                (prompt::hints(self.pad_used), String::new())
             }
             Screen::Delete => {
                 let name = self
@@ -173,20 +297,26 @@ impl Menu {
                     "The record, its account and its trophies are erased.".into(),
                     "This cannot be undone.".into(),
                 ];
-                self.draw_term_prompt(out, &lines, "[Y] DELETE", "[N] CANCEL", true);
-                ("Y DELETE   N / ESC CANCEL", String::new())
+                self.draw_term_prompt(out, &lines, "[Y] DELETE", "[N] CANCEL", true, focus);
+                (prompt::hints(self.pad_used), String::new())
             }
             _ => {
                 self.draw_term_records(out);
-                let right = if self.player.is_some() {
-                    "[ESC] BACK"
-                } else {
-                    ""
+                if let Some(kb) = &self.ui.keyboard {
+                    self.draw_keyboard(out, kb, &self.name);
+                    return;
+                }
+                let back = match (self.player.is_some(), self.pad_used) {
+                    (false, _) => "",
+                    (true, false) => "[ESC] BACK",
+                    (true, true) => "[B] BACK",
                 };
-                (
-                    "TYPE A NAME   UP/DOWN SELECT   ENTER LOG IN   DEL DELETE",
-                    right.to_string(),
-                )
+                let hints = if self.pad_used {
+                    "[A] LOG IN   D-PAD SELECT   [X] DELETE   [Y] NEW HUNTER"
+                } else {
+                    "TYPE A NAME   UP/DOWN SELECT   ENTER LOG IN   DEL DELETE"
+                };
+                (hints, back.to_string())
             }
         };
         self.term_status(out, hints, &right);
@@ -215,21 +345,14 @@ impl Menu {
             let x = panel.0 + (panel.2 - self.text_width(SMALL, note)) / 2.0;
             self.text(out, x, panel.1 + 46.0 + i as f32 * 18.0, SMALL, MD, note);
         }
-        let half_last = self.pc.half_tranq != 0;
-        for (i, (b, label)) in buttons
-            .iter()
-            .zip(["[H] HALF TRANQ", "[F] FULL TRANQ"])
-            .enumerate()
-        {
-            self.term_button(out, *b, label, true, false);
-            if (i == 0) == half_last && !inside(self.cursor, *b) {
-                // The previous answer keeps a bright outline.
-                self.term_box(out, *b, MD, HI);
-                let x = b.0 + (b.2 - self.text_width(PX, label)) / 2.0;
-                self.text(out, x, b.1 + (b.3 - PX) / 2.0, PX, INV, label);
-            }
+        for (i, (b, label)) in buttons.iter().zip(["HALF TRANQ", "FULL TRANQ"]).enumerate() {
+            self.term_choice(out, *b, label, i == self.ui.tranq_focus, false);
         }
-        let keys = "H / F / 1 / 2 ANSWER   ESC NO TRANQUILIZER";
+        let keys = if self.pad_used {
+            "LEFT/RIGHT CHOOSE   [A] ANSWER   [B] NO TRANQUILIZER"
+        } else {
+            "LEFT/RIGHT, ENTER OR H / F ANSWER   ESC NO TRANQUILIZER"
+        };
         let x = panel.0 + (panel.2 - self.text_width(SMALL, keys)) / 2.0;
         self.text(out, x, panel.1 + panel.3 - 22.0, SMALL, LO, keys);
     }
@@ -268,9 +391,13 @@ impl Menu {
             LO,
             "HUNTER RECORDS",
         );
+        let focus = self.pad_used.then(|| self.login_focus());
         for (i, p) in self.players.iter().enumerate() {
             let r = record_rect(records, i);
-            let picked = self.picked == Some(i);
+            let picked = match focus {
+                Some(f) => f == Focus::Record(i),
+                None => self.picked == Some(i),
+            };
             let hover = inside(self.cursor, r);
             let c = if picked {
                 self.fill(out, r, MD);
@@ -282,11 +409,27 @@ impl Menu {
             };
             let score = format!("{} PTS", p.score);
             let w = self.text_width(SMALL, &score);
+            let mark = if picked { ">" } else { " " };
             let name = format!("{:>2}  {}", i + 1, p.player_name().to_uppercase());
-            self.term_text(out, r.0 + 8.0, r.1 + 6.0, PX, c, &name, r.2 - w - 30.0);
+            self.text(out, r.0 + 4.0, r.1 + 6.0, PX, c, mark);
+            self.term_text(out, r.0 + 18.0, r.1 + 6.0, PX, c, &name, r.2 - w - 40.0);
             self.text(out, r.0 + r.2 - w - 8.0, r.1 + 7.0, SMALL, c, &score);
         }
-        if self.players.is_empty() {
+        if focus.is_some() && self.can_register() {
+            let r = record_rect(records, self.players.len());
+            let on = focus == Some(Focus::New);
+            if on {
+                self.fill(out, r, MD);
+            }
+            let c = if on { INV } else { MD };
+            let t = if on {
+                "> + NEW HUNTER"
+            } else {
+                "  + NEW HUNTER"
+            };
+            self.text(out, r.0 + 4.0, r.1 + 6.0, PX, c, t);
+        }
+        if self.players.is_empty() && focus.is_none() {
             let t = "NO RECORDS ON FILE";
             self.text(out, records.0 + 10.0, records.1 + 40.0, SMALL, FAINT, t);
         }
@@ -336,6 +479,10 @@ impl Menu {
                     line("LOGGED IN NOW", LO);
                 }
             }
+            None if name.is_empty() && self.pad_used => {
+                line("Pick NEW HUNTER to type a", LO);
+                line("hunter ID.", LO);
+            }
             None if name.is_empty() => {
                 line("Type a new hunter ID, or pick", LO);
                 line("a record on the left.", LO);
@@ -350,13 +497,19 @@ impl Menu {
                 line("A liability waiver follows.", LO);
             }
         }
-        let label = if known.is_some() || name.is_empty() {
-            "[ENTER] LOG IN"
+        let (enter, del) = if self.pad_used {
+            ("A", "X")
         } else {
-            "[ENTER] REGISTER"
+            ("ENTER", "DEL")
         };
-        self.term_button(out, g.login(), label, !name.is_empty(), false);
-        self.term_button(out, g.delete(), "[DEL] DELETE", self.picked.is_some(), true);
+        let label = if known.is_some() || name.is_empty() {
+            format!("[{enter}] LOG IN")
+        } else {
+            format!("[{enter}] REGISTER")
+        };
+        self.term_button(out, g.login(), &label, !name.is_empty(), false);
+        let del = format!("[{del}] DELETE");
+        self.term_button(out, g.delete(), &del, self.picked.is_some(), true);
     }
 
     /// A centred notice with two answers (waiver, delete).
@@ -367,6 +520,7 @@ impl Menu {
         yes: &str,
         no: &str,
         danger: bool,
+        focus_yes: bool,
     ) {
         let r = (100.0, 90.0, 600.0, 410.0);
         self.term_box(out, r, PANEL, LINE);
@@ -386,7 +540,7 @@ impl Menu {
             self.text(out, r.0 + 20.0, y, PX, MD, &l);
             y += 22.0;
         }
-        self.term_button(out, YES, yes, true, danger);
-        self.term_button(out, NO, no, true, false);
+        self.term_choice(out, YES, yes, focus_yes, danger);
+        self.term_choice(out, NO, no, !focus_yes, false);
     }
 }

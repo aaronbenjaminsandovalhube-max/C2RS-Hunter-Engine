@@ -1,0 +1,23 @@
+//! What the terminal's screens remember between frames about focus and the
+//! popups over them. None of it is saved.
+
+use super::keyboard::Keyboard;
+use super::*;
+
+#[derive(Default)]
+pub(in crate::menu) struct UiState {
+    /// The pointer moved this frame.
+    pub moved: bool,
+    /// The options tab's focused row.
+    pub opt_focus: usize,
+    /// The trophies confirmation, open: its focused answer (true: remove).
+    pub clear_confirm: Option<bool>,
+    /// A prompt screen's focus, once moved from its first answer.
+    pub prompt: Option<(Screen, bool)>,
+    /// The tranquilizer question's focused answer (0 Half, 1 Full).
+    pub tranq_focus: usize,
+    /// The pad's focus is on the hunter list's NEW HUNTER entry.
+    pub login_new: bool,
+    /// The on-screen keyboard, open.
+    pub keyboard: Option<Keyboard>,
+}

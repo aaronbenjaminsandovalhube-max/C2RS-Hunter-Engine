@@ -12,7 +12,7 @@ pub(super) const SMALL: f32 = 12.0;
 
 /// Hunt setup list rows (the panels' geometry is in `geom.rs`).
 const TAB_Y: f32 = 44.0;
-const ROW: f32 = 20.0;
+pub(super) const ROW: f32 = 20.0;
 const LIST_H: f32 = 392.0;
 
 pub(super) fn visible_rows() -> usize {

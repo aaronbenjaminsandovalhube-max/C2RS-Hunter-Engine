@@ -50,7 +50,7 @@ impl Menu {
                 self.ui.tranq_focus ^= 1;
             }
             let over = buttons.iter().position(|&b| inside(self.cursor, b));
-            if let Some(i) = over.filter(|_| self.ui.moved) {
+            if let Some(i) = over.filter(|_| self.ui.moved && !input.touching()) {
                 self.ui.tranq_focus = i;
             }
             let enter = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
@@ -64,10 +64,10 @@ impl Menu {
             Some(true)
         } else if input.pressed(KeyCode::KeyF) || input.pressed(KeyCode::Digit2) {
             Some(false)
-        } else if input.clicked {
-            match buttons.iter().position(|&b| inside(self.cursor, b)) {
+        } else if let Some(at) = self.tranq_pointer(input) {
+            match buttons.iter().position(|&b| inside(Some(at), b)) {
                 Some(i) => Some(i == 0),
-                None if !inside(self.cursor, panel_r) => {
+                None if !inside(Some(at), panel_r) => {
                     self.cancel_tranq_ask();
                     return;
                 }
@@ -85,6 +85,21 @@ impl Menu {
             self.pc.store();
             self.tranq_ask = false;
         }
+    }
+
+    /// Where the pointer answers this frame: a tap on the terminal (down
+    /// and up on the same button, or both outside them), a click on the
+    /// original screen.
+    fn tranq_pointer(&self, input: &Input) -> Option<(f32, f32)> {
+        if self.screen != Screen::Terminal {
+            return self.cursor.filter(|_| input.clicked);
+        }
+        let tap = self.ui.gesture.tap?;
+        let part = |p| {
+            let button = TERM_BUTTONS.iter().position(|&b| inside(Some(p), b));
+            (button, inside(Some(p), TERM_PANEL))
+        };
+        (part(tap.start) == part(tap.end)).then_some(tap.end)
     }
 
     fn cancel_tranq_ask(&mut self) {

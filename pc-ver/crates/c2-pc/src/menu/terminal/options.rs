@@ -140,7 +140,7 @@ impl Menu {
     pub(in crate::menu) fn term_options_tabs(&mut self, input: &Input) -> bool {
         let n = TABS.len();
         let g = self.geom();
-        let clicked = (0..n).find(|&i| input.clicked && inside(self.cursor, g.opt_tab(i)));
+        let clicked = (0..n).find(|&i| self.tapped(g.opt_tab(i)));
         let key = TAB_KEYS.iter().position(|&k| input.pressed(k));
         let cycle = input.pressed(KeyCode::Tab).then(|| {
             let back = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);

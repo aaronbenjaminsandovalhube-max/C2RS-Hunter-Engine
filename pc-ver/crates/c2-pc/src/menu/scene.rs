@@ -27,6 +27,16 @@ impl Scene for Menu {
         let cursor = input.cursor.map(|(x, y)| ((x - ox) / s, (y - oy) / s));
         self.ui.moved = cursor != self.cursor;
         self.cursor = cursor;
+        if input.touching() {
+            self.ui.finger = true;
+        } else if input.last_pressed.is_some() || input.clicked {
+            self.ui.finger = false;
+        }
+        if self.terminal_style() {
+            self.gesture_frame(input, dt);
+        } else {
+            self.ui.gesture = Default::default();
+        }
         let p = self.cursor;
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {

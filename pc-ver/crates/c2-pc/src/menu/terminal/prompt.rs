@@ -32,23 +32,22 @@ impl Menu {
             *focus = !*focus;
         }
         // The pointer moves the same focus.
-        if self.ui.moved {
+        if self.ui.moved && !input.touching() {
             if inside(self.cursor, YES) {
                 *focus = true;
             } else if inside(self.cursor, NO) {
                 *focus = false;
             }
         }
-        let at = |r: Rect| input.clicked && inside(self.cursor, r);
         let enter = [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
             .into_iter()
             .any(|k| input.pressed(k));
-        if input.pressed(KeyCode::KeyY) || at(YES) {
+        if input.pressed(KeyCode::KeyY) || self.tapped(YES) {
             Some(true)
         } else if input.pressed(KeyCode::KeyN)
             || input.pressed(KeyCode::Escape)
-            || at(NO)
-            || at(self.geom().back())
+            || self.tapped(NO)
+            || self.tapped(self.geom().back())
         {
             Some(false)
         } else {

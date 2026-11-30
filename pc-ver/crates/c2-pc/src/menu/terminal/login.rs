@@ -89,7 +89,7 @@ impl Menu {
             .filter(|v| v.term.screen == TScreen::Boot)
         {
             v.term.step(dt);
-            if input.last_pressed.is_some() || input.clicked {
+            if input.last_pressed.is_some() || input.clicked || !input.taps.is_empty() {
                 v.term.act(Action::Skip);
             }
             return;
@@ -166,9 +166,7 @@ impl Menu {
             self.update_name_keyboard(input);
             return;
         }
-        let cursor = self.cursor;
-        let at = |r: Rect| input.clicked && inside(cursor, r);
-        let back = input.pressed(KeyCode::Escape) || at(self.geom().back());
+        let back = input.pressed(KeyCode::Escape) || self.tapped(self.geom().back());
         if back && self.player.is_some() {
             self.go_home();
             return;
@@ -189,7 +187,8 @@ impl Menu {
         } else if n > 0 && up {
             self.pick_hunter(Some(self.picked.map_or(0, |i| i.saturating_sub(1))));
         }
-        if let Some(i) = (0..n).find(|&i| at(record_rect(self.geom().records(), i))) {
+        let records = self.geom().records();
+        if let Some(i) = (0..n).find(|&i| self.tapped(record_rect(records, i))) {
             if self.picked == Some(i) {
                 // A second click on the same hunter logs in.
                 self.submit_name();
@@ -199,17 +198,18 @@ impl Menu {
         }
         // A finger on the name field: the on-screen keyboard (Android has
         // the system's).
-        if !cfg!(target_os = "android") && input.touching() && at(self.geom().id_field()) {
+        let finger = self.ui.gesture.tap.is_some_and(|t| t.touch);
+        if !cfg!(target_os = "android") && finger && self.tapped(self.geom().id_field()) {
             self.open_name_keyboard();
             return;
         }
         if input.pressed(KeyCode::Enter)
             || input.pressed(KeyCode::NumpadEnter)
-            || at(self.geom().login())
+            || self.tapped(self.geom().login())
         {
             self.submit_name();
         } else if self.picked.is_some()
-            && (input.pressed(KeyCode::Delete) || at(self.geom().delete()))
+            && (input.pressed(KeyCode::Delete) || self.tapped(self.geom().delete()))
         {
             self.screen = Screen::Delete;
         }
@@ -256,7 +256,8 @@ impl Menu {
             self.ui.login_new = false;
             return;
         }
-        match kb.press_all(input, self.cursor, &mut self.name) {
+        let tap = self.ui.gesture.tap;
+        match kb.press_all(input, tap, &mut self.name) {
             Some(true) if !self.name.trim().is_empty() => {
                 self.ui.login_new = false;
                 self.submit_name();

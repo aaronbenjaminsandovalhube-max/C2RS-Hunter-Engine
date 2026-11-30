@@ -167,6 +167,12 @@ pub(super) const ACTIONS: [(&str, KeyField); 17] = [
     ("Binoculars", |k| &mut k.binoculars),
 ];
 
+/// The value the slider on row `r` takes at `x`.
+pub(super) fn slider_at(r: Rect, x: f32) -> i32 {
+    let x0 = r.0 + r.2 - 128.0 - 8.0;
+    (((x - x0 - 4.0) / 120.0) * 255.0).clamp(0.0, 255.0) as i32
+}
+
 impl Menu {
     /// The option rows of each panel with their rectangles.
     pub(super) fn option_rows(&self) -> Vec<(Opt, Rect)> {
@@ -216,8 +222,7 @@ impl Menu {
 
     pub(super) fn slider_value(&self, r: Rect) -> Option<i32> {
         let (x, _) = self.cursor?;
-        let x0 = r.0 + r.2 - 128.0 - 8.0;
-        Some((((x - x0 - 4.0) / 120.0) * 255.0).clamp(0.0, 255.0) as i32)
+        Some(slider_at(r, x))
     }
 
     /// The key binding waiting for action `a`'s key: the next key or mouse
@@ -226,9 +231,12 @@ impl Menu {
     /// button, on the original screen a new touch cancels.
     fn update_binding(&mut self, a: usize, input: &Input) {
         let term = self.terminal_style();
-        let cancel = term && input.clicked && inside(self.cursor, terminal::BIND_CANCEL);
-        if input.pressed(KeyCode::Escape) || cancel {
+        if input.pressed(KeyCode::Escape) || term && self.tapped(terminal::BIND_CANCEL) {
             self.binding = None;
+            return;
+        }
+        // A press on Cancel is not the mouse button wanted.
+        if term && input.clicked && inside(self.cursor, terminal::BIND_CANCEL) {
             return;
         }
         if !input.taps.is_empty() && !term {

@@ -1,13 +1,19 @@
 //! What the terminal's screens remember between frames about focus and the
 //! popups over them. None of it is saved.
 
+use super::gesture::Gesture;
 use super::keyboard::Keyboard;
+use super::pointer::Page;
 use super::*;
 
 #[derive(Default)]
 pub(in crate::menu) struct UiState {
     /// The pointer moved this frame.
     pub moved: bool,
+    /// Taps and drags.
+    pub gesture: Gesture<Page>,
+    /// The last input was a finger (hints say what a finger does).
+    pub finger: bool,
     /// The options tab's focused row.
     pub opt_focus: usize,
     /// The trophies confirmation, open: its focused answer (true: remove).

@@ -3,6 +3,7 @@
 //! Start accepts and B cancels; a click or a tap presses a key too.
 
 use super::draw::{PX, SMALL};
+use super::gesture::Tap;
 use super::palette::*;
 use super::*;
 
@@ -147,10 +148,10 @@ impl Keyboard {
     pub(in crate::menu) fn press_all(
         &mut self,
         input: &Input,
-        cursor: Option<(f32, f32)>,
+        tap: Option<Tap>,
         text: &mut String,
     ) -> Option<bool> {
-        for key in self.input(input, cursor, text) {
+        for key in self.input(input, tap, text) {
             match key {
                 Key::Char(c) if text.len() < MAX_TEXT => {
                     text.push(c);
@@ -170,7 +171,7 @@ impl Keyboard {
     }
 
     /// The keys this frame, as presses.
-    fn input(&mut self, input: &Input, cursor: Option<(f32, f32)>, text: &str) -> Vec<Key> {
+    fn input(&mut self, input: &Input, tap: Option<Tap>, text: &str) -> Vec<Key> {
         let pressed = |k| input.pressed(k);
         for (k, dx, dy) in [
             (KeyCode::ArrowLeft, -1, 0),
@@ -183,11 +184,12 @@ impl Keyboard {
             }
         }
         let mut out = Vec::new();
-        if let Some((at, _)) = Self::rects().find(|(_, r)| inside(cursor, *r)) {
-            if input.clicked {
-                self.focus(at);
-                out.push(self.focused(text));
-            }
+        let tapped = tap.and_then(|t| {
+            Self::rects().find(|(_, r)| inside(Some(t.start), *r) && inside(Some(t.end), *r))
+        });
+        if let Some((at, _)) = tapped {
+            self.focus(at);
+            out.push(self.focused(text));
         }
         for (k, key) in [
             (KeyCode::Enter, None),

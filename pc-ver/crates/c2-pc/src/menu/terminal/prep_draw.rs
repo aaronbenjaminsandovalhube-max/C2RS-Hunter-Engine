@@ -586,7 +586,12 @@ impl Menu {
         self.fill(out, r, BG);
         self.term_panel(out, r);
         let (x, w) = (r.0 + 10.0, r.2 - 20.0);
-        self.text(out, x, r.1 + 8.0, SMALL, LO, "LOADOUT RECORD");
+        let head = if self.ui.finger {
+            "HOLD x: REMOVE"
+        } else {
+            "LOADOUT RECORD"
+        };
+        self.text(out, x, r.1 + 8.0, SMALL, LO, head);
         let world = record_world(v);
         for line in record_lines(t, r, world.as_ref()) {
             match line.kind {

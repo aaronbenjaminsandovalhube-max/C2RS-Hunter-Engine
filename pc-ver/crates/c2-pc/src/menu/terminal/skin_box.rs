@@ -15,7 +15,7 @@ use c2_core::dhc::terminal::SKIN_COLS;
 use super::draw::*;
 use super::*;
 
-const TILE_GAP: f32 = 6.0;
+pub(super) const TILE_GAP: f32 = 6.0;
 const NAME_H: f32 = 15.0;
 const HEAD_H: f32 = 32.0;
 const DETAIL_H: f32 = 34.0;
@@ -48,7 +48,7 @@ impl Menu {
     }
 
     /// A tile's size: the picture's, and the name under it.
-    fn skin_tile_size(&self) -> (f32, f32) {
+    pub(super) fn skin_tile_size(&self) -> (f32, f32) {
         let d = self.geom().file_text();
         let cols = SKIN_COLS as f32;
         let w = (d.2 - 16.0 - (cols - 1.0) * TILE_GAP) / cols;

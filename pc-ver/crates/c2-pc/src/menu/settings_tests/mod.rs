@@ -47,6 +47,12 @@ fn game(root: &Path) -> PathBuf {
          prices {{\n area = 0\n area = 0\n area = 0\n}}\n"
     );
     std::fs::write(huntdat.join("_RES.TXT"), res).unwrap();
+    // The first island lists all its animals but the last by name: a survey
+    // longer than its panel, each line a link.
+    let issued: String = (0..ANIMALS - 1)
+        .map(|i| format!("animal Animal {i:02}\n"))
+        .collect();
+    std::fs::write(huntdat.join("_DHC.TXT"), format!("island area1\n{issued}")).unwrap();
     for area in ["AREA1.MAP", "AREA2.MAP", "AREA3.MAP"] {
         std::fs::write(huntdat.join("AREAS").join(area), []).unwrap();
     }
@@ -135,7 +141,6 @@ impl Rig {
     }
 
     /// The field manual's index.
-    #[allow(dead_code)]
     fn index(&mut self) {
         self.main_menu();
         let t = &mut self.m.term.as_mut().unwrap().term;
@@ -232,7 +237,6 @@ impl Rig {
     }
 
     /// A finger from `a` to `b` over several frames.
-    #[allow(dead_code)]
     fn drag(&mut self, a: (f32, f32), b: (f32, f32)) {
         const STEPS: usize = 10;
         self.finger(1, TouchPhase::Started, a);

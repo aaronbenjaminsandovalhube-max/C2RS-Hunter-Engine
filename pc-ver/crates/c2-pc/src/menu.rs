@@ -380,6 +380,7 @@ impl Menu {
                 continue;
             }
             let mut input = Input::default();
+            let mut click = false;
             let key = match step {
                 "enter" => Some(KeyCode::Enter),
                 "esc" => Some(KeyCode::Escape),
@@ -394,6 +395,7 @@ impl Menu {
             } else if let Some(k) = key {
                 input.key(k, true);
             } else {
+                click = true;
                 let v: Vec<f32> = step
                     .split(',')
                     .map(str::parse)
@@ -405,6 +407,12 @@ impl Menu {
                 input.mouse_down = true;
             }
             self.update(gpu, 0.0, &input);
+            // The terminal acts as the button lifts.
+            if click {
+                input.end_frame();
+                input.mouse_down = false;
+                self.update(gpu, 0.0, &input);
+            }
         }
         Ok(())
     }

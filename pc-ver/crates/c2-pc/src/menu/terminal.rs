@@ -26,11 +26,13 @@ mod draw;
 mod file_view;
 mod files;
 mod geom;
+mod gesture;
 mod help;
 mod keyboard;
 mod login;
 mod options;
 mod options_input;
+mod pointer;
 mod prep;
 mod prep_bar;
 mod prep_draw;
@@ -404,11 +406,13 @@ impl Menu {
         let skin_vis = self.skin_rows_visible();
         let over_model = inside(self.cursor, pic);
         let (s, ox, oy) = self.canvas();
+        let tap = self.ui.gesture.tap;
+        // A pointer moving over a row focuses it; one held down is a press.
+        let hover = self.ui.moved && !input.mouse_down && !input.touching();
         let Some(v) = &mut self.term else {
             self.screen = Screen::Main;
             return;
         };
-        let moved = self.cursor != v.last_cursor;
         v.last_cursor = self.cursor;
         let t = &mut v.term;
         // The question for the tranquilizer's ammo is up: it takes the input.
@@ -429,20 +433,13 @@ impl Menu {
         // A file with links takes the arrows to move between them.
         let links = if file_open { t.links().len() } else { 0 };
         // A finger on an open file: a swipe across it (off the model, which
-        // it turns) steps to the next or previous file of the list, and a
-        // tap opens a link when the finger lifts, so a swipe that starts on
-        // a link does not open it.
-        let touch_file = file_open && input.touch_mode;
-        let mut lifted_taps = Vec::new();
-        if touch_file {
+        // it turns) steps to the next or previous file of the list.
+        if file_open {
             for f in &input.lifted {
                 let (dx, dy) = (f.at.0 - f.start.0, f.at.1 - f.start.1);
                 let canvas = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
-                if dx.abs() <= prep::SWIPE * s || dx.abs() < dy.abs() * 1.5 {
-                    if dx.hypot(dy) <= prep::SWIPE * s {
-                        lifted_taps.push(canvas(f.at));
-                    }
-                } else if !inside(canvas(f.start), pic) && !picker {
+                let across = dx.abs() > prep::SWIPE * s && dx.abs() >= dy.abs() * 1.5;
+                if across && !inside(canvas(f.start), pic) && !picker {
                     acts.push(if dx < 0.0 {
                         Action::Right
                     } else {
@@ -454,7 +451,7 @@ impl Menu {
         if matches!(t.screen, TScreen::Boot | TScreen::Deploy)
             || t.screen == TScreen::Specimen && t.retrieving()
         {
-            if input.last_pressed.is_some() || input.clicked {
+            if input.last_pressed.is_some() || input.clicked || !input.taps.is_empty() {
                 acts.push(if key(KeyCode::Escape) {
                     Action::Back
                 } else {
@@ -553,29 +550,27 @@ impl Menu {
                     acts.push(Action::Down);
                 }
             }
-            // The pointer: hover focuses, a click picks.
-            for (r, hit) in &hits {
-                if let Hit::Row(i) = *hit {
-                    if lifted_taps.iter().any(|&p| inside(p, *r)) {
-                        acts.push(Action::Pick(i));
+            // The pointer: hover focuses, a tap or a click picks.
+            for &(r, hit) in &hits {
+                if hover && inside(self.cursor, r) {
+                    if let Hit::Row(i) = hit {
+                        acts.push(Action::Focus(i));
                     }
                 }
-                if !inside(self.cursor, *r) {
+                if !tap.is_some_and(|t| inside(Some(t.start), r) && inside(Some(t.end), r)) {
                     continue;
                 }
-                match *hit {
-                    Hit::Row(i) if input.clicked && !touch_file => acts.push(Action::Pick(i)),
-                    Hit::Row(i) if moved => acts.push(Action::Focus(i)),
-                    Hit::Tab(tab) if input.clicked => acts.push(Action::Tab(tab)),
-                    Hit::Time if input.clicked => acts.push(Action::CycleTime),
-                    Hit::Tranq if input.clicked => acts.push(Action::ToggleTranq),
-                    Hit::Observer if input.clicked => acts.push(Action::ToggleObserver),
-                    Hit::Deploy if input.clicked => acts.push(Action::Deploy),
-                    Hit::Back if input.clicked => acts.push(Action::Back),
-                    Hit::Skins if input.clicked => acts.push(Action::Inspect),
-                    Hit::Filter(a) if input.clicked => acts.push(a),
-                    _ => {}
-                }
+                acts.push(match hit {
+                    Hit::Row(i) => Action::Pick(i),
+                    Hit::Tab(tab) => Action::Tab(tab),
+                    Hit::Time => Action::CycleTime,
+                    Hit::Tranq => Action::ToggleTranq,
+                    Hit::Observer => Action::ToggleObserver,
+                    Hit::Deploy => Action::Deploy,
+                    Hit::Back => Action::Back,
+                    Hit::Skins => Action::Inspect,
+                    Hit::Filter(a) => a,
+                });
             }
         }
         let (tab, before) = (t.tab.index(), t.rows[t.tab.index()]);
@@ -623,6 +618,10 @@ impl Menu {
                 v.skin_seen = None;
             }
         }
+        // A finger or a held button dragged over a list scrolls it.
+        self.drag_scroll();
+        let Some(v) = &mut self.term else { return };
+        let t = &mut v.term;
         // Keep a focus the keys moved in view; the wheel scrolls apart.
         if t.screen == TScreen::Setup {
             // The list's rows leave out what the area hides.

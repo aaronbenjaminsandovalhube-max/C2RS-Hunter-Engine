@@ -93,6 +93,12 @@ impl Menu {
         let pg = self.prep_geom();
         let (s, ox, oy) = self.canvas();
         let tranq = self.tranq();
+        let gesture = &self.ui.gesture;
+        // A long press by a finger (the mouse removes with a click).
+        let hold = gesture
+            .hold
+            .filter(|_| gesture.followed().flatten().is_some());
+        let tap = gesture.tap;
         let Some(v) = &mut self.term else { return };
         v.last_cursor = self.cursor;
         let t = &mut v.term;
@@ -157,7 +163,7 @@ impl Menu {
         let (c, bar) = (pg.carousel, pg.bottom.1);
         let carousel = stage != Stage::Gear;
         let mut taps: Vec<Option<(f32, f32)>> = Vec::new();
-        if input.touch_mode && carousel {
+        if carousel {
             for f in &input.lifted {
                 let (start, end) = (at(f.start), at(f.at));
                 if !start.is_some_and(|p| inside(Some(p), c)) {
@@ -175,23 +181,35 @@ impl Menu {
                 }
             }
         }
-        let mut press = Vec::new();
-        if input.clicked {
-            press.push(self.cursor);
+        // The buttons, rows and chevrons act on a tap (a finger's, or the
+        // mouse's click let go); a finger takes a loadout row out by holding
+        // it, so a brush of the small rows removes nothing.
+        let item = |r: &Rect, h: &PrepHit| {
+            carousel && matches!(h, PrepHit::Item(_) | PrepHit::Use) && r.1 < bar
+        };
+        let mut found: Vec<PrepHit> = taps
+            .iter()
+            .filter_map(|&p| hits.iter().find(|(r, h)| inside(p, *r) && item(r, h)))
+            .map(|&(_, h)| h)
+            .collect();
+        if let Some(tap) = tap {
+            let on = hits
+                .iter()
+                .find(|(r, _)| inside(Some(tap.start), *r) && inside(Some(tap.end), *r));
+            found.extend(on.and_then(|(r, h)| {
+                let by_other = tap.touch && (item(r, h) || matches!(h, PrepHit::Remove(..)));
+                (!by_other).then_some(*h)
+            }));
         }
-        let pressed = press.iter().map(|p| (*p, false));
-        for (p, lifted) in pressed.chain(taps.iter().map(|p| (*p, true))) {
-            let found = hits.iter().find(|(r, h)| {
-                let item = carousel && matches!(h, PrepHit::Item(_) | PrepHit::Use) && r.1 < bar;
-                inside(p, *r)
-                    && if lifted {
-                        item
-                    } else {
-                        !(input.touch_mode && item)
-                    }
-            });
-            let Some((_, hit)) = found else { continue };
-            match *hit {
+        if let Some(at) = hold {
+            found.extend(
+                hits.iter()
+                    .find(|(r, h)| inside(Some(at), *r) && matches!(h, PrepHit::Remove(..)))
+                    .map(|&(_, h)| h),
+            );
+        }
+        for hit in found {
+            match hit {
                 PrepHit::Item(i) => acts.push(PrepAction::Highlight(i)),
                 PrepHit::Use if matches!(stage, Stage::World | Stage::Map) => {
                     acts.push(PrepAction::Commit)
@@ -299,5 +317,16 @@ impl Menu {
             .then(|| v.map[tab.index()].get(h).copied())
             .flatten();
         v.previews.update(gpu, dt, &want, live);
+    }
+}
+
+#[cfg(test)]
+impl Menu {
+    /// The first loadout row that takes an item out of the hunt.
+    pub(in crate::menu) fn loadout_remove_rect(&self) -> Rect {
+        self.prep_hits()
+            .into_iter()
+            .find_map(|(r, h)| matches!(h, PrepHit::Remove(..)).then_some(r))
+            .expect("a row to remove")
     }
 }

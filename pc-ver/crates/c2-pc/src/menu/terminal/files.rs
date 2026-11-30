@@ -11,7 +11,7 @@ use super::draw::*;
 use super::*;
 
 /// Index rows.
-const ROW: f32 = 20.0;
+pub(super) const ROW: f32 = 20.0;
 /// The search box and filter chips above the rows.
 const BAR: f32 = 56.0;
 /// Where a fact's value starts after its label.

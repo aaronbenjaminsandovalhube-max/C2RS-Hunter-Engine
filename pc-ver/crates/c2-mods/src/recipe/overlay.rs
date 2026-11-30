@@ -62,7 +62,7 @@ impl Located {
                 root.display()
             )),
             OverlayCheck::NotFound => Err(format!(
-                "Overlay '{id}' was not found (get it from {url}). A folder without its files and a game's HUNTDAT/_RES.TXT is never accepted."
+                "Overlay '{id}' was not found (get it from {url}). Only a folder with some of its files and a game's HUNTDAT/_RES.TXT can be accepted."
             )),
         }
     }

@@ -218,8 +218,7 @@ fn verify(
     accept_base: bool,
     accept_overlays: &[String],
 ) -> Result<Verified> {
-    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base};
-    use c2_mods::recipe::{GameCheck, OverlayCheck};
+    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base, GameCheck};
     // Every folder given must hold game data, but the hash list describes
     // the base game: it is checked without the overlays, which change
     // listed files (the Modder's Edition).
@@ -273,30 +272,8 @@ fn verify(
         .chain(games.iter().map(|l| ("standalone", l)))
         .chain(found.iter().map(|l| ("mod", l)));
     for (kind, l) in kinds {
-        let status = if l.complete() {
-            "ok"
-        } else {
-            "NEEDS ATTENTION"
-        };
-        let at = l
-            .root
-            .as_ref()
-            .map_or_else(|| "not found".to_string(), |p| p.display().to_string());
-        println!("  {kind} {}: {status} ({at})", l.id);
-        for p in &l.missing {
-            println!("    missing {p}");
-        }
-        for (p, _, _) in &l.mismatched {
-            println!("    different {p}");
-        }
-        if !l.complete() && !l.url.is_empty() {
-            println!("    get it from {}", l.url);
-        }
-        if kind == "overlay"
-            && accept_overlays.contains(&l.id)
-            && matches!(l.overlay_check(), OverlayCheck::Differs(_))
-        {
-            println!("    used anyway (--accept-overlay {})", l.id);
+        for line in l.report(kind, accept_overlays) {
+            println!("{line}");
         }
     }
     Ok(Verified {
@@ -536,13 +513,9 @@ pub fn prepare_build(
     let mut unread = Vec::new();
     let mut unresolved = Vec::new();
     // The recipe's own overlays, when it lists them, over the given game.
-    let bases: Vec<PathBuf> = if r.overlays.is_empty() {
-        bases.to_vec()
-    } else {
-        std::iter::once(bases.first().context("which game?")?.clone())
-            .chain(found.overlay_roots()?)
-            .collect()
-    };
+    let bases =
+        c2_mods::recipe::recipe_folders(&r, bases, &found.overlays, &found.accepted_overlays)
+            .map_err(anyhow::Error::msg)?;
     let bases = &bases[..];
     // The species registry, read from each source's own files, and the
     // previous build's, read before it is replaced (warnings only, never
@@ -1003,7 +976,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
 /// The `--mods` folders, which a recipe listing anything to find needs.
 pub fn mods_dirs(r: &c2_mods::recipe::Recipe, mods: &[PathBuf]) -> Result<Vec<PathBuf>> {
     if mods.is_empty() && c2_mods::recipe::entries(r).next().is_some() {
-        bail!("--mods DIR is required (repeatable: downloads folders, or a mod's own folder)");
+        bail!(c2_mods::recipe::MODS_REQUIRED);
     }
     Ok(mods.to_vec())
 }

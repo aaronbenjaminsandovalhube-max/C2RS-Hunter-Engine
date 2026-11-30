@@ -22,6 +22,7 @@ mod base;
 mod keep_comments;
 mod overlay;
 mod paths;
+mod report;
 mod schema;
 pub use base::*;
 pub use overlay::*;
@@ -582,6 +583,11 @@ fn mod_cands(d: &Path, cands: &mut Vec<Cand>) {
         }
     }
 }
+
+/// The refusal when a recipe lists something to find and no `--mods` says
+/// where.
+pub const MODS_REQUIRED: &str =
+    "--mods DIR is required (repeatable: downloads folders, or a mod's own folder)";
 
 /// A `--mods` value: a folder of downloads (or a mod's own folder), or
 /// `ID=FOLDER`, the folder given for the entry `ID` (the launcher's).

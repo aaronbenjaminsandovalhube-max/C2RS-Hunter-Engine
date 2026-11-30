@@ -1,12 +1,12 @@
 //! Launch protection for pinned overlays (`[[overlays]]`): which folder each
 //! is copied from, and which differing ones the player may accept.
-//! `c2-pc`, the console cooker and the launcher all go by
+//! `c2-pc`, `c2-vr`, the console cooker and the launcher all go by
 //! [`Located::overlay_check`]. Add-ons and standalone games have no such
 //! override.
 
 use std::path::{Path, PathBuf};
 
-use super::Located;
+use super::{Located, Recipe};
 use crate::pack::find_path;
 
 /// What launch protection finds for a pinned overlay.
@@ -79,4 +79,24 @@ pub fn overlay_roots(found: &[Located], accepted: &[String]) -> Result<Vec<PathB
                 .map(Path::to_path_buf)
         })
         .collect()
+}
+
+/// The folders a recipe's game is read from, in order (a later one's files
+/// win): `bases`, which is the game and then any `--overlay` folders. When
+/// the recipe pins overlays, those take the `--overlay` folders' place: the
+/// game, then each as `found` ([`super::locate_games`] of `r.overlays`) and
+/// `accepted` allow ([`overlay_roots`]).
+pub fn recipe_folders(
+    r: &Recipe,
+    bases: &[PathBuf],
+    found: &[Located],
+    accepted: &[String],
+) -> Result<Vec<PathBuf>, String> {
+    if r.overlays.is_empty() {
+        return Ok(bases.to_vec());
+    }
+    let game = bases.first().ok_or("which game?")?;
+    let mut folders = vec![game.clone()];
+    folders.extend(overlay_roots(found, accepted)?);
+    Ok(folders)
 }

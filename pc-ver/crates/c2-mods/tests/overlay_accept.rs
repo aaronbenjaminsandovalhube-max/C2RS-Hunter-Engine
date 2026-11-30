@@ -1,11 +1,13 @@
 //! Pinned overlays (`[[overlays]]`) that differ from the recipe: the shared
-//! verdict of `c2-pc`, the console cooker and the launcher. Synthetic data.
+//! verdict of `c2-pc`, `c2-vr`, the console cooker and the launcher, and the
+//! folders the game is then read from. Synthetic data.
 #![allow(clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 
 use c2_mods::recipe::{
-    check_folder, locate_games, overlay_roots, sha256, Located, OverlayCheck, RecipeMod,
+    check_folder, locate_games, overlay_roots, recipe_folders, sha256, Located, OverlayCheck,
+    Recipe, RecipeMod,
 };
 
 const RES: &str = "weapons {\r\n}\r\nprices {\r\n start = 100\r\n}\r\n.\r\n";
@@ -197,4 +199,56 @@ fn a_folder_checked_alone_is_the_one_given_for_the_entry() {
     let me = game(&s.0, "any name", b"edited");
     let found = check_folder(&entry("me"), &me, true);
     assert_eq!(found.overlay_check(), OverlayCheck::Differs(&me));
+}
+
+/// The game, then the recipe's pinned overlays in its order, whatever
+/// `--overlay` folders were given; without pins, the folders as given.
+#[test]
+fn pinned_overlays_take_the_place_of_the_overlay_folders() {
+    let s = Scratch::new("layers");
+    let (a, b) = (game(&s.0, "a", b"pinned"), game(&s.0, "b", b"edited"));
+    let bases = [s.0.join("game"), s.0.join("settings")];
+    let mut r = Recipe {
+        overlays: vec![entry("b"), entry("a")],
+        ..Default::default()
+    };
+    let found = locate_games(&r.overlays, &[given("a", &a), given("b", &b)]);
+    let accept = ["b".to_string()];
+    assert_eq!(
+        recipe_folders(&r, &bases, &found, &accept),
+        Ok(vec![bases[0].clone(), b, a])
+    );
+    assert_eq!(
+        recipe_folders(&r, &bases, &found, &[]),
+        Err(roots(&found, &[]).expect_err("b differs"))
+    );
+    assert!(recipe_folders(&r, &[], &found, &accept).is_err());
+    r.overlays.clear();
+    assert_eq!(recipe_folders(&r, &bases, &[], &[]), Ok(bases.to_vec()));
+}
+
+/// The lines `c2-pc recipe verify` and `c2-vr play` print.
+#[test]
+fn the_report_lists_what_differs_and_what_was_accepted() {
+    let s = Scratch::new("report");
+    let me = game(&s.0, "release", b"another release");
+    let found = locate_games(&[entry("me")], &[given("me", &me)]);
+    let mut lines = vec![
+        format!("  overlay me: NEEDS ATTENTION ({})", me.display()),
+        "    different HUNTDAT/ME.CAR".to_string(),
+        "    get it from https://example.com/me".to_string(),
+    ];
+    assert_eq!(found[0].report("overlay", &[]), lines);
+    let accept = ["me".to_string()];
+    // Only an overlay is ever used anyway.
+    assert_eq!(found[0].report("mod", &accept)[1..], lines[1..]);
+    lines.push("    used anyway (--accept-overlay me)".into());
+    assert_eq!(found[0].report("overlay", &accept), lines);
+    let gone = locate_games(&[entry("me")], &[given("me", &s.0.join("gone"))]);
+    let lines = gone[0].report("overlay", &accept);
+    assert_eq!(lines[0], "  overlay me: NEEDS ATTENTION (not found)");
+    assert!(
+        lines.iter().all(|l| !l.contains("used anyway")),
+        "{lines:?}"
+    );
 }

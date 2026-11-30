@@ -48,6 +48,8 @@
 - A damaged or hostile picture, sound or phone-game file that claims an enormous size is now refused (a
   sound is left out of a console game) instead of crashing the app or tool, and a malformed sound no longer
   hangs the 3DS or Wii U. Pictures may be up to 8192 x 8192; for the 3DS and Wii U, up to 4096 x 4096.
+- Launcher: **Build Windows package** now passes **Use this game anyway** to `c2-pc`. An instance on an
+  accepted different game was refused as not being the recipe's base game.
 
 ### Internal
 

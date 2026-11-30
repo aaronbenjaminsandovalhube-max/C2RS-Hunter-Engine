@@ -1,6 +1,7 @@
 //! The launcher's screens and entry points, without game data.
 use super::*;
 
+mod accepted_base;
 mod overlay;
 
 fn launcher() -> Launcher {

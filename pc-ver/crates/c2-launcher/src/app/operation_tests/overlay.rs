@@ -4,7 +4,11 @@ use super::*;
 
 /// A launcher on an instance whose pinned overlay `me` is in `folder`,
 /// accepted for `accepted`, with stand-in tools that cannot run.
-fn instance(t: &crate::publish::tests::Temp, folder: &Path, accepted: &Path) -> Launcher {
+pub(super) fn instance(
+    t: &crate::publish::tests::Temp,
+    folder: &Path,
+    accepted: &Path,
+) -> Launcher {
     let dir = |name: &str| {
         let d = t.0.join(name);
         std::fs::create_dir_all(&d).unwrap();
@@ -21,7 +25,14 @@ fn instance(t: &crate::publish::tests::Temp, folder: &Path, accepted: &Path) -> 
     // Empty files, not executable: a step fails as it starts, its command
     // already in the job's log.
     let tools = dir("tools");
-    for name in ["c2-pc", "c2-cook", "c2-cook.exe", "c2-3ds.3dsx"] {
+    for name in [
+        "c2-pc",
+        "c2-vr",
+        "c2-vr.exe",
+        "c2-cook",
+        "c2-cook.exe",
+        "c2-3ds.3dsx",
+    ] {
         std::fs::write(tools.join(name), b"").unwrap();
     }
     // Enough of a Windows x64 program and of an APK to be taken.
@@ -56,8 +67,11 @@ fn accepts(args: &[String]) -> bool {
     args.windows(2).any(|a| a == ["--accept-overlay", "me"])
 }
 
-/// The first command a build ran.
-fn command(app: &mut Launcher, build: fn(&mut Launcher)) -> String {
+/// The first command a step ran.
+pub(super) fn command(app: &mut Launcher, build: fn(&mut Launcher)) -> String {
+    // The last step's job is dropped: Play's stays pending until polled, and
+    // a line must come from this step.
+    app.job = Default::default();
     build(app);
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while app.job.result().is_none() {

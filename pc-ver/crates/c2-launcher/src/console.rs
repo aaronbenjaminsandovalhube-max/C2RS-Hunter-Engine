@@ -146,6 +146,10 @@ mod tests {
             .as_ref()
             .is_some_and(|a| a.windows(2).any(|a| a == overlay)));
         assert!(combined.prepare(None).is_err());
+        let both = RecipeInput::new(&recipe, &games, &dir, true, &[]).expect("accepted merge");
+        assert!(both
+            .merge_args
+            .is_some_and(|a| a.iter().any(|a| a == "--accept-base")));
         let steps = combined.prepare(Some("c2-pc".into())).expect("merge step");
         assert!(
             matches!(&steps[..], [Step::Run { args, .. }] if args.windows(2).any(|a| a == ["--overlay", "engine overlay"]))

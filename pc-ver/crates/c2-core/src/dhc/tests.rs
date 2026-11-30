@@ -8,6 +8,7 @@ fn area(name: &str, stem: &str, price: i32) -> Item {
         name: name.into(),
         price,
         stem: stem.into(),
+        ..Item::default()
     }
 }
 
@@ -677,6 +678,7 @@ fn beeps_follow_what_an_action_did() {
 mod files;
 mod filter;
 mod guide;
+mod keys;
 mod listing;
 mod prep;
 mod specimens;

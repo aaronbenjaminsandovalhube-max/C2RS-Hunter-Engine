@@ -21,6 +21,7 @@ pub mod beep;
 pub mod book;
 pub mod filter;
 pub mod guide;
+mod keys;
 pub mod prep;
 pub mod specimen;
 pub mod survey;
@@ -64,6 +65,10 @@ pub struct Item {
     pub price: i32,
     /// Areas: the map's name (`AREA1`), which islands are keyed by.
     pub stem: String,
+    /// Its `Name #2` key ([`Item::of_menu`]); empty: the list it is in is
+    /// in the game's menu order, so its place there gives the key
+    /// ([`Catalog::key`]).
+    pub key: String,
 }
 
 impl AsRef<str> for Item {
@@ -78,12 +83,15 @@ impl Item {
             name: name.into(),
             price,
             stem: String::new(),
+            key: String::new(),
         }
     }
 }
 
 /// What the pack offers, as the platform's own menu loaded it. Indices
-/// into these lists are the menu's, so a loadout maps straight back.
+/// into these lists are the front end's, so a loadout maps straight back;
+/// a list may be sorted or leave entries out, its items then carrying their
+/// menu-order keys ([`Item::of_menu`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     pub areas: Vec<Item>,
@@ -123,9 +131,8 @@ pub fn island_for<'a>(dhc: Option<&'a Dhc>, stem: &str, name: &str) -> Option<&'
     dhc.island(stem).or_else(|| dhc.island(name))
 }
 
-/// Whether the item called `name` from list `tab` may be picked on
-/// `island`. The original menus (which list items by name, not through a
-/// [`Catalog`]) and the terminal share this test.
+/// Whether the item called `name` (or keyed so: [`Catalog::key`]) from
+/// list `tab` may be picked on `island`.
 pub fn island_allows(island: Option<&Island>, tab: Tab, name: &str) -> bool {
     match (tab, island) {
         (Tab::Area, _) | (_, None) => true,
@@ -135,9 +142,10 @@ pub fn island_allows(island: Option<&Island>, tab: Tab, name: &str) -> bool {
     }
 }
 
-/// [`island_allows`] for entry `i` of the menu's `names` (items or plain
-/// names), which tells same-named entries apart: the rules' `Rifle #2` is
-/// the second "Rifle".
+/// [`island_allows`] for entry `i` of the menu's `names`, a whole list in
+/// the game's menu order (a [`Catalog`] may not be one: its items carry
+/// their keys). It tells same-named entries apart: the rules' `Rifle #2`
+/// is the second "Rifle".
 pub fn island_allows_at<S: AsRef<str>>(
     island: Option<&Island>,
     tab: Tab,
@@ -179,9 +187,9 @@ pub fn island_hides(island: Option<&Island>, tab: Tab, name: &str) -> bool {
 
 /// The entries of `order` that a list of `tab` shows on `island`: all but
 /// those it hides ([`island_hides_at`]), in `order`'s order. Entries are
-/// indices into the menu's `names`. The setup lists of every front end, and
-/// the rows moved over in them, come from this; what an island merely does
-/// not issue stays listed, as restricted.
+/// indices into the menu's `names`, in the game's menu order. What an
+/// island merely does not issue stays listed, as restricted
+/// ([`Rules::listed`] is the same for a [`Catalog`]).
 pub fn island_listed<S: AsRef<str>>(
     island: Option<&Island>,
     tab: Tab,
@@ -249,7 +257,14 @@ impl Rules {
         if tab == Tab::Gear && self.limits.barred_equipment.contains(&i) {
             return false;
         }
-        island_allows_at(self.island(cat, area), tab, cat.list(tab), i)
+        self.issues(cat, area, tab, i)
+    }
+
+    /// Whether area `area`'s island lists issue item `i` of `tab` (the
+    /// hunt's barred gear aside).
+    fn issues(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
+        self.island(cat, area)
+            .is_none_or(|isl| island_allows(Some(isl), tab, &cat.key(tab, i)))
     }
 
     /// Whether time `t` (0 dawn, 1 day, 2 night) is offered on `area`.
@@ -263,23 +278,24 @@ impl Rules {
     /// map does not issue is left out there instead of listed as
     /// restricted (the hardcore hunt's barred gear is not this rule's).
     pub fn offers(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
-        let (isl, names) = (self.island(cat, area), cat.list(tab));
-        i < names.len()
-            && !island_hides_at(isl, tab, names, i)
-            && island_allows_at(isl, tab, names, i)
+        i < cat.list(tab).len() && !self.hides(cat, area, tab, i) && self.issues(cat, area, tab, i)
     }
 
     /// Whether item `i` of `tab` is left out of area `area`'s lists (see
     /// [`island_hides`]).
     pub fn hides(&self, cat: &Catalog, area: usize, tab: Tab, i: usize) -> bool {
-        let names = cat.list(tab);
-        i < names.len() && island_hides_at(self.island(cat, area), tab, names, i)
+        i < cat.list(tab).len()
+            && self
+                .island(cat, area)
+                .is_some_and(|isl| island_hides(Some(isl), tab, &cat.key(tab, i)))
     }
 
-    /// The items of `tab` area `area`'s setup lists show ([`island_listed`]).
+    /// The items of `tab` area `area`'s setup lists show: all but those it
+    /// hides, in the catalog's order.
     pub fn listed(&self, cat: &Catalog, area: usize, tab: Tab) -> Vec<usize> {
-        let names = cat.list(tab);
-        island_listed(self.island(cat, area), tab, names, 0..names.len())
+        (0..cat.list(tab).len())
+            .filter(|&i| !self.hides(cat, area, tab, i))
+            .collect()
     }
 
     /// The map groups ("Worlds") with the areas the catalog has of each,

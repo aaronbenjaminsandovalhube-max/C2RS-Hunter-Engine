@@ -6,7 +6,7 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::{GameEvent, Hunt, HuntKill};
+use super::{GameEvent, Hunt, HuntKill, TrophyFate};
 use crate::area::Area;
 use crate::dino::mee::mee_ai;
 use crate::ship::ShipEvent;
@@ -88,6 +88,8 @@ impl Hunt {
                 weapon,
                 scale: c.scale,
                 tranq,
+                off_target: false,
+                trophy: TrophyFate::Unkept,
             });
             return;
         }
@@ -132,7 +134,8 @@ impl Hunt {
         // The original halves a kill that isn't a target; the Modder's
         // Edition doesn't (`SubmitDinoScore`: the line is commented out).
         let dialect = rules.is_some_and(|s| s.tuning.mee_ai.is_some());
-        if !dialect && !self.is_target(c) {
+        let off_target = !dialect && !self.is_target(c);
+        if off_target {
             score /= 2.0;
         }
         let no_call = self
@@ -175,6 +178,13 @@ impl Hunt {
             tranq,
             night_bonus,
         });
+        let kept = !tranq && allow_trophy;
+        let trophy = match t {
+            _ if !kept => TrophyFate::Unkept,
+            None => TrophyFate::NoStand,
+            Some(t) if self.room.bodies[t].ctype != 0 => TrophyFate::Replaced(t as u8),
+            Some(t) => TrophyFate::Stand(t as u8),
+        };
         self.kills.push(HuntKill {
             ctype: c.ctype,
             score: score as i32,
@@ -182,8 +192,10 @@ impl Hunt {
             weapon,
             scale: c.scale,
             tranq,
+            off_target,
+            trophy,
         });
-        if let (false, Some(t)) = (tranq || !allow_trophy, t) {
+        if let (true, Some(t)) = (kept, t) {
             let (y, mo, d, h, mi) = self.clock;
             self.room.bodies[t] = TrophyItem {
                 ctype: c.ctype as i32,

@@ -5,9 +5,9 @@
 //! screens and actions ([`terminal::Terminal`]) and what the field
 //! manual's files say (`specimen`, `survey`, `armoury`, with the species
 //! and skins found beyond the catalog in `guide`), and the Advanced
-//! DHC OS UI's preparation over the terminal (`prep`). No rendering, no
-//! I/O: each platform draws the state and turns its input into
-//! [`terminal::Action`]s.
+//! DHC OS UI's preparation over the terminal (`prep`), and the screens over
+//! a hunt (`hunt_end`). No rendering, no I/O: each platform draws the state
+//! and turns its input into [`terminal::Action`]s.
 //!
 //! Without `_DHC.TXT` the terminal offers what the original menu offers.
 
@@ -21,6 +21,8 @@ pub mod beep;
 pub mod book;
 pub mod filter;
 pub mod guide;
+#[cfg(any(feature = "std", feature = "portable-hunt"))]
+pub mod hunt_end;
 mod keys;
 pub mod prep;
 pub mod specimen;

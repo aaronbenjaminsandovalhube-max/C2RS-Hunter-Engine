@@ -23,6 +23,7 @@ mod scuba;
 mod session;
 mod spawn_rules;
 mod state;
+mod summary;
 mod survival;
 mod tally;
 mod teleport;
@@ -38,7 +39,7 @@ mod wildlife;
 pub use aquatic::{has_water, AquaticRoam, FAR_M as AQUATIC_FAR_M, NEAR_M as AQUATIC_NEAR_M};
 pub use binoculars::{Outline, ADVANCED_BINOCULARS_SCORE};
 pub use death::{death_cam_view, DeathCam};
-pub use events::{GameEvent, HuntKill};
+pub use events::{GameEvent, HuntKill, TrophyFate};
 pub use hardcore::Hardcore;
 pub use hunt_record::{HuntEnd, HuntRecord};
 pub use mee_weapon::{Aqua, MeeWeapon};
@@ -47,6 +48,7 @@ pub use scuba::SCUBA_SCORE;
 pub use session::Outcome;
 pub use spawn_rules::{index_named, species_named};
 pub use state::{Hunt, Wind, MAX_HEALTH};
+pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill};
 pub use survival::{
     classic_identity, dangerous, dangerous_ai, is_trex, price_species, roster, survival_area,
     survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions, WAVE_HEALTH,

@@ -151,6 +151,7 @@ fn no_death_camera_prompts_at_once() {
         beta: 0.0,
         base: 824.0,
         lift: 256.0,
+        kind: 0,
     });
     assert!(!hunt.show_exit());
     hunt.opts.death_anim = false;

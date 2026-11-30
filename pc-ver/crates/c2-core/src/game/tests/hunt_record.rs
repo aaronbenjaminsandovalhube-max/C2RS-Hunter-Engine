@@ -80,6 +80,8 @@ fn a_hunt_left_alive_records_its_kills_deploy_rounds_and_scans() {
         weapon: 0,
         scale: 1.1,
         tranq: true,
+        off_target: false,
+        trophy: Default::default(),
     });
     let lines = hunt.take_record(&end(true)).expect("something to record");
     assert!(

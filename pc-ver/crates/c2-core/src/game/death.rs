@@ -27,6 +27,8 @@ pub struct DeathCam {
     /// body; the killer's own in the dialect, `CamBaseLand`, `CamYLand`).
     pub base: f32,
     pub lift: f32,
+    /// How the hunter died (`HUNT_EAT` and the like).
+    pub kind: i32,
 }
 
 /// The death camera's distance and height over `killer`'s kill (`None`:
@@ -192,6 +194,7 @@ impl Hunt {
             beta,
             base,
             lift,
+            kind,
         });
         self.sync_killed_body(area);
         out.push(GameEvent::HunterDied { kind, scream });

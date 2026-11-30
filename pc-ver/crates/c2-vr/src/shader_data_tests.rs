@@ -7,16 +7,13 @@ use std::mem::{offset_of, size_of};
 use anyhow::Result;
 use ash::vk;
 use c2_core::area::{Area, TimeOfDay};
-use c2_core::model::MODEL_TEXTURE_SIZE;
 use c2_core::CELL;
-use c2_formats::model::{Face, Mesh, StaticModel, Vertex};
-use c2_formats::rsc::{object_flags, Object, ObjectInfo};
 use glam::{Mat4, Vec3};
 
 use super::{floats, ground_light, terrain_cells, Globals};
 use crate::gpu::tests::with_device;
 use crate::objects::{Objects, INSTANCE_BYTES, MODEL_ATTRIBUTES, VERTEX_BYTES};
-use crate::offscreen_tests::Offscreen;
+use crate::offscreen_tests::{billboard, Offscreen};
 use crate::sky::{Sky, SUN_ATTRIBUTES, SUN_VERTEX_BYTES};
 
 const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
@@ -257,64 +254,6 @@ fn vertex_attributes_match_the_shaders_inputs() {
         described(&SUN_ATTRIBUTES, &[SUN_VERTEX_BYTES])
     );
     assert!(inputs(&sky, "vs_sky").is_empty());
-}
-
-/// A white, ground-lit square facing +z, 1000 world units across.
-fn billboard() -> Object {
-    let vertices = [
-        (-250.0, -250.0),
-        (250.0, -250.0),
-        (250.0, 250.0),
-        (-250.0, 250.0),
-    ]
-    .map(|(x, y)| Vertex {
-        x,
-        y,
-        z: 0.0,
-        owner: 0,
-        hide: 0,
-    })
-    .to_vec();
-    let faces = [[0, 1, 2], [0, 2, 3]]
-        .map(|v| Face {
-            v,
-            tu: [128; 3],
-            tv: [128; 3],
-            flags: 0,
-            dmask: 0,
-            distant: 0,
-            next: 0,
-            group: 0,
-            reserved: [0; 12],
-        })
-        .to_vec();
-    Object {
-        info: ObjectInfo {
-            radius: 0,
-            y_lo: 0,
-            y_hi: 0,
-            line_length: 0,
-            line_intensity: 0,
-            circle_radius: 0,
-            circle_intensity: 0,
-            flags: object_flags::GROUND_LIGHT | object_flags::NO_BMP,
-            grass_radius: 0,
-            default_light: 0,
-            last_ani_time: 0,
-            bound_r: 0.0,
-            reserved: [0; 16],
-        },
-        model: StaticModel {
-            mesh: Mesh {
-                vertices,
-                faces,
-                texture: vec![0x7fff; MODEL_TEXTURE_SIZE * MODEL_TEXTURE_SIZE],
-            },
-            bones: Vec::new(),
-        },
-        sprite: Vec::new(),
-        animation: None,
-    }
 }
 
 /// The sky and a ground-lit object through the headset's own pipelines and

@@ -23,6 +23,8 @@ pub mod scene;
 mod shader_data;
 pub mod sky;
 pub mod terrain;
+#[cfg(test)]
+mod terrain_draw_tests;
 pub mod test_scene;
 pub mod xr;
 

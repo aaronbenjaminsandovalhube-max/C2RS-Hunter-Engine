@@ -5,12 +5,15 @@
 
 use anyhow::{anyhow, Result};
 use ash::vk;
+use c2_core::model::MODEL_TEXTURE_SIZE;
+use c2_formats::model::{Face, Mesh, StaticModel, Vertex};
+use c2_formats::rsc::{object_flags, Object, ObjectInfo};
 
 use crate::gpu::{Cleanup, Gpu};
 use crate::scene;
 use crate::shader_data::Globals;
 
-const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
+pub(crate) const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 
 fn attachment(
@@ -67,7 +70,9 @@ pub(crate) struct Offscreen<'a> {
     pub set: vk::DescriptorSet,
     size: u32,
     image: vk::Image,
-    framebuffer: vk::Framebuffer,
+    /// For a pass of a compatible kind (`scene::render_pass` in [`COLOR`]
+    /// with depth); [`copy_back`](Self::copy_back) after it.
+    pub framebuffer: vk::Framebuffer,
     readback: crate::gpu::Buffer,
     /// Frees all of the above.
     _made: Cleanup<'a>,
@@ -194,8 +199,7 @@ impl<'a> Offscreen<'a> {
             },
         ];
         let (gpu, dev) = (self.gpu, &self.gpu.device);
-        // SAFETY: the pass, target and readback buffer are ours and live;
-        // `submit_once` waits before they are read.
+        // SAFETY: the pass and target are ours and live.
         gpu.submit_once(|cmd| unsafe {
             let extent = vk::Extent2D {
                 width: size,
@@ -211,6 +215,25 @@ impl<'a> Offscreen<'a> {
             );
             draw(cmd);
             dev.cmd_end_render_pass(cmd);
+            self.copy_back(cmd);
+        })?;
+        Ok(self.pixels())
+    }
+
+    /// The picture's RGBA8 rows, top first, once the work holding
+    /// [`copy_back`](Self::copy_back) has been waited for.
+    pub fn pixels(&self) -> Vec<u8> {
+        self.readback.read()
+    }
+
+    /// Records the copy of the picture for [`pixels`](Self::pixels), after
+    /// the pass that drew into [`framebuffer`](Self::framebuffer).
+    pub fn copy_back(&self, cmd: vk::CommandBuffer) {
+        let size = self.size;
+        let dev = &self.gpu.device;
+        // SAFETY: `cmd` is recording outside a render pass; the image and
+        // readback buffer are ours and live until the caller has waited.
+        unsafe {
             dev.cmd_pipeline_barrier(
                 cmd,
                 vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
@@ -254,7 +277,64 @@ impl<'a> Offscreen<'a> {
                     ..Default::default()
                 }],
             );
-        })?;
-        Ok(self.readback.read())
+        }
+    }
+}
+
+/// A white, ground-lit square facing +z, 1000 world units across.
+pub(crate) fn billboard() -> Object {
+    let vertices = [
+        (-250.0, -250.0),
+        (250.0, -250.0),
+        (250.0, 250.0),
+        (-250.0, 250.0),
+    ]
+    .map(|(x, y)| Vertex {
+        x,
+        y,
+        z: 0.0,
+        owner: 0,
+        hide: 0,
+    })
+    .to_vec();
+    let faces = [[0, 1, 2], [0, 2, 3]]
+        .map(|v| Face {
+            v,
+            tu: [128; 3],
+            tv: [128; 3],
+            flags: 0,
+            dmask: 0,
+            distant: 0,
+            next: 0,
+            group: 0,
+            reserved: [0; 12],
+        })
+        .to_vec();
+    Object {
+        info: ObjectInfo {
+            radius: 0,
+            y_lo: 0,
+            y_hi: 0,
+            line_length: 0,
+            line_intensity: 0,
+            circle_radius: 0,
+            circle_intensity: 0,
+            flags: object_flags::GROUND_LIGHT | object_flags::NO_BMP,
+            grass_radius: 0,
+            default_light: 0,
+            last_ani_time: 0,
+            bound_r: 0.0,
+            reserved: [0; 16],
+        },
+        model: StaticModel {
+            mesh: Mesh {
+                vertices,
+                faces,
+                texture: vec![0x7fff; MODEL_TEXTURE_SIZE * MODEL_TEXTURE_SIZE],
+            },
+            bones: Vec::new(),
+        },
+        sprite: Vec::new(),
+        animation: None,
     }
 }

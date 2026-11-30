@@ -2,6 +2,7 @@
 use super::*;
 
 mod accepted_base;
+mod first_run;
 mod overlay;
 
 fn launcher() -> Launcher {

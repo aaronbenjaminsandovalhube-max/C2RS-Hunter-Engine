@@ -109,6 +109,7 @@ below says **Off**.
 | `dhc_crt` | 0 | the terminal's CRT effects | Kept (no effect: no terminal) |
 | `dhc_crt_layers` | 7 | which CRT layers: 1 scanlines, 2 vignette, 4 noise | Kept (no effect: no terminal) |
 | `dhc_beeps` | 1 | the terminal's beeps | Kept (no effect: no terminal) |
+| `dhc_large_menu` | 0 | the terminal's large sizes on the PC (Android chooses by the screen) | Kept (no effect: no terminal) |
 
 The classic session applies these as an in-memory override, the way instance
 locks already apply (`c2-pc/src/instance_rules.rs`). The override is never

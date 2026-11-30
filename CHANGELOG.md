@@ -6,6 +6,11 @@
 
 - Advanced DHC OS UI (PC and Android): on the equipment stage **BEGIN HUNT** is at the far right and the
   observer button left of it. Keys and pad buttons are unchanged.
+- DHC OS terminal (PC and Android): a click or tap acts as it lifts, and lists scroll by dragging.
+  Prompts focus the safe answer first, so Enter or A on the log off prompt now stays. Removing unlocked
+  trophies asks in a popup. In the Advanced UI a finger removes a loadout row by holding it.
+- DHC OS terminal on small screens: larger text, rows and buttons with a BACK button, chosen by the
+  screen on Android and by **DHC OS large menu text** on the PC.
 - Another World's exclusive dinosaurs and weapons are no longer listed as restricted: the DHC OS terminal,
   the PC and Android menus, the 3DS and the Wii U leave them out of the map's lists, as the Advanced DHC OS
   UI already did. Picks the new map hides are dropped without being paid for. Per-map allow-lists still
@@ -47,6 +52,16 @@
 - PC and Android: the original leave prompt can be answered by tapping its hints on a touch screen.
 - DHC OS terminal: the deploy sequence says **Permits filed** rather than that the account was debited; nothing
   is taken from it.
+- DHC OS terminal: the options, the Half / Full tranquilizer question, hunter names and deletion, the
+  Field Guide's filters and search, and the trophies' row can be used with a controller alone; the
+  keyboard's arrows and Enter work in the options.
+- DHC OS terminal: a click or tap on a slider's label no longer sets it to zero, and a tap while a key
+  binding waits no longer binds the left mouse button. In the original menus a controller no longer binds
+  it either, and a new touch cancels the binding.
+- Advanced DHC OS UI: the equipment stage's controller hints name X for the time of day and Y for
+  observer mode.
+- DHC OS terminal: options changed on a screen left open are saved when the game is closed or put in the
+  background.
 - PC VR: a recipe's pinned overlays are loaded, found and checked as PC Play does it, including a folder
   accepted with **Use this folder anyway** (`--accept-overlay`); VR did not load them. `c2-vr play` also no
   longer takes the argument after a flag such as `--accept-base` as that flag's value. VR still checks no

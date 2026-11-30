@@ -9848,3 +9848,45 @@ The DHC OS deploy sequence printed "ACCOUNT DEBITED: N PTS", but nothing is take
 picked, and the score is only ever added to. With **Try again** repeating hunts, the line now reads
 "PERMITS FILED: N PTS".
 
+## 2026-11-30 — DHC OS menus: controller, touch and small screens (PC, Android)
+
+The terminal is not in the original, so nothing here departs from the original's behaviour. The Wii U
+settings screen is the controller model (every row focusable, left and right change a value, a help line,
+B saves); the 3DS and Wii U menus are unchanged.
+
+- **One focus.** A pad gets no pointer in the terminal, so every control has a key route. A focused row
+  or button is filled, framed and marked `>`: never told by colour alone. The pointer moves the same
+  focus.
+- **Act on release.** One recogniser follows the first finger or the left mouse button. A press acts when
+  it lifts inside what it came down on, having moved at most 12 canvas units; further, it is a drag, which
+  scrolls lists. A press does not outlive its page or popup. Screens that any press skips (boot log,
+  deploy, file retrieval) still act as it goes down, as do the original menus.
+- **Sliders** react on their track only (as tall as the row). A pad or the keys step a twentieth of the
+  range; the secret animal count steps by 1 up to 20 and coarser above (its default of 10 stays
+  reachable), the survival budget in twentieths of its 2550 points.
+- **Safe answers.** Delete, log off and trophy removal focus the answer that changes nothing; the waiver
+  keeps Accept. Enter or A on the log off prompt therefore stays, where it quit before.
+- **Key binding.** A finger or a controller button is never the key bound. This is shared code: in the
+  original and phone-style options a controller's pointer press no longer binds the left mouse button,
+  and a new touch cancels the waiting binding. The mouse still binds there as before.
+- **Controls tab.** A pad player sees the fixed pad layout; key bindings need a keyboard.
+- **Names.** Controller input opens an on-screen keyboard for a hunter's name and the Field Guide search
+  (also a finger on the name field of a PC touch screen). Android keeps its system keyboard for touch,
+  and hides it while ours shows.
+- **Compact sizes**: rows and tabs 56 canvas units, main buttons 72, text at least 18, a 140 by 56 BACK
+  button. Android uses them when the canvas is under 700 dp tall (phones and 7-inch class handhelds; not
+  most tablets), judged by the reported density, an unknown density counting as a phone. The PC has
+  **DHC OS large menu text** (`dhc_large_menu`, default off; older settings files load unchanged). GAME
+  splits into HUNT and GAME and tabs show eight rows. Rows are still below 48 dp on the smallest phones
+  (56 units of 600 is about 34 dp where the screen is 360 dp tall): the 800 by 600 canvas limits them.
+- **Advanced UI.** Its stages keep their sizes; compact adds the large BACK button at the top left and
+  drops the title and hunter name behind it. A finger removes a loadout row by holding it for half a
+  second, as its 16-unit rows are too close together for a tap; the mouse still clicks.
+- **Suspend.** The terminal's options are also saved when the app is paused or closed on that screen. The
+  original options screen still saves on leaving only.
+- **Not covered:** the hunt's prompts and end screens, the trophy room's keyboard-only actions, screen
+  cutouts, and on-device legibility.
+- **Tests.** `c2-pc` `menu::settings_tests` drive a real menu with pad buttons, fingers and keys over a
+  synthetic game (ignored: they need a GPU adapter); layout, focus steps, the recogniser and the on-screen
+  keyboard have unit tests. Not checked on a device or with a physical controller.
+

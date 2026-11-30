@@ -25,7 +25,23 @@ on a recap Y retries or tries again, and the D-pad up / down or right stick scro
 and B for the first 0.6 seconds and until every button is up. Details:
 [docs/PLAYING.md](../docs/PLAYING.md#with-the-dhc-os-terminal).
 
-Menus use A to confirm and B to cancel. In the DHC OS terminal's hunt setup,
+Menus use A to confirm and B to cancel. The original menus show a pointer the
+left stick moves. The DHC OS terminal has none: the D-pad or left stick moves a
+focus, LB / RB change tabs and LT / RT move a page down a long list.
+
+- **System Options:** up and down pick a row, left and right change it, A
+  switches it. The CONTROLS tab shows the fixed controller layout instead of
+  the key list, which needs a keyboard.
+- **Hunter authentication:** A logs in, or opens the on-screen keyboard on NEW
+  HUNTER; Y opens it too; X deletes the hunter picked, after asking. On the
+  keyboard, A types, X erases, Y types a space, LB / RB change case, Start
+  accepts and B cancels.
+- **Prompts** (waiver, delete, log off, removing trophies, tranquilizer): left
+  and right choose, A answers, B cancels. The safe answer is focused first.
+- **Field Guide:** up from the first row reaches the search and filters; the
+  search types on the same on-screen keyboard.
+
+In the DHC OS terminal's hunt setup,
 X changes the time of day and Y switches observer mode; on the AREA, TARGETS
 and ARMS tabs, X opens the focused item's field manual file instead (the time
 of day stays on X on the GEAR tab). In the field manual, the shoulders switch

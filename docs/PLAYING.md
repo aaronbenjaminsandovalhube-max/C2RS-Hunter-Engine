@@ -277,15 +277,35 @@ held doesn't answer it. A hunt started from the command line offers **Exit game*
 - **DHC OS terminal** (Options > Game, or the launcher's instance editor > Base game > Menu; off by
   default; not in Play Vanilla; replaces any menu style, the Android menus too): the hunter list, main menu and hunt
   setup as a DinoHunt Corp terminal, with the game's own pictures, descriptions and prices. Arrow
-  keys, wheel or the pad's pointer move; Enter, Space or a click picks; Left/Right, Tab or **1**-**4**
-  switch between AREA, TARGETS, ARMS and GEAR; **T** changes the time of day; **F** deploys; Esc goes
-  back. The budget shows the account after the permits and the kill-score multiplier of the gear
+  keys, wheel, D-pad or left stick move; Enter, Space, the pad's A, a click or a tap picks (a click or
+  tap acts as it lifts; drag a list to scroll it, and Page Up / Page Down or LT / RT move a page);
+  Left/Right, Tab, LB / RB or **1**-**4**
+  switch between AREA, TARGETS, ARMS and GEAR; **T** changes the time of day; **F** deploys; Esc or B
+  goes back. The budget shows the account after the permits and the kill-score multiplier of the gear
   picked. The hunter list (log in, register with the waiver, delete), the options screen, the quit
   prompt and the hunt's exit prompt (Esc) are in the same look; **Change
   hunter** opens it from the terminal. **Classic menu** returns to the original menu until the game restarts. **DHC OS CRT
   effects** adds scanlines, a vignette and noise (off by default; `dhc_crt_layers` in `c2rs.cfg` picks
   them: 1 scanlines, 2 vignette, 4 noise). **DHC OS sounds** (on by default) are the terminal's beeps. In the terminal's look these rows are on the
-  options' fourth tab, **DHC OS**. **Advanced DHC OS UI** (off by default; shown only while the terminal is on)
+  options' fourth tab, **DHC OS**.
+  - **Options:** one row is focused, with a line of help. Up/Down move; Left/Right change a value (a
+    slider moves a twentieth of its range; the two counts step in their own units); Enter or A switches,
+    starts a key binding or asks before removing unlocked trophies. A slider takes a click, tap or drag
+    on its bar only. While a binding waits, press a key or mouse button, or Esc, B or **CANCEL** to keep
+    the old one. A pad player sees the controller's fixed layout on the CONTROLS tab. Options are saved
+    on leaving the screen, and when the game is closed or put in the background there.
+  - **Hunters:** a pad player picks **NEW HUNTER** (or presses Y) and types on the on-screen keyboard
+    (X erases, Y types a space, LB / RB change case, Start accepts, B cancels); X deletes the picked
+    hunter after asking. A tap on the name field opens the same keyboard on a PC touch screen; Android
+    uses its own keyboard.
+  - **Prompts** have a focused answer, the safe one first: Left/Right choose, Enter or A answers.
+  - **Small screens:** **DHC OS large menu text** (PC, off by default; `dhc_large_menu` in `c2rs.cfg`)
+    gives larger text, rows and buttons and a **BACK** button, and splits the options' GAME tab into
+    **HUNT** and **GAME**. Android chooses these sizes by the screen's size and density. The Advanced
+    UI's stages keep their sizes, with the large BACK button.
+  - **Trophy room** actions still need a keyboard.
+
+  **Advanced DHC OS UI** (off by default; shown only while the terminal is on)
   turns the hunt setup into a preparation screen: the loadout record at the left, a carousel of the areas in
   the middle with the highlighted area's relief turning in 3D, and its survey at the right (picture,
   description, the dinosaurs and weapons issued there, and how many dinosaurs on it are undiscovered).
@@ -294,6 +314,7 @@ held doesn't answer it. A hunt started from the command line offers **Exit game*
   tabs for now; Esc returns to the area carousel. The launcher's instance editor can force it on for an
   instance ("Advanced DHC OS UI: Always On", shown while the terminal is on), which fixes the in-game switch
   and changes nothing else.
+  On a touch screen, hold a row of the loadout record to remove it.
   The terminal's **Field manual** is a database of the hunt setup's areas, animals and weapons, in
   three lists (Left/Right, 1-3 or a click switch them), each with its picture; Enter opens a file
   after a short retrieval sequence. An animal's file lists its diet, length, estimated height and
@@ -308,12 +329,15 @@ held doesn't answer it. A hunt started from the command line offers **Exit game*
   price, its restrictions (no tranquilizer darts, kills not kept as trophies), the areas that issue
   it (only when some don't), and the kills made with it and the longest of them. In a survey or a
   weapon's file the listed animals, weapons and areas are links: hover or the arrows focus one,
-  a click or Enter opens its file, and Esc goes back to the file before. On the hunt setup's
+  a click or Enter opens its file, and Esc goes back to the file before. Above the list are its search
+  and filters: click or tap them, or press Up on the first row, then Left/Right and Enter or A; a pad
+  types the search on the on-screen keyboard. On the hunt setup's
   AREA, TARGETS and ARMS tabs, **V** (the pad's X) opens the focused item's file. **DHC OS 3D
   specimens** (off by default) shows the model, turning, instead of the picture: the animal
   (animated), the weapon (at rest, without the hunter's arms where the
   original hands are recognised; other guns show whole) or the area's terrain (cut to the island, without its trees and
-  rocks): drag to turn it, the wheel to zoom, the pad's right stick turns it. Leave it off on
+  rocks): drag to turn it, the wheel or a two-finger pinch to zoom, the pad's right stick turns it.
+  Leave it off on
   slower machines. A
   recipe can restrict what each island issues ([MODDING.md](MODDING.md#dhc-os-terminal-rules)); the
   original menus follow the same rules. The launcher recommends the terminal once per instance whose

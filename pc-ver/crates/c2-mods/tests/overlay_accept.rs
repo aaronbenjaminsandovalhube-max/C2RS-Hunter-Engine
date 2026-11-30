@@ -159,6 +159,25 @@ fn a_folder_found_by_searching_is_not_accepted() {
     assert!(why.contains("--mods me=FOLDER"), "{why}");
 }
 
+/// A downloads folder searched too may hold a differing copy with more of
+/// the files: the folder given for the overlay is still the one judged.
+#[test]
+fn the_folder_given_for_an_overlay_wins_over_one_found_by_searching() {
+    let s = Scratch::new("given-wins");
+    // Neither matches `ME.CAR`; only the searched copy has the rules as pinned.
+    let mine = game(&s.0, "mine", b"my edit");
+    write(&mine, "HUNTDAT/_RES.TXT", b"my rules");
+    game(&s.0, "downloads/me", b"an older copy");
+    for dirs in [
+        [s.0.join("downloads"), given("me", &mine)],
+        [given("me", &mine), s.0.join("downloads")],
+    ] {
+        let found = locate_games(&[entry("me")], &dirs);
+        assert_eq!(found[0].overlay_check(), OverlayCheck::Differs(&mine));
+        assert_eq!(roots(&found, &["me"]), Ok(vec![mine.clone()]));
+    }
+}
+
 /// The folder given for the overlay holds none of it, so the search falls
 /// back to another entry's folder: that one is not the accepted overlay.
 #[test]

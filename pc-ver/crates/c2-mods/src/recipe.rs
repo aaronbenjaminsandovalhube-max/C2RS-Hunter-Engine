@@ -409,8 +409,8 @@ pub struct Located {
     pub mismatched: Vec<(String, String, String)>,
     /// The folder is one given for this entry (`ID=FOLDER`, or the one
     /// [`check_folder`] checks), not one found by searching. Set by
-    /// [`locate_games`] and [`check_folder`]: only such a pinned overlay
-    /// may be accepted when it differs ([`OverlayCheck`]).
+    /// [`check_folder`] and, for a folder that differs, [`locate_games`]:
+    /// only such a pinned overlay may be accepted ([`OverlayCheck`]).
     pub given: bool,
 }
 
@@ -634,7 +634,8 @@ fn cands_from(
 
 /// Finds each of `games` (standalones or overlays) in `dirs` or up to
 /// [`SEARCH_DEPTH`] folders down (see [`mods_arg`]), as [`locate`] does mods, its game folder
-/// possibly a few folders down.
+/// possibly a few folders down. Unless one matches, the folder given for an
+/// entry comes before any found by searching.
 pub fn locate_games(games: &[RecipeMod], dirs: &[PathBuf]) -> Vec<Located> {
     locate_games_as(games, dirs, Match::Hash)
 }
@@ -647,19 +648,20 @@ pub fn locate_games_as(games: &[RecipeMod], dirs: &[PathBuf], how: Match) -> Vec
         }
     };
     let mut found = locate_among(games, &cands_from(games, dirs, false, add), how);
-    let given: Vec<(String, PathBuf)> = dirs
-        .iter()
-        .filter_map(|d| match mods_arg(d) {
-            (Some(id), dir) => Some((id, dir)),
-            (None, _) => None,
-        })
-        .collect();
-    for l in &mut found {
-        l.given = l.root.as_ref().is_some_and(|root| {
-            given
-                .iter()
-                .any(|(id, dir)| *id == l.id && root.starts_with(dir))
-        });
+    for (m, l) in games.iter().zip(&mut found) {
+        if l.complete() {
+            continue;
+        }
+        let own = dirs
+            .iter()
+            .filter_map(|d| match mods_arg(d) {
+                (Some(id), dir) if id == m.id => Some(check_folder_as(m, &dir, true, how)),
+                _ => None,
+            })
+            .find(|own| own.root.is_some());
+        if let Some(own) = own {
+            *l = own;
+        }
     }
     found
 }
@@ -679,6 +681,11 @@ pub fn locate_as(r: &Recipe, dirs: &[PathBuf], how: Match) -> Vec<Located> {
 /// One recipe entry checked against the one folder the player gave for it
 /// (the launcher's recipe page): `game` for an overlay or standalone.
 pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
+    check_folder_as(m, dir, game, Match::Hash)
+}
+
+/// [`check_folder`], comparing files as `how` says.
+fn check_folder_as(m: &RecipeMod, dir: &Path, game: bool, how: Match) -> Located {
     let mut cands = Vec::new();
     if game {
         game_cands(dir, &mut cands);
@@ -686,7 +693,7 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
         mod_cands(dir, &mut cands);
     }
     above_view(m, dir, &mut cands);
-    let mut l = locate_among(std::slice::from_ref(m), &cands, Match::Hash)
+    let mut l = locate_among(std::slice::from_ref(m), &cands, how)
         .pop()
         .unwrap_or_default();
     l.given = l.root.is_some();

@@ -100,7 +100,7 @@ fn unused_name(file: &Path) -> PathBuf {
 
 /// Writes `file` so that it holds its old content or all of `bytes`. A
 /// linked file stays a link: what it points to is replaced.
-fn replace(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn replace(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }

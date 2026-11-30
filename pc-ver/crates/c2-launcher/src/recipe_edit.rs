@@ -121,7 +121,8 @@ fn base_ids(recipe_path: &Path) -> Vec<String> {
             let t = std::fs::read_to_string(e.path()).ok()?;
             Some(toml::from_str::<recipe::Base>(&t).ok()?.base.id)
         })
-        .filter(|id| !id.is_empty())
+        // A recipe naming any other id would not load.
+        .filter(|id| recipe::is_base_id(id))
         .collect();
     ids.sort();
     ids.dedup();

@@ -16,7 +16,10 @@ use crate::app::help;
 use crate::config::Config;
 use crate::theme;
 
+mod copy;
 mod grid;
+
+pub use copy::{copy_recipe, CopyMode};
 
 pub struct Item {
     pub path: PathBuf,
@@ -218,7 +221,9 @@ pub(crate) fn match_base(recipe_path: &Path, game: &Path) -> Option<String> {
     files.sort();
     let bases: Vec<Base> = files
         .iter()
-        .filter_map(|p| toml::from_str(&std::fs::read_to_string(p).ok()?).ok())
+        .filter_map(|p| toml::from_str::<Base>(&std::fs::read_to_string(p).ok()?).ok())
+        // A recipe naming any other id would not load.
+        .filter(|b| recipe::is_base_id(&b.base.id))
         .collect();
     // A game built from an APK names its APK; others by their files.
     if let Some(b) = bases
@@ -236,39 +241,6 @@ pub(crate) fn match_base(recipe_path: &Path, game: &Path) -> Option<String> {
             missing.is_empty() && bad.is_empty()
         })
         .map(|b| b.base.id.clone())
-}
-
-/// A recipe copied from `from` to `to` as it is (its comments too), with
-/// the patches it names beside it and its base game's hash list in
-/// `bases/` beside it (unless one by that id is there already). Only
-/// credits, links and hashes: no game or mod files.
-pub fn copy_recipe(from: &Path, to: &Path) -> Result<(), String> {
-    let r = Recipe::load(from).map_err(|e| e.to_string())?;
-    let (src, dst) = (
-        from.parent().unwrap_or(Path::new(".")),
-        to.parent().unwrap_or(Path::new(".")),
-    );
-    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-    std::fs::copy(from, to).map_err(|e| e.to_string())?;
-    for p in &r.patches {
-        let (a, b) = (src.join(&p.patch), dst.join(&p.patch));
-        if a.is_file() && !b.exists() {
-            if let Some(d) = b.parent() {
-                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-            }
-            std::fs::copy(&a, &b).map_err(|e| format!("{}: {e}", a.display()))?;
-        }
-    }
-    if let Some(base) = recipe::load_base(from, &r) {
-        let out = dst.join("bases").join(format!("{}.toml", base.base.id));
-        let known = recipe::load_base(to, &r).is_some();
-        if !known && !out.exists() {
-            let text = toml::to_string_pretty(&base).map_err(|e| e.to_string())?;
-            std::fs::create_dir_all(dst.join("bases")).map_err(|e| e.to_string())?;
-            std::fs::write(&out, text).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
 }
 
 /// `name` as a recipe id: lower case letters, digits and `-`.
@@ -310,35 +282,6 @@ mod tests {
         );
         assert_eq!(Destination::builds(crate::Mode::ThreeDs).len(), 1);
         assert_eq!(Destination::builds(crate::Mode::WiiU).len(), 1);
-    }
-
-    #[test]
-    fn a_recipe_is_copied_with_its_base_and_patches() {
-        let t = crate::publish::tests::Temp::new();
-        let (a, b) = (t.0.join("a"), t.0.join("b"));
-        std::fs::create_dir_all(a.join("bases")).unwrap();
-        std::fs::create_dir_all(&b).unwrap();
-        std::fs::write(
-            a.join("bases/sa.toml"),
-            "[base]\nid = 'sa'\n\n[files]\n'X' = 'y'\n",
-        )
-        .unwrap();
-        std::fs::write(a.join("fix.patch"), "synthetic").unwrap();
-        std::fs::write(
-            a.join("r.toml"),
-            "# shared\n[recipe]\nid = 'r'\nbase = 'sa'\n\n[[patches]]\ntarget = 'T'\npatch = 'fix.patch'\n",
-        )
-        .unwrap();
-        copy_recipe(&a.join("r.toml"), &b.join("r.toml")).unwrap();
-        assert!(std::fs::read_to_string(b.join("r.toml"))
-            .unwrap()
-            .starts_with("# shared"));
-        assert!(b.join("fix.patch").is_file());
-        let r = Recipe::load(&b.join("r.toml")).unwrap();
-        assert_eq!(
-            recipe::load_base(&b.join("r.toml"), &r).map(|x| x.files.len()),
-            Some(1)
-        );
     }
 
     #[test]

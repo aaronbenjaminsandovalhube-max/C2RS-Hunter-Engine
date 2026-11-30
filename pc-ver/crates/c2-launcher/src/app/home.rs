@@ -3,7 +3,7 @@
 //! Delete. Names and confirmations are asked in the window itself (no file
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
-use crate::instances::{Ask, Destination};
+use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
 
 /// A question on top of the home screen.
 pub(super) enum Dialog {
@@ -359,7 +359,7 @@ impl Launcher {
             })
             .find(|p| !p.exists())
             .unwrap_or_else(|| dir.join("imported.toml"));
-        self.ui.note = Some(match crate::instances::copy_recipe(&from, &to) {
+        self.ui.note = Some(match copy_recipe(&from, &to, CopyMode::New) {
             Ok(()) => {
                 self.ui.instances.refresh(&self.cfg);
                 // Advanced rules in it: shown, to keep or take out.
@@ -393,7 +393,7 @@ impl Launcher {
         if to == from {
             return;
         }
-        self.ui.note = Some(match crate::instances::copy_recipe(from, &to) {
+        self.ui.note = Some(match copy_recipe(from, &to, CopyMode::Replace) {
             Ok(()) => (format!("Exported to {}", to.display()), theme::text()),
             Err(e) => (format!("Not exported: {e}"), theme::red()),
         });

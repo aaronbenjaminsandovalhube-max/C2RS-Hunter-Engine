@@ -15,7 +15,10 @@ use crate::app::{help, panel};
 use crate::config::RecipeUse;
 use crate::theme;
 
+mod base;
 mod overlay;
+pub use base::BaseProblem;
+pub(crate) use base::{holds_game, no_data};
 pub use overlay::Differs;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +26,12 @@ pub enum Status {
     Unset,
     Checking,
     Ok(String),
+    /// Missing, different, or not checkable.
     Bad(String),
+    /// The base game only: no folder, or no game in it.
+    NoGame(String),
+    /// The base game only: compared with the base, and another game.
+    Differs(String),
 }
 
 impl Status {
@@ -32,7 +40,9 @@ impl Status {
             Status::Unset => ui.label(RichText::new("no folder").color(theme::dim())),
             Status::Checking => ui.spinner(),
             Status::Ok(s) => ui.label(RichText::new(s).color(theme::text())),
-            Status::Bad(s) => ui.label(RichText::new(s).color(theme::red())),
+            Status::Bad(s) | Status::NoGame(s) | Status::Differs(s) => {
+                ui.label(RichText::new(s).color(theme::red()))
+            }
         };
     }
 }
@@ -205,31 +215,6 @@ impl Page {
             && self.rows.iter().all(Row::usable)
     }
 
-    /// The game differs from the recipe's base, and the player said to use
-    /// it anyway (never for a game built from an APK: that is another game).
-    fn base_accepted(&self) -> bool {
-        self.accept_base && !self.is_apk_base() && self.base_differs()
-    }
-
-    /// The game was checked and isn't the recipe's base (not a missing
-    /// or broken hash list: that is never accepted).
-    pub fn base_differs(&self) -> bool {
-        matches!(self.base_status, Status::Bad(_)) && self.base_error.is_none()
-    }
-
-    /// Whether the player's "Use this game anyway" applies to the game
-    /// as it will be used (kept by the launcher for that folder).
-    pub fn base_accepted_game(&self) -> Option<PathBuf> {
-        self.base_accepted().then(|| self.game()).flatten()
-    }
-
-    /// The game folder accepted earlier for this instance: ticked again
-    /// when it is still the game in use.
-    pub fn set_accepted(&mut self, game: Option<PathBuf>) {
-        self.accepted_for = game;
-        self.accept_base = self.accepted_for.is_some() && self.accepted_for == self.game();
-    }
-
     /// The instance's game as it will be used: its own, else the one it was
     /// checked against.
     pub fn game(&self) -> Option<PathBuf> {
@@ -264,54 +249,6 @@ impl Page {
             dir,
             entry: row.entry.clone(),
             game: row.game,
-        });
-    }
-
-    /// The base game checked against the recipe's hash list (or, for an
-    /// APK base, against the APK it was built from).
-    pub fn check_base(&mut self, game_dirs: Vec<PathBuf>) {
-        let dirs = match &self.game {
-            Some(g) => vec![g.clone()],
-            None => game_dirs,
-        };
-        self.fallback = match &self.game {
-            None => dirs.first().map(|g| crate::config::game_root(g)),
-            Some(_) => None,
-        };
-        self.accept_base = self.accepted_for.is_some() && self.accepted_for == self.game();
-        let no_game = || Status::Bad("no game folder: pick one with Edit, Base game".into());
-        if let Some(e) = &self.base_error {
-            // Launch protection fails closed: a game that can't be checked
-            // is not played.
-            self.base_status = Status::Bad(format!("can't check the game: {e}"));
-            return;
-        }
-        let Some(base) = self.base.clone() else {
-            self.base_status = if dirs.is_empty() {
-                no_game()
-            } else {
-                Status::Ok("any".into())
-            };
-            return;
-        };
-        // An instance without a game of its own looks for its base in the
-        // candidates; a folder the player chose is theirs.
-        let others = if self.game.is_none() {
-            self.candidates.clone()
-        } else {
-            Vec::new()
-        };
-        if dirs.is_empty() && others.is_empty() {
-            self.base_status = no_game();
-            return;
-        }
-        let first = dirs.first().cloned();
-        self.base_status = Status::Checking;
-        self.requests.push(crate::jobs::recipe::Check::Base {
-            base,
-            first,
-            dirs,
-            others,
         });
     }
 
@@ -522,7 +459,8 @@ impl Page {
                     }
                 }
             });
-            ui.horizontal(|ui| {
+            // Wrapped: a long path must not push the status out of sight.
+            ui.horizontal_wrapped(|ui| {
                 let shown = match self.game() {
                     Some(g) => g.display().to_string(),
                     None => "none yet".into(),

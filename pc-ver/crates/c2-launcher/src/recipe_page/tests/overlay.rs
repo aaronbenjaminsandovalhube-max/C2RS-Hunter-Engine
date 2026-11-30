@@ -57,7 +57,9 @@ fn open(path: &Path, folder: &Path, accepted: Option<&Path>, downloads: Option<&
         ..Default::default()
     };
     // The recipe names no base, so any game folder does.
-    let game = vec![path.with_file_name("game")];
+    let game = path.with_file_name("game");
+    std::fs::create_dir_all(game.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
+    let game = vec![game];
     let mut p = Page::open(path, Some(&used), game, Vec::new()).unwrap_or_else(|e| panic!("{e}"));
     p.set_accepted_overlays(
         accepted

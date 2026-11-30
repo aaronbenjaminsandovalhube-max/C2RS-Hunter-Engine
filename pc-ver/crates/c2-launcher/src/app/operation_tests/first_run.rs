@@ -209,7 +209,6 @@ fn remember(w: &mut Window, path: &Path, game: Option<PathBuf>) {
 }
 
 #[test]
-#[ignore = "reproduces 'another game' offered when there is no game; remove when fixed"]
 fn a_page_with_no_game_does_not_call_it_a_different_game() {
     isolated(
         "a_page_with_no_game_does_not_call_it_a_different_game",
@@ -240,7 +239,6 @@ fn a_page_with_no_game_does_not_call_it_a_different_game() {
 }
 
 #[test]
-#[ignore = "reproduces 'Use this game anyway' continuing to Play with no game; remove when fixed"]
 fn accepting_no_game_does_not_continue_to_play() {
     isolated("accepting_no_game_does_not_continue_to_play", |scratch| {
         let dir = scratch.join("recipes");
@@ -286,7 +284,6 @@ fn fix_missing_tells_the_base_from_another_game() {
 }
 
 #[test]
-#[ignore = "reproduces Fix missing reporting a base mismatch with no game; remove when fixed"]
 fn fix_missing_with_no_game_does_not_report_a_wrong_base() {
     isolated(
         "fix_missing_with_no_game_does_not_report_a_wrong_base",
@@ -301,12 +298,12 @@ fn fix_missing_with_no_game_does_not_report_a_wrong_base() {
                 !note.contains("isn't the one"),
                 "no game folder at all, but: {note}"
             );
+            assert!(note.contains("no game folder"), "{note}");
         },
     );
 }
 
 #[test]
-#[ignore = "reproduces Fix missing reporting success with a broken hash list; remove when fixed"]
 fn fix_missing_with_a_broken_hash_list_does_not_report_success() {
     isolated(
         "fix_missing_with_a_broken_hash_list_does_not_report_success",
@@ -329,11 +326,33 @@ fn fix_missing_with_a_broken_hash_list_does_not_report_success() {
                     remember(&mut w, &path, Some(game(&dir.join("game"), b"sa")));
                 }
                 let note = fixed(&mut w, &path);
-                if note.contains("everything was found") {
+                if note.contains("everything was found")
+                    || !note.contains("can't be checked")
+                    || note.contains("no game folder") == with_game
+                {
                     wrong.push(format!("{case}: {note}"));
                 }
             }
             assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        },
+    );
+}
+
+#[test]
+fn fix_missing_reports_the_downloads_and_the_base_together() {
+    isolated(
+        "fix_missing_reports_the_downloads_and_the_base_together",
+        |scratch| {
+            let dir = scratch.join("recipes");
+            let path = recipe(&dir, "sa");
+            base_list(&dir, b"sa");
+            let text = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(&path, format!("{text}[[mods]]\nid = 'absent'\n")).unwrap();
+            let mut w = Window::past_notices(scratch);
+            remember(&mut w, &path, Some(game(&dir.join("game"), b"zz")));
+            let note = fixed(&mut w, &path);
+            assert!(note.contains("still missing absent"), "{note}");
+            assert!(note.contains("base game isn't the one"), "{note}");
         },
     );
 }

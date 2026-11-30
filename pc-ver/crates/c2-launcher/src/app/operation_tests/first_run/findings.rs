@@ -53,7 +53,6 @@ fn a_missing_settings_file_is_made_by_the_switch() {
 }
 
 #[test]
-#[ignore = "reproduces a folder with no game being used; remove when fixed"]
 fn a_folder_with_no_game_is_never_used_anyway() {
     isolated(
         "findings::a_folder_with_no_game_is_never_used_anyway",
@@ -98,7 +97,6 @@ fn a_folder_with_no_game_is_never_used_anyway() {
 }
 
 #[test]
-#[ignore = "reproduces Fix missing reporting a mismatch for an accepted game; remove when fixed"]
 fn fix_missing_takes_a_game_used_anyway() {
     isolated(
         "findings::fix_missing_takes_a_game_used_anyway",

@@ -232,7 +232,7 @@ fn the_base_is_checked_without_its_overlays() {
     let wrong = status(vec![other, repairs]);
     std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
     assert!(matches!(right, Status::Ok(_)), "{right:?}");
-    assert!(matches!(wrong, Status::Bad(_)), "{wrong:?}");
+    assert!(matches!(wrong, Status::Differs(_)), "{wrong:?}");
 }
 
 #[test]
@@ -248,6 +248,7 @@ fn entries_found_in_a_downloads_folder() {
     );
     let path = dir.join("t.toml");
     std::fs::write(&path, r).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(dir.join("game/HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
     let mut p = Page::open(&path, None, vec![dir.join("game")], Vec::new())
         .unwrap_or_else(|e| panic!("{e}"));
     settle(&mut p);
@@ -303,6 +304,32 @@ fn a_search_hit_replaces_a_remembered_folder_still_being_checked() {
 
 mod job_tests {
     use super::*;
+
+    /// A check that never finished says nothing about the game, so it
+    /// can't be accepted as another version of it.
+    #[test]
+    fn a_failed_check_is_not_another_game() {
+        let temp = crate::publish::tests::Temp::new();
+        let game = temp.0.join("game");
+        std::fs::create_dir_all(game.join("HUNTDAT")).unwrap();
+        std::fs::create_dir_all(temp.0.join("bases")).unwrap();
+        std::fs::write(
+            temp.0.join("bases/sa.toml"),
+            "[base]\nid = 'sa'\n\n[files]\n'HUNTDAT/X.CAR' = 'sha256:0'\n",
+        )
+        .unwrap();
+        let path = temp.0.join("recipe.toml");
+        std::fs::write(&path, "[recipe]\nid = 'test'\nbase = 'sa'\n").unwrap();
+        let mut p = Page::open(&path, None, vec![game], vec![]).unwrap();
+        assert!(p.working());
+        p.failed("worker stopped");
+        p.accept_base = true;
+        assert!(!p.base_differs() && !p.ready());
+        assert_eq!(
+            p.base_problems(),
+            [BaseProblem::Unchecked("worker stopped".into())]
+        );
+    }
 
     #[test]
     fn recipe_checks_share_the_handle_and_failure_can_be_retried() {

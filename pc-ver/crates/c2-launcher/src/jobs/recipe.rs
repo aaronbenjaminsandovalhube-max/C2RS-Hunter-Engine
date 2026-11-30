@@ -1,5 +1,5 @@
 //! Recipe verification requests executed as one launcher job.
-use crate::recipe_page::{Msg, Status};
+use crate::recipe_page::{holds_game, no_data, Msg, Status};
 use c2_mods::recipe::{self, Base, Recipe, RecipeMod};
 use std::path::{Path, PathBuf};
 
@@ -82,13 +82,21 @@ impl Check {
                 let Some(first) = first else {
                     return vec![match found() {
                         Some(g) => Msg::Found(g, ok()),
-                        None => Msg::Base(Status::Bad(
+                        None => Msg::Base(Status::NoGame(
                             "no game folder: its base game wasn't found in the mod and add-on \
                              folders; pick it with Edit, Base game"
                                 .into(),
                         )),
                     }];
                 };
+                // An APK base is known by its marker; any other needs the
+                // game's data before it can be called another game.
+                if base.base.apk.is_empty() && !holds_game(&first) {
+                    return vec![match found() {
+                        Some(g) => Msg::Found(g, ok()),
+                        None => Msg::Base(no_data()),
+                    }];
+                }
                 // The game alone: any folders after it are overlays.
                 let s = match recipe::check_game(&base, &first) {
                     Err(e) => Status::Bad(e.to_string()),
@@ -97,7 +105,7 @@ impl Check {
                         if let Some(g) = found() {
                             return vec![Msg::Found(g, ok())];
                         }
-                        Status::Bad(
+                        Status::Differs(
                             "Select or build this recipe's APK base; the current game is different"
                                 .into(),
                         )
@@ -110,7 +118,7 @@ impl Check {
                             return vec![Msg::Found(g, ok())];
                         }
                         // Play waits for "Use this game anyway".
-                        Status::Bad(format!(
+                        Status::Differs(format!(
                             "{} missing, {} different (another version?)",
                             missing.len(),
                             mismatched.len()

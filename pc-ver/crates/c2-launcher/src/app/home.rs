@@ -5,6 +5,8 @@
 use super::*;
 use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
 
+mod fix_report;
+
 /// A question on top of the home screen.
 pub(super) enum Dialog {
     /// A name for a new instance.
@@ -174,7 +176,7 @@ impl Launcher {
             return;
         }
         let missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
-        let base_ok = !p.base_differs();
+        let base = p.base_problems();
         let mut u = p.to_use();
         u.on = false;
         if let Some(cur) = self.cfg.remembered(&u.path) {
@@ -189,23 +191,7 @@ impl Launcher {
         self.ui.instances.refresh(&self.cfg);
         self.ui.fixing = None;
         self.ui.recipe_page = None;
-        self.ui.note = Some(match (missing.is_empty(), base_ok) {
-            (true, true) => ("Fix missing: everything was found.".into(), theme::text()),
-            (true, false) => (
-                "Fix missing: the downloads were found, but the base game isn't the one the \
-                 instance expects: Edit it."
-                    .into(),
-                theme::red(),
-            ),
-            (false, _) => (
-                format!(
-                    "Fix missing: still missing {}. Put them in a search folder (Settings) or \
-                     give their folders with Edit.",
-                    missing.join(", ")
-                ),
-                theme::red(),
-            ),
-        });
+        self.ui.note = Some(fix_report::report(&missing, &base));
     }
 
     /// The name and confirmation dialogs.

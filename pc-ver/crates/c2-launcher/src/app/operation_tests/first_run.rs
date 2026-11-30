@@ -7,6 +7,8 @@ use super::*;
 use crate::app::update_notice::{SAVES_084, VARIANTS_080};
 use crate::publish::tests::Temp;
 
+mod findings;
+
 /// Set in the child process: its scratch folder.
 const SCRATCH: &str = "C2_FIRST_RUN_SCRATCH";
 

@@ -296,6 +296,8 @@ Optional per standalone: `skip = { areas = [..], huntables = [..], weapons = [..
 
 Optional per mod: `folder = "..."` (folder name hint). `[[resolve]]` takes `path` (a file) or `entry = "characters:T-Rex"` (a `_RES.TXT` entry).
 
+Paths a recipe names are checked when it is loaded, and a recipe that breaks a rule does not load. `[[patches]] patch` is a file inside the recipe's folder, under the safe path rules used for game files (`c2_vfs::is_safe_relative_path`): relative, no `..`, drive or other `:`, `<>"|?*`, control characters, trailing dot or space, or reserved device name; `\` is read as `/` on every host. `base` is the name of a file in `bases/`, without folders.
+
 ---
 
 ## 7. Milestones

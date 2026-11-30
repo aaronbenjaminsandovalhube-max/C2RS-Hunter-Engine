@@ -9285,3 +9285,26 @@ Nothing has run on a console or emulator.
 - **Not changed.** Huntables (AI 10–29) count with or without a score or spot,
   and ambients below 10 never count; the source goes by the score and spot for
   both. The original engine's games are unaffected.
+
+## 2026-11-29 — Recipe paths are checked at load; import and export stay inside their folder (RV-S1)
+
+- **Finding, reproduced with synthetic data on Linux.** The launcher's recipe copy (Import and Export)
+  joined `[[patches]] patch` to both folders unchecked, so `..` created files outside the destination. The
+  base hash list was named from the list's own `id`, which could write a `.toml` anywhere. Links were
+  followed, in the shared folder (copying an outside file in) and in the destination. Export onto the same
+  file under another spelling truncated it, and a failed copy left a listed, partial recipe.
+- **Load.** `base` must be one safe file name and each `patch` a safe relative path to a file
+  (`c2-mods/src/recipe/paths.rs`, over `c2_vfs::is_safe_relative_path`). `prepare` uses the same rule.
+  The launcher no longer offers a local base list whose `id` breaks it.
+- **Copy** (`c2-launcher/src/instances/copy.rs`). A patch must resolve inside the shared folder. Patches and
+  the base list are only created (`create_new`), each folder on the way checked to be inside the
+  destination. The recipe is written last: Import creates it, Export replaces it whole, as the settings
+  files are (RV-S7), so exporting onto itself keeps its content. A failure removes what the copy made.
+- **Behaviour changes.** A recipe with an unsafe path no longer loads, and so is not listed. An existing
+  patch with other content fails the copy instead of being silently used. A linked patch leading out of the
+  source folder, a link in a patch's place and a linked destination folder leading outside fail it, also on
+  Export. The base list is named by `recipe.base`. `a\b.patch` means `a/b.patch` on Linux too.
+- **Residual.** A local program could swap a folder for a link between its check and the file's creation.
+  Closing that needs per-component `openat` without link following; not done for a copy the player starts.
+  The path rules limit where a patch goes, not its name: inside the destination a recipe can still add any
+  new file.

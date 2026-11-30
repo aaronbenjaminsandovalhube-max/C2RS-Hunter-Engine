@@ -6,6 +6,8 @@
 
 - Modder's Edition water animals, waders and wary flyers with no score or trophy spot no longer count as
   trophies: no ship, score or trophy stand for them.
+- A shared recipe can no longer write files outside the recipes folder. Recipes naming such paths do not
+  load, and Import and Export never replace a patch and leave nothing behind when they fail.
 
 ### Internal
 

@@ -694,7 +694,15 @@ combined game to a folder instead of playing it.
   mod's change to the `_RES.TXT` entry applies.
 - `[[patches]] target = "_RES.TXT"`, `patch = "patches/x.patch"`: a unified
   diff (`diff -u`, `git diff`) applied after merging; line endings don't
-  matter and hunks may have moved. Patches must sit inside the recipe folder.
+  matter and hunks may have moved. Patches must sit inside the recipe's
+  folder: a relative path to a file, with no `..`, drive, absolute path or
+  reserved name (`\` is read as `/`). A recipe naming any other path does
+  not load.
+- `base` names a file in `bases/` (`bases/<base>.toml`), without folders; a
+  recipe whose `base` is a path does not load.
+- The launcher's Import and Export copy a recipe with its patches and base
+  hash list. They stop, copying nothing, if a patch is already there with
+  other content, or if a link leads out of either folder.
 
 `base = "c2-vanilla"` is checked against `recipes/bases/c2-vanilla.toml`
 (hashes of every vanilla `HUNTDAT` file, from `recipe base`). A different

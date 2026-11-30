@@ -17,6 +17,7 @@ pub mod objects;
 #[cfg(test)]
 mod offscreen_tests;
 pub mod panel;
+pub mod play;
 pub mod rules;
 pub mod runtime;
 pub mod scene;

@@ -9731,3 +9731,34 @@ Nothing here has been seen in a headset.
   conditions naming the hidden slot remain and can no longer be picked. Mod files are not touched.
 - **Tests.** Synthetic: `c2-mods` `species::placement::tests` and `c2-pc` `species_menu_tests`. Not checked in
   a menu.
+
+## 2026-11-30 — Launcher first-run fixes
+
+- **No game is not another game.** **Use this game anyway** is offered, and an earlier acceptance applies,
+  only to a game that was compared with the recipe's base and differs. No game folder, a folder without
+  `HUNTDAT` (neither in it nor in a single folder inside it), a missing or broken hash list and a check
+  that failed are never accepted. A recipe with no base needs `HUNTDAT` too. A game built from an APK is
+  still recognised by its marker. `c2-pc` and `c2-cook` are unchanged.
+- **Fix missing** reports missing downloads, no game, a base that can't be checked and a differing base,
+  together where several apply. It reports success only when all were found and checked; an accepted game
+  counts.
+- **First start.** Every current upgrade notice counts as seen when the data folder holds no
+  `launcher.toml` or `balance.toml` (or a set-aside copy) and no `trophy0N.sav` (the shared saves, the Ice
+  Age profile's or an instance's). Saves made by `c2-pc` alone count as an earlier player, because the
+  saves notice is about them; the game's `c2rs.cfg` alone does not. The marks are written with the
+  launcher's next save, so a first start that saves nothing is judged again at the next one.
+- **Cancel after + New or Clone** removes the file and what the launcher kept for it, only while the
+  instance has never been saved and its file still holds what was written. **Save** and **Save and exit**
+  keep it; **Discard changes** and a failed save leave it never saved. Closing the window is not **Cancel**:
+  the file stays. Neither action writes over an existing file.
+- **Game settings file.** The DHC OS terminal switch writes `c2rs.cfg` only after reading it, or when there
+  is none. A file that can't be read is left as it is and the launcher says so.
+- **DHC OS terminal checkbox.** Behaviour and defaults unchanged (2026-11-13, "One switch, two places"); its
+  text now says that it applies at once, for every instance.
+- **Android texts** state what the build accepts since 2026-11-18 (a PC base or one built from an APK). The
+  check is unchanged.
+- **Broken strings.** `c2-launcher` `source_strings` fails on a string literal with five or more spaces
+  inside a line, the mark of a line break without `\`. Raw strings are not scanned; columns laid out on
+  purpose use fewer spaces.
+- **Tests.** Synthetic and headless: `c2-launcher` `operation_tests/first_run`, `recipe_page` and
+  `source_strings`, and `c2-android`'s notice. Not checked by hand in a window or on a device.

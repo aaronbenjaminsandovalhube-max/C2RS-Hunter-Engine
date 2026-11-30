@@ -62,6 +62,20 @@
   hangs the 3DS or Wii U. Pictures may be up to 8192 x 8192; for the 3DS and Wii U, up to 4096 x 4096.
 - Launcher: **Build Windows package** now passes **Use this game anyway** to `c2-pc`. An instance on an
   accepted different game was refused as not being the recipe's base game.
+- Launcher: with no game folder, a folder without `HUNTDAT` or a base that can't be checked, the recipe page
+  no longer says the folder differs or offers **Use this game anyway**, which could continue to Play with no
+  game. A recipe with no base no longer accepts a folder without `HUNTDAT`.
+- Launcher: **Fix missing** reports missing downloads, no game folder, a base that can't be checked and a
+  differing base separately, no longer reports success when the base wasn't checked, and no longer reports
+  a mismatch for a game accepted with **Use this game anyway**.
+- Launcher: a first start no longer shows the upgrade notices. Players with launcher settings or saved
+  hunters still see them.
+- Launcher: **Cancel** after **+ New** or **Clone** removes the instance that was never saved.
+- Launcher: the DHC OS terminal switch no longer replaces a game settings file it can't read; it says so and
+  leaves the file alone.
+- Launcher and Android app: texts no longer ask for a base built from an APK where a PC game is accepted, or
+  name controls that don't exist. The DHC OS terminal checkbox says it applies at once. Several help texts
+  no longer show long gaps.
 
 ### Internal
 

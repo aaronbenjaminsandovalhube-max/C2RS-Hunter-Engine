@@ -61,6 +61,16 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     Ok(args)
 }
 
+/// The on-screen notice when there is nothing to play yet.
+fn cant_start(root: &Path, error: &anyhow::Error) -> String {
+    format!(
+        "c2rs can't start: {error:#}\n\nSee android-ver/README.md: take your PC Carnivores 2 \
+         install, or build a game from your own mobile APK on a PC, then copy it to the phone \
+         as {}.",
+        root.join(GAME_DIR).display()
+    )
+}
+
 /// Development arguments file in the files folder (see [`run`]).
 pub const DEV_ARGS_FILE: &str = "args.txt";
 
@@ -121,11 +131,7 @@ pub fn run(root: PathBuf) -> Result<()> {
         // Nothing to play yet: say so on screen, not only in the log.
         Err(e) => {
             tracing::error!("{e:#}");
-            return c2_pc::notice(format!(
-                "c2rs can't start: {e:#}\n\nSee android-ver/README.md: build the game from your \
-                 own mobile APK on a PC, then copy it to the phone as {}.",
-                root.join(GAME_DIR).display()
-            ));
+            return c2_pc::notice(cant_start(&root, &e));
         }
     };
     tracing::info!("c2rs {}: {args:?}", env!("CARGO_PKG_VERSION"));
@@ -172,6 +178,19 @@ mod tests {
     fn needs_a_game() {
         let root = temp("none");
         assert!(launch_args(&root).is_err());
+    }
+
+    #[test]
+    fn the_notice_asks_for_either_kind_of_game() -> Result<()> {
+        let root = temp("notice");
+        let Err(e) = launch_args(&root) else {
+            anyhow::bail!("there is no game");
+        };
+        let notice = cant_start(&root, &e);
+        assert!(notice.contains("PC Carnivores 2"), "{notice}");
+        assert!(notice.contains("mobile APK"), "{notice}");
+        assert!(notice.contains(GAME_DIR), "{notice}");
+        Ok(())
     }
 
     #[test]

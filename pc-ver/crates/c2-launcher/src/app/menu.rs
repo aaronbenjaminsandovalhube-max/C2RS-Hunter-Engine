@@ -181,7 +181,12 @@ impl Launcher {
         }
         help(
             ui,
-            "An in-universe DinoHunt Corp terminal in place of the main menu and hunt setup,              with the game's own pictures and prices. On, it takes over from the menu chosen above,              the Android menus too (the hunt keeps the phone's touch controls). The same switch              as the game's Options > Game > DHC OS terminal, for every instance. Never shown in              Play Vanilla. PC and Android only for now.",
+            "An in-universe DinoHunt Corp terminal in place of the main menu and hunt setup, \
+             with the game's own pictures and prices. On, it takes over from the menu chosen \
+             above, the Android menus too (the hunt keeps the phone's touch controls). The same \
+             switch as the game's Options > Game > DHC OS terminal, for every instance: it \
+             applies at once, without Save, and Cancel does not undo it. Never shown in Play \
+             Vanilla. PC and Android only for now.",
         );
     }
 

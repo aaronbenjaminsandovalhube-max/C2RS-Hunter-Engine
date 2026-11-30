@@ -181,7 +181,8 @@ impl Launcher {
         ui.label(RichText::new("Wii U Menu art (your own)").color(theme::section()));
         help(
             ui,
-            "Per install: the icon, and the start screens on the TV and the GamePad while it              loads. Not picked: cut from the game's own menu picture.",
+            "Per install: the icon, and the start screens on the TV and the GamePad while it \
+             loads. Not picked: cut from the game's own menu picture.",
         );
         for (name, title, _) in self.wiiu_installs() {
             let art = self.cfg.wiiu.art.entry(name.clone()).or_default();

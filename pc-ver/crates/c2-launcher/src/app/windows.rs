@@ -4,7 +4,12 @@ use super::*;
 impl Launcher {
     pub(super) fn windows_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Windows package");
-        help(ui, "Build a saved instance as a portable folder with c2-pc.exe and its game data. Select Build Windows on Instances first. Supply the Windows release c2-pc.exe in the tools folder (Settings); on Linux, c2-pc is also needed to merge the instance.");
+        help(
+            ui,
+            "Build a saved instance as a portable folder with c2-pc.exe and its game data. Supply \
+             the Windows release c2-pc.exe in the tools folder (Settings); on Linux, c2-pc is \
+             also needed to merge the instance.",
+        );
         ui.label(self.cfg.windows_out.as_ref().map_or_else(
             || "Output folder: not set".into(),
             |p| p.display().to_string(),

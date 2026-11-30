@@ -381,11 +381,15 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
                 ui.add_space(12.0);
                 ui.label(
                     RichText::new(format!(
-                        "The Balance page's score {score} for '{name}' reaches only its first                          skin, so the author's ratios between skins are lost."
+                        "The Balance page's score {score} for '{name}' reaches only its first \
+                         skin, so the author's ratios between skins are lost."
                     ))
                     .color(theme::dim()),
                 );
-                if ui.small_button("Apply to every skin (keep the author's ratio)").clicked() {
+                if ui
+                    .small_button("Apply to every skin (keep the author's ratio)")
+                    .clicked()
+                {
                     let mut to = c.clone();
                     to.target = Some(f64::from(*score));
                     acts.push(Act::ConvertLegacy(to, name.clone()));

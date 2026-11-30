@@ -100,9 +100,8 @@ pub fn validate_base(base: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{} has no HUNTDAT folder: the Android version needs a game built from your mobile \
-             APK (Base game > Use my APK as the game) or your PC Carnivores 2 install as the \
-             instance's base game.",
+            "{} has no HUNTDAT folder. Choose the base game on the instance's Base game page: \
+             Choose game folder... for your PC Carnivores 2 install, or Build from my APK...",
             base.display()
         ))
     }

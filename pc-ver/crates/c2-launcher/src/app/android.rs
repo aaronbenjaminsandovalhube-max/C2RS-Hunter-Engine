@@ -8,9 +8,10 @@ impl Launcher {
         help(
             ui,
             "Builds a saved instance for the Android app: the engine APK and the instance's game, \
-             laid out as the app's files folder. The instance's base game must be built from your \
-             own mobile APK (Dinosaur Hunter or Ice Age). Supply c2rs.apk (android-ver/build-apk.sh) \
-             in the tools folder (Settings); c2-pc is also needed to merge the instance.",
+             laid out as the app's files folder. The base game can be your PC Carnivores 2 \
+             install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). \
+             Supply c2rs.apk (android-ver/build-apk.sh) in the tools folder (Settings); c2-pc \
+             is also needed to merge the instance.",
         );
         ui.add_space(6.0);
         panel(ui, |ui| {

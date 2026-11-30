@@ -457,7 +457,6 @@ fn a_new_player_is_not_shown_upgrade_notices() {
 }
 
 #[test]
-#[ignore = "reproduces Android texts asking for an APK base; remove when fixed"]
 fn android_texts_match_what_the_build_accepts() {
     isolated("android_texts_match_what_the_build_accepts", |scratch| {
         let dir = scratch.join("recipes");
@@ -484,12 +483,21 @@ fn android_texts_match_what_the_build_accepts() {
         if error.contains("Use my APK as the game") {
             wrong.push(format!("error names a control that is gone: {error}"));
         }
+        // The controls it names are on the Base game page.
+        w.app.edit_recipe(&w.app.ui.build_for.clone().unwrap());
+        w.settle();
+        for label in ["Choose game folder...", "Build from my APK..."] {
+            if !error.contains(label) || !w.shows(label) {
+                wrong.push(format!(
+                    "\"{label}\" not in the error and on the page: {error}"
+                ));
+            }
+        }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     });
 }
 
 #[test]
-#[ignore = "reproduces the Windows page naming a 'Build Windows' control; remove when fixed"]
 fn windows_help_names_controls_that_exist() {
     isolated("windows_help_names_controls_that_exist", |scratch| {
         let mut w = Window::past_notices(scratch);
@@ -558,6 +566,7 @@ fn the_dhc_terminal_switch_applies_at_once_and_survives_cancel() {
             let mut w = Window::past_notices(scratch);
             w.app.edit_recipe(&path);
             w.settle();
+            assert!(w.shows("applies at once"), "the page says so");
             w.click("DHC OS terminal (main menu and hunt setup)");
             let on = "fog = 1\ndhc_terminal = 1\n";
             assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);

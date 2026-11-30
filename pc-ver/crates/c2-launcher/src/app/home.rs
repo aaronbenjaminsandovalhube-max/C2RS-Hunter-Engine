@@ -97,7 +97,7 @@ impl Launcher {
         ui.label(RichText::new("What platform are you building this for?").size(18.0));
         ui.add_space(10.0);
         let mut pick = None;
-        // Android takes only a game built from a mobile APK.
+        // Android needs a base game: a PC game or one built from an APK.
         let android_problem = self
             .cfg
             .remembered(&path)
@@ -107,7 +107,7 @@ impl Launcher {
             for &(d, label) in Destination::builds(self.ui.mode) {
                 let warn = d == Destination::Android && android_problem.is_some();
                 let text = if warn {
-                    format!("{label}\n(needs an APK base)")
+                    format!("{label}\n(needs a base game)")
                 } else {
                     label.to_string()
                 };

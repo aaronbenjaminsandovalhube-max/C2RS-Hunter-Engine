@@ -358,6 +358,63 @@ fn fix_missing_reports_the_downloads_and_the_base_together() {
 }
 
 #[test]
+fn a_new_player_stays_new_once_the_settings_are_saved() {
+    isolated("a_new_player_stays_new_once_the_settings_are_saved", |_| {
+        // The game's options alone (the DHC OS switch) are no earlier use.
+        let data = crate::config::data_dir();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("c2rs.cfg"), "dhc_terminal = 1\n").unwrap();
+        let mut w = Window::start();
+        w.app.save();
+        // Saves made since: still not someone who upgraded.
+        std::fs::write(data.join("trophy00.sav"), b"x").unwrap();
+        let mut w = Window::start();
+        w.settle();
+        assert!(!w.shows("Got it"), "{:?}", w.drawn);
+    });
+}
+
+#[test]
+fn saves_from_the_game_alone_make_an_earlier_player() {
+    isolated("saves_from_the_game_alone_make_an_earlier_player", |_| {
+        let data = crate::config::data_dir();
+        // Shared saves, the Ice Age profile's and an instance's.
+        for save in [
+            "trophy00.sav",
+            "ice-age/TROPHY01.SAV",
+            "instances/72/trophy02.sav",
+        ] {
+            let _ = std::fs::remove_dir_all(&data);
+            let save = data.join(save);
+            std::fs::create_dir_all(save.parent().unwrap()).unwrap();
+            std::fs::write(&save, b"x").unwrap();
+            let mut w = Window::start();
+            w.settle();
+            assert!(w.shows("Got it"), "{}", save.display());
+        }
+    });
+}
+
+#[test]
+fn settings_that_cannot_be_read_make_an_earlier_player() {
+    isolated(
+        "settings_that_cannot_be_read_make_an_earlier_player",
+        |_| {
+            let data = crate::config::data_dir();
+            std::fs::create_dir_all(&data).unwrap();
+            std::fs::write(data.join("launcher.toml"), "x = [").unwrap();
+            // The first start sets the file aside; the next finds only that.
+            for start in ["broken", "set aside"] {
+                let mut w = Window::start();
+                w.settle();
+                assert!(w.shows("Got it"), "{start}");
+            }
+            assert!(!data.join("launcher.toml").exists());
+        },
+    );
+}
+
+#[test]
 fn a_player_with_earlier_settings_is_shown_the_upgrade_notices() {
     isolated(
         "a_player_with_earlier_settings_is_shown_the_upgrade_notices",
@@ -378,7 +435,6 @@ fn a_player_with_earlier_settings_is_shown_the_upgrade_notices() {
 }
 
 #[test]
-#[ignore = "reproduces upgrade notices shown to a new player; remove when fixed"]
 fn a_new_player_is_not_shown_upgrade_notices() {
     isolated("a_new_player_is_not_shown_upgrade_notices", |_| {
         assert!(!crate::config::data_dir().exists(), "nothing saved yet");

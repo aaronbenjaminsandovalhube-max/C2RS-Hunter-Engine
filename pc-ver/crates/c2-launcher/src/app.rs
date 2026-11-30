@@ -251,7 +251,12 @@ fn game_blocker(game: Option<&Path>, instance: bool) -> Option<String> {
 
 impl Launcher {
     pub fn new(cc: &eframe::CreationContext<'_>, mode: Mode) -> Self {
-        let (cfg, unread) = Config::load();
+        // Asked first: loading can set a broken file aside.
+        let new_player = update_notice::new_player(&crate::config::data_dir());
+        let (mut cfg, unread) = Config::load();
+        if new_player {
+            update_notice::mark_all_seen(&mut cfg.notices_seen);
+        }
         theme::set_look(cfg.look);
         style(&cc.egui_ctx);
         let pending = crate::publish::pending(&crate::config::data_dir());

@@ -89,9 +89,9 @@ impl Check {
                         )),
                     }];
                 };
-                // An APK base is known by its marker; any other needs the
-                // game's data before it can be called another game.
-                if base.base.apk.is_empty() && !holds_game(&first) {
+                // A folder with no game is not another game (the recipe's
+                // APK base is known by its marker alone).
+                if recipe::check_apk(&base, &first) != Some(true) && !holds_game(&first) {
                     return vec![match found() {
                         Some(g) => Msg::Found(g, ok()),
                         None => Msg::Base(no_data()),

@@ -53,11 +53,22 @@ fn apk_recipe_finds_its_own_base_and_rejects_a_wrong_selected_game() {
     p.game = Some(wrong.clone());
     p.check_base(vec![wrong.clone()]);
     settle(&mut p);
-    assert_eq!(p.game, Some(wrong));
+    assert_eq!(p.game, Some(wrong.clone()));
     assert!(
         !p.ready(),
         "an explicit wrong selection must not silently switch"
     );
+    assert_eq!(
+        p.base_problems(),
+        [BaseProblem::NoGame(Some(wrong.clone()))]
+    );
+    // A game built from something else is another game, never accepted.
+    std::fs::create_dir_all(wrong.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
+    p.check_base(Vec::new());
+    settle(&mut p);
+    p.accept_base = true;
+    assert_eq!(p.base_problems(), [BaseProblem::Differs]);
+    assert!(!p.ready());
     std::fs::remove_dir_all(dir).unwrap_or_else(|e| panic!("{e}"));
 }
 

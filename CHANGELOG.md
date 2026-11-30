@@ -41,6 +41,8 @@
 - PC VR: the sky, sun, objects and animals are lit again instead of black, and ground-lit objects take the
   light of their own cell at dawn, day and night.
 - PC VR: the ground and water are drawn again; they had been missing since v0.5.0.
+- PC VR: water is as opaque as on PC. Where a map's water value is above 1, as for some water in
+  Carnivores 2's own maps and much of it in mods, the headset drew shallow and nearby water too clear.
 - PC and Android survival no longer carries a weapon the game's menu does not list, such as Fallen
   Kings' DP12 Pitbull: it picks among the menu's weapons, as the 3DS and Wii U do.
 - A damaged or hostile picture, sound or phone-game file that claims an enormous size is now refused (a

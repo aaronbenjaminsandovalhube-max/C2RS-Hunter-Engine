@@ -223,7 +223,9 @@ impl TerrainScene {
                 [
                     w.level as f32 * H_SCALE,
                     w.texture_index as f32,
-                    w.transp.clamp(0.0, 1.0),
+                    // A depth coefficient (c2-pc terrain.wgsl: water_alpha),
+                    // not a final alpha: as the PC uploads it.
+                    w.transp.max(0.0),
                     0.0,
                 ]
             })

@@ -9639,3 +9639,25 @@ Nothing here has been seen in a headset.
 - **Tests.** Synthetic: `c2-mods` `tests/overlay_accept.rs`, `c2-pc` `overlay_accept_tests`, `c2-cook`
   `tests/overlay_accept.rs`, the launcher's `recipe_page` and `operation_tests` overlay modules, and its
   console, preview and VR argument tests.
+
+## 2026-11-30 — PC VR: the water's depth coefficient is not clamped
+
+- **Defect.** `c2-vr` uploaded the RSC water `transp` clamped to 0..1, the rule the PC dropped on
+  2026-11-12. The headset draws water with the PC's own `terrain.wgsl: water_alpha`, so a value above 1
+  was cut to 1 and that water drew clearer than on PC.
+- **Reference.** `Resources.cpp` reads the water records as stored and `Hunt2.cpp`
+  (`PreCashGroundModel`) multiplies `(wlevel - HMap) * 2 + 4` by `transp` with no limit on the value;
+  only the resulting alpha is held to 0..255.
+- **Rule.** VR uploads `transp.max(0.0)`, as the PC does. The shaders needed no change. A negative value,
+  which the original would use as it is, still counts as 0 in both.
+- **Affected data.** Values above 1 are common. In Carnivores 2 itself it is 2, on water 5 of `AREA2`,
+  water 3 of `AREA4` and water 3 of `AREA5`; mods go up to 512. No map checked has a negative value. Only
+  the surface seen from above was affected: from below it does not use the value.
+- **3DS (open).** `c2-3ds` still draws each water type with one alpha, `transp` clamped to 0..1 and held
+  in a byte, whatever the depth, distance and view angle: below 1 that is a fixed see-through water
+  (0.001 cannot be seen), and from 1 up it is opaque where PC leaves shallows near the camera clear.
+  Removing the clamp changes nothing, as the byte saturates. A fix has to work out those terms per water
+  vertex, in the water's vertex shader, and keep the alpha apart from the fog amount that the vertex
+  colour's alpha carries now. The pack already holds the RSC value, so its format would not change.
+- **Test.** `c2-vr` `terrain_draw_tests::a_water_coefficient_above_one_is_not_clamped` (needs a Vulkan
+  GPU): shallow water at 8 hides its bed, at 1 shows it. Not checked in a headset.

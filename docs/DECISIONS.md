@@ -9462,3 +9462,5 @@ Nothing here has been seen in a headset.
   (the death animations would put it on the bed at once) and is not scavenged;
   respawn is unchanged. Herbivores' charges, shot animals and land kills are
   as before. No random numbers are drawn.
+- **Accepted for now.** The stock Allosaurus, Velociraptor, Spinosaurus and
+  Ceratosaurus have no such clip and show no bite; showing one is a later task.

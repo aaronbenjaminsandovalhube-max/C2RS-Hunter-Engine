@@ -75,6 +75,18 @@ pub struct Pictures {
 
 /// The supplied pictures of `vfs` ([`Pictures`]).
 pub fn layer(vfs: &Vfs) -> Pictures {
+    layer_with(vfs, c2_formats::tga::parse)
+}
+
+/// [`layer`] for a 3DS or Wii U game: pictures past the consoles' ceiling
+/// are skipped too (`c2_formats::tga::parse_console`).
+pub fn layer_console(vfs: &Vfs) -> Pictures {
+    layer_with(vfs, c2_formats::tga::parse_console)
+}
+
+type ReadTga = fn(&[u8]) -> Result<c2_formats::tga::Picture, c2_formats::FormatError>;
+
+fn layer_with(vfs: &Vfs, read: ReadTga) -> Pictures {
     let files: Vec<String> = vfs.files().map(|(p, _)| p.to_string()).collect();
     let mut out = Pictures {
         layer: MemBackend::new(),
@@ -91,7 +103,7 @@ pub fn layer(vfs: &Vfs) -> Pictures {
             continue;
         }
         let Ok(data) = vfs.read(&pic) else { continue };
-        if let Err(e) = c2_formats::tga::parse(&data) {
+        if let Err(e) = read(&data) {
             out.skipped.push(format!("{pic}: {e}"));
             continue;
         }
@@ -173,5 +185,27 @@ mod tests {
             vfs.read("HUNTDAT/MENU/PICS/SKINS/DINOS_VELO_ALB.TGA").ok(),
             Some(tga)
         );
+    }
+
+    #[test]
+    fn the_consoles_layer_skips_a_picture_past_their_ceiling() {
+        // A whole run-length TGA, one column past 4096 x 4096.
+        let mut tga = vec![0u8; 18];
+        tga[2] = 10;
+        tga[12..14].copy_from_slice(&4097u16.to_le_bytes());
+        tga[14..16].copy_from_slice(&4096u16.to_le_bytes());
+        tga[16] = 16;
+        for _ in 0..(4097 * 4096usize).div_ceil(128) {
+            tga.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+        }
+        let mut base = MemBackend::new();
+        base.insert("HUNTDAT/DINOS/VELO.CAR", vec![1]);
+        base.insert("HUNTDAT/MENU/PICS/SKINS/VELO.TGA", tga);
+        let mut vfs = Vfs::new();
+        vfs.push("base", Box::new(base));
+        let console = layer_console(&vfs);
+        assert_eq!((console.copied, console.skipped.len()), (0, 1));
+        let other = layer(&vfs);
+        assert_eq!((other.copied, other.skipped.len()), (1, 0));
     }
 }

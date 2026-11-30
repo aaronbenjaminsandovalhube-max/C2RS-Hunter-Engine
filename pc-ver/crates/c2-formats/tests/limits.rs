@@ -86,6 +86,32 @@ fn a_picture_whose_byte_count_wraps_32_bits_is_rejected() {
     );
 }
 
+/// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+fn tga_runs(w: u16, h: u16) -> Vec<u8> {
+    let mut d = tga_header(10, w, h, 16);
+    for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+        d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+    }
+    d
+}
+
+#[test]
+fn the_consoles_ceiling_is_4096_square_and_only_theirs() {
+    let at = tga_runs(4096, 4096);
+    assert_eq!(
+        tga::parse_console(&at).map(|p| p.pixels.len()).ok(),
+        Some(4096 * 4096)
+    );
+    let past = tga_runs(4097, 4096);
+    assert_bad_count(tga::parse_console(&past), "console");
+    // Every other platform keeps 8192 x 8192.
+    assert_eq!(
+        tga::parse(&past).map(|p| p.pixels.len()).ok(),
+        Some(4097 * 4096)
+    );
+    assert!(decode_texture("a.tga", &past).is_ok());
+}
+
 /// A character of one empty model and the texture `tga`.
 fn character(tga: Vec<u8>) -> (Cat, Files) {
     let cat = Cat {

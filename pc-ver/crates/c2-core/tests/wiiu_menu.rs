@@ -1157,3 +1157,22 @@ fn field_guide_lists_on_the_gamepad_and_files_on_the_tv() {
     assert_eq!(m.page, Page::Title);
     assert_eq!(m.focus, Id::FieldGuide);
 }
+
+/// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+fn rle_tga(w: u16, h: u16) -> Vec<u8> {
+    let mut d = vec![0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    d.extend_from_slice(&w.to_le_bytes());
+    d.extend_from_slice(&h.to_le_bytes());
+    d.extend_from_slice(&[16, 0x20]);
+    for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+        d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+    }
+    d
+}
+
+/// The Wii U's pictures are at most 4096 x 4096, half the PC's each side.
+#[test]
+fn a_picture_past_the_consoles_ceiling_is_not_shown() {
+    assert!(ui::Image::from_tga(&rle_tga(4096, 4096)).is_some());
+    assert!(ui::Image::from_tga(&rle_tga(4097, 4096)).is_none());
+}

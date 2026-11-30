@@ -248,7 +248,7 @@ fn pcm(install: &Install, path: &str) -> Vec<u8> {
 }
 
 fn picture(install: &Install, path: &str) -> Option<Picture> {
-    let p = c2_formats::tga::parse(&install.vfs.read(path).ok()?).ok()?;
+    let p = c2_formats::tga::parse_console(&install.vfs.read(path).ok()?).ok()?;
     (p.width > 0 && p.height > 0).then_some(p)
 }
 

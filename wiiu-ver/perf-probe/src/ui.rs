@@ -41,7 +41,7 @@ pub struct Image {
 impl Image {
     /// A decoded original menu picture (16-bit TGA), opaque.
     pub fn from_tga(bytes: &[u8]) -> Option<Image> {
-        let pic = c2_formats::tga::parse(bytes).ok()?;
+        let pic = c2_formats::tga::parse_console(bytes).ok()?;
         if pic.width == 0 || pic.height == 0 {
             return None;
         }

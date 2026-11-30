@@ -9,10 +9,18 @@
 use crate::error::{FormatError, FormatErrorKind};
 use crate::model::TEXTURE_WIDTH;
 
-/// Pixels of one TGA or CRT picture: 8192 x 8192, 256 MiB as RGBA8 (the
-/// PNG reader's ceiling too). The largest in the games, phone games and
-/// add-ons checked is 2048 x 2048.
+/// Pixels of one TGA, CRT or PNG picture: 8192 x 8192, 256 MiB as RGBA8.
+/// The default on every platform but the two [`CONSOLE_MAX_IMAGE_PIXELS`]
+/// names. The largest in the games, phone games and add-ons checked is
+/// 2048 x 2048.
 pub const MAX_IMAGE_PIXELS: usize = 8192 * 8192;
+
+/// The 3DS's and Wii U's pixels of one picture, 4096 x 4096, in place of
+/// [`MAX_IMAGE_PIXELS`]: for their apps and for the PC tools that read
+/// pictures for them (`c2-cook`, the home-menu art). Each asks for it by
+/// name (`tga::parse_console`); neither the build target nor the width of
+/// `usize` selects it.
+pub const CONSOLE_MAX_IMAGE_PIXELS: usize = 4096 * 4096;
 
 /// Rows of a model texture resampled to [`TEXTURE_WIDTH`] columns: a
 /// picture 16 times as tall as wide. The phone games' model textures have

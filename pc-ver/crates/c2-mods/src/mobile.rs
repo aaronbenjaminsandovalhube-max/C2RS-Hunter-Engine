@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use c2_formats::limits::{CONSOLE_MAX_IMAGE_PIXELS, MAX_IMAGE_PIXELS};
 use c2_formats::menu_txt::MenuData;
 use c2_formats::mobile::{car_from, decode_wav, parse_cat, Assets, Cat};
 use c2_formats::res_txt::{write_block, Block, Entry, ResTxt, Sub};
@@ -213,18 +214,26 @@ pub(crate) fn help_picture(apk: &Apk, keys: &[String]) -> Option<(usize, usize, 
         .and_then(|d| decode_png(&d))
 }
 
-/// The most pixels [`decode_png`] takes: 8192 x 8192, 256 MiB as RGBA, far
+/// An RGBA PNG (8-bit, any colour type), up to [`MAX_IMAGE_PIXELS`], far
 /// past phone art or an icon. A PNG's header can claim any size, and the
-/// decoder's own limits don't cover the picture's buffer.
-const MAX_PNG_PIXELS: u64 = 8192 * 8192;
-
-/// An RGBA PNG (8-bit, any colour type), up to [`MAX_PNG_PIXELS`].
+/// decoder's own limits don't cover the picture's buffer. For the 3DS and
+/// Wii U use [`decode_png_console`].
 pub fn decode_png(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    decode_png_within(data, MAX_IMAGE_PIXELS)
+}
+
+/// [`decode_png`] for a picture read for a 3DS or Wii U (their scope mask
+/// and home-menu art): at most [`CONSOLE_MAX_IMAGE_PIXELS`].
+pub fn decode_png_console(data: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    decode_png_within(data, CONSOLE_MAX_IMAGE_PIXELS)
+}
+
+fn decode_png_within(data: &[u8], max_pixels: usize) -> Option<(usize, usize, Vec<u8>)> {
     let mut d = png::Decoder::new(Cursor::new(data));
     d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = d.read_info().ok()?;
     let (w, h) = r.info().size();
-    if u64::from(w) * u64::from(h) > MAX_PNG_PIXELS {
+    if u64::from(w) * u64::from(h) > max_pixels as u64 {
         return None;
     }
     let mut buf = vec![0; r.output_buffer_size()?];
@@ -263,7 +272,7 @@ pub fn scope_mask(phone: &Vfs) -> Option<Vec<u8>> {
             s.texture.to_ascii_uppercase()
         ))
         .ok()?;
-    let (aw, ah, px) = decode_png(&atlas)?;
+    let (aw, ah, px) = decode_png_console(&atlas)?;
     let (x0, y0, w, h) = s.rect_in(aw, ah)?;
     if w == 0 || h == 0 || y0 + h > ah {
         return None;
@@ -1181,5 +1190,28 @@ mod tests {
             phone.push("phone", Box::new(files));
             assert!(scope_mask(&phone).is_none(), "{rect}");
         }
+    }
+
+    #[test]
+    fn the_scope_mask_reads_an_atlas_only_up_to_the_consoles_ceiling() {
+        let mask = |w: u32| {
+            let mut files = c2_vfs::MemBackend::new();
+            let cfg = "sprite optic_sight {\n\ttexture = \"a\"\n\ttc_x = 0\n\ttc_y = 0\n\t\
+                       tc_width = 4\n\ttc_height = 4\n}\n";
+            files.insert("HUNTDAT/MOBILE/SPRITES.CFG", cfg.as_bytes().to_vec());
+            files.insert("HUNTDAT/MOBILE/A.PNG", grey_png(w, 4096));
+            let mut phone = Vfs::new();
+            phone.push("phone", Box::new(files));
+            scope_mask(&phone)
+        };
+        assert!(mask(4096).is_some());
+        assert!(mask(4097).is_none());
+    }
+
+    #[test]
+    fn only_the_console_png_reader_has_the_consoles_ceiling() {
+        let past = grey_png(4097, 4096);
+        assert!(decode_png_console(&past).is_none());
+        assert!(decode_png(&past).is_some());
     }
 }

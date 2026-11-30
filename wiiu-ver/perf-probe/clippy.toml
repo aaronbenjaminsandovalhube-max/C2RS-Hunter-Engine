@@ -1,0 +1,4 @@
+# The Wii U reads pictures with its own ceiling (c2_formats::limits).
+disallowed-methods = [
+    { path = "c2_formats::tga::parse", reason = "use tga::parse_console" },
+]

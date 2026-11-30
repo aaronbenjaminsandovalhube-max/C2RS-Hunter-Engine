@@ -123,7 +123,7 @@ fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
 /// A game's TGA (any case, under its game folder) as RGBA8.
 fn tga(root: &Path, rel: &str) -> Option<(usize, usize, Vec<u8>)> {
     let p = c2_mods::pack::find_path(root, rel)?;
-    let t = c2_formats::tga::parse(&std::fs::read(p).ok()?).ok()?;
+    let t = c2_formats::tga::parse_console(&std::fs::read(p).ok()?).ok()?;
     let px = t
         .pixels
         .iter()
@@ -199,7 +199,7 @@ pub fn game_art(game: &Path) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 /// the APK base) as RGBA8.
 fn phone_png(root: &Path, name: &str) -> Option<(usize, usize, Vec<u8>)> {
     let p = c2_mods::pack::find_path(root, &format!("HUNTDAT/MOBILE/{name}"))?;
-    c2_mods::mobile::decode_png(&std::fs::read(p).ok()?)
+    c2_mods::mobile::decode_png_console(&std::fs::read(p).ok()?)
 }
 
 /// A phone game's interface sprite (`MOBILE/SPRITES.CFG`, in its atlas's
@@ -798,5 +798,39 @@ mod tests {
             scene("tall", background + &logo) == plain,
             "the logo was drawn"
         );
+    }
+
+    /// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+    fn rle_tga(w: u16, h: u16) -> Vec<u8> {
+        let mut d = vec![0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        d.extend_from_slice(&w.to_le_bytes());
+        d.extend_from_slice(&h.to_le_bytes());
+        d.extend_from_slice(&[16, 0x20]);
+        for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+            d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+        }
+        d
+    }
+
+    #[test]
+    fn home_menu_art_reads_a_picture_only_up_to_the_consoles_ceiling() {
+        let art = |tag: &str, file: &str, data: Vec<u8>| {
+            let dir = std::env::temp_dir().join(format!("c2rs-cia-{tag}-{}", std::process::id()));
+            let path = dir.join(file);
+            let _ = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
+            let _ = std::fs::write(dir.join("HUNTDAT/_RES.TXT"), "");
+            let _ = std::fs::write(&path, data);
+            let art = (game_art(&dir), wiiu_art(&dir));
+            let _ = std::fs::remove_dir_all(&dir);
+            art
+        };
+        // The game's menu picture.
+        let menu = "HUNTDAT/MENU/MENUM.TGA";
+        let ((icon, banner), wiiu) = art("menu", menu, rle_tga(4097, 4096));
+        assert!(icon.is_none() && banner.is_none() && wiiu.is_none());
+        // A phone game's pictures, here its app icon.
+        let solid = png(4097, 4096, &vec![255; 4097 * 4096 * 4]);
+        let ((icon, _), _) = art("icon", "HUNTDAT/MOBILE/ICON.PNG", solid);
+        assert!(icon.is_none());
     }
 }

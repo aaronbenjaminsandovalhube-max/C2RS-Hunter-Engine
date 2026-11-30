@@ -1,4 +1,6 @@
 #![no_std]
+// `clippy.toml`: pictures are read with the consoles' ceiling.
+#![deny(clippy::disallowed_methods)]
 extern crate alloc;
 mod dhc_look;
 mod hunt_setup;

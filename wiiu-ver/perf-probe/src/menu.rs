@@ -390,7 +390,7 @@ impl Menu {
         b.pic_dino = pics.len();
         for a in &install.animals {
             let own = slot(&a.pick).and_then(|n| read(&format!("PICS/DINO{n}.TGA"))).filter(|d| {
-                c2_formats::tga::parse(d).is_ok_and(|t| !c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
+                c2_formats::tga::parse_console(d).is_ok_and(|t| !c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
             });
             pics.push(match (own, &a.model) {
                 (Some(d), _) => Image::from_tga(&d),

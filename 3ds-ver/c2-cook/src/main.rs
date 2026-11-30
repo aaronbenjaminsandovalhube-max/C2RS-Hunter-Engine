@@ -373,7 +373,7 @@ fn merged(a: &Args, game: &Path) -> Result<Vfs> {
     }
     // The Field Guide pictures modders supply (D56), when the game was not
     // built by `c2-pc` (which places them already).
-    let pictures = c2_mods::skin_pictures::layer(&vfs);
+    let pictures = c2_mods::skin_pictures::layer_console(&vfs);
     for n in &pictures.skipped {
         eprintln!("  skin picture left out: {n}");
     }
@@ -511,7 +511,7 @@ fn phone_pictures(vfs: &Vfs, dir: &Path, want: &str) -> Result<MemBackend> {
 
 /// A menu picture's middle square, as a `.TGA` (a call icon).
 fn square_middle(tga: &[u8]) -> Option<Vec<u8>> {
-    let p = c2_formats::tga::parse(tga).ok()?;
+    let p = c2_formats::tga::parse_console(tga).ok()?;
     let side = p.width.min(p.height);
     let x0 = (p.width - side) / 2;
     let pixels = (0..side)
@@ -914,7 +914,7 @@ impl Cooker {
         let Some(p) = vfs
             .read(path)
             .ok()
-            .and_then(|d| c2_formats::tga::parse(&d).ok())
+            .and_then(|d| c2_formats::tga::parse_console(&d).ok())
         else {
             return false;
         };
@@ -1458,7 +1458,7 @@ fn main() -> Result<()> {
         let blank = |n: usize| {
             vfs.read(&format!("HUNTDAT/MENU/PICS/DINO{}.TGA", n + 1))
                 .ok()
-                .and_then(|d| c2_formats::tga::parse(&d).ok())
+                .and_then(|d| c2_formats::tga::parse_console(&d).ok())
                 .is_none_or(|t| c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
         };
         for path in c2_core::dhc::book::picture_files(&file, menu.filter(|&n| !blank(n))) {
@@ -1481,7 +1481,7 @@ fn main() -> Result<()> {
         let pic = |f: &str| {
             vfs.read(&format!("HUNTDAT/MENU/PICS/{f}"))
                 .ok()
-                .and_then(|d| c2_formats::tga::parse(&d).ok())
+                .and_then(|d| c2_formats::tga::parse_console(&d).ok())
         };
         if let Some(p) = pic(&format!("CALL{n}.TGA")) {
             let px = image_to_rgba8(&p.pixels, false);
@@ -1552,7 +1552,7 @@ fn main() -> Result<()> {
         let blank = vfs
             .read(&format!("HUNTDAT/MENU/PICS/DINO{n}.TGA"))
             .ok()
-            .and_then(|d| c2_formats::tga::parse(&d).ok())
+            .and_then(|d| c2_formats::tga::parse_console(&d).ok())
             .is_some_and(|t| c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height));
         match rules.slot_files.get(&(n - 1)) {
             Some(file) if blank => c.portrait(&vfs, &format!("HUNTDAT/{file}"), &name),
@@ -1589,7 +1589,7 @@ fn main() -> Result<()> {
     });
     if let Some(p) = style_title
         .or_else(|| vfs.read("HUNTDAT/MENU/MENUM.TGA").ok())
-        .and_then(|d| c2_formats::tga::parse(&d).ok())
+        .and_then(|d| c2_formats::tga::parse_console(&d).ok())
     {
         let px = image_to_rgba8(&p.pixels, false);
         let (y0, h) = (p.height.saturating_sub(480) / 2, p.height.min(480));
@@ -1981,6 +1981,24 @@ mod tests {
         assert!(to_mono16(&[0; 4000], 1, 1, 16, 22050).is_empty());
         // 100 samples of a low but usual rate still convert.
         assert_eq!(to_mono16(&[0; 200], 8000, 1, 16, 22050).len(), 275 * 2);
+    }
+
+    /// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+    fn rle_tga(w: u16, h: u16) -> Vec<u8> {
+        let mut d = vec![0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        d.extend_from_slice(&w.to_le_bytes());
+        d.extend_from_slice(&h.to_le_bytes());
+        d.extend_from_slice(&[16, 0x20]);
+        for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+            d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+        }
+        d
+    }
+
+    #[test]
+    fn a_picture_past_the_consoles_ceiling_is_not_cooked() {
+        assert!(square_middle(&rle_tga(4097, 4096)).is_none());
+        assert!(square_middle(&rle_tga(64, 4)).is_some());
     }
 
     #[test]

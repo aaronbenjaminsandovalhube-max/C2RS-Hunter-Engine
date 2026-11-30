@@ -392,7 +392,7 @@ impl FieldGuide {
                 // An empty frame (Triassic's 10th menu picture) is no picture.
                 let own = pictures.iter().find_map(|p| {
                     let d = n.vfs.read(p).ok()?;
-                    let t = c2_formats::tga::parse(&d).ok()?;
+                    let t = c2_formats::tga::parse_console(&d).ok()?;
                     (!c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height)).then(|| Image::from_tga(&d)).flatten()
                 });
                 let drawn = || n.vfs.read(&format!("HUNTDAT/{file}")).ok().and_then(|d| Image::portrait(&d, PORTRAIT_BACK));

@@ -14,6 +14,7 @@ use alloc::{
 use c2_core::area::TimeOfDay;
 use c2_core::dino::DinoInfo;
 use c2_formats::bits::Bits;
+use c2_formats::item_keys::key_at;
 use c2_formats::mee::Tables;
 use c2_formats::menu_txt::MenuData;
 use c2_formats::res_txt::{c_atoi, ResData, ResTxt};
@@ -257,6 +258,10 @@ pub enum Pick {
 pub struct Animal {
     pub pick: Pick,
     pub name: String,
+    /// Its `Name #2` key: its place among the game's animals in menu order
+    /// (the menu's own, then the roaming add-ons), which `animals` is not
+    /// listed in.
+    pub key: String,
     pub price: i32,
     /// It comes for the hunter (a survival's waves).
     pub dangerous: bool,
@@ -347,15 +352,25 @@ impl Install {
             Pick::Roamer(r) => Some(r.char),
             Pick::Slot(k) => neutral.roles.iter().position(|&r| r == Role::Slot(*k)),
         };
+        let roams = Rules::roams(&neutral);
+        // The game's animals in menu order, which numbers same-named ones
+        // (`Raptor #2`): the menu's own, then every roaming add-on, listed
+        // or not.
+        let names: Vec<String> = menu
+            .huntables
+            .iter()
+            .map(|d| d.name.clone())
+            .chain(roams.iter().map(|r| neutral.res.characters.get(r.char).map(|d| DinoInfo::from_def(d).name).unwrap_or_default()))
+            .collect();
         let mut animals: Vec<Animal> = menu
             .huntables
             .iter()
             .enumerate()
-            .map(|(k, d)| Animal { pick: Pick::Slot(k), name: d.name.clone(), price: d.price, dangerous: false, model: None })
+            .map(|(k, d)| Animal { pick: Pick::Slot(k), name: d.name.clone(), key: key_at(&names, k), price: d.price, dangerous: false, model: None })
             .collect();
         // Roaming add-ons that spawn on one of the areas offered (once
         // picked, they come on any).
-        for r in Rules::roams(&neutral) {
+        for (n, &r) in roams.iter().enumerate() {
             let Some(on) = info.roam.get(&r.char) else { continue };
             let spawns = areas.iter().any(|a| on.iter().any(|n| n.eq_ignore_ascii_case(&a.file)));
             let info = neutral.res.characters.get(r.char).map(DinoInfo::from_def);
@@ -365,7 +380,8 @@ impl Install {
             }
             let price = r.donor.and_then(|k| menu.huntables.get(k)).map_or(0, |d| d.price);
             let model = info.map(|d| format!("HUNTDAT/{}", d.file));
-            animals.push(Animal { pick: Pick::Roamer(r), name, price, dangerous: false, model });
+            let key = key_at(&names, menu.huntables.len() + n);
+            animals.push(Animal { pick: Pick::Roamer(r), name, key, price, dangerous: false, model });
         }
         mark("Install: roamers");
         for a in &mut animals {
@@ -383,10 +399,12 @@ impl Install {
         // the first ones only.
         // Animals the instance keeps off the menu go last of all.
         let inst = c2_core::load::rules(&vfs);
-        let names: Vec<String> = menu.huntables.iter().map(|d| d.name.clone()).collect();
-        let hide = |a: &Animal| match &a.pick {
-            Pick::Slot(k) => inst.hides(&names, *k),
-            Pick::Roamer(_) => inst.hides(core::slice::from_ref(&a.name), 0),
+        let hide = |a: &Animal| {
+            let place = match &a.pick {
+                Pick::Slot(k) => Some(*k),
+                Pick::Roamer(r) => roams.iter().position(|x| x.char == r.char).map(|n| menu.huntables.len() + n),
+            };
+            place.is_some_and(|i| inst.hides(&names, i))
         };
         animals.sort_by_key(|a| (hide(a), matches!(a.pick, Pick::Roamer(_)), a.price));
         let hidden = animals.iter().filter(|a| hide(a)).count();

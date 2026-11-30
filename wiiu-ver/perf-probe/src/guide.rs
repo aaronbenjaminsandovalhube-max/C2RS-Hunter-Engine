@@ -106,7 +106,7 @@ impl FieldGuide {
         let area_price = |k: usize| n.rules.menu.areas.get(k.wrapping_sub(1)).map_or(0, |a| a.price);
         let cat = Catalog {
             areas: n.areas.iter().map(|a| Item { stem: a.file.clone(), ..Item::new(&a.name, area_price(a.number)) }).collect(),
-            animals: n.animals.iter().take(shown).map(|a| Item::new(&a.name, a.price)).collect(),
+            animals: n.animals.iter().take(shown).map(|a| Item { key: a.key.clone(), ..Item::new(&a.name, a.price) }).collect(),
             weapons: items(&mut n.weapons.iter().map(String::as_str)),
             equipment: items(&mut EQUIPMENT_NAMES.into_iter()),
         };

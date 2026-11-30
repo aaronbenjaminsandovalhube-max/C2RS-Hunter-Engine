@@ -2,6 +2,8 @@
 //! (another map group's exclusives) is left out of the animals' and weapons'
 //! lists and rows, in both looks. Made-up game data, so these always run.
 
+mod same_name;
+
 use super::{font, hunt_setup, install, menu, shot};
 use menu::{button::*, Action, Id, Menu, Page};
 

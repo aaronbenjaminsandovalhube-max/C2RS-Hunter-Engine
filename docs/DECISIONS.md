@@ -9829,3 +9829,11 @@ and the end of a hunt are the original's, with its timing.
 - **Tests.** Synthetic, headless: `c2-core` `game::tests::{summary, hunt_screens}`, `c2-pc`
   `hunt_view::{flow::tests, screens::tests}`. Not checked by hand with a pad, a touch screen or a window.
 
+## 2026-11-30 — The original leave prompt answers taps
+
+- **Defect.** An APK-built game has hexagon buttons; any other game on a touch screen had the leave prompt
+  (Android's Back opens it) with no way to answer it.
+- **Change.** A tap on the "Leave", "Restart" or "Resume" entry of the hint bar under the prompt, or just below
+  it, answers as the key does. Nothing is drawn differently, and keys and pads are unchanged.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`. Not checked on a touch screen.
+

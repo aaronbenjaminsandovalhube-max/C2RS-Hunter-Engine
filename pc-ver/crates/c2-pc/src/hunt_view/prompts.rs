@@ -113,6 +113,24 @@ impl HuntView {
         }
     }
 
+    /// The original prompt's answers by touch (a game without the phone's
+    /// hexagons): where its hint bar's three entries are, left to right.
+    pub(super) fn exit_targets(&self, screen: (u32, u32)) -> [flow::Target; 3] {
+        let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
+        let below = self
+            .exit_img
+            .and_then(|i| self.hud.image(i))
+            .map_or(screen.1 as f32 / 2.0, |im| {
+                (screen.1 as f32 + im.h as f32 * scale) / 2.0
+            });
+        let px = 8.0 * scale;
+        let space = self.hud.label_width(px, " ");
+        let widths = self.exit_hints().map(|(button, action)| {
+            self.hud.label_width(px, button) + space + self.hud.label_width(px, action)
+        });
+        flow::exit_targets(screen.0 as f32, below + 8.0 * scale, scale, widths)
+    }
+
     /// The open map's hints: pad or keys, zoomable or not, teleporting or
     /// not.
     fn map_hints(&self) -> &'static [(&'static str, &'static str)] {

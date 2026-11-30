@@ -16,7 +16,7 @@ use c2_formats::bits::Bits;
 use c2_pad::Action as Pad;
 use winit::keyboard::KeyCode;
 
-use super::{prompt_keys, Books, Flow, Step};
+use super::{exit_targets, prompt_keys, prompt_tap, Books, Flow, Step};
 use crate::input::Input;
 use crate::settings::PcSettings;
 
@@ -282,4 +282,33 @@ fn a_save_that_failed_is_written_once_when_it_can_be() {
 #[test]
 fn the_terminal_screens_are_off_by_default() {
     assert!(!crate::menu::terminal_look(&PcSettings::default()));
+}
+
+/// A game without the phone's buttons had no way to answer the original
+/// prompt by touch: its hint bar's entries answer taps.
+#[test]
+fn the_classic_prompt_answers_taps_on_its_hints() {
+    let targets = exit_targets(1280.0, 440.0, 1.0, [60.0, 80.0, 70.0]);
+    let at = |i: usize| {
+        let (x, y, w, h) = targets[i];
+        (x + w / 2.0, y + h / 2.0)
+    };
+    assert!(targets.windows(2).all(|t| t[0].0 + t[0].2 <= t[1].0 + 0.01));
+    let (area, mut hunt) = hunt();
+    // No prompt: no targets.
+    assert_eq!(prompt_tap(&mut hunt, &targets, at(0)), None);
+    hunt.press_escape();
+    assert_eq!(prompt_tap(&mut hunt, &targets, (5.0, 5.0)), None);
+    assert!(hunt.show_exit());
+    assert_eq!(prompt_tap(&mut hunt, &targets, at(2)), Some(false));
+    assert!(!hunt.show_exit(), "resumed");
+    hunt.press_escape();
+    assert_eq!(
+        prompt_tap(&mut hunt, &targets, at(1)),
+        Some(true),
+        "restart"
+    );
+    assert_eq!(prompt_tap(&mut hunt, &targets, at(0)), Some(false));
+    run(&area, &mut hunt, 4_100);
+    assert_eq!(hunt.outcome(), Some(Outcome::Exited));
 }

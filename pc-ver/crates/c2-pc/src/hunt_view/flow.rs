@@ -243,6 +243,45 @@ impl Drop for Flow {
     }
 }
 
+/// A touch target: x, y, width, height in screen pixels.
+pub(super) type Target = (f32, f32, f32, f32);
+
+/// Touch targets for the three entries of a hint bar centred at `y`, their
+/// text `widths` wide: the bar's strip and the room under it, each reaching
+/// half way to its neighbour.
+pub(super) fn exit_targets(screen_w: f32, y: f32, scale: f32, widths: [f32; 3]) -> [Target; 3] {
+    let gap = 14.0 * scale;
+    let mut x = (screen_w - widths.iter().sum::<f32>() - 2.0 * gap) / 2.0;
+    widths.map(|w| {
+        let target = (x - gap / 2.0, y - 6.0 * scale, w + gap, 48.0 * scale);
+        x += w + gap;
+        target
+    })
+}
+
+/// A tap at `at` on the original prompt: leave, restart or resume by the
+/// target hit. `None` when it hits none; else whether a new hunt was asked
+/// for.
+pub(super) fn prompt_tap(hunt: &mut Hunt, targets: &[Target; 3], at: (f32, f32)) -> Option<bool> {
+    if !hunt.show_exit() {
+        return None;
+    }
+    let hit = targets
+        .iter()
+        .position(|&(x, y, w, h)| at.0 >= x && at.1 >= y && at.0 < x + w && at.1 < y + h)?;
+    Some(match hit {
+        0 => {
+            hunt.confirm_exit();
+            false
+        }
+        1 => !hunt.opts.trophy,
+        _ => {
+            hunt.exit_prompt = false;
+            false
+        }
+    })
+}
+
 /// The original prompt's keys and the pause keys, once a frame. `prompt`:
 /// the prompt was up as the frame began (the pad answers it then); `p_free`:
 /// P is bound to nothing. Whether a new hunt was asked for.

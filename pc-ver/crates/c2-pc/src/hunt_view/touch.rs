@@ -179,6 +179,11 @@ impl HuntView {
             self.touch.picking = None;
             return;
         }
+        // The original prompt without the phone's hexagons: its hints are
+        // buttons.
+        if !self.dhc() && self.kit.is_none() && self.hunt.show_exit() {
+            self.touch_prompt(input);
+        }
         if !live {
             self.touch.on = false;
             self.touch.release();
@@ -297,6 +302,25 @@ impl HuntView {
         input.dragging = false;
         input.mouse_delta = look;
         input.pad.merge(&pad);
+    }
+
+    /// A tap on the original leave prompt's hint bar answers it.
+    fn touch_prompt(&mut self, input: &mut Input) {
+        let targets = self.exit_targets(self.screen);
+        let answers: Vec<_> = input
+            .taps
+            .iter()
+            .filter_map(|&at| flow::prompt_tap(&mut self.hunt, &targets, at))
+            .collect();
+        if answers.is_empty() {
+            return;
+        }
+        // Not a shot.
+        input.clicked = false;
+        input.mouse_down = false;
+        if answers.contains(&true) {
+            self.restart_hunt();
+        }
     }
 
     /// The picker open: the finger holding it slides over its hexagons, or

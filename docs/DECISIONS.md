@@ -7388,7 +7388,8 @@ reads the size from the shader. Before this change it left the level count
 at 0, and it still draws without the per-chunk instance buffer the shader
 has read since the Android ground levels, so its ground is probably not
 drawn. That was found while reading, not checked in a headset, and is left
-for a separate change.
+for a separate change (made on 2026-11-29: "PC VR: feed the terrain its
+chunks").
 
 ## 2026-11-14 — Modern graphics: animated waves (`modern_waves`)
 
@@ -9409,8 +9410,8 @@ sit in `c2-vr/src/shader_data.rs` (instance layouts beside their pipelines);
 tests compare them with the shaders as naga parses them, and an ignored GPU
 test draws the sky and a ground-lit object off screen at each time of day.
 
-The ground itself is still not fed its chunk instances (see the 2026-11-14
-high-end view entry), so its records are checked on the CPU only.
+The ground was not fed its chunk instances by this change (see "PC VR: feed
+the terrain its chunks" below).
 Nothing here has been seen in a headset.
 
 ## 2026-11-29 — PC survival picks among the menu's weapons (D4 follow-up)
@@ -9464,3 +9465,30 @@ Nothing here has been seen in a headset.
   as before. No random numbers are drawn.
 - **Accepted for now.** The stock Allosaurus, Velociraptor, Spinosaurus and
   Ceratosaurus have no such clip and show no bite; showing one is a later task.
+
+## 2026-11-29 — PC VR: feed the terrain its chunks
+
+- **Defect, confirmed.** Since the Android ground levels (2026-11-06, in
+  releases from v0.5.0), `vs_ground` and `vs_water` read the chunk to draw
+  from an instance attribute (`@location(0)`). `c2-vr` declared no vertex
+  input, which Vulkan does not allow for such a shader, and drew the whole
+  window as one instance. Drawn off screen on a desktop GPU, neither ground
+  nor water appeared.
+- **Fix** (`c2-vr/src/terrain_chunks.rs`). One level (`levels` 1): the 100
+  chunks of 16x16 cells that cover the 148-cell window, one instance each,
+  written per frame in flight. They are bound before the ground and again
+  before the water, since objects and animals bind vertex buffers of their
+  own.
+- **No culling.** The shader drops cells outside the window or the map, and
+  water vertices where there is no water. The PC's chunk window and frustum
+  culling are private to `c2-pc`; VR does not use its levels, and sharing
+  the culling is not part of this fix.
+- **Tests.** Without a GPU: both entry points' inputs against VR's instance
+  attribute, the chunk shape against `lod_cell`'s divisors, and the window
+  covered once per cell. `the_ground_and_water_reach_both_eyes` (ignored,
+  needs a Vulkan GPU) draws `TerrainScene` off screen into both eyes; it
+  failed before the fix.
+- **Open.** Not seen in a headset, and no validation layer run. VR still
+  clamps a water's `transp` to 0..1, which the PC and `Hunt2.cpp` do not
+  (2026-11-12 entry), so water with a larger value would draw clearer than
+  on PC; left for a separate change.

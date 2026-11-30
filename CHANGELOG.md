@@ -22,6 +22,7 @@
   load, and Import and Export never replace a patch and leave nothing behind when they fail.
 - PC VR: the sky, sun, objects and animals are lit again instead of black, and ground-lit objects take the
   light of their own cell at dawn, day and night.
+- PC VR: the ground and water are drawn again; they had been missing since v0.5.0.
 - PC and Android survival no longer carries a weapon the game's menu does not list, such as Fallen
   Kings' DP12 Pitbull: it picks among the menu's weapons, as the 3DS and Wii U do.
 

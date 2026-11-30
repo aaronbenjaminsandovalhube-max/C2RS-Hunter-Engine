@@ -9772,3 +9772,13 @@ Nothing here has been seen in a headset.
   12 s. Shared simulation, so it applies on every platform and look. The original's message is not shown.
 - **Tests.** Synthetic: `c2-core` `game::tests::session::death_cancels_the_evacuation`.
 
+## 2026-11-30 — A full trophy room keeps locked stands
+
+- **Defect, reproduced.** In a room without a spot table and no free stand among the first 23, a kill
+  overwrote the 24th stand even when it was locked. Locks are an addition; the original always overwrites
+  the 24th.
+- **Rule.** The first free stand among the 23 is taken as before. A full room overwrites the last unlocked
+  stand, which is the 24th unless it is locked. With all 24 locked the kill scores and keeps no trophy. A room
+  with nothing locked behaves as the original. Shared simulation, so every platform has it.
+- **Tests.** Synthetic: `c2-core` `game::tests::trophies::a_full_room_overwrites_the_last_unlocked_stand`.
+

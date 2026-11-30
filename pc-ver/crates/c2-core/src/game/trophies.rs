@@ -107,14 +107,7 @@ impl Hunt {
             .and_then(|s| s.variant.as_ref())
             .map_or(c.ctype, |v| v.owner);
         let t = if spots.is_empty() {
-            Some(
-                self.room
-                    .bodies
-                    .iter()
-                    .take(23)
-                    .position(|b| b.ctype == 0)
-                    .unwrap_or(23),
-            )
+            plain_stand(&self.room.bodies)
         } else {
             // A spot made for it; else a plain stand past the spots (the
             // room's other landing cells, `Herd::place_trophies`), so a
@@ -333,6 +326,18 @@ impl Hunt {
         self.trophy_body = Some(to);
         true
     }
+}
+
+/// The stand a kill takes in a room without a spot table: the first free of
+/// the first 23, else the 24th (`AddShipTask`), which it overwrites. A locked
+/// trophy is never overwritten (locks are not the original's): the last stand
+/// that is free or unlocked, or none.
+fn plain_stand(bodies: &[TrophyItem]) -> Option<usize> {
+    bodies
+        .iter()
+        .take(23)
+        .position(|b| b.ctype == 0)
+        .or_else(|| bodies.iter().rposition(|b| b.ctype == 0 || !b.locked()))
 }
 
 /// The species whose scoring rules a kill uses: a recipe card member's

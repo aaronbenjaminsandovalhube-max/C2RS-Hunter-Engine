@@ -558,3 +558,54 @@ fn dialect_wildlife_without_a_score_or_a_spot_is_no_trophy() {
     // A huntable counts as before.
     assert_eq!(kill(ai::STEGO, 0.0, false), (1, true, true));
 }
+
+/// A hunt whose first 23 stands are taken, with stand `locked` (and any
+/// after it in the list) locked; the stand the next kill takes.
+fn full_room_kill(locked: &[usize], free_last: bool) -> (Hunt, Option<usize>) {
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.species[1].info.base_score = 100.0;
+    for (i, b) in hunt.room.bodies.iter_mut().enumerate() {
+        if i < 23 || !free_last {
+            *b = TrophyItem {
+                ctype: 1,
+                score: 1000 + i as i32,
+                ..Default::default()
+            };
+        }
+    }
+    for &i in locked {
+        hunt.room.bodies[i].set_locked(true);
+    }
+    let mut out = Vec::new();
+    hunt.add_ship_task(&area, 0, &mut out);
+    let slot = out.iter().find_map(|e| match e {
+        GameEvent::Trophy { slot, .. } => Some(*slot),
+        _ => None,
+    });
+    (hunt, slot)
+}
+
+#[test]
+fn a_full_room_overwrites_the_last_unlocked_stand() {
+    // The original's rule with nothing locked: the 24th stand.
+    assert_eq!(full_room_kill(&[], false).1, Some(23));
+    // Locked: the last unlocked stand before it, and the locked one stays.
+    let (hunt, slot) = full_room_kill(&[23], false);
+    assert_eq!(slot, Some(22));
+    assert_eq!(hunt.room.bodies[23].score, 1023);
+    assert!(hunt.room.bodies[23].locked());
+    assert_eq!(full_room_kill(&[23, 22, 21], false).1, Some(20));
+    // A free stand is taken first, whatever is locked.
+    assert_eq!(full_room_kill(&[0, 1], true).1, Some(23));
+    // All locked: no trophy, and the room is untouched.
+    let all: Vec<usize> = (0..24).collect();
+    let (hunt, slot) = full_room_kill(&all, false);
+    assert_eq!(slot, None);
+    assert!(hunt
+        .room
+        .bodies
+        .iter()
+        .enumerate()
+        .all(|(i, b)| b.score == 1000 + i as i32 && b.locked()));
+    assert!(hunt.room.score > 0, "the kill still scores");
+}

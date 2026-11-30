@@ -109,6 +109,39 @@ fn play_and_every_build_take_the_accepted_overlay() {
     }
 }
 
+/// Play in VR runs `c2-vr` with what it needs to load the pinned overlays:
+/// the game, the recipe, each entry's folder and the choices accepted. The
+/// settings' overlay is no part of a pinned recipe.
+#[test]
+fn play_in_vr_passes_the_pinned_overlays_folder_and_choice() {
+    let t = crate::publish::tests::Temp::new();
+    let me = t.0.join("me");
+    let mut app = instance(&t, &me, &me);
+    app.cfg.overlays = vec![t.0.join("settings-overlay")];
+    let used = app.active_recipe().unwrap().clone();
+    let game = used.game.clone().unwrap();
+    app.cfg
+        .accepted_bases
+        .insert(used.path.clone(), game.clone());
+    let args = app.play_args();
+    let want = [
+        "play".to_string(),
+        game.display().to_string(),
+        "--recipe".into(),
+        used.path.display().to_string(),
+        "--mods".into(),
+        format!("me={}", me.display()),
+        "--accept-base".into(),
+        "--accept-overlay".into(),
+        "me".into(),
+    ];
+    assert_eq!(args[..want.len()], want, "{args:?}");
+    assert!(!args.iter().any(|a| a == "--overlay"), "{args:?}");
+    let line = command(&mut app, Launcher::play_vr);
+    assert!(line.contains("c2-vr"), "{line}");
+    assert!(line.ends_with(&args.join(" ")), "{line}");
+}
+
 #[test]
 fn another_folder_is_not_accepted() {
     let t = crate::publish::tests::Temp::new();

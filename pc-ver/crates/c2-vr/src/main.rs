@@ -240,6 +240,11 @@ mod tests {
             "/s",
             "--survival-modes",
             "classic",
+            "--recipe",
+            "/r.toml",
+            "--accept-base",
+            "--accept-overlay",
+            "me",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -249,7 +254,7 @@ mod tests {
         assert_eq!(o, vec![PathBuf::from("/me")]);
         assert_eq!(m, vec![PathBuf::from("/a")]);
         assert_eq!(s, vec![PathBuf::from("/s")]);
-        assert_eq!(recipe(&a), None);
+        assert_eq!(recipe(&a), Some(PathBuf::from("/r.toml")));
         // A flag without a value before it does not hide the recipe.
         let a: Vec<String> = ["/g", "--accept-base", "--recipe", "/r.toml"]
             .map(String::from)

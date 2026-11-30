@@ -447,6 +447,7 @@ impl Extras {
         recipe_path: &std::path::Path,
         game: &[PathBuf],
         folders: &BTreeMap<String, PathBuf>,
+        accept: &[String],
         handle: &mut crate::jobs::Handle,
         tools: Option<&std::path::Path>,
     ) {
@@ -465,6 +466,7 @@ impl Extras {
                 recipe_path,
                 game,
                 folders,
+                accept,
             },
             &mut self.variants,
             handle,

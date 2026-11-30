@@ -17,6 +17,8 @@ impl Launcher {
         match crate::recipe_page::Page::open(&path, self.cfg.remembered(&path), dirs, candidates) {
             Ok(mut p) => {
                 p.set_accepted(self.cfg.accepted_bases.get(&path).cloned());
+                let overlays = self.cfg.accepted_overlays.get(&path).cloned();
+                p.set_accepted_overlays(overlays.unwrap_or_default());
                 p.scan(self.cfg.search_dirs());
                 p.dispatch(&mut self.job);
                 self.ui.recipe_page = Some(p);
@@ -51,6 +53,9 @@ impl Launcher {
                 self.cfg.accepted_bases.remove(&u.path);
             }
         }
+        // "Use this folder anyway", likewise.
+        self.cfg
+            .keep_accepted_overlays(&u.path, p.accepted_overlays());
         self.take_settings(&p.recipe.settings, &u.path, &p.recipe.recipe.id);
         self.cfg.remember(&u);
         self.ui.note = Some((

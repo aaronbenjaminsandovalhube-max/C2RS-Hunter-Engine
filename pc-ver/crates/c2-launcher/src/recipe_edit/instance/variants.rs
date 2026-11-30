@@ -40,6 +40,8 @@ pub(super) struct Place<'a> {
     /// The game, then its overlays.
     pub game: &'a [std::path::PathBuf],
     pub folders: &'a std::collections::BTreeMap<String, std::path::PathBuf>,
+    /// `--accept-overlay` for the pinned overlays the player chose to use.
+    pub accept: &'a [String],
 }
 
 /// The Add-ons page's Variant manager.
@@ -61,6 +63,7 @@ pub(super) fn manager_ui(
             .iter()
             .map(|(id, dir)| (id.clone(), dir.clone()))
             .collect(),
+        accept: place.accept.to_vec(),
         tool: crate::find_tool("c2-pc", tools),
     };
     state.preview.update(&inputs, ui.ctx());

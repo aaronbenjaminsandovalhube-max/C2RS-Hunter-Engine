@@ -431,6 +431,7 @@ impl Editor {
         ui: &mut egui::Ui,
         handle: &mut crate::jobs::Handle,
         tools: Option<&std::path::Path>,
+        accept: &[String],
     ) {
         let game = self.draft.game_dirs();
         self.extras.species_ui(
@@ -439,6 +440,7 @@ impl Editor {
             &self.path,
             &game,
             &self.draft.folders,
+            accept,
             handle,
             tools,
         )

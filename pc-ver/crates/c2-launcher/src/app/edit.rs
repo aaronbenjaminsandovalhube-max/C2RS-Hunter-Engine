@@ -144,7 +144,10 @@ impl Launcher {
                 ui.add_space(6.0);
                 if let Some(e) = &mut self.ui.recipe_edit {
                     let tools = self.cfg.tools.clone();
-                    panel(ui, |ui| e.species_ui(ui, &mut self.job, tools.as_deref()));
+                    let accept = self.cfg.accept_overlay_args(&e.to_use(true));
+                    panel(ui, |ui| {
+                        e.species_ui(ui, &mut self.job, tools.as_deref(), &accept)
+                    });
                 }
             }
             _ => {

@@ -1,6 +1,8 @@
 //! The launcher's screens and entry points, without game data.
 use super::*;
 
+mod overlay;
+
 fn launcher() -> Launcher {
     Launcher {
         cfg: Config::default(),

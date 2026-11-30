@@ -75,6 +75,7 @@ impl Launcher {
                     game,
                     &crate::config::data_dir().join("recipes"),
                     self.cfg.base_accepted(&r.path, r.game.as_deref()),
+                    &self.cfg.accept_overlay_args(r),
                 ) {
                     Ok(input) => input,
                     Err(e) => {
@@ -210,6 +211,7 @@ impl Launcher {
                 &games,
                 &crate::config::data_dir().join("recipes"),
                 self.cfg.base_accepted(&r.path, r.game.as_deref()),
+                &self.cfg.accept_overlay_args(r),
             ) else {
                 return Vec::new();
             };
@@ -310,6 +312,7 @@ impl Launcher {
                 &games,
                 &crate::config::data_dir().join("recipes"),
                 self.cfg.base_accepted(&r.path, r.game.as_deref()),
+                &self.cfg.accept_overlay_args(r),
             ) {
                 Ok(input) => input,
                 Err(e) => {
@@ -385,6 +388,7 @@ impl Launcher {
                 args.extend(["--overlay".into(), overlay.display().to_string()]);
             }
             args.extend(r.mods_args());
+            args.extend(self.cfg.accept_overlay_args(r));
             args.extend(["--out".into(), work.display().to_string()]);
             let out = self
                 .cfg

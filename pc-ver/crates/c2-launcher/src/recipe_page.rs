@@ -5,6 +5,7 @@
 //! taken from a folder. Once used, play and the 3DS and Wii U builds go by
 //! the recipe (`config::RecipeUse`).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use c2_mods::recipe::{self, Base, Located, Recipe, RecipeMod};
@@ -13,6 +14,9 @@ use eframe::egui::{self, RichText};
 use crate::app::{help, panel};
 use crate::config::RecipeUse;
 use crate::theme;
+
+mod overlay;
+pub use overlay::Differs;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -44,6 +48,10 @@ pub struct Row {
     /// The folder came from the last session and its check is still running:
     /// a search hit may replace it. A folder the player picked is not replaced.
     pub remembered: bool,
+    /// A pinned overlay's folder that differs and may be used anyway.
+    pub differs: Option<Differs>,
+    /// The player chose to use that folder although it differs.
+    pub accept: bool,
 }
 
 pub(crate) enum Msg {
@@ -100,6 +108,8 @@ pub struct Page {
     /// The game folder the player accepted before (kept by the launcher):
     /// the box starts ticked for that folder only.
     accepted_for: Option<PathBuf>,
+    /// The folder accepted before for each pinned overlay, by id.
+    overlays_accepted_for: BTreeMap<String, PathBuf>,
     requests: Vec<crate::jobs::recipe::Check>,
 }
 
@@ -143,6 +153,8 @@ impl Page {
                 folder: used.and_then(|u| u.folders.get(&m.id).cloned()),
                 status: Status::Unset,
                 remembered: false,
+                differs: None,
+                accept: false,
             })
             .collect();
         let mut p = Page {
@@ -160,6 +172,7 @@ impl Page {
             fallback: None,
             accept_base: false,
             accepted_for: None,
+            overlays_accepted_for: BTreeMap::new(),
             requests: Vec::new(),
         };
         for i in 0..p.rows.len() {
@@ -184,11 +197,12 @@ impl Page {
     }
 
     /// Every entry has its folder, matching, and the game is the recipe's
-    /// base (its hash list), or the player accepted a different version.
-    /// Launch protection: a wrong game is never played or built silently.
+    /// base (its hash list), or the player accepted a different version of
+    /// the base or of a pinned overlay. Launch protection: a wrong game is
+    /// never played or built silently.
     pub fn ready(&self) -> bool {
         (matches!(self.base_status, Status::Ok(_)) || self.base_accepted())
-            && self.rows.iter().all(|r| matches!(r.status, Status::Ok(_)))
+            && self.rows.iter().all(Row::usable)
     }
 
     /// The game differs from the recipe's base, and the player said to use
@@ -243,6 +257,8 @@ impl Page {
         row.folder = Some(dir.clone());
         row.status = Status::Checking;
         row.remembered = false;
+        row.differs = None;
+        row.accept = row.accepted_before(&self.overlays_accepted_for);
         self.requests.push(crate::jobs::recipe::Check::Row {
             index: i,
             dir,
@@ -305,6 +321,9 @@ impl Page {
         let open: Vec<usize> = (0..self.rows.len())
             .filter(|&i| {
                 let r = &self.rows[i];
+                if r.held() {
+                    return false;
+                }
                 match r.status {
                     Status::Ok(_) => false,
                     Status::Checking => r.remembered,
@@ -359,16 +378,13 @@ impl Page {
                             r.folder = Some(dir);
                             r.status = status_of(&l);
                             r.remembered = false;
+                            r.checked(&l);
                         }
                     }
                 }
                 Msg::Scanned(n) => {
                     self.scanning = self.scanning.saturating_sub(1);
-                    let left = self
-                        .rows
-                        .iter()
-                        .filter(|r| !matches!(r.status, Status::Ok(_)))
-                        .count();
+                    let left = self.rows.iter().filter(|r| !r.usable()).count();
                     self.note = Some(format!("{n} found there; {left} still to find."));
                 }
                 Msg::Base(s) => self.base_status = s,
@@ -417,10 +433,7 @@ impl Page {
         if self.working() {
             return Vec::new();
         }
-        self.rows
-            .iter()
-            .filter(|r| !matches!(r.status, Status::Ok(_)))
-            .collect()
+        self.rows.iter().filter(|r| !r.usable()).collect()
     }
 
     /// The downloads still to get, each with its author and download page.
@@ -639,7 +652,10 @@ impl Page {
         if let Some(r) = clear.and_then(|i| self.rows.get_mut(i)) {
             r.folder = None;
             r.status = Status::Unset;
+            r.differs = None;
+            r.accept = false;
         }
+        self.overlays_ui(ui);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let ready = self.ready() && !self.working();
@@ -653,7 +669,9 @@ impl Page {
                     )
                     .fill(theme::green()),
                 )
-                .on_disabled_hover_text("Every entry needs its folder, matching (ok).")
+                .on_disabled_hover_text(
+                    "Every entry needs its folder, matching (ok) or chosen to be used anyway.",
+                )
                 .clicked()
             {
                 ask = Ask::Use;
@@ -671,11 +689,7 @@ impl Page {
             if ui.button("Cancel").clicked() {
                 ask = Ask::Close;
             }
-            let left = self
-                .rows
-                .iter()
-                .filter(|r| !matches!(r.status, Status::Ok(_)))
-                .count();
+            let left = self.rows.iter().filter(|r| !r.usable()).count();
             if left > 0 {
                 ui.label(RichText::new(format!("{left} to go")).color(theme::dim()));
             }

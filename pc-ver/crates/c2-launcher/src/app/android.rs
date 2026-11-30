@@ -333,6 +333,7 @@ impl Launcher {
         }
         args.extend(r.mods_args());
         args.extend(self.cfg.accept_base_args(r));
+        args.extend(self.cfg.accept_overlay_args(r));
         args.extend(["--out".into(), work.display().to_string()]);
         let out = self
             .cfg

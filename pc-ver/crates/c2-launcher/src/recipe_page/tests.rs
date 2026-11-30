@@ -1,6 +1,8 @@
 //! The recipe page's checks, on synthetic games and recipes.
 use super::*;
 
+mod overlay;
+
 fn settle(p: &mut Page) {
     let mut handle = crate::jobs::Handle::default();
     for _ in 0..500 {
@@ -320,6 +322,8 @@ mod job_tests {
             folder: None,
             status: Status::Unset,
             remembered: false,
+            differs: None,
+            accept: false,
         });
         p.check_row(0, temp.0.join("missing"));
         let mut handle = crate::jobs::Handle::default();

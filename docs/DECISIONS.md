@@ -9557,14 +9557,30 @@ Nothing here has been seen in a headset.
 
 | Ceiling | Value | Why this value | Largest seen locally |
 | --- | --- | --- | --- |
-| Picture pixels (TGA, CRT) | 8192 x 8192 | As the PNG reader's | 2048 x 2048 |
+| Picture pixels (TGA, CRT, PNG) | 8192 x 8192 | One constant with the PNG reader's | 2048 x 2048 |
+| The same, for a 3DS or Wii U | 4096 x 4096 | Half on each side: less memory | 2048 x 2048 |
 | Model texture rows (phone import) | 4096 | A 1:16 picture | 256 |
 | Area atlas tiles | 1024 | `Hunt.h: Textures[1024]` | 256 |
 | Area objects, ambients, random sounds | 256 each | `Hunt.h: MObjects`, `Ambient`, `RandSound` | 40 |
 | One converted sound | 64 MiB | 25 minutes at 22050 Hz mono | 7.6 MiB |
 
-  The local data: loose and zipped game and add-on files, the TGA and WAV members of the RAR archives, and
-  both phone packages.
+  The local data: loose and zipped game and add-on files, the TGA, PNG and WAV members of the RAR archives,
+  both phone packages and the games built from them. No TGA or PNG in it, game file or not, is over 4096 on
+  a side.
+- **3DS and Wii U.** `CONSOLE_MAX_IMAGE_PIXELS`, counted in pixels as the default is. Console code asks for
+  it by name (`tga::parse_console`, `mobile::decode_png_console`, `skin_pictures::layer_console`); neither
+  the build target nor the pointer width selects it, so every other platform keeps the default. A target
+  `cfg` would miss the PC tools that prepare console data, and a Cargo feature would lower the PC's ceiling
+  under `--all-features`. `clippy.toml` in `3ds-ver` and `wiiu-ver/perf-probe` forbids the default readers
+  there.
+- **Where the console ceiling applies.** The Wii U app's pictures; `c2-cook`, every target (menu pictures,
+  Field Guide skin pictures, the scope mask's PNG); the 3DS and Wii U home-menu art made by the launcher and
+  the console builders (TGA and phone PNG). The 3DS app decodes no picture files: its cooked textures are at
+  most 1024 a side.
+- **Where it does not.** `c2-cook --target wiiu` copies game files undecoded, so a larger picture reaches
+  the card and the app leaves it out. The phone-package import builds one game folder for every platform and
+  keeps the default; the cooker and the Wii U app then apply theirs to what they read. A larger picture is
+  treated as an unreadable one: left blank or out, and reported only for skin pictures.
 - **Behaviour.** A file past a ceiling is an error, as other bad counts are; the cooker leaves such a sound
   out and says so. A sprite wider or taller than its atlas, or past its right edge, is not drawn (before, it
   could read into the next row); rows past the bottom still repeat the last one. A home-menu logo taller

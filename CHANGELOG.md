@@ -37,7 +37,7 @@
   Kings' DP12 Pitbull: it picks among the menu's weapons, as the 3DS and Wii U do.
 - A damaged or hostile picture, sound or phone-game file that claims an enormous size is now refused (a
   sound is left out of a console game) instead of crashing the app or tool, and a malformed sound no longer
-  hangs the 3DS or Wii U.
+  hangs the 3DS or Wii U. Pictures may be up to 8192 x 8192; for the 3DS and Wii U, up to 4096 x 4096.
 
 ### Internal
 

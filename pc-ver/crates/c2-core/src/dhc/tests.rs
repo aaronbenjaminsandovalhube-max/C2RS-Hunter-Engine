@@ -349,7 +349,12 @@ fn deploy_needs_targets_and_arms_then_runs_its_sequence() {
     t.act(Action::Pick(1));
     t.act(Action::Deploy);
     assert_eq!(t.screen, Screen::Deploy);
-    assert!(t.deploy_log()[0].contains("Fern Valley / DAY"));
+    let log = t.deploy_log();
+    assert!(log[0].contains("Fern Valley / DAY"));
+    // Prices only limit the picks: nothing is taken from the account, and
+    // the log doesn't say so.
+    assert!(log.iter().any(|l| l.starts_with("> PERMITS FILED: ")));
+    assert!(!log.iter().any(|l| l.contains("DEBITED")));
     t.step(DEPLOY_S / 2.0);
     assert!(t.take_outcome().is_none());
     assert!((t.deploy_progress() - 0.5).abs() < 1e-4);

@@ -812,7 +812,7 @@ impl Terminal {
             format!("> FLIGHT PLAN FILED: {area} / {time}"),
             format!("> PERMITS ISSUED: {}", l.animals.len()),
             format!("> ARMS CRATED: {}", l.weapons.len()),
-            format!("> ACCOUNT DEBITED: {} PTS", self.spent()),
+            format!("> PERMITS FILED: {} PTS", self.spent()),
             "> DROPSHIP DEPARTING...".into(),
         ];
         if self.hardcore {

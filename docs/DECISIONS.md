@@ -9842,3 +9842,9 @@ and the end of a hunt are the original's, with its timing.
 On the equipment stage the two bottom-bar buttons change places on PC and Android: **BEGIN HUNT** is at the far
 right and the observer button left of it. Sizes, keys and pad buttons are unchanged.
 
+## 2026-11-30 — The deploy log files permits instead of debiting the account
+
+The DHC OS deploy sequence printed "ACCOUNT DEBITED: N PTS", but nothing is taken: prices only limit what may be
+picked, and the score is only ever added to. With **Try again** repeating hunts, the line now reads
+"PERMITS FILED: N PTS".
+

@@ -15,11 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use c2_core::dhc::guide::{Guide, Unlisted};
 use c2_core::dhc::prep::{Prep, PrepAction};
 use c2_core::dhc::terminal::{Action, MainItem, Outcome, Screen as TScreen, Terminal};
-use c2_core::dhc::{Catalog, Dhc, Item, Limits, Loadout, Rules, Tab};
+use c2_core::dhc::{Dhc, Item, Limits, Loadout, Rules, Tab};
 
 use super::*;
 
 pub(super) mod beeps;
+mod catalog;
 pub(super) mod crt;
 mod draw;
 mod file_view;
@@ -217,30 +218,7 @@ impl Menu {
     }
 
     pub(super) fn build_terminal(&self, boot: bool) -> TermView {
-        let mut map: [Vec<usize>; 4] = Default::default();
-        let mut lists: [Vec<Item>; 4] = Default::default();
-        for (ci, col) in self.columns.iter().enumerate().take(4) {
-            for &i in &col.order {
-                let mut it = Item::new(&col.names[i], col.prices[i]);
-                if ci == 0 {
-                    it.stem = self
-                        .areas
-                        .get(i)
-                        .and_then(|p| p.file_stem())
-                        .map(|s| s.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                }
-                lists[ci].push(it);
-                map[ci].push(i);
-            }
-        }
-        let [areas, animals, weapons, equipment] = lists;
-        let cat = Catalog {
-            areas,
-            animals,
-            weapons,
-            equipment,
-        };
+        let (cat, map) = catalog::catalog(&self.columns, &self.areas);
         // The limits the original setup screen applies.
         let inst = crate::instance_rules::get();
         let hc = &inst.hunt;

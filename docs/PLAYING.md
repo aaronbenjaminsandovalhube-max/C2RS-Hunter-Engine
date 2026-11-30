@@ -9,10 +9,10 @@ the source tree contain no game or mod files.
 ## Install
 
 Download the bundle for your system from the
-[v0.5.3 release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.5.3):
+[latest release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest):
 
-- **Windows (64-bit):** [windows.zip](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.5.3/windows.zip). See [Windows builds](WINDOWS.md) for details.
-- **Linux (x86-64, glibc 2.35 or newer; Ubuntu 22.04 or newer):** [linux.tar](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.5.3/linux.tar)
+- **Windows (64-bit):** [windows.zip](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest/download/windows.zip). See [Windows builds](WINDOWS.md) for details.
+- **Linux (x86-64, glibc 2.35 or newer; Ubuntu 22.04 or newer):** [linux.tar](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest/download/linux.tar)
 
 Extract the **whole archive** into a writable folder and keep the executables, `recipes/` and the
 other included files together. Then:
@@ -26,7 +26,9 @@ other included files together. Then:
   ./c2-launcher
   ```
 
-Choose **New instance**, select your own game folder as the base game, save, then press **Play**.
+Press **+ New** (in the **New instance** box), name the instance and press **OK**. On the **Base
+game** page, use **Choose game folder...** to select your own game folder, press **Save and exit**,
+then press **Play** on the instance.
 
 Linux still needs desktop/audio libraries and graphics drivers. Runtime packages and
 console-packaging requirements are in the [bundle guide](BUNDLE.md).
@@ -55,47 +57,57 @@ Windows source builds need Visual Studio Build Tools; see [Windows builds](WINDO
 
 ## The launcher
 
-The launcher sets up the game, manages mods, plays on PC, and provides the 3DS and Wii U packaging
-interfaces. It opens on **Instances**: one box per instance (a whole game: a base game, its add-ons
-and its choices), plus **New instance**. Each box shows the base game, the number of add-ons, a
-yellow **⚠ N missing** when files can't be found, and the time played (or **Unplayed**).
-**Import recipe…** copies in a recipe someone shared. **Settings** is the only other tab.
+The launcher sets up the game, manages mods, plays on PC, and packages instances for Windows,
+Android, the 3DS and the Wii U. It opens on **Instances**: one box per instance (a whole game: a
+base game, its add-ons and its choices), plus the **New instance** box with **+ New**. Each box shows
+the base game, the number of add-ons, a yellow **⚠ N missing** when files can't be found, and the
+time played (or **Unplayed**). **Import recipe...** copies in a recipe someone shared. **Settings**
+is the only other tab.
 
 - **Play** checks the instance's downloads and base game, builds the combined game (cached until
   something changes) and starts it. Missing downloads are listed with their download pages.
-- **Build** asks for a platform: **Windows** (experimental), **3DS** or **Wii U**. Output, packaging
-  and artwork choices are remembered separately for each instance.
+- **Build** asks for a platform: **Windows** (experimental), **Android**
+  ([Android](../android-ver/README.md)), **3DS** or **Wii U**. Output, packaging and artwork choices
+  are remembered separately for each instance.
 - **Options** (or a right click on the box): **Play Vanilla**, **Edit**, **Clone**, **Fix missing**,
-  **Export…** (the recipe to share, with its base game's hash list and patches), **Play in VR** and
-  **Delete**. **Fix missing** looks through the mod and add-on folders set in Settings and keeps
-  what it finds.
+  **Export...** (the recipe to share, with its base game's hash list and patches), **Play in VR**,
+  **Weapon hands...** (choose which parts of each weapon model are the hunter's arms; saved at once,
+  for every instance) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
+  Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
+  base game that can't be checked and one that differs.
 - **Play Vanilla** plays the instance without its enhanced rules (predation, custom flee limits,
   spawn rules, locked settings), with the same prices and saves; its hover text lists what is left
   out. It is greyed out for an instance that has none. The instance itself is not changed
   ([what is kept](RECIPE-SETTINGS.md)).
-- After **Import recipe…**, a recipe with enhanced rules lists them, each with **Remove** (taken
+- After **Import recipe...**, a recipe with enhanced rules lists them, each with **Remove** (taken
   out of the instance) and, for predation and custom flee limits, **Restore defaults** (kept on,
   with the built-in values). Both save the recipe the way **Edit** does, keeping its comments.
 
 **Edit** has these pages, with **Save**, **Save and exit**, **Discard changes** and **Cancel** at
-the bottom:
+the bottom. An instance made by **+ New** or **Clone** is removed by **Cancel** while it has never
+been saved.
 
-- **Base game:** the name and game folder: your Carnivores 2 (or Ice Age) folder, a game built from
-  your APK (**Build from my APK…**), or a standalone mod used as the base game on its own. The
-  folder is checked against the base game's file hashes. Pinned overlays (such as the Modder's
-  Edition), **Pick parts**, and the **Menu** choice live here too.
+- **Base game:** the name and game folder: your Carnivores 2 (or Ice Age) folder (**Choose game
+  folder...**), a game built from your APK (**Build from my APK...**), or a standalone mod used as the
+  base game on its own. The folder is checked against the base game's file hashes. Pinned overlays
+  (such as the Modder's Edition), the **Menu** choice and **Game modes** ([Survival](#survival)) are
+  here too.
 - **Add-ons:** standalone games (combined beside the base; **Pick parts** keeps only the areas,
   animals and weapons you want) and add-ons in load order, each with its folder. Animals can also be
   imported from Ice Age or the mobile games' APKs. Drop folders on the window to add them.
 - **Balance:** PC or phone rules, and every area, animal and weapon with its price and score, plus
   the starting points. **Refresh list** reads them again after other pages change. Changes stay in
   the instance and are never written into the game.
+- **Advanced:** shown after ticking **Settings** > **Advanced** > **Show the Advanced tab in the
+  instance editor**. It has the base game's own **Pick parts**, the times of day, locked settings,
+  spawn and weapon rules, **Add my weapon hands** and the experimental options.
 
 **Launch protection:** each instance keeps its own game folder. Play and the builds stop when that
 folder's files don't match the base game the recipe names (its SHA-256 hashes). Overlays are copied
 over the game afterwards and are not part of this check, so keep them in their own folders. Use the
 right folder, or tick **Use this game anyway** when it is another version of the same game; the
-instance remembers that choice for that folder. A recipe whose base game hash list
+instance remembers that choice for that folder. It is offered only for a game that was checked and
+differs, never with no game folder or one without `HUNTDAT`. A recipe whose base game hash list
 (`recipes/bases/`) is missing or broken is not played at all: restore the list, or remove `base`
 from the recipe to allow any game.
 
@@ -260,10 +272,11 @@ Nintendo ports keep their own mappings.
 
 ### Survival
 
-Survival is **off by default**: turn on Settings > Game modes > **Survival mode** in the launcher,
-and the main menu and the DHC OS terminal offer it (PC, Windows packages, and 3DS and Wii U packs
-built after the change). From the command line: `c2-pc play ... --offer-survival`, or
-`c2-cook ... --offer-survival` for a console pack. A game built from your APK always offers it.
+Survival is **off by default**: in the launcher, **Edit** the instance and tick **Base game** >
+**Game modes** > **Survival mode**, then **Save**. The main menu and the DHC OS terminal offer
+it (PC, Windows packages, and 3DS and Wii U packs built after the change). From the command line:
+`c2-pc play ... --offer-survival`, or `c2-cook ... --offer-survival` for a console pack. A game
+built from your APK always offers it.
 
 Survival offers **Classic** (stock animals; hidden on standalone rosters) and **Modded** (eligible
 stock and installed mod animals). Neither requires an APK. Waves use hunt-menu prices and a separate

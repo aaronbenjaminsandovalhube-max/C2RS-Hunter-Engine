@@ -543,6 +543,10 @@ impl HuntView {
         if self.dialog_open() {
             self.picker = None;
             self.held_pick = None;
+            self.flow.screens.touch = self.touch_last;
+        } else {
+            // No press carries over to the next screen.
+            self.pointer = Default::default();
         }
         self.apply(step);
     }

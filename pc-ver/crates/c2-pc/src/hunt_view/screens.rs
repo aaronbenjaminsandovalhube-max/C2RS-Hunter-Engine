@@ -109,11 +109,8 @@ impl HuntView {
         if self.flow.done {
             return;
         }
-        if !self.dialog_open() {
-            // The answer's own press is not a shot or a jump.
-            self.release_wait = true;
-            self.pointer = Default::default();
-        }
+        // The answer's own press is not a shot or a jump.
+        self.release_wait |= !self.dialog_open();
         let still = self.hunt.finished() && self.hunt.death.is_none();
         if !still {
             self.run_ticks(HuntInput::default(), dt);

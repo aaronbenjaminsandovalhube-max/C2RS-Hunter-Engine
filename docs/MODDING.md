@@ -430,6 +430,13 @@ prefers_hunter = true        # with priority = "custom": goes for you before oth
   eating, resting or chasing something else scares it only within 4 cells.
 - A predator eating a kill stops when it is shot, hears a shot or notices
   the hunter.
+- A carnivore swimming when it kills does not eat. It bites once, if its model
+  has a bite clip that works in water, and swims on; the body sinks and is not
+  scavenged. A swimming scavenger bites once at a body it reaches and leaves.
+  A bite clip is one named `bite`, `chomp` or `attack` (`att`, `atk`) that is
+  not a leap, or the T-Rex's kill clip (`Tx_kill`). The original's other
+  carnivores have none. A Modder's Edition animal needs the clip listed
+  in its `_RES.TXT` entry (`jumpAnim`, a kill type's `eatAnim`, any other).
 - A body left by a predator is not a trophy and scores nothing. After a
   minute, once you can't see it, it comes back as a new animal of its kind
   somewhere out of sight, so the map's population stays the same. Animals

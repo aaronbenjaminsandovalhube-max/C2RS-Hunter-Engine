@@ -13,6 +13,9 @@
 
 ### Fixed
 
+- Advanced Dinosaur Behavior: a carnivore that kills while swimming no longer plays the standing eating
+  animation in the water. It bites once, if its model has a clip for that, and swims on; the body sinks to
+  the bottom and is not scavenged. Swimming scavengers no longer stand eating either.
 - Modder's Edition water animals, waders and wary flyers with no score or trophy spot no longer count as
   trophies: no ship, score or trophy stand for them.
 - A shared recipe can no longer write files outside the recipes folder. Recipes naming such paths do not

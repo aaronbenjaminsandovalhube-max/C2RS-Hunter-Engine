@@ -9431,3 +9431,34 @@ Nothing here has been seen in a headset.
   "Sighted Shotgun") they take the third listed weapon and the PC takes the shotgun. The 3DS also
   counts menu entries that have no definition. Neither console path is changed here.
 - **Tests.** `c2-pc` `survival_weapon_tests` (7, synthetic); three fail on the previous choice.
+
+## Predation: a swimming carnivore does not feed (2026-11-29)
+
+- **Problem.** A carnivore that killed while swimming started its eating clip
+  (`feed`), which replaces the AI: it stood in the water at the height it
+  happened to have, without gravity, for the whole 12 s meal. Scavenging did
+  the same.
+- **Original.** The carnivores never eat on water: `AnimateRaptor`,
+  `AnimateVelo`, `AnimateSpin` and `AnimateCera` set the eating phase only
+  without `csONWATER` and play nothing in water. `AnimateTRex` sets `REX_EAT`
+  (`Tx_kill`) either way and keeps the swim height. The Modder's Edition Engine
+  (`AnimateHuntable`, `AnimateTRex`) plays no kill type on water.
+- **Decision** (`dino/predation/water.rs`). Swimming (flagged on water, or in
+  water deeper than the AI swims in), a carnivore has no meal. It plays one
+  bite clip at its swimming height, in place of the AI, then swims; a shot, a
+  noise or noticing the hunter ends it. Without such a clip it just goes on.
+  The hunting rest is unchanged.
+- **Bite clips**, read from the model: names containing `bite` or `chomp`,
+  else `attack`, `att` or `atk` (not horn, tail, claw, arm or kick), whose
+  lowest point never rises by more than half the first frame's height. Higher
+  ones are leaps; the matching clips in the models checked rise by at most
+  0.4 or by at least 1.0. The stock `Rap_jmp5`, `Vel_jmp5` and `So_jump` are
+  leaps and not named attacks. The T-Rex also uses its kill clip: stock, clip 9
+  when named a kill (as the original does on water); dialect, a listed
+  `Tx_kill`, the same clip, although that engine plays none on water. A dialect
+  species plays only clips its entry lists. Other hunter-staged `kill` clips
+  and ground `eat` clips are not bites.
+- **Bodies.** One a swimming carnivore kills over water sinks at about 2 m/s
+  (the death animations would put it on the bed at once) and is not scavenged;
+  respawn is unchanged. Herbivores' charges, shot animals and land kills are
+  as before. No random numbers are drawn.

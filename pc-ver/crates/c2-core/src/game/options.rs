@@ -2,6 +2,7 @@
 
 use crate::player::Controls;
 use c2_formats::bits::Bits;
+use c2_formats::rules::{Lock, Rules};
 
 /// Hunt options (from the menu / save file).
 #[derive(Debug, Clone, Copy)]
@@ -141,6 +142,42 @@ impl HuntOptions {
             self.half_tranq = false;
         }
         self
+    }
+
+    /// Applies the instance's locks on what the hunt shows
+    /// ([`Lock::CONTENT`]: blood and the death animation) over these
+    /// options, whatever the front end's settings and mode made of them.
+    pub fn apply_content_locks(&mut self, rules: &Rules) {
+        for l in Lock::CONTENT {
+            let Some(on) = rules.lock(l).map(|v| v != 0) else {
+                continue;
+            };
+            match l {
+                Lock::Blood => self.blood = on,
+                Lock::DeathAnimation => self.death_anim = on,
+                _ => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_locks_fix_blood_and_the_death_animation_only() {
+        let off = Rules::parse(b"lock blood 0\nlock death_animation 0\nlock teleport 1\n");
+        let mut o = HuntOptions::default();
+        o.apply_content_locks(&off);
+        assert!(!o.blood && !o.death_anim && !o.teleport);
+        let on = Rules::parse(b"lock blood 1\nlock death_animation 1\n");
+        o.apply_content_locks(&on);
+        assert!(o.blood && o.death_anim);
+        // Unlocked: the player's own stays.
+        o.blood = false;
+        o.apply_content_locks(&Rules::default());
+        assert!(!o.blood && o.death_anim);
     }
 }
 

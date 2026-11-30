@@ -2,7 +2,7 @@
 //! [`c2_formats::rules`]), read when the menu loads the pack: the times of
 //! day offered, the settings the instance fixes (the ones the 3DS has:
 //! mobile map, teleport, all dinos huntable, multi ammo, advanced observer,
-//! the secret animals' count
+//! the secret radar, blood, the death animation, the secret animals' count
 //! and the survival budget), animals kept off the hunt menu, and the spawn
 //! rules a hunt applies.
 //!
@@ -45,6 +45,8 @@ fn field(s: &mut Settings, l: Lock) -> Option<&mut bool> {
         Lock::MultiAmmo => &mut s.multi_ammo,
         Lock::AdvancedObserver => &mut s.free_observer,
         Lock::SecretRadar => &mut s.secret_radar,
+        Lock::Blood => &mut s.blood,
+        Lock::DeathAnimation => &mut s.death_anim,
         _ => return None,
     })
 }

@@ -107,7 +107,7 @@ impl HuntView {
             c2_formats::bits::Bits::from(setup.weapons)
         };
         let weapons = Weapons::new(infos.to_vec(), anims.to_vec(), carried, setup.double_ammo);
-        let opts = hunt_options(&room.options, setup);
+        let opts = instance_options(&room.options, setup);
         let own_snow = area.snow;
         let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
         if !trophy && setup.survival.is_none() {
@@ -229,6 +229,15 @@ fn log_targets(herd: &Herd, setup: &HuntSetup) {
     }
 }
 
+/// [`hunt_options`] with the instance's locks on blood and the death
+/// animation, read from the game being played, so they hold however the hunt
+/// was started (`play`, `hunt`, any mode).
+fn instance_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions {
+    let mut opts = hunt_options(o, setup);
+    opts.apply_content_locks(&crate::instance_rules::read(huntdat_of(setup)));
+    opts
+}
+
 /// The hunt's options from the save's and the PC's settings.
 fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions {
     let trophy = setup.trophy();
@@ -288,14 +297,19 @@ fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions 
     opts
 }
 
-/// The instance's settings on a hunt: predation (`_PREDATION.TXT`, when the
-/// recipe turns it on), bounded fleeing, the secret animals' cap, then its spawn rules.
-fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup) {
-    let huntdat = setup
+/// The data folder of the game `setup`'s map belongs to.
+fn huntdat_of(setup: &HuntSetup) -> &Path {
+    setup
         .map
         .parent()
         .and_then(|p| p.parent())
-        .unwrap_or(Path::new("."));
+        .unwrap_or(Path::new("."))
+}
+
+/// The instance's settings on a hunt: predation (`_PREDATION.TXT`, when the
+/// recipe turns it on), bounded fleeing, the secret animals' cap, then its spawn rules.
+fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup) {
+    let huntdat = huntdat_of(setup);
     // Advanced behavior (`_BEHAVIOR.TXT`, when the instance turns a part
     // on): awareness, and creature behavior's senses, capabilities and
     // friend and foe lists.
@@ -394,6 +408,9 @@ fn apply_instance(hunt: &mut Hunt, area: &c2_core::area::Area, setup: &HuntSetup
 }
 
 #[cfg(test)]
+mod content_lock_tests;
+
+#[cfg(test)]
 mod radar_lock_tests {
     use super::*;
     use crate::settings::PcSettings;
@@ -401,7 +418,7 @@ mod radar_lock_tests {
     use c2_formats::rules::Rules;
 
     /// A `HUNTDAT` folder holding `rules` as `_RULES.TXT`.
-    fn huntdat(name: &str, rules: &str) -> std::path::PathBuf {
+    pub(super) fn huntdat(name: &str, rules: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir()
             .join(format!("c2rs-radar-lock-{name}-{}", std::process::id()))
             .join("HUNTDAT");
@@ -410,7 +427,7 @@ mod radar_lock_tests {
         dir
     }
 
-    fn setup(pc: PcSettings) -> HuntSetup {
+    pub(super) fn setup(pc: PcSettings) -> HuntSetup {
         HuntSetup {
             game_dir: PathBuf::new(),
             map: PathBuf::from("HUNTDAT/AREAS/AREA1.MAP"),

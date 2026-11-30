@@ -49,10 +49,19 @@ pub enum Lock {
     /// Whether huntable animals nothing marks, and picked animals marked
     /// `radar = FALSE`, still show on the radar (blue).
     SecretRadar,
+    /// Blood sprays and wounded animals' trails.
+    Blood,
+    /// The death camera, with the kill animation it shows (off: a black
+    /// screen and the prompt at once).
+    DeathAnimation,
 }
 
 impl Lock {
-    pub const ALL: [Lock; 9] = [
+    /// The locks on what a hunt shows rather than how it plays: kept in
+    /// Play Vanilla and in force in every mode, on every platform.
+    pub const CONTENT: [Lock; 2] = [Lock::Blood, Lock::DeathAnimation];
+
+    pub const ALL: [Lock; 11] = [
         Lock::DynamicTime,
         Lock::AdvancedObserver,
         Lock::MultiAmmo,
@@ -62,6 +71,8 @@ impl Lock {
         Lock::SecretDinos,
         Lock::SurvivalBudget,
         Lock::SecretRadar,
+        Lock::Blood,
+        Lock::DeathAnimation,
     ];
 
     /// The file's (and the recipe's) name for it.
@@ -76,6 +87,8 @@ impl Lock {
             Lock::SecretDinos => "secret_dinos",
             Lock::SurvivalBudget => "survival_budget",
             Lock::SecretRadar => "secret_radar",
+            Lock::Blood => "blood",
+            Lock::DeathAnimation => "death_animation",
         }
     }
 
@@ -88,6 +101,11 @@ impl Lock {
     /// An on/off setting (the rest are numbers).
     pub fn is_switch(self) -> bool {
         !matches!(self, Lock::SecretDinos | Lock::SurvivalBudget)
+    }
+
+    /// One of [`Lock::CONTENT`].
+    pub fn is_content(self) -> bool {
+        Lock::CONTENT.contains(&self)
     }
 }
 
@@ -422,5 +440,27 @@ mod tests {
         // A file from before the lock existed: nothing locked.
         let old = Rules::parse(b"lock teleport 1\n");
         assert!(!old.is_locked(Lock::SecretRadar));
+    }
+
+    #[test]
+    fn the_blood_and_death_animation_locks_round_trip() {
+        let r = Rules::parse(b"lock death_animation 0\nlock blood 0\n");
+        assert_eq!(r.locks, [(Lock::Blood, 0), (Lock::DeathAnimation, 0)]);
+        assert_eq!(Rules::parse(r.to_text().as_bytes()), r);
+        assert!(r
+            .to_text()
+            .contains("lock blood 0\nlock death_animation 0\n"));
+        // Locked on, as the other switches may be.
+        let on = Rules::parse(b"lock blood 1\n");
+        assert_eq!(on.lock(Lock::Blood), Some(1));
+        assert!(!on.is_locked(Lock::DeathAnimation));
+        for l in Lock::ALL {
+            assert_eq!(Lock::from_key(l.key()), Some(l));
+            assert_eq!(
+                l.is_content(),
+                matches!(l, Lock::Blood | Lock::DeathAnimation)
+            );
+        }
+        assert!(Lock::CONTENT.iter().all(|l| l.is_switch()));
     }
 }

@@ -619,6 +619,71 @@ fn experimental_clock_is_saved_and_fits_settings_page() {
     assert_eq!(restored.choice.dynamic_time, 1);
 }
 
+/// An install locking blood and the death animation: both are fixed whatever
+/// the settings file says, their rows are hidden, and the file keeps the
+/// player's own.
+#[test]
+fn locked_blood_and_death_camera_are_fixed_hidden_and_keep_the_players_own() {
+    for (lock, own) in [(0u32, 1u32), (1, 0)] {
+        let mut mem = c2_vfs::MemBackend::new();
+        mem.insert(
+            "HUNTDAT/_RES.TXT",
+            b"weapons {\n}\ncharacters {\n}\n".to_vec(),
+        );
+        mem.insert(
+            "HUNTDAT/_RULES.TXT",
+            format!("lock blood {lock}\nlock death_animation {lock}\n").into_bytes(),
+        );
+        let mut vfs = c2_vfs::Vfs::new();
+        vfs.push("game", Box::new(mem));
+        let inst = install::Install::open(vfs, install::Info::default()).expect("rules");
+        let saved = format!("blood={own}\ndeath_anim={own}\n");
+        // The console's order: the install, then the settings file.
+        let mut m = Menu::new(font());
+        m.set_install(inst);
+        m.load_settings(&saved);
+        assert_eq!((m.choice.blood, m.choice.death_anim), (lock, lock));
+        m.page = Page::Settings;
+        let rows = m.items();
+        assert!(!rows
+            .iter()
+            .any(|(id, _)| matches!(id, Id::Blood | Id::DeathCam)));
+        assert!(rows.iter().any(|(id, _)| *id == Id::Ambient));
+        let text = m.settings_text();
+        assert!(text.contains(&format!("\nblood={own}\n")), "{text}");
+        assert!(text.contains(&format!("\ndeath_anim={own}\n")), "{text}");
+        // Another game on the card, unlocked: the player's own again.
+        let mut free = Menu::new(font());
+        free.load_settings(&text);
+        assert_eq!((free.choice.blood, free.choice.death_anim), (own, own));
+    }
+}
+
+/// Survival and the trophy room take only the locks that hold in every mode.
+#[test]
+fn content_locks_apply_outside_a_hunt() {
+    let r =
+        c2_formats::rules::Rules::parse(b"lock blood 0\nlock death_animation 0\nlock teleport 1\n");
+    for mode in [
+        hunt_setup::MODE_HUNT,
+        hunt_setup::MODE_SURVIVAL,
+        hunt_setup::MODE_TROPHY,
+    ] {
+        let mut c = hunt_setup::HuntChoice {
+            mode,
+            ..Default::default()
+        };
+        hunt_setup::apply_content_locks(&mut c, &r);
+        assert_eq!((c.blood, c.death_anim, c.teleport), (0, 0, 0));
+        let own = hunt_setup::HuntChoice {
+            mode,
+            ..Default::default()
+        };
+        let stored = hunt_setup::unlock(&c, &own, &r);
+        assert_eq!((stored.blood, stored.death_anim), (1, 1));
+    }
+}
+
 #[test]
 fn night_equipment_is_only_offered_for_dynamic_time() {
     let mut m = Menu::new(font());

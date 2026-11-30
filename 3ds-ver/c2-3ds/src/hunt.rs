@@ -405,7 +405,7 @@ fn new_hunt(
     };
     let (infos, anims): (Vec<_>, Vec<_>) = weapon_info.iter().cloned().unzip();
     let weapons = Weapons::new(infos, anims, carried, setup.double_ammo);
-    let opts = HuntOptions {
+    let mut opts = HuntOptions {
         targets: setup.targets,
         radar: o.radar != 0,
         secret_radar: setup.secret_radar,
@@ -452,6 +452,8 @@ fn new_hunt(
         distant_every: crate::settings::distant_every(),
         no_call_bonus: setup.roamers.iter().map(|r| r.slot + 10).collect(),
     };
+    // The instance's locks on blood and the death animation, in every mode.
+    opts.apply_content_locks(&crate::instance_rules::get());
     let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
     hunt.ship_anim_ms = ship_ms;
     // The area's snow (Ice Age), thinner than on PC.

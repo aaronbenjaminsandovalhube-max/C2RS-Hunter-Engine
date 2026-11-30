@@ -86,6 +86,12 @@ pub struct Locks {
     pub survival_budget: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secret_radar: Option<bool>,
+    /// Blood sprays and trails. Kept in Play Vanilla ([`Lock::CONTENT`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blood: Option<bool>,
+    /// The death camera. Kept in Play Vanilla ([`Lock::CONTENT`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death_animation: Option<bool>,
 }
 
 /// One locked setting's value, as the file keeps it.
@@ -111,6 +117,17 @@ impl Locks {
             Lock::SecretDinos => LockValue::Number(&mut self.secret_dinos),
             Lock::SurvivalBudget => LockValue::Number(&mut self.survival_budget),
             Lock::SecretRadar => LockValue::Switch(&mut self.secret_radar),
+            Lock::Blood => LockValue::Switch(&mut self.blood),
+            Lock::DeathAnimation => LockValue::Switch(&mut self.death_animation),
+        }
+    }
+
+    /// Only the locks Play Vanilla keeps ([`Lock::CONTENT`]).
+    pub fn content(&self) -> Locks {
+        Locks {
+            blood: self.blood,
+            death_animation: self.death_animation,
+            ..Locks::default()
         }
     }
 
@@ -362,5 +379,32 @@ mod tests {
         assert_eq!(old.locks.secret_radar, None);
         assert!(!old.to_format(&[]).is_locked(Lock::SecretRadar));
         assert!(Rules::default().is_empty());
+    }
+
+    #[test]
+    fn the_blood_and_death_animation_locks_reach_the_rules_file() {
+        let r: Rules =
+            toml::from_str("[locks]\nblood = false\ndeath_animation = false\nteleport = true\n")
+                .expect("recipe");
+        let f = r.to_format(&[]);
+        assert_eq!(
+            f.locks,
+            [
+                (Lock::Teleport, 1),
+                (Lock::Blood, 0),
+                (Lock::DeathAnimation, 0)
+            ]
+        );
+        assert_eq!(fmt::Rules::parse(f.to_text().as_bytes()).locks, f.locks);
+        let text = toml::to_string(&r).expect("toml");
+        assert_eq!(toml::from_str::<Rules>(&text).expect("again"), r);
+        assert_eq!(
+            r.locks.content().list(),
+            [(Lock::Blood, 0), (Lock::DeathAnimation, 0)]
+        );
+        // Alone, they write the file; unlocked, nothing.
+        let on: Rules = toml::from_str("[locks]\nblood = true\n").expect("recipe");
+        assert!(!on.is_empty());
+        assert_eq!(on.to_format(&[]).locks, [(Lock::Blood, 1)]);
     }
 }

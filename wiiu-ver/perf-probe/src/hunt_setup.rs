@@ -270,6 +270,8 @@ fn lock_field(c: &mut HuntChoice, l: c2_formats::rules::Lock) -> Option<&mut u32
         Lock::DynamicTime => &mut c.dynamic_time,
         Lock::MultiAmmo => &mut c.multi_ammo,
         Lock::AdvancedObserver => &mut c.free_observer,
+        Lock::Blood => &mut c.blood,
+        Lock::DeathAnimation => &mut c.death_anim,
         Lock::SecretDinos | Lock::SurvivalBudget => return None,
     })
 }
@@ -283,6 +285,16 @@ pub fn apply_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
         }
     }
     c.time = r.allowed_time(c.time as usize) as u32;
+}
+
+/// The locks that hold in every mode, the trophy room and survival
+/// included: blood and the death animation.
+pub fn apply_content_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
+    for l in c2_formats::rules::Lock::CONTENT {
+        if let (Some(v), Some(f)) = (r.lock(l), lock_field(c, l)) {
+            *f = u32::from(v != 0);
+        }
+    }
 }
 
 /// `c` with the locked settings back at the player's own (`own`), for the
@@ -330,6 +342,7 @@ pub fn load_error_text(status: i32) -> String {
 /// survival's fixed area, weapon and kit.
 fn effective(install: &Install, choice: &HuntChoice) -> Result<HuntChoice, i32> {
     let mut fixed = *choice;
+    apply_content_locks(&mut fixed, &install.inst);
     if choice.mode == MODE_HUNT {
         apply_locks(&mut fixed, &install.inst);
     }

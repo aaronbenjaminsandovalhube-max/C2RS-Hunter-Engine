@@ -244,6 +244,8 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
         Id::DynamicTime => Lock::DynamicTime,
         Id::MultiAmmo => Lock::MultiAmmo,
         Id::FreeObserver => Lock::AdvancedObserver,
+        Id::Blood => Lock::Blood,
+        Id::DeathCam => Lock::DeathAnimation,
         _ => return None,
     })
 }

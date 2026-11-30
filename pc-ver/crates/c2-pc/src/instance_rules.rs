@@ -69,6 +69,8 @@ fn field(s: &mut PcSettings, l: Lock) -> &mut i32 {
         Lock::SecretDinos => &mut s.secret_dinos,
         Lock::SurvivalBudget => &mut s.survival_budget,
         Lock::SecretRadar => &mut s.secret_radar,
+        Lock::Blood => &mut s.blood,
+        Lock::DeathAnimation => &mut s.death_anim,
     }
 }
 
@@ -147,6 +149,8 @@ pub fn lock_of(label: &str) -> Option<Lock> {
         "Total number of secret dinos on map" => Lock::SecretDinos,
         "Survival starting budget" => Lock::SurvivalBudget,
         "Secret dinos on radar" => Lock::SecretRadar,
+        "Blood" => Lock::Blood,
+        "Death animation" => Lock::DeathAnimation,
         _ => return None,
     })
 }
@@ -181,6 +185,29 @@ mod tests {
         assert_eq!(stored.teleport, own.teleport);
         assert_eq!(stored.dynamic_time, 1);
         assert_eq!(stored.blood, 0, "unlocked changes are kept");
+    }
+
+    #[test]
+    fn blood_and_death_animation_locks_keep_the_players_own() {
+        for (value, own_value) in [(0, 1), (1, 0)] {
+            let r = Rules::parse(
+                format!("lock blood {value}\nlock death_animation {value}\n").as_bytes(),
+            );
+            let own = PcSettings {
+                blood: own_value,
+                death_anim: own_value,
+                ..PcSettings::default()
+            };
+            let s = apply(own, &r);
+            assert_eq!((s.blood, s.death_anim), (value, value));
+            assert_eq!(unapply(s, &own, &r), own, "the file keeps the player's");
+            // A Play Vanilla session over it leaves both in force and stores
+            // the player's own.
+            let classic = crate::classic::apply(s);
+            assert_eq!((classic.blood, classic.death_anim), (value, value));
+            let stored = crate::classic::unapply(unapply(classic, &own, &r), &own);
+            assert_eq!(stored, own);
+        }
     }
 
     #[test]
@@ -258,10 +285,15 @@ mod tests {
                 "Total number of secret dinos on map",
                 "Survival starting budget",
                 "Secret dinos on radar",
+                "Blood",
+                "Death animation",
             ]
             .into_iter()
             .find(|n| lock_of(n) == Some(l));
             assert!(label.is_some(), "{l:?}");
+            // The label names a row the options screens have.
+            let row = format!("\"{}\"", label.unwrap_or_default());
+            assert!(include_str!("menu/options.rs").contains(&row), "{l:?}");
         }
     }
 }

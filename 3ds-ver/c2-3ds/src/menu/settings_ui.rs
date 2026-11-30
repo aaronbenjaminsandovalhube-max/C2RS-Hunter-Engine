@@ -55,6 +55,8 @@ impl Tog {
             Tog::MultiAmmo => Some(Lock::MultiAmmo),
             Tog::FreeObserver => Some(Lock::AdvancedObserver),
             Tog::SecretRadar => Some(Lock::SecretRadar),
+            Tog::Blood => Some(Lock::Blood),
+            Tog::DeathAnim => Some(Lock::DeathAnimation),
             _ => None,
         }
     }

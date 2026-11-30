@@ -3,7 +3,8 @@
 //! uses. The field-by-field treatment is in `docs/RECIPE-SETTINGS.md`.
 //!
 //! Game-defining parts (files, balance, weapon restrictions, skips, menu,
-//! pictures, tuning, variants, times of day, hidden animals) always stay.
+//! pictures, tuning, variants, times of day, hidden animals) always stay, and
+//! so do the blood and death animation locks ([`Lock::CONTENT`]).
 
 use c2_formats::rules::Lock;
 
@@ -149,6 +150,8 @@ fn lock_label(l: Lock) -> &'static str {
         Lock::SecretDinos => "secret dinos",
         Lock::SurvivalBudget => "survival budget",
         Lock::SecretRadar => "secret dinos on radar",
+        Lock::Blood => "blood",
+        Lock::DeathAnimation => "death animation",
     }
 }
 
@@ -196,8 +199,10 @@ pub fn advanced_summary(r: &Recipe) -> Vec<Advanced> {
 
 /// The recipe a classic build uses: `r` without predation, custom flee
 /// limits, advanced behavior, the hardcore hunt ruleset, the DHC terminal's rules, world zones,
-/// spawn rules, scuba gear and locks. Everything else, `times` and `hidden`
-/// included, is kept, so the classic `_RULES.TXT` holds only those.
+/// spawn rules, scuba gear and locks other than [`Lock::CONTENT`] (blood and
+/// the death animation, which a classic session may not bypass). Everything
+/// else, `times` and `hidden` included, is kept, so the classic `_RULES.TXT`
+/// holds only those and the two locks.
 pub fn classic_recipe(r: &Recipe) -> Recipe {
     let mut c = r.clone();
     let s = &mut c.settings;
@@ -210,7 +215,7 @@ pub fn classic_recipe(r: &Recipe) -> Recipe {
     s.rules.areas.clear();
     s.rules.secrets.clear();
     s.rules.scuba_gear = false;
-    s.rules.locks = Default::default();
+    s.rules.locks = s.rules.locks.content();
     // The species registry is not an enhancement: Play Vanilla keeps the
     // instance's level, so both record kills the same way (D40).
     c
@@ -230,6 +235,32 @@ mod tests {
     #[test]
     fn a_plain_recipe_has_none() {
         assert!(advanced_summary(&parse("")).is_empty());
+    }
+
+    /// Blood and the death animation, locked either way, mark nothing as
+    /// advanced, and Play Vanilla keeps them while dropping the other locks.
+    #[test]
+    fn the_content_locks_stay_in_play_vanilla_and_are_not_advanced() {
+        for v in [false, true] {
+            let r = parse(&format!(
+                "[settings.rules.locks]\nblood = {v}\ndeath_animation = {v}\n"
+            ));
+            assert!(advanced_summary(&r).is_empty(), "locked to {v}");
+            assert_eq!(classic_recipe(&r), r);
+        }
+        let r = parse(
+            "[settings.rules.locks]\nblood = false\ndeath_animation = false\n\
+             teleport = true\nsecret_dinos = 4\n",
+        );
+        let c = classic_recipe(&r);
+        assert_eq!(
+            c.settings.rules.locks.list(),
+            [(Lock::Blood, 0), (Lock::DeathAnimation, 0)]
+        );
+        assert_eq!(
+            c.settings.rules.to_format(&[]).locks,
+            c.settings.rules.locks.list()
+        );
     }
 
     /// The launcher's "Advanced DHC OS UI: Always On" is presentation: it

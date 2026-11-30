@@ -170,6 +170,14 @@ impl Menu {
         self.term_box(out, list, PANEL, LINE);
         let focus = t.index_row();
         self.draw_index_bar(out, v);
+        if let Some(a) = self.bar_focus() {
+            let r = self.bar_rect(a);
+            self.term_box(out, r, [0.0; 4], HI);
+            let inner = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - 4.0);
+            self.term_box(out, inner, [0.0; 4], HI);
+            let y = self.row_text_y(r, SMALL, 5.0);
+            self.text(out, r.0 - 3.0, y, SMALL, AMBER, ">");
+        }
         // The rows are the filtered view's: `at` is the row, `i` the guide
         // item behind it.
         let view = t.index_view(kind);
@@ -206,7 +214,10 @@ impl Menu {
                 format!("{:>2}  {}", i + 1, it.name.to_uppercase())
             };
             let y = self.row_text_y(r, SMALL, 4.0);
-            self.term_text(out, r.0 + 6.0, y, SMALL, c, &label, r.2 - rw - 24.0);
+            if at == focus && self.ui.bar.is_none() {
+                self.term_mark(out, r, y, SMALL);
+            }
+            self.term_text(out, r.0 + 16.0, y, SMALL, c, &label, r.2 - rw - 34.0);
             self.text(out, r.0 + r.2 - rw - 6.0, y, SMALL, rc, &right);
         }
         if items.is_empty() {
@@ -280,6 +291,7 @@ impl Menu {
                 ""
             };
             let (text, c) = match (f.query.is_empty(), typing) {
+                (true, false) if self.pad_used => ("SEARCH".to_string(), FAINT),
                 (true, false) => ("SEARCH  [/]".to_string(), FAINT),
                 _ => (format!("> {}{cursor}", f.query.to_uppercase()), HI),
             };

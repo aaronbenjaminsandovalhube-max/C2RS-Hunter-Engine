@@ -17,6 +17,9 @@ pub(in crate::menu) enum Target {
     Key(usize),
 }
 
+/// The rows a page moves the focus: a compact tab's shown rows less one.
+const PAGE: usize = 7;
+
 /// The slider's track on row `r`: the drawn bar, as tall as the row.
 pub(super) fn slider_track(g: Geom, r: Rect) -> Rect {
     let w = if g.compact { 260.0 } else { 128.0 };
@@ -131,6 +134,7 @@ impl Menu {
     }
 
     pub(in crate::menu) fn update_term_options(&mut self, input: &Input) {
+        self.ui.options_open = true;
         if let Some(mut focus) = self.ui.clear_confirm {
             match self.prompt_input(input, &mut focus) {
                 Some(remove) => {
@@ -151,6 +155,7 @@ impl Menu {
             self.pc.store();
             self.drag = None;
             (self.ui.opt_focus, self.ui.opt_first) = (0, 0);
+            self.ui.options_open = false;
             self.go_home();
             return;
         }
@@ -170,6 +175,15 @@ impl Menu {
         }
         if down {
             focus = (focus + 1).min(last);
+        }
+        // The triggers (and Page Up / Down) move a page.
+        let up = up || input.pressed(KeyCode::PageUp);
+        let down = down || input.pressed(KeyCode::PageDown);
+        if input.pressed(KeyCode::PageUp) {
+            focus = focus.saturating_sub(PAGE);
+        }
+        if input.pressed(KeyCode::PageDown) {
+            focus = (focus + PAGE).min(last);
         }
         let on = |p, r: Option<Rect>| r.is_some_and(|r| inside(p, r));
         let at = |p| targets.iter().position(|&(_, r)| on(p, r));

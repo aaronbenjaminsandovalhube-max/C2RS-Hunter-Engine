@@ -163,8 +163,9 @@ impl PadCursor {
 
     /// The pad as a handheld's menu keys: the D-pad (or the left stick)
     /// as the arrows, repeating while held; A Enter, B Escape, Start F5
-    /// (deploy), the shoulders Tab / Shift+Tab, Y T, X O, Select Q (the
-    /// terminal's time, observer and tranquilizer).
+    /// (deploy), the shoulders Tab / Shift+Tab, the triggers Page Up / Page
+    /// Down, X T, Y O, Select Q (the terminal's time, observer and
+    /// tranquilizer; X and Y as PC and Android pads label them).
     fn navigate(&mut self, input: &mut Input, dt: f32) {
         use c2_pad::Action as Pad;
         let pad = input.pad;
@@ -208,6 +209,8 @@ impl PadCursor {
             (Pad::Call, &[KeyCode::KeyT]),
             (Pad::NextWeapon, &[KeyCode::KeyO]),
             (Pad::Exit, &[KeyCode::KeyQ]),
+            (Pad::Draw, &[KeyCode::PageUp]),
+            (Pad::Fire, &[KeyCode::PageDown]),
         ] {
             if pad.pressed(a) {
                 self.tap(input, keys);

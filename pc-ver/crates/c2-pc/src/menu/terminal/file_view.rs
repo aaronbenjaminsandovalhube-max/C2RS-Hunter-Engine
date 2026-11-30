@@ -274,7 +274,7 @@ impl Menu {
             );
             let s = format!("{model}  DRAG: TURN  WHEEL: ZOOM");
             let y = p.1 + p.3 - (strip - 6.0);
-            let s = if g.compact {
+            let s = if g.compact || self.ui.finger {
                 format!("{model}  DRAG: TURN  PINCH: ZOOM")
             } else {
                 s
@@ -339,6 +339,7 @@ impl Menu {
                 Line::Link(k, s) => {
                     let c = if focus == Some(*k) {
                         self.fill(out, r, LO);
+                        self.term_box(out, r, [0.0; 4], HI);
                         INV
                     } else {
                         HI

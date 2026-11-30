@@ -302,7 +302,8 @@ impl Menu {
             (w.0, top, w.2, 300.0)
         } else {
             let c = g.opt_cols()[0];
-            (c.0, c.1 + 4.0, c.2, 190.0)
+            // The descriptions may use part of the gap to the mouse's column.
+            (c.0, c.1 + 4.0, c.2 + 40.0, 190.0)
         };
         self.text(out, x, y, SMALL, HI, "CONTROLLER (FIXED LAYOUT)");
         let pitch = self.sized(ROW, 19.0);

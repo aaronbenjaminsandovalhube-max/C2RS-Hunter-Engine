@@ -29,6 +29,11 @@ pub(in crate::menu) struct UiState {
     pub tranq_focus: usize,
     /// The pad's focus is on the hunter list's NEW HUNTER entry.
     pub login_new: bool,
+    /// The Field Guide's row of filters, focused: the entry's index.
+    pub bar: Option<usize>,
+    /// The options were operated in the terminal's look (they are saved if
+    /// the app is suspended there).
+    pub options_open: bool,
     /// The on-screen keyboard, open.
     pub keyboard: Option<Keyboard>,
 }

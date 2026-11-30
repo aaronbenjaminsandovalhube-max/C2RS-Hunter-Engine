@@ -1,5 +1,6 @@
 //! Controller and keyboard play.
 
+use c2_core::dhc::filter::Kind;
 use c2_core::dhc::prep::Stage;
 
 use super::*;
@@ -160,6 +161,32 @@ menu_test! {
 }
 
 menu_test! {
+    fn a_pad_reaches_the_field_guide_filters(root) {
+        let mut r = Rig::signed_in(root);
+        r.index();
+        r.pad(Button::DPadUp);
+        r.pad_times(Button::DPadRight, 2);
+        r.pad(A);
+        assert_ne!(r.term().index_filter().kind, Kind::All);
+        // Down returns to the list.
+        r.pad(Button::DPadDown);
+        r.pad(Button::DPadDown);
+        assert_eq!(r.term().index_row(), 1);
+    }
+}
+
+menu_test! {
+    fn the_field_guide_search_asks_for_the_soft_keyboard(root) {
+        let mut r = Rig::signed_in(root);
+        r.index();
+        assert!(!r.m.wants_text());
+        r.key(KeyCode::Slash);
+        assert!(r.term().index_searching());
+        assert!(r.m.wants_text());
+    }
+}
+
+menu_test! {
     fn the_equipment_hints_name_the_buttons_the_pad_uses(root) {
         let mut r = Rig::signed_in(root);
         r.prep(Stage::Gear);
@@ -175,5 +202,74 @@ menu_test! {
         assert_ne!(r.term().time, time, "X changes the time");
         r.pad(Y);
         assert!(r.term().observer, "Y observes");
+    }
+}
+
+menu_test! {
+    fn a_pad_types_the_field_guide_search(root) {
+        let mut r = Rig::signed_in(root);
+        r.index();
+        r.pad(Button::DPadUp);
+        r.pad(A);
+        assert!(r.term().index_searching() && !r.m.wants_text());
+        assert!(r.shows("SHIFT"), "the on-screen keyboard: {:?}", r.text());
+        // A, then B across.
+        r.pad(A);
+        r.pad(Button::DPadRight);
+        r.pad(A);
+        assert_eq!(r.term().index_filter().query, "Ab");
+        r.pad(X);
+        assert_eq!(r.term().index_filter().query, "A");
+        r.pad(Button::Start);
+        assert!(!r.term().index_searching() && r.m.ui.keyboard.is_none());
+        assert_eq!(r.term().index_filter().query, "A");
+        // Cancel brings the text back.
+        r.pad(A);
+        r.pad(A);
+        r.pad(B);
+        assert!(!r.term().index_searching());
+        assert_eq!(r.term().index_filter().query, "A");
+        assert_eq!(r.term().screen, TScreen::Specimens);
+    }
+}
+
+menu_test! {
+    fn the_triggers_page_the_long_lists(root) {
+        let mut r = Rig::signed_in(root);
+        r.setup(Tab::Targets);
+        r.pad(Button::R2);
+        assert_eq!(r.term().focused(Tab::Targets), Some(17));
+        r.pad(Button::L2);
+        assert_eq!(r.term().focused(Tab::Targets), Some(0));
+        r.index();
+        r.pad(Button::R2);
+        assert_eq!(r.term().index_row(), 19);
+        r.options(1);
+        r.pad(Button::R2);
+        assert_eq!(r.m.ui.opt_focus, 7);
+    }
+}
+
+menu_test! {
+    fn the_options_are_saved_when_the_app_is_suspended(root) {
+        let mut r = Rig::signed_in(root);
+        r.options(0);
+        for _ in 0..3 {
+            r.pad(Button::DPadDown);
+        }
+        r.pad(A);
+        // The first toggle after the sliders, and a PC setting.
+        r.pad(Button::DPadDown);
+        r.pad(A);
+        let (reg, sys, blood) = (
+            r.save().reg_number,
+            r.save().options.sys,
+            r.m.pc.blood,
+        );
+        let stored = || crate::save::load(Path::new("none"), reg).options.sys;
+        assert_ne!(stored(), sys, "not saved yet");
+        r.m.suspend();
+        assert_eq!(stored(), sys);
+        assert_eq!(PcSettings::load().blood, blood);
     }
 }

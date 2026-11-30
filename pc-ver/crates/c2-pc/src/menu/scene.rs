@@ -9,7 +9,13 @@ impl Scene for Menu {
 
     fn wants_text(&self) -> bool {
         // A pad player in the DHC OS look types on its own keyboard.
-        matches!(self.screen, Screen::Register) && !(self.terminal_style() && self.pad_used)
+        let pad = self.terminal_style() && self.pad_used;
+        let search = self.screen == Screen::Terminal
+            && self.term.as_ref().is_some_and(|v| {
+                v.term.screen == c2_core::dhc::terminal::Screen::Specimens
+                    && v.term.index_searching()
+            });
+        (matches!(self.screen, Screen::Register) || search) && !pad
     }
 
     fn before_update(&mut self, input: &mut Input) {
@@ -128,6 +134,15 @@ impl Scene for Menu {
             let layers = self.pc.dhc_crt_layers;
             let crt = self.crt.get_or_insert_with(|| terminal::crt::Crt::new(gpu));
             crt.draw(gpu, pass, screen, scale, layers);
+        }
+    }
+
+    /// The app is suspended or closing: the terminal's options are saved
+    /// as they stand (they are otherwise saved on leaving).
+    fn suspend(&mut self) {
+        if self.screen == Screen::Options && self.ui.options_open {
+            self.store_me();
+            self.pc.store();
         }
     }
 

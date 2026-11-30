@@ -1,4 +1,5 @@
-//! The on-screen keyboard: for typing a hunter's name with a controller. The D-pad moves over the keys, A
+//! The on-screen keyboard: for typing a hunter's name (or the Field
+//! Guide's search) with a controller. The D-pad moves over the keys, A
 //! presses one, X erases, Y types a space, the shoulders change case,
 //! Start accepts and B cancels; a click or a tap presses a key too.
 
@@ -7,7 +8,7 @@ use super::gesture::Tap;
 use super::palette::*;
 use super::*;
 
-/// The longest text the keys type.
+/// The longest text the keys type (a hunter's name and the search).
 const MAX_TEXT: usize = 24;
 /// Keys across, and rows of characters.
 const COLS: usize = 10;
@@ -38,6 +39,8 @@ pub(in crate::menu) enum Key {
 pub(in crate::menu) enum Field {
     /// The hunter's name.
     Name,
+    /// The Field Guide index's search.
+    Search,
 }
 
 #[derive(Debug, Clone)]
@@ -220,6 +223,7 @@ impl Menu {
         self.term_box(out, PANEL, INV, HI);
         let title = match kb.field {
             Field::Name => "HUNTER ID",
+            Field::Search => "SEARCH",
         };
         self.text(out, PANEL.0 + 20.0, PANEL.1 + 14.0, SMALL, LO, title);
         let field = (PANEL.0 + 20.0, PANEL.1 + 34.0, PANEL.2 - 40.0, 36.0);

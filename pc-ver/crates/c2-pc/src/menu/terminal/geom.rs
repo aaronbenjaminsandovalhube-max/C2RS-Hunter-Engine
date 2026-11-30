@@ -126,9 +126,10 @@ impl Geom {
     }
 
     pub(in crate::menu) fn main_row(self, i: usize) -> Rect {
-        let x = self.main_x() - 8.0;
+        // Room left of the text for the focus mark.
+        let x = self.main_x() - 24.0;
         self.pick(
-            (x, 120.0 + i as f32 * 32.0 - 6.0, 320.0, 28.0),
+            (x, 120.0 + i as f32 * 32.0 - 6.0, 336.0, 28.0),
             // Nine entries fit between the title and the bottom bar.
             (self.l, 36.0 + i as f32 * TOUCH, 360.0, TOUCH),
         )

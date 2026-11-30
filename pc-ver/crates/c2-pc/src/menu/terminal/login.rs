@@ -240,6 +240,13 @@ impl Menu {
         } else if input.pressed(KeyCode::ArrowUp) {
             self.step_login(false);
         }
+        // The triggers move a page.
+        let down = input.pressed(KeyCode::PageDown);
+        if down || input.pressed(KeyCode::PageUp) {
+            for _ in 1..self.geom().record_rows() {
+                self.step_login(down);
+            }
+        }
         let focus = self.login_focus();
         if input.pressed(KeyCode::Enter) {
             match focus {

@@ -78,6 +78,14 @@ impl Menu {
         self.fill(out, r, PANEL);
     }
 
+    /// Marks a focused row already filled: a frame and a `>` at its left,
+    /// so the focus is not told by colour alone.
+    pub(super) fn term_mark(&self, out: &mut Vec<Sprite>, r: Rect, y: f32, px: f32) {
+        let inner = (r.0 + 1.0, r.1 + 1.0, r.2 - 2.0, r.3 - 2.0);
+        self.term_box(out, inner, [0.0; 4], INV);
+        self.text(out, r.0 + 4.0, y, px, INV, ">");
+    }
+
     /// Text clipped to `w` canvas units.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn term_text(
@@ -143,8 +151,11 @@ impl Menu {
             (TScreen::Specimens, false) => {
                 "[ESC] BACK  L/R 1-3 LISTS  / SEARCH  K KIND  S STATUS  M MAP  X CLEAR  ENTER OPEN"
             }
+            (TScreen::Specimens, true) if self.ui.bar.is_some() => {
+                "[B] / DOWN: LIST  D-PAD LEFT/RIGHT MOVE  [A] USE"
+            }
             (TScreen::Specimens, true) => {
-                "[B] BACK  [L]/[R] LISTS  D-PAD MOVE  [A] OPEN FILE  POINTER: FILTERS"
+                "[B] BACK  [L]/[R] LISTS  [A] OPEN  [LT]/[RT] PAGE  UP AT TOP: FILTERS"
             }
             (TScreen::Specimen, _) if t.retrieving() => "ANY KEY: SKIP",
             (TScreen::Specimen, false) if t.skin_picker().is_some() => {
@@ -179,6 +190,10 @@ impl Menu {
             (TScreen::Deploy, true) => "ANY KEY: SKIP   [B] ABORT",
         };
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
+        let kb = self.ui.keyboard.as_ref();
+        if let Some(kb) = kb.filter(|_| t.screen == TScreen::Specimens) {
+            self.draw_keyboard(out, kb, &t.index_filter().query);
+        }
     }
 
     /// The background and the top bar: the corporation, the hunter.
@@ -294,6 +309,7 @@ impl Menu {
             let y = self.row_text_y(r, PX, 8.0);
             if i == t.main_row {
                 self.fill(out, r, MD);
+                self.term_mark(out, r, y, PX);
                 self.text(out, main_x, y, PX, INV, &label);
             } else {
                 self.text(out, main_x, y, PX, MD, &label);
@@ -363,6 +379,7 @@ impl Menu {
             let y = self.row_text_y(r, PX, 8.0);
             if i == t.survival_row() {
                 self.fill(out, r, MD);
+                self.term_mark(out, r, y, PX);
                 self.text(out, g.main_x(), y, PX, INV, &text);
             } else {
                 self.text(out, g.main_x(), y, PX, MD, &text);
@@ -465,14 +482,17 @@ impl Menu {
             };
             let rw = self.text_width(SMALL, &right);
             let y = self.row_text_y(r, SMALL, 4.0);
+            if Some(i) == focus {
+                self.term_mark(out, r, y, SMALL);
+            }
             self.term_text(
                 out,
-                r.0 + 6.0,
+                r.0 + 16.0,
                 y,
                 SMALL,
                 text_c,
                 &format!("{mark} {}", it.name),
-                r.2 - rw - 24.0,
+                r.2 - rw - 34.0,
             );
             self.text(out, r.0 + r.2 - rw - 6.0, y, SMALL, right_c, &right);
         }

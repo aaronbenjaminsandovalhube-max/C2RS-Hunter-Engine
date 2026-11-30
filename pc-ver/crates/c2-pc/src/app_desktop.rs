@@ -141,8 +141,16 @@ impl ApplicationHandler for App {
     /// Android takes the window (and its surface) away while paused.
     fn suspended(&mut self, _el: &ActiveEventLoop) {
         if let Some(r) = &mut self.running {
+            r.scene.suspend();
             r.target = None;
             r.input.release_all();
+        }
+    }
+
+    /// The window was closed, or the game left.
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if let Some(r) = &mut self.running {
+            r.scene.suspend();
         }
     }
 

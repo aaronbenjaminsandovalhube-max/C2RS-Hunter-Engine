@@ -73,6 +73,8 @@ struct State {
     window_changed: bool,
     window_gone: bool,
     quit: bool,
+    /// The activity was paused: the scene saves what it holds.
+    suspend: bool,
     keyboard: bool,
     /// Analog triggers past half way, as ZL / ZR (some pads send only axes).
     triggers: [bool; 2],
@@ -105,7 +107,11 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
                         st.window_changed = true;
                     }
                     MainEvent::TerminateWindow { .. } => st.window_gone = true,
-                    MainEvent::LostFocus | MainEvent::Pause => st.input.release_all(),
+                    MainEvent::LostFocus => st.input.release_all(),
+                    MainEvent::Pause => {
+                        st.input.release_all();
+                        st.suspend = true;
+                    }
                     // A keyboard asked for before the window had focus is
                     // ignored: ask again.
                     MainEvent::GainedFocus => st.keyboard = false,
@@ -114,6 +120,12 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
                 }
             }
         });
+        // Android may end a paused app without a further word.
+        if std::mem::take(&mut st.suspend) {
+            if let Some(r) = &mut running {
+                r.scene.suspend();
+            }
+        }
         read_input(&app, &mut st);
         if st.window_gone {
             st.window_gone = false;

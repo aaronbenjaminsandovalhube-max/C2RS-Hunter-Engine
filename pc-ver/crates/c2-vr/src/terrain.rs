@@ -755,6 +755,28 @@ impl TerrainScene {
         Ok(())
     }
 
+    /// Both eyes black, nothing drawn.
+    pub fn draw_black(&self, gpu: &Gpu, f: &Frame) {
+        let clear = [
+            vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: [0.0, 0.0, 0.0, 1.0],
+                },
+            },
+            vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            },
+        ];
+        for fb in f.framebuffers {
+            scene::begin(gpu, f.cmd, self.render_pass, fb, f.extent, &clear);
+            // SAFETY: `f.cmd` is recording the pass just begun.
+            unsafe { gpu.device.cmd_end_render_pass(f.cmd) };
+        }
+    }
+
     fn destroy_all(&mut self, gpu: &Gpu) {
         if let Some(a) = self.animals.as_mut() {
             a.destroy(gpu);

@@ -8,8 +8,9 @@
 //!   (what the launcher's "Play in VR" passes, the same as `c2-pc play`;
 //!   `--bounded-flee` is ours: scared animals stay on the map):
 //!   checks the runtime and the game, then the main menu in the first
-//!   area's camp (`game`). Other `c2-pc play` options are accepted and
-//!   ignored.
+//!   area's camp (`game`). Of a `--recipe`, only its locks on blood and the
+//!   death animation are read (`rules`). Other `c2-pc play` options are
+//!   accepted and ignored.
 
 use std::path::{Path, PathBuf};
 
@@ -113,6 +114,14 @@ fn play(args: &[String]) -> Result<()> {
         );
     }
     let mut game = c2_vr::game::Game::new(&base, &overlays)?;
+    game.locks = c2_vr::rules::content_locks(&game.huntdat, recipe(args).as_deref())?;
+    for (lock, value) in &game.locks.locks {
+        println!(
+            "Locked by the instance: {} {}",
+            lock.key(),
+            if *value != 0 { "on" } else { "off" }
+        );
+    }
     game.bounded_flee = args.iter().any(|a| a == "--bounded-flee");
     if game.bounded_flee {
         println!("Bounded fleeing: on");
@@ -164,6 +173,13 @@ fn run(make: c2_vr::scene::MakeScene, seconds: Option<f32>) -> Result<()> {
         r.skipped
     );
     Ok(())
+}
+
+/// `--recipe FILE`, if given. Searched for on its own: `play_folders` takes
+/// every other option to have a value.
+fn recipe(args: &[String]) -> Option<PathBuf> {
+    let at = args.iter().position(|a| a == "--recipe")?;
+    args.get(at + 1).map(PathBuf::from)
 }
 
 /// `--seconds N`, if given.
@@ -233,5 +249,11 @@ mod tests {
         assert_eq!(o, vec![PathBuf::from("/me")]);
         assert_eq!(m, vec![PathBuf::from("/a")]);
         assert_eq!(s, vec![PathBuf::from("/s")]);
+        assert_eq!(recipe(&a), None);
+        // A flag without a value before it does not hide the recipe.
+        let a: Vec<String> = ["/g", "--accept-base", "--recipe", "/r.toml"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(recipe(&a), Some(PathBuf::from("/r.toml")));
     }
 }

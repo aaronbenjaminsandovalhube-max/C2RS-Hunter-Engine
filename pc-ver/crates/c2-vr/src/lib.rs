@@ -15,6 +15,7 @@ pub mod hunt;
 pub mod menus;
 pub mod objects;
 pub mod panel;
+pub mod rules;
 pub mod runtime;
 pub mod scene;
 pub mod sky;

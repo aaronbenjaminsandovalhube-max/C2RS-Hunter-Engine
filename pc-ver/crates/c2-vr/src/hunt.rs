@@ -16,6 +16,7 @@ use c2_core::CELL;
 use c2_formats::bits::Bits;
 use c2_formats::car::{self, Car};
 use c2_formats::res_txt::ResTxt;
+use c2_formats::rules::Rules;
 use glam::Vec3;
 
 use crate::animals::Posed;
@@ -136,6 +137,18 @@ impl Roster {
     }
 }
 
+/// The hunt's options: the original's defaults (VR reads no player
+/// settings), with the instance's locks.
+fn options(targets: Bits, observer: bool, locks: &Rules) -> HuntOptions {
+    let mut opts = HuntOptions {
+        targets,
+        observer,
+        ..Default::default()
+    };
+    opts.apply_content_locks(locks);
+    opts
+}
+
 /// A hunt going on.
 pub struct HuntWorld {
     pub hunt: Hunt,
@@ -149,7 +162,8 @@ pub struct HuntWorld {
 impl HuntWorld {
     /// A new hunt with the hunter at world (`x`, `z`): `targets` a bit per
     /// AI (none: the original's random mix); an observer's animals ignore
-    /// the hunter.
+    /// the hunter. `locks` are the instance's on blood and the death
+    /// animation.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         area: &Area,
@@ -159,6 +173,7 @@ impl HuntWorld {
         seed: u32,
         targets: Bits,
         observer: bool,
+        locks: &Rules,
     ) -> Self {
         let cell = ((x / CELL) as u16, (z / CELL) as u16);
         let mut player = Player::new(area, cell);
@@ -196,11 +211,7 @@ impl HuntWorld {
                 ""
             }
         );
-        let opts = HuntOptions {
-            targets,
-            observer,
-            ..Default::default()
-        };
+        let opts = options(targets, observer, locks);
         let weapons = Weapons::new(Vec::new(), Vec::new(), Bits::NONE, false);
         let hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
         Self {
@@ -209,6 +220,11 @@ impl HuntWorld {
             acc_ms: 0.0,
             events: Vec::new(),
         }
+    }
+
+    /// The hunter is dead and the death animation is off: nothing is shown.
+    pub fn blacked_out(&self) -> bool {
+        self.hunt.death.is_some() && !self.hunt.opts.death_anim
     }
 
     /// Advances the hunt by `dt` seconds with the hunter's head at `head`
@@ -269,5 +285,19 @@ impl HuntWorld {
             });
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vr_hunt_obeys_the_instances_locks() {
+        let free = options(Bits::NONE, false, &Rules::default());
+        assert!(free.blood && free.death_anim);
+        let locked = Rules::parse(b"lock blood 0\nlock death_animation 0\n");
+        let o = options(Bits::NONE, false, &locked);
+        assert!(!o.blood && !o.death_anim);
     }
 }

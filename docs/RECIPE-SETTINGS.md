@@ -146,11 +146,12 @@ built game's `_RULES.TXT` holds them as `lock blood 0` and
 
 Limits. A lock is a setting, not tamper protection.
 
-- An app, game or launcher built before these locks ignores them. Update both
-  the app and the launcher; for the 3DS and Wii U, rebuild the game too.
-- An older launcher reads a recipe that has them, with a warning for each
-  unknown key, and **removes them from the recipe when it saves it**, even
-  without a change to the rules.
+- A recipe with either lock is written as `schema = 3`, so a launcher or tool
+  from before the locks refuses it instead of dropping them when it saves.
+  When editing a recipe by hand, set `schema = 3` as well: without it an older
+  launcher opens the recipe and removes the locks on its next save.
+- A game built before the locks, or run by an app from before them, ignores
+  them. Update the apps; for the 3DS and Wii U, rebuild the game too.
 - Anyone who can edit the recipe or the built game, install another build, or
   play the game files outside the instance (another instance, or the launcher
   with the instance not in use) can remove or avoid them.

@@ -338,8 +338,10 @@ the folder whose files match the hashes, and lists every missing or different
 file with the URL to get it. Only the listed files are used, so a recipe
 builds the same game everywhere.
 
-`[recipe] schema` is the recipe file format, an integer (missing means 1). A
-recipe with a newer schema than the build supports is refused with both
+`[recipe] schema` is the recipe file format, an integer (missing means 1). The
+launcher writes the oldest one that holds what the recipe uses: 3 with a lock
+on blood or the death animation, 2 with species scores, rarity, links or skin
+placements, else 1. A recipe with a newer schema than the build supports is refused with both
 numbers named; update the game to load it. `[recipe] version` is your own
 version of the pack, free text that is never compared. Keys the build does not
 read are ignored with a warning (in the log, and in `c2-cook`'s output), so an

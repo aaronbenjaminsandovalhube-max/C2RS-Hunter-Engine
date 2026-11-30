@@ -28,6 +28,10 @@ impl Recipe {
         else {
             return plain;
         };
+        // What the saved text must read as: this recipe at the schema it
+        // needs, which an older file's line (or none) may be below.
+        let mut want = self.clone();
+        want.recipe.schema = self.needed_schema();
         let mut added = Vec::new();
         merge_table(
             doc.as_table_mut(),
@@ -38,14 +42,14 @@ impl Recipe {
         for path in added {
             let mut trial = doc.clone();
             if remove_at(trial.as_table_mut(), &path)
-                && Recipe::parse(&trial.to_string()).is_ok_and(|r| r == *self)
+                && Recipe::parse(&trial.to_string()).is_ok_and(|r| r == want)
             {
                 doc = trial;
             }
         }
         let merged = doc.to_string();
         match Recipe::parse(&merged) {
-            Ok(back) if back == *self => merged,
+            Ok(back) if back == want => merged,
             _ => plain,
         }
     }

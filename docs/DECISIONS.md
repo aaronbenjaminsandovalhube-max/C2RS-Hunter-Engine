@@ -9372,3 +9372,19 @@ Nothing has run on a console or emulator.
 - **Names.** A classed species is one entry under its record name, covering all
   its characters, so one kept under a find can always be found. A species named
   by the map rules as a secret animal stays secret.
+
+## Locked recipes are schema 3 (2026-11-29)
+
+- **Why.** A launcher from before the blood and death animation locks loads a
+  locked recipe with warnings and drops both keys on its next save. For a lock
+  a parent relies on, refusing the recipe is the safer failure.
+- **Rule.** A recipe with either lock, on or off, needs schema 3
+  (`Recipe::needed_schema`). Older builds refuse it, naming both numbers. This
+  replaces "No recipe schema change" in the locks entry above.
+- **Save fix.** `to_toml_over` compared the merged text with the recipe's
+  schema as loaded, so a raised schema was dropped from a file with no
+  `schema` line, and the comments of a file with an older line were lost. It
+  now compares with the schema the recipe needs.
+- **Limit.** A hand-edited recipe left at an older schema is still opened and
+  stripped by an older launcher; `RECIPE-SETTINGS.md` says to set 3.
+

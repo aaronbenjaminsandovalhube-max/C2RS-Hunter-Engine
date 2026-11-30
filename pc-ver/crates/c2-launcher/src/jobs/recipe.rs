@@ -89,9 +89,11 @@ impl Check {
                         )),
                     }];
                 };
-                let s = match recipe::check_apk(&base, &first) {
-                    Some(true) => ok(),
-                    Some(false) => {
+                // The game alone: any folders after it are overlays.
+                let s = match recipe::check_game(&base, &first) {
+                    Err(e) => Status::Bad(e.to_string()),
+                    Ok(recipe::GameCheck::Apk | recipe::GameCheck::Matches(_)) => ok(),
+                    Ok(recipe::GameCheck::WrongApk) => {
                         if let Some(g) = found() {
                             return vec![Msg::Found(g, ok())];
                         }
@@ -100,25 +102,20 @@ impl Check {
                                 .into(),
                         )
                     }
-                    // The game alone: any folders after it are overlays.
-                    None => match c2_mods::pack::vanilla_files(std::slice::from_ref(&first)) {
-                        Err(e) => Status::Bad(e.to_string()),
-                        Ok(v) => {
-                            let (missing, bad) = recipe::check_base(&base, &v);
-                            if missing.is_empty() && bad.is_empty() {
-                                ok()
-                            } else if let Some(g) = found() {
-                                return vec![Msg::Found(g, ok())];
-                            } else {
-                                // Play waits for "Use this game anyway".
-                                Status::Bad(format!(
-                                    "{} missing, {} different (another version?)",
-                                    missing.len(),
-                                    bad.len()
-                                ))
-                            }
+                    Ok(recipe::GameCheck::Differs {
+                        missing,
+                        mismatched,
+                    }) => {
+                        if let Some(g) = found() {
+                            return vec![Msg::Found(g, ok())];
                         }
-                    },
+                        // Play waits for "Use this game anyway".
+                        Status::Bad(format!(
+                            "{} missing, {} different (another version?)",
+                            missing.len(),
+                            mismatched.len()
+                        ))
+                    }
                 };
                 vec![Msg::Base(s)]
             }

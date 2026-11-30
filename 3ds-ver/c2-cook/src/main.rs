@@ -26,6 +26,7 @@ use c2_formats::limits::{bounded, MAX_SOUND_BYTES};
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
+mod base_check;
 /// The 3DS's memory plan, for `--plan` and its tests (the app itself only
 /// builds for the console).
 #[path = "../../c2-3ds/src/budget.rs"]
@@ -68,7 +69,8 @@ const USAGE: &str = "usage:
   c2-cook --game <GAME_DIR> [--overlay DIR]... [--mod MOD]...
           [--recipe RECIPE.toml --mods DIR...] [--balance FILE] [--areas N,N]
           [--phone-game DIR --phone-pictures weapons,animals,scope]
-          [--offer-survival] [--target n3ds|o3ds] [--force] --out <PACK.c2pk>
+          [--offer-survival] [--accept-base] [--target n3ds|o3ds] [--force]
+          --out <PACK.c2pk>
 
   c2-cook --game <GAME_DIR> ... --target wiiu [--title NAME] --out <DIR>
                                 the game as the Wii U reads it: a folder of the
@@ -88,6 +90,8 @@ const USAGE: &str = "usage:
   --mod      an add-on merged over GAME_DIR and the overlays; repeatable. Not
              over a game combined from standalones: add it to the recipe that
              combines them (`c2-pc recipe build`), then cook that folder
+  --accept-base  with --recipe: cook although --game differs from the recipe's
+             base game (another version of the same game)
   --balance  prices and scores over the game (a balance file; see `c2-pc balance`)
   --menu-art the menu style: a game folder whose title art is used (Ice Age's)
   --phone-game  a game built from your APK (`c2-pc mobile-base`): with
@@ -293,6 +297,8 @@ struct Args {
     overlays: Vec<PathBuf>,
     mods: Vec<PathBuf>,
     recipe: Option<PathBuf>,
+    /// `--accept-base`: cook over a game that differs from the recipe's base.
+    accept_base: bool,
     /// `--mods` (repeatable): downloads folders, or a mod's own folder.
     mods_dirs: Vec<PathBuf>,
     balance: Option<PathBuf>,
@@ -333,6 +339,7 @@ fn parse_args() -> Result<Args> {
             "--bench" => a.bench = Some(val()?),
             "--recipe" => a.recipe = Some(val()?.into()),
             "--mods" => a.mods_dirs.push(val()?.into()),
+            "--accept-base" => a.accept_base = true,
             "--balance" => a.balance = Some(val()?.into()),
             "--menu-art" => a.menu_art = Some(val()?.into()),
             // Older launchers' survival choices: survival is always
@@ -575,6 +582,7 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         if a.mods_dirs.is_empty() && !(recipe.mods.is_empty() && recipe.overlays.is_empty()) {
             bail!("--recipe needs --mods DIR");
         }
+        base_check::check(r, &recipe, game, a.accept_base)?;
         // The recipe's own overlays, when it lists them, over the game.
         if !recipe.overlays.is_empty() {
             bases.truncate(1);

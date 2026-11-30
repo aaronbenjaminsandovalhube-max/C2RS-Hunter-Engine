@@ -131,6 +131,73 @@ pub fn check_base(base: &Base, vanilla: &Vfs) -> (Vec<String>, Vec<String>) {
     (missing, mismatched)
 }
 
+/// What launch protection finds in a base game's folder. `c2-pc`, the
+/// console cooker and the launcher all go by [`check_game`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum GameCheck {
+    /// Every listed file is as pinned (their number).
+    Matches(usize),
+    /// Built from the base's APK.
+    Apk,
+    /// Not built from the base's APK: another game, never accepted.
+    WrongApk,
+    /// Another version or edited files; the player may accept it.
+    Differs {
+        missing: Vec<String>,
+        mismatched: Vec<String>,
+    },
+}
+
+/// Checks the base game's folder `game`, without its overlays, against `base`.
+pub fn check_game(base: &Base, game: &Path) -> Result<GameCheck, ModError> {
+    Ok(match check_apk(base, game) {
+        Some(true) => GameCheck::Apk,
+        Some(false) => GameCheck::WrongApk,
+        None => {
+            let files = crate::pack::vanilla_files(&[game.to_path_buf()])?;
+            let (missing, mismatched) = check_base(base, &files);
+            if missing.is_empty() && mismatched.is_empty() {
+                GameCheck::Matches(base.files.len())
+            } else {
+                GameCheck::Differs {
+                    missing,
+                    mismatched,
+                }
+            }
+        }
+    })
+}
+
+impl GameCheck {
+    /// Why recipe `id`, on base `base`, can't use this game. `accept`
+    /// (`--accept-base`) lets a differing game through, never another APK's.
+    pub fn refusal(&self, id: &str, base: &str, accept: bool) -> Option<String> {
+        match self {
+            Self::Matches(_) | Self::Apk => None,
+            Self::WrongApk => Some(format!(
+                "Recipe '{id}' needs its own converted APK base. Select or build that APK on the recipe page; the current game is not the APK recorded by this recipe."
+            )),
+            Self::Differs { .. } if accept => None,
+            Self::Differs {
+                missing,
+                mismatched,
+            } => Some(format!(
+                "The game isn't recipe '{id}''s base '{base}' ({} missing, {} different). Choose the right game, or pass --accept-base if it is another version of the same game.",
+                missing.len(),
+                mismatched.len()
+            )),
+        }
+    }
+}
+
+/// The refusal for recipe `id` when its hash list can't be read
+/// ([`read_base`]'s error `why`). Never accepted.
+pub fn unreadable_base(id: &str, why: &str) -> String {
+    format!(
+        "Recipe '{id}': {why}. Restore the hash list, or remove `base` from the recipe to allow any game."
+    )
+}
+
 /// A base profile listing every data file of `vanilla`.
 pub fn base_profile(id: &str, note: &str, vanilla: &Vfs) -> Result<Base, ModError> {
     let mut files = BTreeMap::new();

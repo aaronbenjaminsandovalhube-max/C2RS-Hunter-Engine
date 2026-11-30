@@ -755,7 +755,8 @@ it in its own folder rather than copying it into the game. `c2-pc recipe
 verify`, `recipe build` and `play --recipe` stop at a different game unless
 `--accept-base` is given. An overlay is checked only when the recipe lists it
 in `[[overlays]]`, against the hashes pinned there. `recipe base` takes no
-`--overlay`. `c2-cook` does not check the base.
+`--overlay`. `c2-cook --recipe` makes the same check of `--game` and takes
+`--accept-base` too.
 A recipe for Carnivores: Ice Age as the base game says `base = "ice-age"`
 (`recipe new ... --base-id ice-age`; `recipes/bases/ice-age.toml`, made with
 `recipe base --base ICE_AGE --id ice-age`).

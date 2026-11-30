@@ -675,7 +675,8 @@ cargo run --release --manifest-path pc-ver/Cargo.toml -p c2-launcher --bin c2-wi
   --title "Carnivores Triassic" --sd SD -- --game "PATH/TO/Carnivores Triassic"
 ```
 
-Everything after `--` goes to `c2-cook` (`--game`, `--overlay`, `--mods`, `--recipe`, `--balance`). Add
+Everything after `--` goes to `c2-cook` (`--game`, `--overlay`, `--mods`, `--recipe`, `--accept-base`,
+`--balance`). With `--recipe`, `--game` must be the recipe's base game unless `--accept-base` is given. Add
 `--rpx` for a Homebrew Launcher build instead of a `.wuhb` (it reads `wiiu/apps/carnivores-probe/`).
 To run it in Cemu, cook into Cemu's SD card (`c2-cook --target wiiu --out
 ~/.local/share/Cemu/sdcard/wiiu/apps/carnivores-probe ...`) and start the `.rpx`. Hardware frame-time

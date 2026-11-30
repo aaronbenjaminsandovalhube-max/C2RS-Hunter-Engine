@@ -215,13 +215,12 @@ fn verify(
     mods_dirs: &[PathBuf],
     accept_base: bool,
 ) -> Result<Verified> {
-    use c2_mods::recipe::{check_apk, check_base, locate, read_base};
+    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base, GameCheck};
     // Every folder given must hold game data, but the hash list describes
     // the base game: it is checked without the overlays, which change
     // listed files (the Modder's Edition).
     c2_mods::pack::vanilla_files(bases)?;
     let game = bases.first().context("which game?")?;
-    let v = c2_mods::pack::vanilla_files(std::slice::from_ref(game))?;
     println!(
         "recipe {} — {} {}",
         r.recipe.id, r.recipe.name, r.recipe.version
@@ -230,54 +229,36 @@ fn verify(
     let base_problem = match read_base(recipe_path, r) {
         Err(e) => {
             println!("  base '{name}': {e}");
-            Some(format!(
-                "Recipe '{}': {e}. Restore the hash list, or remove `base` from the recipe to allow any game.",
-                r.recipe.id
-            ))
+            Some(unreadable_base(&r.recipe.id, &e))
         }
         Ok(None) => None,
-        Ok(Some(b)) => match check_apk(&b, game) {
-            Some(true) => {
-                println!("  base '{name}': ok (built from that APK)");
-                None
-            }
-            Some(false) => {
-                println!(
+        Ok(Some(b)) => {
+            let found = check_game(&b, game)?;
+            match &found {
+                GameCheck::Apk => println!("  base '{name}': ok (built from that APK)"),
+                GameCheck::Matches(n) => println!("  base '{name}': ok ({n} files)"),
+                GameCheck::WrongApk => println!(
                     "  base '{name}': not built from that APK (c2-pc mobile-base APK --out DIR; another version differs)"
-                );
-                Some(format!(
-                    "Recipe '{}' needs its own converted APK base. Select or build that APK on the recipe page; the current game is not the APK recorded by this recipe.",
-                    r.recipe.id
-                ))
-            }
-            None => {
-                let (missing, bad) = check_base(&b, &v);
-                if missing.is_empty() && bad.is_empty() {
-                    println!("  base '{name}': ok ({} files)", b.files.len());
-                    None
-                } else {
+                ),
+                GameCheck::Differs {
+                    missing,
+                    mismatched,
+                } => {
                     println!(
                         "  base '{name}': {} missing, {} different (a different game version or edited files)",
                         missing.len(),
-                        bad.len()
+                        mismatched.len()
                     );
-                    for p in missing.iter().chain(&bad).take(10) {
+                    for p in missing.iter().chain(mismatched).take(10) {
                         println!("    {p}");
                     }
                     if accept_base {
                         println!("    used anyway (--accept-base)");
-                        None
-                    } else {
-                        Some(format!(
-                            "The game isn't recipe '{}''s base '{name}' ({} missing, {} different). Choose the right game, or pass --accept-base if it is another version of the same game.",
-                            r.recipe.id,
-                            missing.len(),
-                            bad.len()
-                        ))
                     }
                 }
             }
-        },
+            found.refusal(&r.recipe.id, name, accept_base)
+        }
     };
     let found = locate(r, mods_dirs);
     let overlays = c2_mods::recipe::locate_games(&r.overlays, mods_dirs);

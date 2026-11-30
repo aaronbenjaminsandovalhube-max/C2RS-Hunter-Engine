@@ -28,6 +28,8 @@ cargo run --release -p c2-cook -- --game ../source/c2-original --target o3ds --o
 #             (--mods repeatable; --mods ID=FOLDER for one entry; a recipe with
 #             standalones: c2-pc recipe build ... --out DIR first, then --game DIR;
 #             its add-ons go in that recipe: --mod over a built folder is refused)
+#             (with --recipe, --game must be the recipe's base game; --accept-base
+#             for another version of it)
 
 # 2. Build the app.
 export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM

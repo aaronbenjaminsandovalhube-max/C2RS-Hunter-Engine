@@ -9532,7 +9532,8 @@ Nothing here has been seen in a headset.
   the command line, or taken from the launcher's settings, is not checked. Before this change such an
   overlay failed the base check if it changed a listed file, whichever release it was.
 - **`recipe base`** refuses `--overlay`: a list holding an overlay's files would never match.
-- **Not changed.** The hash lists, the list format and `--accept-base`. `c2-cook` still checks no base.
+- **Not changed.** The hash lists, the list format and `--accept-base`. `c2-cook` checked no base here; see "The console
+  cooker checks a recipe's base game" below.
 - **Tests.** `c2-pc` `mods_cli` (4 new) and the launcher's `the_base_is_checked_without_its_overlays`,
   synthetic.
 
@@ -9588,3 +9589,20 @@ Nothing here has been seen in a headset.
 - **Residual.** A ceiling stops absurd requests, not every large one: a console can still run out of memory
   on a file within it, and totals over many files are not capped. Release overflow checks and fuzzing of
   `c2-formats`, also proposed by the review, are not enabled.
+
+## 2026-11-29 — The console cooker checks a recipe's base game
+
+- **Gap.** `c2-cook --recipe` cooked any game over a recipe that names a base; only the launcher's recipe
+  page, earlier in the day or the week, stood between a wrong or since-edited folder and a console pack.
+- **Rule.** `c2-cook --recipe` checks `--game` alone, before any overlay, and refuses a different game, a
+  missing or broken hash list, and a game not built from the recipe's APK. `--accept-base` lets a differing
+  (non-APK) game through, as for `c2-pc`. This replaces the 2026-11-07 note that the cooker takes the game as
+  given.
+- **One verdict.** `c2_mods::recipe::check_game`, `GameCheck::refusal` and `unreadable_base` serve `c2-pc`,
+  the cooker and the launcher's recipe page, which each had their own copy or none.
+- **Launcher.** A 3DS or Wii U build that hands the recipe to the cooker adds `--accept-base` when the
+  instance's game was accepted. An older cooker rejects the flag, so the tools go together.
+- **Not covered.** `--game` without `--recipe`, which names no base, including a combined game (checked when
+  `c2-pc recipe build` made it). Only listed files are hashed (RV-S5).
+- **Tests.** `c2-cook` `base_check` (5, synthetic) and the launcher's console input test.
+

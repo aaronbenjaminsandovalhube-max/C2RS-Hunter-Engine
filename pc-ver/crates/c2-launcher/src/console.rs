@@ -14,8 +14,8 @@ pub struct RecipeInput {
 
 impl RecipeInput {
     /// `accept_base`: the player chose to use this game although it
-    /// differs from the recipe's base (`--accept-base` for the c2-pc
-    /// merge; the console cookers take the game as given).
+    /// differs from the recipe's base (`--accept-base` for the c2-pc merge,
+    /// or for `c2-cook` when it takes the recipe itself).
     pub fn new(
         recipe: &RecipeUse,
         games: &[PathBuf],
@@ -33,6 +33,9 @@ impl RecipeInput {
             let mut extra = overlays;
             extra.extend(["--recipe".to_string(), recipe.path.display().to_string()]);
             extra.extend(recipe.mods_args());
+            if accept_base {
+                extra.push("--accept-base".into());
+            }
             Ok(Self {
                 game: base.clone(),
                 extra,
@@ -105,6 +108,10 @@ mod tests {
         let direct = RecipeInput::new(&recipe, &games, &dir, false).expect("direct input");
         assert_eq!(direct.game, games[0]);
         assert!(direct.prepare(None).expect("no merge needed").is_empty());
+        assert!(!direct.cook_args().iter().any(|a| a == "--accept-base"));
+        // The cooker checks the base too, so an accepted game must be named.
+        let accepted = RecipeInput::new(&recipe, &games, &dir, true).expect("accepted input");
+        assert!(accepted.cook_args().iter().any(|a| a == "--accept-base"));
         assert!(direct
             .cook_args()
             .windows(2)

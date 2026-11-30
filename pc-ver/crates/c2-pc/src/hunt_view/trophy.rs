@@ -73,10 +73,8 @@ impl HuntView {
         let Some(lines) = self.hunt.take_record(&end) else {
             return;
         };
-        let reg = self.setup.reg;
-        let mut r = crate::save::load_record(reg);
-        lines.apply(&mut r);
-        if let Err(e) = crate::save::store_record(reg, &r) {
+        let path = crate::save::slot_path(self.setup.reg).with_extension("rec");
+        if let Err(e) = crate::save::add_to_record(&path, &lines) {
             tracing::error!("{e:#}");
         }
     }

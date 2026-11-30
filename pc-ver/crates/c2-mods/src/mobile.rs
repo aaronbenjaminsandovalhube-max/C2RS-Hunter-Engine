@@ -264,9 +264,8 @@ pub fn scope_mask(phone: &Vfs) -> Option<Vec<u8>> {
         ))
         .ok()?;
     let (aw, ah, px) = decode_png(&atlas)?;
-    let (x0, y0) = (s.x.round() as usize, s.y.round() as usize);
-    let (w, h) = (s.w.round() as usize, s.h.round() as usize);
-    if w == 0 || h == 0 || x0 + w > aw || y0 + h > ah {
+    let (x0, y0, w, h) = s.rect_in(aw, ah)?;
+    if w == 0 || h == 0 || y0 + h > ah {
         return None;
     }
     let mut out = Vec::with_capacity(8 + SCOPE_W * SCOPE_H * 4);
@@ -1166,5 +1165,21 @@ mod tests {
         // White in the middle, olive at the edge.
         assert_eq!(t.pixels[104 * 357 + 178] & 0x7FFF, 0x7FFF);
         assert_ne!(t.pixels[0] & 0x7FFF, 0x7FFF);
+    }
+
+    #[test]
+    fn a_scope_sprite_outside_its_atlas_gives_no_mask() {
+        for rect in [
+            "tc_x = 1\n\ttc_y = 0\n\ttc_width = 1e30\n\ttc_height = 1",
+            "tc_x = 0\n\ttc_y = 1\n\ttc_width = 1\n\ttc_height = 1e30",
+        ] {
+            let mut files = c2_vfs::MemBackend::new();
+            let cfg = format!("sprite optic_sight {{\n\ttexture = \"a\"\n\t{rect}\n}}\n");
+            files.insert("HUNTDAT/MOBILE/SPRITES.CFG", cfg.into_bytes());
+            files.insert("HUNTDAT/MOBILE/A.PNG", grey_png(4, 4));
+            let mut phone = Vfs::new();
+            phone.push("phone", Box::new(files));
+            assert!(scope_mask(&phone).is_none(), "{rect}");
+        }
     }
 }

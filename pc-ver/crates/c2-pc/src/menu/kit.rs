@@ -100,8 +100,7 @@ impl Kit {
                 decode_png(&std::fs::read(f).ok()?)
             })
             .as_ref()?;
-        let (x0, y0) = (s.x.round() as usize, s.y.round() as usize);
-        let (w, h) = (s.w.round() as usize, s.h.round() as usize);
+        let (x0, y0, w, h) = s.rect_in(atlas.w, atlas.h)?;
         let mut px = Vec::with_capacity(w * h * 4);
         for y in y0..y0 + h {
             let i = (y.min(atlas.h.saturating_sub(1)) * atlas.w + x0) * 4;
@@ -670,6 +669,50 @@ impl Kit {
             empty,
             icons,
             items,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sprite_larger_than_its_atlas_is_not_cut() {
+        let cut = |x: f32, y: f32, w: f32, h: f32| {
+            let sprite = KitSprite {
+                texture: "a".into(),
+                x,
+                y,
+                w,
+                h,
+            };
+            let atlas = Pic {
+                w: 4,
+                h: 4,
+                px: vec![0; 64],
+            };
+            Kit {
+                dir: PathBuf::new(),
+                sprites: BTreeMap::from([("s".into(), sprite)]),
+                atlases: BTreeMap::from([("a".into(), Some(atlas))]).into(),
+                title: None,
+                body: None,
+                heading: None,
+            }
+            .sprite("s")
+            .map(|p| (p.w, p.h, p.px.len()))
+        };
+        // Rows past the bottom repeat the last one.
+        assert_eq!(cut(0.0, 3.0, 4.0, 3.0), Some((4, 3, 48)));
+        for (x, y, w, h) in [
+            (0.0, 0.0, 1e30, 1e30),
+            (1.0, 0.0, 1e30, 1.0),
+            (0.0, 1e30, 1.0, 1.0),
+            (0.0, 0.0, 1.0, 5.0),
+            (1.0, 0.0, 4.0, 1.0),
+        ] {
+            assert_eq!(cut(x, y, w, h), None, "{x} {y} {w} {h}");
         }
     }
 }

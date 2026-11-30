@@ -19,6 +19,19 @@ pub struct Sprite {
     pub h: f32,
 }
 
+impl Sprite {
+    /// The rectangle in whole pixels, `(x, y, w, h)`, to cut from an atlas
+    /// of `width` x `height`. `None` unless its columns lie inside the
+    /// atlas, it starts no lower than the atlas ends and it is no taller
+    /// than the atlas, so a cut is never larger than the atlas. Its last
+    /// rows may run past the bottom: check that where it matters.
+    pub fn rect_in(&self, width: usize, height: usize) -> Option<(usize, usize, usize, usize)> {
+        let px = |v: f32| libm::roundf(v) as usize;
+        let (x, y, w, h) = (px(self.x), px(self.y), px(self.w), px(self.h));
+        (w <= width.checked_sub(x)? && y <= height && h <= height).then_some((x, y, w, h))
+    }
+}
+
 /// Every `sprite name { ... }` in a `.cfg` (later ones replace earlier).
 pub fn parse(text: &str, into: &mut BTreeMap<String, Sprite>) {
     let mut rest = text;

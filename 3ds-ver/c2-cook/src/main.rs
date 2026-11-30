@@ -22,6 +22,7 @@ use c2_core::game::WeaponInfo;
 use c2_core::model::PreparedModel;
 use c2_core::sound::SAMPLE_RATE;
 use c2_formats::cooked::{tile, write_pack_sharing, write_texture, TexFormat};
+use c2_formats::limits::{bounded, MAX_SOUND_BYTES};
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
@@ -732,7 +733,8 @@ fn font() -> Vec<u8> {
 }
 
 /// 16-bit mono PCM at `rate` from `pcm` in format (`rate0`, `channels`,
-/// `bits`): channels averaged, resampled linearly.
+/// `bits`): channels averaged, resampled linearly. Empty if that would pass
+/// [`MAX_SOUND_BYTES`], as a very low `rate0` makes it.
 fn to_mono16(pcm: &[u8], rate0: u32, channels: u16, bits: u16, rate: u32) -> Vec<u8> {
     let ch = usize::from(channels.max(1));
     let samples: Vec<f32> = if bits == 8 {
@@ -755,7 +757,10 @@ fn to_mono16(pcm: &[u8], rate0: u32, channels: u16, bits: u16, rate: u32) -> Vec
     }
     let step = f64::from(rate0.max(1)) / f64::from(rate.max(1));
     let n = (mono.len() as f64 / step) as usize;
-    let mut out = Vec::with_capacity(n * 2);
+    let Some(bytes) = bounded(n, 2, MAX_SOUND_BYTES) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(bytes);
     for i in 0..n {
         let t = i as f64 * step;
         let (k, f) = (t as usize, (t.fract()) as f32);
@@ -848,6 +853,13 @@ impl Cooker {
         }
         let out = to_mono16(pcm, rate, channels, bits, self.sound_rate);
         if out.is_empty() {
+            if !pcm.is_empty() {
+                println!(
+                    "  {name}: sound left out ({} bytes at {rate} Hz convert to nothing or to over {} MiB)",
+                    pcm.len(),
+                    MAX_SOUND_BYTES >> 20
+                );
+            }
             return;
         }
         self.count("sounds", out.len());
@@ -1961,6 +1973,14 @@ mod tests {
         bare.push("game", Box::new(MemBackend::new()));
         bare.push("survival", Box::new(offer_survival(&bare)));
         assert!(c2_core::load::rules(&bare).survival);
+    }
+
+    #[test]
+    fn a_sound_past_the_converted_ceiling_is_left_out() {
+        // At 1 Hz every sample becomes 22050: 4000 bytes would become 88 MB.
+        assert!(to_mono16(&[0; 4000], 1, 1, 16, 22050).is_empty());
+        // 100 samples of a low but usual rate still convert.
+        assert_eq!(to_mono16(&[0; 200], 8000, 1, 16, 22050).len(), 275 * 2);
     }
 
     #[test]

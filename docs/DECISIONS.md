@@ -9837,3 +9837,8 @@ and the end of a hunt are the original's, with its timing.
   it, answers as the key does. Nothing is drawn differently, and keys and pads are unchanged.
 - **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`. Not checked on a touch screen.
 
+## 2026-11-30 — Advanced DHC OS UI: BEGIN HUNT at the far right
+
+On the equipment stage the two bottom-bar buttons change places on PC and Android: **BEGIN HUNT** is at the far
+right and the observer button left of it. Sizes, keys and pad buttons are unchanged.
+

@@ -145,32 +145,34 @@ impl PrepGeom {
     }
 
     /// The main button, at the right of the bottom bar (USE THIS MAP; ADD
-    /// TO HUNT or ADD TO LOADOUT, left of NEXT; BEGIN HUNT, left of the
-    /// probe). Tall enough for a finger.
+    /// TO HUNT or ADD TO LOADOUT, left of NEXT; BEGIN HUNT, at the far
+    /// right). Tall enough for a finger.
     pub(super) fn button(self, stage: Stage) -> Rect {
         let b = self.bottom;
         let (w, right) = match stage {
             Stage::World | Stage::Map => (BUTTON_W, 0.0),
             Stage::Dinos | Stage::Guns => (BUTTON_W, NEXT_W + 8.0),
-            Stage::Gear => (HUNT_W, PROBE_W + 8.0),
+            Stage::Gear => (HUNT_W, 0.0),
         };
         (b.0 + b.2 - 10.0 - right - w, b.1 + 10.0, w, b.3 - 20.0)
     }
 
-    /// The button right of the main one: NEXT, or the observation probe.
+    /// The other button: NEXT, right of the main one, or the observation
+    /// probe, left of it.
     pub(super) fn side_button(self, stage: Stage) -> Option<Rect> {
         let b = self.bottom;
-        let w = match stage {
+        let (w, right) = match stage {
             Stage::World | Stage::Map => return None,
-            Stage::Dinos | Stage::Guns => NEXT_W,
-            Stage::Gear => PROBE_W,
+            Stage::Dinos | Stage::Guns => (NEXT_W, 0.0),
+            Stage::Gear => (PROBE_W, HUNT_W + 8.0),
         };
-        Some((b.0 + b.2 - 10.0 - w, b.1 + 10.0, w, b.3 - 20.0))
+        Some((b.0 + b.2 - 10.0 - right - w, b.1 + 10.0, w, b.3 - 20.0))
     }
 
     /// The x where the bar's buttons begin.
     pub(super) fn buttons_left(self, stage: Stage) -> f32 {
-        self.button(stage).0
+        let main = self.button(stage).0;
+        self.side_button(stage).map_or(main, |s| main.min(s.0))
     }
 }
 
@@ -814,6 +816,22 @@ mod tests {
             );
             assert!(btn.0 + btn.2 < next.0 && next.0 + next.2 <= b.0 + b.2);
             let _ = i;
+        }
+    }
+
+    /// The gear stage's bar: BEGIN HUNT at the far right, observer mode
+    /// left of it, and the bar's text stopping before both.
+    #[test]
+    fn begin_hunt_is_the_gear_stages_rightmost_button() {
+        for win in [800.0, 1600.0] {
+            let pg = PrepGeom::new(Geom::for_width(win));
+            let b = pg.bottom;
+            let hunt = pg.button(Stage::Gear);
+            let probe = pg.side_button(Stage::Gear).unwrap_or_default();
+            assert_eq!(hunt.0 + hunt.2, b.0 + b.2 - 10.0);
+            assert!(b.0 < probe.0 && probe.0 + probe.2 < hunt.0);
+            assert_eq!(pg.buttons_left(Stage::Gear), probe.0);
+            assert_eq!((hunt.2, probe.2), (HUNT_W, PROBE_W));
         }
     }
 

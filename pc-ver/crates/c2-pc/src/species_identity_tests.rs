@@ -50,6 +50,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, mode: SpeciesMode) -> BTreeMap<
         None,
         out,
         true,
+        &[],
         false,
         Some(mode),
     )
@@ -156,7 +157,7 @@ fn build_with(
     std::fs::write(game.join("HUNTDAT/MODELS/stego_df.car"), b"model").expect("car");
     std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
     let out = dir.join("out");
-    build_recipe(&path, &[game], &[], None, &out, true, classic, mode)
+    build_recipe(&path, &[game], &[], None, &out, true, &[], classic, mode)
         .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
     (dir, out.join("HUNTDAT"))
 }
@@ -464,6 +465,7 @@ fn custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build() 
         None,
         &dir.join("out"),
         true,
+        &[],
         false,
         None,
     )
@@ -529,6 +531,7 @@ fn a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns() {
         None,
         &dir.join("out"),
         true,
+        &[],
         false,
         None
     )
@@ -691,6 +694,7 @@ fn build_in(dir: &Path, path: &Path, game: &Path, recipe: &str, classic: bool) -
         None,
         &out,
         true,
+        &[],
         classic,
         None,
     )
@@ -788,8 +792,15 @@ fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     let recipe = dir.join("genesis.toml");
     let game = dir.join("game");
     let out = dir.join("preview");
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     let (status, review) = c2_mods::species::preview::read(&out).expect("read");
     assert!(status.complete, "{status:?}");
     assert!(review.is_some());
@@ -818,7 +829,7 @@ fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     )
     .expect("recipe");
     let out2 = dir.join("preview-missing");
-    assert!(crate::preview_cli::run(&missing, &missing, &[game], &[], &out2).is_err());
+    assert!(crate::preview_cli::run(&missing, &missing, &[game], &[], &[], &out2).is_err());
     let (status, review) = c2_mods::species::preview::read(&out2).expect("read");
     assert!(!status.complete);
     assert!(
@@ -884,8 +895,15 @@ fn an_identity_answer_against_the_sources_binding_shows_in_the_preview_and_the_m
         all
     };
     let (recipe_before, game_before) = (std::fs::read(&recipe).expect("recipe"), snapshot(&game));
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     // The preview changes neither the recipe nor the source files.
     assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
     assert_eq!(snapshot(&game), game_before);
@@ -981,8 +999,15 @@ fn a_category_override_warns_for_that_animal_only() {
         std::fs::read(&recipe).expect("recipe"),
         std::fs::read(h.join("_RES.TXT")).expect("res"),
     );
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
     assert_eq!(std::fs::read(h.join("_RES.TXT")).expect("res"), res_before);
 

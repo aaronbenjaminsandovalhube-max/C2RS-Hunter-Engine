@@ -208,14 +208,18 @@ pub fn run(args: &[String], bases: Vec<PathBuf>, out: Option<&str>, write: bool)
 /// `accept_base`: the player chose to use a game whose files differ from
 /// the recipe's base (another version of it); a missing or broken hash
 /// list and a game not built from the recipe's APK are never accepted.
+/// `accept_overlays`: the ids of the pinned overlays the player chose to
+/// use although they differ ([`c2_mods::recipe::OverlayCheck`]).
 fn verify(
     recipe_path: &Path,
     r: &c2_mods::recipe::Recipe,
     bases: &[PathBuf],
     mods_dirs: &[PathBuf],
     accept_base: bool,
+    accept_overlays: &[String],
 ) -> Result<Verified> {
-    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base, GameCheck};
+    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base};
+    use c2_mods::recipe::{GameCheck, OverlayCheck};
     // Every folder given must hold game data, but the hash list describes
     // the base game: it is checked without the overlays, which change
     // listed files (the Modder's Edition).
@@ -288,12 +292,19 @@ fn verify(
         if !l.complete() && !l.url.is_empty() {
             println!("    get it from {}", l.url);
         }
+        if kind == "overlay"
+            && accept_overlays.contains(&l.id)
+            && matches!(l.overlay_check(), OverlayCheck::Differs(_))
+        {
+            println!("    used anyway (--accept-overlay {})", l.id);
+        }
     }
     Ok(Verified {
         mods: found,
         overlays,
         games,
         base_problem,
+        accepted_overlays: accept_overlays.to_vec(),
     })
 }
 
@@ -304,15 +315,21 @@ pub struct Verified {
     pub games: Vec<c2_mods::recipe::Located>,
     /// Why the game can't be used as the recipe's base, if it can't.
     pub base_problem: Option<String>,
+    /// The ids of the pinned overlays used although they differ.
+    pub accepted_overlays: Vec<String>,
 }
 
 impl Verified {
+    /// Every add-on and standalone as pinned (overlays:
+    /// [`Self::overlay_roots`]).
     fn complete(&self) -> bool {
-        self.mods
-            .iter()
-            .chain(&self.overlays)
-            .chain(&self.games)
-            .all(|l| l.complete())
+        self.mods.iter().chain(&self.games).all(|l| l.complete())
+    }
+
+    /// The folders of the pinned overlays, or why one can't be used.
+    pub fn overlay_roots(&self) -> Result<Vec<PathBuf>> {
+        c2_mods::recipe::overlay_roots(&self.overlays, &self.accepted_overlays)
+            .map_err(anyhow::Error::msg)
     }
 
     /// The game folders of `list`, or an error naming one to download.
@@ -360,6 +377,7 @@ pub fn build_recipe(
     balance_file: Option<&Path>,
     out: &Path,
     accept_base: bool,
+    accept_overlays: &[String],
     classic: bool,
     species: Option<SpeciesMode>,
 ) -> Result<()> {
@@ -399,7 +417,14 @@ pub fn build_recipe(
             recipe_path.display()
         );
     }
-    let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
+    let found = verify(
+        recipe_path,
+        &r,
+        bases,
+        mods_dirs,
+        accept_base,
+        accept_overlays,
+    )?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");
     }
@@ -515,7 +540,7 @@ pub fn prepare_build(
         bases.to_vec()
     } else {
         std::iter::once(bases.first().context("which game?")?.clone())
-            .chain(Verified::roots(&found.overlays)?)
+            .chain(found.overlay_roots()?)
             .collect()
     };
     let bases = &bases[..];
@@ -853,6 +878,9 @@ pub struct RecipeArgs<'a> {
     /// `--accept-base`: use a game whose files differ from the recipe's
     /// base (another version of it).
     pub accept_base: bool,
+    /// `--accept-overlay ID` (repeatable): use that pinned overlay's folder
+    /// although it differs from the recipe.
+    pub accept_overlays: Vec<String>,
     /// `recipe build --classic`: Play Vanilla's build (no enhanced rules).
     pub classic: bool,
     /// `recipe build --species-registry[-active]`, `--no-species-registry`.
@@ -870,7 +898,8 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
         "verify" => {
             let p = first()?;
             let r = c2_mods::recipe::Recipe::load(&p)?;
-            let found = verify(&p, &r, bases, &mods_dirs(&r, &a.mods)?, a.accept_base)?;
+            let dirs = mods_dirs(&r, &a.mods)?;
+            let found = verify(&p, &r, bases, &dirs, a.accept_base, &a.accept_overlays)?;
             // A previous build's species IDs this one no longer has.
             let pack_dir = recipe_pack_dir(&p, false);
             if let Some(before) = crate::species_cli::previous(&pack_dir) {
@@ -884,7 +913,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                             .iter()
                             .take(1)
                             .cloned()
-                            .chain(Verified::roots(&found.overlays).unwrap_or_default())
+                            .chain(found.overlay_roots().unwrap_or_default())
                             .collect()
                     };
                     let (regs, _) = species_registries(&bases, &games);
@@ -896,7 +925,9 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
             }
             if let Some(e) = &found.base_problem {
                 bail!("{e}")
-            } else if found.complete() {
+            }
+            found.overlay_roots()?;
+            if found.complete() {
                 println!("everything matches; `recipe build` will work");
                 Ok(())
             } else {
@@ -914,6 +945,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                 None,
                 &out,
                 a.accept_base,
+                &a.accept_overlays,
                 a.classic,
                 a.species,
             )
@@ -1024,7 +1056,7 @@ mod tests {
 
     fn problem(recipe: &Path, game: &Path, accept: bool) -> Option<String> {
         let r = c2_mods::recipe::Recipe::load(recipe).expect("load");
-        verify(recipe, &r, &[game.to_path_buf()], &[], accept)
+        verify(recipe, &r, &[game.to_path_buf()], &[], accept, &[])
             .expect("verify")
             .base_problem
     }
@@ -1057,7 +1089,7 @@ mod tests {
 
     fn check(recipe: &Path, bases: &[PathBuf]) -> Result<Option<String>> {
         let r = c2_mods::recipe::Recipe::load(recipe)?;
-        Ok(verify(recipe, &r, bases, &[], false)?.base_problem)
+        Ok(verify(recipe, &r, bases, &[], false, &[])?.base_problem)
     }
 
     #[test]
@@ -1105,6 +1137,7 @@ mod tests {
             base_id: None,
             standalones: Vec::new(),
             accept_base: false,
+            accept_overlays: Vec::new(),
             classic: false,
             species: None,
         };

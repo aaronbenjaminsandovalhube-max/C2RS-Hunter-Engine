@@ -46,6 +46,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, classic: bool) {
         None,
         out,
         true,
+        &[],
         classic,
         None,
     )

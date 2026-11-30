@@ -20,9 +20,11 @@ use crate::ModError;
 
 mod base;
 mod keep_comments;
+mod overlay;
 mod paths;
 mod schema;
 pub use base::*;
+pub use overlay::*;
 pub use paths::*;
 pub use schema::{FIRST as FIRST_SCHEMA, RESERVED, SCHEMA};
 
@@ -405,6 +407,11 @@ pub struct Located {
     pub missing: Vec<String>,
     /// `(path, expected, found)`.
     pub mismatched: Vec<(String, String, String)>,
+    /// The folder is one given for this entry (`ID=FOLDER`, or the one
+    /// [`check_folder`] checks), not one found by searching. Set by
+    /// [`locate_games`] and [`check_folder`]: only such a pinned overlay
+    /// may be accepted when it differs ([`OverlayCheck`]).
+    pub given: bool,
 }
 
 impl Located {
@@ -639,7 +646,22 @@ pub fn locate_games_as(games: &[RecipeMod], dirs: &[PathBuf], how: Match) -> Vec
             game_cands(d, c);
         }
     };
-    locate_among(games, &cands_from(games, dirs, false, add), how)
+    let mut found = locate_among(games, &cands_from(games, dirs, false, add), how);
+    let given: Vec<(String, PathBuf)> = dirs
+        .iter()
+        .filter_map(|d| match mods_arg(d) {
+            (Some(id), dir) => Some((id, dir)),
+            (None, _) => None,
+        })
+        .collect();
+    for l in &mut found {
+        l.given = l.root.as_ref().is_some_and(|root| {
+            given
+                .iter()
+                .any(|(id, dir)| *id == l.id && root.starts_with(dir))
+        });
+    }
+    found
 }
 
 /// Finds each recipe mod in `dirs` (downloads folders, mod folders, or
@@ -664,9 +686,10 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
         mod_cands(dir, &mut cands);
     }
     above_view(m, dir, &mut cands);
-    let l = locate_among(std::slice::from_ref(m), &cands, Match::Hash)
+    let mut l = locate_among(std::slice::from_ref(m), &cands, Match::Hash)
         .pop()
         .unwrap_or_default();
+    l.given = l.root.is_some();
     if l.root.is_none() {
         // Nothing of it there: no root, so the folder isn't taken.
         return Located {

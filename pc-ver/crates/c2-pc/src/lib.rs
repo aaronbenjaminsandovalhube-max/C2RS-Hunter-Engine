@@ -30,6 +30,8 @@ mod mips;
 mod model_view;
 mod mods_cli;
 mod notice;
+#[cfg(test)]
+mod overlay_accept_tests;
 mod pad_cursor;
 mod png;
 pub mod portable;

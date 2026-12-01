@@ -362,8 +362,14 @@ With the look off, a write that fails keeps what was earned in the menu while
 the app runs and tries again every 5 s: **Save failed - still trying** shows in
 the bottom left over the hunt and in the top right of the menus, and the title
 says **Hunt not saved yet** until it is written. The file and the reason are
-reported through OSReport (`c2_checkpoint`), and the lifecycle log notes each
-failed save.
+reported through OSReport and the startup or lifecycle log (`c2_checkpoint`),
+and the lifecycle log notes each failed save.
+
+Before the app releases the SD card (a session's end, and so before it closes)
+with a write still failing, it tries once more and then writes a
+[recovery copy](../../docs/PLAYING.md#recovery-copies) of what waits, with
+either look: in `c2rs-recovery/NAME/` at the card's root, else in the app
+folder's `recovery/`. The title says where.
 
 ### Persistent hardware timing capture (schema 1)
 

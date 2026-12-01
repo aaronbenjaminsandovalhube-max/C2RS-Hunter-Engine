@@ -29,6 +29,9 @@ pub trait Disk {
     /// Renames `from` to `to`, a name nothing has.
     fn rename(&mut self, from: &str, to: &str) -> Result<(), String>;
     fn remove(&mut self, path: &str) -> Result<(), String>;
+    /// Makes the folder `dir` (ending in its separator) and its parents;
+    /// `Ok` if it is there.
+    fn make_dir(&mut self, dir: &str) -> Result<(), String>;
 }
 
 /// The name the new bytes are written under.
@@ -107,7 +110,7 @@ pub fn store_save(disk: &mut dyn Disk, path: &str, save: &Save) -> Result<(), St
 
 /// The record as the file has it (none: an empty one). A record that is
 /// there but can't be read is an error.
-fn current(disk: &mut dyn Disk, path: &str) -> Result<Record, String> {
+pub fn current(disk: &mut dyn Disk, path: &str) -> Result<Record, String> {
     let Some(bytes) = read(disk, path)? else {
         return Ok(Record::default());
     };
@@ -178,6 +181,10 @@ impl Disk for StdDisk {
 
     fn remove(&mut self, path: &str) -> Result<(), String> {
         std::fs::remove_file(path).map_err(|e| e.to_string())
+    }
+
+    fn make_dir(&mut self, dir: &str) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())
     }
 }
 

@@ -11,15 +11,17 @@
 //!
 //! What the original screens and the menu cannot write waits
 //! (`c2_core::save_queue`): it reads as written, is tried again, and shows
-//! the notice (`save_notice`).
+//! the notice (`save_notice`). What still waits as the app closes goes into a
+//! recovery copy (`c2_core::save_queue::recovery`).
 
 use std::io::Write;
 use std::sync::{Mutex, PoisonError};
 
-use c2_core::dhc::hunt_end::console::Store;
+use c2_core::dhc::hunt_end::console::{Store, Unsaved};
 use c2_core::game::HuntRecord;
 use c2_core::save_file::{self, StdDisk};
 use c2_core::save_queue::console::Saves;
+use c2_core::save_queue::recovery;
 use c2_formats::sav::{self, Save};
 
 use crate::dir;
@@ -183,6 +185,21 @@ pub fn store(s: &Save) -> bool {
 /// and the record's lines, written or kept. Whether they are written.
 pub fn hunt_end(room: Option<Save>, lines: Option<HuntRecord>) -> bool {
     waiting(|w| w.hunt(&mut StdDisk, &path(), &record_path(), room, lines))
+}
+
+/// Takes over what a DHC OS screen could not write, as it closes.
+pub fn keep(unsaved: Unsaved) {
+    let room = unsaved.room.map(|(room, _)| *room);
+    waiting(|w| w.keep(&path(), &record_path(), room, unsaved.record));
+}
+
+/// The app is closing: what waits is tried once more, and what still can't be
+/// written goes into a recovery copy in `sdmc:/c2rs-recovery/`, else in the
+/// app folder's `recovery/`. The lines to show (none: everything is saved).
+pub fn close() -> Vec<String> {
+    let app = dir().rsplit('/').find(|p| !p.is_empty()).unwrap_or("c2rs");
+    let places = recovery::card_places("sdmc:/", &format!("{}/", dir()), app);
+    waiting(|w| w.close(&mut StdDisk, &places))
 }
 
 /// The hunter's files on the SD card, as the DHC OS screens write them: after

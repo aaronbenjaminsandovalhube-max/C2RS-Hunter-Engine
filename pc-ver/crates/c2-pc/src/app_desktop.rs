@@ -13,7 +13,7 @@ use winit::window::{Window, WindowId};
 use crate::gpu::{Frame, Gpu, Target};
 use crate::input::Input;
 use crate::pad_cursor::PadCursor;
-use crate::save::pending;
+use crate::save::{pending, recovery};
 use crate::save_notice::SaveNotice;
 use crate::scene::{render_with, MakeScene, Scene};
 
@@ -72,7 +72,7 @@ pub fn run(make: MakeScene) -> Result<()> {
     let ran = event_loop.run_app(&mut app);
     // The scene closes first, so what it holds is queued for the last try.
     drop(app.running.take());
-    pending::lock(pending::queue()).last_try();
+    pending::lock(pending::queue()).last_try(&recovery::places());
     ran?;
     app.error.map_or(Ok(()), Err)
 }
@@ -151,7 +151,7 @@ impl ApplicationHandler for App {
     fn suspended(&mut self, _el: &ActiveEventLoop) {
         if let Some(r) = &mut self.running {
             r.scene.suspend();
-            let _ = pending::lock(pending::queue()).flush(true);
+            pending::lock(pending::queue()).suspended(&recovery::places());
             r.target = None;
             r.input.release_all();
         }

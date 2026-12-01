@@ -42,6 +42,9 @@ extern uint32_t c2_menu_tick(void *);
  * couldn't be, by PROFILE_*. */
 extern uint32_t c2_profile_load(void *);
 extern uint32_t c2_profile_save(void *);
+/* Before the SD card is released: what couldn't be written is tried once more,
+ * else kept in a recovery copy. */
+extern void c2_profile_close(void *);
 /* The DHC OS screens (hunt_screen.h): whether this hunt has them; a frame of
  * them, after the ticks (simulation, menu, MENU_* edges, a button down, a
  * finger down, its 854x480 place, the frame's ms); and the last try at an

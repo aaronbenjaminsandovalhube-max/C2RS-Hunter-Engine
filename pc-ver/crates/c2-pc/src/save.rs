@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use c2_formats::sav::{self, Save};
 
 pub mod pending;
+pub mod recovery;
 
 /// Save slots (`trophy0%d.sav` has room for one digit).
 pub const MAX_PLAYERS: i32 = 10;
@@ -199,14 +200,20 @@ pub fn load_record(reg: i32) -> c2_core::record::Record {
     r
 }
 
+/// The record file `p` (none: an empty one). One that is there but can't be
+/// read is an error.
+fn read_record(p: &Path) -> Result<c2_core::record::Record> {
+    match std::fs::read_to_string(p) {
+        Ok(t) => Ok(c2_core::record::Record::parse(&t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(e).with_context(|| format!("reading {}", p.display())),
+    }
+}
+
 /// Adds a finished hunt's lines to the record file `p`. A record that is
 /// there but can't be read is left as it is.
 pub fn add_to_record(p: &Path, lines: &c2_core::game::HuntRecord) -> Result<()> {
-    let mut r = match std::fs::read_to_string(p) {
-        Ok(t) => c2_core::record::Record::parse(&t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", p.display())),
-    };
+    let mut r = read_record(p)?;
     lines.clone().apply(&mut r);
     write_whole(p, r.write().as_bytes())
 }

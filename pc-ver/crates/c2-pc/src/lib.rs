@@ -62,6 +62,7 @@ mod weapons;
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
 pub use notice::show as notice;
+pub use save::recovery::use_places as use_recovery_places;
 
 /// Logs to stderr, `RUST_LOG` or the default filter.
 pub fn init_logging() {

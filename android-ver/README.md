@@ -84,6 +84,7 @@ adb push addons  /sdcard/Android/data/io.github.c2rs/files/addons   # optional
 | `addons/` | add-on folders, combined over the game in name order (optional; prefix numbers to set the order) |
 | `balance.toml` | prices and scores, as the launcher's balance editor writes them (optional) |
 | `c2rs/` | saves, settings and combined games, made by the app |
+| `c2rs-recovery/` | [recovery copies](../docs/PLAYING.md#recovery-copies) of a hunt that couldn't be saved |
 | `c2rs.log` | the log, started fresh at each launch |
 
 With no `game/`, the app says so on screen; tap to close.

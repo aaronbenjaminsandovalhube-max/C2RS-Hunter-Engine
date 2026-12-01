@@ -1,5 +1,7 @@
 //! The app folder's files on the SD card as `c2_core::save_file` takes them,
-//! through C (`c2_sd_*` in main.c).
+//! through C (`c2_sd_*` in main.c). A path starting `card:` is from the
+//! card's root instead (a recovery copy's folder).
+use crate::menu::profile::folders;
 use alloc::{format, string::String, vec::Vec};
 use c2_core::save_file::Disk;
 
@@ -9,6 +11,7 @@ extern "C" {
     fn c2_sd_write(path: *const u8, len: usize, data: *const u8, size: u32) -> i32;
     fn c2_sd_rename(from: *const u8, from_len: usize, to: *const u8, to_len: usize) -> i32;
     fn c2_sd_remove(path: *const u8, len: usize) -> i32;
+    fn c2_sd_mkdir(path: *const u8, len: usize) -> i32;
 }
 
 fn done(status: i32) -> Result<(), String> {
@@ -51,5 +54,13 @@ impl Disk for SdDisk {
 
     fn remove(&mut self, path: &str) -> Result<(), String> {
         done(unsafe { c2_sd_remove(path.as_ptr(), path.len()) })
+    }
+
+    fn make_dir(&mut self, dir: &str) -> Result<(), String> {
+        // Parents first; only the folder itself must succeed.
+        folders(dir)
+            .map(|f| done(unsafe { c2_sd_mkdir(f.as_ptr(), f.len()) }))
+            .last()
+            .unwrap_or(Ok(()))
     }
 }

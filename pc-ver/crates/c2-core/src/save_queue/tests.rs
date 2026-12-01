@@ -24,6 +24,8 @@ pub(super) struct Card {
     pub files: Vec<(String, Vec<u8>)>,
     /// Nothing can be written.
     pub full: bool,
+    /// Nor anything whose path starts so.
+    pub bad: Vec<String>,
     /// What was written, in order.
     pub writes: Vec<String>,
 }
@@ -52,6 +54,12 @@ impl Card {
     }
 }
 
+impl Card {
+    fn refused(&self, path: &str) -> bool {
+        self.full || self.bad.iter().any(|b| path.starts_with(b.as_str()))
+    }
+}
+
 impl Disk for Card {
     fn read(&mut self, path: &str) -> Result<Option<Vec<u8>>, String> {
         Ok(self.get(path).map(<[u8]>::to_vec))
@@ -62,7 +70,7 @@ impl Disk for Card {
     }
 
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        if self.full {
+        if self.refused(path) {
             return Err("card full".to_string());
         }
         self.writes.push(path.into());
@@ -85,6 +93,13 @@ impl Disk for Card {
 
     fn remove(&mut self, path: &str) -> Result<(), String> {
         self.files.retain(|f| f.0 != path);
+        Ok(())
+    }
+
+    fn make_dir(&mut self, dir: &str) -> Result<(), String> {
+        if self.refused(dir) {
+            return Err("card full".to_string());
+        }
         Ok(())
     }
 }

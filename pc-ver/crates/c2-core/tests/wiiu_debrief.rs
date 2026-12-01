@@ -103,6 +103,9 @@ struct Card {
     full: bool,
     /// Nothing can be read.
     broken: bool,
+    /// Nor can names starting so be written.
+    refused: &'static str,
+    also_refused: &'static str,
 }
 
 impl Card {
@@ -125,7 +128,8 @@ impl Disk for Card {
         Ok(self.get(path).is_some())
     }
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
-        if self.full {
+        let named = |p: &str| !p.is_empty() && path.starts_with(p);
+        if self.full || named(self.refused) || named(self.also_refused) {
             return Err("card full".into());
         }
         self.files.retain(|f| f.0 != path);
@@ -140,6 +144,12 @@ impl Disk for Card {
     }
     fn remove(&mut self, path: &str) -> Result<(), String> {
         self.files.retain(|f| f.0 != path);
+        Ok(())
+    }
+    fn make_dir(&mut self, _dir: &str) -> Result<(), String> {
+        if self.full {
+            return Err("card full".into());
+        }
         Ok(())
     }
 }
@@ -402,11 +412,13 @@ fn closing_the_app_tries_the_unsaved_hunt_once_more() {
     s.hunt.leave_now();
     s.run(5_000);
     s.card.full = false;
-    s.screens.retry(&mut MenuStore {
+    s.screens.close(&mut MenuStore {
         menu: &mut s.menu,
         disk: &mut s.card,
     });
+    s.menu.close_profiles(&mut s.card, "app");
     assert!(s.card.get("trophy00.sav").is_some());
+    assert!(!s.card.files.iter().any(|f| f.0.contains("recovery")));
 }
 
 fn lines() -> HuntRecord {

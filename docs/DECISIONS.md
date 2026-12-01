@@ -10036,3 +10036,44 @@ shared recap ended in **SAVED**. A console's `Store` now says whether it writes 
 (`keeps_survival`); where it doesn't, the last line reads **RECORD ONLY: NO SAVE**, which also holds for a survival
 that left nothing to record. PC, Android and the 3DS write the save and still say **SAVED**. What is saved is
 unchanged. Tests: `c2-core` `tests/wiiu_debrief.rs` (`saves`) and `game::tests::console_end`.
+
+## 2026-11-30 — Recovery copies of a hunt that can't be saved
+
+All platforms, both looks. Nothing here is in the original.
+
+- **Before.** A hunt whose last write failed as the game closed was dropped.
+- **When.** As the PC and Android game closes; on Android also at suspend, since the system may end a suspended app
+  without a further word; as the 3DS app closes; and on the Wii U before every release of the SD card, since the
+  app may close from there. Only what is still unwritten after one more try is copied, and the same data once.
+- **Where, in order.** A folder that doesn't share the saves' folder, then a last resort.
+  PC: the per-user state folder (`$XDG_STATE_HOME`, `%LOCALAPPDATA%`, the home folder on macOS), reachable and
+  kept across restarts; then `c2rs-recovery-USER` in the temporary folder, often another file system but possibly
+  emptied. A folder there must be this user's own and not a link, and files are only created new. A run with its
+  own data folder (`menu-parity`, `regress`) keeps copies inside it.
+  Android: `files/c2rs-recovery`, beside the saves' folder but reachable over USB; then the app's private storage,
+  another mount, whose copies the next start moves to the first folder, as a player can't reach them otherwise.
+  Consoles: `c2rs-recovery/APP/` at the card's root, which rebuilding or damaging the app's folder doesn't touch;
+  then `recovery/` in the app's folder. Both are on the same card and can fail together.
+- **Files.** `NNNN-trophy0N.sav` and `.rec` as they would have been (the record read from where it is, with the
+  waiting lines added), `NNNN.txt` naming the hunter, score, record counts and where each belongs, and
+  `index.txt`. A record that can't be read yields only the waiting lines, named `.rec.lines-only`, without a zero
+  `best_wave` line so they can be added by hand. A save that can't be read is noted in the text.
+- **Never over another file.** A number is used only when nothing has any of its names; each file goes through
+  `save_file::replace`. Each folder keeps the 10 newest complete copies by its index; only a complete new copy
+  removes the oldest, never the newest. Without a readable index nothing is removed.
+- **Honesty.** A copy is reported only when all its files were written; otherwise the next folder is tried, and the
+  reasons are reported (a partial copy's files are left where they are).
+- **No automatic restore**: an older copy must never replace newer progress. The manual steps are in
+  `docs/PLAYING.md`.
+- **"Leave without saving"** keeps its meaning: the player was told twice, so the hunt is discarded and not copied.
+  Closing the game while the failed-save screen is still open is not that choice and is copied. A copy Android
+  made at a suspend before the choice stays, unused unless the player restores it. A deleted hunter's waiting
+  writes are dropped without a copy.
+- **Not covered:** a crash, a forced close, power loss and the 3DS out-of-memory exit, which may not allocate. A
+  menu change that fails on PC or Android with no hunt waiting is only logged, as before.
+- **Memory.** Nothing is held for it beyond what already waits; writing a copy reads the record once and builds
+  each file in memory, as a save does.
+- **Tests.** Synthetic, host: `c2-core` `save_queue::recovery` and `tests/wiiu_debrief.rs` (`saves`), `c2-pc`
+  `save::pending` and `save::recovery`, `c2-android`. The 3DS wiring is build-checked only. On the Wii U,
+  `main.c`'s `card:` paths, folder creation (`c2_sd_mkdir`), app folder name, log routing and the call before an
+  SD release without a hunt were not compiled. Not run on a console, an emulator or a device.

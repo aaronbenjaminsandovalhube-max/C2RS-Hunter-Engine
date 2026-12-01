@@ -153,8 +153,11 @@ impl Debrief {
 
 impl Drop for Debrief {
     /// One more try at anything that could not be written, however the hunt
-    /// is closed.
+    /// is closed; what still can't be is kept for the app's close (`save`).
     fn drop(&mut self) {
         self.console.retry(&mut Card);
+        if let Some(unsaved) = self.console.take_unsaved() {
+            crate::save::keep(unsaved);
+        }
     }
 }

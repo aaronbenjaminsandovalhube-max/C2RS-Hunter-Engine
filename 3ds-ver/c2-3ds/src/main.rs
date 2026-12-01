@@ -230,15 +230,19 @@ fn wait_for_start(apt: &Apt, hid: &mut Hid, gfx: &Gfx) {
 #[no_mangle]
 static mut __ctru_linear_heap_size: u32 = 24 << 20;
 
-/// Out of memory: say so and wait, instead of the default abort (which the
-/// system shows as a crash and restarts the console).
-fn out_of_memory(layout: std::alloc::Layout) {
-    // Nothing here may allocate. The bottom screen may be the GPU's: put
-    // the text console back on it.
+/// The text console back on the bottom screen, which may be the GPU's.
+fn text_console() {
     unsafe {
         ctru_sys::gfxSetDoubleBuffering(ctru_sys::GFX_BOTTOM, false);
         ctru_sys::consoleInit(ctru_sys::GFX_BOTTOM, std::ptr::null_mut());
     }
+}
+
+/// Out of memory: say so and wait, instead of the default abort (which the
+/// system shows as a crash and restarts the console).
+fn out_of_memory(layout: std::alloc::Layout) {
+    // Nothing here may allocate.
+    text_console();
     println!(
         "\n\nOut of memory ({} bytes wanted).\nPick fewer animals or weapons,\n\
          or cook the pack with --target o3ds.\n\nPress START to quit.",
@@ -975,7 +979,7 @@ fn main() {
     let (Some(apt), Some(mut hid), Some(gfx)) = (apt, hid, gfx) else {
         return;
     };
-    let console = Console::new(gfx.bottom_screen.borrow_mut());
+    let _console = Console::new(gfx.bottom_screen.borrow_mut());
     std::alloc::set_alloc_error_hook(out_of_memory);
     unsafe {
         // 804 MHz and the extra cache on New 3DS (no effect on Old 3DS).
@@ -1010,9 +1014,18 @@ fn main() {
     };
     save::use_pack(&pack);
     println!("pack: {}", pack.display());
-    if let Err(e) = run(&pack, &apt, &mut hid, &gfx) {
-        console.select();
-        println!("\nerror: {e:#}");
+    let ran = run(&pack, &apt, &mut hid, &gfx);
+    // What couldn't be saved is copied elsewhere before it is dropped.
+    let unsaved = save::close();
+    if ran.is_err() || !unsaved.is_empty() {
+        text_console();
+        if let Err(e) = ran {
+            println!("\nerror: {e:#}");
+        }
+        for line in &unsaved {
+            println!("\n{line}");
+        }
+        // Closed from the HOME menu, this returns at once.
         wait_for_start(&apt, &mut hid, &gfx);
     }
     unsafe { ctru_sys::irrstExit() };

@@ -5,12 +5,15 @@
 //!
 //! The menu holds both files for the whole run. What the original screens
 //! can't write stays there: it is tried again, the notice says so, and the
-//! title does not call it saved.
+//! title does not call it saved. Before the SD card is released with a write
+//! still waiting, it goes into a recovery copy.
 use super::{Menu, PROFILE_RECORD, PROFILE_SAVE};
 use crate::ui::{rect, Canvas, Rect, Rgba, WIDTH};
 use alloc::{format, string::String, vec::Vec};
+use c2_core::dhc::hunt_end::console::Unsaved;
 use c2_core::game::{Hunt, HuntEnd};
 use c2_core::save_file::{self, Disk};
+use c2_core::save_queue::recovery::{self, RecordCopy};
 use c2_core::save_queue::{RetryClock, NOTICE};
 
 /// The files in the app's folder, by `PROFILE_*`.
@@ -20,6 +23,12 @@ pub const FILES: [&str; 2] = ["trophy00.sav", "trophy00.rec"];
 /// headings and the buttons under them.
 const NOTICE_BOX: Rect = rect(WIDTH - 308.0, 4.0, 300.0, 28.0);
 const NOTICE_INK: Rgba = [255, 184, 102, 255];
+
+/// The folders to make for `dir` (ending in `/`), outermost first: the card
+/// makes one at a time (`sd_disk.rs`).
+pub fn folders(dir: &str) -> impl Iterator<Item = &str> {
+    dir.match_indices('/').map(move |(at, _)| &dir[..at]).filter(|f| !f.is_empty())
+}
 
 /// How the hunter's files stand against the card.
 #[derive(Default)]
@@ -36,6 +45,14 @@ pub struct Standing {
     log: Vec<String>,
     /// The title's line after a hunt, and what it says while unsaved.
     said: Option<(String, String)>,
+    /// What came of keeping what waits in a recovery copy.
+    copy: Option<Copied>,
+}
+
+/// A recovery copy's outcome, as the title says it.
+struct Copied {
+    written: bool,
+    title: String,
 }
 
 impl Menu {
@@ -67,6 +84,9 @@ impl Menu {
             save_file::store_record(disk, FILES[i], &self.record)?;
         }
         self.standing.waiting[i] = false;
+        if self.standing.waiting == [false; 2] {
+            self.standing.copy = None;
+        }
         if self.standing.failing && self.standing.waiting == [false; 2] {
             self.standing.failing = false;
             self.full = true;
@@ -94,12 +114,12 @@ impl Menu {
         let end = HuntEnd { completed: left, map: &map, area: &area, weapon: &weapon };
         if let Some(lines) = hunt.take_record(&end) {
             lines.apply(&mut self.record);
-            self.standing.waiting[PROFILE_RECORD as usize] = true;
+            self.changed(PROFILE_RECORD);
         }
         self.set_wave(wave);
         if left && hunt.survival.is_none() {
             self.room = hunt.room.clone();
-            self.standing.waiting[PROFILE_SAVE as usize] = true;
+            self.changed(PROFILE_SAVE);
             let said = |saved: &str| {
                 if hunt.opts.trophy {
                     format!("Trophy room {saved}")
@@ -113,6 +133,83 @@ impl Menu {
         } else if left {
             self.notice = Some(format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
         }
+    }
+
+    /// The menu holds something new of this file: no copy has it yet.
+    fn changed(&mut self, which: u32) {
+        self.standing.waiting[which as usize] = true;
+        self.standing.copy = None;
+    }
+
+    /// Takes over what a DHC OS screen could not write, as it closes: kept
+    /// and tried again like the rest.
+    pub fn hold_unsaved(&mut self, unsaved: Unsaved) {
+        // A survival writes no save here.
+        if let Some((room, false)) = unsaved.room {
+            self.room = *room;
+            self.changed(PROFILE_SAVE);
+        }
+        if let Some(lines) = unsaved.record {
+            lines.apply(&mut self.record);
+            self.changed(PROFILE_RECORD);
+        }
+        if self.standing.waiting != [false; 2] {
+            self.standing.failing = true;
+            self.full = true;
+        }
+    }
+
+    /// The SD card is about to be released, and the app may be closing: what
+    /// waits is tried once more, and what still can't be written goes into a
+    /// recovery copy (`c2_core::save_queue::recovery`), once for the same
+    /// data. `app`: the app's folder under `wiiu/apps/`.
+    pub fn close_profiles(&mut self, disk: &mut dyn Disk, app: &str) {
+        for which in [PROFILE_SAVE, PROFILE_RECORD] {
+            if self.standing.waiting[which as usize] {
+                if let Err(why) = self.write_profile(disk, which) {
+                    self.save_failed(which, why);
+                }
+            }
+        }
+        let [save, record] = self.standing.waiting;
+        if !(save || record) || self.standing.copy.as_ref().is_some_and(|c| c.written) {
+            return;
+        }
+        let [sav, rec] = FILES.map(|f| format!("wiiu/apps/{app}/{f}"));
+        let unreadable = self.standing.unreadable;
+        let held = if unreadable[PROFILE_RECORD as usize] {
+            RecordCopy::LinesOnly(&self.record)
+        } else {
+            RecordCopy::Whole(&self.record)
+        };
+        let note = unreadable[PROFILE_SAVE as usize]
+            .then_some("The save could not be read when the game started: check this copy's score before using it.");
+        let unsaved = recovery::Unsaved {
+            sav: &sav,
+            rec: &rec,
+            room: save.then_some(&self.room),
+            record: record.then_some(held),
+            hunter: Some(&self.room),
+            note,
+        };
+        let places = recovery::card_places("card:", "", app);
+        let (written, line, title) = match recovery::keep(disk, &places, &unsaved) {
+            Ok(at) => {
+                let at = match at.strip_prefix("card:") {
+                    Some(path) => format!("SD card {path}"),
+                    None => format!("wiiu/apps/{app}/{at}"),
+                };
+                (true, format!("error: the hunt is not saved; a recovery copy is at {at}"), format!("Not saved yet. Recovery copy: {at}"))
+            }
+            Err(why) => (
+                false,
+                format!("error: no recovery copy of the unsaved hunt could be written: {why}"),
+                String::from("Not saved, and no recovery copy could be written"),
+            ),
+        };
+        self.standing.log.push(line);
+        self.standing.copy = Some(Copied { written, title });
+        self.full = true;
     }
 
     /// Writes both files, as a hunt's end does with the original screens.
@@ -164,6 +261,9 @@ impl Menu {
 
     /// The title's line.
     pub fn title_notice(&self) -> Option<&str> {
+        if let Some(copy) = self.standing.copy.as_ref().filter(|_| self.save_failing()) {
+            return Some(&copy.title);
+        }
         let notice = self.notice.as_deref()?;
         match &self.standing.said {
             Some((done, not)) if self.save_failing() && done == notice => Some(not),

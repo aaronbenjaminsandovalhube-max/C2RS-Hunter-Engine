@@ -126,7 +126,8 @@ fn only_the_hunt_given_up_is_discarded() {
     q.discard(&[given_up]);
     assert_eq!(q.rooms_in(&dir.0)[0].score, 10);
     dir.unblock();
-    q.last_try();
+    q.last_try(&[dir.0.join("recovery")]);
+    assert!(!dir.0.join("recovery").exists(), "saved: no copy");
     assert_eq!(dir.score(), Some(10));
     assert_eq!(dir.record().hunts_on("AREA2"), 0);
 }
@@ -164,4 +165,89 @@ fn a_deleted_hunters_writes_are_forgotten() {
     dir.unblock();
     q.flush(false).expect("nothing");
     assert!(dir.score().is_none() && !q.failing());
+}
+
+/// A folder's copy `n`: its save and record, if it has them.
+fn copy(folder: &std::path::Path, n: u32) -> (Option<i32>, Option<Record>) {
+    let file = |name: &str| std::fs::read(folder.join(format!("{n:04}-{name}")));
+    (
+        file("trophy00.sav")
+            .ok()
+            .map(|b| sav::parse(&b).expect("a save").score),
+        file("trophy00.rec")
+            .ok()
+            .map(|b| Record::parse(&String::from_utf8_lossy(&b))),
+    )
+}
+
+#[test]
+fn a_hunt_unsaved_at_the_close_is_copied_elsewhere() {
+    let dir = Dir::new("rescue");
+    let mut q = Pending::default();
+    crate::save::store_at(&dir.files().0, &room(5)).expect("the old save");
+    // The save can't be replaced: something is where it is written first.
+    std::fs::create_dir(dir.0.join("trophy00.sav.tmp")).expect("in the way");
+    push(&mut q, &dir, 10, "AREA1", false);
+    push(&mut q, &dir, 30, "AREA2", true);
+    // The first place can't be a folder; the second takes the copy.
+    let blocked = dir.0.join("blocked");
+    std::fs::write(&blocked, b"a file").expect("in the way");
+    let second = dir.0.join("second");
+    let places = [blocked.join("recovery"), second.clone()];
+    let said = q.last_try(&places);
+    assert!(said.iter().any(|l| l.contains("not saved")), "{said:?}");
+    let at = second.join("0001.txt");
+    assert!(
+        said.iter().any(|l| l.contains(&*at.to_string_lossy())),
+        "{said:?}"
+    );
+    let (score, record) = copy(&second, 1);
+    assert_eq!(score, Some(30), "the newest");
+    let record = record.expect("the record as it would be");
+    assert_eq!((record.hunts_on("AREA1"), record.hunts_on("AREA2")), (1, 1));
+    let about = std::fs::read_to_string(&at).expect("its text");
+    assert!(about.contains(&*dir.files().0.to_string_lossy()), "{about}");
+    assert_eq!(dir.score(), Some(5), "the real save is left alone");
+    // Again at the same close: said, not copied again.
+    q.last_try(&places);
+    assert!(!second.join("0002.txt").exists());
+    // Nowhere to put one: said so, and nothing claimed.
+    push(&mut q, &dir, 40, "AREA3", false);
+    let said = q.last_try(&places[..1]);
+    assert!(
+        said.iter().any(|l| l.contains("no recovery copy")),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|l| l.contains(" is at ")), "{said:?}");
+}
+
+#[test]
+fn a_suspended_app_keeps_one_copy_of_what_it_cannot_save() {
+    let dir = Dir::new("suspend");
+    dir.block();
+    let places = [dir.0.join("recovery")];
+    let mut q = Pending::default();
+    push(&mut q, &dir, 10, "AREA1", false);
+    q.suspended(&places);
+    q.suspended(&places);
+    assert_eq!(copy(&places[0], 1).0, Some(10));
+    assert!(!places[0].join("0002.txt").exists());
+    // The save is still waiting, and written when it can be.
+    dir.unblock();
+    q.suspended(&places);
+    assert_eq!(dir.score(), Some(10));
+    assert!(!places[0].join("0002.txt").exists());
+}
+
+#[test]
+fn a_hunt_given_up_is_not_copied() {
+    let dir = Dir::new("given-up");
+    dir.block();
+    let places = [dir.0.join("recovery")];
+    let mut q = Pending::default();
+    let id = push(&mut q, &dir, 10, "AREA1", true);
+    assert!(q.flush(true).is_err());
+    q.discard(&[id]);
+    assert!(q.last_try(&places).is_empty());
+    assert!(!places[0].exists());
 }

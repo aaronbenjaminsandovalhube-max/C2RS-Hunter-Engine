@@ -190,14 +190,16 @@ When every stand of the trophy room is taken, a new trophy replaces the last sta
 
 If a hunt can't be saved (a full disk, a file in the way), **Save failed - still trying** shows in the bottom
 left corner, in the hunt and in the menu; play goes on. The game tries again every few seconds and as it closes,
-and what you earned stays on screen meanwhile. Fix the cause before closing: a hunt still unsaved then is lost.
+and what you earned stays on screen meanwhile. Fix the cause before closing: a hunt still unsaved then is not in
+your save, only in a [recovery copy](#recovery-copies), if one can be written.
 The terminal and the log name the file and the reason.
 
 The 3DS and the Wii U show the same line and keep the hunt in the same way while the app runs, trying again every
 few seconds; the title says "Not saved yet" in place of "Saved" until it is written. The 3DS shows the line in the
 top screen's bottom left corner (above the button hints) and logs the file and reason to `save.log` in its folder
 and the debugger. The Wii U shows it over the hunt in the bottom left and on its menus in the top right, and
-reports the file and reason through the system log (OSReport).
+reports the file and reason through the system log (OSReport) and the startup or lifecycle log in the app's
+folder.
 
 ### With the DHC OS terminal
 
@@ -220,7 +222,8 @@ are below).
 - A forfeited hardcore hunt shows **Hunt Forfeited**, and an ended survival **Survival Ended**. Observer
   hunts and the trophy room have no recap.
 - **Hunt not saved.** If the save can't be written, the screen names the file and why. **Save again** once the
-  problem is fixed, or leave without saving (asked twice).
+  problem is fixed, or leave without saving (asked twice). Leaving without saving throws the hunt away: no
+  [recovery copy](#recovery-copies) is kept. Closing the game while the screen is still open does keep one.
 
 | Do | Keyboard | Controller | Touch or mouse |
 |---|---|---|---|
@@ -249,6 +252,44 @@ Right opens it frozen and closes it again. D-pad or left stick moves, **A** choo
 Retry or Try again on a recap, and every button can be touched on the GamePad; drag the recap's kill list to
 scroll it. In the trophy room, + leaves. More:
 [Wii U](../wiiu-ver/perf-probe/README.md#dhc-os-hunt-screens).
+
+## Recovery copies
+
+A hunt that still can't be saved when the game closes is written somewhere else instead, if it can be. On Android
+that also happens when the app is put away with a save failing (the system may end it there), and on the Wii U
+whenever the app lets go of the SD card with one waiting, so a copy can be left for a hunt that is saved later
+after all. A crash, a forced close, power loss or the 3DS's out-of-memory screen leaves no copy.
+
+The game says where a copy went, or that none could be written: on a PC in the terminal and the log; on Android
+in `c2rs.log`; on the 3DS on the screen when you quit from the menu, and in `save.log`; on the Wii U on the title
+screen and in the logs. The folders, tried in order:
+
+| | First | If that can't be written |
+|---|---|---|
+| Linux | `~/.local/state/c2rs-recovery/` (or in `$XDG_STATE_HOME`) | `c2rs-recovery-USER/` in `/tmp` (often emptied at a restart) |
+| Windows | `%LOCALAPPDATA%\c2rs-recovery\` | `c2rs-recovery-USER\` in `%TEMP%` |
+| macOS | `~/c2rs-recovery/` | `c2rs-recovery-USER/` in the temporary folder |
+| Android | `Android/data/io.github.c2rs/files/c2rs-recovery/` | the app's own storage, moved to the first folder at the next start that can |
+| 3DS | `/c2rs-recovery/NAME/` on the SD card | `/3ds/NAME/recovery/` |
+| Wii U | `/c2rs-recovery/NAME/` on the SD card | `/wiiu/apps/NAME/recovery/` |
+
+`NAME` is the app's folder (`c2rs` on the 3DS and `carnivores-probe` on the Wii U unless you named the install).
+A copy is a few numbered files, such as `0001.txt`, `0001-trophy00.sav` and `0001-trophy00.rec`. The text file
+names the hunter, the score, the hunts and kills in the record, and the file each belongs to. A copy never
+replaces another file; each folder keeps the 10 newest complete ones.
+
+**Nothing is restored automatically**, because an old copy would replace newer progress. To restore one:
+
+1. Close the game.
+2. Open the newest `.txt`. Check the hunter's name and the file it belongs to (the number in `trophy0N` is the
+   hunter's slot; a 3DS pack other than `c2rs.c2pk` adds its name). Compare its score and its hunts and kills with
+   what the game shows for that hunter now. If you have hunted and saved since, keep what you have.
+3. Copy the files it names (the current save and record) somewhere safe.
+4. Copy `0001-trophy0N.sav` and `0001-trophy0N.rec` over them, without the number in front. A copy of a death has
+   only the record: a death keeps no score or trophies.
+5. A file ending `.lines-only` holds only the lines that weren't saved, because the record couldn't be read when
+   the copy was made. Don't copy it over the record: once you have a readable record, add these lines to its end (a
+   `best_wave` line only if it is higher than the record's, in place of it).
 
 ## PC options
 

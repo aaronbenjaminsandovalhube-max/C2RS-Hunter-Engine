@@ -22,7 +22,7 @@ use winit::keyboard::KeyCode;
 use crate::gpu::{Frame, Gpu, Target};
 use crate::input::Input;
 use crate::pad_cursor::PadCursor;
-use crate::save::pending;
+use crate::save::{pending, recovery};
 use crate::save_notice::SaveNotice;
 use crate::scene::{render_with, MakeScene, Scene};
 
@@ -128,7 +128,7 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
             if let Some(r) = &mut running {
                 r.scene.suspend();
             }
-            let _ = pending::lock(pending::queue()).flush(true);
+            pending::lock(pending::queue()).suspended(&recovery::places());
         }
         read_input(&app, &mut st);
         if st.window_gone {
@@ -199,7 +199,7 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
     }
     // The scene closes first, so what it holds is queued for the last try.
     drop(running);
-    pending::lock(pending::queue()).last_try();
+    pending::lock(pending::queue()).last_try(&recovery::places());
     Ok(())
 }
 

@@ -17,7 +17,8 @@
 //!   as the launcher's Android package writes it.
 //!
 //! Saves, settings and combined games go to `files/c2rs/`, the log to
-//! `files/c2rs.log`.
+//! `files/c2rs.log`, and a recovery copy of a hunt that couldn't be saved to
+//! `files/c2rs-recovery/`.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +32,7 @@ pub const MAX_PICKS: usize = 8;
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
 pub const BALANCE_FILE: &str = "balance.toml";
+pub const RECOVERY_DIR: &str = "c2rs-recovery";
 
 /// The `c2-pc` arguments for the files in `root`; an error says what is
 /// missing.
@@ -59,6 +61,18 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
         args.extend(["--balance".into(), path_arg(&balance)]);
     }
     Ok(args)
+}
+
+/// Where a hunt that couldn't be saved is copied
+/// (`c2_pc::use_recovery_places`): beside the saves' folder in the app's
+/// `files`, which the player can copy from, and in the app's `private`
+/// storage, should that not be writable.
+fn recovery_places(files: &Path, private: Option<&Path>) -> (PathBuf, Option<PathBuf>) {
+    let private = private.filter(|p| *p != files);
+    (
+        files.join(RECOVERY_DIR),
+        private.map(|p| p.join(RECOVERY_DIR)),
+    )
 }
 
 /// The on-screen notice when there is nothing to play yet.
@@ -115,9 +129,12 @@ fn start_log(root: &Path) {
     std::panic::set_hook(Box::new(|info| tracing::error!("panic: {info}")));
 }
 
-/// Runs the game from the files in `root`, with saves under `root/c2rs`.
-pub fn run(root: PathBuf) -> Result<()> {
+/// Runs the game from the files in `root`, with saves under `root/c2rs`;
+/// `private`: the app's own storage.
+pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     init_logging(&root);
+    let (reachable, private) = recovery_places(&root, private.as_deref());
+    c2_pc::use_recovery_places(reachable, private);
     // `c2-pc`'s data folder is `$XDG_DATA_HOME/c2rs`; Android sets no home.
     std::env::set_var("XDG_DATA_HOME", &root);
     std::env::set_current_dir(&root)?;
@@ -149,8 +166,9 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         return;
     };
     let _ = std::fs::create_dir_all(&root);
+    let private = app.internal_data_path();
     c2_pc::set_android_app(app);
-    if let Err(e) = run(root) {
+    if let Err(e) = run(root, private) {
         tracing::error!("{e:#}");
     }
     // One event loop per process (winit): end it, so the next start is new.
@@ -225,5 +243,22 @@ mod tests {
         std::fs::write(root.join(BALANCE_FILE), "")?;
         assert!(launch_args(&root)?.contains(&"--balance".to_string()));
         Ok(())
+    }
+
+    #[test]
+    fn recovery_copies_go_to_the_files_folder_then_the_apps_own() {
+        let (files, private) = (Path::new("/ext/files"), Path::new("/data/files"));
+        assert_eq!(
+            recovery_places(files, Some(private)),
+            (
+                files.join("c2rs-recovery"),
+                Some(private.join("c2rs-recovery"))
+            )
+        );
+        // Not the saves' folder; one place where there is no other.
+        assert!(!recovery_places(files, None)
+            .0
+            .starts_with(files.join("c2rs")));
+        assert_eq!(recovery_places(private, Some(private)).1, None);
     }
 }

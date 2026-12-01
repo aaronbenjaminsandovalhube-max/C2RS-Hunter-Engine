@@ -354,6 +354,8 @@ static FSClient client;
  * SD card), else carnivores-probe. */
 static char app_folder[64] = "carnivores-probe";
 static int app_path(char *out, size_t n, const char *name) {
+    /* "card:PATH" (recovery copies, menu_profile.rs) is from the card's root. */
+    if (!strncmp(name, "card:", 5)) return snprintf(out, n, "%s/%s", WHBGetSdCardMountPath(), name + 5) < (int)n;
     return snprintf(out, n, "%s/wiiu/apps/%s/%s", WHBGetSdCardMountPath(), app_folder, name) < (int)n;
 }
 static void app_folder_init(void) {
@@ -405,6 +407,15 @@ int32_t c2_sd_rename(const char *from, size_t from_len, const char *to, size_t t
     FSInitCmdBlock(&cmd);
     return (int32_t)FSRename(&client, &cmd, a, b, FS_ERROR_FLAG_ALL);
 }
+const char *c2_app_folder(void) { return app_folder; }
+/* 0: the folder was made, or its name is taken (sd_disk.rs makes parents first). */
+int32_t c2_sd_mkdir(const char *path, size_t len) {
+    char full[256]; FSCmdBlock cmd;
+    if (!sd_relative(full, sizeof(full), path, len)) return -1002;
+    FSInitCmdBlock(&cmd);
+    FSStatus s = FSMakeDir(&client, &cmd, full, FS_ERROR_FLAG_ALL);
+    return s == FS_STATUS_OK || s == FS_STATUS_EXISTS ? 0 : (int32_t)s;
+}
 int32_t c2_sd_remove(const char *path, size_t len) {
     char full[256]; FSCmdBlock cmd;
     if (!sd_relative(full, sizeof(full), path, len)) return -1002;
@@ -432,12 +443,15 @@ int32_t c2_sd_load(const char *path, size_t len, uint8_t *out, uint32_t size) {
 }
 #include "performance.h"
 static void startup_checkpoint(const char *message);
-/* Rust's progress (lib.rs) into the startup log. */
+static void lifecycle_checkpoint(const char *message);
+static int startup_log_open(void);
+/* Rust's progress (lib.rs) and save reports (hunt_end_ffi.rs) into the
+ * startup log, or once that is closed the lifecycle log. */
 void c2_checkpoint(const char *message, size_t len) {
     char line[160];
     if (len >= sizeof(line)) len = sizeof(line) - 1;
     memcpy(line, message, len); line[len] = 0;
-    startup_checkpoint(line);
+    if (startup_log_open()) startup_checkpoint(line); else lifecycle_checkpoint(line);
 }
 #include "lifecycle.h"
 /* A Rust panic: keep the capture's last rows and the message on the SD card,
@@ -454,6 +468,7 @@ void c2_move_panic(const char *message) {
 static FSCmdBlock startup_cmd;
 static FSFileHandle startup_file;
 static int startup_open, startup_console;
+static int startup_log_open(void) { return startup_open; }
 static void startup_checkpoint(const char *message) {
     OSReport("C2 startup: %s\n", message);
     if (startup_console) { WHBLogPrint(message); WHBLogConsoleDraw(); }
@@ -877,6 +892,9 @@ static int run_session(void *ui) {
     WHBLogPrint("Hunt and audio: READY"); WHBLogConsoleDraw();
 end_load:
     startup_checkpoint(sim ? "Hunt loading complete; releasing SD client" : "Session loading/menu ended without a hunt; releasing SD client");
+    /* The card goes with this session (a hunt's goes after it, through
+     * c2_hunt_screens_close): a save still waiting is written or copied. */
+    if (!sim && added) c2_profile_close(ui);
     lifecycle_checkpoint("end_load: closing startup trace");
     startup_trace_close();
     lifecycle_checkpoint("end_load: startup trace closed");
@@ -1846,7 +1864,7 @@ end_load:
     WHBGfxShutdown();
     lifecycle_checkpoint("cleanup: graphics shutdown complete; controllers/simulation free begin");
     if (sim) KPADShutdown();
-    /* A DHC OS hunt that couldn't be saved is tried once more. */
+    /* A save still waiting is tried once more, else kept in a recovery copy. */
     if (sim) c2_hunt_screens_close(sim, ui);
     c2_move_destroy(sim);
     lifecycle_checkpoint("cleanup: simulation freed; closing trace and releasing SD next");

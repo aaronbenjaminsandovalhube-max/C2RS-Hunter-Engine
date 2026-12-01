@@ -71,10 +71,10 @@ enum After {
 
 /// What a finished hunt still has to write.
 #[derive(Debug, Default)]
-struct Unsaved {
+pub struct Unsaved {
     /// The save of a hunt left alive, and whether it was a survival.
-    room: Option<(Box<Save>, bool)>,
-    record: Option<HuntRecord>,
+    pub room: Option<(Box<Save>, bool)>,
+    pub record: Option<HuntRecord>,
 }
 
 /// One hunt's screens on a console: make a new one for each hunt.
@@ -218,6 +218,13 @@ impl Console {
     pub fn retry(&mut self, store: &mut dyn Store) {
         // Nothing is left to tell: the app is closing.
         let _ = self.save(store);
+    }
+
+    /// What could not be written, for the platform to keep as the screens
+    /// close (none: all of it is written, or the player gave it up).
+    pub fn take_unsaved(&mut self) -> Option<Unsaved> {
+        let unsaved = core::mem::take(&mut self.unsaved);
+        (unsaved.room.is_some() || unsaved.record.is_some()).then_some(unsaved)
     }
 
     /// Finishes the hunt, if it isn't finished, and queues what it keeps:

@@ -223,3 +223,175 @@ fn a_hunts_recap_still_says_saved() {
     assert!(totals.iter().any(|l| l.ends_with("SAVED")), "{totals:?}");
     assert!(s.card.get("trophy00.sav").is_some());
 }
+
+// ---- Recovery copies ------------------------------------------------------
+
+const COPIES: &str = "card:c2rs-recovery/app/";
+
+fn copies(card: &Card) -> Vec<&str> {
+    card.files
+        .iter()
+        .map(|f| f.0.as_str())
+        .filter(|p| p.contains("recovery") && p.ends_with(".txt") && !p.ends_with("index.txt"))
+        .collect()
+}
+
+#[test]
+fn releasing_the_card_with_a_save_waiting_keeps_a_recovery_copy() {
+    let (mut menu, mut card) = (Menu::new(font()), Card::default());
+    card.write("trophy00.sav", &sav::write(&menu.room))
+        .expect("the old save");
+    card.refused = "trophy00";
+    left(&mut menu, 40);
+    menu.save_profiles(&mut card);
+    menu.take_save_log();
+    menu.close_profiles(&mut card, "app");
+    assert_eq!(copies(&card), [format!("{COPIES}0001.txt")]);
+    let saved = card
+        .get(&format!("{COPIES}0001-trophy00.sav"))
+        .expect("copy");
+    assert_eq!(sav::parse(saved).expect("a save").score, 40);
+    let rec = card
+        .get(&format!("{COPIES}0001-trophy00.rec"))
+        .expect("copy");
+    let rec = Record::parse(&String::from_utf8_lossy(rec));
+    assert_eq!(rec.hunts_on("AREA1"), 1);
+    let about = String::from_utf8_lossy(card.get(&format!("{COPIES}0001.txt")).expect("text"));
+    assert!(about.contains("wiiu/apps/app/trophy00.sav"), "{about}");
+    assert_eq!(score(&card), Some(0), "the old save is left alone");
+    let log = menu.take_save_log();
+    assert!(
+        log.iter()
+            .any(|l| l.contains("SD card c2rs-recovery/app/0001.txt")),
+        "{log:?}"
+    );
+    menu.open_title();
+    assert_eq!(
+        menu.title_notice(),
+        Some("Not saved yet. Recovery copy: SD card c2rs-recovery/app/0001.txt")
+    );
+    // Still kept and tried; one copy of the same hunt is enough.
+    assert!(menu.save_failing());
+    menu.close_profiles(&mut card, "app");
+    assert_eq!(copies(&card).len(), 1);
+    // A hunt since then gets its own.
+    left(&mut menu, 60);
+    menu.save_profiles(&mut card);
+    menu.close_profiles(&mut card, "app");
+    assert_eq!(copies(&card).len(), 2);
+    card.refused = "";
+    menu.retry_profiles(&mut card, RETRY_MS);
+    assert_eq!(score(&card), Some(60));
+    assert_eq!(menu.title_notice(), Some("Hunt saved: 0 kills, score 60"));
+}
+
+#[test]
+fn the_apps_folder_takes_a_copy_the_cards_root_cannot() {
+    let (mut menu, mut card) = (Menu::new(font()), Card::default());
+    card.refused = "card:";
+    card.also_refused = "trophy00";
+    left(&mut menu, 40);
+    menu.save_profiles(&mut card);
+    menu.take_save_log();
+    menu.close_profiles(&mut card, "app");
+    assert_eq!(copies(&card), ["recovery/0001.txt"]);
+    let log = menu.take_save_log();
+    assert!(
+        log.iter()
+            .any(|l| l.contains("wiiu/apps/app/recovery/0001.txt")),
+        "{log:?}"
+    );
+    // Nowhere at all: said so.
+    card.full = true;
+    left(&mut menu, 50);
+    menu.save_profiles(&mut card);
+    menu.take_save_log();
+    menu.close_profiles(&mut card, "app");
+    let log = menu.take_save_log();
+    assert!(
+        log.iter().any(|l| l.contains("no recovery copy")),
+        "{log:?}"
+    );
+    menu.notice = None;
+    assert_eq!(
+        menu.title_notice(),
+        Some("Not saved, and no recovery copy could be written")
+    );
+}
+
+#[test]
+fn an_unreadable_save_is_copied_with_a_warning() {
+    let mut card = Card::default();
+    card.write("trophy00.sav", b"damaged").expect("put");
+    card.write("trophy00.rec", &[0xff]).expect("put");
+    card.broken = true;
+    let mut menu = Menu::new(font());
+    menu.read_profiles(&mut card);
+    card.broken = false;
+    left(&mut menu, 12);
+    menu.save_profiles(&mut card);
+    menu.close_profiles(&mut card, "app");
+    let about = String::from_utf8_lossy(card.get(&format!("{COPIES}0001.txt")).expect("copy"));
+    assert!(about.contains("could not be read"), "{about}");
+    assert!(card
+        .get(&format!("{COPIES}0001-trophy00.rec.lines-only"))
+        .is_some());
+    assert_eq!(card.get("trophy00.sav"), Some(&b"damaged"[..]));
+}
+
+#[test]
+fn a_screens_unsaved_hunt_is_copied_as_the_screens_close() {
+    let mut s = Sim::new();
+    s.card.refused = "trophy00";
+    s.hunt.room.score = 70;
+    s.hunt.leave_now();
+    s.run(5_000);
+    assert_eq!(s.title(), "HUNT NOT SAVED");
+    s.screens.close(&mut MenuStore {
+        menu: &mut s.menu,
+        disk: &mut s.card,
+    });
+    assert!(s.menu.save_failing(), "kept and tried again");
+    assert_eq!(s.menu.room.score, 70);
+    s.menu.close_profiles(&mut s.card, "app");
+    let saved = s
+        .card
+        .get(&format!("{COPIES}0001-trophy00.sav"))
+        .expect("copy");
+    assert_eq!(sav::parse(saved).expect("a save").score, 70);
+}
+
+/// Leaving without saving, asked twice, means it: nothing is kept anywhere.
+#[test]
+fn a_hunt_given_up_leaves_no_copy() {
+    let mut s = Sim::new();
+    s.card.refused = "trophy00";
+    s.hunt.room.score = 70;
+    s.hunt.leave_now();
+    s.run(5_000);
+    s.run(1_000);
+    s.press(button::DOWN);
+    s.press(button::A);
+    assert_eq!(s.title(), "DISCARD THE UNSAVED HUNT?");
+    s.run(1_000);
+    s.press(button::DOWN);
+    assert_eq!(s.press(button::A), MAIN_MENU);
+    s.screens.close(&mut MenuStore {
+        menu: &mut s.menu,
+        disk: &mut s.card,
+    });
+    s.menu.close_profiles(&mut s.card, "app");
+    assert!(!s.menu.save_failing());
+    assert!(copies(&s.card).is_empty());
+    assert_eq!(s.menu.room.score, 0);
+}
+
+#[test]
+fn a_copys_folders_are_made_one_at_a_time() {
+    let made = |d| menu::profile::folders(d).collect::<Vec<_>>();
+    assert_eq!(
+        made("card:c2rs-recovery/app/"),
+        ["card:c2rs-recovery", "card:c2rs-recovery/app"]
+    );
+    assert_eq!(made("recovery/"), ["recovery"]);
+}

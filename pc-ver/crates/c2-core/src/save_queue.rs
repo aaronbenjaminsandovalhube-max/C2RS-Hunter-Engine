@@ -1,19 +1,24 @@
 //! Finished hunts, and other changes to a hunter's save, still to be written.
 //! A write that fails stays here, so nothing earned is dropped: it is tried
 //! again, the hunter's save and record read as if it were written, and what
-//! can't be written keeps its order. PC and Android (`c2-pc`
-//! `save::pending`) and the 3DS ([`console`]) share the queue; the platform
-//! writes the files ([`Writer`]).
+//! can't be written keeps its order. What is still waiting as the game closes
+//! goes into a [`recovery`] copy. PC and Android (`c2-pc` `save::pending`)
+//! and the 3DS ([`console`]) share the queue; the platform writes the files
+//! ([`Writer`]).
 
 use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use c2_formats::sav::Save;
 
 use crate::game::HuntRecord;
 use crate::record::Record;
+use crate::save_file::Disk;
 
 pub mod console;
+pub mod recovery;
 
 /// The original screens' notice of a write that is waiting.
 pub const NOTICE: &str = "Save failed - still trying";
@@ -45,6 +50,40 @@ pub trait Writer<P> {
     fn add_record(&mut self, path: &P, lines: &HuntRecord) -> Result<(), Self::Error>;
 }
 
+/// Where a recovery copy reads what the files hold now, and writes.
+pub trait Rescuer<P> {
+    /// The file as the player knows it.
+    fn name(&self, path: &P) -> String;
+    /// The save there now (`None`: there is none). An error: it can't be
+    /// read.
+    fn save_now(&mut self, path: &P) -> Result<Option<Save>, String>;
+    /// The record there now (none: an empty one). An error: it can't be read.
+    fn record_now(&mut self, path: &P) -> Result<Record, String>;
+    /// Where copies are written.
+    fn disk(&mut self) -> &mut dyn Disk;
+}
+
+/// What became of one hunter's unsaved writes.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Rescued {
+    pub sav: String,
+    /// The recovery copy that holds them, or why there is none.
+    pub copy: Result<String, String>,
+}
+
+impl Rescued {
+    /// The line to print and log.
+    pub fn line(&self) -> String {
+        let sav = &self.sav;
+        match &self.copy {
+            Ok(at) => format!("a recovery copy of what was not saved to {sav} is at {at}"),
+            Err(why) => {
+                format!("no recovery copy of what was not saved to {sav} could be written: {why}")
+            }
+        }
+    }
+}
+
 /// What one finished hunt has still to write.
 #[derive(Debug)]
 struct Entry<P> {
@@ -56,6 +95,8 @@ struct Entry<P> {
     /// The save of a hunt left alive; written before the record's lines.
     room: Option<Box<Save>>,
     lines: Option<HuntRecord>,
+    /// The recovery copy that holds what waits here.
+    copied: Option<String>,
 }
 
 impl<P> Entry<P> {
@@ -109,6 +150,7 @@ impl<P: Clone + PartialEq> Queue<P> {
                 rec,
                 room: room.map(Box::new),
                 lines,
+                copied: None,
             });
         }
         self.next
@@ -244,6 +286,9 @@ impl<P: Clone + PartialEq> Queue<P> {
             .peekable();
         while let Some(e) = waiting.next() {
             e.room = (!written && waiting.peek().is_none()).then(|| Box::new(save.clone()));
+            if e.room.is_some() {
+                e.copied = None;
+            }
         }
         self.entries.retain(Entry::waits);
     }
@@ -251,6 +296,85 @@ impl<P: Clone + PartialEq> Queue<P> {
     /// The hunter of these files is deleted.
     pub fn forget(&mut self, sav: &P) {
         self.entries.retain(|e| e.sav != *sav);
+    }
+
+    /// Before what waits is dropped: for each hunter, a recovery copy of the
+    /// save and record as they would have been, in the first of `dirs` that
+    /// takes it. What a copy already holds is not copied again. The queue is
+    /// left as it is.
+    pub fn rescue(&mut self, from: &mut dyn Rescuer<P>, dirs: &[String]) -> Vec<Rescued> {
+        let mut savs: Vec<P> = Vec::new();
+        for e in &self.entries {
+            if !savs.contains(&e.sav) {
+                savs.push(e.sav.clone());
+            }
+        }
+        savs.iter()
+            .map(|sav| Rescued {
+                sav: from.name(sav),
+                copy: self.rescue_one(sav, from, dirs),
+            })
+            .collect()
+    }
+
+    fn rescue_one(
+        &mut self,
+        sav: &P,
+        from: &mut dyn Rescuer<P>,
+        dirs: &[String],
+    ) -> Result<String, String> {
+        let mine = || self.entries.iter().filter(|e| e.sav == *sav);
+        if mine().all(|e| e.copied.is_some()) {
+            if let Some(at) = mine().last().and_then(|e| e.copied.clone()) {
+                return Ok(at);
+            }
+        }
+        let Some(rec) = mine().next().map(|e| e.rec.clone()) else {
+            return Err("nothing waits".into());
+        };
+        let room = self.room(sav).cloned();
+        let lines: Vec<HuntRecord> = mine().filter_map(|e| e.lines.clone()).collect();
+        let mut notes = Vec::new();
+        let now = from.save_now(sav).unwrap_or_else(|why| {
+            notes.push(format!(
+                "The save there could not be read ({why}); check this copy's score before using it."
+            ));
+            None
+        });
+        let record = (!lines.is_empty()).then(|| {
+            let (mut record, whole) = match from.record_now(&rec) {
+                Ok(record) => (record, true),
+                Err(why) => {
+                    notes.push(format!("The record there could not be read ({why})."));
+                    (Record::default(), false)
+                }
+            };
+            for l in lines {
+                l.apply(&mut record);
+            }
+            (record, whole)
+        });
+        let (sav_name, rec_name) = (from.name(sav), from.name(&rec));
+        let note = (!notes.is_empty()).then(|| notes.join("\n"));
+        let copy = recovery::Unsaved {
+            sav: &sav_name,
+            rec: &rec_name,
+            room: room.as_ref(),
+            record: record.as_ref().map(|(r, whole)| {
+                if *whole {
+                    recovery::RecordCopy::Whole(r)
+                } else {
+                    recovery::RecordCopy::LinesOnly(r)
+                }
+            }),
+            hunter: room.as_ref().or(now.as_ref()),
+            note: note.as_deref(),
+        };
+        let at = recovery::keep(from.disk(), dirs, &copy)?;
+        for e in self.entries.iter_mut().filter(|e| e.sav == *sav) {
+            e.copied = Some(at.clone());
+        }
+        Ok(at)
     }
 }
 

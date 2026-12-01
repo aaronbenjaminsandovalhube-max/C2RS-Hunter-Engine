@@ -4,11 +4,12 @@
 
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::vec;
 use alloc::vec::Vec;
 
-use c2_formats::sav::Save;
+use c2_formats::sav::{self, Save};
 
-use super::{Queue, RetryClock, Writer};
+use super::{Queue, Rescuer, RetryClock, Writer};
 use crate::game::HuntRecord;
 use crate::record::Record;
 use crate::save_file::{self, Disk};
@@ -26,6 +27,28 @@ impl Writer<String> for Card<'_> {
 
     fn add_record(&mut self, path: &String, lines: &HuntRecord) -> Result<(), String> {
         save_file::add_record(self.0, path, lines).map(drop)
+    }
+}
+
+impl Rescuer<String> for Card<'_> {
+    fn name(&self, path: &String) -> String {
+        path.clone()
+    }
+
+    fn save_now(&mut self, path: &String) -> Result<Option<Save>, String> {
+        let Some(bytes) = save_file::read(self.0, path)? else {
+            return Ok(None);
+        };
+        let save = sav::parse(&bytes).map_err(|_| "it is not a readable save")?;
+        Ok(Some(save))
+    }
+
+    fn record_now(&mut self, path: &String) -> Result<Record, String> {
+        save_file::current(self.0, path)
+    }
+
+    fn disk(&mut self) -> &mut dyn Disk {
+        self.0
     }
 }
 
@@ -79,6 +102,28 @@ impl Saves {
         }
         let _ = self.flush(disk);
         self.queue.room(&path).is_none()
+    }
+
+    /// Takes over a finished hunt's writes that nothing else will try again
+    /// (a DHC OS screen's, as the app closes).
+    pub fn keep(&mut self, sav: &str, rec: &str, room: Option<Save>, lines: Option<HuntRecord>) {
+        self.queue
+            .push((sav.to_string(), rec.to_string()), room, lines, false);
+    }
+
+    /// The app is closing: one more try, and for what still can't be written
+    /// a recovery copy in the first of `dirs` that takes it. The lines to
+    /// show and log (none: everything is written).
+    pub fn close(&mut self, disk: &mut dyn Disk, dirs: &[String]) -> Vec<String> {
+        let _ = self.flush(disk);
+        if self.queue.is_empty() {
+            return Vec::new();
+        }
+        let mut said = vec!["closing with something not saved".to_string()];
+        let rescued = self.queue.rescue(&mut Card(disk), dirs);
+        said.extend(rescued.iter().map(super::Rescued::line));
+        self.log.extend(said.iter().cloned());
+        said
     }
 
     /// Before anything writes `path` by other means: what waits for it goes

@@ -29,6 +29,11 @@
 - DHC OS terminal, Wii U: the same field menu, countdown and recaps on the TV and the GamePad, by buttons and
   GamePad touch, with a **MENU** button on the GamePad map. A death waits for **Retry** or **Exit to menu**, and
   a hunt left alive shows its recap before the title. With the terminal off, these screens are unchanged.
+- Recovery copies: a hunt that still can't be saved when the game closes (also when the Android app is put away,
+  and before the Wii U releases the SD card) is written, numbered and never over another file, to a second folder
+  and then a last-resort one, with a text file naming the hunter and where each file belongs. The game says where,
+  or that it couldn't. Nothing is restored automatically ([Playing](docs/PLAYING.md#recovery-copies)). Leaving
+  without saving still keeps nothing. All platforms.
 - Recipes: a pinned overlay with missing or different files can be used anyway, for another release or an
   edited copy. The launcher lists the files and offers **Use this folder anyway**, remembered per instance
   and folder; `c2-pc` and `c2-cook` take `--accept-overlay ID` for the folder given as `--mods ID=FOLDER`.

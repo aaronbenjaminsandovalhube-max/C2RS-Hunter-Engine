@@ -208,9 +208,13 @@ impl Debrief {
         })
     }
 
-    /// One more try at anything that could not be written, as the app closes.
-    pub fn retry(&mut self, store: &mut dyn Store) {
+    /// As the hunt closes: one more try at anything that could not be
+    /// written, and the menu takes over what still can't be.
+    pub fn close(&mut self, store: &mut MenuStore) {
         self.console.retry(store);
+        if let Some(unsaved) = self.console.take_unsaved() {
+            store.menu.hold_unsaved(unsaved);
+        }
     }
 
     /// What the title says after the hunt.

@@ -157,6 +157,12 @@ and new hunts read the hunter as if it were written. The title says **Not saved
 yet** instead of **Saved**. Each failure, and the later success, goes to
 `save.log` beside the packs (if it can be written) and to the debugger's log.
 
+Whatever still can't be written when the app closes, with either look, goes
+into a [recovery copy](PLAYING.md#recovery-copies): in `/c2rs-recovery/NAME/`
+on the card, else in the app folder's `recovery/`. Quitting from the menu shows
+where on the bottom screen until START; closing from the HOME menu only logs
+it.
+
 ## Controls (hunting)
 | | |
 |---|---|

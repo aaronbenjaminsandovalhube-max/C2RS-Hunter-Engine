@@ -3,7 +3,8 @@
 //! with a write failing loses nothing: it is tried again (at the next save,
 //! every few seconds, when the app is suspended and when it closes), the
 //! hunter's save and record read as if it were written, and each new failure
-//! is printed and logged.
+//! is printed and logged. What still can't be written as the game closes goes
+//! into a recovery copy (`save::recovery`).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,8 +12,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use c2_core::game::HuntRecord;
 use c2_core::record::Record;
-use c2_core::save_queue::{self, Writer};
+use c2_core::save_queue::{self, Rescued, Writer};
 use c2_formats::sav::Save;
+
+use super::recovery;
 
 /// A write that failed: the error in full, and the line a screen shows (the
 /// file's name and the system's reason, not its folder).
@@ -108,15 +111,31 @@ impl Pending {
         done
     }
 
-    /// The last try, as the game closes: what still can't be written is
-    /// lost, and said to be.
-    pub fn last_try(&mut self) {
-        if let Err(failure) = self.flush(true) {
-            report(&format!(
-                "the game is closing with a hunt not saved: {:#}",
-                failure.error
-            ));
+    /// The last try, as the game closes: what still can't be written goes
+    /// into a recovery copy in the first of `places` that takes it. The lines
+    /// said (none: all is written).
+    pub fn last_try(&mut self, places: &[PathBuf]) -> Vec<String> {
+        self.keep_unsaved("the game is closing with a hunt not saved", places)
+    }
+
+    /// Android may end a suspended app without a further word: as the last
+    /// try, though the game may well come back and save.
+    pub fn suspended(&mut self, places: &[PathBuf]) -> Vec<String> {
+        self.keep_unsaved("the game is suspended with a hunt not saved", places)
+    }
+
+    fn keep_unsaved(&mut self, when: &str, places: &[PathBuf]) -> Vec<String> {
+        let Err(failure) = self.flush(true) else {
+            return Vec::new();
+        };
+        let mut said = vec![format!("{when}: {:#}", failure.error)];
+        let dirs = recovery::folder_names(places);
+        let rescued = self.queue.rescue(&mut recovery::Folders::new(), &dirs);
+        said.extend(rescued.iter().map(Rescued::line));
+        for line in &said {
+            report(line);
         }
+        said
     }
 
     /// A write that has failed is waiting, and no screen is showing it.

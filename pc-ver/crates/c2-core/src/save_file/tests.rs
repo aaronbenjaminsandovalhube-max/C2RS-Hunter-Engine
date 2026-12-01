@@ -98,6 +98,10 @@ impl Disk for Card {
         self.files.retain(|(n, _)| n != path);
         Ok(())
     }
+
+    fn make_dir(&mut self, _dir: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! What main.c calls for the DHC OS hunt screens (`debrief.rs`) and the
 //! hunter's files.
 use super::{menu_ref, sd_disk::SdDisk, Simulation};
+use alloc::string::String;
 use crate::debrief::{self, MenuStore, Pad};
 use crate::menu::Menu;
 use crate::ui;
@@ -25,10 +26,31 @@ pub extern "C" fn c2_profile_save(ui: *mut core::ffi::c_void) -> u32 {
     failed
 }
 
+/// The SD card is about to be released (the app may be closing): one more
+/// try at what waits, else a recovery copy (`Menu::close_profiles`).
+#[no_mangle]
+pub extern "C" fn c2_profile_close(ui: *mut core::ffi::c_void) {
+    let m = menu_ref(ui);
+    m.close_profiles(&mut SdDisk, &app_folder());
+    log_saves(m);
+}
+
+/// The app's folder under `wiiu/apps/`.
+fn app_folder() -> String {
+    extern "C" {
+        fn c2_app_folder() -> *const core::ffi::c_char;
+    }
+    // main.c's own NUL-terminated name, kept for the whole run.
+    unsafe { core::ffi::CStr::from_ptr(c2_app_folder()) }.to_string_lossy().into_owned()
+}
+
 /// What the hunter's files have to say, to the console's log.
 fn log_saves(m: &mut Menu) {
     for line in m.take_save_log() {
-        unsafe { super::c2_checkpoint(line.as_ptr(), line.len()) };
+        // main.c's lines are short: a long reason takes several.
+        for part in line.as_bytes().chunks(150) {
+            unsafe { super::c2_checkpoint(part.as_ptr(), part.len()) };
+        }
     }
 }
 
@@ -72,12 +94,13 @@ pub extern "C" fn c2_hunt_screens(ptr: *mut core::ffi::c_void, ui_ptr: *mut core
     state
 }
 
-/// One more try at anything that couldn't be written, before the simulation
-/// is destroyed.
+/// Before the simulation is destroyed and the SD card released: the screens
+/// hand over what they couldn't write, and `c2_profile_close` follows.
 #[no_mangle]
 pub extern "C" fn c2_hunt_screens_close(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     if let Some(screens) = &mut sim.debrief {
-        screens.retry(&mut MenuStore { menu: menu_ref(ui), disk: &mut SdDisk });
+        screens.close(&mut MenuStore { menu: menu_ref(ui), disk: &mut SdDisk });
     }
+    c2_profile_close(ui);
 }

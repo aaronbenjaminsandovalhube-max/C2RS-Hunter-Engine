@@ -37,6 +37,9 @@ On the SD card, put `c2-3ds.3dsx` in `/3ds/` and the packs in `/3ds/c2rs/`, then
 Homebrew Launcher. With more than one pack, it asks which one to play. Each pack keeps its own
 saves.
 
+In a hunt, DHC OS (on by default) has a field menu and end-of-hunt recaps; with it off, the
+original-style pause and leave prompt: [controls](../docs/3DS.md#controls-hunting).
+
 **The launcher does all of this for you:** its **Build > 3DS** tab cooks the pack, builds the
 app and installs under a name of your choosing (`sdmc:/3ds/<name>/`), so several installs can sit
 side by side. It can also make a `.cia` for the home menu (see below). The 3DS side alone is the

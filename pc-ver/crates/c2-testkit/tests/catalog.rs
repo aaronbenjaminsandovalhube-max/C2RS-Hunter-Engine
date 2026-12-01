@@ -54,7 +54,8 @@ fn test_code(path: &str) -> bool {
 
 /// Variables a test reads that decide nothing about whether it runs: extra
 /// output, report-only switches and options.
-const OPTIONS: [&str; 16] = [
+const OPTIONS: [&str; 17] = [
+    "C2_3DS_SHOTS",
     "C2_COOK_BIN",
     "C2_COOK_BIN_BEFORE",
     "C2_CTX_BASELINE",

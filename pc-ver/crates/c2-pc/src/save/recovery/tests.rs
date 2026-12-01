@@ -2,9 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use c2_core::save_file::Disk;
-
-use super::{default_places, folder_names, Folders};
+use super::{default_places, folder_names};
 
 fn places(os: &str, vars: &[(&str, &str)]) -> Vec<PathBuf> {
     let env = |k: &str| {
@@ -78,6 +76,9 @@ fn a_folder_name_ends_in_its_separator() {
 #[cfg(unix)]
 #[test]
 fn a_linked_folder_in_the_shared_temporary_folder_is_refused() {
+    use super::Folders;
+    use c2_core::save_file::Disk;
+
     let root = std::env::temp_dir().join(format!("c2-recovery-link-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let shared = root.join("shared");

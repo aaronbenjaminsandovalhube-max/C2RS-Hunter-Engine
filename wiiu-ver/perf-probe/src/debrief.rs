@@ -90,6 +90,10 @@ impl Store for MenuStore<'_> {
         done
     }
 
+    fn keeps_survival(&self) -> bool {
+        false
+    }
+
     fn add_record(&mut self, lines: &HuntRecord) -> Result<(), String> {
         let old = self.menu.record.clone();
         lines.clone().apply(&mut self.menu.record);

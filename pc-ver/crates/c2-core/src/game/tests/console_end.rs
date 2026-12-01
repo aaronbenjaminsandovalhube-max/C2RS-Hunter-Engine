@@ -413,7 +413,10 @@ fn an_observer_leaves_without_a_recap_and_a_survival_says_so() {
     s.hunt.leave_now();
     assert_eq!(s.run(4_200), None);
     assert!(s.files.rooms[0].1);
-    assert_eq!(s.console.recap().map(|r| r.title), Some("Survival Ended"));
+    let recap = s.console.recap().expect("the recap");
+    assert_eq!(recap.title, "Survival Ended");
+    // A console that writes a survival's save says so.
+    assert_eq!(recap.totals.last().map(String::as_str), Some("SAVED"));
 }
 
 #[test]

@@ -119,8 +119,15 @@ impl HuntSummary {
         }
     }
 
-    /// The recap in words.
+    /// The recap in words, where a survival left alive writes its save.
     pub fn recap(&self) -> RecapText {
+        self.recap_keeping(true)
+    }
+
+    /// The recap in words. `survival_saved`: a survival left alive writes
+    /// its save here; where it writes only the record (the Wii U), the recap
+    /// does not say it was saved.
+    pub fn recap_keeping(&self, survival_saved: bool) -> RecapText {
         let survival = self.kind == HuntKind::Survival;
         let died = self.ending == Ending::Died;
         let banked = self.banked();
@@ -141,7 +148,12 @@ impl HuntSummary {
         if survival {
             totals.push(format!("WAVE {}   {}", self.wave, kills(n)));
             if banked {
-                totals.push("SAVED".to_string());
+                let saved = if survival_saved {
+                    "SAVED"
+                } else {
+                    "RECORD ONLY: NO SAVE"
+                };
+                totals.push(saved.to_string());
             }
         } else if banked {
             totals.push(format!("TOTAL {}   +{} PTS", kills(n), self.points()));

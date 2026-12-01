@@ -330,6 +330,8 @@ above.
 - **Hunt Successful!** The kills with their weapon, range, trophy stand and
   points, and your account. The hunt is saved before this screen appears, so
   **Try again** starts the same hunt with everything you earned.
+- **Survival Ended.** A survival adds its kills and wave to the record only,
+  and the recap says so (**RECORD ONLY: NO SAVE**).
 - **You Died!** It waits for you: **Retry** or **Exit to menu**. It comes after
   6 s of the death camera; A, + or a touch brings it at once.
 - **Hunt not saved.** If a file can't be written, **Save again**, or leave

@@ -192,3 +192,34 @@ fn the_overlay_fits_the_quads_main_c_holds() {
     let header = include_str!("../../../../../wiiu-ver/perf-probe/menu.h");
     assert!(header.contains(&format!("OVERLAY_QUADS = {},", overlay::MAX_QUADS)));
 }
+
+/// The recap said SAVED after a survival, of which only the record is
+/// written here.
+#[test]
+fn a_survivals_recap_does_not_say_it_was_saved() {
+    let mut s = Sim::new();
+    s.hunt.start_survival(&s.area, survival());
+    s.hunt.leave_now();
+    assert_eq!(s.run(5_000), STILL);
+    assert_eq!(s.title(), "Survival Ended");
+    let view = s.screens.view(&s.hunt).expect("the recap");
+    let totals = &view.recap.expect("words").totals;
+    assert_eq!(
+        totals.last().map(String::as_str),
+        Some("RECORD ONLY: NO SAVE")
+    );
+    assert!(totals.iter().all(|l| l != "SAVED"), "{totals:?}");
+    assert!(s.card.get("trophy00.sav").is_none());
+}
+
+/// A hunt left alive is saved, and still says so.
+#[test]
+fn a_hunts_recap_still_says_saved() {
+    let mut s = Sim::new();
+    s.hunt.leave_now();
+    s.run(5_000);
+    let view = s.screens.view(&s.hunt).expect("the recap");
+    let totals = &view.recap.expect("words").totals;
+    assert!(totals.iter().any(|l| l.ends_with("SAVED")), "{totals:?}");
+    assert!(s.card.get("trophy00.sav").is_some());
+}

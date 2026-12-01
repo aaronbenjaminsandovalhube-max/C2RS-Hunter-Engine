@@ -10028,3 +10028,11 @@ exit prompt, the death page after 12 s, restart and leaving are as before.
 - **Tests.** Synthetic, host: `c2-core` `save_queue` and `tests/wiiu_debrief.rs` (`saves`), `c2-cook`
   `tests/hunt_end_3ds.rs`. The 3DS wiring and drawing and the Wii U's `lib.rs` and `hunt_end_ffi.rs` calls are
   build-checked only; `main.c` is unchanged. Not run on a console or an emulator.
+
+## 2026-11-30 — Wii U survival recap wording
+
+The Wii U writes a survival's kills and wave to the record and no save (as before DHC OS's screens), but the
+shared recap ended in **SAVED**. A console's `Store` now says whether it writes a survival's save
+(`keeps_survival`); where it doesn't, the last line reads **RECORD ONLY: NO SAVE**, which also holds for a survival
+that left nothing to record. PC, Android and the 3DS write the save and still say **SAVED**. What is saved is
+unchanged. Tests: `c2-core` `tests/wiiu_debrief.rs` (`saves`) and `game::tests::console_end`.

@@ -52,6 +52,8 @@
   errors and said "save failed" once; the Wii U said the hunt was saved). It is now kept while the app runs,
   tried again every few seconds and shown by **Save failed - still trying**, and the title says "not saved yet"
   until it is written.
+- Wii U, DHC OS terminal: the recap of a survival left alive said **SAVED**, though only the record is written
+  there. It now reads **RECORD ONLY: NO SAVE**. What is saved is unchanged.
 - 3DS and Wii U: saves and the hunter's record are written beside the file and renamed into place, so a write
   cut short keeps the old file; a save or record that can't be read is no longer overwritten.
 - Wii U: a hunter's record over 256 KB was not saved, without a message.

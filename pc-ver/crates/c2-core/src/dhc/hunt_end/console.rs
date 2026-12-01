@@ -18,6 +18,11 @@ use c2_formats::sav::Save;
 pub trait Store {
     /// Writes the save of a hunt left alive (`survival`: of a survival).
     fn save_room(&mut self, room: &Save, survival: bool) -> Result<(), String>;
+    /// Whether [`save_room`](Self::save_room) writes a survival's save, as
+    /// its recap says.
+    fn keeps_survival(&self) -> bool {
+        true
+    }
     /// Adds a finished hunt's lines to the record.
     fn add_record(&mut self, lines: &HuntRecord) -> Result<(), String>;
 }
@@ -290,7 +295,8 @@ impl Console {
         }
         match after {
             After::Recap(summary) => {
-                self.recap = Some(Box::new(summary.recap()));
+                let words = summary.recap_keeping(store.keeps_survival());
+                self.recap = Some(Box::new(words));
                 self.screens.show_recap(*summary, false);
                 None
             }

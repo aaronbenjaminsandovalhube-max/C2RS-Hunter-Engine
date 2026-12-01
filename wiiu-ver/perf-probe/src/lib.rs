@@ -9,6 +9,9 @@ mod static_scene;
 mod ui;
 mod menu;
 mod overlay;
+mod debrief;
+mod hunt_end_ffi;
+mod sd_disk;
 use static_scene::{TerrainCache, SceneryCandidates, visible_sphere};
 use alloc::{boxed::Box, vec::Vec};
 use c2_core::{
@@ -158,6 +161,9 @@ struct Simulation {
     aim: core::cell::Cell<Option<[f32; 2]>>,
     /// The install has the phone's scope mask (`overlay::SCOPE_FILE`).
     scope_mask: bool,
+    /// The DHC OS screens (`None`: the look is off, and the hunt has the
+    /// exit prompt, the death page and its own ending).
+    debrief: Option<debrief::Debrief>,
 }
 
 /// Input bits beyond the movement ones (main.c): the exit prompt (PLUS) and
@@ -254,7 +260,8 @@ pub extern "C" fn c2_hunt_dead(ptr: *mut core::ffi::c_void, shots: *mut u32, kil
     let sim = unsafe { &*ptr.cast::<Simulation>() };
     let k = if sim.hunt.survival.is_some() { sim.hunt.kills.len() as u32 } else { sim.hunt.successes };
     unsafe { *shots = sim.hunt.shots_made; *kills = k; }
-    hunt_setup::death_menu_ready(&sim.hunt, sim.death_ms) as u32
+    // The DHC OS screens have their own recap (`c2_hunt_screens`).
+    (sim.debrief.is_none() && hunt_setup::death_menu_ready(&sim.hunt, sim.death_ms)) as u32
 }
 
 /// The view's magnification: the scope's (3x, or a dialect weapon's) or
@@ -290,6 +297,7 @@ pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32
     sim.death_ms = 0;
     sim.events.clear(); sim.sprint = false; sim.crouch = false; sim.first_tick_done = false;
     sim.notice = overlay::Notice::default(); sim.ask = None; sim.restart = false;
+    if let Some(screens) = &mut sim.debrief { screens.next_hunt(); }
     0
 }
 
@@ -298,7 +306,9 @@ pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32
 #[no_mangle]
 pub extern "C" fn c2_hunt_outcome(ptr: *mut core::ffi::c_void) -> u32 {
     let sim = unsafe { &*ptr.cast::<Simulation>() };
-    if sim.restart {
+    if sim.debrief.is_some() {
+        0
+    } else if sim.restart {
         2
     } else {
         matches!(sim.hunt.outcome(), Some(c2_core::game::Outcome::Exited)) as u32
@@ -398,7 +408,9 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
         let m = &area.map.light[i];
         m.iter().map(|v| *v as u64).sum::<u64>() as f32 / m.len().max(1) as f32
     });
+    let debrief = debrief::Debrief::for_hunt(m, &l.hunt, &l.weapon_ids);
     let sim = Simulation {
+        debrief,
         cycle,
         daylight_mean,
         night_vision: false,
@@ -510,7 +522,11 @@ pub extern "C" fn c2_move_tick(
 ) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     let dead = sim.hunt.health <= 0;
-    let (lx, ly, rx, ry, flags) = if dead { (0.0, 0.0, 0.0, 0.0, 0) } else { (lx, ly, rx, ry, flags) };
+    // Under a DHC OS screen the controls are the screen's, and a finished
+    // hunt with no death camera stands still.
+    let blocked = sim.debrief.as_ref().is_some_and(|d| d.blocks_hunt());
+    let still = sim.debrief.as_ref().is_some_and(|d| d.still(&sim.hunt));
+    let (lx, ly, rx, ry, flags) = if dead || blocked { (0.0, 0.0, 0.0, 0.0, 0) } else { (lx, ly, rx, ry, flags) };
     if sim.cycle.is_some() && !dead && !sim.hunt.paused && !sim.hunt.exit_prompt && sim.choice.observer == 0 {
         if flags & 1024 != 0 && sim.choice.night_vision != 0 { sim.night_vision = !sim.night_vision; sim.notice.message(alloc::format!("Night vision {}", if sim.night_vision { "On" } else { "Off" }), 2000); }
         if flags & 2048 != 0 && sim.choice.flashlight != 0 { sim.flashlight = !sim.flashlight; sim.notice.message(alloc::format!("Flashlight {}", if sim.flashlight { "On" } else { "Off" }), 2000); }
@@ -556,6 +572,10 @@ pub extern "C" fn c2_move_tick(
         ..Controls::default()
     };
     sim.events.clear();
+    if still {
+        unsafe { *out = snapshot(sim); }
+        return;
+    }
     if !sim.first_tick_done {
         unsafe { HUNT_STAGE = 0; c2_hunt_stage(0); }
         sim.hunt.prof.clock = Some(first_tick_clock);
@@ -704,17 +724,18 @@ pub extern "C" fn c2_move_tick(
         sim.hunt.prof.diagnostic_state = None;
         sim.first_tick_done = true;
     }
+    unsafe { *out = snapshot(sim); }
+}
+fn snapshot(sim: &Simulation) -> Snapshot {
     let p = &sim.hunt.player;
-    unsafe {
-        *out = Snapshot {
-            x: p.x as i32,
-            y: p.y as i32,
-            z: p.z as i32,
-            yaw_milli: (p.alpha * 1000.0) as i32,
-            speed_milli: (p.vspeed * 1000.0) as i32,
-            sprint: sim.sprint as u32,
-            crouch: sim.crouch as u32,
-        };
+    Snapshot {
+        x: p.x as i32,
+        y: p.y as i32,
+        z: p.z as i32,
+        yaw_milli: (p.alpha * 1000.0) as i32,
+        speed_milli: (p.vspeed * 1000.0) as i32,
+        sprint: sim.sprint as u32,
+        crouch: sim.crouch as u32,
     }
 }
 #[no_mangle]
@@ -1437,23 +1458,6 @@ pub extern "C" fn c2_menu_action(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(
 pub extern "C" fn c2_menu_choice(ptr: *mut core::ffi::c_void, out: *mut hunt_setup::HuntChoice) {
     unsafe { *out = menu_ref(ptr).choice; }
 }
-/// The hunter's save (`which` 0, `trophy00.sav`) or record (1,
-/// `trophy00.rec`) as read from the SD card.
-#[no_mangle]
-pub extern "C" fn c2_menu_load_profile(ptr: *mut core::ffi::c_void, which: u32, data: *const u8, len: u32) {
-    if data.is_null() { return; }
-    menu_ref(ptr).load_profile(which, unsafe { core::slice::from_raw_parts(data, len as usize) });
-}
-/// The hunter's save or record to write in `out`; its length, or 0 if it
-/// does not fit.
-#[no_mangle]
-pub extern "C" fn c2_menu_profile(ptr: *mut core::ffi::c_void, which: u32, out: *mut u8, capacity: u32) -> u32 {
-    let bytes = menu_ref(ptr).profile_bytes(which);
-    if bytes.len() > capacity as usize { return 0; }
-    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()); }
-    bytes.len() as u32
-}
-
 /// The hunt overlay (overlay.rs): redraws its changed regions into the
 /// 1024x512 RGBA8 texture (`pitch` in pixels) and writes the visible quads
 /// (6 vertices each, 4 floats) into `pos` and `uv` (room for 5). Returns
@@ -1479,7 +1483,12 @@ pub extern "C" fn c2_overlay_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ff
         cross: if sim.hunt.scope_cross() { sim.aim.get() } else { None },
         masked: masked(sim),
     };
-    let (quads, changed) = sim.overlay.draw(m, &view, &mut overlay::canvas(px, pitch as usize), pos, uv);
+    let canvas = &mut overlay::canvas(px, pitch as usize);
+    let screen = sim.debrief.as_ref().and_then(|d| d.view(&sim.hunt));
+    let (quads, changed) = match screen {
+        Some(screen) => debrief::draw(&mut sim.overlay, m, &screen, canvas, pos, uv),
+        None => sim.overlay.draw(m, &view, canvas, pos, uv),
+    };
     quads as u32 | if changed { 256 } else { 0 }
 }
 
@@ -1488,7 +1497,7 @@ pub extern "C" fn c2_overlay_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ff
 #[no_mangle]
 pub extern "C" fn c2_teleport(ptr: *mut core::ffi::c_void, x: f32, z: f32) -> u32 {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
-    if !sim.hunt.can_teleport() { return 0; }
+    if !sim.hunt.can_teleport() || sim.debrief.as_ref().is_some_and(|d| d.blocks_hunt()) { return 0; }
     match sim.hunt.request_teleport(&sim.area, x, z) {
         Ok(()) => 1,
         Err(e) => { sim.notice.message(e, 2000); 0 }

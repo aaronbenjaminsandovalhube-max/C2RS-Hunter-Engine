@@ -112,7 +112,7 @@ console file never runs.
 | Source | Included by |
 |---|---|
 | `3ds-ver/c2-3ds/src/`: `budget.rs`, `classic_end.rs`, `debrief/scene.rs`, `pack_info.rs`, `rules.rs`, `script.rs`, `menu/guide_layout.rs`, `menu/title_layout.rs` | `c2-cook` |
-| `wiiu-ver/perf-probe/src/`: `static_scene.rs`, `install.rs`, `hunt_setup.rs`, `ui.rs`, `menu.rs` (with `guide.rs`), `dhc_look.rs`, `overlay.rs` | `c2-core` and `c2-mods` tests |
+| `wiiu-ver/perf-probe/src/`: `static_scene.rs`, `install.rs`, `hunt_setup.rs`, `ui.rs`, `menu.rs` (with `guide.rs`, `menu_lists.rs`, `menu_profile.rs`), `dhc_look.rs`, `overlay.rs`, `debrief.rs` | `c2-core` and `c2-mods` tests |
 
 ## Gaps
 

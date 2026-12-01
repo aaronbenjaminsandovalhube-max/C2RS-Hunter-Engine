@@ -100,6 +100,10 @@ mod guide;
 #[path = "menu_lists.rs"]
 mod lists;
 
+/// The hunter's files on the SD card.
+#[path = "menu_profile.rs"]
+pub mod profile;
+
 /// What the menu asks C to do.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -192,6 +196,8 @@ pub struct Menu {
     /// record (`trophy00.rec`).
     pub room: Save,
     pub record: Record,
+    /// Which of the two couldn't be read at start (`PROFILE_*`).
+    unreadable: [bool; 2],
     font: Font,
     pics: Vec<Option<Image>>,
     texts: Vec<String>,
@@ -346,6 +352,7 @@ impl Menu {
             notice: None,
             room: crate::hunt_setup::new_save(),
             record: Record::default(),
+            unreadable: [false; 2],
             font,
             pics: (0..FIXED_PICS.len()).map(|_| None).collect(),
             texts: (0..FIXED_TEXTS.len()).map(|_| String::new()).collect(),
@@ -551,6 +558,11 @@ impl Menu {
         self.pics.get(slot).and_then(Option::as_ref)
     }
 
+    /// The DHC OS look is on: the hunt takes its screens (`debrief.rs`).
+    pub fn dhc_terminal(&self) -> bool {
+        self.dhc_terminal
+    }
+
     // For the hunt overlay (overlay.rs), which draws with the menu's font
     // and pictures.
     pub fn font(&self) -> &Font {
@@ -584,6 +596,7 @@ impl Menu {
         }
     }
 
+    #[allow(dead_code)] // the host tests'
     pub fn profile_bytes(&self, which: u32) -> Vec<u8> {
         match which {
             PROFILE_SAVE => sav::write(&self.room),

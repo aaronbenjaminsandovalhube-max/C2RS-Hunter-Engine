@@ -8,10 +8,11 @@
 //! `--phone-pictures scope`).
 //! Drawn into regions of one small texture, each only when its text
 //! changes; C shows the visible ones as quads over the TV and GamePad view.
+//! A DHC OS screen (`debrief.rs`) takes the whole texture in their place.
 use crate::menu::{Menu, PIC_MAP_FRAME, PIC_PLAQUE_HUNT, PIC_PLAQUE_ROOM};
 use crate::ui::{measure, rect, Canvas, Rect, Rgba, HEIGHT, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use c2_core::{area::Area, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt};
+use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt};
 
 /// The overlay texture (pixels) and its scale: the TV's pixels per logical
 /// unit, so the text is as sharp on the TV as the menus.
@@ -125,6 +126,8 @@ pub struct Overlay {
     map_base: Option<Vec<Rgba>>,
     /// The scope mask's pixels, read once.
     scope: Option<Vec<Rgba>>,
+    /// What the DHC OS screen drawn over the texture says.
+    screen: Option<String>,
 }
 
 /// The scope mask from the install, at [`SCOPE_TEX`].
@@ -166,6 +169,13 @@ impl Overlay {
     pub fn draw(&mut self, menu: &Menu, v: &View, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32]) -> (usize, bool) {
         let mut changed = false;
         let mut quads = 0;
+        // A screen drew over the regions: all of them start again.
+        if self.screen.take().is_some() {
+            c.set_clip(None);
+            c.clear(whole());
+            self.shown = Default::default();
+            changed = true;
+        }
         for region in 0..MAX_QUADS {
             let content = self.content(v, region);
             let key = content.as_ref().map(|(k, _)| k.clone());
@@ -187,6 +197,25 @@ impl Overlay {
         (quads, changed)
     }
 
+    /// A screen in place of the regions: `paint` draws it into the cleared
+    /// texture when `key` (everything it says) changes, and each of
+    /// `pieces` shows a part of it (texture) somewhere (screen), as
+    /// `place` does. Returns what `draw` returns.
+    pub fn draw_screen(&mut self, c: &mut Canvas, pos: &mut [f32], uv: &mut [f32], key: String, paint: impl FnOnce(&mut Canvas), pieces: &[(Rect, Rect)]) -> (usize, bool) {
+        let changed = self.screen.as_ref() != Some(&key);
+        if changed {
+            c.set_clip(None);
+            c.clear(whole());
+            paint(c);
+            self.screen = Some(key);
+        }
+        let pieces = &pieces[..pieces.len().min(MAX_QUADS)];
+        for (n, &(src, dst)) in pieces.iter().enumerate() {
+            quad(&mut pos[n * QUAD_FLOATS..], &mut uv[n * QUAD_FLOATS..], src, dst);
+        }
+        (pieces.len(), changed)
+    }
+
     /// A region's text: its key (everything drawn) and lines.
     fn content(&self, v: &View, region: usize) -> Option<(String, Vec<String>)> {
         let h = v.hunt;
@@ -203,7 +232,10 @@ impl Overlay {
                 alloc::vec![name.clone(), points, dist, String::from(how)]
             }
             MESSAGE => alloc::vec![v.notice.message.clone()?],
-            PROMPT => alloc::vec![prompt(v)?],
+            PROMPT => match evacuation(v) {
+                Some(lines) => lines,
+                None => alloc::vec![prompt(v)?],
+            },
             MAP if !v.map || h.health <= 0 => return None,
             // Its key: every dot (blips move a pixel at a time) and the
             // mobile look's cone (in 2 degree steps).
@@ -343,6 +375,13 @@ impl Overlay {
                     c.text(font, b.x + 12.0, b.y + 8.0 + i as f32 * 26.0, size, col, l);
                 }
             }
+            // The countdown: the seconds over the warning.
+            PROMPT if lines.len() == 2 => {
+                let b = rect(r.x + 90.0, r.y + 2.0, r.w - 180.0, r.h - 4.0);
+                c.fill(b, BOX);
+                c.text_centered(font, rect(b.x, b.y + 2.0, b.w, 32.0), 26.0, GOLD, &lines[0]);
+                c.text_centered(font, rect(b.x, b.y + 36.0, b.w, 20.0), 17.0, LIGHT, &lines[1]);
+            }
             _ => {
                 let size = if region == MESSAGE { 34.0 } else { 24.0 };
                 let w = measure(font, size, &lines[0]).min(r.w - 24.0) + 32.0;
@@ -407,6 +446,8 @@ impl Overlay {
                 let y = if region == KILL { HEIGHT * 0.87 - bh - 8.0 } else { 16.0 };
                 (src, rect(WIDTH - bw - 16.0, y, bw, bh))
             }
+            // The countdown stays at the top, clear of the hunt.
+            PROMPT if lines.len() == 2 => (r, rect((WIDTH - r.w) * 0.5, 20.0, r.w, r.h)),
             _ => {
                 let y = if region == MESSAGE { HEIGHT * 0.25 - r.h * 0.5 } else { HEIGHT * 0.40 };
                 (r, rect((WIDTH - r.w) * 0.5, y, r.w, r.h))
@@ -453,6 +494,22 @@ fn plaque_lines(v: &View, slot: usize) -> Option<Vec<String>> {
         format!("Range: \u{1}{range}  \u{1}Area: \u{1}{area}"),
         format!("Date: \u{1}{date}  \u{1}Time: \u{1}{time}"),
     ])
+}
+
+/// The whole texture, in logical units.
+fn whole() -> Rect {
+    rect(0.0, 0.0, TEX_W as f32 / SCALE, TEX_H as f32 / SCALE)
+}
+
+/// With the DHC OS look, the countdown to leaving in two lines (the
+/// original look says "Leaving the hunt...").
+fn evacuation(v: &View) -> Option<Vec<String>> {
+    if !v.menu.dhc_terminal() {
+        return None;
+    }
+    let c = countdown(v.hunt)?;
+    let seconds = format!("{}   {} seconds left", c.title, c.seconds);
+    Some(alloc::vec![seconds, String::from(c.note)])
 }
 
 /// The question waiting for A / B, or the trophy room's controls.

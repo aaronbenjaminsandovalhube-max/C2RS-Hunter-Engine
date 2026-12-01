@@ -25,7 +25,10 @@
   the terminal off, these screens are unchanged.
 - DHC OS terminal, 3DS: the same field menu, countdown and recaps, by buttons and on the touch screen, with the
   recap's kill list on the bottom screen. A death waits for **Retry** or **Exit to menu**. The trophy room gets a
-  **Leave** button. With the terminal off, these screens are unchanged. The Wii U keeps its screens for now.
+  **Leave** button. With the terminal off, these screens are unchanged.
+- DHC OS terminal, Wii U: the same field menu, countdown and recaps on the TV and the GamePad, by buttons and
+  GamePad touch, with a **MENU** button on the GamePad map. A death waits for **Retry** or **Exit to menu**, and
+  a hunt left alive shows its recap before the title. With the terminal off, these screens are unchanged.
 - Recipes: a pinned overlay with missing or different files can be used anyway, for another release or an
   edited copy. The launcher lists the files and offers **Use this folder anyway**, remembered per instance
   and folder; `c2-pc` and `c2-cook` take `--accept-overlay ID` for the folder given as `--mods ID=FOLDER`.
@@ -42,8 +45,9 @@
 
 - 3DS, DHC OS terminal: **A** and **B** did nothing on the prompt after a death, and the hunt returned to the
   menu by itself. The new screens replace it.
-- 3DS: saves and the hunter's record are written beside the file and renamed into place, so a write cut short
-  keeps the old file; a save or record that can't be read is no longer overwritten.
+- 3DS and Wii U: saves and the hunter's record are written beside the file and renamed into place, so a write
+  cut short keeps the old file; a save or record that can't be read is no longer overwritten.
+- Wii U: a hunter's record over 256 KB was not saved, without a message.
 - A hunter killed while waiting to be evacuated now dies as at any other time, as in the original; the hunt
   ended when the countdown did. All platforms.
 - A full trophy room no longer overwrites a locked trophy: the last unlocked stand is taken, and none when all

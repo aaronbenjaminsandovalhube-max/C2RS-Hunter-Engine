@@ -163,8 +163,9 @@ longest shot, the last kills). Prices are still to come.
 The debug overlay and v-sync controls are under
 [Debug overlay and v-sync](#debug-overlay-and-v-sync).
 
-In a hunt, + asks to leave (A yes, B no, Y restart unsaved) and D-pad Right
-pauses. Leaving saves the trophies and score to `trophy00.sav` (the
+With the DHC OS look off, in a hunt + asks to leave (A yes, B no, Y restart
+unsaved) and D-pad Right pauses; with it on (the default), see
+[DHC OS hunt screens](#dhc-os-hunt-screens). Leaving saves the trophies and score to `trophy00.sav` (the
 original's format, with its character numbers, so it moves to and from the PC
 and the 3DS) and every kill to `trophy00.rec`; dying keeps only the kills, as
 on the PC. A kill shows the PC's notice (bottom right) or, for a trophy, its
@@ -222,7 +223,8 @@ area loops/random sounds, dry/water footsteps, landing sounds, underwater
 ambience and hunter death sounds. Positional gain is calculated at sound
 start; it does not track moving voices yet. Loops switch without crossfading.
 An animal's death stops its current voices. Hunter death plays the shared death camera and original HUNTER1.CAR body
-animation on both displays for 12 seconds, then opens a dark green kill screen with shots/kills and Restart Hunt / Main Menu.
+animation on both displays. With the DHC OS look off it plays for 12 seconds, then opens a dark green kill screen with shots/kills and Restart Hunt / Main Menu
+(with the look on, the recap below comes after 6 seconds).
 Use D-pad and A (GamePad or Pro Controller), or tap either GamePad button.
 Gameplay and ambient sounds stop while the hunter death sound can finish.
 A short input guard prevents the killing moment's button press from selecting
@@ -310,6 +312,49 @@ wiiu-ver/tools/cafeglsl/bin/glslcompiler --uniform-mode register -vs wiiu-ver/pe
 ```
 
 Then rebuild the RPX; CMake embeds both shader files.
+
+### DHC OS hunt screens
+
+With the DHC OS look on (Settings, on by default) the hunt has the terminal's
+screens, drawn over the world on the TV and the GamePad alike (`src/debrief.rs`).
+With it off, the prompt, the death screen and the end of a hunt are the ones
+above.
+
+- **Field menu.** + opens it while the hunt goes on (the animals are still
+  active and you can't move); + or B closes it. D-pad Right opens it frozen,
+  and closes it again. On the GamePad, **MENU** at the map's top left opens it
+  (in the trophy room, frozen). **Resume hunt**, **Pause** (live menu),
+  **Leave hunt** and **Restart hunt** (which asks first); a hardcore hunt has
+  **Forfeit hunt**, which asks too, and a survival **End survival**.
+- **Countdown.** The seconds left before evacuation show at the top.
+- **Hunt Successful!** The kills with their weapon, range, trophy stand and
+  points, and your account. The hunt is saved before this screen appears, so
+  **Try again** starts the same hunt with everything you earned.
+- **You Died!** It waits for you: **Retry** or **Exit to menu**. It comes after
+  6 s of the death camera; A, + or a touch brings it at once.
+- **Hunt not saved.** If a file can't be written, **Save again**, or leave
+  (restart) without saving, asked twice.
+
+| Do | GamePad or Pro Controller | GamePad touch |
+|---|---|---|
+| Move the focus | D-pad or left stick, L / R | |
+| Choose | A | Touch the button |
+| Resume, or answer a question with its safe choice | B or + | Touch the button |
+| Pause or resume (field menu) | D-pad Right | **Pause** |
+| Retry or Try again (recap) | Y | Touch the button |
+| Exit to menu (recap) | B | Touch the button |
+| Scroll the kill list (recap) | D-pad or left stick up / down | Drag the list |
+
+A screen takes an answer a moment (0.6 s) after it opens, once every button and
+the touch screen are up, and the hunt takes no button still held from it. While
+a screen is open both displays show the world, as during the death playback. The
+MENU button is on the GamePad map only (not while the GamePad mirrors the world;
++ works then).
+
+The save and the record are written to `.new` beside the file and renamed into
+place, with the old file kept (`.old`) until then, with either look. A file
+that is there but couldn't be read, or a save that doesn't parse, is not
+written over.
 
 ### Persistent hardware timing capture (schema 1)
 

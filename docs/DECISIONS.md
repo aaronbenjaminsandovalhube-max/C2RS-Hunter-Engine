@@ -9973,3 +9973,28 @@ With it off, the pause, leave prompt, death timing and end of a hunt are as befo
 - **Tests.** Synthetic, host: `c2-core` `game::tests::console_end` and `save_file`, `c2-cook`
   `tests/hunt_end_3ds.rs` (the layout of every screen, and the original prompt's rules). The app's wiring,
   drawing calls and SD writes are build-checked only. Not run on a console or an emulator.
+
+## 2026-11-30 — Console DHC OS hunt screens: the Wii U
+
+The Wii U has the same screens while DHC OS is on, through the shared console pieces above. With it off, the
+exit prompt, the death page after 12 s, restart and leaving are as before.
+
+- **Drawing.** `debrief.rs` draws one panel into the hunt overlay's 1024x1024 texture, which both displays
+  show; while it is open the GamePad shows the world instead of its map, as during death playback. The
+  blinking line is drawn twice, bright and dim, and blinking only changes which strip is shown. The countdown
+  takes the prompt's place, moved to the top.
+- **Controls.** As the 3DS, with + for START and D-pad Right, today's pause, for SELECT. In the field menu
+  D-pad Right does not move the focus. The GamePad map gains a **MENU** button (DHC OS only) so the menu opens
+  by touch; in the trophy room it opens the frozen menu, as + there leaves at once.
+- **Rust and C.** Under DHC OS `c2_hunt_dead` and `c2_hunt_outcome` answer 0, so main.c's death page and
+  leave path don't run; `c2_hunt_screens` runs the screens after the ticks and says when to restart or leave.
+  Rust finishes and saves the hunt.
+- **Survival.** A survival left alive writes the record and no save, as the Wii U did before.
+- **Saves, in every look.** The save and record are read and written from Rust through
+  `c2_core::save_file`, with four SD primitives in main.c (`FSRename` and `FSRemove` are new there), and each
+  write is flushed. A file that couldn't be read at start is not written over. The 256 KB limit on what was
+  written is gone. With DHC OS off a failed write is logged, as before.
+- **Tests.** Synthetic, host: `c2-core` `tests/wiiu_debrief.rs` (screens, layout, files, and the look off) and
+  `tests/hunt_screen_test.c` (the MENU button). `main.c`, `hunt_end_ffi.rs`, `sd_disk.rs` and `lib.rs`'s
+  gating are not host-tested; the Rust is checked and linted, and `main.c` was not compiled. Not run on a
+  console or an emulator.

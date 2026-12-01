@@ -191,8 +191,8 @@ The terminal and the log name the file and the reason.
 ### With the DHC OS terminal
 
 With the terminal on (below), the hunt has its own screens, in games built from an APK too (PC and Android,
-and the 3DS, whose [controls are below](#dhc-os-hunt-screens-on-the-3ds); the Wii U keeps its screens for
-now).
+the [3DS](#dhc-os-hunt-screens-on-the-3ds) and the [Wii U](#dhc-os-hunt-screens-on-the-wii-u), whose controls
+are below).
 
 - **Field menu.** Esc, Select or Android's Back opens it while the hunt goes on: the animals are still
   active, and you can't move until it closes. **P**, Pause or Start opens the same menu with the hunt frozen,
@@ -230,6 +230,14 @@ START opens the field menu over the live hunt and closes it; SELECT or the botto
 opens it frozen, and SELECT closes it. D-Pad or Circle Pad moves, **A** chooses, **B** goes back, **Y** is
 Retry or Try again on a recap, and every button can be tapped; drag the recap's kill list to scroll it. In the
 trophy room, START or **Leave** leaves. More: [3DS](3DS.md#hunt-screens-with-dhc-on).
+
+#### DHC OS hunt screens on the Wii U
+
+\+ or the GamePad map's **MENU** button opens the field menu over the live hunt, and + or B closes it; D-pad
+Right opens it frozen and closes it again. D-pad or left stick moves, **A** chooses, **B** goes back, **Y** is
+Retry or Try again on a recap, and every button can be touched on the GamePad; drag the recap's kill list to
+scroll it. In the trophy room, + leaves. More:
+[Wii U](../wiiu-ver/perf-probe/README.md#dhc-os-hunt-screens).
 
 ## PC options
 

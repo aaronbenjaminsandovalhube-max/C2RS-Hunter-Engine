@@ -9890,3 +9890,12 @@ B saves); the 3DS and Wii U menus are unchanged.
   synthetic game (ignored: they need a GPU adapter); layout, focus steps, the recogniser and the on-screen
   keyboard have unit tests. Not checked on a device or with a physical controller.
 
+## 2026-11-30 — The original pause hint says what Escape does
+
+PC and Android, with DHC OS off. The hint under the pause read "Esc Exit menu" (pad: "Select Exit menu"), but
+Escape, Select and Android's Back only resume a paused hunt, as in the original; only the trophy room is left
+from its pause. The hint now says so: "P / Esc Resume" ("Pause / Esc" when P is bound), "Start / Select Resume",
+the old two entries in the trophy room, and after a touch "Tap Resume" (the phone's buttons) or "Back Resume"
+(Android without them). Keys and behaviour are unchanged. Tests: `c2-pc` `hunt_view::prompts` and
+`hunt_view::flow::tests`.
+

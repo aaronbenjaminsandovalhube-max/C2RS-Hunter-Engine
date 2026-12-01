@@ -50,6 +50,8 @@
   did not move its focus, the pad's **A** could leave from **Resume**, taps were ignored on Android and a
   desktop click was lost. The new screens replace it.
 - PC and Android: the original leave prompt can be answered by tapping its hints on a touch screen.
+- PC and Android: the original pause no longer says Esc or Select leaves for the menu; they resume (the trophy
+  room is still left), and after a touch the hint names the touch controls.
 - DHC OS terminal: the deploy sequence says **Permits filed** rather than that the account was debited; nothing
   is taken from it.
 - DHC OS terminal: the options, the Half / Full tranquilizer question, hunter names and deletion, the

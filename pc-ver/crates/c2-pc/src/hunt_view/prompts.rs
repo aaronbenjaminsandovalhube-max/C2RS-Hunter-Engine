@@ -25,12 +25,15 @@ impl HuntView {
                         (screen.1 as f32 + im.h as f32 * scale) / 2.0
                     })
             });
-            let hint: &[(&str, &str)] = if self.pad_last {
-                &[("Start", "Resume"), ("Select", "Exit menu")]
-            } else {
-                &[("P", "Resume"), ("Esc", "Exit menu")]
-            };
-            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, hint);
+            let hint = pause_hints(PauseInput {
+                pad: self.pad_last,
+                // A tap ends the pause with the phone's buttons only.
+                tap: self.touch_last && self.kit.is_some(),
+                back: self.touch_last && cfg!(target_os = "android"),
+                trophy: self.hunt.opts.trophy,
+                p_free: !self.key_bound(80),
+            });
+            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
         } else {
             self.draw_bars(screen, scale, out);
         }
@@ -286,5 +289,93 @@ impl HuntView {
             out.extend(self.hud.label(x, y, px, [0.85, 0.85, 0.8, 1.0], a));
             x += self.hud.label_width(px, a) + gap;
         }
+    }
+}
+
+/// What the original pause's hints depend on.
+#[derive(Debug, Clone, Copy, Default)]
+struct PauseInput {
+    /// The pad was used last.
+    pad: bool,
+    /// The last input was a touch, and a tap ends the pause.
+    tap: bool,
+    /// The last input was a touch on Android, which has a Back control.
+    back: bool,
+    /// The trophy room.
+    trophy: bool,
+    /// P is bound to nothing, so it pauses too.
+    p_free: bool,
+}
+
+/// What each control does while paused. Escape, Select and Android's Back
+/// only resume (`Hunt::press_escape`), except in the trophy room, which
+/// they leave.
+fn pause_hints(i: PauseInput) -> Vec<(&'static str, &'static str)> {
+    let leave = "Exit menu";
+    if i.tap || i.back {
+        let mut hints = Vec::new();
+        if i.tap {
+            hints.push(("Tap", "Resume"));
+        }
+        if i.back && i.trophy {
+            hints.push(("Back", leave));
+        } else if i.back && !i.tap {
+            hints.push(("Back", "Resume"));
+        }
+        return hints;
+    }
+    let (pause, escape, either) = match (i.pad, i.p_free) {
+        (true, _) => ("Start", "Select", "Start / Select"),
+        (false, true) => ("P", "Esc", "P / Esc"),
+        (false, false) => ("Pause", "Esc", "Pause / Esc"),
+    };
+    if i.trophy {
+        vec![(pause, "Resume"), (escape, leave)]
+    } else {
+        vec![(either, "Resume")]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_hint_says_escape_resumes() {
+        let keys = PauseInput {
+            p_free: true,
+            ..PauseInput::default()
+        };
+        assert_eq!(pause_hints(keys), [("P / Esc", "Resume")]);
+        let bound = PauseInput::default();
+        assert_eq!(pause_hints(bound), [("Pause / Esc", "Resume")]);
+        let pad = PauseInput { pad: true, ..keys };
+        assert_eq!(pause_hints(pad), [("Start / Select", "Resume")]);
+        // Only the trophy room is left from its pause.
+        let room = PauseInput {
+            trophy: true,
+            ..keys
+        };
+        assert_eq!(pause_hints(room), [("P", "Resume"), ("Esc", "Exit menu")]);
+        let room = PauseInput { pad: true, ..room };
+        assert_eq!(
+            pause_hints(room),
+            [("Start", "Resume"), ("Select", "Exit menu")]
+        );
+        // Touch, whatever a pad did before.
+        let tap = PauseInput { tap: true, ..pad };
+        assert_eq!(pause_hints(tap), [("Tap", "Resume")]);
+        let back = PauseInput { back: true, ..keys };
+        assert_eq!(pause_hints(back), [("Back", "Resume")]);
+        let phone = PauseInput { back: true, ..tap };
+        assert_eq!(pause_hints(phone), [("Tap", "Resume")]);
+        let room = PauseInput {
+            trophy: true,
+            ..phone
+        };
+        assert_eq!(
+            pause_hints(room),
+            [("Tap", "Resume"), ("Back", "Exit menu")]
+        );
     }
 }

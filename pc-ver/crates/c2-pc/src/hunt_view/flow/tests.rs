@@ -312,3 +312,21 @@ fn the_classic_prompt_answers_taps_on_its_hints() {
     run(&area, &mut hunt, 4_100);
     assert_eq!(hunt.outcome(), Some(Outcome::Exited));
 }
+
+/// What the pause hint claims: Escape and Select only resume a paused hunt,
+/// and leave the trophy room.
+#[test]
+fn escape_from_a_pause_resumes_a_hunt_and_leaves_the_trophy_room() {
+    for escape in [key(KeyCode::Escape), pad(Pad::Exit)] {
+        for trophy in [false, true] {
+            let (_, mut hunt) = hunt();
+            hunt.opts.trophy = trophy;
+            press(&mut hunt, &key(KeyCode::Pause));
+            assert!(hunt.paused);
+            press(&mut hunt, &escape);
+            assert!(!hunt.show_exit());
+            assert_eq!(hunt.outcome(), trophy.then_some(Outcome::Exited));
+            assert_eq!(hunt.paused, trophy);
+        }
+    }
+}

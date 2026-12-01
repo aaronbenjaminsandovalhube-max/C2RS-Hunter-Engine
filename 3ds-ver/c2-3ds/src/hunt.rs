@@ -5,6 +5,7 @@ use c2_formats::bits::Bits;
 
 use anyhow::Result;
 use c2_core::area::{Area, TimeOfDay};
+use c2_core::dhc::hunt_end::console::Books;
 use c2_core::dino::{Herd, PlaceOptions};
 use c2_core::game::trophy_room;
 use c2_core::game::{
@@ -121,7 +122,8 @@ pub struct Setup {
     /// Advanced observer mode (with the observer): unlimited instant
     /// teleports, flying and stopping time.
     pub free_observer: bool,
-    /// The DHC OS terminal's look (setting): the exit prompt takes it.
+    /// The DHC OS terminal (setting): the hunt takes its screens
+    /// (`debrief`).
     pub dhc_terminal: bool,
 }
 
@@ -730,28 +732,40 @@ impl Game {
         })
     }
 
+    /// What the record calls this hunt's map, area and weapons.
+    pub fn books(&self, vfs: &Vfs) -> Books {
+        let n = self.hunt.area_no;
+        Books {
+            map: self.setup.area.clone(),
+            area: crate::menu::title(vfs, &format!("AREA{n}.TXT"), format!("Area {n}")),
+            weapons: self
+                .hunt
+                .weapons
+                .info
+                .iter()
+                .map(|w| w.name.clone())
+                .collect(),
+        }
+    }
+
     /// This hunt into the hunter's record, as on the PC
     /// (`c2_core::game::Hunt::take_record`): its kills, the hunt for
     /// `completed` (left alive), the deploy, each weapon's rounds and hits,
-    /// and the animals identified through the binoculars.
+    /// and the animals identified through the binoculars. With DHC OS off;
+    /// its screens do this themselves (`debrief`).
     pub fn record_kills(&mut self, vfs: &Vfs, completed: bool) -> std::io::Result<()> {
-        let n = self.hunt.area_no;
-        let area = crate::menu::title(vfs, &format!("AREA{n}.TXT"), format!("Area {n}"));
-        let info = &self.hunt.weapons.info;
-        let names: Vec<String> = info.iter().map(|w| w.name.clone()).collect();
-        let weapon = |i: usize| names.get(i).cloned().unwrap_or_default();
+        let books = self.books(vfs);
+        let weapon = |i: usize| books.weapons.get(i).cloned().unwrap_or_default();
         let end = c2_core::game::HuntEnd {
             completed,
-            map: &self.setup.area,
-            area: &area,
+            map: &books.map,
+            area: &books.area,
             weapon: &weapon,
         };
         let Some(lines) = self.hunt.take_record(&end) else {
             return Ok(());
         };
-        let mut r = crate::save::load_record();
-        lines.apply(&mut r);
-        crate::save::store_record(&r)
+        crate::save::add_to_record(&lines)
     }
 
     /// Frees load-time data; call once the GPU copies exist.
@@ -842,19 +856,17 @@ impl Game {
                 self.l_ms = 0.0;
             }
         }
-        if pad.pause {
+        // DHC OS: its field menu answers instead of the prompt, and a dead
+        // hunter's camera can't be paused (the recap follows it).
+        let dhc = self.setup.dhc_terminal;
+        if pad.pause && !(dhc && self.hunt.death.is_some()) {
             self.hunt.toggle_pause();
         }
         if pad.escape {
             self.hunt.press_escape();
         }
-        if self.hunt.exit_prompt {
-            if pad.confirm {
-                self.hunt.confirm_exit();
-            }
-            if pad.cancel {
-                self.hunt.exit_prompt = false;
-            }
+        if !dhc {
+            crate::classic_end::answer(&mut self.hunt, pad.confirm, pad.cancel);
         }
         if self.setup.stealth && key == CrouchKey::Zl && pad.crouch_down {
             self.crouched = !self.crouched;
@@ -921,7 +933,7 @@ impl Game {
         } else {
             None
         };
-        let mut input = HuntInput {
+        let input = HuntInput {
             controls,
             fire: pad.fire,
             toggle_weapon: pad.toggle_weapon,
@@ -931,6 +943,34 @@ impl Game {
             call: pad.call && self.setup.callable(self.hunt.target_call),
             ..Default::default()
         };
+        self.run_ticks(input, dt);
+    }
+
+    /// A frame with the controls elsewhere (a DHC OS screen): the hunt goes
+    /// on without them, a toggled crouch kept; a finished one with no death
+    /// camera stands still.
+    pub fn idle(&mut self, dt: f32) {
+        self.l_ms = 0.0;
+        if c2_core::dhc::hunt_end::console::frozen(&self.hunt) {
+            self.ticks_last = 0;
+            return;
+        }
+        let crouch = match self.setup.crouch_key {
+            crate::settings::CrouchKey::DpadUp => self.gait == 2,
+            _ => self.setup.stealth && self.crouched,
+        };
+        let input = HuntInput {
+            controls: Controls {
+                crouch,
+                mouse_sens: f32::from(128u8),
+                ..Controls::default()
+            },
+            ..Default::default()
+        };
+        self.run_ticks(input, dt);
+    }
+
+    fn run_ticks(&mut self, mut input: HuntInput, dt: f32) {
         // At most `MAX_TICKS` per frame: past that the game slows down
         // instead of spending ever longer catching up (a slow tick would
         // otherwise make the next frame need more of them).

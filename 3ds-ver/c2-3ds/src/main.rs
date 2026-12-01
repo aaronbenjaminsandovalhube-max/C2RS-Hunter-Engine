@@ -8,6 +8,8 @@
 
 mod bench;
 mod budget;
+mod classic_end;
+mod debrief;
 mod dhc_look;
 mod draw2d;
 mod draw_log;
@@ -29,7 +31,8 @@ mod world;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use c2_core::game::{GameEvent, Outcome};
+use c2_core::dhc::hunt_end::console::Step;
+use c2_core::game::GameEvent;
 use c2_vfs::{PackBackend, Vfs};
 use ctru::console::Console;
 use ctru::prelude::*;
@@ -616,8 +619,7 @@ fn loading_screen(vfs: &Vfs, gpu: &mut Gpu, what: &str) {
 }
 
 /// One hunt, until the hunter leaves (saved) or dies (not saved). Returns a
-/// line for the menu.
-/// One hunt; `None` when the player asked for a restart.
+/// line for the menu, or `None` when the player asked for a restart.
 fn hunt(
     vfs: &Vfs,
     info: &PackInfo,
@@ -651,6 +653,13 @@ fn hunt(
         low_memory_notice(vfs, gpu, io);
     }
     let mut ui = Ui::new(vfs, &game);
+    // DHC OS: its screens take the pause, the prompt and the hunt's end.
+    let mut debrief = game
+        .setup
+        .dhc_terminal
+        .then(|| debrief::Debrief::new(vfs, &game));
+    // The test script's `cam` pauses to pose a picture: no menu over it.
+    let mut posed = false;
     let (mut sound, sound_err) = match sound::Sound::new(vfs, &game) {
         Ok(s) => (Some(s), None),
         Err(e) => (None, Some(e)),
@@ -700,10 +709,35 @@ fn hunt(
             p.beta = b;
             game.hunt.paused = true;
             game.prev_cam = game.hunt.camera().0;
+            posed = true;
         }
+        posed &= game.hunt.paused;
         let (mut pad, mut tap) = read_pad(io.hid, held, down, &mut io.touch);
         if let Some(t) = io.script_tap() {
             tap = Some(t);
+        }
+        let now = ticks();
+        let dt = ((now - last) as f64 / TICKS_PER_SEC) as f32;
+        last = now;
+        if let Some(d) = debrief.as_mut() {
+            let finger = held.contains(KeyPad::TOUCH).then(|| {
+                let (x, y) = io.hid.touch_position();
+                (f32::from(x), f32::from(y))
+            });
+            let frame = debrief::Frame {
+                held,
+                down,
+                circle: io.hid.circlepad_position(),
+                touch: finger.or_else(|| io.script_tap()),
+                tapped: tap.is_some(),
+                dt: dt.min(0.1),
+            };
+            if let Some(step) = d.frame(&mut game, &frame) {
+                return Ok(after(step, d, &game));
+            }
+            if d.blocks_hunt() {
+                (pad, tap) = (Pad::default(), None);
+            }
         }
         match tap.and_then(|(x, y)| ui.tap(&game, x, y)) {
             Some(Tap::MapPoint(x, z)) => ui.teleport_pick = Some((x, z)),
@@ -724,6 +758,7 @@ fn hunt(
             Some(Tap::Binoculars) => pad.binoculars = true,
             Some(Tap::Pause) => pad.pause = true,
             Some(Tap::Resupply) => pad.resupply = true,
+            Some(Tap::LeaveRoom) => pad.escape = true,
             Some(Tap::ModeSwitch) => pad.switch_mode = true,
             Some(Tap::AmmoSwitch) => {
                 if let Some(m) = game.hunt.swap_ammo() {
@@ -748,9 +783,6 @@ fn hunt(
             }
             None => {}
         }
-        let now = ticks();
-        let dt = ((now - last) as f64 / TICKS_PER_SEC) as f32;
-        last = now;
         let frame_ms = dt * 1000.0;
         if dt > 0.0 {
             fps = fps * 0.9 + (1.0 / dt) * 0.1;
@@ -759,7 +791,11 @@ fn hunt(
         if let Some(m) = game.trophy_buttons(&mut pad) {
             message = Some((m, frame + 120));
         }
-        game.update(&pad, dt.min(0.1));
+        if debrief.as_ref().is_some_and(|d| d.blocks_hunt()) {
+            game.idle(dt.min(0.1));
+        } else {
+            game.update(&pad, dt.min(0.1));
+        }
         if let Some(s) = sound.as_mut() {
             s.update(&game.events, &game.hunt, dt.min(0.1));
         }
@@ -782,34 +818,39 @@ fn hunt(
                 _ => {}
             }
         }
-        // A restart drops this hunt unsaved, like dying.
-        if pad.restart && game.hunt.show_exit() && !game.hunt.opts.trophy {
-            // The record still counts the hunt deployed (not a death).
-            let _ = game.record_kills(vfs, false);
-            return Ok(None);
-        }
-        match game.hunt.outcome() {
-            Some(Outcome::Exited) => {
-                let _ = game.record_kills(vfs, true);
-                return Ok(Some(match save::store(&game.hunt.room) {
-                    Ok(()) => format!("Saved. Score {}", game.hunt.room.score),
-                    Err(e) => format!("save failed: {e}"),
-                }));
+        if let Some(d) = debrief.as_mut() {
+            if let Some(step) = d.after_ticks(&mut game) {
+                return Ok(after(step, d, &game));
             }
-            // A survival ends this way: its kills and wave are recorded.
-            Some(Outcome::Died) if game.hunt.survival.is_some() => {
-                let (wave, kills) = (game.hunt.wave(), game.hunt.kills.len());
-                let _ = game.record_kills(vfs, false);
-                return Ok(Some(format!("Survived to wave {wave}, {kills} kills")));
+        } else if let Some(end) = classic_end::end(&game.hunt, pad.restart) {
+            match end {
+                // A restart drops this hunt unsaved, like dying. The record
+                // still counts the hunt deployed (not a death).
+                classic_end::End::Restart => {
+                    let _ = game.record_kills(vfs, false);
+                    return Ok(None);
+                }
+                classic_end::End::Left => {
+                    let _ = game.record_kills(vfs, true);
+                    return Ok(Some(match save::store(&game.hunt.room) {
+                        Ok(()) => format!("Saved. Score {}", game.hunt.room.score),
+                        Err(e) => format!("save failed: {e}"),
+                    }));
+                }
+                // A survival ends this way: its kills and wave are recorded.
+                classic_end::End::Survival => {
+                    let (wave, kills) = (game.hunt.wave(), game.hunt.kills.len());
+                    let _ = game.record_kills(vfs, false);
+                    return Ok(Some(format!("Survived to wave {wave}, {kills} kills")));
+                }
+                // Dying discards this hunt's trophies (the save isn't
+                // written); the record keeps the hunt, its kills and its
+                // rounds, as on the PC.
+                classic_end::End::Died => {
+                    let _ = game.record_kills(vfs, false);
+                    return Ok(Some("You died. Nothing was saved.".into()));
+                }
             }
-            // Dying discards this hunt's trophies (the save isn't written);
-            // the record keeps the hunt, its kills and its rounds, as on
-            // the PC.
-            Some(Outcome::Died) => {
-                let _ = game.record_kills(vfs, false);
-                return Ok(Some("You died. Nothing was saved.".into()));
-            }
-            None => {}
         }
 
         // Interpolated camera.
@@ -858,6 +899,12 @@ fn hunt(
             .filter(|k| k.2 > frame)
             .map(|k| (k.0.as_str(), k.1));
         let scope = world.aim_point.filter(|_| !black).map(|p| (p, fovy));
+        let show = !(posed && game.hunt.paused);
+        ui.screen = debrief
+            .as_ref()
+            .filter(|_| show)
+            .and_then(|d| d.scene(&game));
+        ui.banner = debrief.as_ref().and_then(|d| d.banner(&game));
         ui.draw_top(gpu, &game, &game.hunt, &debug, shown, scope);
         ui.draw_bottom(gpu, &game, msg.as_deref());
         gpu.end();
@@ -879,6 +926,14 @@ fn hunt(
         io.frame += 1;
     }
     Ok(Some(String::new()))
+}
+
+/// What a DHC OS screen's answer makes of [`hunt`]'s result.
+fn after(step: Step, d: &debrief::Debrief, game: &Game) -> Option<String> {
+    match step {
+        Step::Restart => None,
+        Step::Menu => Some(d.note(game)),
+    }
 }
 
 fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {

@@ -22,7 +22,10 @@
   leave prompts, an evacuation countdown, and a recap at its end. **Hunt Successful!** lists the kills and the
   account and offers **Try again**, after the hunt is saved; **You Died!** waits for **Retry** or **Exit to
   menu** instead of returning to the menu by itself. A save that fails is shown and can be tried again. With
-  the terminal off, these screens are unchanged. The 3DS and Wii U keep their screens for now.
+  the terminal off, these screens are unchanged.
+- DHC OS terminal, 3DS: the same field menu, countdown and recaps, by buttons and on the touch screen, with the
+  recap's kill list on the bottom screen. A death waits for **Retry** or **Exit to menu**. The trophy room gets a
+  **Leave** button. With the terminal off, these screens are unchanged. The Wii U keeps its screens for now.
 - Recipes: a pinned overlay with missing or different files can be used anyway, for another release or an
   edited copy. The launcher lists the files and offers **Use this folder anyway**, remembered per instance
   and folder; `c2-pc` and `c2-cook` take `--accept-overlay ID` for the folder given as `--mods ID=FOLDER`.
@@ -37,6 +40,10 @@
 
 ### Fixed
 
+- 3DS, DHC OS terminal: **A** and **B** did nothing on the prompt after a death, and the hunt returned to the
+  menu by itself. The new screens replace it.
+- 3DS: saves and the hunter's record are written beside the file and renamed into place, so a write cut short
+  keeps the old file; a save or record that can't be read is no longer overwritten.
 - A hunter killed while waiting to be evacuated now dies as at any other time, as in the original; the hunt
   ended when the countdown did. All platforms.
 - A full trophy room no longer overwrites a locked trophy: the last unlocked stand is taken, and none when all

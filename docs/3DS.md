@@ -120,8 +120,8 @@ button) changes the time of day, **R** / **R NEXT** goes on, **L** / **B** /
 START returns to the title. The gear page lists weapons, gear, extra ammo,
 Tranquilizer and Observer; with Multi ammo, **A** answers Half tranq and
 **Y** Full tranq. A short boot log plays once a run (any button skips). The
-Settings take the terminal's colours too, and in a hunt START's exit prompt
-is a terminal panel (A leave, Y restart, B resume). The title, Hunter, the
+Settings take the terminal's colours too, and the hunt has the terminal's
+[field menu and recaps](#hunt-screens-with-dhc-on). The title, Hunter, the
 hunt options and Survival keep their look. With DHC off, the hexagon menu
 follows the same island rules: barred items are dimmed and can't be picked,
 a barred time of day is not shown, and a hunt with a barred pick is refused.
@@ -143,8 +143,13 @@ for its model, else one drawn from the model ([Modding](MODDING.md#field-guide-p
 Each hexagon shows its price; picks can't cost more than your score, as in
 the original. Leaving a hunt saves your score and trophies to
 `/3ds/c2rs/trophy00.sav` (the original's format; a new hunter starts with
-`_RES.TXT`'s `prices.start` points). Dying returns to the menu without
-saving.
+`_RES.TXT`'s `prices.start` points). Dying saves no trophies or points: with
+DHC off the game returns to the menu 12 s after the death.
+
+Saves and the hunter's record (`.rec`) are written beside the file and renamed
+into place, with the old file kept (`.old`) until the new one is there. A save
+that is there but can't be read is left as it is, and the game says it could
+not save.
 
 ## Controls (hunting)
 | | |
@@ -162,11 +167,48 @@ saving.
 | ZL / ZR (New 3DS) | crouch (hold; with stealth crouch on: press to toggle) / call |
 | crouch button (Settings) | ZL (New 3DS default); Hold L, tap L jumps (Old 3DS default); D-Pad Up cycles walk, run, crouch |
 | turning the console (stealth crouch, while crouched) | aim (gyroscope) |
-| A / B at the leave prompt | yes / no |
+| A / B at the leave prompt (DHC off) | yes / no |
+| Y or X at the leave prompt (DHC off) | restart; this hunt isn't saved |
 | SELECT | pause (shows fps, memory, and ms per part of a frame) |
 | X while paused | run the predation bench (see Measuring on the console) |
 | L + SELECT | screenshot to `/3ds/c2rs/shots/` |
-| START | leave the hunt (A = yes saves and returns to the menu) |
+| START | leave the hunt: DHC off, A = yes saves and returns to the menu; DHC on, the field menu |
+
+With DHC off, the prompt a death brings up by itself takes neither A nor B
+(only Y or X, to restart); press START first and A or B answer it.
+
+### Hunt screens (with DHC on)
+The top screen says what is happening, the bottom screen has the buttons.
+
+- **Field menu.** START opens it while the hunt goes on (the animals are still
+  active and you can't move); START or B closes it. SELECT or the **Pause**
+  button opens the same menu with the hunt frozen, with the pause's fps and
+  memory lines above it, and SELECT closes it. **Resume hunt**, **Pause** (live
+  menu), **Leave hunt** and **Restart hunt** (which asks first). A hardcore
+  hunt has **Forfeit hunt**, which asks too; a survival **End survival**.
+- **Countdown.** The seconds left before evacuation show on the top screen.
+- **Hunt Successful!** The kills with their weapon, range, trophy stand and
+  points, and your account. The hunt is saved before this screen appears, so
+  **Try again** starts the same hunt with everything you earned.
+- **You Died!** It waits for you: **Retry** or **Exit to menu**. It comes after
+  the death camera; A or a tap brings it at once. No trophies or points are
+  kept; the record keeps the hunt.
+- **Hunt not saved.** If a file can't be written, **Save again**, or leave
+  (restart) without saving, asked twice.
+- **Trophy room.** START or the **Leave** button leaves and saves.
+
+| Do | Buttons | Touch |
+|---|---|---|
+| Move the focus | D-Pad, Circle Pad, L / R | |
+| Choose | A | Tap the button |
+| Resume, or answer a question with its safe choice | B or START | Tap the button |
+| Pause or resume (field menu) | SELECT | **Pause** |
+| Retry or Try again (recap) | Y | Tap the button |
+| Exit to menu (recap) | B | Tap the button |
+| Scroll the kill list (recap) | D-Pad or Circle Pad up / down | Drag the list |
+
+A screen takes an answer a moment (0.6 s) after it opens, once every button and
+the touch screen are up, and the hunt takes no button still held from it.
 
 ### Bottom screen (touch)
 ```

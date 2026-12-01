@@ -9944,3 +9944,32 @@ PC and Android.
 - **Tests.** Synthetic, headless: `c2-pc` `save::pending` and `hunt_view::flow::tests`; over the real menu:
   `hunt_view::view_tests` (ignored). Not checked by hand or on Android.
 
+## 2026-11-30 — Console DHC OS hunt screens: shared pieces and the 3DS
+
+The 3DS has the field menu, countdown and recaps of "DHC OS hunt screens" while DHC OS is on (the default).
+With it off, the pause, leave prompt, death timing and end of a hunt are as before.
+
+- **Shared.** `c2_core::dhc::hunt_end::console` runs a console hunt's screens: input, finishing once, the
+  save written before the record, a failed write shown and held, and what follows. Its rules are the PC's
+  (`c2-pc` `hunt_view::flow`), which PC and Android keep using; neither of their behaviours changed.
+- **Controls.** As the PC pad: D-Pad or Circle Pad moves, A chooses, B goes back, Y retries on the recap only
+  (it turns the hunter in the field). START is the live menu's button and closes it; SELECT pauses and resumes.
+  A held button or touch is not the hunt's until released. The live menu always offers **Pause**: the console
+  always has a touch screen, so the rows never move under a finger.
+- **Touch.** A tap acts on release over the button it began on; the recap's list drags. Touch opens the paused
+  menu with the **Pause** button; the trophy room has a **Leave** button.
+- **Death.** The recap comes after the death camera's 6 s, at once with the death animation off, or on A,
+  START or a tap. A dead hunter's camera cannot be paused.
+- **A and B on the death prompt.** Confirmed: the 3DS read them only while `exit_prompt` was set, and the
+  prompt a death raises by itself does not set it. Y and X restarted; otherwise the hunt returned to the menu
+  at 12 s. DHC OS replaces that prompt. With DHC OS off it is unchanged, and now pinned by a test.
+- **Safe writes, in every look.** The saves and records were rewritten in place. The new bytes now go to
+  `.new` beside the file, the old file is renamed to `.old`, the new one takes its name, and `.old` is removed
+  (`c2_core::save_file`; the SD card's rename does not replace a file). A write cut short between the renames
+  is finished at the next start or read. A save that is there but does not parse, or a record that can't be
+  read, is not overwritten: the write fails and says so. Formats and names are unchanged.
+- **Test script.** `cam` pauses without showing the field menu. A script that left a hunt with START then A
+  now resumes it under DHC OS; set DHC OS off, or choose **Leave hunt**.
+- **Tests.** Synthetic, host: `c2-core` `game::tests::console_end` and `save_file`, `c2-cook`
+  `tests/hunt_end_3ds.rs` (the layout of every screen, and the original prompt's rules). The app's wiring,
+  drawing calls and SD writes are build-checked only. Not run on a console or an emulator.

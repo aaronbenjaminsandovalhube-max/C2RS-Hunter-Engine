@@ -190,8 +190,9 @@ The terminal and the log name the file and the reason.
 
 ### With the DHC OS terminal
 
-With the terminal on (below), the hunt has its own screens, in games built from an APK too (PC and Android;
-the 3DS and Wii U keep their screens for now).
+With the terminal on (below), the hunt has its own screens, in games built from an APK too (PC and Android,
+and the 3DS, whose [controls are below](#dhc-os-hunt-screens-on-the-3ds); the Wii U keeps its screens for
+now).
 
 - **Field menu.** Esc, Select or Android's Back opens it while the hunt goes on: the animals are still
   active, and you can't move until it closes. **P**, Pause or Start opens the same menu with the hunt frozen,
@@ -222,6 +223,13 @@ the 3DS and Wii U keep their screens for now).
 
 A screen takes an answer a moment (0.6 s) after it opens, once every button is up, so a shot or jump already
 held doesn't answer it. A hunt started from the command line offers **Exit game** instead of the menu.
+
+#### DHC OS hunt screens on the 3DS
+
+START opens the field menu over the live hunt and closes it; SELECT or the bottom screen's **Pause** button
+opens it frozen, and SELECT closes it. D-Pad or Circle Pad moves, **A** chooses, **B** goes back, **Y** is
+Retry or Try again on a recap, and every button can be tapped; drag the recap's kill list to scroll it. In the
+trophy room, START or **Leave** leaves. More: [3DS](3DS.md#hunt-screens-with-dhc-on).
 
 ## PC options
 

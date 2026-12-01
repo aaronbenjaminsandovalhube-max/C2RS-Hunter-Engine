@@ -4,7 +4,14 @@
 //! PC version. Packs other than `c2rs.c2pk` keep their own
 //! (`trophy0N-modded.sav`): their trophies are other animals. Beside each,
 //! the hunter's record (`.rec`, `c2_core::record`).
+//!
+//! Both are written through `c2_core::save_file`: beside the file, then
+//! renamed into its place, with the old file kept until the new one is
+//! there. A file that is there but can't be read is left as it is.
 
+use c2_core::dhc::hunt_end::console::Store;
+use c2_core::game::HuntRecord;
+use c2_core::save_file::{self, StdDisk};
 use c2_formats::sav::{self, Save};
 
 use crate::dir;
@@ -35,6 +42,12 @@ pub fn use_pack(pack: &std::path::Path) {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let _ = PACK.set(stem);
+    // A write the last session was cut short in. Once, here: the profile
+    // pages list the hunters every frame.
+    for n in 0..HUNTERS {
+        recover(&path_of(n));
+        recover(&path_of(n).replace(".sav", ".rec"));
+    }
 }
 
 fn path_of(n: i32) -> String {
@@ -46,6 +59,16 @@ fn path_of(n: i32) -> String {
 
 fn path() -> String {
     path_of(hunter())
+}
+
+fn record_path() -> String {
+    path().replace(".sav", ".rec")
+}
+
+/// Finishes a write of `path` that was cut short, before it is looked for.
+fn recover(path: &str) {
+    // A failure shows when the file is read or written.
+    let _ = save_file::recover(&mut StdDisk, path);
 }
 
 /// The hunters this pack has saves for: slot and name.
@@ -66,24 +89,32 @@ pub fn free_slot() -> Option<i32> {
 /// A new hunter in slot `n`, saved.
 pub fn create(n: i32, name: &str, start_score: i32) -> std::io::Result<Save> {
     let s = c2_core::profile::new_player(name, n, start_score);
-    std::fs::write(path_of(n), sav::write(&s))?;
+    recover(&path_of(n));
+    if std::fs::metadata(path_of(n)).is_ok() {
+        return Err(std::io::Error::other("the slot has a save"));
+    }
+    save_file::replace(&mut StdDisk, &path_of(n), &sav::write(&s))
+        .map_err(std::io::Error::other)?;
     Ok(s)
 }
 
 /// The hunter's record.
 pub fn load_record() -> c2_core::record::Record {
-    std::fs::read_to_string(path().replace(".sav", ".rec"))
+    recover(&record_path());
+    std::fs::read_to_string(record_path())
         .map(|t| c2_core::record::Record::parse(&t))
         .unwrap_or_default()
 }
 
-pub fn store_record(r: &c2_core::record::Record) -> std::io::Result<()> {
-    std::fs::write(path().replace(".sav", ".rec"), r.write())
+/// Adds a finished hunt's lines to the hunter's record.
+pub fn add_to_record(lines: &HuntRecord) -> std::io::Result<()> {
+    Card.add_record(lines).map_err(std::io::Error::other)
 }
 
 /// The save, or a new hunter with `start_score` points (`_RES.TXT`
 /// `prices.start`) if there is none or it can't be read.
 pub fn load(start_score: i32) -> Save {
+    recover(&path());
     std::fs::read(path())
         .ok()
         .and_then(|d| sav::parse(&d).ok())
@@ -91,5 +122,18 @@ pub fn load(start_score: i32) -> Save {
 }
 
 pub fn store(s: &Save) -> std::io::Result<()> {
-    std::fs::write(path(), sav::write(s))
+    save_file::store_save(&mut StdDisk, &path(), s).map_err(std::io::Error::other)
+}
+
+/// The hunter's files on the SD card, as a hunt's end writes them.
+pub struct Card;
+
+impl Store for Card {
+    fn save_room(&mut self, room: &Save, _survival: bool) -> Result<(), String> {
+        save_file::store_save(&mut StdDisk, &path(), room)
+    }
+
+    fn add_record(&mut self, lines: &HuntRecord) -> Result<(), String> {
+        save_file::add_record(&mut StdDisk, &record_path(), lines).map(|_| ())
+    }
 }

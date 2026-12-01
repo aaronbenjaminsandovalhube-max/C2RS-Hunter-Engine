@@ -439,13 +439,16 @@ impl HuntKit {
     }
 
     /// The hunt menu's `n` hexagons (x, y, w, h), in the phone's places:
-    /// three along the top, the way out between and under them.
+    /// three along the top, the way out between and under them. A lone one
+    /// takes the middle place.
     pub fn menu_places(screen: (u32, u32), n: usize) -> Vec<(f32, f32, f32, f32)> {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
         let (w, h) = (sh * 0.2, sh * 0.174);
         let places = [(-0.174, 0.056), (0.17, 0.056), (0.0, 0.168), (0.514, 0.056)];
+        let first = if n == 1 { 2 } else { 0 };
         places
             .iter()
+            .skip(first)
             .take(n)
             .map(|&(dx, y)| (sw / 2.0 + dx * sh - w / 2.0, y * sh - h / 2.0, w, h))
             .collect()

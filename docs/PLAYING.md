@@ -173,8 +173,9 @@ Esc (Android: Back) asks to leave; **Y** or Enter leaves, **R** restarts, **N** 
 seconds, and only then are the hunt's trophies and points saved. Dying keeps neither: the prompt comes after
 the death camera, and 12 seconds after the death the game returns to the menu by itself. There is nothing to
 resume after a death, so **N** (pad **B**) then reads **Main menu** and goes there at once, and the prompt can
-also be clicked with the mouse. A hunt started from the command line has no menu: it starts over, and the entry
-reads **New hunt**. A hunter killed
+also be clicked with the mouse. A hunt started from the command line has no menu: a death there can only start
+the hunt over, so the prompt has the one entry **New hunt**, which **Y** (or Enter), **R** and **N** (pad **A**,
+**Y** and **B**) all give. A hunter killed
 while waiting to leave dies as at any other time. **Restart** saves no trophies or points either, but the
 Field Guide's record keeps the hunt given up: the deployment, its shots, kills and binocular finds, and the
 death if you restart after one. In a game without the phone's own buttons, tapping **Leave**, **Restart** or

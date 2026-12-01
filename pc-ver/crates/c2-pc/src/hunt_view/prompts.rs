@@ -88,35 +88,40 @@ impl HuntView {
         } else if let Some(k) = &self.kit {
             // The phone's menu: hexagons along the top, each with its
             // key.
-            let keys = if self.pad_last {
-                ["Y", "B", "A"]
-            } else {
-                ["R", "N", "Y"]
-            };
-            let (_, no) = self.no_labels();
-            let items = [("RESTART", keys[0]), (no, keys[1]), ("ESCAPE!", keys[2])];
+            let items: Vec<_> = self
+                .hex_entries()
+                .into_iter()
+                .map(|(label, key, _)| (label, key))
+                .collect();
             k.menu(&self.hud, screen, &items, out);
             below = f32::NAN;
         }
         if !below.is_nan() {
-            let hint = self.exit_hints();
+            let hint: Vec<_> = self
+                .bar_entries()
+                .into_iter()
+                .map(|(button, action, _)| (button, action))
+                .collect();
             self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
         }
     }
 
     /// The leave prompt's hints: leave, restart, resume (after a death,
-    /// where resume leads).
-    fn exit_hints(&self) -> [(&'static str, &'static str); 3] {
-        let (no, _) = self.no_labels();
-        if self.pad_last {
-            [("A", "Leave"), ("Y", "Restart"), ("B", no)]
-        } else {
-            [("Y", "Leave"), ("R", "Restart"), ("N", no)]
-        }
+    /// where resume leads; without a menu, the one new hunt).
+    fn bar_entries(&self) -> Vec<(&'static str, &'static str, flow::Answer)> {
+        flow::bar_entries(
+            self.pad_last,
+            self.hunt.death.is_some(),
+            self.setup.from_menu,
+        )
     }
 
-    fn no_labels(&self) -> (&'static str, &'static str) {
-        flow::no_labels(self.hunt.death.is_some(), self.setup.from_menu)
+    pub(super) fn hex_entries(&self) -> Vec<(&'static str, &'static str, flow::Answer)> {
+        flow::hex_entries(
+            self.pad_last,
+            self.hunt.death.is_some(),
+            self.setup.from_menu,
+        )
     }
 
     /// The original prompt is up over a dead hunter: the pointer is shown to
@@ -130,16 +135,17 @@ impl HuntView {
     /// bar.
     pub(super) fn prompt_answer_at(&self, at: (f32, f32)) -> Option<flow::Answer> {
         if self.kit.is_some() && self.exit_img.is_none() {
-            let places = HuntKit::menu_places(self.screen, 3);
-            let places = <[flow::Target; 3]>::try_from(places).ok()?;
-            flow::answer_at(&places, flow::HEXES, at)
+            let order: Vec<_> = self.hex_entries().iter().map(|e| e.2).collect();
+            let places = HuntKit::menu_places(self.screen, order.len());
+            flow::answer_at(&places, &order, at)
         } else {
-            flow::answer_at(&self.exit_targets(self.screen), flow::BAR, at)
+            let order: Vec<_> = self.bar_entries().iter().map(|e| e.2).collect();
+            flow::answer_at(&self.exit_targets(self.screen), &order, at)
         }
     }
 
-    /// Where the hint bar's three entries are, left to right.
-    fn exit_targets(&self, screen: (u32, u32)) -> [flow::Target; 3] {
+    /// Where the hint bar's entries are, left to right.
+    fn exit_targets(&self, screen: (u32, u32)) -> Vec<flow::Target> {
         let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
         let below = self
             .exit_img
@@ -149,10 +155,14 @@ impl HuntView {
             });
         let px = 8.0 * scale;
         let space = self.hud.label_width(px, " ");
-        let widths = self.exit_hints().map(|(button, action)| {
-            self.hud.label_width(px, button) + space + self.hud.label_width(px, action)
-        });
-        flow::exit_targets(screen.0 as f32, below + 8.0 * scale, scale, widths)
+        let widths: Vec<f32> = self
+            .bar_entries()
+            .into_iter()
+            .map(|(button, action, _)| {
+                self.hud.label_width(px, button) + space + self.hud.label_width(px, action)
+            })
+            .collect();
+        flow::exit_targets(screen.0 as f32, below + 8.0 * scale, scale, &widths)
     }
 
     /// The open map's hints: pad or keys, zoomable or not, teleporting or

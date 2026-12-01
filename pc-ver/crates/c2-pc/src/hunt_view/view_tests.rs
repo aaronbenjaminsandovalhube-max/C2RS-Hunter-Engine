@@ -141,6 +141,12 @@ fn a_hunts_end_in_both_looks() {
     let mut v = load_as(0, false);
     die(&mut v);
     wait(&mut v, &gpu, 8.0);
+    render(&gpu, &mut v, &picture, &frame);
+    // One entry, a new hunt: nothing reads Leave.
+    assert!(point_on(&v, flow::Answer::Resume).is_some());
+    for gone in [flow::Answer::Leave, flow::Answer::Restart] {
+        assert_eq!(point_on(&v, gone), None);
+    }
     let seed = v.seed;
     step(&mut v, &gpu, 0.1, key(KeyCode::KeyN));
     assert!(v.seed != seed && v.hunt.death.is_none() && !v.flow.done);

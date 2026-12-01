@@ -10077,3 +10077,13 @@ All platforms, both looks. Nothing here is in the original.
   `save::pending` and `save::recovery`, `c2-android`. The 3DS wiring is build-checked only. On the Wii U,
   `main.c`'s `card:` paths, folder creation (`c2_sd_mkdir`), app folder name, log routing and the call before an
   SD release without a hunt were not compiled. Not run on a console, an emulator or a device.
+
+## 2026-11-30 — The death prompt without a menu has one entry
+
+PC and Android, DHC OS off, a hunt started without a menu (`c2-pc hunt`). Over a dead hunter **Y** (leave), **R**
+(restart) and **N** all start a new hunt, recording the death once, yet the bar read **Leave**, **Restart** and
+**New hunt**. It now has the one entry "Y / R / N New hunt" ("A / Y / B" with a pad; Enter also answers, as
+before); an APK-built game's phone menu shows one **AGAIN** hexagon in the middle place with the same keys, and a
+tap or click on the entry answers it. No key does anything new. `EXIT.TGA` is the game's art and is unchanged.
+The prompt alive, and over a death with a menu to go to, is as before. Tests: `c2-pc` `hunt_view::flow::tests`;
+through the view on a real game: `hunt_view::view_tests` (ignored).

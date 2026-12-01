@@ -225,17 +225,21 @@ impl Drop for Flow {
 /// A touch target: x, y, width, height in screen pixels.
 pub(super) type Target = (f32, f32, f32, f32);
 
-/// Touch targets for the three entries of a hint bar centred at `y`, their
-/// text `widths` wide: the bar's strip and the room under it, each reaching
-/// half way to its neighbour.
-pub(super) fn exit_targets(screen_w: f32, y: f32, scale: f32, widths: [f32; 3]) -> [Target; 3] {
+/// Touch targets for the entries of a hint bar centred at `y`, their text
+/// `widths` wide: the bar's strip and the room under it, each reaching half
+/// way to its neighbour.
+pub(super) fn exit_targets(screen_w: f32, y: f32, scale: f32, widths: &[f32]) -> Vec<Target> {
     let gap = 14.0 * scale;
-    let mut x = (screen_w - widths.iter().sum::<f32>() - 2.0 * gap) / 2.0;
-    widths.map(|w| {
-        let target = (x - gap / 2.0, y - 6.0 * scale, w + gap, 48.0 * scale);
-        x += w + gap;
-        target
-    })
+    let between = gap * widths.len().saturating_sub(1) as f32;
+    let mut x = (screen_w - widths.iter().sum::<f32>() - between) / 2.0;
+    widths
+        .iter()
+        .map(|w| {
+            let target = (x - gap / 2.0, y - 6.0 * scale, w + gap, 48.0 * scale);
+            x += w + gap;
+            target
+        })
+        .collect()
 }
 
 /// An answer to the original leave prompt.
@@ -247,10 +251,57 @@ pub(super) enum Answer {
     Resume,
 }
 
-/// The answers in the order of the prompt's hint bar, and of the phone's
-/// hexagons.
-pub(super) const BAR: [Answer; 3] = [Answer::Leave, Answer::Restart, Answer::Resume];
-pub(super) const HEXES: [Answer; 3] = [Answer::Restart, Answer::Resume, Answer::Leave];
+/// Over a hunter dead in a hunt started without a menu every answer starts a
+/// new hunt, so the prompt has one entry, naming the keys (or pad buttons)
+/// that give it.
+fn only_a_new_hunt(pad: bool, dead: bool, from_menu: bool) -> Option<&'static str> {
+    (dead && !from_menu).then_some(if pad { "A / Y / B" } else { "Y / R / N" })
+}
+
+/// The prompt's hint bar, left to right: what to press, what it does, and the
+/// answer a tap on it gives.
+pub(super) fn bar_entries(
+    pad: bool,
+    dead: bool,
+    from_menu: bool,
+) -> Vec<(&'static str, &'static str, Answer)> {
+    let (no, _) = no_labels(dead, from_menu);
+    if let Some(keys) = only_a_new_hunt(pad, dead, from_menu) {
+        return vec![(keys, no, Answer::Resume)];
+    }
+    let keys = if pad {
+        ["A", "Y", "B"]
+    } else {
+        ["Y", "R", "N"]
+    };
+    vec![
+        (keys[0], "Leave", Answer::Leave),
+        (keys[1], "Restart", Answer::Restart),
+        (keys[2], no, Answer::Resume),
+    ]
+}
+
+/// The phone's hexagons, in their places: label, key and answer.
+pub(super) fn hex_entries(
+    pad: bool,
+    dead: bool,
+    from_menu: bool,
+) -> Vec<(&'static str, &'static str, Answer)> {
+    let (_, no) = no_labels(dead, from_menu);
+    if let Some(keys) = only_a_new_hunt(pad, dead, from_menu) {
+        return vec![(no, keys, Answer::Resume)];
+    }
+    let keys = if pad {
+        ["Y", "B", "A"]
+    } else {
+        ["R", "N", "Y"]
+    };
+    vec![
+        ("RESTART", keys[0], Answer::Restart),
+        (no, keys[1], Answer::Resume),
+        ("ESCAPE!", keys[2], Answer::Leave),
+    ]
+}
 
 /// What the "no" entry is called on the hint bar and on the phone's hexagon.
 /// After a death it leaves for the main menu, or without a menu
@@ -285,15 +336,11 @@ pub(super) fn answer(hunt: &mut Hunt, answer: Answer) -> bool {
 }
 
 /// The answer under `at`, its `targets` in `order`.
-pub(super) fn answer_at(
-    targets: &[Target; 3],
-    order: [Answer; 3],
-    at: (f32, f32),
-) -> Option<Answer> {
+pub(super) fn answer_at(targets: &[Target], order: &[Answer], at: (f32, f32)) -> Option<Answer> {
     targets
         .iter()
         .position(|&(x, y, w, h)| at.0 >= x && at.1 >= y && at.0 < x + w && at.1 < y + h)
-        .map(|i| order[i])
+        .and_then(|i| order.get(i).copied())
 }
 
 /// The original prompt's keys and the pause keys, once a frame. `prompt`:

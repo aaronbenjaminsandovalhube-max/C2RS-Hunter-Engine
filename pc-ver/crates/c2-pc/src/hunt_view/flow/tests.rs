@@ -17,7 +17,8 @@ use c2_pad::Action as Pad;
 use winit::keyboard::KeyCode;
 
 use super::{
-    answer, answer_at, exit_targets, no_labels, prompt_keys, Answer, Books, Flow, Step, BAR, HEXES,
+    answer, answer_at, bar_entries, exit_targets, hex_entries, no_labels, prompt_keys, Answer,
+    Books, Flow, Step,
 };
 use crate::input::Input;
 use crate::save::pending::{lock, Queue};
@@ -309,21 +310,24 @@ fn the_terminal_screens_are_off_by_default() {
 /// prompt by touch: its hint bar's entries answer taps.
 #[test]
 fn the_classic_prompt_answers_taps_on_its_hints() {
-    let targets = exit_targets(1280.0, 440.0, 1.0, [60.0, 80.0, 70.0]);
+    let targets = exit_targets(1280.0, 440.0, 1.0, &[60.0, 80.0, 70.0]);
     let at = |i: usize| {
         let (x, y, w, h) = targets[i];
         (x + w / 2.0, y + h / 2.0)
     };
     assert!(targets.windows(2).all(|t| t[0].0 + t[0].2 <= t[1].0 + 0.01));
-    assert_eq!(answer_at(&targets, BAR, (5.0, 5.0)), None);
+    let order = |e: Vec<(&str, &str, Answer)>| e.into_iter().map(|e| e.2).collect::<Vec<_>>();
+    let bar = order(bar_entries(false, false, true));
+    let hexes = order(hex_entries(false, false, true));
+    assert_eq!(answer_at(&targets, &bar, (5.0, 5.0)), None);
     for (i, a) in [Answer::Leave, Answer::Restart, Answer::Resume]
         .into_iter()
         .enumerate()
     {
-        assert_eq!(answer_at(&targets, BAR, at(i)), Some(a));
+        assert_eq!(answer_at(&targets, &bar, at(i)), Some(a));
     }
     // The phone's hexagons are restart, resume, escape.
-    assert_eq!(answer_at(&targets, HEXES, at(1)), Some(Answer::Resume));
+    assert_eq!(answer_at(&targets, &hexes, at(1)), Some(Answer::Resume));
     // Alive, the answers are the keys' ones.
     let (area, mut hunt) = hunt();
     hunt.press_escape();
@@ -384,6 +388,108 @@ fn only_a_dead_hunters_no_is_renamed() {
     }
     assert_eq!(no_labels(true, true), ("Main menu", "MENU"));
     assert_eq!(no_labels(true, false), ("New hunt", "AGAIN"));
+}
+
+/// Every label on the prompt says what its answer does. In a hunt started
+/// without a menu a death can only start a new one, where one entry still
+/// read Leave: one "New hunt" entry names every key that gives it.
+#[test]
+fn a_death_without_a_menu_offers_only_a_new_hunt() {
+    for (with_pad, keys) in [(false, "Y / R / N"), (true, "A / Y / B")] {
+        assert_eq!(
+            bar_entries(with_pad, true, false),
+            [(keys, "New hunt", Answer::Resume)]
+        );
+        assert_eq!(
+            hex_entries(with_pad, true, false),
+            [("AGAIN", keys, Answer::Resume)]
+        );
+    }
+    // Each key named does give a new hunt, and records the death once.
+    let named = [
+        key(KeyCode::KeyY),
+        key(KeyCode::KeyR),
+        key(KeyCode::KeyN),
+        key(KeyCode::Enter),
+        pad(Pad::Jump),
+        pad(Pad::NextWeapon),
+        pad(Pad::FireMode),
+    ];
+    for input in named {
+        let dir = Dir::new("again");
+        let (area, mut hunt) = hunt();
+        let mut flow = Flow::new(dir.books());
+        die(&mut hunt, 6_001);
+        let step = if press(&mut hunt, &input) {
+            flow.restart(&mut hunt)
+        } else {
+            run(&area, &mut hunt, 10);
+            flow.after_ticks(&mut hunt, false, false).expect("an end")
+        };
+        assert_eq!(step, Step::Restart);
+        drop(flow);
+        assert_eq!(dir.record().deaths_on("AREA1"), 1);
+        assert!(!dir.saved(), "no points or trophies");
+    }
+    // The tap on the entry too.
+    let (area, mut hunt) = hunt();
+    die(&mut hunt, 6_001);
+    let targets = exit_targets(1280.0, 440.0, 1.0, &[120.0]);
+    let (x, y, w, h) = targets[0];
+    assert!((x + w / 2.0 - 640.0).abs() < 1.0, "centred");
+    let tapped = answer_at(&targets, &[Answer::Resume], (x + w / 2.0, y + h / 2.0));
+    assert!(!answer(&mut hunt, tapped.expect("on it")));
+    run(&area, &mut hunt, 10);
+    assert_eq!(hunt.outcome(), Some(Outcome::Died));
+}
+
+/// Alive, and over a death with a menu to go to, the three entries are as
+/// they were.
+#[test]
+fn the_other_prompts_keep_their_three_entries() {
+    use Answer::{Leave, Restart, Resume};
+    for from_menu in [true, false] {
+        assert_eq!(
+            bar_entries(false, false, from_menu),
+            [
+                ("Y", "Leave", Leave),
+                ("R", "Restart", Restart),
+                ("N", "Resume", Resume)
+            ]
+        );
+        assert_eq!(
+            bar_entries(true, false, from_menu),
+            [
+                ("A", "Leave", Leave),
+                ("Y", "Restart", Restart),
+                ("B", "Resume", Resume)
+            ]
+        );
+        assert_eq!(
+            hex_entries(false, false, from_menu),
+            [
+                ("RESTART", "R", Restart),
+                ("RESUME", "N", Resume),
+                ("ESCAPE!", "Y", Leave)
+            ]
+        );
+    }
+    assert_eq!(
+        bar_entries(false, true, true),
+        [
+            ("Y", "Leave", Leave),
+            ("R", "Restart", Restart),
+            ("N", "Main menu", Resume)
+        ]
+    );
+    assert_eq!(
+        hex_entries(true, true, true),
+        [
+            ("RESTART", "Y", Restart),
+            ("MENU", "B", Resume),
+            ("ESCAPE!", "A", Leave)
+        ]
+    );
 }
 
 /// What the pause hint claims: Escape and Select only resume a paused hunt,

@@ -50,6 +50,9 @@
 
 - 3DS, DHC OS terminal: **A** and **B** did nothing on the prompt after a death, and the hunt returned to the
   menu by itself. The new screens replace it.
+- PC and Android, terminal off, a hunt started without a menu: the prompt over a dead hunter still read **Leave**
+  and **Restart** beside **New hunt**, though each starts a new hunt. It now shows one **New hunt** entry naming
+  the keys or buttons (APK-built games' hexagons: one **AGAIN**). The keys are unchanged.
 - 3DS, terminal off: **A** and **B** did nothing on the prompt after a death. Both now go to the main menu at
   once, **B** reading **main menu**, as does a new **MAIN MENU** button on the bottom screen; the death is recorded
   once and nothing is banked.

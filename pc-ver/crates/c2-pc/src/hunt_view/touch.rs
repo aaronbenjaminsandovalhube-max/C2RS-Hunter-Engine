@@ -380,9 +380,10 @@ impl HuntView {
         };
         input.clicked = false;
         if self.hunt.show_exit() {
-            let places = HuntKit::menu_places(self.screen, 3);
+            let entries = self.hex_entries();
+            let places = HuntKit::menu_places(self.screen, entries.len());
             let hit = places.iter().position(|&r| inside(tap, r));
-            if hit.is_some_and(|i| flow::answer(&mut self.hunt, flow::HEXES[i])) {
+            if hit.is_some_and(|i| flow::answer(&mut self.hunt, entries[i].2)) {
                 self.restart_hunt();
             }
         } else if self.hunt.paused {

@@ -39,6 +39,14 @@ fn bag(v: &mut HuntView) {
     v.hunt.debug_bag(v.view.area(), k, &mut Vec::new());
 }
 
+/// A point of the original prompt that gives `answer`.
+fn point_on(v: &HuntView, answer: flow::Answer) -> Option<(f32, f32)> {
+    (0..SIZE.1)
+        .step_by(2)
+        .flat_map(|y| (0..SIZE.0).step_by(2).map(move |x| (x as f32, y as f32)))
+        .find(|&at| v.prompt_answer_at(at) == Some(answer))
+}
+
 /// Dead, the death camera already circling.
 fn die(v: &mut HuntView) {
     v.hunt.health = 0;
@@ -71,7 +79,7 @@ fn a_hunts_end_in_both_looks() {
     };
     let frame = Frame::new(&gpu, SIZE);
     let picture = texture.create_view(&Default::default());
-    let load = |dhc: i32| {
+    let load_as = |dhc: i32, from_menu: bool| {
         let setup = HuntSetup {
             map: game.join("HUNTDAT/AREAS/AREA1.MAP"),
             game_dir: game.clone(),
@@ -88,7 +96,7 @@ fn a_hunts_end_in_both_looks() {
             survival: None,
             hardcore: false,
             reg: 0,
-            from_menu: true,
+            from_menu,
             pc: crate::settings::PcSettings {
                 dhc_terminal: dhc,
                 ..Default::default()
@@ -99,21 +107,54 @@ fn a_hunts_end_in_both_looks() {
         v.screen = SIZE;
         v
     };
+    let load = |dhc: i32| load_as(dhc, true);
 
     // The original: no screen; the menu comes by itself after a death.
     let mut v = load(0);
     die(&mut v);
+    assert!(!v.free_cursor(), "the death camera has no prompt yet");
     wait(&mut v, &gpu, 8.0);
     assert!(v.hunt.show_exit() && !v.dialog_open() && !v.flow.done);
-    assert!(!v.free_cursor());
+    assert!(v.free_cursor(), "its prompt can be clicked");
     render(&gpu, &mut v, &picture, &frame);
     wait(&mut v, &gpu, 6.0);
     assert!(v.flow.done && v.next().is_some(), "back to the menu");
+    // What was Resume leaves at once: N, or a click on it.
+    for click in [false, true] {
+        let mut v = load(0);
+        die(&mut v);
+        wait(&mut v, &gpu, 8.0);
+        render(&gpu, &mut v, &picture, &frame);
+        let input = if click {
+            let mut i = Input::default();
+            i.cursor = point_on(&v, flow::Answer::Resume);
+            i.clicked = true;
+            i
+        } else {
+            key(KeyCode::KeyN)
+        };
+        step(&mut v, &gpu, 0.1, input);
+        assert!(v.flow.done && v.next().is_some(), "click {click}");
+    }
+    // Without a menu it starts a new hunt.
+    let mut v = load_as(0, false);
+    die(&mut v);
+    wait(&mut v, &gpu, 8.0);
+    let seed = v.seed;
+    step(&mut v, &gpu, 0.1, key(KeyCode::KeyN));
+    assert!(v.seed != seed && v.hunt.death.is_none() && !v.flow.done);
+    assert!(!v.free_cursor());
     // Its prompt's R restarts, keeping the view as it was.
     let mut v = load(0);
     v.run = true;
     step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
-    assert!(v.hunt.show_exit() && !v.dialog_open());
+    assert!(v.hunt.show_exit() && !v.dialog_open() && !v.free_cursor());
+    // Alive, a click on the prompt does nothing, as before.
+    let mut i = Input::default();
+    i.cursor = point_on(&v, flow::Answer::Resume);
+    i.clicked = true;
+    step(&mut v, &gpu, 0.1, i);
+    assert!(v.hunt.show_exit(), "alive");
     let seed = v.seed;
     step(&mut v, &gpu, 0.1, key(KeyCode::KeyR));
     assert!(v.seed != seed && v.run && !v.hunt.show_exit());
@@ -149,9 +190,10 @@ fn a_hunts_end_in_both_looks() {
     step(&mut v, &gpu, 0.1, key(KeyCode::Enter));
     assert!(!v.dialog_open() && v.hunt.death.is_none());
     assert_eq!(v.hunt.room.score, score);
+    // Four classic deaths and this one, each once.
     let record = crate::save::load_record(0);
     assert_eq!(record.hunts_on("AREA1"), 1);
-    assert_eq!(record.deaths_on("AREA1"), 2);
+    assert_eq!(record.deaths_on("AREA1"), 5);
     // Exit to menu.
     die(&mut v);
     wait(&mut v, &gpu, 8.0);

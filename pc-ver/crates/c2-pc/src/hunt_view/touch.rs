@@ -179,9 +179,16 @@ impl HuntView {
             self.touch.picking = None;
             return;
         }
-        // The original prompt without the phone's hexagons: its hints are
-        // buttons.
-        if !self.dhc() && self.kit.is_none() && self.hunt.show_exit() {
+        // Over a dead hunter the original prompt takes the pointer: no pad
+        // pointer, and a click answers as a tap does.
+        if self.dead_prompt() {
+            input.pad_direct = true;
+            self.click_prompt(input);
+        }
+        // The original prompt's hint bar: its entries are buttons, without
+        // the phone's hexagons or, over a dead hunter, beside `EXIT.TGA`.
+        let bar = self.kit.is_none() || (self.exit_img.is_some() && self.dead_prompt());
+        if !self.dhc() && bar && self.hunt.show_exit() {
             self.touch_prompt(input);
         }
         if !live {
@@ -304,21 +311,29 @@ impl HuntView {
         input.pad.merge(&pad);
     }
 
-    /// A tap on the original leave prompt's hint bar answers it.
+    /// A tap on the original leave prompt answers it.
     fn touch_prompt(&mut self, input: &mut Input) {
-        let targets = self.exit_targets(self.screen);
-        let answers: Vec<_> = input
-            .taps
-            .iter()
-            .filter_map(|&at| flow::prompt_tap(&mut self.hunt, &targets, at))
-            .collect();
-        if answers.is_empty() {
+        let hit = input.taps.iter().find_map(|&at| self.prompt_answer_at(at));
+        if let Some(answer) = hit {
+            self.answer_prompt(input, answer);
+        }
+    }
+
+    /// A mouse click on the prompt over a dead hunter.
+    fn click_prompt(&mut self, input: &mut Input) {
+        if !input.clicked || input.grabbed || input.touching() {
             return;
         }
+        if let Some(answer) = input.cursor.and_then(|at| self.prompt_answer_at(at)) {
+            self.answer_prompt(input, answer);
+        }
+    }
+
+    fn answer_prompt(&mut self, input: &mut Input, answer: flow::Answer) {
         // Not a shot.
         input.clicked = false;
         input.mouse_down = false;
-        if answers.contains(&true) {
+        if flow::answer(&mut self.hunt, answer) {
             self.restart_hunt();
         }
     }
@@ -366,11 +381,9 @@ impl HuntView {
         input.clicked = false;
         if self.hunt.show_exit() {
             let places = HuntKit::menu_places(self.screen, 3);
-            match places.iter().position(|&r| inside(tap, r)) {
-                Some(0) => self.restart_hunt(),
-                Some(1) => self.hunt.exit_prompt = false,
-                Some(2) => self.hunt.confirm_exit(),
-                _ => {}
+            let hit = places.iter().position(|&r| inside(tap, r));
+            if hit.is_some_and(|i| flow::answer(&mut self.hunt, flow::HEXES[i])) {
+                self.restart_hunt();
             }
         } else if self.hunt.paused {
             self.hunt.toggle_pause();

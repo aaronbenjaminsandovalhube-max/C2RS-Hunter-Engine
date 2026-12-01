@@ -171,11 +171,14 @@ Nintendo ports keep their own mappings.
 
 Esc (Android: Back) asks to leave; **Y** or Enter leaves, **R** restarts, **N** resumes. Leaving takes 4
 seconds, and only then are the hunt's trophies and points saved. Dying keeps neither: the prompt comes after
-the death camera, and 12 seconds after the death the game returns to the menu by itself. A hunter killed
+the death camera, and 12 seconds after the death the game returns to the menu by itself. There is nothing to
+resume after a death, so **N** (pad **B**) then reads **Main menu** and goes there at once, and the prompt can
+also be clicked with the mouse. A hunt started from the command line has no menu: it starts over, and the entry
+reads **New hunt**. A hunter killed
 while waiting to leave dies as at any other time. **Restart** saves no trophies or points either, but the
 Field Guide's record keeps the hunt given up: the deployment, its shots, kills and binocular finds, and the
 death if you restart after one. In a game without the phone's own buttons, tapping **Leave**, **Restart** or
-**Resume** under the prompt answers it on a touch screen.
+**Resume** (**Main menu**) under the prompt answers it on a touch screen.
 
 When every stand of the trophy room is taken, a new trophy replaces the last stand that isn't locked (the
 24th, unless you locked it). With all of them locked, the kill scores but keeps no trophy.

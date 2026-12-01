@@ -297,9 +297,10 @@ impl Scene for HuntView {
         true
     }
 
-    // A DHC OS screen takes the pointer, unless a pad is working it.
+    // A DHC OS screen, or the original prompt over a dead hunter, takes the
+    // pointer, unless a pad is working it.
     fn free_cursor(&self) -> bool {
-        self.dialog_open() && !self.pad_last
+        (self.dialog_open() || self.dead_prompt()) && !self.pad_last
     }
 
     fn handles_escape(&self) -> bool {

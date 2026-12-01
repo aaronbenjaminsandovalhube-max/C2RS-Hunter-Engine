@@ -9899,3 +9899,23 @@ the old two entries in the trophy room, and after a touch "Tap Resume" (the phon
 (Android without them). Keys and behaviour are unchanged. Tests: `c2-pc` `hunt_view::prompts` and
 `hunt_view::flow::tests`.
 
+## 2026-11-30 — The original death prompt's "no" leaves for the menu
+
+PC and Android, with DHC OS off.
+
+- **Defect.** Over a dead hunter the leave prompt's **Resume** (**N**, the pad's **B**, a tap) closed nothing:
+  the prompt stayed until the menu came 12 s after the death. The original does the same (`Hunt2.cpp` raises the
+  prompt again every frame after 6 s and quits at 12 s), so this is a departure from it.
+- **Where the words are.** `EXIT.TGA` is the game's art ("Exit area? Press Y/N, R to restart" in the original
+  game's) and is not touched. The engine draws the hint bar under it and, in an APK-built game without that
+  picture, the labels on the phone's hexagons; those are what name Resume.
+- **Change.** Over a dead hunter that answer ends the hunt at once, as the end at 12 s would: the death recorded
+  once, no points or trophies. It reads **Main menu** (hexagon **MENU**); in a hunt started without a menu,
+  where a death starts a new hunt, **New hunt** (**AGAIN**). By **N**, the pad's **B**, a tap or a mouse click:
+  the pointer is now shown over this prompt (not while a pad is in use) and clicks answer it as taps do. Beside
+  `EXIT.TGA` in an APK-built game the hint bar answers taps too. Escape and Select still only show or hide the
+  prompt, and the return at 12 s stays. Alive, the prompt looks and behaves as before.
+- **The art.** The original picture still says "Press Y/N": **N** leaves for the menu as **Y** does there.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`; through the view on a real game:
+  `hunt_view::view_tests` (ignored). Not checked by hand.
+

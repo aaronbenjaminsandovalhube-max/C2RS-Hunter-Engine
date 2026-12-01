@@ -16,7 +16,9 @@ use c2_formats::bits::Bits;
 use c2_pad::Action as Pad;
 use winit::keyboard::KeyCode;
 
-use super::{exit_targets, prompt_keys, prompt_tap, Books, Flow, Step};
+use super::{
+    answer, answer_at, exit_targets, no_labels, prompt_keys, Answer, Books, Flow, Step, BAR, HEXES,
+};
 use crate::input::Input;
 use crate::settings::PcSettings;
 
@@ -155,9 +157,9 @@ fn the_classic_death_prompts_at_6_s_and_goes_to_the_menu_by_itself_at_12() {
         die(&mut hunt, 6_001);
         assert!(hunt.show_exit());
         assert!(flow.screens.dialog().is_none(), "the original prompt only");
-        // No (N, the pad's B) cannot close it while dead, and nothing
-        // happens until the end.
-        for i in [key(KeyCode::KeyN), pad(Pad::FireMode), Input::default()] {
+        // Escape and Select cannot close it while dead, and nothing happens
+        // until the end.
+        for i in [key(KeyCode::Escape), pad(Pad::Exit), Input::default()] {
             assert!(!press(&mut hunt, &i));
             assert!(hunt.show_exit());
             assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), None);
@@ -294,23 +296,75 @@ fn the_classic_prompt_answers_taps_on_its_hints() {
         (x + w / 2.0, y + h / 2.0)
     };
     assert!(targets.windows(2).all(|t| t[0].0 + t[0].2 <= t[1].0 + 0.01));
+    assert_eq!(answer_at(&targets, BAR, (5.0, 5.0)), None);
+    for (i, a) in [Answer::Leave, Answer::Restart, Answer::Resume]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(answer_at(&targets, BAR, at(i)), Some(a));
+    }
+    // The phone's hexagons are restart, resume, escape.
+    assert_eq!(answer_at(&targets, HEXES, at(1)), Some(Answer::Resume));
+    // Alive, the answers are the keys' ones.
     let (area, mut hunt) = hunt();
-    // No prompt: no targets.
-    assert_eq!(prompt_tap(&mut hunt, &targets, at(0)), None);
     hunt.press_escape();
-    assert_eq!(prompt_tap(&mut hunt, &targets, (5.0, 5.0)), None);
-    assert!(hunt.show_exit());
-    assert_eq!(prompt_tap(&mut hunt, &targets, at(2)), Some(false));
+    assert!(!answer(&mut hunt, Answer::Resume));
     assert!(!hunt.show_exit(), "resumed");
     hunt.press_escape();
-    assert_eq!(
-        prompt_tap(&mut hunt, &targets, at(1)),
-        Some(true),
-        "restart"
-    );
-    assert_eq!(prompt_tap(&mut hunt, &targets, at(0)), Some(false));
+    assert!(answer(&mut hunt, Answer::Restart));
+    assert!(!answer(&mut hunt, Answer::Leave));
     run(&area, &mut hunt, 4_100);
     assert_eq!(hunt.outcome(), Some(Outcome::Exited));
+}
+
+/// What was Resume does nothing for a dead hunter, whom it left on the
+/// prompt: it now ends the hunt at once, for the main menu (a new hunt
+/// without one), recording the death once and banking nothing.
+#[test]
+fn no_on_the_death_prompt_leaves_for_the_menu() {
+    let ways: [fn(&mut Hunt); 3] = [
+        |h| {
+            press(h, &key(KeyCode::KeyN));
+        },
+        |h| {
+            press(h, &pad(Pad::FireMode));
+        },
+        // A tap or a click on the entry.
+        |h| assert!(!answer(h, Answer::Resume)),
+    ];
+    for (way, from_menu) in ways.iter().flat_map(|w| [(w, true), (w, false)]) {
+        let dir = Dir::new("no-dead");
+        let (area, mut hunt) = hunt();
+        let mut flow = Flow::new(dir.books());
+        // Before the prompt is due, it does nothing.
+        die(&mut hunt, 100);
+        way(&mut hunt);
+        run(&area, &mut hunt, 100);
+        assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), None);
+        die(&mut hunt, 6_001);
+        way(&mut hunt);
+        run(&area, &mut hunt, 10);
+        let step = if from_menu { Step::Over } else { Step::Restart };
+        assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), Some(step));
+        // Nothing more on the frames after (without a menu the view has
+        // made a new hunt by then), or on closing.
+        if from_menu {
+            assert_eq!(flow.after_ticks(&mut hunt, false, from_menu), None);
+        }
+        drop(flow);
+        let r = dir.record();
+        assert_eq!((r.deploys_on("AREA1"), r.deaths_on("AREA1")), (1, 1));
+        assert!(!dir.saved(), "no points or trophies");
+    }
+}
+
+#[test]
+fn only_a_dead_hunters_no_is_renamed() {
+    for from_menu in [true, false] {
+        assert_eq!(no_labels(false, from_menu), ("Resume", "RESUME"));
+    }
+    assert_eq!(no_labels(true, true), ("Main menu", "MENU"));
+    assert_eq!(no_labels(true, false), ("New hunt", "AGAIN"));
 }
 
 /// What the pause hint claims: Escape and Select only resume a paused hunt,

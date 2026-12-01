@@ -93,11 +93,8 @@ impl HuntView {
             } else {
                 ["R", "N", "Y"]
             };
-            let items = [
-                ("RESTART", keys[0]),
-                ("RESUME", keys[1]),
-                ("ESCAPE!", keys[2]),
-            ];
+            let (_, no) = self.no_labels();
+            let items = [("RESTART", keys[0]), (no, keys[1]), ("ESCAPE!", keys[2])];
             k.menu(&self.hud, screen, &items, out);
             below = f32::NAN;
         }
@@ -107,18 +104,42 @@ impl HuntView {
         }
     }
 
-    /// The leave prompt's hints: leave, restart, resume.
+    /// The leave prompt's hints: leave, restart, resume (after a death,
+    /// where resume leads).
     fn exit_hints(&self) -> [(&'static str, &'static str); 3] {
+        let (no, _) = self.no_labels();
         if self.pad_last {
-            [("A", "Leave"), ("Y", "Restart"), ("B", "Resume")]
+            [("A", "Leave"), ("Y", "Restart"), ("B", no)]
         } else {
-            [("Y", "Leave"), ("R", "Restart"), ("N", "Resume")]
+            [("Y", "Leave"), ("R", "Restart"), ("N", no)]
         }
     }
 
-    /// The original prompt's answers by touch (a game without the phone's
-    /// hexagons): where its hint bar's three entries are, left to right.
-    pub(super) fn exit_targets(&self, screen: (u32, u32)) -> [flow::Target; 3] {
+    fn no_labels(&self) -> (&'static str, &'static str) {
+        flow::no_labels(self.hunt.death.is_some(), self.setup.from_menu)
+    }
+
+    /// The original prompt is up over a dead hunter: the pointer is shown to
+    /// click it.
+    pub(super) fn dead_prompt(&self) -> bool {
+        !self.dhc() && self.hunt.death.is_some() && self.hunt.show_exit() && !self.flow.done
+    }
+
+    /// The answer under `at` on the original prompt as drawn: the phone's
+    /// hexagons, or (a game with `EXIT.TGA`, or no phone buttons) the hint
+    /// bar.
+    pub(super) fn prompt_answer_at(&self, at: (f32, f32)) -> Option<flow::Answer> {
+        if self.kit.is_some() && self.exit_img.is_none() {
+            let places = HuntKit::menu_places(self.screen, 3);
+            let places = <[flow::Target; 3]>::try_from(places).ok()?;
+            flow::answer_at(&places, flow::HEXES, at)
+        } else {
+            flow::answer_at(&self.exit_targets(self.screen), flow::BAR, at)
+        }
+    }
+
+    /// Where the hint bar's three entries are, left to right.
+    fn exit_targets(&self, screen: (u32, u32)) -> [flow::Target; 3] {
         let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
         let below = self
             .exit_img

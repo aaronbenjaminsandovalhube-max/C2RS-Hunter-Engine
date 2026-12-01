@@ -259,27 +259,62 @@ pub(super) fn exit_targets(screen_w: f32, y: f32, scale: f32, widths: [f32; 3]) 
     })
 }
 
-/// A tap at `at` on the original prompt: leave, restart or resume by the
-/// target hit. `None` when it hits none; else whether a new hunt was asked
-/// for.
-pub(super) fn prompt_tap(hunt: &mut Hunt, targets: &[Target; 3], at: (f32, f32)) -> Option<bool> {
-    if !hunt.show_exit() {
-        return None;
+/// An answer to the original leave prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Answer {
+    Leave,
+    Restart,
+    /// The prompt's "no" ([`decline`]).
+    Resume,
+}
+
+/// The answers in the order of the prompt's hint bar, and of the phone's
+/// hexagons.
+pub(super) const BAR: [Answer; 3] = [Answer::Leave, Answer::Restart, Answer::Resume];
+pub(super) const HEXES: [Answer; 3] = [Answer::Restart, Answer::Resume, Answer::Leave];
+
+/// What the "no" entry is called on the hint bar and on the phone's hexagon.
+/// After a death it leaves for the main menu, or without a menu
+/// (`from_menu` false) starts a new hunt, as a death there does.
+pub(super) fn no_labels(dead: bool, from_menu: bool) -> (&'static str, &'static str) {
+    match (dead, from_menu) {
+        (false, _) => ("Resume", "RESUME"),
+        (true, true) => ("Main menu", "MENU"),
+        (true, false) => ("New hunt", "AGAIN"),
     }
-    let hit = targets
+}
+
+/// The prompt's "no": it closes the prompt. After a death there is no hunt
+/// to resume, so it ends it at once, as the hunt's own end would later
+/// (`Outcome::Died`).
+pub(super) fn decline(hunt: &mut Hunt) {
+    if hunt.death.is_some() {
+        hunt.confirm_exit();
+    } else {
+        hunt.exit_prompt = false;
+    }
+}
+
+/// Answers the prompt: whether a new hunt was asked for.
+pub(super) fn answer(hunt: &mut Hunt, answer: Answer) -> bool {
+    match answer {
+        Answer::Leave => hunt.confirm_exit(),
+        Answer::Restart => return !hunt.opts.trophy,
+        Answer::Resume => decline(hunt),
+    }
+    false
+}
+
+/// The answer under `at`, its `targets` in `order`.
+pub(super) fn answer_at(
+    targets: &[Target; 3],
+    order: [Answer; 3],
+    at: (f32, f32),
+) -> Option<Answer> {
+    targets
         .iter()
-        .position(|&(x, y, w, h)| at.0 >= x && at.1 >= y && at.0 < x + w && at.1 < y + h)?;
-    Some(match hit {
-        0 => {
-            hunt.confirm_exit();
-            false
-        }
-        1 => !hunt.opts.trophy,
-        _ => {
-            hunt.exit_prompt = false;
-            false
-        }
-    })
+        .position(|&(x, y, w, h)| at.0 >= x && at.1 >= y && at.0 < x + w && at.1 < y + h)
+        .map(|i| order[i])
 }
 
 /// The original prompt's keys and the pause keys, once a frame. `prompt`:
@@ -294,7 +329,7 @@ pub(super) fn prompt_keys(hunt: &mut Hunt, input: &Input, prompt: bool, p_free: 
         hunt.confirm_exit();
     }
     if prompt && pad.pressed(Pad::FireMode) {
-        hunt.exit_prompt = false;
+        decline(hunt);
     }
     if pad.pressed(Pad::Pause) {
         hunt.toggle_pause();
@@ -304,7 +339,7 @@ pub(super) fn prompt_keys(hunt: &mut Hunt, input: &Input, prompt: bool, p_free: 
         hunt.toggle_pause();
     }
     if input.pressed(KeyCode::KeyN) {
-        hunt.exit_prompt = false;
+        decline(hunt);
     }
     !hunt.opts.trophy
         && (input.pressed(KeyCode::KeyR) || pad.pressed(Pad::NextWeapon))

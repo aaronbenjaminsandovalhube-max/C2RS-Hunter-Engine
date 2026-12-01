@@ -20,6 +20,8 @@ use super::{
     answer, answer_at, exit_targets, no_labels, prompt_keys, Answer, Books, Flow, Step, BAR, HEXES,
 };
 use crate::input::Input;
+use crate::save::pending::{lock, Queue};
+use crate::save_notice::Retry;
 use crate::settings::PcSettings;
 
 pub(in crate::hunt_view) fn hunt() -> (Area, Hunt) {
@@ -63,7 +65,7 @@ pub(in crate::hunt_view) fn hunt() -> (Area, Hunt) {
 }
 
 /// Books in a folder of the test's own.
-pub(in crate::hunt_view) struct Dir(pub PathBuf);
+pub(in crate::hunt_view) struct Dir(pub PathBuf, pub Queue);
 
 impl Dir {
     pub fn new(name: &str) -> Self {
@@ -72,11 +74,12 @@ impl Dir {
         let dir = std::env::temp_dir().join(format!("c2-flow-{name}-{n}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch folder");
-        Dir(dir)
+        Dir(dir, Queue::default())
     }
 
     pub fn books(&self) -> Books {
         Books {
+            queue: self.1.clone(),
             sav: self.0.join("trophy00.sav"),
             rec: self.0.join("trophy00.rec"),
             map: "AREA1".into(),
@@ -263,21 +266,37 @@ fn a_classic_restart_records_the_hunt_given_up_and_saves_nothing() {
 }
 
 #[test]
-fn a_save_that_failed_is_written_once_when_it_can_be() {
+fn a_save_that_failed_is_kept_past_the_hunt_and_written_once_when_it_can_be() {
     let dir = Dir::new("failed");
     let (area, mut hunt) = hunt();
     let mut flow = Flow::new(dir.books());
-    // The save's place is taken: the classic flow leaves as before.
+    // The save's place is taken: the classic flow leaves at once, as ever,
+    // with the notice up.
     std::fs::create_dir(dir.0.join("trophy00.sav")).expect("in the way");
     hunt.leave_now();
     run(&area, &mut hunt, 4_100);
-    assert_eq!(flow.after_ticks(&mut hunt, false, true), Some(Step::Over));
+    assert_eq!(
+        flow.after_ticks(&mut hunt, false, true),
+        Some(Step::Over),
+        "play goes on"
+    );
+    assert!(flow.screens.dialog().is_none());
+    assert!(lock(&dir.1).failing());
     assert!(!dir.saved() && dir.record() == Record::default());
-    std::fs::remove_dir(dir.0.join("trophy00.sav")).expect("cleared");
-    // Closing the hunt tries once more.
+    // The hunt closes, still unable to write: nothing is dropped.
     drop(flow);
-    assert!(dir.saved());
+    assert!(lock(&dir.1).failing());
+    assert_eq!(lock(&dir.1).rooms_in(&dir.0).len(), 1);
+    // The retries come every few seconds.
+    let mut retry = Retry::default();
+    std::fs::remove_dir(dir.0.join("trophy00.sav")).expect("cleared");
+    retry.tick(4.0, &dir.1);
+    assert!(!dir.saved(), "not yet");
+    retry.tick(1.5, &dir.1);
+    assert!(dir.saved() && !lock(&dir.1).failing());
+    retry.tick(60.0, &dir.1);
     assert_eq!(dir.record().deploys_on("AREA1"), 1);
+    assert_eq!(dir.record().hunts_on("AREA1"), 1);
 }
 
 /// The classic flow is the one a player has unless DHC OS is turned on.

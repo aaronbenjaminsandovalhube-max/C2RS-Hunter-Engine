@@ -9919,3 +9919,28 @@ PC and Android, with DHC OS off.
 - **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`; through the view on a real game:
   `hunt_view::view_tests` (ignored). Not checked by hand.
 
+## 2026-11-30 — A failed save outside DHC OS: kept for the run, with a corner notice
+
+PC and Android.
+
+- **Before.** With DHC OS off a failed save was only logged; since this release it was also tried once more as
+  the hunt closed, after which it was dropped.
+- **Kept.** A finished hunt's writes now wait in a queue that lasts the whole run (`c2-pc` `save::pending`),
+  not in the hunt: they are tried again at the next save, every 5 s, when the app is suspended and when it
+  closes. Until written, the hunter's save and record read as if they were, so the menu and a new hunt show and
+  build on what was earned and no older save is written over it. A change a menu saves replaces the waiting save;
+  deleting the hunter forgets it. A file that fails holds back later writes to it, so lines stay in order.
+- **Notice.** "Save failed - still trying" in the bottom left corner, drawn by the app over whatever is shown:
+  the hunt, or the menu after the hunt has closed to it. It takes no input, holds nothing up and goes when the
+  write succeeds. A hunt started from the command line that closes the game has no screen left: it is in the
+  terminal and the log.
+- **Detail.** Each new failure is printed to stderr (the launcher keeps lines that say "error") and logged, with
+  the path and the system's reason, as is a later success; if the last try as the game closes fails, both say the
+  game is closing with the hunt not saved.
+- **Limit.** The queue is in memory: a game killed, or closed while the write still fails, loses what is waiting.
+  It is said, not prevented.
+- **DHC OS** keeps its failed-save screen; its hunt's writes are the screen's to retry or give up, and show no
+  corner notice. A save left waiting by the original screens still shows the notice if DHC OS is turned on.
+- **Tests.** Synthetic, headless: `c2-pc` `save::pending` and `hunt_view::flow::tests`; over the real menu:
+  `hunt_view::view_tests` (ignored). Not checked by hand or on Android.
+

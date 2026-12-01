@@ -39,6 +39,7 @@ mod preview_cli;
 mod regress;
 mod render;
 mod save;
+mod save_notice;
 mod scene;
 mod scene_review;
 mod settings;

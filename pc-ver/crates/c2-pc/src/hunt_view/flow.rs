@@ -2,15 +2,15 @@
 //! the DHC OS screens' answers, and what the view does next. No drawing, so
 //! it runs without a window.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use c2_core::dhc::hunt_end::{Command, Due, HuntScreens};
-use c2_core::game::{Hunt, HuntEnd, HuntRecord, HuntSummary, Outcome};
-use c2_formats::sav::Save;
+use c2_core::game::{Hunt, HuntEnd, HuntSummary, Outcome};
 use c2_pad::Action as Pad;
 use winit::keyboard::KeyCode;
 
 use crate::input::Input;
+use crate::save::pending::{lock, Queue};
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -34,30 +34,8 @@ pub(super) struct Books {
     pub map: String,
     pub area: String,
     pub weapons: Vec<String>,
-}
-
-/// A write that failed: the error for the log, and the line the screen
-/// shows (the file's name and the system's reason, not its folder).
-struct Failed {
-    error: anyhow::Error,
-    shown: String,
-}
-
-impl Failed {
-    fn new(path: &Path, error: anyhow::Error) -> Self {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let shown = format!("Could not write {name}: {}", error.root_cause());
-        Failed { error, shown }
-    }
-}
-
-/// What a finished hunt still has to write.
-#[derive(Debug, Default)]
-struct Unsaved {
-    /// The save of a hunt left alive.
-    room: Option<Box<Save>>,
-    /// Record lines, oldest first.
-    record: Vec<HuntRecord>,
+    /// Where finished hunts wait to be written.
+    pub queue: Queue,
 }
 
 /// What follows once a finished DHC OS hunt is saved.
@@ -71,7 +49,8 @@ pub(super) struct Flow {
     books: Books,
     /// The hunt is over (saved if left alive).
     pub done: bool,
-    unsaved: Unsaved,
+    /// This hunt's writes in the queue.
+    queued: Vec<u64>,
     /// The DHC OS screens (never opened with DHC OS off).
     pub screens: HuntScreens,
     /// What a failed save holds back.
@@ -83,15 +62,16 @@ impl Flow {
         Flow {
             books,
             done: false,
-            unsaved: Unsaved::default(),
+            queued: Vec::new(),
             screens: HuntScreens::default(),
             after: None,
         }
     }
 
     /// Finishes the hunt, if it isn't finished, and queues what it keeps:
-    /// the record's lines and, left alive, the save.
-    fn finish(&mut self, hunt: &mut Hunt) -> Option<HuntSummary> {
+    /// the record's lines and, left alive, the save. `held`: a DHC OS screen
+    /// shows what becomes of them.
+    fn finish(&mut self, hunt: &mut Hunt, held: bool) -> Option<HuntSummary> {
         let completed = hunt.outcome() == Some(Outcome::Exited);
         let weapons = &self.books.weapons;
         let weapon = |i: usize| weapons.get(i).cloned().unwrap_or_default();
@@ -101,40 +81,25 @@ impl Flow {
             area: &self.books.area,
             weapon: &weapon,
         })?;
-        if completed {
-            self.unsaved.room = Some(Box::new(hunt.room.clone()));
-        }
-        self.unsaved.record.extend(done.record);
+        let room = completed.then(|| hunt.room.clone());
+        let files = (self.books.sav.as_path(), self.books.rec.as_path());
+        let id = lock(&self.books.queue).push(files, room, done.record, held);
+        self.queued.push(id);
         Some(done.summary)
     }
 
-    /// Writes what is queued: the save first, then the record. What fails
-    /// stays queued, and nothing written is written again.
-    fn save(&mut self) -> Result<(), Failed> {
-        if let Some(room) = &self.unsaved.room {
-            crate::save::store_at(&self.books.sav, room)
-                .map_err(|e| Failed::new(&self.books.sav, e))?;
-            self.unsaved.room = None;
-        }
-        while let Some(lines) = self.unsaved.record.first() {
-            crate::save::add_to_record(&self.books.rec, lines)
-                .map_err(|e| Failed::new(&self.books.rec, e))?;
-            self.unsaved.record.remove(0);
-        }
-        Ok(())
-    }
-
-    fn save_or_log(&mut self) {
-        if let Err(e) = self.save() {
-            tracing::error!("{:#}", e.error);
-        }
+    /// Tries to write what the original screens left waiting. A failure is
+    /// reported by the queue, shown by the notice, and tried again: nothing
+    /// waits for it.
+    fn save_quietly(&mut self) {
+        let _ = lock(&self.books.queue).flush(false);
     }
 
     /// A new hunt was asked for: the one given up is recorded first (the
     /// deploy, its kills, rounds and scans; no points or trophies).
     pub fn restart(&mut self, hunt: &mut Hunt) -> Step {
-        self.finish(hunt);
-        self.save_or_log();
+        self.finish(hunt, false);
+        self.save_quietly();
         Step::Restart
     }
 
@@ -156,8 +121,8 @@ impl Flow {
             return None;
         }
         let outcome = hunt.outcome()?;
-        self.finish(hunt);
-        self.save_or_log();
+        self.finish(hunt, false);
+        self.save_quietly();
         if outcome == Outcome::Died && !from_menu {
             return Some(Step::Restart);
         }
@@ -167,6 +132,7 @@ impl Flow {
 
     /// The next hunt on the same area (what couldn't be written stays).
     pub fn next_hunt(&mut self) {
+        self.release();
         self.done = false;
         self.screens = HuntScreens::default();
         self.after = None;
@@ -179,7 +145,7 @@ impl Flow {
             return None;
         }
         let due = self.screens.watch(hunt)?;
-        let summary = self.finish(hunt)?;
+        let summary = self.finish(hunt, true)?;
         let after = match due {
             Due::Recap => After::Recap(Box::new(summary)),
             Due::Leave => After::Leave,
@@ -191,7 +157,7 @@ impl Flow {
     pub fn command(&mut self, command: Command, hunt: &mut Hunt, from_menu: bool) -> Option<Step> {
         match command {
             Command::Restart => {
-                self.finish(hunt);
+                self.finish(hunt, true);
                 self.conclude(After::Restart, from_menu)
             }
             Command::Exit => Some(self.over()),
@@ -201,7 +167,7 @@ impl Flow {
             }
             Command::DropSave => {
                 let after = self.after.take()?;
-                self.unsaved = Unsaved::default();
+                lock(&self.books.queue).discard(&self.queued);
                 Some(match after {
                     After::Restart => Step::Restart,
                     _ => self.over(),
@@ -213,8 +179,13 @@ impl Flow {
     /// Saves, then goes on to `after`; a failed save is shown and holds it
     /// back, so nothing leaves the screen unsaved without being asked.
     fn conclude(&mut self, after: After, from_menu: bool) -> Option<Step> {
-        if let Err(e) = self.save() {
-            tracing::error!("{:#}", e.error);
+        let mut queue = lock(&self.books.queue);
+        let failed = queue.flush(true).err();
+        // Another hunt's failure holds nothing back here if this one's
+        // writes are done.
+        let failed = failed.filter(|_| queue.waiting(&self.queued));
+        drop(queue);
+        if let Some(e) = failed {
             let restarts = matches!(after, After::Restart);
             self.after = Some(after);
             self.screens.save_failed(e.shown, restarts);
@@ -234,12 +205,20 @@ impl Flow {
         self.done = true;
         Step::Over
     }
+
+    /// No screen shows this hunt's writes any more.
+    fn release(&mut self) {
+        lock(&self.books.queue).release(&self.queued);
+        self.queued.clear();
+    }
 }
 
 impl Drop for Flow {
-    /// One more try at anything that could not be written.
+    /// The hunt closes: what it could not write stays queued, with one more
+    /// try now.
     fn drop(&mut self) {
-        self.save_or_log();
+        self.release();
+        self.save_quietly();
     }
 }
 

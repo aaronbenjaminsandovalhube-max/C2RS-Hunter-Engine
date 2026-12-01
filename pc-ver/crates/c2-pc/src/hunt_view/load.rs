@@ -249,6 +249,7 @@ fn books(setup: &HuntSetup, hunt: &Hunt, weapons: &[WeaponInfo]) -> super::flow:
             .unwrap_or_default(),
         area: crate::save::area_title(&setup.game_dir, hunt.area_no),
         weapons: weapons.iter().map(|w| w.name.clone()).collect(),
+        queue: crate::save::pending::queue().clone(),
     }
 }
 

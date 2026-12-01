@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use c2_formats::sav::{self, Save};
 
+pub mod pending;
+
 /// Save slots (`trophy0%d.sav` has room for one digit).
 pub const MAX_PLAYERS: i32 = 10;
 
@@ -120,17 +122,24 @@ fn import(game_dir: &Path) {
     }
 }
 
-/// Every registered hunter, by slot.
+/// Every registered hunter, by slot; a hunt's save still waiting to be
+/// written ([`pending`]) reads as written.
 pub fn players(game_dir: &Path) -> Vec<Save> {
     import(game_dir);
-    find_saves(&saves_dir())
+    let mut players: Vec<Save> = find_saves(&saves_dir())
         .into_iter()
         .filter_map(|(reg, p)| {
             let mut s = read(&p)?;
             s.reg_number = reg;
             Some(s)
         })
-        .collect()
+        .collect();
+    for room in pending::lock(pending::queue()).rooms_in(&saves_dir()) {
+        players.retain(|s| s.reg_number != room.reg_number);
+        players.push(room);
+    }
+    players.sort_by_key(|s| s.reg_number);
+    players
 }
 
 /// Hunter `reg`, or a blank one.
@@ -166,7 +175,10 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 pub fn store(s: &Save) -> Result<()> {
-    store_at(&slot_path(s.reg_number), s)
+    let p = slot_path(s.reg_number);
+    let written = store_at(&p, s);
+    pending::lock(pending::queue()).newer_save(&p, s, written.is_ok());
+    written
 }
 
 /// [`store`] to the file `p`.
@@ -179,9 +191,12 @@ pub fn store_at(p: &Path, s: &Save) -> Result<()> {
 /// The hunter's record (`trophy0N.rec`, beside the save; see
 /// `c2_core::record`).
 pub fn load_record(reg: i32) -> c2_core::record::Record {
-    std::fs::read_to_string(slot_path(reg).with_extension("rec"))
+    let p = slot_path(reg).with_extension("rec");
+    let mut r = std::fs::read_to_string(&p)
         .map(|t| c2_core::record::Record::parse(&t))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    pending::lock(pending::queue()).apply_records(&p, &mut r);
+    r
 }
 
 /// Adds a finished hunt's lines to the record file `p`. A record that is
@@ -242,6 +257,7 @@ pub fn area_title(game_dir: &Path, n: i32) -> String {
 
 pub fn delete(reg: i32) -> Result<()> {
     let p = slot_path(reg);
+    pending::lock(pending::queue()).forget(&p);
     std::fs::remove_file(&p).with_context(|| format!("deleting {}", p.display()))
 }
 

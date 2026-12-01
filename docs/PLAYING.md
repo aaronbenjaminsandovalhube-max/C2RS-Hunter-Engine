@@ -183,6 +183,11 @@ death if you restart after one. In a game without the phone's own buttons, tappi
 When every stand of the trophy room is taken, a new trophy replaces the last stand that isn't locked (the
 24th, unless you locked it). With all of them locked, the kill scores but keeps no trophy.
 
+If a hunt can't be saved (a full disk, a file in the way), **Save failed - still trying** shows in the bottom
+left corner, in the hunt and in the menu; play goes on. The game tries again every few seconds and as it closes,
+and what you earned stays on screen meanwhile. Fix the cause before closing: a hunt still unsaved then is lost.
+The terminal and the log name the file and the reason.
+
 ### With the DHC OS terminal
 
 With the terminal on (below), the hunt has its own screens, in games built from an APK too (PC and Android;

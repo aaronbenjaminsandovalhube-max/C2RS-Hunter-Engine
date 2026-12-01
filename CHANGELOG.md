@@ -50,6 +50,9 @@
   did not move its focus, the pad's **A** could leave from **Resume**, taps were ignored on Android and a
   desktop click was lost. The new screens replace it.
 - PC and Android: the original leave prompt can be answered by tapping its hints on a touch screen.
+- PC and Android: with the DHC OS terminal off, a save that fails now shows "Save failed - still trying" in the
+  bottom left corner, in the hunt or the menu, is printed and logged with the reason, and is retried until the
+  game closes. The hunter's earnings stay visible while it waits.
 - PC and Android: after a death, the original prompt's **Resume** now returns to the main menu and says **Main
   menu** (**New hunt** in a hunt started without a menu); it did nothing. A mouse click answers that prompt too.
 - PC and Android: the original pause no longer says Esc or Select leaves for the menu; they resume (the trophy

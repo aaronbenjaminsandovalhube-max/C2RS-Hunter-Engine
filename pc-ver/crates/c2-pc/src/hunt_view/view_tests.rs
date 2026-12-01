@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::gpu::{Frame, Target};
-use crate::scene::{render, Scene};
+use crate::save_notice::SaveNotice;
+use crate::scene::{render, render_with, Scene};
 use c2_pad::Action as Pad;
 
 const SIZE: (u32, u32) = (960, 540);
@@ -199,5 +200,41 @@ fn a_hunts_end_in_both_looks() {
     wait(&mut v, &gpu, 8.0);
     step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
     assert!(v.flow.done && v.next().is_some());
+    // A save that fails in the original look: the hunt closes to the menu,
+    // which shows the notice and the hunter with what he earned; the retry
+    // writes it once and the notice goes.
+    let sav = crate::save::slot_path(0);
+    std::fs::remove_file(&sav).expect("the save");
+    std::fs::create_dir(&sav).expect("in the way");
+    let mut v = load(0);
+    bag(&mut v);
+    let score = v.hunt.room.score;
+    step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
+    step(&mut v, &gpu, 0.1, key(KeyCode::KeyY));
+    wait(&mut v, &gpu, 6.0);
+    assert!(v.flow.done);
+    let mut menu = v.next().expect("the menu")(&gpu).expect("it loads");
+    drop(v);
+    assert_eq!(crate::save::load(&game, 0).score, score);
+    menu.update(&gpu, 0.0, &Input::default());
+    let mut notice = SaveNotice::new(&gpu);
+    let corner = |menu: &mut dyn Scene, notice: &mut SaveNotice| {
+        render_with(&gpu, menu, &picture, &frame, &mut |gpu, pass, size| {
+            notice.draw(gpu, pass, size);
+        });
+        let rgba = gpu.read_rgba(texture).expect("pixels");
+        // The bottom left corner.
+        let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+        (h - 24..h)
+            .flat_map(|y| rgba[y * w * 4..(y * w + 240) * 4].to_vec())
+            .collect::<Vec<u8>>()
+    };
+    let shown = corner(menu.as_mut(), &mut notice);
+    std::fs::remove_dir(&sav).expect("cleared");
+    notice.tick(10.0);
+    let gone = corner(menu.as_mut(), &mut notice);
+    assert_ne!(shown, gone, "the notice shows until the save is written");
+    assert!(sav.is_file());
+    assert_eq!(crate::save::load(&game, 0).score, score);
     std::fs::remove_dir_all(data).expect("cleanup");
 }

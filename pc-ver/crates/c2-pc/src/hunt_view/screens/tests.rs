@@ -12,6 +12,7 @@ use super::layout::{inside, layout, menu_tab, unit, Layout, Rect, Shape, BUTTON_
 use crate::hunt_view::flow::tests::{die, hunt, Dir};
 use crate::hunt_view::flow::{Flow, Step};
 use crate::input::Input;
+use crate::save::pending::lock;
 
 const SCREEN: (u32, u32) = (1280, 720);
 
@@ -358,6 +359,8 @@ fn a_failed_save_is_shown_and_holds_the_recap_back() {
         };
         assert!(reason.starts_with("Could not write trophy00.sav: "));
         assert!(!reason.contains(&*dir.0.to_string_lossy()));
+        // Its own screen: no corner notice.
+        assert!(!lock(&dir.1).failing());
         assert!(matches!(
             page(&flow),
             Page::SaveFailed {
@@ -457,4 +460,23 @@ fn the_mouse_works_after_a_touch() {
     click.cursor = Some(centre(&l, Choice::Exit));
     click.clicked = true;
     assert_eq!(frame(&mut flow, &mut p, &mut h, &click), Some(Step::Over));
+}
+
+#[test]
+fn another_hunts_failed_save_does_not_hold_this_recap_back() {
+    let other = Dir::new("other");
+    let dir = Dir::new("own");
+    std::fs::create_dir(other.0.join("trophy00.sav")).expect("in the way");
+    // An earlier hunt of another hunter still waits in the same queue.
+    let books = other.books();
+    lock(&dir.1).push(
+        (&books.sav, &books.rec),
+        Some(c2_core::profile::new_player("o", 0, 1)),
+        None,
+        false,
+    );
+    let (flow, _) = recap(&dir);
+    let page = flow.screens.dialog().expect("open").page();
+    assert!(matches!(page, Page::Recap { .. }), "{page:?}");
+    assert!(dir.saved() && lock(&dir.1).failing());
 }

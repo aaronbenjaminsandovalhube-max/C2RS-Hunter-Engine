@@ -6,6 +6,7 @@ mod awareness;
 mod behavior;
 mod binoculars;
 mod combat;
+mod console_end;
 mod death;
 mod ecosystem;
 mod hardcore;

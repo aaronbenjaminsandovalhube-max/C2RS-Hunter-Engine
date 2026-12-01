@@ -7,18 +7,22 @@
 //! [`Command`]. No rendering, no I/O.
 //!
 //! The original screens are not these: with DHC OS off a platform keeps its
-//! prompts and the hunt's own timing (`Hunt::outcome`).
+//! prompts and the hunt's own timing (`Hunt::outcome`). The consoles drive
+//! all of this through [`console::Console`].
 
 use alloc::boxed::Box;
 use alloc::string::String;
 
 use crate::game::{Hunt, HuntSummary};
 
+pub mod console;
 mod menu;
 mod recap;
+mod touch;
 
 pub use menu::{countdown, Button, Countdown, Text};
 pub use recap::{RecapRow, RecapText};
+pub use touch::{field, Buttons, Targets, Touch};
 
 /// A dialog takes no answer for this long after it opens.
 pub const ARM_MS: u32 = 600;

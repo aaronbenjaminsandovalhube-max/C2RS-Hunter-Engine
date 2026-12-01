@@ -10,6 +10,7 @@ mod classic_end;
 mod scene;
 
 use c2_core::area::Area;
+use c2_core::dhc::hunt_end::console::Books;
 use c2_core::dhc::hunt_end::{countdown, Buttons, Choice, HuntScreens, Page, ARM_MS, BLINK_MS};
 use c2_core::dino::Herd;
 use c2_core::game::{
@@ -71,32 +72,150 @@ fn run(area: &Area, hunt: &mut Hunt, ms: u32) {
     }
 }
 
-#[test]
-fn dhc_off_a_death_prompt_takes_neither_a_nor_b() {
-    let (area, mut hunt) = hunt();
-    die(&mut hunt, 6_500);
-    assert!(hunt.show_exit(), "the prompt shows by itself");
-    for (confirm, cancel) in [(true, false), (false, true)] {
-        classic_end::answer(&mut hunt, confirm, cancel);
-        run(&area, &mut hunt, 100);
-        assert!(hunt.show_exit());
-        assert_eq!(classic_end::end(&hunt, false), None);
+/// What the record calls the hunt.
+fn books() -> Books {
+    Books {
+        map: "AREA1".into(),
+        area: "Delta".into(),
+        weapons: Vec::new(),
     }
-    // Y or X starts again.
+}
+
+/// Nothing earned by a dead hunter is kept: the record's lines are taken
+/// once, with the death, and there is no save.
+fn dies_once(hunt: &mut Hunt) {
+    let kept = classic_end::keep(hunt, End::Died, &books());
+    assert!(kept.room.is_none(), "no points or trophies");
+    let lines = kept.lines.expect("the record's lines");
+    assert!(lines.deploy.is_some_and(|d| d.died), "a death");
+    assert!(lines.hunt.is_none(), "not a hunt left alive");
+    let again = classic_end::keep(hunt, End::Died, &books());
+    assert!(again.lines.is_none(), "once");
+}
+
+/// A and B did nothing on the prompt a death raises by itself, and the menu
+/// came only 12 s after the death. B, which was "no", now leaves for the
+/// main menu at once, as does A, and as START then either did.
+#[test]
+fn dhc_off_either_answer_leaves_the_death_prompt_for_the_menu() {
+    for (confirm, cancel) in [(true, false), (false, true)] {
+        // Raised by the death, or with START as well.
+        for start in [false, true] {
+            // The death camera off raises it at once; paused or not.
+            for (ms, anim, paused) in [(6_500, true, false), (100, false, true)] {
+                let (area, mut hunt) = hunt();
+                hunt.opts.death_anim = anim;
+                die(&mut hunt, ms);
+                assert!(hunt.show_exit(), "the prompt shows by itself");
+                if start {
+                    hunt.press_escape();
+                }
+                hunt.paused = paused;
+                classic_end::answer(&mut hunt, confirm, cancel);
+                run(&area, &mut hunt, 10);
+                assert_eq!(classic_end::end(&hunt, false), Some(End::Died));
+                dies_once(&mut hunt);
+            }
+        }
+    }
+}
+
+#[test]
+fn dhc_off_the_death_keeps_its_timing_and_restart() {
+    let (area, mut hunt) = hunt();
+    // Before the prompt is due, the buttons (they also look about) do nothing.
+    die(&mut hunt, 100);
+    classic_end::answer(&mut hunt, true, true);
+    run(&area, &mut hunt, 100);
+    assert!(!hunt.show_exit());
+    assert_eq!(classic_end::end(&hunt, false), None);
+    // At the prompt Y or X starts again.
+    die(&mut hunt, 6_500);
     assert_eq!(classic_end::end(&hunt, true), Some(End::Restart));
     // Left alone, the hunt returns to the menu 12 s after the death.
+    die(&mut hunt, 11_900);
+    assert_eq!(classic_end::end(&hunt, false), None);
     die(&mut hunt, 12_001);
     assert_eq!(classic_end::end(&hunt, false), Some(End::Died));
 }
 
+/// The bottom screen's way to the main menu over a dead hunter, and nowhere
+/// else.
 #[test]
-fn dhc_off_start_makes_the_death_prompt_answer() {
+fn dhc_off_a_tap_answers_the_death_prompt_only() {
+    let [x, y, w, h] = classic_end::MENU_BUTTON;
+    assert!(
+        x >= 72.0 && x + w <= 248.0 && y >= 0.0 && y + h <= 176.0,
+        "on the map"
+    );
+    assert!(h >= 32.0, "big enough for a finger");
+    let on = (x + w / 2.0, y + h / 2.0);
     let (area, mut hunt) = hunt();
-    die(&mut hunt, 6_500);
+    // Alive, the map keeps its taps, asked to leave or not.
+    assert!(!classic_end::menu_tap(&hunt, on.0, on.1));
     hunt.press_escape();
-    classic_end::answer(&mut hunt, true, false);
+    assert!(!classic_end::menu_tap(&hunt, on.0, on.1));
+    // Dead, from the prompt's coming up.
+    hunt.exit_prompt = false;
+    die(&mut hunt, 100);
+    assert!(!classic_end::menu_tap(&hunt, on.0, on.1), "no prompt yet");
+    die(&mut hunt, 6_500);
+    assert!(classic_end::menu_tap(&hunt, on.0, on.1));
+    assert!(!classic_end::menu_tap(&hunt, x - 1.0, on.1));
+    // The tap answers as B does.
+    classic_end::answer(&mut hunt, false, true);
     run(&area, &mut hunt, 10);
     assert_eq!(classic_end::end(&hunt, false), Some(End::Died));
+    dies_once(&mut hunt);
+}
+
+#[test]
+fn dhc_off_the_prompts_name_what_the_buttons_do() {
+    let (_, mut hunt) = hunt();
+    hunt.press_escape();
+    assert_eq!(classic_end::prompt_lines(&hunt)[1], "A = yes   B = no");
+    assert_eq!(
+        classic_end::status(&hunt),
+        Some("Leave? A yes, B no, Y restart")
+    );
+    die(&mut hunt, 6_500);
+    for line in classic_end::prompt_lines(&hunt) {
+        assert!(!line.contains("B = no"), "{line}");
+        assert!(line.len() <= 50, "{line}");
+    }
+    assert_eq!(
+        classic_end::prompt_lines(&hunt)[1],
+        "A = yes   B = main menu"
+    );
+    let status = classic_end::status(&hunt).expect("under the map");
+    // The width under the map: 22 characters.
+    assert!(status.contains("menu") && status.len() <= 22, "{status}");
+}
+
+/// What the end of a hunt writes, and what the title then says: never
+/// "saved" for a save that waits.
+#[test]
+fn dhc_off_a_hunts_end_is_written_and_truthfully_said() {
+    for (end, saved, said) in [
+        (End::Left, true, Some("Saved. Score 40")),
+        (End::Left, false, Some("Not saved yet. Score 40")),
+        (End::Died, true, Some("You died. Nothing was saved.")),
+        (End::Died, false, Some("You died. Nothing was saved.")),
+        (End::Survival, false, Some("Survived to wave 0, 0 kills")),
+        (End::Restart, false, None),
+    ] {
+        let (_, mut hunt) = hunt();
+        hunt.room.score = 40;
+        let mut written = None;
+        let note = classic_end::keep(&mut hunt, end, &books()).write(|room, lines| {
+            written = Some((room.map(|r| r.score), lines.is_some()));
+            saved
+        });
+        assert_eq!(note.as_deref(), said);
+        // Only a hunt left alive writes its save.
+        let room = (end == End::Left).then_some(40);
+        assert_eq!(written, Some((room, true)), "{end:?}");
+    }
 }
 
 #[test]

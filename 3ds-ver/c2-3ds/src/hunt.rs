@@ -748,26 +748,6 @@ impl Game {
         }
     }
 
-    /// This hunt into the hunter's record, as on the PC
-    /// (`c2_core::game::Hunt::take_record`): its kills, the hunt for
-    /// `completed` (left alive), the deploy, each weapon's rounds and hits,
-    /// and the animals identified through the binoculars. With DHC OS off;
-    /// its screens do this themselves (`debrief`).
-    pub fn record_kills(&mut self, vfs: &Vfs, completed: bool) -> std::io::Result<()> {
-        let books = self.books(vfs);
-        let weapon = |i: usize| books.weapons.get(i).cloned().unwrap_or_default();
-        let end = c2_core::game::HuntEnd {
-            completed,
-            map: &books.map,
-            area: &books.area,
-            weapon: &weapon,
-        };
-        let Some(lines) = self.hunt.take_record(&end) else {
-            return Ok(());
-        };
-        crate::save::add_to_record(&lines)
-    }
-
     /// Frees load-time data; call once the GPU copies exist.
     pub fn trim(&mut self) {
         trim(&mut self.area, &mut self.cars);

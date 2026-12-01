@@ -8,10 +8,18 @@
 //! Both are written through `c2_core::save_file`: beside the file, then
 //! renamed into its place, with the old file kept until the new one is
 //! there. A file that is there but can't be read is left as it is.
+//!
+//! What the original screens and the menu cannot write waits
+//! (`c2_core::save_queue`): it reads as written, is tried again, and shows
+//! the notice (`save_notice`).
+
+use std::io::Write;
+use std::sync::{Mutex, PoisonError};
 
 use c2_core::dhc::hunt_end::console::Store;
 use c2_core::game::HuntRecord;
 use c2_core::save_file::{self, StdDisk};
+use c2_core::save_queue::console::Saves;
 use c2_formats::sav::{self, Save};
 
 use crate::dir;
@@ -19,6 +27,46 @@ use crate::dir;
 static PACK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// The hunter playing (save slot).
 static HUNTER: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// What waits to be written.
+static SAVES: Mutex<Saves> = Mutex::new(Saves::new());
+
+/// Asks or changes what waits, and logs what that says.
+fn waiting<T>(f: impl FnOnce(&mut Saves) -> T) -> T {
+    let mut saves = SAVES.lock().unwrap_or_else(PoisonError::into_inner);
+    let out = f(&mut saves);
+    for line in saves.take_log() {
+        log(&line);
+    }
+    out
+}
+
+/// The console's log output: the debugger's (an emulator shows it in its
+/// log) and, if it can be written, `save.log` beside the packs.
+fn log(line: &str) {
+    // The system reads `len` bytes of the string.
+    unsafe {
+        let _ = ctru_sys::svcOutputDebugString(line.as_ptr(), line.len() as i32);
+    }
+    let path = format!("{}/save.log", dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+/// `ms` pass: now and then what waits is tried again.
+pub fn tick(ms: u32) {
+    waiting(|w| w.tick(&mut StdDisk, ms));
+}
+
+/// Whether a write has failed and is waiting.
+pub fn failing() -> bool {
+    waiting(|w| w.failing())
+}
 
 /// How many hunters a pack can keep.
 pub const HUNTERS: i32 = 6;
@@ -71,26 +119,36 @@ fn recover(path: &str) {
     let _ = save_file::recover(&mut StdDisk, path);
 }
 
+/// The file `path` as it will be: the save that waits for it, else what is
+/// there.
+fn read(path: &str) -> Option<Save> {
+    waiting(|w| w.room(path).cloned()).or_else(|| sav::parse(&std::fs::read(path).ok()?).ok())
+}
+
 /// The hunters this pack has saves for: slot and name.
 pub fn hunters() -> Vec<(i32, String)> {
     (0..HUNTERS)
-        .filter_map(|n| {
-            let s = sav::parse(&std::fs::read(path_of(n)).ok()?).ok()?;
-            Some((n, s.player_name()))
-        })
+        .filter_map(|n| Some((n, read(&path_of(n))?.player_name())))
         .collect()
+}
+
+/// Whether slot `n` has a save, or something waiting to be written.
+fn taken(n: i32) -> bool {
+    let sav = path_of(n);
+    let rec = sav.replace(".sav", ".rec");
+    std::fs::metadata(&sav).is_ok() || waiting(|w| w.touches(&sav) || w.touches(&rec))
 }
 
 /// A free slot for a new hunter.
 pub fn free_slot() -> Option<i32> {
-    (0..HUNTERS).find(|&n| std::fs::metadata(path_of(n)).is_err())
+    (0..HUNTERS).find(|&n| !taken(n))
 }
 
 /// A new hunter in slot `n`, saved.
 pub fn create(n: i32, name: &str, start_score: i32) -> std::io::Result<Save> {
     let s = c2_core::profile::new_player(name, n, start_score);
     recover(&path_of(n));
-    if std::fs::metadata(path_of(n)).is_ok() {
+    if taken(n) {
         return Err(std::io::Error::other("the slot has a save"));
     }
     save_file::replace(&mut StdDisk, &path_of(n), &sav::write(&s))
@@ -101,39 +159,44 @@ pub fn create(n: i32, name: &str, start_score: i32) -> std::io::Result<Save> {
 /// The hunter's record.
 pub fn load_record() -> c2_core::record::Record {
     recover(&record_path());
-    std::fs::read_to_string(record_path())
+    let mut record = std::fs::read_to_string(record_path())
         .map(|t| c2_core::record::Record::parse(&t))
-        .unwrap_or_default()
-}
-
-/// Adds a finished hunt's lines to the hunter's record.
-pub fn add_to_record(lines: &HuntRecord) -> std::io::Result<()> {
-    Card.add_record(lines).map_err(std::io::Error::other)
+        .unwrap_or_default();
+    waiting(|w| w.apply_records(&record_path(), &mut record));
+    record
 }
 
 /// The save, or a new hunter with `start_score` points (`_RES.TXT`
 /// `prices.start`) if there is none or it can't be read.
 pub fn load(start_score: i32) -> Save {
     recover(&path());
-    std::fs::read(path())
-        .ok()
-        .and_then(|d| sav::parse(&d).ok())
-        .unwrap_or_else(|| c2_core::profile::new_player("Hunter", hunter(), start_score))
+    read(&path()).unwrap_or_else(|| c2_core::profile::new_player("Hunter", hunter(), start_score))
 }
 
-pub fn store(s: &Save) -> std::io::Result<()> {
-    save_file::store_save(&mut StdDisk, &path(), s).map_err(std::io::Error::other)
+/// A menu's change to the save: written, or kept until it can be. Whether it
+/// is written.
+pub fn store(s: &Save) -> bool {
+    waiting(|w| w.save(&mut StdDisk, &path(), &record_path(), s))
 }
 
-/// The hunter's files on the SD card, as a hunt's end writes them.
+/// A hunt's end with the original screens: the save of a hunter left alive
+/// and the record's lines, written or kept. Whether they are written.
+pub fn hunt_end(room: Option<Save>, lines: Option<HuntRecord>) -> bool {
+    waiting(|w| w.hunt(&mut StdDisk, &path(), &record_path(), room, lines))
+}
+
+/// The hunter's files on the SD card, as the DHC OS screens write them: after
+/// anything that still waits for the same file.
 pub struct Card;
 
 impl Store for Card {
     fn save_room(&mut self, room: &Save, _survival: bool) -> Result<(), String> {
+        waiting(|w| w.before(&mut StdDisk, &path()))?;
         save_file::store_save(&mut StdDisk, &path(), room)
     }
 
     fn add_record(&mut self, lines: &HuntRecord) -> Result<(), String> {
+        waiting(|w| w.before(&mut StdDisk, &record_path()))?;
         save_file::add_record(&mut StdDisk, &record_path(), lines).map(|_| ())
     }
 }

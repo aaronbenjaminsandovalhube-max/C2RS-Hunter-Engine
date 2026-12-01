@@ -85,6 +85,9 @@ use c2_formats::sav;
 use debrief::{Debrief, MenuStore, Pad, LIVE, MAIN_MENU, NONE, RESTART, STILL};
 use menu::{button, Menu, PROFILE_RECORD, PROFILE_SAVE};
 
+#[path = "wiiu_debrief/saves.rs"]
+mod saves;
+
 fn font() -> ui::Font {
     let bytes = std::env::var("C2_MENU_FONT")
         .ok()

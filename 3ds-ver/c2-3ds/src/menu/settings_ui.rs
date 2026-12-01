@@ -171,9 +171,10 @@ impl Menu {
             Item::Clear => {
                 if self.clear_armed {
                     let n = c2_core::profile::clear_unlocked(&mut self.save);
-                    self.message = Some(match crate::save::store(&self.save) {
-                        Ok(()) => format!("{n} trophies removed"),
-                        Err(e) => format!("save failed: {e}"),
+                    self.message = Some(if crate::save::store(&self.save) {
+                        format!("{n} trophies removed")
+                    } else {
+                        format!("{n} trophies removed, not saved yet")
                     });
                 }
                 self.clear_armed = !self.clear_armed;

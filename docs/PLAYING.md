@@ -180,6 +180,11 @@ Field Guide's record keeps the hunt given up: the deployment, its shots, kills a
 death if you restart after one. In a game without the phone's own buttons, tapping **Leave**, **Restart** or
 **Resume** (**Main menu**) under the prompt answers it on a touch screen.
 
+On the consoles with the terminal off: on the 3DS, **A** and **B** answer the prompt yes and no, and over a dead
+hunter both go to the menu at once (**B = main menu**), as does the bottom screen's **MAIN MENU** button. The
+Wii U has no prompt over a dead hunter: its death screen follows the death camera and offers **Restart hunt** and
+**Main menu**, by buttons or on the GamePad.
+
 When every stand of the trophy room is taken, a new trophy replaces the last stand that isn't locked (the
 24th, unless you locked it). With all of them locked, the kill scores but keeps no trophy.
 
@@ -187,6 +192,12 @@ If a hunt can't be saved (a full disk, a file in the way), **Save failed - still
 left corner, in the hunt and in the menu; play goes on. The game tries again every few seconds and as it closes,
 and what you earned stays on screen meanwhile. Fix the cause before closing: a hunt still unsaved then is lost.
 The terminal and the log name the file and the reason.
+
+The 3DS and the Wii U show the same line and keep the hunt in the same way while the app runs, trying again every
+few seconds; the title says "Not saved yet" in place of "Saved" until it is written. The 3DS shows the line in the
+top screen's bottom left corner (above the button hints) and logs the file and reason to `save.log` in its folder
+and the debugger. The Wii U shows it over the hunt in the bottom left and on its menus in the top right, and
+reports the file and reason through the system log (OSReport).
 
 ### With the DHC OS terminal
 

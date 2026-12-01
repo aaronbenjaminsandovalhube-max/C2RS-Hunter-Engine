@@ -21,6 +21,7 @@ use c2_core::game::Hunt;
 use c2_core::CELL;
 use c2_vfs::Vfs;
 
+use crate::classic_end;
 use crate::debrief::scene;
 use crate::draw2d::{inside, Canvas, Rgba, WHITE};
 use crate::gpu::{Gpu, Texture, BOTTOM_H, TOP_H, TOP_W};
@@ -93,6 +94,8 @@ pub enum Tap {
     TimeStop,
     /// DHC OS: the trophy room's leave button.
     LeaveRoom,
+    /// DHC OS off: the death prompt's way to the main menu.
+    MainMenu,
 }
 
 pub struct Ui {
@@ -117,6 +120,8 @@ pub struct Ui {
     /// This frame's DHC OS screen, and its countdown to leaving.
     pub screen: Option<scene::Scene>,
     pub banner: Option<Vec<scene::Item>>,
+    /// The save notice's lower edge: above the hint bar when it shows.
+    notice_bottom: f32,
 }
 
 /// Whether the phone's scope mask covers the view (the weapon model hidden
@@ -178,6 +183,7 @@ impl Ui {
             scope: load(vfs, "C2RS/SCOPE.TX"),
             screen: None,
             banner: None,
+            notice_bottom: TOP_H as f32,
         }
     }
 
@@ -185,6 +191,9 @@ impl Ui {
     pub fn tap(&self, game: &Game, x: f32, y: f32) -> Option<Tap> {
         if game.setup.dhc_terminal && game.hunt.opts.trophy && scene::leave_room(x, y) {
             return Some(Tap::LeaveRoom);
+        }
+        if !game.setup.dhc_terminal && classic_end::menu_tap(&game.hunt, x, y) {
+            return Some(Tap::MainMenu);
         }
         if let Some(t) = extras::tap(&game.hunt, x, y) {
             return Some(t);
@@ -224,6 +233,11 @@ impl Ui {
     /// Height of a weapon card: 58, less when more than four are carried.
     fn wpn_slot(&self) -> f32 {
         WPN_SLOT.min(BOTTOM_H as f32 / self.weapons.len().max(1) as f32)
+    }
+
+    /// The save notice, over both screens' drawing: call last.
+    pub fn draw_save_notice(&mut self, gpu: &mut Gpu) {
+        crate::save_notice::draw(&mut self.c, gpu, self.notice_bottom);
     }
 
     /// Call once per frame before drawing.
@@ -384,8 +398,9 @@ impl Ui {
 
         // Status under the map.
         let cx = MAP[0] + MAP[2] / 2.0;
-        let state = if h.exit_prompt {
-            "Leave? A yes, B no, Y restart".to_string()
+        let prompt = classic_end::status(h).filter(|_| !game.setup.dhc_terminal);
+        let state = if let Some(prompt) = prompt {
+            prompt.to_string()
         } else if h.death.is_some() {
             "You are dead...".to_string()
         } else if h.player.underwater {
@@ -557,6 +572,7 @@ impl Ui {
         scope: Option<([f32; 3], f32)>,
     ) {
         gpu.begin_2d(None);
+        self.notice_bottom = TOP_H as f32;
         // A DHC OS screen leaves out the notices under it.
         let open = self.screen.is_some();
         let kill = kill.filter(|_| !open);
@@ -623,16 +639,10 @@ impl Ui {
             }
         }
         if hunt.show_exit() && !game.setup.dhc_terminal {
-            c.text_c(gpu, cx, 104.0, 2.0, WHITE, "Leave the hunt?");
-            c.text_c(gpu, cx, 128.0, 1.0, WHITE, "A = yes   B = no");
-            c.text_c(
-                gpu,
-                cx,
-                142.0,
-                1.0,
-                WHITE,
-                "Y = restart (this hunt isn't saved)",
-            );
+            let [title, answers, restart] = classic_end::prompt_lines(hunt);
+            c.text_c(gpu, cx, 104.0, 2.0, WHITE, title);
+            c.text_c(gpu, cx, 128.0, 1.0, WHITE, answers);
+            c.text_c(gpu, cx, 142.0, 1.0, WHITE, restart);
         }
         // The controls (the PC's hint bar), over the bottom of the view;
         // none over a notice, a question or the binoculars' readout.
@@ -647,6 +657,7 @@ impl Ui {
         {
             let lines = hints(game, hunt);
             let top = 240.0 - 6.0 - 12.0 * lines.len() as f32;
+            self.notice_bottom = top - 4.0;
             c.rect(
                 [0.0, top - 4.0, TOP_W as f32, 240.0 - top + 4.0],
                 [0, 0, 0, 160],

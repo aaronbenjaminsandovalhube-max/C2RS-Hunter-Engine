@@ -8,21 +8,25 @@
 //! `--phone-pictures scope`).
 //! Drawn into regions of one small texture, each only when its text
 //! changes; C shows the visible ones as quads over the TV and GamePad view.
+//! While a save waits to be written, its notice is in the bottom left.
 //! A DHC OS screen (`debrief.rs`) takes the whole texture in their place.
 use crate::menu::{Menu, PIC_MAP_FRAME, PIC_PLAQUE_HUNT, PIC_PLAQUE_ROOM};
 use crate::ui::{measure, rect, Canvas, Rect, Rgba, HEIGHT, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt};
+use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt, save_queue::NOTICE};
 
 /// The overlay texture (pixels) and its scale: the TV's pixels per logical
 /// unit, so the text is as sharp on the TV as the menus.
 pub const TEX_W: usize = 1024;
 pub const TEX_H: usize = 1024;
 const SCALE: f32 = 1.5;
-/// Quads C may be asked to draw (`REGIONS`), 6 vertices of 4 floats each for
-/// positions and as many for texture coordinates.
+/// Quads C may be asked to draw (`menu.h` OVERLAY_QUADS), 6 vertices of 4
+/// floats each for positions and as many for texture coordinates. Fewer than
+/// the regions: the scope mask's four and the cross-hairs' two never show
+/// together.
 pub const MAX_QUADS: usize = 13;
 pub const QUAD_FLOATS: usize = 24;
+const REGION_COUNT: usize = 14;
 
 // The scope mask first, under everything else.
 const SCOPE_L: usize = 0;
@@ -38,12 +42,13 @@ const MAP: usize = 9;
 const HINTS: usize = 10;
 const CROSS_H: usize = 11;
 const CROSS_V: usize = 12;
+const NOTICE_REGION: usize = 13;
 /// The scope mask's file: `C2SC`, width and height (u16 LE), RGBA8 rows;
 /// the mask's left half, 180x240 (`c2_mods::mobile::SCOPE`).
 pub const SCOPE_FILE: &str = "HUNTDAT/MOBILE/SCOPE.RGBA";
 const SCOPE_TEX: (usize, usize) = (180, 240);
 /// Each region's place in the texture (logical units at `SCALE`).
-const REGIONS: [Rect; MAX_QUADS] = [
+const REGIONS: [Rect; REGION_COUNT] = [
     // The scope's half mask at one texel a pixel (both halves read it),
     // right of the map frame; a black patch each for the sides.
     rect(200.0, 360.0, SCOPE_TEX.0 as f32 / SCALE, SCOPE_TEX.1 as f32 / SCALE),
@@ -61,6 +66,7 @@ const REGIONS: [Rect; MAX_QUADS] = [
     // A solid patch each for the cross-hairs' two bars, stretched.
     rect(0.0, 610.0, 8.0, 8.0),
     rect(12.0, 610.0, 8.0, 8.0),
+    rect(0.0, 626.0, 270.0, 30.0),
 ];
 /// The map frame's size and where the overview sits in it (`GenerateMapImage`).
 const FRAME: (usize, usize) = (276, 290);
@@ -74,6 +80,8 @@ const LIGHT: Rgba = [230, 230, 230, 255];
 const GREY: Rgba = [191, 191, 191, 255];
 const YELLOW: Rgba = [191, 191, 0, 255];
 const SHADOW: Rgba = [0, 0, 0, 255];
+/// The save notice's words.
+const AMBER: Rgba = [255, 184, 102, 255];
 /// `DrawOpticCross`: 0x000010 at half strength.
 const CROSS: Rgba = [0, 0, 16, 128];
 
@@ -121,7 +129,7 @@ pub enum Ask {
 /// What each region shows now (`None`: hidden), to redraw only changes.
 #[derive(Default)]
 pub struct Overlay {
-    shown: [Option<String>; MAX_QUADS],
+    shown: [Option<String>; REGION_COUNT],
     /// The frame with the area's overview painted in, made once.
     map_base: Option<Vec<Rgba>>,
     /// The scope mask's pixels, read once.
@@ -176,7 +184,7 @@ impl Overlay {
             self.shown = Default::default();
             changed = true;
         }
-        for region in 0..MAX_QUADS {
+        for region in 0..REGION_COUNT {
             let content = self.content(v, region);
             let key = content.as_ref().map(|(k, _)| k.clone());
             if key != self.shown[region] {
@@ -190,6 +198,9 @@ impl Overlay {
                 changed = true;
             }
             let Some((_, lines)) = &content else { continue };
+            if quads == MAX_QUADS {
+                continue;
+            }
             let (src, dst) = self.place(menu, v, region, lines);
             quad(&mut pos[quads * QUAD_FLOATS..], &mut uv[quads * QUAD_FLOATS..], src, dst);
             quads += 1;
@@ -257,6 +268,7 @@ impl Overlay {
                 }
                 alloc::vec![String::new()]
             }
+            NOTICE_REGION if v.menu.save_failing() => alloc::vec![String::from(NOTICE)],
             STATUS => {
                 let s = h.survival.as_ref()?;
                 let wave = if s.wave == 0 { String::from("Get ready") } else { format!("Wave {}", s.wave) };
@@ -276,6 +288,10 @@ impl Overlay {
         let r = REGIONS[region];
         let font = menu.font();
         match region {
+            NOTICE_REGION => {
+                c.fill(r, BOX);
+                c.text_centered(font, r, 18.0, AMBER, &lines[0]);
+            }
             CROSS_H | CROSS_V => c.fill(r, CROSS),
             SIDE_L | SIDE_R => c.fill(r, SHADOW),
             SCOPE_L | SCOPE_R => {
@@ -410,6 +426,7 @@ impl Overlay {
                 (r, rect((WIDTH - w) * 0.5, HEIGHT * 0.5 - (FRAME.1 as f32 * 0.5 + 6.0) * 2.0 / SCALE, w, h))
             }
             HINTS => (r, rect((WIDTH - r.w) * 0.5, HEIGHT - r.h - 4.0, r.w, r.h)),
+            NOTICE_REGION => (r, rect(12.0, HEIGHT - r.h - 4.0, r.w, r.h)),
             // As tall as the screen, the right half mirrored (a source
             // read right to left); half a texel in from the edges, which
             // border cleared texels.

@@ -4,13 +4,14 @@
 //! and holds nothing up. The technical detail is printed and logged. DHC OS
 //! hunts show their own screen instead.
 
+use c2_core::save_queue::{NOTICE as TEXT, RETRY_MS};
+
 use crate::gpu::Gpu;
 use crate::hud::{Hud, Sprite};
 use crate::save::pending::{lock, queue, Queue};
 
 /// Seconds between tries.
-const RETRY_S: f32 = 5.0;
-const TEXT: &str = "Save failed - still trying";
+const RETRY_S: f32 = RETRY_MS as f32 / 1000.0;
 
 /// The clock of the retries.
 #[derive(Debug, Default)]

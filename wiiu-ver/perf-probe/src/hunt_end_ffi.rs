@@ -2,7 +2,7 @@
 //! hunter's files.
 use super::{menu_ref, sd_disk::SdDisk, Simulation};
 use crate::debrief::{self, MenuStore, Pad};
-use crate::menu::{PROFILE_RECORD, PROFILE_SAVE};
+use crate::menu::Menu;
 use crate::ui;
 
 /// Reads the hunter's save and record from the SD card, once as the app
@@ -15,14 +15,28 @@ pub extern "C" fn c2_profile_load(ui: *mut core::ffi::c_void) -> u32 {
 }
 
 /// Writes the hunter's save and record as the menu holds them. Returns a bit
-/// per file that couldn't be written (`PROFILE_*`).
+/// per file that couldn't be written (`PROFILE_*`); what failed is kept, and
+/// tried again each frame it is due (`retry_saves`).
 #[no_mangle]
 pub extern "C" fn c2_profile_save(ui: *mut core::ffi::c_void) -> u32 {
     let m = menu_ref(ui);
-    [PROFILE_SAVE, PROFILE_RECORD]
-        .into_iter()
-        .filter(|&which| m.write_profile(&mut SdDisk, which).is_err())
-        .fold(0, |bits, which| bits | 1 << which)
+    let failed = m.save_profiles(&mut SdDisk);
+    log_saves(m);
+    failed
+}
+
+/// What the hunter's files have to say, to the console's log.
+fn log_saves(m: &mut Menu) {
+    for line in m.take_save_log() {
+        unsafe { super::c2_checkpoint(line.as_ptr(), line.len()) };
+    }
+}
+
+/// A frame of `ms` for what couldn't be written; whether the notice changed.
+pub(super) fn retry_saves(m: &mut Menu, ms: u32) -> bool {
+    let changed = m.retry_profiles(&mut SdDisk, ms);
+    log_saves(m);
+    changed
 }
 
 /// 1 if this hunt has the DHC OS screens.
@@ -38,8 +52,10 @@ pub extern "C" fn c2_hunt_screens_on(ptr: *mut core::ffi::c_void) -> u32 {
 #[no_mangle]
 pub extern "C" fn c2_hunt_screens(ptr: *mut core::ffi::c_void, ui_ptr: *mut core::ffi::c_void, buttons: u32, held: u32, touched: u32, x: f32, y: f32, ms: u32) -> u32 {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
-    let Some(screens) = &mut sim.debrief else { return debrief::NONE };
+    // Every frame of a hunt, with either look.
     let m = menu_ref(ui_ptr);
+    retry_saves(m, ms.min(100));
+    let Some(screens) = &mut sim.debrief else { return debrief::NONE };
     let pad = Pad {
         ms,
         buttons,

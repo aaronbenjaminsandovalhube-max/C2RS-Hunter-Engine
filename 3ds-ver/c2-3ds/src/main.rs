@@ -20,6 +20,7 @@ mod menu;
 mod pack_info;
 mod rules;
 mod save;
+mod save_notice;
 mod script;
 mod settings;
 mod shot;
@@ -469,7 +470,11 @@ fn menu(
     // L was used for L+SELECT (a screenshot) while held: its release is
     // not the terminal's Back.
     let mut l_combo = false;
+    let mut last = ticks();
     while io.apt.main_loop() {
+        let now = ticks();
+        save::tick(((now - last) as f64 / TICKS_PER_SEC * 1000.0) as u32);
+        last = now;
         let (held, down) = io.keys();
         let (_, mut tap) = read_pad(io.hid, held, down, &mut io.touch);
         if let Some(t) = io.script_tap() {
@@ -549,6 +554,7 @@ fn menu(
         m.sync_pics(vfs);
         gpu.begin([0, 0, 0]);
         m.draw(gpu);
+        m.draw_save_notice(gpu);
         gpu.end();
         if let Some(msg) = io.screenshot(held, down) {
             m.set_message(msg);
@@ -719,6 +725,7 @@ fn hunt(
         let now = ticks();
         let dt = ((now - last) as f64 / TICKS_PER_SEC) as f32;
         last = now;
+        save::tick((dt * 1000.0) as u32);
         if let Some(d) = debrief.as_mut() {
             let finger = held.contains(KeyPad::TOUCH).then(|| {
                 let (x, y) = io.hid.touch_position();
@@ -759,6 +766,8 @@ fn hunt(
             Some(Tap::Pause) => pad.pause = true,
             Some(Tap::Resupply) => pad.resupply = true,
             Some(Tap::LeaveRoom) => pad.escape = true,
+            // Over a dead hunter, as B.
+            Some(Tap::MainMenu) => pad.cancel = true,
             Some(Tap::ModeSwitch) => pad.switch_mode = true,
             Some(Tap::AmmoSwitch) => {
                 if let Some(m) = game.hunt.swap_ammo() {
@@ -823,34 +832,10 @@ fn hunt(
                 return Ok(after(step, d, &game));
             }
         } else if let Some(end) = classic_end::end(&game.hunt, pad.restart) {
-            match end {
-                // A restart drops this hunt unsaved, like dying. The record
-                // still counts the hunt deployed (not a death).
-                classic_end::End::Restart => {
-                    let _ = game.record_kills(vfs, false);
-                    return Ok(None);
-                }
-                classic_end::End::Left => {
-                    let _ = game.record_kills(vfs, true);
-                    return Ok(Some(match save::store(&game.hunt.room) {
-                        Ok(()) => format!("Saved. Score {}", game.hunt.room.score),
-                        Err(e) => format!("save failed: {e}"),
-                    }));
-                }
-                // A survival ends this way: its kills and wave are recorded.
-                classic_end::End::Survival => {
-                    let (wave, kills) = (game.hunt.wave(), game.hunt.kills.len());
-                    let _ = game.record_kills(vfs, false);
-                    return Ok(Some(format!("Survived to wave {wave}, {kills} kills")));
-                }
-                // Dying discards this hunt's trophies (the save isn't
-                // written); the record keeps the hunt, its kills and its
-                // rounds, as on the PC.
-                classic_end::End::Died => {
-                    let _ = game.record_kills(vfs, false);
-                    return Ok(Some("You died. Nothing was saved.".into()));
-                }
-            }
+            // Written now, or kept and tried again (`save::hunt_end`).
+            let books = game.books(vfs);
+            let kept = classic_end::keep(&mut game.hunt, end, &books);
+            return Ok(kept.write(save::hunt_end));
         }
 
         // Interpolated camera.
@@ -907,6 +892,7 @@ fn hunt(
         ui.banner = debrief.as_ref().and_then(|d| d.banner(&game));
         ui.draw_top(gpu, &game, &game.hunt, &debug, shown, scope);
         ui.draw_bottom(gpu, &game, msg.as_deref());
+        ui.draw_save_notice(gpu);
         gpu.end();
         let m_ui = ms_of(t_ui);
         // Frozen while paused, so the pause screen shows them running.

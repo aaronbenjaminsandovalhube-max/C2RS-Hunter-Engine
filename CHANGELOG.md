@@ -45,6 +45,13 @@
 
 - 3DS, DHC OS terminal: **A** and **B** did nothing on the prompt after a death, and the hunt returned to the
   menu by itself. The new screens replace it.
+- 3DS, terminal off: **A** and **B** did nothing on the prompt after a death. Both now go to the main menu at
+  once, **B** reading **main menu**, as does a new **MAIN MENU** button on the bottom screen; the death is recorded
+  once and nothing is banked.
+- 3DS and Wii U, terminal off: a save or record that couldn't be written was dropped (the 3DS ignored record
+  errors and said "save failed" once; the Wii U said the hunt was saved). It is now kept while the app runs,
+  tried again every few seconds and shown by **Save failed - still trying**, and the title says "not saved yet"
+  until it is written.
 - 3DS and Wii U: saves and the hunter's record are written beside the file and renamed into place, so a write
   cut short keeps the old file; a save or record that can't be read is no longer overwritten.
 - Wii U: a hunter's record over 256 KB was not saved, without a message.

@@ -9998,3 +9998,33 @@ exit prompt, the death page after 12 s, restart and leaving are as before.
   `tests/hunt_screen_test.c` (the MENU button). `main.c`, `hunt_end_ffi.rs`, `sd_disk.rs` and `lib.rs`'s
   gating are not host-tested; the Rust is checked and linted, and `main.c` was not compiled. Not run on a
   console or an emulator.
+
+## 2026-11-30 — Consoles with DHC OS off: failed saves and the dead hunter's prompt
+
+3DS and Wii U. PC and Android behave as before.
+
+- **Failed save, before.** The 3DS ignored a record that couldn't be written and said "save failed" once on the
+  title; the Wii U logged it and its title still said the hunt was saved.
+- **Shared queue.** PC and Android's queue moved to `c2_core::save_queue` (`c2-pc` `save::pending` is its files
+  and reporting; its tests are unchanged). The 3DS holds it for the run (`save_queue::console`): hunts' ends and
+  the menu's changes that fail wait in order, read as written (a waiting hunter keeps its slot), and are tried
+  again every 5 s. DHC OS hunts keep their failed-save screen; their writes go after anything still waiting for the
+  same file, so an older save never lands on a newer one.
+- **Wii U.** Its menu already holds the whole save and record, so what failed stays there
+  (`menu::profile`): marked, tried again from the frame calls main.c already makes, and written whole, which
+  carries it along with any later save.
+- **Notice.** "Save failed - still trying": 3DS top screen bottom left, above the hint bar; Wii U bottom left
+  over the hunt (a fourteenth overlay region; at most thirteen show, so `menu.h`'s buffers are unchanged) and top
+  right on the menus, where the buttons are along the bottom. The title says "not saved yet" until the write
+  succeeds. The file and reason go to the 3DS's `save.log` and debug output, and to OSReport on the Wii U.
+- **3DS death prompt, departure from the original.** The app read A and B only for a prompt asked for with START.
+  Over a dead hunter both now confirm, ending the hunt at once as the end at 12 s would (the death recorded once,
+  nothing banked): **A = yes**, **B = main menu**. A bottom-screen **MAIN MENU** button over the map does the
+  same, shown only then; the 3DS prompt had no touch answer. The prompt alive, the prompt's timing, Y / X and the
+  return at 12 s are unchanged.
+- **Wii U death.** No change: it raises no prompt over a dead hunter, and its death screen already offers
+  **Restart hunt** and **Main menu** by buttons and touch. B does nothing there, as before.
+- **Pause hints.** Checked on both consoles: each names what its buttons do, so nothing changed.
+- **Tests.** Synthetic, host: `c2-core` `save_queue` and `tests/wiiu_debrief.rs` (`saves`), `c2-cook`
+  `tests/hunt_end_3ds.rs`. The 3DS wiring and drawing and the Wii U's `lib.rs` and `hunt_end_ffi.rs` calls are
+  build-checked only; `main.c` is unchanged. Not run on a console or an emulator.

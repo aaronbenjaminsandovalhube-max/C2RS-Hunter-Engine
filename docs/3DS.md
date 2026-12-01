@@ -148,8 +148,14 @@ DHC off the game returns to the menu 12 s after the death.
 
 Saves and the hunter's record (`.rec`) are written beside the file and renamed
 into place, with the old file kept (`.old`) until the new one is there. A save
-that is there but can't be read is left as it is, and the game says it could
-not save.
+that is there but can't be read is left as it is.
+
+With DHC off, a write that fails (a full or write-protected card, a damaged
+save) is kept while the app runs: **Save failed - still trying** shows in the
+top screen's bottom left corner, the game tries again every 5 s, and the menu
+and new hunts read the hunter as if it were written. The title says **Not saved
+yet** instead of **Saved**. Each failure, and the later success, goes to
+`save.log` beside the packs (if it can be written) and to the debugger's log.
 
 ## Controls (hunting)
 | | |
@@ -167,15 +173,18 @@ not save.
 | ZL / ZR (New 3DS) | crouch (hold; with stealth crouch on: press to toggle) / call |
 | crouch button (Settings) | ZL (New 3DS default); Hold L, tap L jumps (Old 3DS default); D-Pad Up cycles walk, run, crouch |
 | turning the console (stealth crouch, while crouched) | aim (gyroscope) |
-| A / B at the leave prompt (DHC off) | yes / no |
+| A / B at the leave prompt (DHC off) | yes / no; over a dead hunter both go to the main menu |
 | Y or X at the leave prompt (DHC off) | restart; this hunt isn't saved |
 | SELECT | pause (shows fps, memory, and ms per part of a frame) |
 | X while paused | run the predation bench (see Measuring on the console) |
 | L + SELECT | screenshot to `/3ds/c2rs/shots/` |
 | START | leave the hunt: DHC off, A = yes saves and returns to the menu; DHC on, the field menu |
 
-With DHC off, the prompt a death brings up by itself takes neither A nor B
-(only Y or X, to restart); press START first and A or B answer it.
+With DHC off, the prompt comes up 6 s after a death (at once with the death
+animation off). There is nothing to resume: **B**, which then reads **main
+menu**, **A**, or the bottom screen's **MAIN MENU** button end the hunt at once.
+Y or X starts it again, and left alone the game returns to the menu 12 s after
+the death.
 
 ### Hunt screens (with DHC on)
 The top screen says what is happening, the bottom screen has the buttons.

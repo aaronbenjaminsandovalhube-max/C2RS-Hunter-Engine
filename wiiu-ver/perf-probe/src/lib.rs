@@ -322,37 +322,17 @@ pub extern "C" fn c2_set_clock(ptr: *mut core::ffi::c_void, year: i32, month: i3
     sim.hunt.clock = (year, month, day, hour, minute);
 }
 
-/// A hunt is over (`left`: the hunter left; otherwise died or restarted):
-/// it goes into the hunter's record as on the PC (`Hunt::take_record`:
-/// kills, the deploy, rounds and binocular scans), and on leaving its
-/// trophies and score into the save. C then writes both files. A survival
-/// keeps no trophies; the trophy room keeps its moves and removals.
+/// A hunt is over (`left`: the hunter left; otherwise died or restarted)
+/// with the original screens: it goes into the hunter's record and, on
+/// leaving, its trophies and score into the save (`Menu::keep_hunt`). C then
+/// writes both files (`c2_profile_save`).
 #[no_mangle]
 pub extern "C" fn c2_hunt_finish(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void, left: u32) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     let m = menu_ref(ui);
-    let h = &mut sim.hunt;
-    let kills = h.kills.len();
-    let wave = h.wave();
-    let area = alloc::string::String::from(m.area_numbered(h.area_no));
-    let map = alloc::format!("AREA{}", h.area_no);
-    let ids = &sim.weapon_ids;
-    let weapon = |k: usize| alloc::string::String::from(ids.get(k).map_or("", |&w| m.weapon_name(w)));
-    let end = c2_core::game::HuntEnd { completed: left != 0, map: &map, area: &area, weapon: &weapon };
-    if let Some(lines) = h.take_record(&end) {
-        lines.apply(&mut m.record);
-    }
-    m.set_wave(wave);
-    if left != 0 && h.survival.is_none() {
-        m.room = h.room.clone();
-        sim.saved_room = h.room.clone();
-        m.notice = Some(if h.opts.trophy {
-            alloc::string::String::from("Trophy room saved")
-        } else {
-            alloc::format!("Hunt saved: {kills} kill{}, score {}", if kills == 1 { "" } else { "s" }, h.room.score)
-        });
-    } else if left != 0 {
-        m.notice = Some(alloc::format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
+    m.keep_hunt(&mut sim.hunt, &sim.weapon_ids, left != 0);
+    if left != 0 && sim.hunt.survival.is_none() {
+        sim.saved_room = sim.hunt.room.clone();
     }
 }
 
@@ -1508,9 +1488,14 @@ pub extern "C" fn c2_teleport(ptr: *mut core::ffi::c_void, x: f32, z: f32) -> u3
 /// changes from here.
 #[no_mangle]
 pub extern "C" fn c2_menu_drawn(ptr: *mut core::ffi::c_void) { menu_ref(ptr).drawn(); }
-/// One menu frame (the DHC OS boot log's clock); 1 if the screen changed.
+/// One menu frame (the DHC OS boot log's clock, and a sixtieth of a second
+/// for a save that waits); 1 if the screen changed.
 #[no_mangle]
-pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).tick() as u32 }
+pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 {
+    let m = menu_ref(ptr);
+    let saved = hunt_end_ffi::retry_saves(m, 16);
+    (m.tick() || saved) as u32
+}
 /// Draw the menu into an RGBA8 surface (`pitch` in pixels): only what changed
 /// since `c2_menu_drawn`, so the surface must keep its previous contents.
 /// `surface`: 0 the TV, 1 the GamePad (the Field Guide differs between them).

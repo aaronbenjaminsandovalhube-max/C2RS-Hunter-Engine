@@ -196,8 +196,8 @@ pub struct Menu {
     /// record (`trophy00.rec`).
     pub room: Save,
     pub record: Record,
-    /// Which of the two couldn't be read at start (`PROFILE_*`).
-    unreadable: [bool; 2],
+    /// How the two stand against the card.
+    standing: profile::Standing,
     font: Font,
     pics: Vec<Option<Image>>,
     texts: Vec<String>,
@@ -352,7 +352,7 @@ impl Menu {
             notice: None,
             room: crate::hunt_setup::new_save(),
             record: Record::default(),
-            unreadable: [false; 2],
+            standing: profile::Standing::default(),
             font,
             pics: (0..FIXED_PICS.len()).map(|_| None).collect(),
             texts: (0..FIXED_TEXTS.len()).map(|_| String::new()).collect(),
@@ -1399,6 +1399,7 @@ impl Menu {
             c.frame(r, 3.0, t.gold);
             c.text_centered(&self.font, r, 36.0, t.gold, what);
         }
+        self.draw_save_notice(c);
     }
 
     fn shadowed(&self, c: &mut Canvas, x: f32, y: f32, size: f32, col: Rgba, s: &str) -> f32 {
@@ -1475,7 +1476,7 @@ impl Menu {
             };
             self.button(c, r, label, self.focus == id, true);
         }
-        match &self.notice {
+        match self.title_notice() {
             Some(n) => c.text(&self.font, 72.0, 660.0, 22.0, t.gold, n),
             None => c.text(&self.font, 72.0, 660.0, 20.0, t.dim, "A: select   D-pad: move   or tap the GamePad"),
         };

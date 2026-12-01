@@ -356,6 +356,13 @@ place, with the old file kept (`.old`) until then, with either look. A file
 that is there but couldn't be read, or a save that doesn't parse, is not
 written over.
 
+With the look off, a write that fails keeps what was earned in the menu while
+the app runs and tries again every 5 s: **Save failed - still trying** shows in
+the bottom left over the hunt and in the top right of the menus, and the title
+says **Hunt not saved yet** until it is written. The file and the reason are
+reported through OSReport (`c2_checkpoint`), and the lifecycle log notes each
+failed save.
+
 ### Persistent hardware timing capture (schema 1)
 
 Gameplay now retains the mounted SD card/FS client until session cleanup and

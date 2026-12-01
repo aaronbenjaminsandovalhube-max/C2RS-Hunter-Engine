@@ -992,10 +992,9 @@ impl Menu {
         if self.save.options == self.on_disk.1 {
             return;
         }
-        match crate::save::store(&self.save) {
-            Ok(()) => self.on_disk.1 = self.save.options,
-            Err(e) => self.message = Some(format!("save failed: {e}")),
-        }
+        // What can't be written waits (`save`), and the notice says so.
+        crate::save::store(&self.save);
+        self.on_disk.1 = self.save.options;
     }
 
     fn roamer_picked(&self) -> bool {
@@ -1414,10 +1413,8 @@ impl Menu {
         }
         // The game options live in the save, as on PC.
         if self.step == Step::Settings && self.save.options != self.on_disk.1 {
-            match crate::save::store(&self.save) {
-                Ok(()) => self.on_disk.1 = self.save.options,
-                Err(e) => self.message = Some(format!("save failed: {e}")),
-            }
+            crate::save::store(&self.save);
+            self.on_disk.1 = self.save.options;
         }
         self.step = match self.step {
             Step::Title | Step::Settings | Step::Area | Step::Hunters => Step::Title,
@@ -1520,6 +1517,13 @@ impl Menu {
 
     pub fn set_message(&mut self, m: String) {
         self.message = Some(m);
+    }
+
+    /// The save notice, over both screens' drawing: call after [`draw`].
+    ///
+    /// [`draw`]: Self::draw
+    pub fn draw_save_notice(&mut self, gpu: &mut Gpu) {
+        crate::save_notice::draw(&mut self.c, gpu, crate::gpu::TOP_H as f32);
     }
 
     /// Both screens for this frame (call between `Gpu::begin` and `end`).

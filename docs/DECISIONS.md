@@ -10187,7 +10187,8 @@ now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is b
   radar or "Secret dinos on radar" settings say. A dot colour replaces the colour of any dot except a tracker's.
   Always adds a dot (the authored colour, else the secret blue) where no rule gives one, and the map draws it without
   the radar equipment; a dead animal never shows. Always on a species marks all its skins; a skin set to No dot stays
-  hidden.
+  hidden. No dot over a tracker is intended: the original game had hidden dinosaurs that never appear on the radar,
+  and this option returns that to players.
 - **Limits.** Only skins with an entry of their own in the built game can differ from their dinosaur; a model-only
   skin spawns as its dinosaur's entry and shares its dot. The Add window does not ask: a skin is set on its row after
   it is added. Only the PC map reads the new keys so far; the 3DS and Wii U maps do not draw radar dots yet.

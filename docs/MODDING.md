@@ -328,6 +328,9 @@ A recipe (`recipes/*.toml`) names each mod with its credit, URL and the
 SHA-256 of every file it uses, plus the load order, explicit conflict winners
 and optional text patches of our own.
 
+The complete format, every key, which tool applies what and troubleshooting are in
+[RECIPES.md](RECIPES.md); this section summarises.
+
 The format, with made-up mods and hashes (`recipe new`, below, writes a real
 one):
 ```toml
@@ -378,23 +381,32 @@ cargo run --release -p c2-pc -- recipe new MOD_DIR... --base ../source/c2-origin
 cargo run --release -p c2-pc -- recipe verify ../recipes/my-pack.toml --base ../source/c2-original --mods DOWNLOADS
 cargo run --release -p c2-pc -- play ../source/c2-original --recipe ../recipes/my-pack.toml --mods DOWNLOADS
 ```
-`verify` finds each mod by its `folder` hint, a folder named like its id, or
-the folder whose files match the hashes, and lists every missing or different
-file with the URL to get it. Only the listed files are used, so a recipe
-builds the same game everywhere.
+`verify` finds each entry by its `folder` hint, a folder named like its id, or
+the folder whose files match the most hashes, and lists every missing or
+different file with the URL to get it. It checks the base game and file hashes
+only: a recipe that passes can still fail to build (an id in `load_order` that
+no mod has, a missing patch file, a weapon restriction naming no weapon), and
+`verify` does not report unknown keys. Run `recipe build` to check the rest.
 
-`[recipe] schema` is the recipe file format, an integer (missing means 1). The
-launcher writes the oldest one that holds what the recipe uses: 3 with a lock
-on blood or the death animation, 2 with species scores, rarity, links or skin
-placements, else 1. A recipe with a newer schema than the build supports is refused with both
-numbers named; update the game to load it. `[recipe] version` is your own
-version of the pack, free text that is never compared. Keys the build does not
-read are ignored with a warning (in the log, and in `c2-cook`'s output), so an
-older build can still load a recipe written for a newer one; a mistyped key
-(`max_distnace` under `[settings.flee]`) shows up the same way. A top-level
-`[missions]` table is reserved: it is accepted, reported as not implemented,
-and ignored. Missions are written as
+An add-on is installed from its listed files only. An overlay or standalone game
+is used as a whole folder; the listed files are the ones checked.
+
+`[recipe] schema` is the recipe file format, an integer (missing means 1). Set
+3 for a lock on blood or the death animation; 2 for species scores, rarity,
+cross-mod links, merges, or a skin placed in another mod's species, left unused,
+or given its own entry from a template; otherwise 1. The launcher writes it for
+you. A recipe with a newer schema than the build supports is refused with both
+numbers named. `[recipe] version` is your own version of the pack, free text
+that is never compared. `recipe build`, `recipe preview`, `play --recipe` and
+`c2-cook --recipe` warn about each key they do not read (a mistyped
+`max_distnace` shows up this way); `[[variants]]` refuses unknown keys. A
+top-level `[missions]` table is reserved: accepted, reported as not
+implemented, and ignored. Missions are written as
 [`[[settings.world.missions]]`](#missions).
+
+The launcher lists only recipes that load. If an instance disappears after a
+hand edit, drop the file on the launcher window to see the error. The complete
+format is in [RECIPES.md](RECIPES.md).
 
 The launcher saves a recipe by editing the file in place: comments, key order
 and blank lines stay as written, a changed value keeps the comment beside it,
@@ -404,8 +416,8 @@ does not read are not kept when it saves.
 Building a recipe also checks its settings and warns, without changing the
 build, about values outside their range (they are clamped), names the built
 game does not have (areas, animals, weapons; those entries are skipped) and
-features the target platform lacks (variants on 3DS and Wii U, custom flee
-limits on Wii U and VR). Each warning names its key, for example
+features the target platform lacks (for example variant cards on the 3DS and
+Wii U). Each warning names its key, for example
 `settings.balance.animals[1].name`.
 
 A recipe can also hold the choices made for its game, so the launcher's
@@ -421,7 +433,21 @@ scope = "mobile"
 [settings.tuning]            # auto: the phone's only on an APK base alone
 shotgun = "pc"
 ```
-Unset values keep the launcher's choice. The launcher lists every recipe
+An unset `menu`, `three_ds_target` or `ice_age_title` keeps the launcher's
+current choice. Unset `offer_survival`, `advanced_dhc_ui`, `pictures`, `tuning`
+and balance mean off, automatic or no changes.
+
+These choices (and `[settings.balance]`) are applied by the launcher. `c2-pc`
+and `c2-cook` do not read them from a recipe: pass `--balance FILE` and
+`--offer-survival` to `c2-pc play` or `c2-cook`, and `--target` to `c2-cook`.
+`recipe build` does not apply a balance file.
+
+`c2-cook --recipe` also leaves out weapon restrictions and species answers. This
+includes a 3DS or Wii U build, made in the launcher, of a recipe without
+standalone games. To keep them, build the game with `c2-pc recipe build` and
+cook the built folder with `--game`.
+
+The launcher lists every recipe
 under `recipes/`, any folder deep. `recipes/instances/testing/` is ignored
 by git, for your own.
 
@@ -645,8 +671,12 @@ hunter = { eligible = true, time = 300 }   # quiet company makes it trusted, the
 
 Also on the recipe editor's Advanced tab (Settings > "Show the Advanced tab
 in the instance editor"), with the base game's parts (`[recipe.skip]`).
-Nothing set: the game plays as it was.
+Nothing set: the game plays as it was. The `blood` and `death_animation` locks
+need `schema = 3` in `[recipe]`.
 ```toml
+[recipe]
+schema = 3                       # needed for blood and death_animation
+
 [settings.rules]
 times = ["day", "night"]         # times of day the hunt menu offers; empty: all three
 hidden = ["T-Rex"]               # in the game, but not in the hunt menu
@@ -693,13 +723,14 @@ areas = ["Vengar Peninsula"]     # empty: every area
   PC, Android, 3DS and Wii U read it (VR only its blood and death animation
   locks). The 3DS and Wii U lock only the settings they have: blood, death
   animation, mobile map, teleport, all dinos, multi ammo, advanced observer,
-  secret dinos on radar and a survival budget above 0, plus dynamic time on
-  the Wii U. Secret dinos per map is PC and Android only. On the 3DS each secret animal is loaded
+  secret dinos on radar and a survival budget above 0, plus secret dinos per
+  map on the 3DS and dynamic time on the Wii U. On the 3DS each secret animal is loaded
   like a pick and takes memory; on the Wii U it takes a model slot, if one
   is free.
-- `blood` and `death_animation` hold in every mode and in Play Vanilla. They
-  are settings, not tamper protection: older builds ignore them and an older
-  launcher drops them when it saves the recipe
+- `blood` and `death_animation` hold in every mode and in Play Vanilla. A recipe
+  with either needs `[recipe] schema = 3`, which older launchers and tools refuse
+  to open. Left at a lower schema, an older launcher drops the locks on its next
+  save. They are settings, not tamper protection
   ([RECIPE-SETTINGS.md](RECIPE-SETTINGS.md#locking-blood-and-the-death-animation)).
 - Ammo per weapon is on the Balance tab (`shots` in `[settings.balance]`).
 
@@ -738,7 +769,7 @@ animal or weapon and let an add-on or a standalone game stand in for it.
 It works whatever the base is (Carnivores 2, the Modder's Edition, an APK
 build or a standalone game on its own), with add-ons and with standalone
 games combined beside it; it applies on PC, the 3DS and the Wii U. In the
-launcher: the instance editor's Base game page, "The base game's parts".
+launcher: the instance editor's Advanced page, "The base game's parts".
 ```toml
 [recipe]
 id = "my-instance"
@@ -875,7 +906,8 @@ max_distance = 40        # unset keys inherit the global value, then the default
   areas; a flight ends at the distance or duration cap unless the hunter is
   still closing in, and then by at most `chase_extension`.
 - Names are `_RES.TXT` names, case ignored. The built game gets
-  `HUNTDAT/_FLEE.TXT`, which the PC and 3DS engines read.
+  `HUNTDAT/_FLEE.TXT`, which PC, Android, 3DS, Wii U (with Bounded fleeing on in
+  Settings) and VR (`--bounded-flee`) read.
 - The launcher shows what the original does for each animal (no distance or
   duration limit; fear timers re-armed by closeness and noise) beside each
   field, whether or not custom limits are on.
@@ -1098,6 +1130,9 @@ kills = [
   (none offered at the start); with `min_extraction_gap`, no exit far enough
   from an entry; missions with `[settings.world]` off.
 - Play Vanilla leaves the section out.
+- `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
+  `fixed_exit = true`) records where hunts on a course-style map should begin
+  and end. It is saved and built into `_WORLD.TXT`; no hunt reads it yet.
 
 **The mission editor.** Recipe editor, Advanced page, **Missions**: add a
 mission (it starts on the area the map editor shows, with every start and
@@ -1112,9 +1147,11 @@ instance's missions would then be hidden.
 `[[settings.weapon_restrictions]]` fixes, per weapon, whether it may fire
 tranquilizer darts and whether its kills count as trophies. Unset, a weapon is
 as the game has it (both allowed). The build writes `c2rs_allow_tranq` and
-`c2rs_allow_trophy` into the weapon's `_RES.TXT` entry; a name that matches no
-weapon, or more than one, stops the build. Kept by Play Vanilla. The recipe
-editor's Advanced page has a row per weapon (**Weapon restrictions**).
+`c2rs_allow_trophy` into the weapon's `_RES.TXT` entry. A plain name is the first
+weapon of that name; `Pistol #2` is the second. A name that matches no weapon
+stops the build. Kept by Play Vanilla. `c2-cook --recipe` does not apply them
+(see [Recipes](#recipes)). The recipe editor's Advanced page has a row per
+weapon (**Weapon restrictions**).
 
 ```toml
 [[settings.weapon_restrictions]]
@@ -1177,8 +1214,9 @@ The editor also prints the model's lines; paste them into your mod's
 editor's Advanced page, **Weapon hands**, and press **Add my weapon hands**:
 it copies your rules for the weapon models this instance uses (its add-ons'
 and its base game's) into the recipe, where each entry can be removed again.
-Everyone who builds or imports the recipe gets them on every platform, and
-**Export...** shares them. By hand:
+Everyone who builds or imports the recipe on PC or Android gets them, and
+**Export...** shares them. The 3DS and Wii U have no gun-only view and do not
+use them. By hand:
 
 ```toml
 [[settings.hands]]
@@ -1262,6 +1300,10 @@ listed under an automatic last World, **Other maps**. Set Worlds up in the
 recipe editor's Advanced page (**Worlds**, under the DHC OS terminal rules)
 or by hand:
 ```toml
+[settings.dhc]
+enabled = true                # without it nothing below applies
+other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
+
 [[settings.dhc.map_groups]]
 name = "Anachronous"          # the World's name in the menus
 color = "#46d9ff"             # its hologram's colour (unset: green)
@@ -1271,9 +1313,6 @@ maps = ["Vengar Peninsula"]   # more maps: area names or map names (AREA2)
 animals = ["Velociraptor"]    # only on this World's maps
 weapons = ["Crossbow"]        # only on this World's maps
 game_animals = true           # with game: all its hunt-menu animals too
-
-[settings.dhc]
-other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
 ```
 - A map belongs to one World. A map listed in two stays in the first, an
   animal or weapon claimed by two is the first's, and a World without maps

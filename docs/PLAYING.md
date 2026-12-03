@@ -152,7 +152,7 @@ settings) and with the opt-in enhancements in Options (teleport, dynamic time, m
 like) at their defaults. Your recipe, settings and the normal build are left as they are; the
 classic build has its own folder. What is kept and what is turned off: [RECIPE-SETTINGS.md](RECIPE-SETTINGS.md).
 
-More on mods, recipes and balance files: [MODDING.md](MODDING.md).
+More on mods, recipes and balance files: [MODDING.md](MODDING.md); the recipe file format: [RECIPES.md](RECIPES.md).
 
 ## Controls
 

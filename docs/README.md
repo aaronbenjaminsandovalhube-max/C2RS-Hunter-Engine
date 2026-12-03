@@ -19,6 +19,7 @@ repository.
 ## Mod and recipe authors
 
 - [Modding](MODDING.md): mods, combining, recipes and instance rules.
+- [Recipes](RECIPES.md): the recipe file format, keys, tools and troubleshooting.
 - [Recipe settings and Play Vanilla](RECIPE-SETTINGS.md): every setting that changes a hunt.
 - [Species and Variant manager](SPECIES-VARIANTS.md): the species registry, its specification and record.
 - [File formats](FORMATS.md): the game files, as verified against the original source.

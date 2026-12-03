@@ -122,7 +122,7 @@ Put a mod in its own folder (or a `.zip`) and add it to an instance. A **recipe*
 | `c2-android.toml` | Carnivores 2 with the mobile Dinosaur Hunter's animals (APK needed) |
 | `ice-age-android.toml` | Carnivores: Ice Age with the mobile Ice Age's animals (APK needed) |
 
-Recipe steps, verification (`c2-pc recipe verify`) and how to make your own are in [Modding](docs/MODDING.md#recipes).
+Recipe steps, verification (`c2-pc recipe verify`) and how to make your own are in [Modding](docs/MODDING.md#recipes); the file format is in [Recipes](docs/RECIPES.md).
 
 ---
 

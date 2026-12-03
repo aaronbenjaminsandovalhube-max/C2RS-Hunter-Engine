@@ -137,8 +137,9 @@ it also keeps its full lethal ammo supply in Half Tranq mode. Other carried
 weapons still use their selected ammo. `allow_trophy = false` awards normal kill
 points but creates no trophy and sends no collection ship. The finishing shot's
 weapon decides, including projectiles that arrive after switching guns.
-Unknown or ambiguous weapon names fail the recipe build instead of silently
-ignoring a restriction. Rebuild both the recipe data and engine APK.
+A name that matches no weapon fails the recipe build instead of silently
+ignoring a restriction. A plain name is the first weapon of that name; add ` #2`
+for the second. Rebuild both the recipe data and engine APK.
 
 Genesis Redux's Compound Bow is named `Turok-Bow` in its resource table, and
 its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are

@@ -11,6 +11,9 @@
 //! ```toml
 //! [settings.rules]
 //! times = ["day"]                 # empty: dawn, day and night
+//! hidden = ["Tyrannosaurus Rex"]  # not in the hunt menu; still a secret
+//! scuba_gear = true               # the gear page offers scuba gear
+//! advanced_dhc_ui = true          # the launcher's "Advanced DHC OS UI: Always On"
 //!
 //! [settings.rules.locks]          # fixed, and hidden from the in-game menus
 //! dynamic_time = false
@@ -24,11 +27,6 @@
 //! animal = "Tyrannosaurus Rex"
 //! count = 2
 //! areas = ["Vengar Peninsula"]    # empty: every area
-//!
-//! [settings.rules]
-//! hidden = ["Tyrannosaurus Rex"]  # not in the hunt menu; still a secret
-//! scuba_gear = true               # the gear page offers scuba gear
-//! advanced_dhc_ui = true          # the launcher's "Advanced DHC OS UI: Always On"
 //! ```
 
 use serde::{Deserialize, Serialize};

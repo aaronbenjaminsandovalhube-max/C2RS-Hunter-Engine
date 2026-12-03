@@ -1,8 +1,7 @@
 # Hardcore hunt
 
 An opt-in ruleset for hunts, set per instance in the recipe editor's Advanced
-page ("Hardcore hunt"). It is **off by default** and only the launcher turns it
-on. With the DHC OS terminal, a hardcore hunt is its own entry under the
+page ("Hardcore hunt") or in the recipe. It is **off by default**. With the DHC OS terminal, a hardcore hunt is its own entry under the
 regular hunt setup, and the regular hunt never plays the ruleset. With the
 section absent or off, nothing differs. Each rule is independent, so a recipe can take any
 subset. Not part of the original game; Play Vanilla leaves the whole section
@@ -16,7 +15,7 @@ out.
   recipe turns a rule on.
 - **Original menu** (terminal off, or "Classic menu"): it has no second slot,
   so an enabled ruleset applies to every hunt there.
-- `c2-pc --hardcore` starts a hunt with the ruleset from the command line.
+- `c2-pc hunt AREA.MAP --hardcore` starts a hunt with the ruleset from the command line.
 
 Hardcore *survival* (the endless-night survival kind) is a separate, existing
 mode and is not changed.
@@ -115,7 +114,7 @@ ignored. See "Deferred".
 
 A hunting carnivore that comes within its circling distance of the hunter
 (about 5 to 14 cells, by its size) does not attack at once. For `hesitation_s`
-(10 s) it circles him, slower than it runs. It attacks when:
+(for example 10 s; unset or 0 keeps the original attack) it circles him, slower than it runs. It attacks when:
 
 - the hunter's back is turned to it: the angle between his view direction and
   the direction to the animal is more than `back_angle` (90 degrees); or

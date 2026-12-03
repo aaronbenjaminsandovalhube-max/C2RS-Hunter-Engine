@@ -544,6 +544,12 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
         return crate::preview_cli::run(&text, &recipe_path, &bases, &dirs, &accept, &out);
     }
     if cmd == "recipe" {
+        if o.value("balance").is_some() {
+            bail!(
+                "`recipe` does not apply a balance file; use `c2-pc play --balance FILE` \
+                 or `c2-cook --balance FILE`"
+            );
+        }
         let a = mods_cli::RecipeArgs {
             bases: mods_cli::bases(o.value("base"), &o.values("overlay"))?,
             mods: o.values("mods").into_iter().map(PathBuf::from).collect(),

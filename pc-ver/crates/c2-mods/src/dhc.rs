@@ -9,6 +9,7 @@
 //! enabled = true
 //! discovery = "sighting"       # off (default), sighting, scan or kill
 //! licence_cost = 200           # score points (default 200)
+//! other_maps_color = "#5cff9d" # the automatic "Other maps" World
 //!
 //! [[settings.dhc.animals]]
 //! name = "Velociraptor"
@@ -21,8 +22,6 @@
 //! weapons = ["Pistol", "Shotgun"]
 //! equipment = ["Radar"]
 //! times = ["dawn", "day"]
-//!
-//! other_maps_color = "#5cff9d"  # the automatic "Other maps" World
 //!
 //! [[settings.dhc.map_groups]]   # crate::map_group
 //! name = "Anachronous"

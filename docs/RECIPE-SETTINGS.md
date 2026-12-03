@@ -32,6 +32,8 @@ Treatments:
 | `[[variants]]` | skin and character variants sharing a menu slot | Kept |
 | `[settings] menu`, `mobile_card_layout` | which menu screens and layout | Kept |
 | `[settings.pictures]`, `[settings.tuning]` | PC or phone pictures and game rules | Kept |
+| `[settings] offer_survival`, `advanced_dhc_ui` | survival offered in the hunt menu; the Advanced DHC OS UI always on | Kept |
+| `[[settings.hands]]` | weapon hand rules (PC and Android) | Kept |
 | `[settings] three_ds_target`, `ice_age_title` | console build options | Kept (not used on PC) |
 | `[settings.balance]` | prices, base scores, starting points | Kept |
 | `[[settings.weapon_restrictions]]` | per-weapon ammo and trophy eligibility | Kept |
@@ -51,7 +53,7 @@ Treatments:
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off**, except `blood` and `death_animation`, which are **Kept** (see below) |
 
-The classic `_RULES.TXT` holds only `times`, `hidden` and the `blood` and
+The classic `_RULES.TXT` holds only `times`, `hidden`, `advanced_dhc_ui` and the `blood` and
 `death_animation` locks, in the existing format. When none of them is set, the
 classic pack has no `_RULES.TXT`.
 
@@ -119,9 +121,12 @@ stored: `c2rs.cfg` keeps the player's own values.
 
 An instance can fix both, for example to keep them off in a game a child
 plays. In the launcher they are two rows of the Advanced page's locked
-settings; in the recipe:
+settings; in the recipe (these locks need `[recipe] schema = 3`):
 
 ```toml
+[recipe]
+schema = 3
+
 [settings.rules.locks]
 blood = false            # no blood sprays or wounded animals' trails
 death_animation = false  # a black screen and the prompt at once

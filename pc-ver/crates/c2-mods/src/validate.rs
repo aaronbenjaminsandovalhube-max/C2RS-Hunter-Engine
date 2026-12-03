@@ -1000,11 +1000,27 @@ mod tests {
     }
 
     #[test]
-    fn flee_limits_where_there_is_no_bounded_fleeing() {
+    fn flee_limits_have_no_platform_warning() {
         let r = parse("[settings.flee]\nenabled = true\n");
-        assert!(keys(&r, Platform::Pc).is_empty());
-        assert!(keys(&r, Platform::ThreeDs).is_empty());
-        assert_eq!(keys(&r, Platform::WiiU), ["settings.flee"]);
-        assert_eq!(keys(&r, Platform::Vr), ["settings.flee"]);
+        for p in [
+            Platform::Pc,
+            Platform::ThreeDs,
+            Platform::WiiU,
+            Platform::Vr,
+        ] {
+            assert!(keys(&r, p).is_empty(), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn predation_priority_custom_is_accepted() {
+        let ok = |pr: &str| {
+            let r = parse(&format!(
+                "[settings.predation]\nenabled = true\npriority = \"{pr}\"\n"
+            ));
+            keys(&r, Platform::Pc).is_empty()
+        };
+        assert!(ok("custom") && ok("Prey") && ok("hunter"));
+        assert!(!ok("random"));
     }
 }

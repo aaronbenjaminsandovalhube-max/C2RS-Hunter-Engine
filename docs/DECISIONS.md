@@ -10255,3 +10255,25 @@ Wii U: the menu keeps the hunter's whole files in memory and copies an unreadabl
 `recovery/` instead of writing over it (`an_unreadable_save_is_copied_with_a_warning`). The shared
 `Prompt` is available there; wiring a screen is left to the Wii U menu work so as not to collide with it.
 Touch buttons on the 3DS screen are not added (A and B only).
+
+## 2026-12-03 — Recipe format reference and the defects found writing it
+
+`docs/RECIPES.md` is the reference for the recipe file format: keys, which tool applies which setting, names
+and IDs, errors and a complete example. `MODDING.md` keeps each feature's behaviour and links to it. A test
+(`c2-mods/tests/docs_recipes.rs`) loads every recipe example in it and fails on a parse error or an unknown key.
+
+Corrections applied from the review: `verify` checks the base game and hashes only; overlays and standalones
+are used whole; the launcher, not `c2-pc` or `c2-cook`, applies `[settings.balance]`, `menu`, `offer_survival`,
+`pictures` and `tuning`; `c2-cook --recipe` drops weapon restrictions and species answers; a weapon name that
+matches more than one weapon picks the first (`#2` names the second) and only an unknown name stops the build;
+blood and death animation locks need schema 3 (older builds refuse the recipe); secret dinos per map is locked
+on the 3DS; flee limits are read on every platform that has the option; hand rules do not reach consoles.
+
+Code changes: the validator no longer warns that `priority = "custom"` falls back to hunter, and no longer
+warns that Wii U and VR ignore flee limits (both read them when the player turns bounded fleeing on).
+`c2-pc recipe ... --balance` is refused instead of ignored.
+
+Not changed, listed in `TODO.md` under the recipe documentation item: `recipe verify` passes recipes that
+`build` refuses; the launcher hides a recipe that fails to load; `c2-cook --recipe` ignores restrictions and
+species answers; silent no-op entries (empty `files`, duplicate ids, map groups without `enabled`). Each needs a
+decision on severity before it turns a working recipe into an error.

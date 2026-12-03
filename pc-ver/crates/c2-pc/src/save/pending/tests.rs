@@ -251,3 +251,23 @@ fn a_hunt_given_up_is_not_copied() {
     assert!(q.last_try(&places).is_empty());
     assert!(!places[0].exists());
 }
+
+#[test]
+fn settings_that_fail_to_write_are_tried_again() {
+    let dir = Dir::new("settings");
+    let path = dir.0.join("settings.txt");
+    // A folder in the file's place can't be written.
+    std::fs::create_dir(&path).expect("in the way");
+    let mut pending = Pending::default();
+    pending.keep_settings(path.clone(), "fog = 1\n".into());
+    assert!(pending.failing());
+    assert!(pending.flush(false).is_err());
+    assert!(pending.failing(), "kept after a failed try");
+    std::fs::remove_dir(&path).expect("cleared");
+    assert!(pending.flush(false).is_ok());
+    assert!(!pending.failing());
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("written"),
+        "fog = 1\n"
+    );
+}

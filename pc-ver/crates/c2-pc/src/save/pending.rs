@@ -53,6 +53,9 @@ pub struct Pending {
     queue: save_queue::Queue<PathBuf>,
     /// The failure last printed and logged.
     reported: Option<String>,
+    /// A settings file that could not be written: its path and text. Only
+    /// the newest change waits; it is written with everything else.
+    settings: Option<(PathBuf, String)>,
 }
 
 pub type Queue = Arc<Mutex<Pending>>;
@@ -92,7 +95,9 @@ impl Pending {
     /// What fails stays, with everything later for the same file, and nothing
     /// written is written again. The first failure.
     pub fn flush(&mut self, held: bool) -> Result<(), Failed> {
+        let settings = self.flush_settings();
         let done = self.queue.flush(held, &mut Files);
+        let done = done.and(settings);
         match &done {
             Err(failure) => {
                 let detail = format!("could not save the hunt: {:#}", failure.error);
@@ -109,6 +114,29 @@ impl Pending {
             }
         }
         done
+    }
+
+    /// A settings file that failed to write waits here to be tried again.
+    pub fn keep_settings(&mut self, path: PathBuf, text: String) {
+        self.settings = Some((path, text));
+    }
+
+    /// The settings file written: nothing waits for it any more.
+    pub fn settings_written(&mut self) {
+        self.settings = None;
+    }
+
+    fn flush_settings(&mut self) -> Result<(), Failed> {
+        let Some((path, text)) = &self.settings else {
+            return Ok(());
+        };
+        match std::fs::write(path, text) {
+            Ok(()) => {
+                self.settings = None;
+                Ok(())
+            }
+            Err(e) => Err(Failed::new(path, e.into())),
+        }
     }
 
     /// The last try, as the game closes: what still can't be written goes
@@ -140,7 +168,7 @@ impl Pending {
 
     /// A write that has failed is waiting, and no screen is showing it.
     pub fn failing(&self) -> bool {
-        self.queue.failing()
+        self.queue.failing() || self.settings.is_some()
     }
 
     /// Whether any of these hunts has still something to write.

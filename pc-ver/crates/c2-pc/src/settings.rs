@@ -371,8 +371,14 @@ impl PcSettings {
         if let Some(dir) = path().parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = std::fs::write(path(), text) {
-            tracing::warn!("saving settings: {e}");
+        // A newer write supersedes one still waiting.
+        let mut pending = crate::save::pending::lock(crate::save::pending::queue());
+        match std::fs::write(path(), &text) {
+            Ok(()) => pending.settings_written(),
+            Err(e) => {
+                tracing::warn!("saving settings: {e}");
+                pending.keep_settings(path().to_path_buf(), text);
+            }
         }
     }
 

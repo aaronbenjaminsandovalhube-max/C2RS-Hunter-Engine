@@ -4,6 +4,9 @@
 
 ### Changed
 
+- PC and Android: a settings change that can't be written is kept and tried again every few seconds, with
+  the same corner notice as an unsaved hunt, instead of being dropped.
+- Wii U: B on the death screen goes to the main menu, as on the other platforms.
 - Advanced DHC OS UI (PC and Android): on the equipment stage **BEGIN HUNT** is at the far right and the
   observer button left of it. Keys and pad buttons are unchanged.
 - DHC OS terminal (PC and Android): a click or tap acts as it lifts, and lists scroll by dragging.

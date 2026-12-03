@@ -1094,7 +1094,9 @@ impl Menu {
             Page::Animals => self.go(Page::Area),
             Page::Gear => self.go(Page::Animals),
             Page::Guide => self.close_guide(),
-            Page::Title | Page::Death => {}
+            // As on the other consoles, B leaves a dead hunt for the main menu.
+            Page::Death => self.action = Action::MainMenu,
+            Page::Title => {}
         }
     }
 

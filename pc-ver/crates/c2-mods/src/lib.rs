@@ -4,6 +4,7 @@
 
 pub mod balance;
 pub mod behavior;
+mod char_range;
 pub mod classic;
 pub mod detect;
 pub mod dhc;

@@ -8,6 +8,8 @@
 //! them), and features the chosen platform does not support.
 
 use c2_formats::flee as flee_fmt;
+use c2_formats::menu_txt::MenuData;
+use c2_formats::res_txt::ResTxt;
 use c2_vfs::Vfs;
 
 use crate::recipe::Recipe;
@@ -60,6 +62,9 @@ pub struct Names {
     /// Each animal's AI number and hunt price, by the index in `animals`
     /// (empty: unknown, and the food chain is not checked).
     pub animal_facts: Vec<(Option<i32>, i32)>,
+    /// `charN` condition words in `_RES.TXT` past the game's huntable menu
+    /// slots (they never hold in the original).
+    pub stray_char_words: Vec<String>,
 }
 
 impl Names {
@@ -76,6 +81,7 @@ impl Names {
             .map(|(_, m)| m)
             .collect();
         Ok(Names {
+            stray_char_words: stray_char_words(vfs),
             areas: names(b.areas),
             map_names,
             animals: names(b.animals),
@@ -83,6 +89,23 @@ impl Names {
             animal_facts,
         })
     }
+}
+
+/// The game's `charN` words past its huntable slots (none when its files
+/// cannot be read: other checks report that).
+fn stray_char_words(vfs: &Vfs) -> Vec<String> {
+    let read = |path: &str| {
+        let bytes = vfs.read(path).ok()?;
+        ResTxt::parse(&String::from_utf8_lossy(&bytes)).ok()
+    };
+    let Some(res) = read("HUNTDAT/_RES.TXT") else {
+        return Vec::new();
+    };
+    let menu = read("HUNTDAT/_MENU.TXT");
+    let slots = MenuData::from_res(menu.as_ref().unwrap_or(&res))
+        .huntables
+        .len();
+    crate::char_range::out_of_range(&res, slots)
 }
 
 fn has(list: &[String], name: &str) -> bool {
@@ -99,6 +122,12 @@ pub fn validate(r: &Recipe, names: Option<&Names>, platform: Platform) -> Vec<Wa
     hunt_ranges(r, &mut warn);
     dhc_values(r, &mut warn);
     if let Some(n) = names {
+        for w in &n.stray_char_words {
+            warn(
+                "game.HUNTDAT/_RES.TXT".into(),
+                format!("condition word `{w}` names no huntable slot of the game; it never applies in the original, and a combine must not let it name another game's slot"),
+            );
+        }
         unknown_names(r, n, &mut warn);
     }
     if let Some(b) = &r.settings.behavior {
@@ -161,11 +190,14 @@ fn ranges(r: &Recipe, warn: &mut impl FnMut(String, String)) {
     }
     if let Some(p) = &s.predation {
         let pr = p.priority.trim();
-        if !pr.is_empty() && !pr.eq_ignore_ascii_case("hunter") && !pr.eq_ignore_ascii_case("prey")
+        if !pr.is_empty()
+            && !pr.eq_ignore_ascii_case("hunter")
+            && !pr.eq_ignore_ascii_case("prey")
+            && !pr.eq_ignore_ascii_case("custom")
         {
             warn(
                 "settings.predation.priority".into(),
-                format!("{pr:?} is not hunter or prey; hunter is used"),
+                format!("{pr:?} is not hunter, prey or custom; hunter is used"),
             );
         }
         for (i, a) in p.animals.iter().enumerate() {
@@ -570,18 +602,6 @@ fn platform_support(r: &Recipe, p: Platform, warn: &mut impl FnMut(String, Strin
             ),
         );
     }
-    // Wii U and VR have no Bounded fleeing option yet: the limits are unused.
-    if r.settings.flee.as_ref().is_some_and(|f| f.enabled)
-        && matches!(p, Platform::WiiU | Platform::Vr)
-    {
-        warn(
-            "settings.flee".into(),
-            format!(
-                "{} has no Bounded fleeing option yet; these limits are unused",
-                p.name()
-            ),
-        );
-    }
 }
 
 #[cfg(test)]
@@ -665,6 +685,18 @@ mod tests {
             .into_iter()
             .map(|w| w.key)
             .collect()
+    }
+
+    #[test]
+    fn a_char_word_past_the_huntable_slots_warns() {
+        let r = parse("");
+        let mut n = names();
+        assert!(validate(&r, Some(&n), Platform::Pc).is_empty());
+        n.stray_char_words = vec!["char12".into()];
+        let w = validate(&r, Some(&n), Platform::Pc);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].key, "game.HUNTDAT/_RES.TXT");
+        assert!(w[0].message.contains("char12"));
     }
 
     #[test]

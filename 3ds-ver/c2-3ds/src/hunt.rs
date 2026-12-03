@@ -447,6 +447,8 @@ fn new_hunt(
         teleport: setup.teleport,
         // No buttons left for the dialect's reload and rack: on their own.
         auto_chamber: true,
+        // No rifle sway: the 3DS controls cannot steady the aim.
+        rifle_sway: false,
         dynamic_night: None,
         night_vision_active: false,
         advanced_binoculars: false,

@@ -10226,3 +10226,22 @@ now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is b
 - Done: the 3DS cooker prints a line for a menu picture it cannot use (over the console ceiling, unsupported
   TGA type). Not done: a warning from `c2-cook --target wiiu`, which copies files undecoded, and any change to the
   4096 x 4096 ceiling. Whether a console can hold that size is unmeasured; needs hardware memory figures.
+
+## 2026-12-03 — A damaged save blocks writing until the player decides
+
+Context: `save_file::store_save` never replaces a file that is not a readable save, so a damaged
+`trophy0N.sav` made every later write fail and wait in the save queue, with only the "Save failed - still
+trying" notice, while the menu showed a fresh "Hunter".
+
+Decision: a damaged save may block saving, but never silently. Before the menu opens, the 3DS shows a
+warning (`c2_core::save_file::damaged`, host-tested): A starts a delete, a second A confirms it (B keeps the
+file), B exits the app with the file untouched so it can be copied off the card. Deleting also removes
+the `.new` and `.old` leftovers beside it; the hunter's `.rec` is kept. Nothing writes over the file in any
+path. START counts as B. The check covers the hunter in `settings.hunter` at start; other slots that
+cannot be read are not listed, and their slot counts as taken. Test scripts that press START and A only meet
+the screen with a damaged save.
+
+Wii U: the menu keeps the hunter's whole files in memory and copies an unreadable save into
+`recovery/` instead of writing over it (`an_unreadable_save_is_copied_with_a_warning`). The shared
+`Prompt` is available there; wiring a screen is left to the Wii U menu work so as not to collide with it.
+Touch buttons on the 3DS screen are not added (A and B only).

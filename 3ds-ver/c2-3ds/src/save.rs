@@ -127,6 +127,14 @@ fn read(path: &str) -> Option<Save> {
     waiting(|w| w.room(path).cloned()).or_else(|| sav::parse(&std::fs::read(path).ok()?).ok())
 }
 
+/// The path of hunter `n`'s save if it is there but cannot be read as a save.
+pub fn damaged(n: i32) -> Option<String> {
+    let path = path_of(n.clamp(0, HUNTERS - 1));
+    recover(&path);
+    let is = save_file::damaged::is_damaged(&mut StdDisk, &path);
+    is.unwrap_or(false).then_some(path)
+}
+
 /// The hunters this pack has saves for: slot and name.
 pub fn hunters() -> Vec<(i32, String)> {
     (0..HUNTERS)

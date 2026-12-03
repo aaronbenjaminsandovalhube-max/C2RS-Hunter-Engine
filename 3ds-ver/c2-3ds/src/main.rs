@@ -9,6 +9,7 @@
 mod bench;
 mod budget;
 mod classic_end;
+mod damaged_screen;
 mod debrief;
 mod dhc_look;
 mod draw2d;
@@ -953,6 +954,12 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
         touch: Touch::default(),
         shot_n: 0,
     };
+    // A save that cannot be read is never written over: delete it, or leave.
+    if let Some(path) = save::damaged(settings::Settings::load().hunter) {
+        if !damaged_screen::ask(&vfs, &mut gpu, &mut io, &path) {
+            return Ok(());
+        }
+    }
     loop {
         let Some(setup) = menu(&vfs, &info, &mut gpu, &mut io, note.take())? else {
             return Ok(());

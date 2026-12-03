@@ -188,5 +188,7 @@ impl Disk for StdDisk {
     }
 }
 
+pub mod damaged;
+
 #[cfg(test)]
 mod tests;

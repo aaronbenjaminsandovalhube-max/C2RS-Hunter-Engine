@@ -253,3 +253,68 @@ fn the_standard_disk_replaces_and_recovers() {
     assert_eq!(read(&mut disk, &path), Ok(Some(b"two".to_vec())));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+mod damaged_save {
+    use super::*;
+    use crate::save_file::damaged::{discard, is_damaged, Input, Outcome, Prompt};
+
+    const PATH: &str = "sd/trophy00.sav";
+
+    #[test]
+    fn only_a_file_that_is_not_a_save_is_damaged() {
+        let good = sav::write(&hunter());
+        let mut card = Card::with(&[(PATH, &good)]);
+        assert_eq!(is_damaged(&mut card, PATH), Ok(false));
+        assert_eq!(is_damaged(&mut card, "sd/none.sav"), Ok(false));
+        let mut card = Card::with(&[(PATH, b"junk")]);
+        assert_eq!(is_damaged(&mut card, PATH), Ok(true));
+        card.unreadable.push(PATH.to_string());
+        assert!(is_damaged(&mut card, PATH).is_err());
+    }
+
+    #[test]
+    fn discard_refuses_a_save_that_reads() {
+        let good = sav::write(&hunter());
+        let mut card = Card::with(&[(PATH, &good)]);
+        assert!(discard(&mut card, PATH).is_err());
+        assert_eq!(card.get(PATH), Some(&good[..]));
+    }
+
+    #[test]
+    fn a_first_accept_asks_again_and_only_the_second_deletes() {
+        let mut card = Card::with(&[(PATH, b"junk"), ("sd/trophy00.sav.new", b"half")]);
+        let mut p = Prompt::new(PATH);
+        assert_eq!(p.press(Input::Accept, &mut card, PATH), Outcome::Open);
+        assert_eq!(card.get(PATH), Some(&b"junk"[..]));
+        // Backing out of the question keeps the file and asks the first again.
+        assert_eq!(p.press(Input::Back, &mut card, PATH), Outcome::Open);
+        assert_eq!(p.lines().0, "Save file damaged");
+        assert_eq!(p.press(Input::Accept, &mut card, PATH), Outcome::Open);
+        assert_eq!(p.press(Input::Accept, &mut card, PATH), Outcome::Deleted);
+        assert_eq!(card.names(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn exit_leaves_the_file_alone() {
+        let mut card = Card::with(&[(PATH, b"junk")]);
+        let mut p = Prompt::new(PATH);
+        assert_eq!(p.press(Input::Back, &mut card, PATH), Outcome::Exit);
+        assert_eq!(card.get(PATH), Some(&b"junk"[..]));
+        assert!(p.lines().1[0].starts_with("trophy00.sav "));
+    }
+
+    #[test]
+    fn a_failed_delete_is_shown_and_keeps_the_file() {
+        let mut card = Card::with(&[(PATH, b"junk")]);
+        let mut p = Prompt::new(PATH);
+        p.press(Input::Accept, &mut card, PATH);
+        card.power = Some(0);
+        assert_eq!(p.press(Input::Accept, &mut card, PATH), Outcome::Open);
+        assert_eq!(p.lines().0, "Could not delete the save");
+        // A can no longer delete; B exits.
+        card.power = None;
+        assert_eq!(p.press(Input::Accept, &mut card, PATH), Outcome::Open);
+        assert_eq!(card.get(PATH), Some(&b"junk"[..]));
+        assert_eq!(p.press(Input::Back, &mut card, PATH), Outcome::Exit);
+    }
+}

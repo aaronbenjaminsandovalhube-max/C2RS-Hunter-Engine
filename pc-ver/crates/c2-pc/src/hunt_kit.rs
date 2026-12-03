@@ -328,7 +328,10 @@ impl HuntKit {
             let px = (sh * 0.025).round();
             let t = "AREA MAP";
             Self::outlined(f, out, (cx - f.width(px, t) / 2.0, 12.0), px, YELLOW, t);
-            // The menu tab (Esc).
+        }
+        // The menu tab (Esc): a touch button, so hidden while keys or a pad
+        // play (the heading face is its lettering).
+        if let (true, Some(f)) = (st.menu_tab, &self.kit.heading) {
             let (tw, th) = (sh * 0.15, sh * 0.046);
             out.extend(hud.rect((sw - tw) / 2.0, 0.0, tw, th, [0.12, 0.14, 0.17, 0.6]));
             let t = "menu";
@@ -742,6 +745,8 @@ pub struct Buttons {
     pub ammo: Option<String>,
     /// Where the hunter looks (radians, 0 north), for the compass.
     pub heading: f32,
+    /// The touch buttons show (the last input a touch): the menu tab too.
+    pub menu_tab: bool,
 }
 
 /// The light buttons' disc picture's side.

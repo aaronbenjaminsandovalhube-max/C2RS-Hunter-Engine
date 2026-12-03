@@ -10087,3 +10087,10 @@ before); an APK-built game's phone menu shows one **AGAIN** hexagon in the middl
 tap or click on the entry answers it. No key does anything new. `EXIT.TGA` is the game's art and is unchanged.
 The prompt alive, and over a death with a menu to go to, is as before. Tests: `c2-pc` `hunt_view::flow::tests`;
 through the view on a real game: `hunt_view::view_tests` (ignored).
+
+PC and Android, a game built from the player's APK. The hunt's top-middle "menu" tab was drawn with the compact
+keyboard/pad HUD (compass, ammo count), so it showed on PC and under a controller. It is a touch button: it now
+draws only while `Touch::on` (the last input a touch, nothing over the hunt), the state the other touch buttons
+(stick, fire, call, weapon, lights) already use, so a key, the mouse wheel or a pad hides it and a touch brings it
+back. Its hit area was already gated the same way. No new state; the compass and ammo count stay. Check:
+`testing-needed.md` "APK menu tab hides" (the drawing needs a GPU and the player's APK, so there is no headless test).

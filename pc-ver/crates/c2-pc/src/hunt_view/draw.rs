@@ -356,6 +356,7 @@ impl HuntView {
             let st = Buttons {
                 ammo: h.weapons.pose().map(|_| self.kit_ammo()),
                 heading: h.player.alpha,
+                menu_tab: self.touch.on,
             };
             k.buttons(&self.hud, screen, st, out);
         }

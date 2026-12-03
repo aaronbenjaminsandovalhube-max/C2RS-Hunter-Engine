@@ -184,3 +184,53 @@ fn plates_fit_the_label_and_follow_the_unit_setting() {
     assert_eq!(us[0], "Rex");
     assert_eq!(us[2], "2.2t 30ft");
 }
+
+#[test]
+fn phone_room_stands_face_straight_in_from_their_wall() {
+    use core::f32::consts::PI;
+    // A phone room (its own `TROPHY.SPOT`) with a spot table made for
+    // another room: spot 0 faces along the north row (alpha 0).
+    let mut area = Area::flat(10);
+    let mut text = String::from("start 143 168\n");
+    let rows = [
+        (0..6).map(|i| (139 + 6 * i, 133)).collect::<Vec<_>>(),
+        (0..6).map(|i| (175, 139 + 6 * i)).collect(),
+        (0..6).map(|i| (169 - 6 * i, 175)).collect(),
+        (0..6).map(|i| (133, 169 - 6 * i)).collect(),
+    ];
+    for (x, z) in rows.concat() {
+        text += &format!("stand {x} {z}\n");
+    }
+    assert!(area.set_trophy_spots(&text));
+    let room = {
+        let mut r = blank_save();
+        r.bodies = stands(&[1; 24]);
+        r
+    };
+    let mut herd = Herd {
+        species: vec![
+            Species::new(info(ai::STEGO), &super::support::target_car(true)),
+            Species::new(info(ai::STEGO), &super::support::target_car(true)),
+        ],
+        portrait_stands: true,
+        trophy_spots: vec![c2_formats::mee::TrophySpot {
+            chars: vec![1],
+            pos: 0,
+            alpha: 0.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    herd.place_trophies(&area, &room, &mut MsRand::new(1));
+    assert_eq!(herd.chars.len(), 24);
+    let want = [PI / 2.0, PI, PI * 1.5, 0.0];
+    for c in &herd.chars {
+        let w = want[c.state as usize / 6];
+        assert!(
+            (c.alpha - w).abs() < 1e-4,
+            "stand {} faces {} not {w}",
+            c.state,
+            c.alpha
+        );
+    }
+}

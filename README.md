@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/assets/banner1.webp"
+  <img src="assets/banner1.webp"
        alt="Carnivores Rust Rewrite gameplay"
        width="100%">
 </p>
@@ -183,7 +183,7 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 - This is an unofficial fan project, not affiliated with or endorsed by Action Forms, Tatem Games, or any mod author.
 - The repository contains no game data, mod files or original source code, and never will. You supply your own copy of the game and download mods from their authors.
 - The original Carnivores 2 C++ source, released publicly in 2013 ([mirror](https://github.com/videogamepreservation/carnivores2)), was used **as a reference only** to match behaviour and file formats. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
-- The code is under the [MIT License](LICENSE).
+- The code is under the [MIT License](LICENSE), which covers only the code in this repository. Carnivores 2 and all mods belong to their respective owners and are not included.
 
 ## Thanks
 

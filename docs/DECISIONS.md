@@ -10094,3 +10094,24 @@ draws only while `Touch::on` (the last input a touch, nothing over the hunt), th
 (stick, fire, call, weapon, lights) already use, so a key, the mouse wheel or a pad hides it and a touch brings it
 back. Its hit area was already gated the same way. No new state; the compass and ammo count stay. Check:
 `testing-needed.md` "APK menu tab hides" (the drawing needs a GPU and the player's APK, so there is no headless test).
+
+## 2026-12-03 — Rifle sway option and hold breath
+
+The original PC game sways the rifle (`wpnDAlpha`, `wpnDBeta`); the Android game has none. A game built from the
+Android APK (the phone's `HUNTDAT/MOBILE` kit) therefore has the aim steady by default, and its options offer a
+**Rifle sway** switch (`PcSettings::rifle_sway`, off by default, stored in `c2rs.cfg` like the other PC settings).
+The row is hidden in every other game, which keeps the original's sway: `instance_rules::apk_base` (set when the menus
+load the kit) drives the hiding the way the locks and DHC-only rows are hidden, so it is absent from the original
+menus, the DHC OS tabs and the phone layout alike. A hunt applies `instance_rules::sways(kit, settings)` to
+`HuntOptions::rifle_sway` (default true in `c2-core`, so the consoles and the parity tools are unchanged). Off, both
+the view model and the shot direction are steady, as crouching already made them.
+
+**Hold breath** is new (not in either original): `c2_core::game::breath`, a 3 s reserve that drains while the
+button is held and refills at half speed (6 s from empty). Running dry leaves the hunter winded: no holding until
+1.5 s has refilled, so it cannot be held for ever. While held, sway is zero for the view and the shot. It does nothing
+(and drains nothing) while sway is off. Left Ctrl holds it on PC, except while Ctrl is the Strafe binding and a turn
+key is down (that is a side-step; the save file's key map is the original's format and gets no new binding). On the
+pad, a click of the right stick holds it. That click already cycled the purchased lights, so while the aim sways a
+tap (under 0.3 s) still cycles them, on release, and a longer press is the breath; with sway off the click cycles on
+press as before. The hint bar shows the entry (and "R stick tap: Lights") only while the aim sways. No touch button:
+sway is off by default in the APK game and the touch layout has no free place for a held button.

@@ -90,6 +90,9 @@ pub struct HuntOptions {
     /// ([`crate::fog::SCUBA_VIEW_K`]), drowning at half the rate; kills
     /// score [`crate::game::SCUBA_SCORE`].
     pub scuba: bool,
+    /// The aim sways (the original's; false: the phone game's, which has
+    /// none). Holding the breath steadies it.
+    pub rifle_sway: bool,
 }
 
 impl Default for HuntOptions {
@@ -124,6 +127,7 @@ impl Default for HuntOptions {
             night_vision_active: false,
             advanced_binoculars: false,
             scuba: false,
+            rifle_sway: true,
             teleport: false,
         }
     }
@@ -195,6 +199,8 @@ pub struct HuntInput {
     pub toggle_weapon: bool,
     /// Weapon number key pressed (0-based).
     pub select_weapon: Option<usize>,
+    /// Hold-breath button held ([`super::breath`]).
+    pub hold_breath: bool,
     /// Binoculars key pressed.
     pub toggle_binoculars: bool,
     /// Binocular zoom keys held.

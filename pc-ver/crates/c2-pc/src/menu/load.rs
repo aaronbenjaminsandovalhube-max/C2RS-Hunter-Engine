@@ -57,6 +57,8 @@ impl Menu {
         let kit = (art == dir && find_file(&dir, "MENUM.TGA").is_none())
             .then(|| kit::Kit::load(&huntdat, &mut hud, gpu))
             .flatten();
+        // The options offer rifle sway only to an APK-based game.
+        crate::instance_rules::set_apk_base(kit.is_some());
         let mut kit_loading = None;
         let mut more_board = Board::default();
         let survive = true;

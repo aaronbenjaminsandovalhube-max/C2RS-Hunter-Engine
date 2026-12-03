@@ -281,6 +281,9 @@ fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions 
         night_vision_active: false,
         advanced_binoculars: setup.advanced_binoculars,
         scuba: setup.scuba,
+        // An APK base turns it off by its kit (`instance_rules::sways`), which
+        // the caller knows.
+        rifle_sway: true,
     };
     let mut opts = opts;
     opts.render_r = if trophy {

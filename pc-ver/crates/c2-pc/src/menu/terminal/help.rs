@@ -21,6 +21,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Survival starting budget" => "Survival points to start with; Automatic from prices.",
         "Enable hardcore survival mode" => "Adds a night-time survival to the survival modes.",
         "Fire reloads when empty" => "Fire reloads an empty weapon that needs a reload.",
+        "Rifle sway" => {
+            "The aim drifts, as in the PC game; Ctrl or a stick click holds the breath."
+        }
         "Pause weapon / call pickers" => "The hunt waits while a picker is open.",
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",

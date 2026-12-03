@@ -108,6 +108,8 @@ impl HuntView {
             self.mee.as_ref(),
         );
         let muzzle = self.weapons.muzzle_ms();
+        self.hunt.opts.rifle_sway =
+            crate::instance_rules::sways(self.kit.is_some(), &self.setup.pc);
         self.hunt.ship_anim_ms = ship_ms;
         if let Some(ms) = muzzle {
             self.hunt.weapons.muzzle_ms = ms;
@@ -260,7 +262,7 @@ impl HuntView {
             }
             return;
         }
-        let light_tapped = self.update_lights(input);
+        let light_tapped = self.update_lights(input, dt);
         self.update_extras(input);
         // `KeyboardState[VK_CAPITAL] & 1`: Caps Lock's toggle hides them.
         if input.pressed(KeyCode::CapsLock) {
@@ -301,6 +303,7 @@ impl HuntView {
             switch_mode: input.held(KeyCode::KeyV) || self.pending.switch_mode,
             zoom_in: input.held(KeyCode::Equal) || input.held(KeyCode::NumpadAdd),
             zoom_out: input.held(KeyCode::Minus) || input.held(KeyCode::NumpadSubtract),
+            hold_breath: self.breath_held(input, &k),
             ..self.pending
         };
         hin.controls.jump &= !self.release_wait;

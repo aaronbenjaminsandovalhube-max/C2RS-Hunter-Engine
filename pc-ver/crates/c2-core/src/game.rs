@@ -10,6 +10,7 @@ mod aquatic;
 mod arms;
 mod audio;
 mod binoculars;
+pub mod breath;
 mod combat;
 mod death;
 mod events;

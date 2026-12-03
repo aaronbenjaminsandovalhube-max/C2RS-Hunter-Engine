@@ -147,9 +147,13 @@ impl Hunt {
         }
     }
 
-    /// Crouching steadies both the view model and the shot direction.
+    /// Crouching or holding the breath steadies both the view model and the
+    /// shot direction; with `rifle_sway` off there is none.
     pub fn weapon_sway(&self) -> (f32, f32) {
-        if self.player.head_y < crate::player::HEAD_STAND {
+        if !self.opts.rifle_sway
+            || self.breath.holding
+            || self.player.head_y < crate::player::HEAD_STAND
+        {
             (0.0, 0.0)
         } else {
             self.weapons.sway(self.real_time)

@@ -61,6 +61,10 @@ pub struct PcSettings {
     pub hints: i32,
     /// A fresh fire press requests a reload for an empty MEE weapon.
     pub fire_reloads_empty: i32,
+    /// Rifle sway in a game built from the Android APK, whose original has
+    /// none (1 = on; off by default). Other games always sway; the row is
+    /// shown only in an APK-based game (`instance_rules::apk_base`).
+    pub rifle_sway: i32,
     /// Freeze gameplay while the weapon or call picker is open.
     pub pause_pickers: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
@@ -200,6 +204,7 @@ impl Default for PcSettings {
             teleport: 0,
             hints: 0,
             fire_reloads_empty: i32::from(cfg!(target_os = "android")),
+            rifle_sway: 0,
             pause_pickers: 1,
             all_huntable: 0,
             secret_dinos: 10,
@@ -298,6 +303,7 @@ impl PcSettings {
                 "map_zoom" => s.map_zoom = i32::from(v != 0),
                 "teleport" => s.teleport = i32::from(v != 0),
                 "fire_reloads_empty" => s.fire_reloads_empty = i32::from(v != 0),
+                "rifle_sway" => s.rifle_sway = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
@@ -387,7 +393,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -411,6 +417,7 @@ impl PcSettings {
             s.high_end_view,
             s.render_scale,
             s.fire_reloads_empty,
+            s.rifle_sway,
             s.pause_pickers,
             s.radar_water,
             s.secret_radar,
@@ -478,6 +485,17 @@ mod tests {
         assert_eq!((on.fire_reloads_empty, on.pause_pickers), (1, 0));
         let off = PcSettings::parse("fire_reloads_empty = 0\npause_pickers = 1\n");
         assert_eq!((off.fire_reloads_empty, off.pause_pickers), (0, 1));
+    }
+
+    #[test]
+    fn rifle_sway_defaults_off_and_round_trips() {
+        assert_eq!(PcSettings::parse("").rifle_sway, 0);
+        assert_eq!(PcSettings::parse("rifle_sway = 1\n").rifle_sway, 1);
+        let on = PcSettings {
+            rifle_sway: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
     #[test]

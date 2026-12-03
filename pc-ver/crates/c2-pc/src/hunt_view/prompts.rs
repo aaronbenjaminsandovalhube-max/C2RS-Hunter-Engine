@@ -244,6 +244,7 @@ impl HuntView {
             rows.retain(|(button, _)| !["X", "Y", "LB", "D-pad down"].contains(&button.as_str()));
         }
         rows.extend(self.light_hints(self.pad_last));
+        rows.extend(self.breath_hints(self.pad_last, k));
         rows.extend(self.extra_hints(self.pad_last));
         let rows: Vec<(&str, &str)> = rows.iter().map(|(b, a)| (b.as_str(), *a)).collect();
         let y = screen.1 as f32 - 28.0 * scale;

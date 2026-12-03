@@ -12,7 +12,7 @@ for a player's custom Steam Input profile.
 | X | Call; hold to choose a call. Advanced Observer: stop/resume time |
 | Y | Next weapon; hold to choose a weapon |
 | Left-stick click | Toggle sprint |
-| Right-stick click | Cycle purchased lights: off, flashlight, night vision |
+| Right-stick click | Cycle purchased lights: off, flashlight, night vision. Where the rifle sways (always, except in an APK-based game with Rifle sway off), a tap cycles them and holding it holds the breath (about 3 s, then a rest) |
 | LT / RT | Draw or holster / fire |
 | LB / RB | Binoculars / map |
 | D-pad Up / Down | Toggle crouch / next call |
@@ -63,5 +63,8 @@ Game settings:
   the current weapon animation if necessary. Holding fire does not request a
   reload, and firing a loaded weapon remains immediate. Classic weapons
   retain their original automatic reload behavior.
+- **Rifle sway**: shown only in a game built from the Android APK, off by default (the Android game never had
+  sway). Other games always sway. Holding the breath (Left Ctrl, or the right stick's click) steadies the rifle
+  for about 3 seconds, then the hunter is winded until it has partly recovered.
 - **Pause weapon / call pickers**: on by default. Turn off to let the hunt
   continue while choosing. Picker controls remain separate from gameplay.

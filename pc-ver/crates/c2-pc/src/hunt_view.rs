@@ -34,6 +34,7 @@ use crate::weapons::{load_weapons, WeaponAssets};
 use c2_core::ship::ship_sound;
 use c2_core::sound::SoundCmd;
 
+mod breath;
 mod debug;
 mod draw;
 mod extras;
@@ -179,6 +180,8 @@ pub struct HuntView {
     empty_reload: Option<usize>,
     /// Crouching from the gamepad (D-pad up toggles it).
     pad_crouch: bool,
+    /// How long the pad's right-stick click has been down (`breath`).
+    r3_down: Option<f32>,
     /// The phone's on-screen buttons (`touch`).
     touch: touch::Touch,
     /// The pad was used more lately than the keys and mouse (which hints

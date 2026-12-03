@@ -165,6 +165,7 @@ impl HuntView {
             "Survival needs a loaded animal that can attack"
         );
         hunt.ship_anim_ms = dinos.ship_anim_ms();
+        hunt.opts.rifle_sway = crate::instance_rules::sways(kit.is_some(), &setup.pc);
         if let Some(ms) = weapons.muzzle_ms() {
             hunt.weapons.muzzle_ms = ms;
         }
@@ -205,6 +206,7 @@ impl HuntView {
             acc_ms: 0.0,
             run: false,
             pad_crouch: false,
+            r3_down: None,
             touch: touch::Touch::default(),
             last_jump_tap: None,
             fire_was_down: false,

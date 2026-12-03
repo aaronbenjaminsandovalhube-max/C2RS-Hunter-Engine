@@ -80,6 +80,29 @@ pub const ADVANCED_DHC_UI: &str = "Advanced DHC OS UI";
 /// The options row `--dhc-only` fixes on, with [`ADVANCED_DHC_UI`].
 pub const DHC_TERMINAL: &str = "DHC OS terminal";
 
+/// The options row for rifle sway, offered only in an APK-based game.
+pub const RIFLE_SWAY: &str = "Rifle sway";
+
+static APK_BASE: AtomicBool = AtomicBool::new(false);
+
+/// Records whether the game loaded is built from the Android APK (it has
+/// the phone's `HUNTDAT/MOBILE` kit), which decides what the options offer.
+pub fn set_apk_base(on: bool) {
+    APK_BASE.store(on, Ordering::Relaxed);
+}
+
+/// Whether the game is built from the Android APK.
+pub fn apk_base() -> bool {
+    APK_BASE.load(Ordering::Relaxed)
+}
+
+/// Whether the aim sways in a game with (`kit`: an APK base) or without
+/// the phone's kit: the original sways, the phone's game never did, so
+/// there the player's switch (`rifle_sway`, off by default) decides.
+pub fn sways(kit: bool, s: &PcSettings) -> bool {
+    !kit || s.rifle_sway != 0
+}
+
 static DHC_ONLY: AtomicBool = AtomicBool::new(false);
 
 /// `--dhc-only`: the game is locked into the DHC OS menu (the terminal
@@ -157,6 +180,14 @@ pub fn lock_of(label: &str) -> Option<Lock> {
 
 /// Whether the options row labelled `label` is hidden (its setting fixed).
 pub fn hides(label: &str) -> bool {
+    hides_with(label, apk_base())
+}
+
+/// [`hides`] for a game built from the APK (`apk`) or not.
+fn hides_with(label: &str, apk: bool) -> bool {
+    if label == RIFLE_SWAY {
+        return !apk;
+    }
     if dhc_only() && (label == DHC_TERMINAL || label == ADVANCED_DHC_UI) {
         return true;
     }
@@ -169,6 +200,24 @@ pub fn hides(label: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rifle_sway_is_offered_and_off_by_default_only_in_an_apk_base() {
+        let off = PcSettings::default();
+        let on = PcSettings {
+            rifle_sway: 1,
+            ..off
+        };
+        // The original sways whatever the switch says; the phone's game
+        // only when it is on.
+        assert!(sways(false, &off) && sways(false, &on));
+        assert!(!sways(true, &off) && sways(true, &on));
+        // The row appears only in an APK base (this test leaves the global
+        // alone: the options tests run beside it).
+        assert!(!apk_base() || !hides(RIFLE_SWAY));
+        assert!(!hides_with(RIFLE_SWAY, true));
+        assert!(hides_with(RIFLE_SWAY, false));
+    }
 
     #[test]
     fn locks_apply_over_and_store_back_the_players_own() {

@@ -684,6 +684,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
         night_vision_active: false,
         advanced_binoculars: false,
         scuba: false,
+        rifle_sway: true,
     };
     // The first weapon, drawn and aimed at the animal: real hits (blood
     // trail, hit reactions) rather than a scripted kill.

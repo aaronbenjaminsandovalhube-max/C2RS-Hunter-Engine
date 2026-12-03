@@ -96,6 +96,9 @@ impl Hunt {
                 }
             }
             self.poison_fog(area, dt, out);
+            // Before the shot, which the held breath steadies.
+            self.breath
+                .tick(input.hold_breath && self.opts.rifle_sway, dt);
             self.weapon_input(area, cars, input, out);
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);

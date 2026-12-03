@@ -436,3 +436,54 @@ fn the_map_puts_the_gun_away_only_when_asked() {
         assert!(!h.map_pending);
     }
 }
+
+#[test]
+fn rifle_sway_off_or_a_held_breath_steadies_the_aim() {
+    let (_, mut h, _) = setup(false);
+    h.weapons.shakel = 4.0;
+    h.player.head_y = crate::player::HEAD_STAND;
+    assert!(h.opts.rifle_sway, "the original sways");
+    assert_ne!(h.weapon_sway(), (0.0, 0.0));
+    h.opts.rifle_sway = false;
+    assert_eq!(h.weapon_sway(), (0.0, 0.0));
+    h.opts.rifle_sway = true;
+    h.breath.holding = true;
+    assert_eq!(h.weapon_sway(), (0.0, 0.0));
+}
+
+#[test]
+fn the_breath_drains_while_held_and_leaves_the_hunter_winded() {
+    use crate::game::breath::{Breath, BREATH_MS, WINDED_UNTIL_MS};
+    let mut b = Breath::default();
+    assert!(b.tick(true, 1000) && b.reserve_ms == BREATH_MS - 1000);
+    assert!(b.tick(true, 1000));
+    // The last second runs it dry: let go, winded.
+    assert!(!b.tick(true, 1000) && b.winded && b.reserve_ms == 0);
+    // Rested only a little: still winded with the button down.
+    assert!(!b.tick(true, 1000) && b.winded);
+    // Rested past the threshold: holds again.
+    b.tick(false, 2000);
+    assert!(b.reserve_ms >= WINDED_UNTIL_MS && !b.winded);
+    assert!(b.tick(true, 100));
+    // Resting refills but never past full.
+    for _ in 0..100 {
+        b.tick(false, 1000);
+    }
+    assert_eq!(b.reserve_ms, BREATH_MS);
+}
+
+#[test]
+fn a_hunt_holds_the_breath_only_with_sway_on() {
+    let (area, mut h, _) = setup(false);
+    let hold = HuntInput {
+        hold_breath: true,
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    h.tick(&area, &[], &hold, 50, &mut out);
+    assert!(h.breath.holding);
+    h.opts.rifle_sway = false;
+    h.breath = Default::default();
+    h.tick(&area, &[], &hold, 50, &mut out);
+    assert!(!h.breath.holding && h.breath.reserve_ms == crate::game::breath::BREATH_MS);
+}

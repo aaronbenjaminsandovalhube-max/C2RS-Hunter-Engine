@@ -91,3 +91,56 @@ fn species_answers_are_checked_as_a_build_checks_them() {
     );
     assert!(!ok && text.contains("must total 100"), "{text}");
 }
+
+/// The original game's folder (the parent of `HUNTDAT`): `C2_ORIGINAL_HUNTDAT`
+/// as the PC tests read it, else the local reference copy.
+fn original_game() -> Option<PathBuf> {
+    let huntdat = std::env::var_os("C2_ORIGINAL_HUNTDAT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../source/c2-original/HUNTDAT")
+        });
+    let game = huntdat.parent()?.to_path_buf();
+    huntdat.join("_RES.TXT").is_file().then_some(game)
+}
+
+/// The `key = value` of the first `key` after `name = '<name>'` in `res`.
+fn value_after(res: &str, name: &str, key: &str) -> Option<String> {
+    let at = res.find(&format!("name = '{name}'"))?;
+    res[at..].lines().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        (k.trim() == key).then(|| v.trim().to_string())
+    })
+}
+
+#[test]
+fn species_score_and_radar_answers_reach_the_cooked_game() {
+    let Some(game) = original_game() else {
+        eprintln!("skipped: no original game (set C2_ORIGINAL_HUNTDAT to its HUNTDAT)");
+        return;
+    };
+    let s = Scratch::new("cook-answers");
+    let (ok, text, out) = cook_recipe(
+        &s,
+        &game,
+        "answers",
+        "[[settings.species.score]]\nspecies = \"base:menu:t-rex\"\ntarget = 99\n\
+         [[settings.species.radar]]\nid = \"base:tirex.car\"\ndot = \"#112233\"\n",
+    );
+    assert!(ok, "{text}");
+    assert!(!text.contains("no such species"), "{text}");
+    let res = open(&out).vfs.read("HUNTDAT/_RES.TXT").expect("_RES.TXT");
+    let res = String::from_utf8_lossy(&res);
+    // T-Rex is 25 in the original game; the answer is its score as played.
+    assert_eq!(
+        value_after(&res, "T-Rex", "basescore").as_deref(),
+        Some("99")
+    );
+    for (key, v) in [
+        ("radarDotR", "17"),
+        ("radarDotG", "34"),
+        ("radarDotB", "51"),
+    ] {
+        assert_eq!(value_after(&res, "T-Rex", key).as_deref(), Some(v), "{key}");
+    }
+}

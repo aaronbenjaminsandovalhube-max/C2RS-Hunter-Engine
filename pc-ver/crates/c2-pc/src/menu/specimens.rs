@@ -194,6 +194,11 @@ impl Specimens {
                 diet,
                 homes,
                 appears: appears.get(k).cloned().unwrap_or_default(),
+                senses: def.map(|d| c2_core::dhc::senses::Senses {
+                    sight: d.look.unwrap_or(0.0),
+                    scent: d.smell.unwrap_or(0.0),
+                    hearing: d.hear.unwrap_or(0.0),
+                }),
                 ..Specimen::default()
             });
             models.push(def.and_then(|d| d.file.clone()));

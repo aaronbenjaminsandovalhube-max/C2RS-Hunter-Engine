@@ -99,7 +99,11 @@ impl Menu {
         w: f32,
     ) {
         let mut s = t.to_string();
-        while self.text_width(px, &s) > w && s.pop().is_some() {}
+        if self.text_width(px, &s) > w {
+            // Cut, with an ellipsis so a long name reads as cut.
+            while self.text_width(px, &format!("{s}...")) > w && s.pop().is_some() {}
+            s = format!("{}...", s.trim_end());
+        }
         self.text(out, x, y, px, c, &s);
     }
 
@@ -212,7 +216,19 @@ impl Menu {
             .map(|p| format!("HUNTER: {}", p.player_name().to_uppercase()))
             .unwrap_or_else(|| "NOT LOGGED IN".into());
         let w = self.text_width(SMALL, &who);
-        self.text(out, g.right() - w, 14.0, SMALL, LO, &who);
+        // The Advanced UI's trail of stages may reach this far on a narrow
+        // window: it keeps the room, the hunter's name gives way.
+        let trail_end = self
+            .term
+            .as_ref()
+            .filter(|_| self.prep_shown())
+            .and_then(|v| {
+                let (_, _, x, w) = *self.trail(&v.term, &v.prep, g).last()?;
+                Some(x + w)
+            });
+        if trail_end.is_none_or(|e| e + 16.0 < g.right() - w) {
+            self.text(out, g.right() - w, 14.0, SMALL, LO, &who);
+        }
         self.fill(out, g.rule(34.0), LINE);
     }
 

@@ -101,6 +101,12 @@ pub enum PrepAction {
     Remove(Tab, usize),
     /// The previous stage; from the first, the terminal's main menu.
     Back,
+    /// A click on a stage's name at the top: go to that stage (any, in
+    /// either direction).
+    GoTo(Stage),
+    /// A click on the corporation's name: the terminal's main menu, from
+    /// any stage.
+    Home,
 }
 
 /// The preparation's own state: the stage shown, each carousel's
@@ -428,6 +434,13 @@ impl Prep {
             PrepAction::Remove(t, i) if t != Tab::Area && term.picked(t, i) => {
                 self.pick(term, t, i).or(Some(Beep::Back))
             }
+            PrepAction::GoTo(s)
+                if s != stage && (s != Stage::World || !self.groups(term).is_empty()) =>
+            {
+                self.go(term, s);
+                Some(Beep::Select)
+            }
+            PrepAction::Home => term.act_beep(Action::Back),
             PrepAction::Back => match stage.prev() {
                 Some(Stage::World) if self.groups(term).is_empty() => term.act_beep(Action::Back),
                 Some(s) => {

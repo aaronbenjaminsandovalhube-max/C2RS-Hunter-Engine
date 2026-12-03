@@ -355,7 +355,9 @@ impl Menu {
         panel: Rect,
         buttons: [Rect; 2],
     ) {
-        self.fill(out, (0.0, 0.0, 800.0, 600.0), [0.0, 0.0, 0.0, 0.6]);
+        // Over the whole window: the terminal's screens reach past the 4:3
+        // canvas on a wide one.
+        self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.6]);
         self.term_box(out, panel, INV, HI);
         let title = "TRANQUILIZER AMMO";
         let x = panel.0 + (panel.2 - self.text_width(PX, title)) / 2.0;
@@ -368,7 +370,7 @@ impl Menu {
         let (px, pitch) = (self.text_size(SMALL), self.sized(18.0, 24.0));
         let mut y = panel.1 + self.sized(46.0, 50.0);
         for note in notes {
-            for l in wrap(&self.hud, px, panel.2 - 20.0, std::slice::from_ref(&note)) {
+            for l in wrap(&self.hud, px, panel.2 - 48.0, std::slice::from_ref(&note)) {
                 let x = panel.0 + (panel.2 - self.text_width(SMALL, &l)) / 2.0;
                 self.text(out, x, y, SMALL, MD, &l);
                 y += pitch;

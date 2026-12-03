@@ -6,6 +6,26 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-12-03 — DHC OS hunt menu fixes: sense bars, scrolling sheet, clickable trail
+
+- **Sense bars.** The Advanced UI's dinosaur sheet drops the hunt menu's own `Sight: ==={^` lines from the
+  description and shows SIGHT, SCENT and HEARING bars in their own section under the description
+  (`c2_core::dhc::senses`). Each bar is the animal's `look`, `smell` and `hear` between the least and the greatest
+  of every listed animal, modded ones included, so a sharper modded animal lowers the rest. Green is the
+  least sensitive, through amber to red the most; animals that are all alike read half full. The values are
+  relative, not the original's scale. Plain DHC OS lists and the field manual are unchanged.
+- **Description.** The sheet's description scrolls with the wheel while the pointer is over the panel (two lines a
+  notch; elsewhere the wheel still browses). The picture has a fixed slot so the text starts at the same place
+  on every sheet. "Not dangerous" reads white, any other danger line red. A name that does not fit takes the
+  small size, and clipped terminal text ends in "...".
+- **Trail.** In the Advanced UI the stage names at the top go to that stage (any stage, either way, no checks:
+  the hunt rules still apply when it starts), and the corporation's name goes to the main menu from any
+  stage. On a compact screen the Back button stands in for the name. The hunter's name at the top right gives way
+  when the trail would run into it.
+- **Tranquilizer question.** The dim covers the whole window, not the 4:3 canvas, and the notes wrap with a margin.
+- **Equipment art.** Night vision shows `EQUIP_NV.TGA` where a game ships it (the mobile games do). Flashlight,
+  binoculars and scuba have no art in any game on file and keep "No image on file".
+
 ## 2026-11-29 — Hidden items are left out of every menu (ADV-WORLDS)
 
 - **Scope.** A map group's exclusives (`hide animal` / `hide weapon` in `_DHC.TXT`) are now left out of

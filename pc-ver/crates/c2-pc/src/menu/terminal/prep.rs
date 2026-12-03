@@ -18,6 +18,7 @@
 use c2_core::dhc::prep::{launch, PrepAction, Stage};
 use c2_core::dhc::terminal::{Action, Screen as TScreen};
 
+use super::prep_sheet::WHEEL_LINES;
 use super::previews::Source;
 
 use super::*;
@@ -45,6 +46,10 @@ pub(super) enum PrepHit {
     Back,
     /// The red x before a dinosaur or gun in the loadout record.
     Remove(Tab, usize),
+    /// A stage's name in the trail at the top: go to that stage.
+    Stage(Stage),
+    /// The corporation's name at the top: the main menu.
+    Home,
 }
 
 /// What the equipment stage asks of the terminal beyond picking.
@@ -93,6 +98,13 @@ impl Menu {
         let pg = self.prep_geom();
         let (s, ox, oy) = self.canvas();
         let tranq = self.tranq();
+        // The wheel over the item sheet scrolls its description instead of
+        // turning the carousel.
+        let sheet_max = self
+            .term
+            .as_ref()
+            .map_or(0, |v| self.sheet_scroll_max(v, stage));
+        let on_sheet = sheet_max > 0 && inside(self.cursor, pg.info);
         let gesture = &self.ui.gesture;
         // A long press by a finger (the mouse removes with a click).
         let hold = gesture
@@ -150,7 +162,13 @@ impl Menu {
                 PrepAction::Commit
             });
         }
-        if input.scroll >= NOTCH {
+        if on_sheet {
+            if input.scroll >= NOTCH {
+                v.info_scroll = v.info_scroll.saturating_sub(WHEEL_LINES);
+            } else if input.scroll <= -NOTCH {
+                v.info_scroll = (v.info_scroll + WHEEL_LINES).min(sheet_max);
+            }
+        } else if input.scroll >= NOTCH {
             acts.push(PrepAction::Prev);
         } else if input.scroll <= -NOTCH {
             acts.push(PrepAction::Next);
@@ -224,6 +242,8 @@ impl Menu {
                 PrepHit::Next => acts.push(PrepAction::Next),
                 PrepHit::Back => acts.push(PrepAction::Back),
                 PrepHit::Remove(tab, i) => acts.push(PrepAction::Remove(tab, i)),
+                PrepHit::Stage(s) => acts.push(PrepAction::GoTo(s)),
+                PrepHit::Home => acts.push(PrepAction::Home),
             }
         }
         let mut beep = None;
@@ -240,6 +260,12 @@ impl Menu {
             .or(beep);
         }
         v.prep.step(t, dt);
+        // A new highlight, or a new stage, starts its description at the top.
+        let at = Some((v.prep.stage, v.prep.highlight(t, v.prep.stage)));
+        if v.info_for != at {
+            v.info_for = at;
+            v.info_scroll = 0;
+        }
         let outcome = t.take_outcome();
         self.prep_previews(gpu, dt);
         if let Some(o) = outcome {
@@ -321,6 +347,23 @@ impl Menu {
 
 #[cfg(test)]
 impl Menu {
+    /// The right-hand panel.
+    pub(in crate::menu) fn info_rect(&self) -> Rect {
+        self.prep_geom().info
+    }
+
+    /// The trail's target for `stage` (none: the corporation's name).
+    pub(in crate::menu) fn trail_rect(&self, stage: Option<Stage>) -> Rect {
+        self.prep_hits()
+            .into_iter()
+            .find_map(|(r, h)| match (h, stage) {
+                (PrepHit::Stage(s), Some(want)) if s == want => Some(r),
+                (PrepHit::Home, None) => Some(r),
+                _ => None,
+            })
+            .expect("a trail target")
+    }
+
     /// The first loadout row that takes an item out of the hunt.
     pub(in crate::menu) fn loadout_remove_rect(&self) -> Rect {
         self.prep_hits()

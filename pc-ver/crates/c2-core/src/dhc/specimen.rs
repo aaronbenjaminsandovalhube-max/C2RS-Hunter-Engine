@@ -59,6 +59,8 @@ pub struct Specimen {
     /// Android; `Behavior::herd_of`). Names the hunter has not identified
     /// are masked before the file is shown ([`Herding::masked`]).
     pub herding: Option<Herding>,
+    /// Its sight, scent and hearing (`_RES.TXT`), for the sense bars.
+    pub senses: Option<super::senses::Senses>,
 }
 
 /// The herd a species keeps, as its file shows it.

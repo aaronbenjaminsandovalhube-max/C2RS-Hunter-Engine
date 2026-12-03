@@ -15,7 +15,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use c2_core::dhc::guide::{Guide, Unlisted};
-use c2_core::dhc::prep::Prep;
+use c2_core::dhc::prep::{Prep, Stage};
 use c2_core::dhc::terminal::{Action, MainItem, Outcome, Screen as TScreen, Terminal};
 use c2_core::dhc::{Dhc, Item, Limits, Loadout, Rules, Tab};
 
@@ -44,6 +44,7 @@ mod prep_bar;
 mod prep_draw;
 mod prep_gear;
 mod prep_info;
+mod prep_sheet;
 mod prep_stand;
 mod prep_world;
 mod previews;
@@ -81,6 +82,10 @@ pub(super) struct TermView {
     pub(super) skin_pics: Vec<(String, Option<usize>)>,
     /// The Advanced DHC OS UI's stage and carousels, and its map previews.
     pub(super) prep: Prep,
+    /// The item sheet's first description line shown, and the stage and
+    /// item it was scrolled for (a new highlight starts at the top).
+    pub(super) info_scroll: usize,
+    pub(super) info_for: Option<(Stage, usize)>,
     pub(super) previews: previews::Previews,
 }
 
@@ -282,6 +287,8 @@ impl Menu {
             skin_seen: None,
             skin_pics: Vec::new(),
             prep: Prep::default(),
+            info_scroll: 0,
+            info_for: None,
             previews: Default::default(),
         }
     }

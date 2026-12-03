@@ -195,6 +195,7 @@ impl Menu {
             (pg.next(), PrepHit::Next),
         ];
         out.extend(self.record_hits(v, pg.record));
+        out.extend(self.trail_hits(v, self.geom()));
         if let Some(r) = pg.side_button(stage) {
             out.push((
                 r,
@@ -390,13 +391,19 @@ impl Menu {
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
     }
 
-    /// The stages along the top beside the corporation's name, the one
-    /// shown lit; the account at the right in yellow.
-    fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
+    /// Where each stage's name sits in the trail along the top, beside the
+    /// corporation's name: the stage, its label, and its x and width.
+    pub(super) fn trail(
+        &self,
+        t: &Terminal,
+        prep: &Prep,
+        g: Geom,
+    ) -> Vec<(Stage, &'static str, f32, f32)> {
         let corp = "DINOHUNT CORP // DHC-OS";
         // Compact: past the Back button at the top left (`term_frame`).
         let mut x = g.l + self.sized(self.text_width(PX, corp) + 24.0, 144.0);
         let worlds = !prep.groups(t).is_empty();
+        let mut out = Vec::new();
         for s in Stage::ALL {
             if s == Stage::World && !worlds {
                 continue;
@@ -408,12 +415,51 @@ impl Menu {
                 Stage::Guns => "GUNS",
                 Stage::Gear => "EQUIPMENT",
             };
-            let c = if s == prep.stage { HI } else { FAINT };
-            self.text(out, x, 14.0, SMALL, c, label);
-            x += self.text_width(SMALL, label) + 8.0;
+            let w = self.text_width(SMALL, label);
+            out.push((s, label, x, w));
+            x += w + 8.0;
             if s.next().is_some() {
-                self.text(out, x, 14.0, SMALL, FAINT, ">");
                 x += self.text_width(SMALL, ">") + 8.0;
+            }
+        }
+        out
+    }
+
+    /// The trail's pointer targets: each stage's name goes to that stage,
+    /// the corporation's name to the main menu (compact, the Back button
+    /// stands where the name is). Tall enough for a finger when compact.
+    pub(super) fn trail_hits(&self, v: &TermView, g: Geom) -> Vec<(Rect, PrepHit)> {
+        let (y, h) = if g.compact { (0.0, 34.0) } else { (6.0, 26.0) };
+        let mut out: Vec<(Rect, PrepHit)> = self
+            .trail(&v.term, &v.prep, g)
+            .into_iter()
+            .map(|(s, _, x, w)| ((x - 4.0, y, w + 8.0, h), PrepHit::Stage(s)))
+            .collect();
+        if !g.compact {
+            let w = self.text_width(PX, "DINOHUNT CORP // DHC-OS");
+            out.push(((g.l - 4.0, y, w + 8.0, h), PrepHit::Home));
+        }
+        out
+    }
+
+    /// The stages along the top beside the corporation's name, the one
+    /// shown lit and the one under the pointer brighter; the account at
+    /// the right in yellow.
+    fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
+        let trail = self.trail(t, prep, g);
+        for (i, &(s, label, x, w)) in trail.iter().enumerate() {
+            let hover = inside(self.cursor, (x - 4.0, 6.0, w + 8.0, 26.0));
+            let c = if s == prep.stage {
+                HI
+            } else if hover {
+                MD
+            } else {
+                FAINT
+            };
+            self.text(out, x, 14.0, SMALL, c, label);
+            if i + 1 < trail.len() {
+                let ax = x + w + 8.0;
+                self.text(out, ax, 14.0, SMALL, FAINT, ">");
             }
         }
         let total = format!("TOTAL POINTS: {}", t.score);

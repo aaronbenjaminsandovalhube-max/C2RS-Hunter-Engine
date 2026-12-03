@@ -25,6 +25,7 @@ pub mod guide;
 pub mod hunt_end;
 mod keys;
 pub mod prep;
+pub mod senses;
 pub mod specimen;
 pub mod survey;
 pub mod terminal;

@@ -10192,3 +10192,37 @@ now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is b
 - **Limits.** Only skins with an entry of their own in the built game can differ from their dinosaur; a model-only
   skin spawns as its dinosaur's entry and shares its dot. The Add window does not ask: a skin is set on its row after
   it is added. Only the PC map reads the new keys so far; the 3DS and Wii U maps do not draw radar dots yet.
+
+## 2026-12-03 — Repository identity, community files and deferred hardening (RV-REPO-META, RV-COMMUNITY, RV-S2)
+
+**Repository identity (RV-REPO-META).**
+- The repository is to be named `C2RS-Hunter-Engine`; the short name is **C2RS** ("Carnivores 2, Rust"). A bare
+  `c2rs` is taken by unrelated projects, so the long form carries the identity and the short form stays the
+  name of the code: `c2-` crates, `c2rs` config folder, `io.github.c2rs` package ID. Neither name was in use on
+  GitHub or crates.io when checked. The repository name and the Rust package names need not match.
+- The README subtitle reads "Carnivores 2, rebuilt in Rust", and a sentence maps the names. The README states the
+  Claude and ChatGPT contribution plainly; the name does not hide it.
+- The banner uses a relative path. The license file is plain MIT, so GitHub detects it; the scope statement (the
+  license covers only this repository's code; the game and mods belong to their owners) sits in the README Legal
+  section.
+- The repository description, the `reverse-enginnering` topic typo and the topic set are GitHub settings, changed
+  by the maintainer.
+
+**Community files (RV-COMMUNITY).**
+- A Feature Request form and `ISSUE_TEMPLATE/config.yml` (blank issues off; Discussions and private security
+  reports linked). The form sends bugs back to the Bug Report form.
+- `SECURITY.md` names `cargo deny`, which is what CI runs. The Code of Conduct states a 7-day acknowledgement.
+- `CODEOWNERS` is removed: there is one maintainer, and the file only matters with a `main` ruleset and a second
+  reviewer. Add it back with the second reviewer. The wiki stays off: `docs/` is the one source of documentation.
+
+**Deferred (RV-S2 follow-ups). Reopen only with the evidence named.**
+- Release `overflow-checks` stays off. PC measurement: about 3% more CPU time, binary +1.4%. The consoles are
+  CPU-bound and were not measured. Needs: an arithmetic audit, hardware play, and a recheck of the Wii U
+  `c2-formats` `opt-level = 1` workaround.
+- A CI fuzz job for `c2-formats` is not added: it needs a new crate, `libfuzzer-sys` and a nightly toolchain with
+  `cargo-fuzz` in CI. The next step is cheaper: seeded random-input tests on stable (fixed seeds, malformed input,
+  a regression test for every failure found). They do not replace coverage-guided fuzzing; revisit it once they
+  stop finding failures.
+- Done: the 3DS cooker prints a line for a menu picture it cannot use (over the console ceiling, unsupported
+  TGA type). Not done: a warning from `c2-cook --target wiiu`, which copies files undecoded, and any change to the
+  4096 x 4096 ceiling. Whether a console can hold that size is unmeasured; needs hardware memory figures.

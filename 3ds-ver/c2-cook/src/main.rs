@@ -923,12 +923,18 @@ impl Cooker {
 
     /// [`Cooker::menu_picture`] from any `path`; whether it was read.
     fn picture_at(&mut self, vfs: &Vfs, path: &str, name: &str, w: usize) -> bool {
-        let Some(p) = vfs
-            .read(path)
-            .ok()
-            .and_then(|d| c2_formats::tga::parse_console(&d).ok())
-        else {
+        let Ok(data) = vfs.read(path) else {
             return false;
+        };
+        let p = match c2_formats::tga::parse_console(&data) {
+            Ok(p) => p,
+            Err(e) => {
+                // A file that is there but cannot be used (a picture over
+                // the console size ceiling, an unsupported TGA type) is
+                // reported, not dropped silently.
+                eprintln!("  menu picture left out: {path}: {e}");
+                return false;
+            }
         };
         let px = image_to_rgba8(&p.pixels, false);
         let h = (w * p.height / p.width.max(1)).min(w);

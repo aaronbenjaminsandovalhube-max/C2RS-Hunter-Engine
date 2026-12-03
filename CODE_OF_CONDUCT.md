@@ -67,7 +67,8 @@ and mark the title with `[CoC]` so it is routed correctly. If the report
 involves the maintainer directly, contact GitHub Trust & Safety via the
 report-abuse flow on the offending user's profile.
 
-All complaints will be reviewed and investigated promptly and fairly.
+All complaints will be reviewed and investigated promptly and fairly. This is a
+hobby project with one maintainer: expect an acknowledgement within 7 days.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.

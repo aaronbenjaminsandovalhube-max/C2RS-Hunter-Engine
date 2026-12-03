@@ -6,9 +6,11 @@
 
 *Actual gameplay captured from the Rust reimplementation of Carnivores 2 (1999). Not footage from the original PC release.*
 
-# Carnivores Classic, rebuilt in Rust for PC, 3DS and beyond
+# C2RS-Hunter-Engine: Carnivores 2, rebuilt in Rust for PC, 3DS and beyond
 
-A fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** (demo) and **PC VR** (early).
+**C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** (demo) and **PC VR** (early).
+
+The name in short: "Carnivores Classic" is the game; **C2RS** (Carnivores 2, Rust) names the code: the `c2-` crates, the `c2rs` config folder and the `io.github.c2rs` package ID.
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 

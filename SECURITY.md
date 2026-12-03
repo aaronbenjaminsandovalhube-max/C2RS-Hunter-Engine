@@ -80,7 +80,7 @@ fixes. Earlier releases are not patched separately.
   platform SDKs, or third-party runtimes (Wine, Monado). Report those
   upstream.
 - Vulnerabilities in dependencies. Those belong in the upstream crate's
-  advisory database and are picked up by `cargo audit`. Open an issue
+  advisory database and are picked up by `cargo deny` (the `audit` CI workflow). Open an issue
   here only if our lockfile pins a known-vulnerable version we have not
   yet updated.
 - Behaviour parity deviations from the original engine. Those are bugs,

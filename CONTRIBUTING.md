@@ -16,7 +16,7 @@ Install stable Rust (1.95 or newer). On Linux, install the ALSA and udev
 development headers listed in the [build guide](docs/PLAYING.md#build-from-source).
 
 ```sh
-git clone https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git c2rs
+git clone https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git c2rs
 cd c2rs/pc-ver
 cargo build --locked --release
 cargo run --locked --release -p c2-launcher --bin c2-launcher

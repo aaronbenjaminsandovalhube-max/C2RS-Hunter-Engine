@@ -9,10 +9,10 @@ the source tree contain no game or mod files.
 ## Install
 
 Download the bundle for your system from the
-[latest release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest):
+[latest release](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest):
 
-- **Windows (64-bit):** [windows.zip](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest/download/windows.zip). See [Windows builds](WINDOWS.md) for details.
-- **Linux (x86-64, glibc 2.35 or newer; Ubuntu 22.04 or newer):** [linux.tar](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/latest/download/linux.tar)
+- **Windows (64-bit):** [windows.zip](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/windows.zip). See [Windows builds](WINDOWS.md) for details.
+- **Linux (x86-64, glibc 2.35 or newer; Ubuntu 22.04 or newer):** [linux.tar](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar)
 
 Extract the **whole archive** into a writable folder and keep the executables, `recipes/` and the
 other included files together. Then:
@@ -47,7 +47,7 @@ sudo pacman -S base-devel alsa-lib                                        # Arch
 Then clone and build:
 
 ```sh
-git clone https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git c2rs
+git clone https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git c2rs
 cd c2rs/pc-ver
 cargo build --release          # builds c2-pc, the launchers and c2-vr into pc-ver/target/release/
 cargo run --release -p c2-launcher --bin c2-launcher   # or ./target/release/c2-launcher

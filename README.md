@@ -14,7 +14,7 @@ The name in short: "Carnivores Classic" is the game; **C2RS** (Carnivores 2, Rus
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
-**v0.8.6:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.6) · [Release notes](docs/releases/v0.8.6.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**v0.8.6:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/tag/v0.8.6) · [Release notes](docs/releases/v0.8.6.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
 
 ---
 
@@ -96,9 +96,9 @@ Mobile conversion and mixed-mod compatibility still need gameplay testing. See t
 ## Get started on PC
 
 1. Download the bundle for your system from the
-   [v0.8.6 release](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/tag/v0.8.6):
-   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.6/windows.zip)
-   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases/download/v0.8.6/linux.tar).
+   [v0.8.6 release](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/tag/v0.8.6):
+   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/download/v0.8.6/windows.zip)
+   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/download/v0.8.6/linux.tar).
 2. Extract the **whole archive** into a writable folder and keep its files together.
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
 4. Press **+ New**, name the instance, choose your own game folder on its **Base game** page (the one that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.

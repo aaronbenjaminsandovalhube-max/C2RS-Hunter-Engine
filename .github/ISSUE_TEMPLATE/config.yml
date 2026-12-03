@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and ideas
-    url: https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/discussions
+    url: https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/discussions
     about: Ask how something works or float an idea before filing a feature request.
   - name: Security report
-    url: https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security/advisories/new
+    url: https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security/advisories/new
     about: Report vulnerabilities privately; do not open a public issue.

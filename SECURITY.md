@@ -6,9 +6,9 @@ Please **do not** open a public GitHub issue for security reports.
 
 Use GitHub's private vulnerability reporting instead — the **Report a
 vulnerability** button on the
-[Security tab](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security),
+[Security tab](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security),
 or open a
-[private security advisory](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security/advisories/new)
+[private security advisory](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security/advisories/new)
 directly.
 
 Reports go straight to the maintainer and are not visible publicly until
@@ -48,7 +48,7 @@ fixes. Earlier releases are not patched separately.
 | Version | Supported |
 |---|---|
 | `main` (HEAD) | Yes |
-| Latest release tag ([releases](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases)) | Yes |
+| Latest release tag ([releases](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases)) | Yes |
 | Earlier release tags | No |
 
 ## Scope

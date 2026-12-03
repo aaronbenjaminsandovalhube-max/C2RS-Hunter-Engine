@@ -3,13 +3,13 @@
 Run the installer in Desktop Mode (Konsole):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash
+curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash
 ```
 
 To update an existing install:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash -s -- --update
+curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash -s -- --update
 ```
 
 The script builds the latest commit of `main`, not a tagged release.

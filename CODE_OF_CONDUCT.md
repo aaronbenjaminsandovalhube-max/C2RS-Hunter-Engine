@@ -62,7 +62,7 @@ Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement.
 
 Reports are handled through GitHub's private channel — open a
-[private security advisory](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security/advisories/new)
+[private security advisory](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security/advisories/new)
 and mark the title with `[CoC]` so it is routed correctly. If the report
 involves the maintainer directly, contact GitHub Trust & Safety via the
 report-abuse flow on the offending user's profile.

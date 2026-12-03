@@ -43,7 +43,7 @@ are not runtime installation steps. Graphics drivers remain required.
 
 ## Install the downloaded engine
 
-1. Open the [Windows workflow](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/actions/workflows/windows.yml)
+1. Open the [Windows workflow](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/actions/workflows/windows.yml)
    and choose a successful run for the desired commit. Download its
    **c2rs-windows-x64** artifact; GitHub may require sign-in.
 2. Extract the ZIP to a writable folder. Find the executables under
@@ -77,7 +77,7 @@ Select **Desktop development with C++**, including its MSVC x64 tools and Window
 SDK, in Visual Studio Installer. Open a fresh PowerShell after installation.
 
 ```powershell
-git clone https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git c2rs
+git clone https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git c2rs
 cd c2rs\pc-ver
 rustup toolchain install stable
 rustup target add --toolchain stable x86_64-pc-windows-msvc

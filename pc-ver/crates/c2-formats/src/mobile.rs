@@ -615,6 +615,7 @@ pub fn car_from_in(cat: &Cat, assets: &dyn Assets, kind: &str) -> Result<Car, Fo
     let stem = cat.model.trim_end_matches(".3dn");
     // The texture normally matches the filename, but some APK assets use
     // the internal 3DN name (e.g. Hyaenodon's `hyaenodon_model`).
+    let mut textured = false;
     'texture: for texture_name in [stem, name.as_str()] {
         for ext in ["pkm", "crt", "tga"] {
             let p = format!("assets/textures/{kind}/{texture_name}.{ext}");
@@ -622,9 +623,18 @@ pub fn car_from_in(cat: &Cat, assets: &dyn Assets, kind: &str) -> Result<Car, Fo
                 let img = decode_texture(&p, &d)?;
                 mark_see_through(&mut mesh, &img);
                 mesh.texture = car_texture(&img)?;
+                textured = true;
                 break 'texture;
             }
         }
+    }
+    // A character without a texture would be written as a model that draws
+    // black (the Ice Age Hyaenodon's `.CAR` was, when its texture was found
+    // under neither name); fail the import instead of shipping it.
+    if !textured && kind == "characters" {
+        return Err(missing(format!(
+            "assets/textures/{kind}/{stem}.(pkm|crt|tga) or {name}.*"
+        )));
     }
     let vc = mesh.vertices.len();
     let mut animations = Vec::new();

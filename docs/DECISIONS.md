@@ -10159,3 +10159,16 @@ now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is b
   turns it into `--offer-survival`. A game built from an APK already offers survival.
 - **Greyed build buttons** (Windows, Android) say why underneath: a task running, no saved instance in use, or no
   output folder. The Android page shows nothing else for a missing instance.
+
+## 2026-12-03 — Hyaenodon drew black: stale import, loud failure
+
+- **Cause.** The Ice Age APK names the Hyaenodon's texture after the model's internal name
+  (`hyaenodon_model.tga`), not the file stem (`hyaenodon.3dn`). Before the internal-name fallback in
+  `c2_formats::mobile::car_from_in`, the converter found no texture and wrote a `.CAR` with an empty one, which
+  draws black. The current converter reads the APK correctly (the 32-bit, bottom-left-origin TGA decodes upright
+  and the model renders textured); the black model came from `.CAR`s converted earlier and kept in a recipe's
+  `ice-age` add-on files (pinned by hash), so every game built from that add-on showed it.
+- **Guard.** `car_from_in` now fails for a character with no texture under either name instead of writing a
+  black model. Weapons and misc models are unchanged (some have no texture of their own).
+- **Repair.** A stale add-on is not patched; it is rebuilt from the APK (`c2-pc mobile`) and its recipe hashes
+  updated.

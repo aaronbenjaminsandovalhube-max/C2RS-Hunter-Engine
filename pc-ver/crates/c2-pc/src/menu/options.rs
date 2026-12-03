@@ -17,7 +17,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 27] = [
+pub(super) const GAME_OPTS: [Opt; 28] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -41,6 +41,7 @@ pub(super) const GAME_OPTS: [Opt; 27] = [
     }),
     Opt::PcToggle("Fire reloads when empty", |p| &mut p.fire_reloads_empty),
     Opt::PcToggle(RIFLE_SWAY, |p| &mut p.rifle_sway),
+    Opt::PcToggle(AMMO_COUNT, |p| &mut p.ammo_count),
     Opt::PcToggle("Pause weapon / call pickers", |p| &mut p.pause_pickers),
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),
@@ -54,6 +55,9 @@ pub(super) const GAME_OPTS: [Opt; 27] = [
 /// The rifle sway switch: shown only in a game built from the Android APK,
 /// whose original has no sway (`instance_rules::apk_base`).
 pub(super) const RIFLE_SWAY: &str = crate::instance_rules::RIFLE_SWAY;
+
+/// Bullet pictures or a count: shown only in an APK-based game.
+pub(super) const AMMO_COUNT: &str = crate::instance_rules::AMMO_COUNT;
 
 /// The terminal's switch (its rows are hidden in Play Vanilla).
 pub(super) const DHC_TERMINAL: &str = "DHC OS terminal";

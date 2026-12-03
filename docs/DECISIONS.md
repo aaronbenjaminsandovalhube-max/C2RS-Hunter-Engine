@@ -10135,3 +10135,12 @@ pad, a click of the right stick holds it. That click already cycled the purchase
 tap (under 0.3 s) still cycles them, on release, and a longer press is the breath; with sway off the click cycles on
 press as before. The hint bar shows the entry (and "R stick tap: Lights") only while the aim sways. No touch button:
 sway is off by default in the APK game and the touch layout has no free place for a held button.
+
+## 2026-12-03 — APK hunt HUD: ammo as pictures or a count, top left
+
+In a game built from the Android APK the hunt HUD drew the bullet pictures and the compass's "AREA MAP" caption
+over each other, and a numeric count at the upper right. The caption is removed from the HUD (the map screen keeps
+its title). The ammunition is now one choice, `PcSettings::ammo_count` (`ammo_count` in `c2rs.cfg`, off by
+default, options row "Ammo as count (6/6)", shown only in an APK base like Rifle sway): bullet pictures or the
+count, both at the top left, with the compass moved below them. Other games are unchanged. The right mouse button
+now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is bound to an action or the map is open.

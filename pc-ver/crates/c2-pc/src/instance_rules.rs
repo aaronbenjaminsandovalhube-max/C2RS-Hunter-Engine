@@ -83,6 +83,10 @@ pub const DHC_TERMINAL: &str = "DHC OS terminal";
 /// The options row for rifle sway, offered only in an APK-based game.
 pub const RIFLE_SWAY: &str = "Rifle sway";
 
+/// The options row choosing bullet pictures or a count, offered only in an
+/// APK-based game.
+pub const AMMO_COUNT: &str = "Ammo as count (6/6)";
+
 static APK_BASE: AtomicBool = AtomicBool::new(false);
 
 /// Records whether the game loaded is built from the Android APK (it has
@@ -185,7 +189,7 @@ pub fn hides(label: &str) -> bool {
 
 /// [`hides`] for a game built from the APK (`apk`) or not.
 fn hides_with(label: &str, apk: bool) -> bool {
-    if label == RIFLE_SWAY {
+    if label == RIFLE_SWAY || label == AMMO_COUNT {
         return !apk;
     }
     if dhc_only() && (label == DHC_TERMINAL || label == ADVANCED_DHC_UI) {
@@ -200,6 +204,12 @@ fn hides_with(label: &str, apk: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ammo_choice_is_offered_only_in_an_apk_base() {
+        assert!(!hides_with(AMMO_COUNT, true));
+        assert!(hides_with(AMMO_COUNT, false));
+    }
 
     #[test]
     fn rifle_sway_is_offered_and_off_by_default_only_in_an_apk_base() {

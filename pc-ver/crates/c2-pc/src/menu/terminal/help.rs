@@ -24,6 +24,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Rifle sway" => {
             "The aim drifts, as in the PC game; Ctrl or a stick click holds the breath."
         }
+        "Ammo as count (6/6)" => "Off: bullet pictures; on: a count. Both are top left.",
         "Pause weapon / call pickers" => "The hunt waits while a picker is open.",
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",

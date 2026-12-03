@@ -70,7 +70,7 @@ in the release notes and local validation queue:
    system runtime packages suffice. Graphics/audio drivers must work.
 3. Start the launcher by double-click (Windows) or `./c2-launcher` (Linux), with a
    working directory outside the extracted folder. Confirm bundled recipes appear.
-4. Create a New instance, select a user-supplied base folder, save and reopen it.
+4. Press **+ New**, choose a user-supplied base folder on the Base game page, save and reopen it.
    Check a wrong base is rejected, then choose the matching base and press Play.
 5. Register/select a hunter, enter a hunt, move/aim/fire, check sound, return to the
    menu and restart. Confirm settings/saves persist and the base is unchanged.

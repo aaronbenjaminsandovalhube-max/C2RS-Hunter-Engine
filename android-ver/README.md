@@ -38,7 +38,8 @@ balance are all fine), then **Build** > **Android**. Put `c2rs.apk` (from
 when running the launcher from this tree.
 
 - **Build Android package** writes `<output>/<instance>/`: `c2rs.apk` and `files/`
-  (`game/`, plus `balance.toml` if the instance has a balance). Install the APK,
+  (`game/`, plus `balance.toml` if the instance has a balance and `offer-survival` if its
+  Survival mode is on). Install the APK,
   start it once, then copy the contents of `files/` to
   `Android/data/io.github.c2rs/files/`.
 - **Name on the phone** (optional, per instance): empty, the package is the shared
@@ -83,6 +84,7 @@ adb push addons  /sdcard/Android/data/io.github.c2rs/files/addons   # optional
 | `game/` | your PC Carnivores 2 game or the game built from your mobile APK, alone or with standalones combined beside it (required) |
 | `addons/` | add-on folders, combined over the game in name order (optional; prefix numbers to set the order) |
 | `balance.toml` | prices and scores, as the launcher's balance editor writes them (optional) |
+| `offer-survival` | empty file written when the instance's Survival mode is on: the menus offer survival (optional; a game built from a mobile APK always does) |
 | `c2rs/` | saves, settings and combined games, made by the app |
 | `c2rs-recovery/` | [recovery copies](../docs/PLAYING.md#recovery-copies) of a hunt that couldn't be saved |
 | `c2rs.log` | the log, started fresh at each launch |

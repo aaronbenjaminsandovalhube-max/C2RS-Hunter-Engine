@@ -219,7 +219,11 @@ impl Launcher {
                 Dialog::Dhc(p) => {
                     if let Some(on) = Self::dhc_hint_ui(ui, "Turn on and play", "Play as it is") {
                         let p = p.clone();
-                        self.dhc_hint_answer(&p, on);
+                        // A failed settings write keeps its message: the
+                        // game is not started over it.
+                        if !self.dhc_hint_answer(&p, on) {
+                            d = Dialog::Review(p);
+                        }
                         done = true;
                     }
                 }

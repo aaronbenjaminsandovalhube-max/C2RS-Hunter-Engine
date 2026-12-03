@@ -32,6 +32,9 @@ pub const MAX_PICKS: usize = 8;
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
 pub const BALANCE_FILE: &str = "balance.toml";
+/// Empty marker file: the instance offers survival (`--offer-survival`);
+/// the launcher's Android package writes it.
+pub const SURVIVAL_FILE: &str = "offer-survival";
 pub const RECOVERY_DIR: &str = "c2rs-recovery";
 
 /// The `c2-pc` arguments for the files in `root`; an error says what is
@@ -59,6 +62,9 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     let balance = root.join(BALANCE_FILE);
     if balance.is_file() {
         args.extend(["--balance".into(), path_arg(&balance)]);
+    }
+    if root.join(SURVIVAL_FILE).is_file() {
+        args.push("--offer-survival".into());
     }
     Ok(args)
 }
@@ -242,6 +248,16 @@ mod tests {
         assert!(!modded.contains(&"--balance".to_string()));
         std::fs::write(root.join(BALANCE_FILE), "")?;
         assert!(launch_args(&root)?.contains(&"--balance".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn survival_is_offered_when_the_package_says_so() -> Result<()> {
+        let root = temp("survival");
+        std::fs::create_dir_all(root.join(GAME_DIR))?;
+        assert!(!launch_args(&root)?.contains(&"--offer-survival".to_string()));
+        std::fs::write(root.join(SURVIVAL_FILE), "")?;
+        assert!(launch_args(&root)?.contains(&"--offer-survival".to_string()));
         Ok(())
     }
 

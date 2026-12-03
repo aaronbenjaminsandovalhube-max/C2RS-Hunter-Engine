@@ -111,3 +111,30 @@ fn no_new_instance_is_written_over_a_file() {
         },
     );
 }
+
+#[test]
+fn closing_the_window_removes_a_never_saved_instance() {
+    isolated(
+        "new_instance::closing_the_window_removes_a_never_saved_instance",
+        |s| {
+            let (mut w, copy) = cloned(s);
+            w.app.close_window();
+            assert!(!copy.exists(), "removed with the window");
+        },
+    );
+}
+
+#[test]
+fn closing_the_window_keeps_a_saved_instance() {
+    isolated(
+        "new_instance::closing_the_window_keeps_a_saved_instance",
+        |s| {
+            let (mut w, copy) = cloned(s);
+            rename(&mut w, "kept");
+            w.click("Save");
+            rename(&mut w, "edited");
+            w.app.close_window();
+            assert!(copy.exists(), "saved once: kept");
+        },
+    );
+}

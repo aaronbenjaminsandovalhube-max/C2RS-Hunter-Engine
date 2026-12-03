@@ -2,8 +2,8 @@
 
 Extract the entire archive into a writable folder. Keep the executables and
 `recipes/` together. Start `c2-launcher.exe` on Windows, or `./c2-launcher` on
-Linux. Create a **New instance**, choose your own game folder containing
-`HUNTDAT`, save, and press **Play**. No game or mod data is included.
+Linux. Press **+ New**, name the instance, choose your own game folder containing
+`HUNTDAT` on its **Base game** page, save, and press **Play**. No game or mod data is included.
 Saves and settings use the normal per-user c2rs data directory.
 
 The host tools include the launcher, PC engine, experimental VR engine, cooker,

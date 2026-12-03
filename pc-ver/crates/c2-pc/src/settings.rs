@@ -2,7 +2,7 @@
 //! `c2rs.cfg` in the data folder: the render distance, fog, blood and the
 //! death camera.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The last loaded or stored resolution slider, for the frame loop.
@@ -253,6 +253,40 @@ fn path() -> PathBuf {
     crate::save::data_dir().join("c2rs.cfg")
 }
 
+/// Whether the settings file at `file` may be overwritten. A file that
+/// exists but cannot be read as text (damaged, or not ours) is copied to
+/// `<name>.unreadable` first so a save never destroys it; when that copy
+/// fails the file is left alone and the save is skipped (`false`).
+fn keep_unreadable(file: &Path) -> bool {
+    match std::fs::read_to_string(file) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => {
+            let mut name = file.as_os_str().to_owned();
+            name.push(".unreadable");
+            let backup = PathBuf::from(name);
+            if backup.exists() {
+                return true; // an earlier unreadable copy is already kept
+            }
+            match std::fs::copy(file, &backup) {
+                Ok(_) => {
+                    tracing::warn!(
+                        "settings file unreadable ({e}); kept a copy as {}",
+                        backup.display()
+                    );
+                    true
+                }
+                Err(c) => {
+                    tracing::warn!(
+                        "settings file unreadable ({e}) and could not be copied ({c}); not overwriting it"
+                    );
+                    false
+                }
+            }
+        }
+    }
+}
+
 impl PcSettings {
     /// The saved settings, or the defaults (nothing changed from the
     /// original) if there are none or they can't be read.
@@ -385,6 +419,9 @@ impl PcSettings {
         }
         // A newer write supersedes one still waiting.
         let mut pending = crate::save::pending::lock(crate::save::pending::queue());
+        if !keep_unreadable(&path()) {
+            return;
+        }
         match std::fs::write(path(), &text) {
             Ok(()) => pending.settings_written(),
             Err(e) => {
@@ -479,6 +516,26 @@ impl PcSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_settings_file_is_kept_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("c2rs-cfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("c2rs.cfg");
+        // Missing and readable files may be written over.
+        assert!(keep_unreadable(&file));
+        std::fs::write(&file, "fog = 1\n").unwrap();
+        assert!(keep_unreadable(&file));
+        assert!(!dir.join("c2rs.cfg.unreadable").exists());
+        // Invalid UTF-8 cannot be read as text: a copy is kept.
+        std::fs::write(&file, [0xff, 0xfe, 0x00, 0x80]).unwrap();
+        assert!(keep_unreadable(&file));
+        assert_eq!(
+            std::fs::read(dir.join("c2rs.cfg.unreadable")).unwrap(),
+            [0xff, 0xfe, 0x00, 0x80]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn controller_settings_default_and_parse_explicit_preferences() {

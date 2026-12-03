@@ -127,7 +127,7 @@ impl Launcher {
         help(
             ui,
             "Off by default; each instance has its own. On, the game's menus offer survival (the main menu and the DHC OS \
-             terminal) on PC, Windows packages, the 3DS and the Wii U. Rebuild console packs \
+             terminal) on PC, Windows and Android packages, the 3DS and the Wii U. Rebuild console packs \
              after changing it. A standalone game without Mount Ravan or the shotgun holds its \
              survival on its last area with its third weapon. A game built from your APK always \
              offers it.",

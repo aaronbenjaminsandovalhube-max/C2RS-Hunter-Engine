@@ -53,6 +53,20 @@ impl Launcher {
         }
     }
 
+    /// The window is closing: an instance still open in the editor that was
+    /// never saved goes, as with Cancel.
+    pub(super) fn close_window(&mut self) {
+        let unsaved = self
+            .ui
+            .recipe_edit
+            .take_if(|e| e.unsaved_file.is_some())
+            .and_then(|e| Some((e.path, e.unsaved_file?)));
+        if let Some((path, written)) = unsaved {
+            self.remove_unsaved(&path, &written);
+            self.save();
+        }
+    }
+
     /// Cancel on a never saved instance: its file and what the launcher
     /// kept for it removed, if the file is still as `written`.
     pub(super) fn remove_unsaved(&mut self, path: &Path, written: &[u8]) {

@@ -268,6 +268,22 @@ fn android_warns_about_a_base_game_with_no_game_data() {
     assert!(app.android_base_problem(&used(Some(apk))).is_none());
 }
 
+#[test]
+fn a_greyed_build_button_says_why() {
+    let mut app = launcher();
+    app.cfg.recipe = None;
+    assert!(app.build_blocker(true).unwrap().contains("instance"));
+    app.cfg.recipe = Some(RecipeUse {
+        path: PathBuf::from("r.toml"),
+        game: None,
+        overlays: None,
+        folders: Default::default(),
+        on: true,
+    });
+    assert!(app.build_blocker(false).unwrap().contains("output folder"));
+    assert!(app.build_blocker(true).is_none());
+}
+
 /// Play Vanilla, Remove and Restore defaults are separate operations: only
 /// the last two write the recipe, each changing its own section only.
 mod play_vanilla {

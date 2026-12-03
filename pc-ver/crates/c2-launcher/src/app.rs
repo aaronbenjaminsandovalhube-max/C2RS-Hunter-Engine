@@ -405,6 +405,20 @@ impl Launcher {
         }
     }
 
+    /// Why a package build button is greyed out, in a sentence under it:
+    /// a task running, no saved instance in use, or no output folder.
+    fn build_blocker(&self, output_set: bool) -> Option<&'static str> {
+        if self.busy() {
+            Some("Waiting for the running task to finish.")
+        } else if self.active_recipe().is_none() {
+            Some("Choose a saved instance first (Home page).")
+        } else if !output_set {
+            Some("Choose an output folder first.")
+        } else {
+            None
+        }
+    }
+
     fn dropped(&mut self, files: Vec<PathBuf>) {
         if files.is_empty() {
             return;
@@ -520,6 +534,9 @@ impl eframe::App for Launcher {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.close_window();
+        }
         self.poll_job();
         self.dropped(dropped);
         self.fix_step();

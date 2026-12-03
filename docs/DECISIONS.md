@@ -10144,3 +10144,18 @@ its title). The ammunition is now one choice, `PcSettings::ammo_count` (`ammo_co
 default, options row "Ammo as count (6/6)", shown only in an APK base like Rifle sway): bullet pictures or the
 count, both at the top left, with the compass moved below them. Other games are unchanged. The right mouse button
 now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is bound to an action or the map is open.
+
+## 2026-12-03 — First-run leftovers
+
+- **Unreadable `c2rs.cfg`.** A settings file that exists but cannot be read as text (not found is a normal first
+  run) is copied to `c2rs.cfg.unreadable` before the next save writes over it. If the copy fails, the save is
+  skipped and logged, so the file is never destroyed. An earlier `.unreadable` copy is not replaced.
+- **DHC OS hint.** A failed write of the terminal switch no longer marks the instance as asked (it is asked at the
+  next Play) and the game is not started over the error message.
+- **Closing the window removes a never-saved instance**, as Cancel does (same checks: only when the file is still
+  as written). Decided by the maintainer.
+- **Android survival.** The Android app takes no arguments, so the Survival switch travels as an empty
+  `files/offer-survival` marker written by the launcher's package and pushed by Install over adb; `c2-android`
+  turns it into `--offer-survival`. A game built from an APK already offers survival.
+- **Greyed build buttons** (Windows, Android) say why underneath: a task running, no saved instance in use, or no
+  output folder. The Android page shows nothing else for a missing instance.

@@ -71,10 +71,8 @@ impl Launcher {
             }
             ui.add_space(8.0);
         }
-        let ready = !self.busy()
-            && self.active_recipe().is_some()
-            && self.cfg.android_out.is_some()
-            && problem.is_none();
+        let blocker = self.build_blocker(self.cfg.android_out.is_some());
+        let ready = blocker.is_none() && problem.is_none();
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(ready, egui::Button::new("Build Android package"))
@@ -93,6 +91,9 @@ impl Launcher {
                 self.ui.adb_confirm = true;
             }
         });
+        if let Some(why) = blocker {
+            ui.label(RichText::new(why).color(theme::dim()));
+        }
         self.adb_confirm(ui.ctx());
         self.engine_confirm(ui.ctx());
         help(
@@ -348,6 +349,7 @@ impl Launcher {
             .windows(2)
             .find(|p| p[0] == "--balance")
             .map(|p| PathBuf::from(&p[1]));
+        let survival = !self.survival_args().is_empty();
         // The APK is relabelled and given the game's launcher icon: as an
         // app of its own when named, else as the shared app. Without the
         // SDK's tools only a name needs them.
@@ -393,8 +395,16 @@ impl Launcher {
                         apk
                     }
                 };
-                crate::android::package(&work, &base, &apk, balance.as_deref(), &app_id, &out)
-                    .map_err(|e| e.to_string())?;
+                crate::android::package(
+                    &work,
+                    &base,
+                    &apk,
+                    balance.as_deref(),
+                    survival,
+                    &app_id,
+                    &out,
+                )
+                .map_err(|e| e.to_string())?;
                 let game = out.join("files/game");
                 match crate::hands::bake(&game, &crate::hands::player()) {
                     Ok(0) => {}

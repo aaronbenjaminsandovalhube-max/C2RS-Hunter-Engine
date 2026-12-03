@@ -5,7 +5,26 @@
 
 use super::*;
 
+/// The `equip` bits the setup lists now: the four accessories, plus the
+/// lights, binoculars and scuba gear where offered.
+fn offered_mask(dynamic_time: bool, scuba: bool) -> u32 {
+    gear_order(dynamic_time, scuba)
+        .into_iter()
+        .fold(0, |m, bit| m | 1 << bit)
+}
+
+/// Reads a kept `equip` value, dropping the bits the setup no longer offers.
+/// Every gear bit is kept, not only the four accessories.
+fn recalled_equip(text: &str, fallback: u32, offered: u32) -> u32 {
+    text.parse::<u32>().map_or(fallback, |e| e & offered)
+}
+
 impl Menu {
+    /// The gear bits this setup offers.
+    fn offered_gear(&self) -> u32 {
+        offered_mask(self.pc.dynamic_time != 0, scuba_offered())
+    }
+
     /// The file of the signed-in hunter's last hunt, in the game's saves.
     fn last_hunt_file(&self) -> Option<std::path::PathBuf> {
         let name: String = self
@@ -80,7 +99,7 @@ impl Menu {
                 }
                 "time" => c.time = v.parse::<usize>().unwrap_or(c.time).min(2),
                 "observer" => c.observer = v == "1",
-                "equip" => c.equip = v.parse().unwrap_or(c.equip) & 15,
+                "equip" => c.equip = recalled_equip(v, c.equip, self.offered_gear()),
                 "dino" => {
                     if let Some(i) = self.columns[1].names.iter().position(|n| n == v) {
                         c.dinos.set(i);
@@ -109,5 +128,27 @@ impl Menu {
         }
         // An area whose island rules changed since keeps what it allows.
         self.prune_island();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The later gear bits (lights, binoculars, scuba) come back, not only
+    /// the four accessories.
+    #[test]
+    fn recalled_equip_keeps_high_gear_bits() {
+        let all = 0b1111_1111;
+        let offered = offered_mask(true, true);
+        assert_eq!(recalled_equip(&all.to_string(), 0, offered), all & offered);
+        assert_eq!(
+            recalled_equip("240", 0, offered) & 0xF0,
+            240 & offered & 0xF0
+        );
+        // Gear the setup does not offer now is dropped.
+        let offered = offered_mask(false, false);
+        assert_eq!(recalled_equip("255", 0, offered) & (16 | 32 | 128), 0);
+        assert_eq!(recalled_equip("junk", 5, offered), 5);
     }
 }

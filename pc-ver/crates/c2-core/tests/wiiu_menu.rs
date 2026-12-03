@@ -1113,6 +1113,83 @@ fn terminal_lists_scroll_and_pick() {
     assert_eq!(m.page, Page::Title);
 }
 
+/// The DHC OS setup pages split the screens: the GamePad keeps the lists and
+/// their taps, the TV shows the file large beside a read-only echo of the
+/// picks that follows the focus, so either screen alone can play the setup.
+#[test]
+fn terminal_setup_pages_split_the_screens() {
+    use menu::setup_tv::{TV_INFO, TV_PICKS};
+    let Some(mut m) = terminal_menu() else {
+        return;
+    };
+    m.input(A);
+    let draw = |m: &Menu, s: Surface| {
+        let pitch = 1280;
+        let mut px = vec![0u8; pitch * 720 * 4];
+        m.draw(&mut ui::Canvas::new(&mut px, pitch, 1280, 720), s);
+        px
+    };
+    for page in [Page::Area, Page::Animals, Page::Gear] {
+        assert_eq!(m.page, page);
+        assert_ne!(
+            draw(&m, Surface::Tv),
+            draw(&m, Surface::GamePad),
+            "{page:?}"
+        );
+        // GamePad: touch-sized rows clear of the info panel, inside the canvas.
+        for (id, r) in m.items() {
+            assert!(
+                r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= 1280.0 && r.y + r.h <= 720.0,
+                "{id:?} {r:?}"
+            );
+            if matches!(id, Id::Area(_) | Id::Animal(_) | Id::Weapon(_)) {
+                assert!(r.h >= 40.0 && r.x + r.w <= 800.0, "{id:?} {r:?}");
+            }
+        }
+        // TV: the focus is always echoed while it is on a list, whatever
+        // the list's own scroll; the echo stays in its panel, no overlaps.
+        let mut seen = 0;
+        for step in 0..70 {
+            let tv = m.tv_rows();
+            assert!(!tv.is_empty(), "{page:?} step {step}");
+            for (k, (id, r)) in tv.iter().enumerate() {
+                assert!(
+                    r.x >= TV_PICKS.x && r.x + r.w <= TV_PICKS.x + TV_PICKS.w,
+                    "{id:?} {r:?}"
+                );
+                assert!(
+                    r.y >= TV_PICKS.y && r.y + r.h <= TV_PICKS.y + TV_PICKS.h,
+                    "{id:?} {r:?}"
+                );
+                assert!(r.x >= TV_INFO.x + TV_INFO.w, "{id:?} under the file panel");
+                if let Some((_, next)) = tv.get(k + 1) {
+                    assert!(r.y + r.h <= next.y, "{id:?} overlaps the next row");
+                }
+            }
+            if !matches!(m.focus, Id::Back | Id::Next) {
+                seen += 1;
+                assert!(
+                    tv.iter().any(|(id, _)| *id == m.focus),
+                    "{page:?} step {step}: focus {:?} not echoed",
+                    m.focus
+                );
+            }
+            m.input(DOWN);
+        }
+        assert!(seen > 0);
+        shot(&m, "setup-split");
+        m.input(R);
+    }
+    // Toggling a pick changes the TV without any touch: the buttons do it all.
+    m.input(L);
+    m.input(L);
+    assert_eq!(m.page, Page::Area);
+    let tv0 = draw(&m, Surface::Tv);
+    m.input(DOWN);
+    m.input(A);
+    assert_ne!(tv0, draw(&m, Surface::Tv));
+}
+
 /// The Field Guide (DHC OS title only): the GamePad lists the animals and
 /// areas, the TV shows the focused file; the filters narrow the list, B
 /// steps back to the list and then to the title.

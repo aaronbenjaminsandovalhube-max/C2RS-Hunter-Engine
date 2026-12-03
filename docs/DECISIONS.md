@@ -597,6 +597,16 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
   is no profiles list. In the terminal title it is the last button, as on the 3DS.
 - Supersedes the "Wii U: not changed" line of the 2026-11-16 launcher entry once slice 1 ships.
 
+## 2026-12-03 — Wii U DHC OS setup pages: GamePad lists, TV file
+
+- With the terminal look, the area, animal and weapon pages draw per surface (`Surface`). The GamePad keeps
+  the lists and every touch target (rows 48 logical units tall, a 36-unit scroll strip). The TV has no touch
+  targets: it shows the focused row's picture and file text large beside a read-only echo of the picks that
+  follows the focus (`menu_setup_tv.rs`), and the summary with the earnings factor. The Wii U setup has no
+  prices, so there is no budget line. Either screen alone completes the setup on buttons.
+- The two layouts share one dirty-rectangle set; a focus or scroll change on these pages redraws the whole
+  content band so both surfaces stay in step.
+
 ## 2026-11-19 — A one-time launcher notice for recipes made before 0.8.0
 
 - The species registry is on for every instance from 0.8.0 (D40), so recipes made earlier can build

@@ -10264,7 +10264,7 @@ and IDs, errors and a complete example. `MODDING.md` keeps each feature's behavi
 
 Corrections applied from the review: `verify` checks the base game and hashes only; overlays and standalones
 are used whole; the launcher, not `c2-pc` or `c2-cook`, applies `[settings.balance]`, `menu`, `offer_survival`,
-`pictures` and `tuning`; `c2-cook --recipe` drops weapon restrictions and species answers; a weapon name that
+`pictures` and `tuning`; `c2-cook --recipe` dropped weapon restrictions and species answers (fixed in the next entry); a weapon name that
 matches more than one weapon picks the first (`#2` names the second) and only an unknown name stops the build;
 blood and death animation locks need schema 3 (older builds refuse the recipe); secret dinos per map is locked
 on the 3DS; flee limits are read on every platform that has the option; hand rules do not reach consoles.
@@ -10273,10 +10273,9 @@ Code changes: the validator no longer warns that `priority = "custom"` falls bac
 warns that Wii U and VR ignore flee limits (both read them when the player turns bounded fleeing on).
 `c2-pc recipe ... --balance` is refused instead of ignored.
 
-Not changed, listed in `TODO.md` under the recipe documentation item: `recipe verify` passes recipes that
-`build` refuses; the launcher hides a recipe that fails to load; `c2-cook --recipe` ignores restrictions and
-species answers; silent no-op entries (empty `files`, duplicate ids, map groups without `enabled`). Each needs a
-decision on severity before it turns a working recipe into an error.
+Open when this entry was written and settled in the next entry: `recipe verify` passed recipes that `build` refuses;
+the launcher hid a recipe that failed to load; `c2-cook --recipe` ignored restrictions and species answers; silent
+no-op entries (empty `files`, duplicate ids, map groups without `enabled`) passed.
 
 ## 2026-12-03 — Recipe defects settled: verify, the launcher list, c2-cook, silent no-ops
 

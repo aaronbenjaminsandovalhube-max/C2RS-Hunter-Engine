@@ -592,7 +592,6 @@ dependencies = [
 name = "c2-launcher"
 version = "0.8.6"
 dependencies = [
- "anyhow",
  "c2-formats",
  "c2-mods",
  "c2-vfs",

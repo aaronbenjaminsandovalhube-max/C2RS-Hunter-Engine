@@ -129,13 +129,41 @@ impl HuntView {
                     sprites.extend(dot(ccx, ccy, me));
                 }
                 // Teleporting: the marker, and when it can go.
+                let touch = self.map_touch_mode();
                 if let Some((x, z)) = self.map_cursor {
                     let (mx, my) = (x / 1024.0, z / 1024.0);
-                    for (dx, dy) in [(-3.0, 0.0), (3.0, 0.0), (0.0, -3.0), (0.0, 3.0), (0.0, 0.0)] {
-                        sprites.extend(dot(mx + dx, my + dy, [1.0, 1.0, 1.0, 1.0]));
+                    if touch {
+                        // By touch: the radar circle's silhouette round the
+                        // spot tapped (no marker to drag).
+                        if let Some((x, z)) = self.teleport_pick {
+                            let c = (x / 1024.0 + 1.0, z / 1024.0 + 1.0);
+                            sprites.extend(sector(
+                                &self.hud,
+                                c,
+                                r,
+                                (0.0, std::f32::consts::PI),
+                                (ox, oy),
+                                scale,
+                                [1.0, 1.0, 1.0, 0.3],
+                            ));
+                            for i in 0..64 {
+                                let a = i as f32 / 64.0 * std::f32::consts::TAU;
+                                sprites.extend(dot(
+                                    c.0 + a.cos() * r,
+                                    c.1 + a.sin() * r,
+                                    [1.0, 1.0, 1.0, 0.9],
+                                ));
+                            }
+                        }
+                    } else {
+                        for (dx, dy) in
+                            [(-3.0, 0.0), (3.0, 0.0), (0.0, -3.0), (0.0, 3.0), (0.0, 0.0)]
+                        {
+                            sprites.extend(dot(mx + dx, my + dy, [1.0, 1.0, 1.0, 1.0]));
+                        }
                     }
                     // The spot picked: a circle.
-                    if let Some((x, z)) = self.teleport_pick {
+                    if let (Some((x, z)), false) = (self.teleport_pick, touch) {
                         let (cx, cy) = (x / 1024.0, z / 1024.0);
                         for i in 0..24 {
                             let a = i as f32 / 24.0 * std::f32::consts::TAU;
@@ -153,7 +181,9 @@ impl HuntView {
                         (None, ms, _) if ms > 0 => {
                             format!("Teleport ready in {}s", (ms + 999) / 1000)
                         }
+                        (None, _, Some(_)) if touch => "Relocate: go to the circle".into(),
                         (None, _, Some(_)) => "Enter: teleport to the circle".into(),
+                        _ if touch => "Tap a spot to relocate to".into(),
                         _ => "Click a spot to teleport to".into(),
                     };
                     let px = 8.0 * (screen.1 as f32 / 480.0).max(1.0).round();
@@ -233,7 +263,9 @@ impl HuntView {
                         .filter_map(|s| self.map_viewport.project(s, &self.hud)),
                 );
                 sprites.extend(decorations);
-                if self.setup.pc.map_zoom != 0
+                if touch {
+                    self.draw_relocate((ox, oy, 256.0 * scale), screen, sprites);
+                } else if self.setup.pc.map_zoom != 0
                     || self.hunt.can_teleport()
                     || self.hunt.deploying().is_some()
                 {

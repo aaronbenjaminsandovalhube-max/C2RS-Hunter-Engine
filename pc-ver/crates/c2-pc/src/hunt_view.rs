@@ -45,6 +45,7 @@ mod lights;
 pub(crate) use lights::bought as lights_bought;
 mod load;
 mod map;
+mod map_touch;
 mod map_viewport;
 mod new_hunt;
 mod picker;
@@ -59,6 +60,7 @@ pub(crate) mod variants;
 #[cfg(test)]
 mod view_tests;
 
+use map_touch::{map_tap, MapTap};
 use picker::{Pick, HOLD_TO_PICK};
 use trophy::Ask;
 

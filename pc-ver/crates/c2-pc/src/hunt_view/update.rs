@@ -407,7 +407,10 @@ impl HuntView {
         } else if again {
             self.restart_hunt();
         }
-        if pressed(k.show) || pad.pressed(Pad::Draw) {
+        // The right mouse button draws the weapon too, unless it is bound.
+        let right_draws =
+            !self.hunt.map_mode && !self.key_bound(keys::VK_RBUTTON) && pressed(keys::VK_RBUTTON);
+        if pressed(k.show) || right_draws || pad.pressed(Pad::Draw) {
             self.pending.toggle_weapon = true;
         }
         // Y: the next carried weapon (on the exit prompt: restart).
@@ -470,10 +473,26 @@ impl HuntView {
         hin.controls.jump = keys::held(input, k.jump);
         hin.controls.crouch = keys::held(input, k.crouch);
         hin.fire = false;
-        if keys::pressed(input, k.fire) || pad.pressed(Pad::Fire) {
+        let touch = self.map_touch_mode();
+        let mut go = input.pressed(KeyCode::Enter) || pad.pressed(Pad::Jump);
+        if touch {
+            // A tap chooses the spot; RELOCATE goes.
+            let rect = self.map_viewport.rect;
+            let tap = rect.and_then(|r| map_tap(&input.taps, r, |p| self.map_viewport.point_at(p)));
+            match tap {
+                Some(MapTap::Spot([u, v])) => {
+                    self.teleport_pick =
+                        Some(((u * extent).clamp(lo, hi), (v * extent).clamp(lo, hi)));
+                }
+                Some(MapTap::Relocate) if self.teleport_pick.is_none() => {
+                    self.message = Some(("Tap the map to choose a spot".into(), 2.0));
+                }
+                Some(MapTap::Relocate) => go = true,
+                None => {}
+            }
+        } else if keys::pressed(input, k.fire) || pad.pressed(Pad::Fire) {
             self.teleport_pick = Some((x, z));
         }
-        let go = input.pressed(KeyCode::Enter) || pad.pressed(Pad::Jump);
         if let (Some((px, pz)), true) = (self.teleport_pick, go && !self.hunt.show_exit()) {
             let msg = match self.hunt.request_teleport(self.view.area(), px, pz) {
                 Ok(()) => "Teleporting...".to_string(),

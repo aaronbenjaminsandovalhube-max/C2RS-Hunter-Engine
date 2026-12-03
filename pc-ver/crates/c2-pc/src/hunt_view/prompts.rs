@@ -176,6 +176,8 @@ impl HuntView {
             } else {
                 &[("RB", "Close")]
             }
+        } else if self.touch_last && teleport {
+            &[("Tap", "Mark"), ("Relocate", "Go")]
         } else if self.pad_last {
             &[
                 ("D-pad / R-stick", "Move"),

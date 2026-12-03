@@ -117,23 +117,56 @@ pub enum Ask {
     FromOldSetup,
 }
 
+/// A recipe file that does not load: left off the home screen, and named
+/// there with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unloadable {
+    /// The path under the recipes folder, as [`Item::shown`].
+    pub shown: String,
+    pub reason: String,
+}
+
 #[derive(Default)]
 pub struct List {
     pub dir: PathBuf,
     pub items: Vec<Item>,
+    /// The recipes under the folder that failed to load.
+    pub unloadable: Vec<Unloadable>,
     looked: bool,
+}
+
+/// The reason a recipe did not load, without the file's own path (the
+/// list names it).
+fn reason(e: &c2_mods::ModError) -> String {
+    match e {
+        c2_mods::ModError::Manifest { message, .. } => message.clone(),
+        other => other.to_string(),
+    }
 }
 
 impl List {
     pub fn refresh(&mut self, cfg: &Config) {
-        self.dir = crate::config::recipes_dir();
-        self.items = recipe::find_recipes(&self.dir)
-            .into_iter()
-            .filter_map(|path| {
-                let r = Recipe::load(&path).ok()?;
-                Some(Item::new(path, &self.dir, r, cfg))
-            })
-            .collect();
+        self.scan(crate::config::recipes_dir(), cfg);
+    }
+
+    /// Reads every recipe under `dir`.
+    fn scan(&mut self, dir: PathBuf, cfg: &Config) {
+        self.dir = dir;
+        self.items.clear();
+        self.unloadable.clear();
+        for path in recipe::find_recipes(&self.dir) {
+            match Recipe::load(&path) {
+                Ok(r) => self.items.push(Item::new(path, &self.dir, r, cfg)),
+                Err(e) => self.unloadable.push(Unloadable {
+                    shown: path
+                        .strip_prefix(&self.dir)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                    reason: reason(&e),
+                }),
+            }
+        }
         self.looked = true;
     }
 
@@ -181,6 +214,18 @@ impl List {
             }
         });
         ui.add_space(6.0);
+        for u in &self.unloadable {
+            ui.label(
+                RichText::new(format!(
+                    "Not shown: {} does not load. {}",
+                    u.shown, u.reason
+                ))
+                .color(theme::red()),
+            );
+        }
+        if !self.unloadable.is_empty() {
+            ui.add_space(6.0);
+        }
         let in_use = cfg.recipe.as_ref().map(|r| r.path.clone());
         grid::show(ui, &self.items, in_use.as_deref(), mode, busy, &mut ask);
         ask
@@ -282,6 +327,27 @@ mod tests {
         );
         assert_eq!(Destination::builds(crate::Mode::ThreeDs).len(), 1);
         assert_eq!(Destination::builds(crate::Mode::WiiU).len(), 1);
+    }
+
+    #[test]
+    fn a_recipe_that_fails_to_load_is_listed_with_its_reason() {
+        let dir = std::env::temp_dir().join(format!("c2rs-unloadable-{}", std::process::id()));
+        let sub = dir.join("mine");
+        std::fs::create_dir_all(&sub).expect("dir");
+        std::fs::write(dir.join("good.toml"), "[recipe]\nid = \"good\"\n").expect("good");
+        std::fs::write(
+            sub.join("bad.toml"),
+            "[recipe]\nid = \"bad\"\n[[mods]]\nid = \"m\"\n",
+        )
+        .expect("bad");
+        let mut list = List::default();
+        list.scan(dir.clone(), &Config::default());
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert_eq!(list.items.len(), 1);
+        assert_eq!(list.unloadable.len(), 1);
+        let u = &list.unloadable[0];
+        assert!(u.shown.ends_with("bad.toml") && !u.shown.contains("c2rs-unloadable"));
+        assert!(u.reason.contains("lists no files"), "{}", u.reason);
     }
 
     #[test]

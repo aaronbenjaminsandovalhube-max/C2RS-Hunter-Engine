@@ -56,6 +56,8 @@ mod species_play;
 mod texture_review;
 #[cfg(test)]
 mod texture_review_tests;
+#[cfg(test)]
+mod verify_refusals_tests;
 mod water_tint;
 mod weapons;
 

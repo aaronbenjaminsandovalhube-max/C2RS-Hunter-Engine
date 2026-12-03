@@ -213,7 +213,11 @@ fn a_standalone_instance_never_takes_the_game_tabs_overlays() {
     assert_eq!(app.recipe_game_with_overlays(&u), [triassic, own]);
     // A Carnivores 2 instance combining standalones still takes them.
     app.cfg.base = Some(c2.clone());
-    let combo = recipe("combo", "c2-vanilla", "[[standalones]]\nid = 'tri'\n");
+    let combo = recipe(
+        "combo",
+        "c2-vanilla",
+        "[[standalones]]\nid = 'tri'\n[standalones.files]\n'HUNTDAT/X.CAR' = 'sha256:00'\n",
+    );
     let u = used(combo, &c2, None);
     assert_eq!(app.recipe_game_with_overlays(&u), [c2, mee]);
 }

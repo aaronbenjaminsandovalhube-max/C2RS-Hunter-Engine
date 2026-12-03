@@ -26,6 +26,7 @@ pub mod links;
 mod morph;
 pub mod orphans;
 pub mod packed;
+pub mod pipeline;
 pub mod placement;
 pub mod preview;
 pub mod radar;

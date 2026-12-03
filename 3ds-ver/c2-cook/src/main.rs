@@ -614,28 +614,30 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
             );
         }
         let (sources, opts) = c2_mods::recipe::prepare(r, &recipe, &found, &vanilla)?;
-        let mut vfs = c2_mods::build_with(game, sources, &opts)?.vfs;
+        let mut pack = c2_mods::build_with(game, sources, &opts)?;
         // The base game's own parts left out.
-        c2_mods::standalone::leave_out::push(&mut vfs, &recipe.recipe.skip)?;
+        c2_mods::standalone::leave_out::push(&mut pack.vfs, &recipe.recipe.skip)?;
         // Predation (an advanced instance setting): `_PREDATION.TXT`.
         if let Some(p) = &recipe.settings.predation {
-            p.push(&mut vfs);
+            p.push(&mut pack.vfs);
         }
         // Custom flee limits (an Advanced setting): `_FLEE.TXT`.
         if let Some(f) = &recipe.settings.flee {
-            f.push(&mut vfs);
+            f.push(&mut pack.vfs);
         }
         // The DHC OS terminal's rules (an Advanced setting): `_DHC.TXT`.
         if let Some(d) = &recipe.settings.dhc {
             // No standalones here (refused above), so no residents.
-            d.push(&mut vfs, &[])?;
+            d.push(&mut pack.vfs, &[])?;
         }
         // World zones, player starts and extraction points: `_WORLD.TXT`.
         if let Some(w) = &recipe.settings.world {
-            w.push(&mut vfs)?;
+            w.push(&mut pack.vfs)?;
         }
+        // Weapon restrictions, as `c2-pc` applies them.
+        c2_mods::weapon_rules::push(&mut pack.vfs, &recipe.settings.weapon_restrictions)?;
         // Times of day, locked settings and spawn rules: `_RULES.TXT`.
-        recipe.settings.push_rules(&mut vfs)?;
+        recipe.settings.push_rules(&mut pack.vfs)?;
         // What looks wrong in the recipe's settings (warnings only).
         use c2_mods::validate::{validate, Names, Platform};
         let platform = if a.target.as_deref() == Some("wiiu") {
@@ -643,10 +645,12 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         } else {
             Platform::ThreeDs
         };
-        for w in validate(&recipe, Names::read(&vfs).ok().as_ref(), platform) {
+        let names = Names::read(&pack.vfs).ok();
+        for w in validate(&recipe, names.as_ref(), platform) {
             eprintln!("{}: {w}", r.display());
         }
-        return Ok(vfs);
+        species_answers(&mut pack, &recipe, &bases, names.as_ref())?;
+        return Ok(pack.vfs);
     }
     let game = &bases[..];
     if a.mods.is_empty() {
@@ -659,6 +663,70 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         .map(|m| c2_mods::load_mod(&vanilla, m))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(c2_mods::build(game, mods)?.vfs)
+}
+
+/// The recipe's species answers (identities, scores, radar dots, skins,
+/// links, Field Guide classes), applied as `c2-pc recipe build` does, and
+/// the registry they make as the game's `HUNTDAT/SPECIES.TOML` for
+/// [`species_registry`]. The recipe's own registry mode decides (active by
+/// default); a registry that can't be read from the base game leaves the
+/// answers out with a warning, as `c2-pc` does.
+fn species_answers(
+    pack: &mut c2_mods::Pack,
+    recipe: &c2_mods::recipe::Recipe,
+    bases: &[PathBuf],
+    names: Option<&c2_mods::validate::Names>,
+) -> Result<()> {
+    use c2_mods::species::{self, pipeline, settings::RegistryMode};
+    let mode = recipe.settings.species.registry;
+    let s = &recipe.settings.species;
+    if mode == RegistryMode::Off {
+        if !s.class.is_empty() {
+            eprintln!("Field Guide classes need the species registry on; not applied");
+        }
+        return Ok(());
+    }
+    let wrong = [
+        species::rarity::check(&s.rarity),
+        species::links::check(&s.link),
+    ]
+    .concat();
+    if !wrong.is_empty() {
+        bail!("{}", wrong.join("; "));
+    }
+    let registries = match species::source::from_dirs(c2_mods::variants::BASE, bases, true) {
+        Ok(r) => vec![r],
+        Err(e) => {
+            eprintln!(
+                "species registry: the base game could not be read ({e}); answers not applied"
+            );
+            return Ok(());
+        }
+    };
+    let mut unread = Vec::new();
+    let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
+    let addons = pipeline::addon_sources(pack, &others, &mut unread);
+    let merged = pack.merged.res.clone();
+    let menu = names.map(|n| n.animals.clone()).unwrap_or_default();
+    let active = mode == RegistryMode::Active;
+    let done = pipeline::apply_answers(pack, recipe, active, &registries, &addons, &merged, &menu)?;
+    let layer = pipeline::registry_layer(
+        &pack.vfs,
+        &menu,
+        &registries,
+        &addons,
+        &merged,
+        s,
+        &pipeline::BuildFacts {
+            active,
+            lost: &[],
+            generated: &done.generated,
+            changed: &done.changed,
+            overridden: &done.overridden,
+        },
+    )?;
+    pack.vfs.push("species registry", Box::new(layer));
+    Ok(())
 }
 
 /// Box-filters a square-ish RGBA8 image down by an integer factor. Alpha is

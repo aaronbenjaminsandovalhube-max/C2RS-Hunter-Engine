@@ -10277,3 +10277,28 @@ Not changed, listed in `TODO.md` under the recipe documentation item: `recipe ve
 `build` refuses; the launcher hides a recipe that fails to load; `c2-cook --recipe` ignores restrictions and
 species answers; silent no-op entries (empty `files`, duplicate ids, map groups without `enabled`). Each needs a
 decision on severity before it turns a working recipe into an error.
+
+## 2026-12-03 — Recipe defects settled: verify, the launcher list, c2-cook, silent no-ops
+
+The four defects left open by the entry above are decided and fixed.
+
+- **`recipe verify` refuses what `build` refuses.** After the base, hash and overlay checks it calls the same
+  `prepare_build` the build does, in memory (standalones are combined into a scratch folder that is removed),
+  and the same `refuse_wrong_answers` check of rarity and links. An unknown `load_order` id, a missing patch
+  file, a weapon restriction naming no weapon and a failing combine now stop `verify` with the build's own
+  message. It also prints the load warnings (unknown keys). Cost: `verify` takes as long as the merge.
+- **The launcher still hides a recipe that fails to load, and now says so.** The home screen lists each one in
+  red above the grid: its path under the recipes folder and the load error.
+- **`c2-cook --recipe` applies weapon restrictions and species answers**, for recipes without standalones
+  (those still go through `c2-pc recipe build`). The species build steps (registries, add-on sources, identity,
+  score, radar, skin and link answers, the registry file) moved from `c2-pc` to `c2_mods::species::pipeline`
+  so both tools run one implementation; `c2-pc`'s `species_cli` re-exports it. The cooker writes the registry
+  as a layer over the merged game (`registry_layer`) for its existing cooked-registry step, honouring the
+  recipe's `[settings.species] registry` (active by default) and refusing the same wrong rarity and links.
+  Cooking from a base game that cannot be read as a registry source warns and leaves the answers out, as
+  `c2-pc` does. `c2_mods` gained a `tracing` dependency for the moved code.
+- **Silent no-ops are not silent.** An entry (add-on, overlay or standalone) with no `id`, with an `id` used by
+  another entry (case ignored, across the three kinds) or with an empty `files` map makes the recipe fail to
+  load (`Recipe::check_entries`); the entry did nothing before, so a recipe that loaded was hiding a mistake.
+  `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled = true` is a warning from `validate`
+  (`settings.dhc.enabled`). Bundled recipes were checked: none has an empty entry or a repeated id.

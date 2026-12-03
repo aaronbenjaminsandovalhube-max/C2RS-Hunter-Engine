@@ -12,7 +12,7 @@ const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\
                    prices {\r\n start = 100\r\n}\r\n.\r\n";
 const MENU: &str = "menu {\r\n}\r\n.\r\n";
 
-struct Fixture {
+pub(crate) struct Fixture {
     dir: PathBuf,
 }
 
@@ -23,7 +23,7 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let dir =
             std::env::temp_dir().join(format!("c2rs-overlay-cli-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -32,7 +32,7 @@ impl Fixture {
         f
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
 
@@ -73,7 +73,7 @@ impl Fixture {
     }
 
     /// `c2-pc recipe SUB RECIPE --base game [--mods ID=FOLDER]... [more]`.
-    fn run(
+    pub(crate) fn run(
         &self,
         sub: &str,
         recipe: &Path,

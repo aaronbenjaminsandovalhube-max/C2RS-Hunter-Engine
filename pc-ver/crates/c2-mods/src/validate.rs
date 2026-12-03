@@ -465,6 +465,13 @@ fn dhc_values(r: &Recipe, warn: &mut impl FnMut(String, String)) {
             warn(key, format!("{v} is outside {lo}..={hi}; {hi} is used"));
         }
     };
+    if !s.enabled && !s.map_groups.is_empty() {
+        warn(
+            "settings.dhc.enabled".into(),
+            "[[settings.dhc.map_groups]] does nothing without `enabled = true` in [settings.dhc]"
+                .into(),
+        );
+    }
     let standalones: Vec<&str> = r.standalones.iter().map(|m| m.id.as_str()).collect();
     crate::map_group::check(&s.map_groups, &standalones, warn);
     if !s.other_maps_color.trim().is_empty() && d::parse_color(&s.other_maps_color).is_none() {
@@ -863,6 +870,17 @@ mod tests {
                 "settings.world.zones[0].shape"
             ]
         );
+    }
+
+    #[test]
+    fn map_groups_without_the_terminal_enabled_warn() {
+        let off = parse("[settings.dhc]\n[[settings.dhc.map_groups]]\nname = \"North\"\n");
+        assert!(keys(&off, Platform::Pc).contains(&"settings.dhc.enabled".to_string()));
+        let on = parse(
+            "[settings.dhc]\nenabled = true\n[[settings.dhc.map_groups]]\nname = \"North\"\n",
+        );
+        assert!(!keys(&on, Platform::Pc).contains(&"settings.dhc.enabled".to_string()));
+        assert!(keys(&parse("[settings.dhc]\n"), Platform::Pc).is_empty());
     }
 
     #[test]

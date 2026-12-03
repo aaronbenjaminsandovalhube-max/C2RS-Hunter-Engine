@@ -341,6 +341,52 @@ pub fn species_mode(shadow: bool, active: bool, off: bool) -> Option<SpeciesMode
     }
 }
 
+/// What refuses a build before any file is read: custom rarity that does not
+/// total 100 (R13) and cross-mod links that cannot hold. `recipe verify`
+/// makes the same check, with the rest of what `build` refuses
+/// ([`refuse_what_build_refuses`]).
+fn refuse_wrong_answers(recipe_path: &Path, r: &c2_mods::recipe::Recipe) -> Result<()> {
+    let mut wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
+    wrong.extend(c2_mods::species::links::check(&r.settings.species.link));
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        bail!("{}: {}", recipe_path.display(), wrong.join("; "))
+    }
+}
+
+/// Everything else a build refuses, found by making the game in memory the
+/// way `build` does ([`prepare_build`]) and writing nothing but the
+/// combined standalones, in a folder removed afterwards: an id in
+/// `load_order` that no add-on has, a missing patch file, a weapon
+/// restriction naming no weapon, a combine that fails, and so on. Call it
+/// when [`verify`] found every file in place.
+fn refuse_what_build_refuses(
+    recipe_path: &Path,
+    r: &c2_mods::recipe::Recipe,
+    found: &Verified,
+    bases: &[PathBuf],
+    species: SpeciesMode,
+    before: Option<&c2_mods::species::packed::Packed>,
+) -> Result<()> {
+    refuse_wrong_answers(recipe_path, r)?;
+    let scratch = crate::save::data_dir().join(format!("verify-{}", std::process::id()));
+    let made = prepare_build(
+        recipe_path,
+        r.clone(),
+        found,
+        bases,
+        None,
+        &scratch,
+        species,
+        before,
+    );
+    // Only the combined standalones were written; a leftover is not an error.
+    let _ = std::fs::remove_dir_all(&scratch);
+    made.map(|_| ())
+        .map_err(|e| anyhow::anyhow!("`recipe build` would refuse this recipe: {e:#}"))
+}
+
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
 /// `species`: the command line's registry gate, which wins when given;
@@ -373,12 +419,7 @@ pub fn build_recipe(
         r
     };
     let species = species.unwrap_or(r.settings.species.registry);
-    // Custom rarity that does not total 100 refuses the build (R13).
-    let mut wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
-    wrong.extend(c2_mods::species::links::check(&r.settings.species.link));
-    if !wrong.is_empty() {
-        bail!("{}: {}", recipe_path.display(), wrong.join("; "));
-    }
+    refuse_wrong_answers(recipe_path, &r)?;
     let s = &r.settings.species;
     if species != SpeciesMode::Active && !(s.rarity.is_empty() && s.link.is_empty()) {
         tracing::warn!(
@@ -511,7 +552,6 @@ pub fn prepare_build(
     before: Option<&c2_mods::species::packed::Packed>,
 ) -> Result<Prepared> {
     let mut unread = Vec::new();
-    let mut unresolved = Vec::new();
     // The recipe's own overlays, when it lists them, over the given game.
     let bases =
         c2_mods::recipe::recipe_folders(&r, bases, &found.overlays, &found.accepted_overlays)
@@ -659,110 +699,21 @@ pub fn prepare_build(
         crate::species_cli::lost_ids(before, &all, &r.settings.species)
     };
     crate::species_cli::print_rebinds(&lost);
-    let mut generated = Vec::new();
-    let mut changed = Vec::new();
-    let mut overridden = Vec::new();
-    if species == SpeciesMode::Active {
-        let menu = names
-            .as_ref()
-            .map(|n| n.animals.clone())
-            .unwrap_or_default();
-        let ids = crate::species_cli::apply_identity(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &menu,
-            &r.settings.rules.hidden,
-            &r.settings.species,
-        )
-        .context("species registry: resolving menu identities")?;
-        for line in ids.report().lines() {
-            tracing::info!("species registry: {line}");
-        }
-        unresolved = ids
-            .entries
-            .iter()
-            .filter(|e| {
-                matches!(
-                    e.identity,
-                    c2_mods::species::identity::Identity::Unresolved(_)
-                )
-            })
-            .map(|e| e.name.clone())
-            .collect();
-        changed = ids
-            .entries
-            .iter()
-            .filter(|e| e.write.is_some() && !e.by_user)
-            .filter_map(|e| Some((e.variant.as_ref()?.0.clone(), e.today?)))
-            .collect();
-        overridden = ids.overrides();
-        crate::species_cli::apply_scores(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species.score,
-        )
-        .context("species registry: species scores")?;
-        generated = crate::species_cli::apply_skins(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species,
-        )
-        .context("species registry: skin entries")?;
-        crate::species_cli::apply_radar(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species.radar,
-        )
-        .context("species registry: radar dots")?;
-        // Cross-mod links' members leave the hunt menu (P9), and so do menu
-        // entries the recipe's answers leave without an animal (D53).
-        let mut hide = crate::species_cli::link_hidden(
-            &pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species.link,
-            &menu,
-        )
-        .context("species registry: cross-mod links")?;
-        if !hide.is_empty() {
-            tracing::info!(
-                "species registry: linked, off the hunt menu: {}",
-                hide.join(", ")
-            );
-        }
-        let emptied = ids.emptied_menu_names(&menu);
-        if !emptied.is_empty() {
-            tracing::info!(
-                "species registry: no animal left, off the hunt menu: {}",
-                emptied.join(", ")
-            );
-        }
-        for n in emptied {
-            if !hide.contains(&n) {
-                hide.push(n);
-            }
-        }
-        if !hide.is_empty() {
-            let mut s = r.settings.clone();
-            s.rules.hidden.extend(hide);
-            s.push_rules(&mut pack.vfs)?;
-        }
-    } else if !r.settings.species.score.is_empty() {
-        tracing::warn!(
-            "{}: species scores ([[settings.species.score]]) need the species registry active; \
-             not applied",
-            recipe_path.display()
-        );
-    }
+    let c2_mods::species::pipeline::Answered {
+        generated,
+        changed,
+        overridden,
+        unresolved,
+    } = crate::species_cli::apply_answers(
+        &mut pack,
+        &r,
+        species == SpeciesMode::Active,
+        &registries,
+        &addons,
+        &merged,
+        names.as_ref().map(|n| &n.animals[..]).unwrap_or_default(),
+    )
+    .with_context(|| format!("{}", recipe_path.display()))?;
     // Named in the build report, so a build without them, an older c2-pc's
     // too, replaces this build's folder and its `_GUIDE.TXT` with it.
     if species == SpeciesMode::Active && !r.settings.species.class.is_empty() {
@@ -870,12 +821,16 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
     match sub.as_str() {
         "verify" => {
             let p = first()?;
-            let r = c2_mods::recipe::Recipe::load(&p)?;
+            let (r, warnings) = c2_mods::recipe::Recipe::load_checked(&p)?;
+            for w in warnings {
+                println!("  warning: {w}");
+            }
             let dirs = mods_dirs(&r, &a.mods)?;
             let found = verify(&p, &r, bases, &dirs, a.accept_base, &a.accept_overlays)?;
             // A previous build's species IDs this one no longer has.
             let pack_dir = recipe_pack_dir(&p, false);
-            if let Some(before) = crate::species_cli::previous(&pack_dir) {
+            let before = crate::species_cli::previous(&pack_dir);
+            if let Some(before) = &before {
                 if let Ok(games) = Verified::roots(&found.games) {
                     let ids = r.standalones.iter().map(|m| m.id.clone());
                     let games: Vec<(String, PathBuf)> = ids.zip(games).collect();
@@ -892,7 +847,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                     let (regs, _) = species_registries(&bases, &games);
                     let regs: Vec<&c2_mods::species::Registry> = regs.iter().collect();
                     let lost =
-                        crate::species_cli::lost_ids(Some(&before), &regs, &r.settings.species);
+                        crate::species_cli::lost_ids(Some(before), &regs, &r.settings.species);
                     crate::species_cli::print_rebinds(&lost);
                 }
             }
@@ -900,12 +855,13 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                 bail!("{e}")
             }
             found.overlay_roots()?;
-            if found.complete() {
-                println!("everything matches; `recipe build` will work");
-                Ok(())
-            } else {
+            if !found.complete() {
                 bail!("some mods are missing or different")
             }
+            let species = a.species.unwrap_or(r.settings.species.registry);
+            refuse_what_build_refuses(&p, &r, &found, bases, species, before.as_ref())?;
+            println!("everything matches; `recipe build` will work");
+            Ok(())
         }
         "build" => {
             let p = first()?;

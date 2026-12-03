@@ -39,9 +39,11 @@ c2-pc recipe build  recipes/my-pack.toml --base PATH/TO/GAME --mods downloads --
 sharing. It sets `base = "c2-vanilla"` unless you give `--base-id`. `--overlay DIR` and `--standalone DIR` pin
 those folders whole.
 
-`verify` checks the base game and file hashes only. A recipe that passes can still fail to build (an id in
-`load_order` that no mod has, a missing patch file, a weapon restriction naming no weapon), and `verify` does
-not report unknown keys. Run `recipe build` to check the rest.
+`verify` checks the base game and the file hashes, then makes the game in memory as `build` does and stops at
+anything `build` refuses: an id in `load_order` that no mod has, a missing patch file, a weapon restriction
+naming no weapon, custom rarity that does not total 100. A recipe that passes `verify` builds. It prints the
+warnings of the load (unknown keys); the build's own setting warnings appear only when you build. For a recipe
+with standalones, `verify` combines them in a scratch folder under the data folder and removes it.
 
 ## A minimal recipe
 
@@ -124,8 +126,8 @@ and map groups. Other sections match the plain name, so one entry covers every a
   the entry.
 - `[missions]` at the top level is reserved: accepted, reported and ignored. Write
   `[[settings.world.missions]]`.
-- A setting that needs `enabled = true` does nothing without it; the build warns for most (not for
-  `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled`).
+- A setting that needs `enabled = true` does nothing without it; the build warns for most, including
+  `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled`.
 - Strings default to empty, lists and maps to empty, booleans to false, optional values to unset.
 
 ## Files: keys
@@ -155,7 +157,8 @@ and map groups. Other sections match the plain name, so one entry covers every a
 Base files `bases/<id>.toml` hold `[base] id, note, credit, url, apk` and `[files]`, and need files or `apk`.
 `c2-pc recipe base --base GAME --id ID` writes one.
 
-Two entries with one `id`, or an entry with an empty `files` map, build without a warning.
+Every entry needs a non-empty `id` that no other add-on, overlay or standalone uses (case ignored) and at least
+one file. A recipe with an unnamed or repeated id, or an entry without files, does not load.
 
 ## Settings: keys
 
@@ -189,15 +192,15 @@ hesitation and `back_angle` is unused; `[settings.pictures] bullets` is read by 
 | `[settings.balance]` | applied | ignored; `play --balance FILE` | ignored; `--balance FILE` |
 | `menu`, `offer_survival` | applied | ignored; `--offer-survival` | ignored; `--offer-survival` |
 | `[settings.pictures]`, `[settings.tuning]` | applied | ignored | ignored |
-| `[[settings.weapon_restrictions]]` | applied | applied | ignored |
+| `[[settings.weapon_restrictions]]` | applied | applied | applied |
 | `[[settings.hands]]` | PC, Android | applied | not written; consoles do not read them |
-| `[settings.species]` | applied | applied | ignored unless the game was already built |
+| `[settings.species]` | applied | applied | applied (registry on; not for standalones) |
 | `[settings.behavior]` | PC, Android | applied | not written |
 
-`recipe build --balance FILE` is refused. For a recipe without standalones the launcher hands the recipe to
-`c2-cook`, so a 3DS or Wii U build made by the launcher also drops weapon restrictions and species answers. To
-keep them, build the game with `c2-pc recipe build` and cook the built folder with `--game`. A recipe with
-standalones is merged by `c2-pc` first and keeps them.
+`recipe build --balance FILE` is refused. `c2-cook --recipe` applies weapon restrictions and species answers
+(identities, scores, radar dots, skins, links, Field Guide classes) as `c2-pc` does, for a recipe without
+standalones, and refuses the same wrong answers (rarity not totalling 100). A recipe with standalones is merged
+by `c2-pc` first (`c2-pc recipe build`, then `c2-cook --game`).
 
 Opening a recipe in the launcher replaces `offer_survival`, `advanced_dhc_ui`, `pictures`, `tuning` and
 balance with the recipe's values, unset meaning off, automatic or empty. An unset `menu`, `three_ds_target` or
@@ -215,14 +218,15 @@ balance with the recipe's values, unset meaning off, automatic or empty. An unse
 | `[[resolve]]`, `[[patches]]` | | yes |
 
 Saving keeps comments and order. Keys the build does not know are removed. The launcher lists only recipes
-that parse, have a `[recipe]` table and load; a recipe that fails to load disappears from the home screen
-without a message. Importing the recipe, or dropping the file on the window, shows the error.
+that have a `[recipe]` table and load. A recipe that fails to load is left off the grid and named in red above
+it with the reason; importing the recipe, or dropping the file on the window, shows the same error.
 
 ## Errors and fixes
 
 | Message or symptom | Fix |
 |---|---|
-| The instance vanished from the launcher | The file no longer loads. Drop it on the window to read the error |
+| `Not shown: FILE does not load` on the home screen | Fix what the reason names (it is the load error) and press Refresh |
+| `lists no files` or `is used by more than one entry` | Give every add-on, overlay and standalone its own id and its files |
 | `TOML parse error ... duplicate key` | A table such as `[settings.rules]` appears twice. Merge them |
 | `unknown key '...' ignored` | Check the spelling and which table the line sits in: a key after `[[...]]` belongs to that entry |
 | `missing field 'name'` (or `weights`) | The entry needs that key |
@@ -412,3 +416,4 @@ The guides describe the current source. These behaviours are not in the latest t
 | Hidden World items leave every menu | shown as restricted |
 | An emptied menu entry is hidden | stays listed |
 | Unsafe recipe paths refused | narrower rules |
+| `verify` stops at what `build` refuses; empty `files` and repeated ids refused; `c2-cook --recipe` applies restrictions and species answers; the launcher names a recipe it cannot load | each is passed silently |

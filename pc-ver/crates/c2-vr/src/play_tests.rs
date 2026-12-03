@@ -276,7 +276,8 @@ fn without_pinned_overlays_the_overlay_folders_are_loaded() {
     // `--mods`.
     let recipe = s.recipe(
         &[],
-        "\n[[mods]]\nid = \"m\"\n\n[[standalones]]\nid = \"s\"\n",
+        "\n[[mods]]\nid = \"m\"\n[mods.files]\n\"HUNTDAT/A.CAR\" = \"sha256:00\"\n\n\
+         [[standalones]]\nid = \"s\"\n[standalones.files]\n\"HUNTDAT/B.CAR\" = \"sha256:00\"\n",
     );
     for mods in [&[][..], &["--mods", "m=/nowhere"]] {
         let more = [&["--overlay", me.as_str()], mods].concat();

@@ -282,7 +282,7 @@ fn a_search_hit_replaces_a_remembered_folder_still_being_checked() {
     let hit = dir.join("downloads").join("Some Mod");
     std::fs::create_dir_all(&stale).unwrap_or_else(|e| panic!("{e}"));
     std::fs::create_dir_all(&hit).unwrap_or_else(|e| panic!("{e}"));
-    let r = "[recipe]\nid = \"t\"\nname = \"T\"\n\n[[mods]]\nid = \"some-mod\"\n";
+    let r = "[recipe]\nid = \"t\"\nname = \"T\"\n\n[[mods]]\nid = \"some-mod\"\n[mods.files]\n\"HUNTDAT/X.CAR\" = \"sha256:00\"\n";
     let path = dir.join("t.toml");
     std::fs::write(&path, r).unwrap_or_else(|e| panic!("{e}"));
     let mut p = Page::open(&path, None, Vec::new(), Vec::new()).unwrap_or_else(|e| panic!("{e}"));

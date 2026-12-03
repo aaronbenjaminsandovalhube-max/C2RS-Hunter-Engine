@@ -231,10 +231,14 @@ base = "c2-vanilla"
 id = "raptors"
 folder = "raptors"   # the folder name
 credit = "Someone"
+[mods.files]
+"HUNTDAT/A.CAR" = "sha256:00"
 
 [[mods]]
 id = "maps"   # second
 folder = "maps"
+[mods.files]
+"HUNTDAT/B.CAR" = "sha256:00"
 
 [settings.predation]
 enabled = true   # carnivores hunt herbivores

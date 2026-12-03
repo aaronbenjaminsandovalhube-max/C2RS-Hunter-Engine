@@ -73,6 +73,8 @@ id = "standalone-variants"
 
 [[standalones]]
 id = "game-a"
+[standalones.files]
+"HUNTDAT/_RES.TXT" = "sha256:00"
 
 [[variants]]
 id = "raptor"

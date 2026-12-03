@@ -133,6 +133,7 @@ mod tests {
             .any(|a| a == ["--mods", "addon=downloads/mod with spaces"]));
         source.standalones.push(c2_mods::recipe::RecipeMod {
             id: "standalone".into(),
+            files: [("HUNTDAT/X.CAR".to_string(), "sha256:00".to_string())].into(),
             ..Default::default()
         });
         std::fs::write(&recipe.path, source.to_toml()).expect("combined fixture");

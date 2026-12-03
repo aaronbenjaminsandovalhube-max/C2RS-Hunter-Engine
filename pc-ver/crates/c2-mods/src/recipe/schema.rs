@@ -70,6 +70,7 @@ impl Recipe {
             _ => {}
         }
         r.check_paths().map_err(invalid)?;
+        r.check_entries().map_err(invalid)?;
         let warnings = ignored
             .into_iter()
             .map(|p| {
@@ -188,7 +189,8 @@ mod tests {
     fn unknown_keys_load_with_a_warning_each() {
         let text = format!(
             "{MIN}colour = \"red\"\n[settings]\nmenu = \"mod\"\nfuture = 3\n\
-             [[mods]]\nid = \"m\"\ncredit = \"c\"\nurl = \"u\"\nextra = true\n"
+             [[mods]]\nid = \"m\"\ncredit = \"c\"\nurl = \"u\"\nextra = true\n\
+             [mods.files]\n\"HUNTDAT/A.CAR\" = \"sha256:00\"\n"
         );
         let (r, w) = Recipe::parse_checked(&text).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(r.settings.menu, "mod");

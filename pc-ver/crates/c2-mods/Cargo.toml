@@ -19,6 +19,7 @@ serde_ignored.workspace = true
 toml_edit.workspace = true
 sha2.workspace = true
 png.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 zip.workspace = true

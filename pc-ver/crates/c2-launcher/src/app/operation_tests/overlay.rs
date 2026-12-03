@@ -19,7 +19,7 @@ pub(super) fn instance(
     let path = t.0.join("r.toml");
     std::fs::write(
         &path,
-        "[recipe]\nid = 'r'\n\n[[overlays]]\nid = 'me'\n\n[overlays.files]\n",
+        "[recipe]\nid = 'r'\n\n[[overlays]]\nid = 'me'\n\n[overlays.files]\n'HUNTDAT/X.CAR' = 'sha256:00'\n",
     )
     .unwrap();
     // Empty files, not executable: a step fails as it starts, its command

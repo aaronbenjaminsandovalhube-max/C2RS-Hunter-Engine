@@ -348,7 +348,13 @@ fn fix_missing_reports_the_downloads_and_the_base_together() {
             let path = recipe(&dir, "sa");
             base_list(&dir, b"sa");
             let text = std::fs::read_to_string(&path).unwrap();
-            std::fs::write(&path, format!("{text}[[mods]]\nid = 'absent'\n")).unwrap();
+            std::fs::write(
+                &path,
+                format!(
+                    "{text}[[mods]]\nid = 'absent'\n[mods.files]\n'HUNTDAT/X.CAR' = 'sha256:00'\n"
+                ),
+            )
+            .unwrap();
             let mut w = Window::past_notices(scratch);
             remember(&mut w, &path, Some(game(&dir.join("game"), b"zz")));
             let note = fixed(&mut w, &path);

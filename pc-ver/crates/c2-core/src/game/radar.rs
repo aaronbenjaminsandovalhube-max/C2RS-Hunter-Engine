@@ -10,7 +10,11 @@
 //!
 //! Precedence, first match wins: tracker hit; picked animal; authored
 //! `radar = TRUE`; unmarked huntable (the "Secret dinos on radar" setting);
-//! swimmer (a setting). A picked animal that also carries an authored mark
+//! swimmer (a setting). Three data marks of this rewrite (`radarHide`,
+//! `radarAlways`, `radarDotR/G/B`, written by the species registry's radar
+//! choices) act around that order: hidden beats everything (no dot, not even
+//! a tracker's); always adds a dot where none results; a dot colour replaces
+//! the colour of any dot but a tracker's. A picked animal that also carries an authored mark
 //! keeps the author's colour and "?".
 
 use crate::dino::Character;
@@ -55,6 +59,13 @@ pub struct RadarInput {
     pub swimmer: bool,
     /// The water setting.
     pub water: bool,
+    /// `radarHide`: no dot at all, before every other rule.
+    pub hidden: bool,
+    /// `radarAlways`: a dot even where no other rule gives one.
+    pub always: bool,
+    /// `radarDotR/G/B`: the colour of whatever dot results (not a
+    /// tracker's).
+    pub dot_rgb: Option<[u8; 3]>,
 }
 
 /// The "Secret dinos on radar" setting (a lock, `_RULES.TXT`
@@ -84,6 +95,23 @@ impl Default for RadarPolicy {
 
 /// The dot an animal gets, or `None` when it is not on the radar.
 pub fn classify(i: &RadarInput, policy: RadarPolicy) -> Option<RadarDot> {
+    if i.hidden {
+        return None;
+    }
+    let mut d = classify_kind(i, policy).or_else(|| {
+        i.always.then_some(RadarDot {
+            kind: RadarKind::Authored,
+            rgb: i.rgb,
+            mystery: i.mystery,
+        })
+    })?;
+    if d.kind != RadarKind::Tracked && i.dot_rgb.is_some() {
+        d.rgb = i.dot_rgb;
+    }
+    Some(d)
+}
+
+fn classify_kind(i: &RadarInput, policy: RadarPolicy) -> Option<RadarDot> {
     let dot = |kind, rgb, mystery| Some(RadarDot { kind, rgb, mystery });
     if let Some(rgb) = i.tracked {
         return dot(RadarKind::Tracked, Some(rgb), false);
@@ -151,9 +179,21 @@ impl Hunt {
                 huntable: self.is_huntable(c),
                 swimmer: self.is_swimmer(c),
                 water,
+                hidden: tuning.is_some_and(|t| t.radar_hide),
+                always: tuning.is_some_and(|t| t.radar_always),
+                dot_rgb: tuning.and_then(|t| t.radar_dot_rgb),
             },
             policy,
         )
+    }
+
+    /// Whether `c` is drawn on the radar without the radar equipment
+    /// (`radarAlways`); the caller still skips a dead animal.
+    pub fn radar_always(&self, c: &Character) -> bool {
+        self.herd
+            .species
+            .get(c.ctype)
+            .is_some_and(|s| s.tuning.radar_always && !s.tuning.radar_hide)
     }
 }
 
@@ -310,6 +350,75 @@ mod tests {
             };
             assert_eq!(classify(&unmarked, p), want);
         }
+    }
+
+    #[test]
+    fn a_hidden_animal_has_no_dot_whatever_else_says() {
+        let all = RadarInput {
+            tracked: Some([1, 2, 3]),
+            picked: true,
+            authored: Some(true),
+            rgb: Some(PURPLE),
+            always: true,
+            hidden: true,
+            ..huntable()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(classify(&all, p), None);
+        }
+    }
+
+    #[test]
+    fn a_dot_colour_replaces_the_colour_of_any_dot_but_a_trackers() {
+        let skin = RadarInput {
+            authored: Some(true),
+            rgb: Some(PURPLE),
+            mystery: true,
+            dot_rgb: Some([0, 200, 0]),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify(&skin, ON),
+            dot(RadarKind::Authored, Some([0, 200, 0]), true)
+        );
+        let secret = RadarInput {
+            authored: None,
+            ..skin
+        };
+        assert_eq!(
+            classify(
+                &RadarInput {
+                    huntable: true,
+                    ..secret
+                },
+                ON
+            ),
+            dot(RadarKind::Secret, Some([0, 200, 0]), false)
+        );
+        let tracked = RadarInput {
+            tracked: Some([1, 2, 3]),
+            ..skin
+        };
+        assert_eq!(
+            classify(&tracked, ON),
+            dot(RadarKind::Tracked, Some([1, 2, 3]), false)
+        );
+    }
+
+    #[test]
+    fn always_gives_a_dot_where_no_rule_does_and_keeps_the_others() {
+        let plain = RadarInput {
+            always: true,
+            ..Default::default()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(classify(&plain, p), dot(RadarKind::Authored, None, false));
+        }
+        let picked = RadarInput {
+            picked: true,
+            ..plain
+        };
+        assert_eq!(classify(&picked, ON), dot(RadarKind::Picked, None, false));
     }
 
     #[test]

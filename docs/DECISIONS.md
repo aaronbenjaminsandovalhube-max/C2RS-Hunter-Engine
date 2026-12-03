@@ -10172,3 +10172,22 @@ now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is b
   black model. Weapons and misc models are unchanged (some have no texture of their own).
 - **Repair.** A stale add-on is not patched; it is rebuilt from the APK (`c2-pc mobile`) and its recipe hashes
   updated.
+
+## 2026-12-03 — Radar dots set in the Variant manager
+
+- **Problem.** An alternate skin whose own `_RES.TXT` entry carries `radar = TRUE` and a colour (Anachronous: purple)
+  shows that dot on the map and radar, and nothing in the recipe could change it.
+- **Answer.** `[[settings.species.radar]]` (`id` = a skin's variant ID or a species ID; `dot` = `"none"` or
+  `"#rrggbb"`, absent: the game's own; `always` = true) is set in the Variant manager: a "Radar dot" picker (Same as
+  the game's, Custom colour, No dot) on every skin row, and an "Always show on radar" box per dinosaur. An active
+  build writes the answers into the built `_RES.TXT` as `radarDotR/G/B`, `radarHide = TRUE` and
+  `radarAlways = TRUE` (`c2_mods::species::radar`); the original engine ignores them. The authored `radar` mark is
+  never rewritten, because on a roaming animal it also names a hunt-menu category.
+- **Rules** (`c2_core::game::radar::classify`). No dot beats every other rule, a tracker's included, whatever the
+  radar or "Secret dinos on radar" settings say. A dot colour replaces the colour of any dot except a tracker's.
+  Always adds a dot (the authored colour, else the secret blue) where no rule gives one, and the map draws it without
+  the radar equipment; a dead animal never shows. Always on a species marks all its skins; a skin set to No dot stays
+  hidden.
+- **Limits.** Only skins with an entry of their own in the built game can differ from their dinosaur; a model-only
+  skin spawns as its dinosaur's entry and shares its dot. The Add window does not ask: a skin is set on its row after
+  it is added. Only the PC map reads the new keys so far; the 3DS and Wii U maps do not draw radar dots yet.

@@ -334,8 +334,13 @@ fn index(b: &Block, key: &str) -> Option<usize> {
 
 /// `radR/radG/radB` (`atoi`, each a byte), `None` when none is given.
 fn radar_rgb(b: &Block) -> Option<[u8; 3]> {
+    rgb_keys(b, ["radR", "radG", "radB"])
+}
+
+/// Three colour keys (`atoi`, each a byte), `None` when none is given.
+fn rgb_keys(b: &Block, keys: [&str; 3]) -> Option<[u8; 3]> {
     let ch = |k: &str| b.get(&[k]).map(c_atoi);
-    let (r, g, bl) = (ch("radR"), ch("radG"), ch("radB"));
+    let [r, g, bl] = keys.map(ch);
     (r.is_some() || g.is_some() || bl.is_some())
         .then(|| [r, g, bl].map(|v| v.unwrap_or(0).clamp(0, 255) as u8))
 }
@@ -374,6 +379,9 @@ pub fn tuning(b: &Block) -> Tuning {
         radar: flag(b, "radar"),
         radar_rgb: radar_rgb(b),
         mystery: flag(b, "Mystery") == Some(true),
+        radar_dot_rgb: rgb_keys(b, ["radarDotR", "radarDotG", "radarDotB"]),
+        radar_hide: flag(b, "radarHide") == Some(true),
+        radar_always: flag(b, "radarAlways") == Some(true),
         mee_ai,
         source_ai: b.get(&["sourceAi"]).map(c_atoi),
         // A missing bound is 0, as the engine's zeroed entry has it.

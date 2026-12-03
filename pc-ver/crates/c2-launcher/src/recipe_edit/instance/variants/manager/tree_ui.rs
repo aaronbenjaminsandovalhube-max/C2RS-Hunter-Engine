@@ -145,7 +145,7 @@ fn dino_ui(
             let all = ui.data(|x| x.get_temp::<bool>(key)).unwrap_or(false);
             let n = if all { d.skins.len() } else { FIRST };
             for k in d.skins.iter().take(n) {
-                skin_row(ui, src, d, k, acts);
+                skin_row(ui, ctx.s, src, d, k, acts);
             }
             if d.skins.len() > n {
                 let more = d.skins.len() - n;
@@ -170,6 +170,7 @@ fn dino_ui(
                     .flat_map(|s| &s.species)
                     .find(|sp| &sp.id == id)
             };
+            review::always_ui(ui, ctx.s, &d.species, acts);
             for sp in d.species.iter().filter_map(species) {
                 review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
             }
@@ -187,7 +188,14 @@ fn dino_ui(
         });
 }
 
-fn skin_row(ui: &mut egui::Ui, src: &Source, d: &Dino, k: &tree::Skin, acts: &mut Vec<Act>) {
+fn skin_row(
+    ui: &mut egui::Ui,
+    s: &c2_mods::species::settings::SpeciesSettings,
+    src: &Source,
+    d: &Dino,
+    k: &tree::Skin,
+    acts: &mut Vec<Act>,
+) {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
         ui.label(RichText::new(&k.label).color(theme::text()));
@@ -222,6 +230,7 @@ fn skin_row(ui: &mut egui::Ui, src: &Source, d: &Dino, k: &tree::Skin, acts: &mu
             if b.clicked() {
                 acts.push(Act::Remove(k.id.clone()));
             }
+            review::skin_dot_ui(ui, s, &k.id, acts);
         });
     });
 }

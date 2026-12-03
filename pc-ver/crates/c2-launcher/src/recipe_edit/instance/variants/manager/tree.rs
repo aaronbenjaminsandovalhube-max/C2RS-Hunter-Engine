@@ -117,7 +117,9 @@ fn skins_of(sp: &SpeciesReview, s: &SpeciesSettings, waiting: &[&str]) -> Vec<Sk
         origin: source_of(id).into(),
         model_only,
         secret: s.secret(id),
-        modified: s.skin_of(id).is_some() || s.identity_of(id).is_some(),
+        modified: s.skin_of(id).is_some()
+            || s.identity_of(id).is_some()
+            || s.radar_dot_of(id).is_some(),
         review: waiting.contains(&id),
     };
     sp.variants
@@ -185,6 +187,7 @@ pub(crate) fn build(
                         s.score_of(i).is_some()
                             || s.rarity_of(i).is_some()
                             || s.class_of(i).is_some()
+                            || s.radar_always_of(i)
                     })
                     || s.merged_into(&ids[0]).is_some()
                     || s.merge_of(&ids[0]).is_some(),

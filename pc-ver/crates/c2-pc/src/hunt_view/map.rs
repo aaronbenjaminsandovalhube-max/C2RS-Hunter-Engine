@@ -219,7 +219,8 @@ impl HuntView {
                     let Some(d) = self.hunt.radar_dot(c, water) else {
                         continue;
                     };
-                    if d.kind != RadarKind::Tracked && (!self.hunt.opts.radar || c.health <= 0) {
+                    let carried = self.hunt.opts.radar || self.hunt.radar_always(c);
+                    if d.kind != RadarKind::Tracked && (!carried || c.health <= 0) {
                         continue;
                     }
                     let color = match (d.rgb, d.kind) {

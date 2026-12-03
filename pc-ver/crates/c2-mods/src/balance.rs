@@ -471,7 +471,7 @@ pub fn read(vfs: &Vfs) -> Result<Balance, ModError> {
 }
 
 /// Sets the last `key` entry, or adds one.
-fn set(entries: &mut Vec<Entry>, key: &str, value: String) {
+pub(crate) fn set(entries: &mut Vec<Entry>, key: &str, value: String) {
     match entries
         .iter_mut()
         .rev()

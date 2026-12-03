@@ -22,9 +22,11 @@ use crate::theme;
 mod estimates;
 mod guide_class;
 mod links;
+mod radar;
 mod rarity;
 
 pub(super) use guide_class::guide_class_ui;
+pub(super) use radar::{always_ui, skin_dot_ui};
 
 /// One read: the folder, its `SPECIES.TOML`'s time, what it held.
 type Read = (PathBuf, Option<SystemTime>, Result<Option<Review>, String>);
@@ -74,6 +76,10 @@ pub(super) enum Act {
     Identity(String, Option<MenuChoice>),
     /// A species' Field Guide class (`None`: the game's own).
     GuideClass(String, Option<c2_mods::species::guide_class::GuideClass>),
+    /// A skin's radar dot (`None`: the game's own).
+    RadarDot(String, Option<c2_mods::species::radar::Dot>),
+    /// A species' "always on the radar".
+    RadarAlways(String, bool),
     Score(ScoreChoice),
     Rarity(String, Option<RarityChoice>),
     /// The recipe's links, replaced.
@@ -138,6 +144,8 @@ pub(super) fn apply(r: &mut Recipe, acts: Vec<Act>, fix: &mut Option<(String, St
             }
             Act::Identity(v, c) => s.set_identity(&v, c),
             Act::GuideClass(sp, c) => s.set_class(&sp, c),
+            Act::RadarDot(id, d) => s.set_radar_dot(&id, d),
+            Act::RadarAlways(id, on) => s.set_radar_always(&id, on),
             Act::Rebind(old, new) => s.rebind(&old, &new),
             Act::Dismiss(old) => s.dismiss(&old),
             Act::ForgetLost(old) => s.forget_lost(&old),
@@ -197,7 +205,7 @@ pub(super) fn with_ctx<T>(
 
 /// What every row reads.
 pub(super) struct Ctx<'a> {
-    s: &'a SpeciesSettings,
+    pub(super) s: &'a SpeciesSettings,
     menu: &'a [(String, String, usize)],
     /// The recipe's legacy Balance scores, by animal name.
     legacy: &'a [(String, f32)],

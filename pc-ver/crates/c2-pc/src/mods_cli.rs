@@ -714,6 +714,14 @@ pub fn prepare_build(
             &r.settings.species,
         )
         .context("species registry: skin entries")?;
+        crate::species_cli::apply_radar(
+            &mut pack,
+            &registries,
+            &addons,
+            &merged,
+            &r.settings.species.radar,
+        )
+        .context("species registry: radar dots")?;
         // Cross-mod links' members leave the hunt menu (P9), and so do menu
         // entries the recipe's answers leave without an animal (D53).
         let mut hide = crate::species_cli::link_hidden(

@@ -28,6 +28,7 @@ pub mod orphans;
 pub mod packed;
 pub mod placement;
 pub mod preview;
+pub mod radar;
 pub mod rarity;
 pub mod rebind;
 pub mod report;

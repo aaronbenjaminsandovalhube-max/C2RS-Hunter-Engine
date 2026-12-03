@@ -673,6 +673,36 @@ pub fn apply_scores(
     Ok(written.len())
 }
 
+/// The recipe's radar dot choices (active builds only;
+/// [`c2_mods::species::radar`]), written into a new `_RES.TXT` layer.
+pub fn apply_radar(
+    pack: &mut c2_mods::Pack,
+    registries: &[Registry],
+    addons: &[AddonSource],
+    merged: &ResTxt,
+    choices: &[c2_mods::species::radar::RadarChoice],
+) -> Result<usize> {
+    const RES: &str = "HUNTDAT/_RES.TXT";
+    if choices.is_empty() {
+        return Ok(0);
+    }
+    let mut res = read_res(&pack.vfs, RES)?;
+    let (p, _) = packed_for(&res, registries, addons, merged);
+    let (written, notes) = c2_mods::species::radar::apply(&p, choices, &mut res);
+    for n in notes {
+        tracing::warn!("species registry: {n}");
+    }
+    for w in &written {
+        tracing::info!("species registry: radar dot of #{} {}", w.index, w.id);
+    }
+    if !written.is_empty() {
+        let mut layer = c2_vfs::MemBackend::new();
+        layer.insert(RES, res.write().into_bytes());
+        pack.vfs.push("species registry: radar", Box::new(layer));
+    }
+    Ok(written.len())
+}
+
 /// Entries for model-only skins (D44, active builds only;
 /// [`c2_mods::species::skins`]): a copy of each chosen skin's species'
 /// default entry with its model, appended in a new `_RES.TXT` layer.

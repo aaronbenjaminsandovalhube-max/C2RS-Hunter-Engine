@@ -95,6 +95,16 @@ pub struct Tuning {
     pub radar_rgb: Option<[u8; 3]>,
     /// `Mystery = TRUE`: drawn as a "?" on the radar.
     pub mystery: bool,
+    /// `radarDotR/G/B` (this rewrite's, written by the species registry's
+    /// radar choices): the colour of whatever dot the animal gets, in place
+    /// of the data's or the kind's own. Not a tracker's.
+    pub radar_dot_rgb: Option<[u8; 3]>,
+    /// `radarHide = TRUE`: never on the radar, whatever the settings, the
+    /// tracker or the picks say.
+    pub radar_hide: bool,
+    /// `radarAlways = TRUE`: on the radar (when alive) even without the
+    /// radar equipment.
+    pub radar_always: bool,
     /// The dialect's own AI number (`info.ai` holds the family it runs as).
     pub mee_ai: Option<i32>,
     /// The AI number the animal's own game gives it, where its rules were

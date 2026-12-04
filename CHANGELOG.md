@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.8.6 — 2026-12-04
+
+The release after the v0.8.4 review. It ships updated bundled recipes, a reference for the recipe file
+format (`docs/RECIPES.md`, also in the desktop bundles) and stricter recipe checks, the DHC OS hunt
+screens on the PC, Android, 3DS and Wii U, recovery copies for hunts that can't be saved, radar choices in the Variant
+manager, and safer handling of mod folders, recipes and settings files. Saves are read as before. A
+recipe that locks blood or the death animation is written as schema 3, which older apps refuse.
+Notes: `docs/releases/v0.8.6.md`.
+
+- Recipes: _placeholder, to finalize once the updated recipes are committed: list the recipes added or
+  changed and what each one sets up._
+
 ### Changed
 
 - PC and Android: a settings change that can't be written is kept and tried again every few seconds, with
@@ -18,6 +30,60 @@
   the PC and Android menus, the 3DS and the Wii U leave them out of the map's lists, as the Advanced DHC OS
   UI already did. Picks the new map hides are dropped without being paid for. Per-map allow-lists still
   show what they leave out as restricted.
+- **Show secret dinosaurs on radar** (formerly "Secret dinos on radar") is off by default on every platform,
+  so the radar shows no blue dots for animals nothing marks, as in the original. Settings saved by an earlier
+  build keep their value; new installs and settings files without the key start off. A recipe lock still fixes
+  either value. The 3DS row reads "Secret dinos radar".
+- 3DS: the rifle no longer sways. Its controls have no way to steady the aim.
+- `c2-pc recipe verify` stops at everything `recipe build` refuses (an unknown `load_order` id, a missing patch
+  file, a weapon restriction naming no weapon, rarity or link weights not totalling 100, a failing combine),
+  with the build's message, and prints the load warnings. It now takes as long as the merge.
+- Recipes: an add-on, overlay or standalone entry with no `id`, an `id` another entry uses, or no files makes
+  the recipe fail to load; such an entry did nothing before. The launcher names each recipe it can't load, in
+  red above the grid, with the reason. `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled` warns.
+- `c2-cook --recipe` applies weapon restrictions and species answers (identities, scores, radar dots, skins,
+  links, Field Guide classes) as `c2-pc` does, for a recipe without standalones, and refuses the same wrong
+  answers. Cook a console pack again to get them.
+- `c2-pc recipe` commands refuse `--balance` instead of ignoring it. The recipe check no longer warns that
+  `priority = "custom"` falls back to the hunter, nor that the Wii U and VR ignore flee limits, and it warns
+  about `charN` condition words that name no huntable slot of the game.
+- Launcher: **Fix missing**, Settings and the recipe check page give the same advice (one mods folder, each
+  download unpacked in its own folder); the check page offers **Add a mod folder...** and lists the folders
+  searched.
+- Launcher: closing the window removes a never-saved instance, as **Cancel** does. Greyed **Build** buttons on
+  the Windows and Android pages say why.
+- Remember last hunt (PC and Android) restores the lights, binoculars and scuba gear too, where the setup
+  offers them.
+- DHC OS terminal on narrow phones: the setup, index and hunter lists use taller rows. In the compact Advanced
+  DHC OS UI the carousel's chevrons and the stage trail are larger touch targets. **DHC OS large menu text** is
+  offered on Android too, where it forces the compact sizes.
+- Advanced DHC OS UI: the dinosaur sheet shows **SIGHT**, **SCENT** and **HEARING** bars, relative to every
+  listed animal, in place of the hunt menu's own meters. The description scrolls with the wheel, the stage
+  names at the top go to that stage, the corporation's name goes to the main menu, and night vision shows
+  `EQUIP_NV.TGA` where a game ships it.
+- Wii U, DHC OS terminal: the area, animal and weapon setup pages are laid out per screen: the GamePad keeps the
+  lists and touch, the TV shows the focused entry's picture and text beside the picks so far.
+- Games built from the Android APK: the hunt's menu tab shows only while touch is in use, like the other touch
+  buttons. The ammunition is drawn top left, with the compass below and its "AREA MAP" caption removed.
+- Phone trophy rooms: every stand faces straight in from its wall.
+- The Ice Age add-on pinned by `c2-everything.toml`, `c2-all-in-one.toml` and `ice-age-android.toml` was
+  rebuilt from the APK (its Hyaenodon drew black). An Ice Age add-on imported with an earlier release no longer
+  matches: import it again with `c2-pc mobile`.
+- The repository is named C2RS-Hunter-Engine; links point there. The license file is the plain MIT text, so
+  GitHub detects it; the scope note is in the README's Legal section. The README lists more features and how to
+  contribute.
+- Launcher: a `launcher.toml` or `balance.toml` that can't be read or parsed is
+  renamed to `<name>.broken`, with a message saying what is used instead and how
+  to get the file back. Before, it silently became the defaults and the next
+  save wrote over it. Saves now replace the file whole.
+- A recipe's files are looked for at most five folders above the folder chosen
+  for an entry, and only the files the recipe lists are opened there.
+- PNG pictures of more than 8192 x 8192 pixels are not decoded.
+- Desktop bundles include the README, the playing guide, the release notes and
+  third-party license notices.
+- Release builds, CI and Windows use Rust 1.100.1. CI, Windows and Audit run on
+  pushes to `main` and on pull requests.
+- `async-executor` 1.14.1 and `clipboard-win` 5.4.3 replace yanked versions.
 
 ### Added
 
@@ -48,6 +114,29 @@
 - Variant manager: a "Field Guide class" picker on ambient and aquatic species (`[[settings.species.class]]`)
   files one as an aquatic dinosaur, water ambient or land ambient. The Field Guide only; build the game again.
   Older apps ignore the answer.
+- `docs/RECIPES.md`: the recipe file format's reference (keys, which tool applies which setting, names and IDs,
+  errors and fixes, a complete example kept loading by a test). The desktop bundles include it.
+- Variant manager, radar: a **Radar dot** picker on each skin (the game's own, a colour, or no dot) and, on each
+  dinosaur, **Always show on radar** and **All skins have same radar colour** (`[[settings.species.radar]]`
+  `dot`, `always`, `same_color`). With the last, every skin is drawn in the default skin's colour; whether it
+  shows, and its "?", stay its own. "No dot" also hides tracker hits, as the original's hidden dinosaurs were.
+  They need the species registry active and a new build, and act in games read through the Modder's Edition
+  `_RES.TXT` dialect.
+- Launcher: **Choose from list...** on each entry list of the editor adds an entry from another instance whose
+  folder still holds the listed files (checked by hash in this session), without typing the folder again.
+  Add-ons from an instance on another base are pinned again.
+- Games built from the Android APK (PC and Android): a **Rifle sway** switch, off by default as in the phone
+  game, and **Ammo as count (6/6)**, bullet pictures by default. Both rows show only in such a game.
+- Hold breath while the rifle sways: Left Ctrl on the PC, a click of the right stick on a pad (a tap still
+  cycles the lights). It steadies the aim from a 3-second reserve that refills at half speed; running dry
+  leaves the hunter winded for a moment.
+- Map on a touch screen (teleporting on): tap a spot, then **RELOCATE** at the map's bottom to go there.
+- DHC OS trophy room (PC and Android): a row of buttons to move, remove, lock and answer, by touch or click; on
+  a pad, the D-pad moves, X removes, Y locks, A and B answer.
+- 3DS: a damaged save is reported before the menu. A, then A again, deletes it (the hunter's record is kept);
+  B leaves the app with the file untouched so it can be copied off the card.
+- The 3DS cooker reports a menu picture it can't use.
+- A Feature Request form on GitHub.
 
 ### Fixed
 
@@ -151,35 +240,18 @@
 - Launcher and Android app: texts no longer ask for a base built from an APK where a PC game is accepted, or
   name controls that don't exist. The DHC OS terminal checkbox says it applies at once. Several help texts
   no longer show long gaps.
-
-### Internal
-
-- 3DS: `draw.txt` records an animal in view that could not be drawn, and why.
-- Wii U: the layouts shared by the C and Rust sides are asserted at compile time.
-
-## 0.8.6 — 2026-11-29
-
-A maintenance release after the v0.8.4 review: safer handling of mod folders,
-recipes and settings files. No save, recipe or console pack format changes.
-Notes: `docs/releases/v0.8.6.md`.
-
-### Changed
-
-- Launcher: a `launcher.toml` or `balance.toml` that can't be read or parsed is
-  renamed to `<name>.broken`, with a message saying what is used instead and how
-  to get the file back. Before, it silently became the defaults and the next
-  save wrote over it. Saves now replace the file whole.
-- A recipe's files are looked for at most five folders above the folder chosen
-  for an entry, and only the files the recipe lists are opened there.
-- PNG pictures of more than 8192 x 8192 pixels are not decoded.
-- Desktop bundles include the README, the playing guide, the release notes and
-  third-party license notices.
-- Release builds, CI and Windows use Rust 1.100.1. CI, Windows and Audit run on
-  pushes to `main` and on pull requests.
-- `async-executor` 1.14.1 and `clipboard-win` 5.4.3 replace yanked versions.
-
-### Fixed
-
+- DHC OS terminal, plain setup at the 4:3 size: the earnings ran into the tranquilizer label and the observer
+  label into **DEPLOY**.
+- DHC OS terminal: the tranquilizer question dims the whole window, not only the 4:3 canvas.
+- PC and Android: the original options screen is saved when the app is suspended or closed on it, as the
+  terminal's options already were.
+- PC and Android: a `c2rs.cfg` that exists but can't be read is copied to `c2rs.cfg.unreadable` before the next
+  save; if the copy fails, the save is skipped instead of writing over it.
+- Launcher: a failed write of the DHC OS terminal switch no longer marks the instance as asked or starts the
+  game.
+- Android: the launcher's Survival switch reaches the Android app.
+- Mobile import: a character whose texture can't be found fails the import instead of writing a black model;
+  the Ice Age Hyaenodon's texture is found under its model's internal name.
 - A linked folder pointing back into itself no longer repeats a mod's files or
   stalls a build. Linked folders are still followed.
 - A failed or interrupted combined-game export keeps the earlier one and can be
@@ -189,6 +261,14 @@ Notes: `docs/releases/v0.8.6.md`.
 
 ### Internal
 
+- 3DS: `draw.txt` records an animal in view that could not be drawn, and why.
+- Wii U: the layouts shared by the C and Rust sides are asserted at compile time.
+- `anyhow` 1.0.105, `pollster` 1.0.3, `toml` 1.2.2, `toml_edit` 0.25.21 and `zip` 9.9.0 (Dependabot updates
+  applied locally). `c2-core` and `c2-pc` no longer depend on the unused `c2-platform`.
+- The species build steps live in `c2_mods::species::pipeline`, shared by `c2-pc` and `c2-cook`; a cooker test
+  checks that a species score and radar answer reach the cooked game.
+- CI: the portable `c2-core` test builds have their imports again, and the Android lockfile lists `tracing`.
+- `CODEOWNERS` is removed; `SECURITY.md` names `cargo deny`; the Code of Conduct states a 7-day acknowledgement.
 - `c2-pc menu-parity` no longer reports a difference for an animal the Advanced
   DHC OS UI leaves off its carousel.
 - `cargo deny` checks all four workspaces; a test checks documentation links.

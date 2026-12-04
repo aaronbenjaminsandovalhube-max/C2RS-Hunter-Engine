@@ -409,7 +409,7 @@ dot = "#f064f0"                # or "none"
 
 ## Newer than the last release
 
-The guides describe the current source. These behaviours are not in the latest tagged release (v0.8.4):
+The guides describe the current source. These behaviours are new in v0.8.6; v0.8.4 and earlier builds behave as in the right column:
 
 | Behaviour | Older build |
 |---|---|

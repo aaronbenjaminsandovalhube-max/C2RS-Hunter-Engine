@@ -7,8 +7,10 @@ validated. Game and mod assets must come from the player's own copies.
 
 ## Current milestone: v0.8.6
 
-v0.8.6 is a maintenance release after a review of v0.8.4: safer handling of mod
-folders, recipes and settings files, a Steam Deck installer fix and a pinned
+v0.8.6 follows the review of v0.8.4: updated bundled recipes with a recipe format
+reference and stricter recipe checks, the DHC OS hunt screens on the PC, Android,
+3DS and Wii U, recovery copies for unsaved hunts, radar choices in the Variant
+manager, safer handling of mod folders, recipes and settings files, and a pinned
 release toolchain ([v0.8.6 notes](releases/v0.8.6.md)).
 
 v0.8.4 is the first published release of the 0.8.0 work: the Advanced DHC OS UI

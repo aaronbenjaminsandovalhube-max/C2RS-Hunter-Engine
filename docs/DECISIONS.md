@@ -10355,3 +10355,37 @@ PC and Android. Follows the 2026-11-30 entry on controller, touch and small scre
   terminal's already were. A hunt in progress is still not saved (2026-11-30, open question 17).
 - **Not covered:** display cutouts (the content has a 16-unit margin and no inset handling), CRT legibility
   and the compact skin box need a device.
+
+## 2026-12-03 — All skins of a dinosaur in one radar colour
+
+Follows "Radar dots set in the Variant manager" above.
+
+- **Answer.** `[[settings.species.radar]]` takes `same_color = true` on a species ID (absent or false: off, so
+  recipes written before load and play unchanged). It is set by the Variant manager's "All skins have same radar
+  colour" box on each dinosaur, beside "Always show on radar"; a gendered pair writes it on both species. Like the
+  other radar answers it is presentation only and keeps schema 1: an older build warns about the unknown key and
+  its launcher drops it on save. On a skin's variant ID it does nothing and the build notes it.
+- **Build.** An active build writes `radarColorOf = N` into every other skin's `_RES.TXT` entry, `N` being the
+  built game's character index of the species' default skin (`c2_mods::species::radar`). Character indices are
+  already what the registry file (`SPECIES.TOML`, the cooked `_SPECIES.TXT`) relies on, and nothing after the
+  species answers reorders characters. The original engine ignores the key.
+- **Runtime** (`c2_core::game::radar::in_species_colour`, through `Hunt::radar_dot`, so the PC, Android, 3DS and
+  Wii U maps share it). The skin's own data still decides whether it shows and its "?"; the colour and kind come
+  from classifying the same animal with the default skin's resolved tuning, so the default's authored colour, its
+  own recipe dot colour, or its kind's colour (green picked, blue secret) is drawn. Resolving at hunt load, not at
+  build, keeps per-map, per-time and per-pick colours (`overwrite` blocks) correct. A tracker hit keeps its colour,
+  "No dot" on a skin still hides it, and where the default would show no dot the skin drops its own colour for its
+  kind's. A per-skin custom colour on another skin is overridden (the build notes it; the launcher greys that
+  picker); a custom colour on the default skin becomes the whole dinosaur's.
+- **Chosen without a decision needed.** Only the colour is shared, as asked; visibility and the "?" stay per skin,
+  since they change what the player can find, not how it looks. Revisit if the "?" should follow too.
+- **Limits.** As with the other radar keys, only games read through the Modder's Edition dialect (`mee::tune`)
+  read it; skins of the original dialect carry no radar colours. Model-only skins given an entry are copies of the
+  default entry, so they already share its authored colour, but not a recipe dot colour set on the default (the
+  copies are made before the radar answers; unchanged by this entry).
+- **Tests.** `game::radar::tests` (`in_species_colour`: visibility, "?", picked, default colour, hidden, tracker,
+  own dot overridden), `game::tests::wildlife` (through `Hunt::radar_dot`, self and missing references ignored),
+  `tests/radar_authored.rs` (the key reaches `Tuning`), `c2-mods` `species::radar::tests` (key written on the other
+  skins only, once on a rebuild, note for a skin ID and for an overridden skin colour, settings and recipe round
+  trip, schema 1, older entries default off), the launcher's radar picker test, and `docs_recipes.rs` over the new
+  example in `docs/RECIPES.md`.

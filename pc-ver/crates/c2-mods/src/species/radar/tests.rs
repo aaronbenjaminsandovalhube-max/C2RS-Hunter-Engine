@@ -42,6 +42,14 @@ fn choice(id: &str, dot: Option<Dot>, always: bool) -> RadarChoice {
         id: id.into(),
         dot,
         always,
+        same_color: false,
+    }
+}
+
+fn same_color(id: &str) -> RadarChoice {
+    RadarChoice {
+        same_color: true,
+        ..choice(id, None, false)
     }
 }
 
@@ -131,4 +139,95 @@ fn settings_round_trip_and_an_unset_answer_leaves_no_table() {
     s.set_radar_dot(ALBINO, None);
     s.set_radar_always(SPECIES, false);
     assert!(s.is_empty());
+}
+
+#[test]
+fn same_colour_points_every_other_skin_at_the_default_skin() {
+    let (mut res, p) = setup();
+    let (w, notes) = apply(&p, &[same_color(SPECIES)], &mut res);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(w.len(), 1);
+    assert_eq!(w[0].id, ALBINO);
+    // The albino takes character 1's colour; its own mark stays, and the
+    // default skin itself is untouched.
+    assert_eq!(key(&res, 2, "radarColorOf").as_deref(), Some("1"));
+    assert_eq!(key(&res, 2, "radR").as_deref(), Some("240"));
+    assert_eq!(key(&res, 2, "radar").as_deref(), Some("TRUE"));
+    assert_eq!(key(&res, 1, "radarColorOf"), None);
+    // Applied twice (a rebuild over a built game): one key, not two.
+    apply(&p, &[same_color(SPECIES)], &mut res);
+    let n = res.section("characters").map_or(0, |s| {
+        s.blocks[2]
+            .entries
+            .iter()
+            .filter(|e| e.key == "radarColorOf")
+            .count()
+    });
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn same_colour_beside_a_skin_colour_notes_the_ignored_colour() {
+    let (mut res, p) = setup();
+    let c = [
+        same_color(SPECIES),
+        choice(ALBINO, Some(Dot::Color([9, 9, 9])), false),
+    ];
+    let (_, notes) = apply(&p, &c, &mut res);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains(ALBINO), "{notes:?}");
+    // Both keys are written; the hunt draws the species' colour.
+    assert_eq!(key(&res, 2, "radarColorOf").as_deref(), Some("1"));
+    assert_eq!(key(&res, 2, "radarDotR").as_deref(), Some("9"));
+}
+
+#[test]
+fn same_colour_on_a_skin_is_noted_not_applied() {
+    let (mut res, p) = setup();
+    let before = res.clone();
+    let (w, notes) = apply(&p, &[same_color(ALBINO)], &mut res);
+    assert!(w.is_empty());
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("not a dinosaur"), "{notes:?}");
+    assert_eq!(res, before);
+}
+
+#[test]
+fn same_colour_round_trips_and_defaults_off() {
+    let mut s = SpeciesSettings::default();
+    assert!(!s.radar_same_color_of(SPECIES));
+    s.set_radar_same_color(SPECIES, true);
+    let text = toml::to_string(&s).unwrap_or_else(|e| panic!("{e}"));
+    assert!(text.contains("same_color = true"), "{text}");
+    let back: SpeciesSettings = toml::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(back, s);
+    assert!(back.radar_same_color_of(SPECIES));
+    // Beside "always" on the same species, one entry holds both.
+    s.set_radar_always(SPECIES, true);
+    assert_eq!(s.radar.len(), 1);
+    s.set_radar_same_color(SPECIES, false);
+    assert!(s.radar_always_of(SPECIES) && !s.radar_same_color_of(SPECIES));
+    s.set_radar_always(SPECIES, false);
+    assert!(s.is_empty());
+    // An entry written before the option loads with it off.
+    let old: SpeciesSettings =
+        toml::from_str(&format!("[[radar]]\nid = '{SPECIES}'\nalways = true\n"))
+            .unwrap_or_else(|e| panic!("{e}"));
+    assert!(old.radar_always_of(SPECIES) && !old.radar_same_color_of(SPECIES));
+}
+
+#[test]
+fn a_recipe_with_same_colour_loads_without_warnings_and_stays_schema_1() {
+    use crate::recipe::Recipe;
+    let text = format!(
+        "[recipe]\nid = \"r\"\n[[settings.species.radar]]\nid = \"{SPECIES}\"\nsame_color = true\n"
+    );
+    let (r, warnings) = Recipe::parse_checked(&text).unwrap_or_else(|e| panic!("{e}"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(r.settings.species.radar_same_color_of(SPECIES));
+    // Presentation only, like the other radar answers.
+    assert_eq!(r.needed_schema(), 1);
+    let saved = r.to_toml();
+    assert!(saved.contains("same_color = true"), "{saved}");
+    assert_eq!(Recipe::parse(&saved).unwrap_or_else(|e| panic!("{e}")), r);
 }

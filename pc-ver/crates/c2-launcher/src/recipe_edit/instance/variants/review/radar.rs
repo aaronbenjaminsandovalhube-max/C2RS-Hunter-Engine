@@ -1,6 +1,7 @@
 //! Radar dot choices (`[[settings.species.radar]]`): the colour of a skin's
-//! map dot or no dot at all, and a dinosaur that stays on the radar when the
-//! hunter carries none. The game's own marks (an alt skin that shows purple)
+//! map dot or no dot at all, a dinosaur that stays on the radar when the
+//! hunter carries none, and a dinosaur whose skins all share its default
+//! skin's colour. The game's own marks (an alt skin that shows purple)
 //! otherwise decide.
 
 use c2_mods::species::radar::Dot;
@@ -21,11 +22,14 @@ fn label(d: Option<Dot>) -> &'static str {
     }
 }
 
-/// "Radar dot" picker for skin `id`.
+/// "Radar dot" picker for skin `id`. `shared`: the skin takes its
+/// dinosaur's colour ("All skins have same radar colour" on a skin other
+/// than the default), so a colour of its own is not offered.
 pub(in crate::recipe_edit::instance::variants) fn skin_dot_ui(
     ui: &mut egui::Ui,
     s: &SpeciesSettings,
     id: &str,
+    shared: bool,
     acts: &mut Vec<Act>,
 ) {
     let current = s.radar_dot_of(id);
@@ -38,7 +42,12 @@ pub(in crate::recipe_edit::instance::variants) fn skin_dot_ui(
                 let same = std::mem::discriminant(&current.unwrap_or(Dot::None))
                     == std::mem::discriminant(&choice.unwrap_or(Dot::None))
                     && current.is_some() == choice.is_some();
-                if ui.selectable_label(same, label(choice)).clicked() && !same {
+                let offered = !shared || !matches!(choice, Some(Dot::Color(_)));
+                let r = ui
+                    .add_enabled_ui(offered, |ui| ui.selectable_label(same, label(choice)))
+                    .inner
+                    .on_disabled_hover_text(SHARED);
+                if r.clicked() && !same {
                     acts.push(Act::RadarDot(id.into(), choice));
                 }
             }
@@ -50,8 +59,38 @@ pub(in crate::recipe_edit::instance::variants) fn skin_dot_ui(
         );
     if let Some(Dot::Color(rgb)) = current {
         let mut c = rgb;
-        if ui.color_edit_button_srgb(&mut c).changed() {
+        let r = ui
+            .add_enabled_ui(!shared, |ui| ui.color_edit_button_srgb(&mut c))
+            .inner
+            .on_disabled_hover_text(SHARED);
+        if r.changed() {
             acts.push(Act::RadarDot(id.into(), Some(Dot::Color(c))));
+        }
+    }
+}
+
+const SHARED: &str = "All skins of this dinosaur have the same radar colour: its default \
+                      skin's. Set a colour on that skin, or untick the box.";
+
+/// "All skins have same radar colour" for a dinosaur's species `ids`.
+pub(in crate::recipe_edit::instance::variants) fn same_color_ui(
+    ui: &mut egui::Ui,
+    s: &SpeciesSettings,
+    ids: &[String],
+    acts: &mut Vec<Act>,
+) {
+    let mut v = ids.iter().any(|i| s.radar_same_color_of(i));
+    if ui
+        .checkbox(&mut v, "All skins have same radar colour")
+        .on_hover_text(
+            "Every skin's dot takes the colour of the dinosaur's default skin (its own, or the \
+             one you set on it) instead of its own, such as an albino's purple. Whether a skin \
+             shows, and its \"?\", stay its own. Acts at the next build.",
+        )
+        .changed()
+    {
+        for i in ids {
+            acts.push(Act::RadarSameColor(i.clone(), v));
         }
     }
 }
@@ -95,13 +134,22 @@ mod tests {
             &mut r,
             Act::RadarAlways("anachronous:menu:aerosteon".into(), true),
         );
+        apply(
+            &mut r,
+            Act::RadarSameColor("anachronous:menu:aerosteon".into(), true),
+        );
         let text = r.to_toml();
         assert!(text.contains("dot = \"none\""), "{text}");
         assert!(text.contains("always = true"), "{text}");
+        assert!(text.contains("same_color = true"), "{text}");
         apply(&mut r, Act::RadarDot(id.into(), None));
         apply(
             &mut r,
             Act::RadarAlways("anachronous:menu:aerosteon".into(), false),
+        );
+        apply(
+            &mut r,
+            Act::RadarSameColor("anachronous:menu:aerosteon".into(), false),
         );
         assert_eq!(r, saved);
     }

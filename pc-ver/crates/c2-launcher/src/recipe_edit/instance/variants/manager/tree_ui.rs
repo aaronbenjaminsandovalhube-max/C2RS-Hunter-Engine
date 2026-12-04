@@ -170,7 +170,10 @@ fn dino_ui(
                     .flat_map(|s| &s.species)
                     .find(|sp| &sp.id == id)
             };
-            review::always_ui(ui, ctx.s, &d.species, acts);
+            ui.horizontal_wrapped(|ui| {
+                review::always_ui(ui, ctx.s, &d.species, acts);
+                review::same_color_ui(ui, ctx.s, &d.species, acts);
+            });
             for sp in d.species.iter().filter_map(species) {
                 review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
             }
@@ -230,7 +233,8 @@ fn skin_row(
             if b.clicked() {
                 acts.push(Act::Remove(k.id.clone()));
             }
-            review::skin_dot_ui(ui, s, &k.id, acts);
+            let shared = !k.default && d.species.iter().any(|i| s.radar_same_color_of(i));
+            review::skin_dot_ui(ui, s, &k.id, shared, acts);
         });
     });
 }

@@ -15,7 +15,8 @@
 //! choices) act around that order: hidden beats everything (no dot, not even
 //! a tracker's); always adds a dot where none results; a dot colour replaces
 //! the colour of any dot but a tracker's. A picked animal that also carries an authored mark
-//! keeps the author's colour and "?".
+//! keeps the author's colour and "?". A fourth mark, `radarColorOf`, makes a
+//! skin take its species' colour ([`in_species_colour`]).
 
 use crate::dino::Character;
 use crate::game::Hunt;
@@ -111,6 +112,24 @@ pub fn classify(i: &RadarInput, policy: RadarPolicy) -> Option<RadarDot> {
     Some(d)
 }
 
+/// The dot of a skin whose species shares one radar colour (`radarColorOf`):
+/// `own` decides whether and how the skin shows (its visibility and "?"),
+/// `species` is the dot its species' default skin would get in the same
+/// place, and gives the colour. A tracker's dot keeps the tracker's colour.
+/// Where the default would get no dot, the skin's own colour is dropped
+/// and its kind's default colour is drawn.
+pub fn in_species_colour(own: Option<RadarDot>, species: Option<RadarDot>) -> Option<RadarDot> {
+    let mut d = own?;
+    if d.kind == RadarKind::Tracked {
+        return Some(d);
+    }
+    match species.filter(|s| s.kind != RadarKind::Tracked) {
+        Some(s) => (d.kind, d.rgb) = (s.kind, s.rgb),
+        None => d.rgb = None,
+    }
+    Some(d)
+}
+
 fn classify_kind(i: &RadarInput, policy: RadarPolicy) -> Option<RadarDot> {
     let dot = |kind, rgb, mystery| Some(RadarDot { kind, rgb, mystery });
     if let Some(rgb) = i.tracked {
@@ -169,22 +188,33 @@ impl Hunt {
     pub fn radar_dot(&self, c: &Character, water: bool) -> Option<RadarDot> {
         let tuning = self.herd.species.get(c.ctype).map(|s| &s.tuning);
         let policy = self.opts.radar_policy();
-        classify(
-            &RadarInput {
-                tracked: c.tracked.map(|(rgb, _)| rgb),
-                picked: self.is_target(c),
-                authored: tuning.and_then(|t| t.radar),
-                rgb: tuning.and_then(|t| t.radar_rgb),
-                mystery: tuning.is_some_and(|t| t.mystery),
-                huntable: self.is_huntable(c),
-                swimmer: self.is_swimmer(c),
-                water,
-                hidden: tuning.is_some_and(|t| t.radar_hide),
-                always: tuning.is_some_and(|t| t.radar_always),
-                dot_rgb: tuning.and_then(|t| t.radar_dot_rgb),
-            },
-            policy,
-        )
+        // What the animal is and where; the data marks come from a tuning.
+        let (picked, huntable, swimmer) =
+            (self.is_target(c), self.is_huntable(c), self.is_swimmer(c));
+        let input = |t: Option<&crate::dino::Tuning>| RadarInput {
+            tracked: c.tracked.map(|(rgb, _)| rgb),
+            picked,
+            authored: t.and_then(|t| t.radar),
+            rgb: t.and_then(|t| t.radar_rgb),
+            mystery: t.is_some_and(|t| t.mystery),
+            huntable,
+            swimmer,
+            water,
+            hidden: t.is_some_and(|t| t.radar_hide),
+            always: t.is_some_and(|t| t.radar_always),
+            dot_rgb: t.and_then(|t| t.radar_dot_rgb),
+        };
+        let own = classify(&input(tuning), policy);
+        // A skin of a species whose skins share one colour: the colour its
+        // default skin's data would give it here.
+        let species = tuning
+            .and_then(|t| t.radar_color_of)
+            .filter(|&i| i != c.ctype)
+            .and_then(|i| self.herd.species.get(i));
+        match species {
+            Some(s) => in_species_colour(own, classify(&input(Some(&s.tuning)), policy)),
+            None => own,
+        }
     }
 
     /// Whether `c` is drawn on the radar without the radar equipment
@@ -419,6 +449,83 @@ mod tests {
             ..plain
         };
         assert_eq!(classify(&picked, ON), dot(RadarKind::Picked, None, false));
+    }
+
+    #[test]
+    fn a_skin_in_its_species_colour_keeps_its_visibility_and_mark() {
+        // Anachronous's albino Aerosteon: marked purple; its species'
+        // default skin is unmarked.
+        let albino = RadarInput {
+            authored: Some(true),
+            rgb: Some(PURPLE),
+            mystery: true,
+            ..huntable()
+        };
+        let normal = huntable();
+        for p in [ON, OFF] {
+            let d = in_species_colour(classify(&albino, p), classify(&normal, p));
+            // Shown as before, with its "?", but not purple: blue where
+            // the default shows (secret dinos on), the kind's colour else.
+            let want = if p == ON {
+                dot(RadarKind::Secret, None, true)
+            } else {
+                dot(RadarKind::Authored, None, true)
+            };
+            assert_eq!(d, want);
+        }
+        // Picked: both green, the albino's colour gone.
+        let picked = |i: RadarInput| RadarInput { picked: true, ..i };
+        assert_eq!(
+            in_species_colour(classify(&picked(albino), ON), classify(&picked(normal), ON)),
+            dot(RadarKind::Picked, None, true)
+        );
+        // A default with a colour of its own (or one set in the recipe)
+        // gives it to every skin.
+        let coloured = RadarInput {
+            dot_rgb: Some([0, 200, 0]),
+            ..normal
+        };
+        assert_eq!(
+            in_species_colour(classify(&albino, ON), classify(&coloured, ON)),
+            dot(RadarKind::Secret, Some([0, 200, 0]), true)
+        );
+    }
+
+    #[test]
+    fn a_skin_in_its_species_colour_stays_hidden_or_tracked() {
+        let normal = RadarInput {
+            dot_rgb: Some([0, 200, 0]),
+            ..huntable()
+        };
+        let hidden = RadarInput {
+            hidden: true,
+            ..huntable()
+        };
+        assert_eq!(
+            in_species_colour(classify(&hidden, ON), classify(&normal, ON)),
+            None
+        );
+        let tracked = RadarInput {
+            tracked: Some([1, 2, 3]),
+            ..huntable()
+        };
+        let both = RadarInput {
+            tracked: Some([1, 2, 3]),
+            ..normal
+        };
+        assert_eq!(
+            in_species_colour(classify(&tracked, ON), classify(&both, ON)),
+            dot(RadarKind::Tracked, Some([1, 2, 3]), false)
+        );
+        // The skin's own dot colour gives way to the species' colour.
+        let own = RadarInput {
+            dot_rgb: Some([9, 9, 9]),
+            ..huntable()
+        };
+        assert_eq!(
+            in_species_colour(classify(&own, ON), classify(&normal, ON)),
+            dot(RadarKind::Secret, Some([0, 200, 0]), false)
+        );
     }
 
     #[test]

@@ -121,7 +121,7 @@ and map groups. Other sections match the plain name, so one entry covers every a
   after `[[...]]` belongs to that entry. Capability names are map keys: unknown ones are reported by the
   settings check. Balance files given to `--balance` drop unknown keys silently.
 - Enumerated values reject other spellings (`pictures` and `tuning` values, `registry`, `policy`,
-  `legacy_confirm`, `guide`, skin `entry`, identity `menu`). Free strings (`menu`, `priority`, `diet`,
+  `legacy_confirm`, `guide`, skin `entry`, identity `menu`, radar `dot`: `"none"` or `"#rrggbb"`). Free strings (`menu`, `priority`, `diet`,
   `contain`, `time`, `shape`, `discovery`, `reaction`, `archetype`, `reset`) fall back to a default or drop
   the entry.
 - `[missions]` at the top level is reserved: accepted, reported and ignored. Write
@@ -179,7 +179,7 @@ the linked page.
 | `[settings.hunt]` | `enabled`, `no_night_vision`, `no_radar`, `no_cover_scent`, `max_firearms` (0-32), `ammo_drops` (0-32), `hesitation_s` (1-600; unset or 0 is off), `back_angle` (30-170; 90), `extraction` (`arrive_s hover_s cooldown_s min_distance`; the table enables it), `experimental_knife`, `knife.dodge`, `second_predator` (`window_s min_price`), `[[predators]]` `name reaction` ([HARDCORE-HUNT.md](HARDCORE-HUNT.md)) |
 | `[settings.dhc]` | `enabled` (needed), `discovery`, `licence_cost` (0-100000; 200), `other_maps_color`, `[[animals]]`, `[[islands]]` `area animals weapons equipment times`, `[[map_groups]]` `name color game maps animals weapons game_animals` ([MODDING.md](MODDING.md#dhc-os-terminal-rules)) |
 | `[settings.world]` | `enabled`, `min_extraction_gap` (0-1), `[[zones]]`, `[[spawns]]`, `[[extractions]]`, `[[areas]]` (`fixed_start`, `fixed_exit`: built, no hunt reads them), `[[missions]]`, `[settings.world.ecosystem]` ([MODDING.md](MODDING.md#world-zones-player-starts-and-extraction-points)) |
-| `[settings.species]` | `registry` (`active` default, `shadow`, `off`), `[[skin]]`, `[[merge]]`, `[[rebind]]`, `[[dismiss]]`, `[[identity]]`, `[[score]]`, `[[rarity]]`, `[[link]]`, `[[class]]`; `confirm`, `reject` and `legacy_confirm` are legacy ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md)) |
+| `[settings.species]` | `registry` (`active` default, `shadow`, `off`), `[[skin]]`, `[[merge]]`, `[[rebind]]`, `[[dismiss]]`, `[[identity]]`, `[[score]]`, `[[rarity]]`, `[[link]]`, `[[class]]`, `[[radar]]` `id dot always same_color`; `confirm`, `reject` and `legacy_confirm` are legacy ([SPECIES-VARIANTS.md](SPECIES-VARIANTS.md), [MODDING.md](MODDING.md#the-variant-manager)) |
 
 Entries that do nothing without a switch: `[[settings.hunt.*]]` and the knife without their enabling keys;
 `[settings.world.ecosystem]` and missions without `[settings.world] enabled`; `hesitation_s` omitted means no
@@ -398,6 +398,13 @@ enabled = true
 [[settings.world.ecosystem.zones]]
 zone = "marsh"
 no_spawn = true
+
+[[settings.species.radar]]     # a species ID: every skin in its default skin's radar colour
+id = "example-raptors:menu:velociraptor"
+same_color = true
+[[settings.species.radar]]     # a skin's variant ID: its own dot
+id = "example-raptors:velo2.car"
+dot = "#f064f0"                # or "none"
 ```
 
 ## Newer than the last release
@@ -412,6 +419,7 @@ The guides describe the current source. These behaviours are not in the latest t
 | The base check ignores overlays; `recipe base` refuses `--overlay` | an overlay counts as differences |
 | VR reads pinned overlays and locks | not read |
 | Field Guide class (`[[settings.species.class]]`) | unknown key, ignored |
+| Radar answers (`[[settings.species.radar]]`), including `same_color` | unknown key, ignored |
 | `Name #2` in menu order in every menu | menus differ |
 | Hidden World items leave every menu | shown as restricted |
 | An emptied menu entry is hidden | stays listed |

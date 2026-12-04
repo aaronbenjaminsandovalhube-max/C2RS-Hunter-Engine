@@ -185,6 +185,22 @@ know when answering:
   keeps the answers in `HUNTDAT/_GUIDE.TXT`: an older app ignores it and shows
   the game's own classes, with everything else as before. An older launcher
   drops the answer when it saves the recipe.
+- **Radar dots.** Each skin row has a "Radar dot" picker (the game's own, a
+  colour of your choice, or no dot), and each dinosaur has "Always show on
+  radar" and "All skins have same radar colour". With the last ticked, every
+  skin's dot takes the colour of the dinosaur's default skin (the game's, or
+  the one you set on that skin) instead of its own, such as an albino's
+  purple; whether a skin shows, and its "?", stay its own, and a tracker hit
+  keeps the tracker's colour. The other skins' colour pickers are then
+  greyed. The recipe keeps it on the species:
+  ```toml
+  [[settings.species.radar]]
+  id = "anachronous:menu:aerosteon"   # the species ID
+  same_color = true
+  ```
+  It needs the species registry active and a new build. It acts in games
+  that use the Modder's Edition `_RES.TXT` dialect, where skins carry radar
+  colours, on the PC, Android, 3DS and Wii U maps alike.
 - The `dhc-os*` recipes in `recipes/` are experimental; their species
   answers are not verified references.
 

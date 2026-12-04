@@ -32,6 +32,9 @@ pub(crate) struct Skin {
     /// The mod it came from.
     pub origin: String,
     pub model_only: bool,
+    /// Its species' default skin (the one whose radar colour "All skins
+    /// have same radar colour" gives the others).
+    pub default: bool,
     pub secret: bool,
     /// The recipe has an answer for it (a placement, a secret mark or a
     /// menu identity).
@@ -116,6 +119,7 @@ fn skins_of(sp: &SpeciesReview, s: &SpeciesSettings, waiting: &[&str]) -> Vec<Sk
         label,
         origin: source_of(id).into(),
         model_only,
+        default: !model_only && id == sp.default,
         secret: s.secret(id),
         modified: s.skin_of(id).is_some()
             || s.identity_of(id).is_some()
@@ -188,6 +192,7 @@ pub(crate) fn build(
                             || s.rarity_of(i).is_some()
                             || s.class_of(i).is_some()
                             || s.radar_always_of(i)
+                            || s.radar_same_color_of(i)
                     })
                     || s.merged_into(&ids[0]).is_some()
                     || s.merge_of(&ids[0]).is_some(),

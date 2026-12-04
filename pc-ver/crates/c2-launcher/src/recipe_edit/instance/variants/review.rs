@@ -26,7 +26,7 @@ mod radar;
 mod rarity;
 
 pub(super) use guide_class::guide_class_ui;
-pub(super) use radar::{always_ui, skin_dot_ui};
+pub(super) use radar::{always_ui, same_color_ui, skin_dot_ui};
 
 /// One read: the folder, its `SPECIES.TOML`'s time, what it held.
 type Read = (PathBuf, Option<SystemTime>, Result<Option<Review>, String>);
@@ -80,6 +80,8 @@ pub(super) enum Act {
     RadarDot(String, Option<c2_mods::species::radar::Dot>),
     /// A species' "always on the radar".
     RadarAlways(String, bool),
+    /// A species' "all skins have the same radar colour".
+    RadarSameColor(String, bool),
     Score(ScoreChoice),
     Rarity(String, Option<RarityChoice>),
     /// The recipe's links, replaced.
@@ -146,6 +148,7 @@ pub(super) fn apply(r: &mut Recipe, acts: Vec<Act>, fix: &mut Option<(String, St
             Act::GuideClass(sp, c) => s.set_class(&sp, c),
             Act::RadarDot(id, d) => s.set_radar_dot(&id, d),
             Act::RadarAlways(id, on) => s.set_radar_always(&id, on),
+            Act::RadarSameColor(id, on) => s.set_radar_same_color(&id, on),
             Act::Rebind(old, new) => s.rebind(&old, &new),
             Act::Dismiss(old) => s.dismiss(&old),
             Act::ForgetLost(old) => s.forget_lost(&old),

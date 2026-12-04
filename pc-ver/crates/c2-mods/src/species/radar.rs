@@ -1,16 +1,24 @@
 //! Radar dots chosen in the recipe (`[[settings.species.radar]]`): the
 //! colour of a skin's map dot, no dot at all, and dinosaurs that stay on
-//! the radar when the hunter carries none. They are written into the built
-//! game's `_RES.TXT` as three keys of this rewrite, which the original
-//! engine ignores: `radarDotR/G/B`, `radarHide = TRUE` and
-//! `radarAlways = TRUE` (read by `c2_core::game::radar`). The authored
+//! the radar when the hunter carries none, and species whose skins all
+//! share one colour. They are written into the built game's `_RES.TXT` as
+//! keys of this rewrite, which the original engine ignores:
+//! `radarDotR/G/B`, `radarHide = TRUE`, `radarAlways = TRUE` and
+//! `radarColorOf = N` (read by `c2_core::game::radar`). The authored
 //! `radar` mark is never touched: for a roaming animal it also names a
 //! hunt-menu category.
 //!
-//! An answer names a skin (a variant ID) or, for `always`, a species ID,
-//! which stands for all its skins. Only skins with an entry of their own in
-//! the built game can differ from their dinosaur; a model-only skin spawns
-//! as its dinosaur's entry and shares its dot.
+//! An answer names a skin (a variant ID) or, for `always` and
+//! `same_color`, a species ID, which stands for all its skins. Only skins
+//! with an entry of their own in the built game can differ from their
+//! dinosaur; a model-only skin spawns as its dinosaur's entry and shares
+//! its dot.
+//!
+//! `same_color` marks every other skin of the species with the character
+//! index of its default skin (`radarColorOf`): in the hunt such a skin's
+//! dot is drawn in the colour the default skin's data gives (its authored
+//! colour, its own dot answer, or its kind's colour), while whether it
+//! shows, and its "?", stay its own.
 
 use c2_formats::res_txt::{Block, Entry, ResTxt};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -75,11 +83,15 @@ pub struct RadarChoice {
     /// On the radar even when the hunter carries none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub always: bool,
+    /// On a species ID: all its skins have the radar colour of its default
+    /// skin, instead of their own. Ignored on a skin.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_color: bool,
 }
 
 impl RadarChoice {
     fn is_empty(&self) -> bool {
-        self.dot.is_none() && !self.always
+        self.dot.is_none() && !self.always && !self.same_color
     }
 }
 
@@ -97,6 +109,11 @@ impl SpeciesSettings {
     /// Whether `id` (a skin or a species) is set to stay on the radar.
     pub fn radar_always_of(&self, id: &str) -> bool {
         self.radar_of(id).is_some_and(|c| c.always)
+    }
+
+    /// Whether species `id`'s skins all share its default skin's colour.
+    pub fn radar_same_color_of(&self, id: &str) -> bool {
+        self.radar_of(id).is_some_and(|c| c.same_color)
     }
 
     fn edit_radar(&mut self, id: &str, f: impl FnOnce(&mut RadarChoice)) {
@@ -123,6 +140,12 @@ impl SpeciesSettings {
     /// Sets whether `id` stays on the radar without the radar equipment.
     pub fn set_radar_always(&mut self, id: &str, always: bool) {
         self.edit_radar(id, |c| c.always = always);
+    }
+
+    /// Sets whether species `id`'s skins all share its default skin's
+    /// radar colour.
+    pub fn set_radar_same_color(&mut self, id: &str, same: bool) {
+        self.edit_radar(id, |c| c.same_color = same);
     }
 }
 
@@ -158,7 +181,8 @@ pub fn apply(
             .collect::<Vec<_>>()
     };
     for c in choices.iter().filter(|c| !c.is_empty()) {
-        let targets: Vec<(String, usize)> = match species.iter().find(|s| s.id.0 == c.id) {
+        let sp = species.iter().find(|s| s.id.0 == c.id);
+        let targets: Vec<(String, usize)> = match sp {
             Some(sp) => variants(sp),
             None => species
                 .iter()
@@ -170,12 +194,53 @@ pub fn apply(
             notes.push(format!("radar of '{}': not in the game", c.id));
             continue;
         }
-        let is_species = species.iter().any(|s| s.id.0 == c.id);
-        for (id, index) in targets {
+        if c.dot.is_some() || c.always {
+            for (id, index) in &targets {
+                let Some(b) = chars.blocks.get_mut(*index) else {
+                    continue;
+                };
+                mark(b, if sp.is_some() { None } else { c.dot }, c.always);
+                written.push(Written {
+                    id: id.clone(),
+                    index: *index,
+                });
+            }
+        }
+        if !c.same_color {
+            continue;
+        }
+        let Some(sp) = sp else {
+            notes.push(format!(
+                "same radar colour of '{}': a skin, not a dinosaur; ignored",
+                c.id
+            ));
+            continue;
+        };
+        let Some(&(_, default)) = targets.iter().find(|(id, _)| *id == sp.default.0) else {
+            notes.push(format!(
+                "same radar colour of '{}': its default skin is not in the game",
+                c.id
+            ));
+            continue;
+        };
+        for (id, index) in targets.into_iter().filter(|(_, i)| *i != default) {
+            if choices
+                .iter()
+                .any(|o| o.id == id && matches!(o.dot, Some(Dot::Color(_))))
+            {
+                notes.push(format!(
+                    "radar colour of '{id}': its dinosaur's skins share one colour; ignored"
+                ));
+            }
             let Some(b) = chars.blocks.get_mut(index) else {
                 continue;
             };
-            mark(b, if is_species { None } else { c.dot }, c.always);
+            b.entries
+                .retain(|e| !e.key.eq_ignore_ascii_case("radarColorOf"));
+            b.entries.push(Entry {
+                key: "radarColorOf".into(),
+                value: default.to_string(),
+            });
             written.push(Written { id, index });
         }
     }

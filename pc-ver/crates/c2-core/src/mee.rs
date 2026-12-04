@@ -382,6 +382,7 @@ pub fn tuning(b: &Block) -> Tuning {
         radar_dot_rgb: rgb_keys(b, ["radarDotR", "radarDotG", "radarDotB"]),
         radar_hide: flag(b, "radarHide") == Some(true),
         radar_always: flag(b, "radarAlways") == Some(true),
+        radar_color_of: index(b, "radarColorOf"),
         mee_ai,
         source_ai: b.get(&["sourceAi"]).map(c_atoi),
         // A missing bound is 0, as the engine's zeroed entry has it.

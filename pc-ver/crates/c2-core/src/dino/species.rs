@@ -105,6 +105,10 @@ pub struct Tuning {
     /// `radarAlways = TRUE`: on the radar (when alive) even without the
     /// radar equipment.
     pub radar_always: bool,
+    /// `radarColorOf = N` (this rewrite's, written for a species whose
+    /// skins all share one radar colour): the character index of the
+    /// species' default skin, whose colour this skin's dot takes.
+    pub radar_color_of: Option<usize>,
     /// The dialect's own AI number (`info.ai` holds the family it runs as).
     pub mee_ai: Option<i32>,
     /// The AI number the animal's own game gives it, where its rules were

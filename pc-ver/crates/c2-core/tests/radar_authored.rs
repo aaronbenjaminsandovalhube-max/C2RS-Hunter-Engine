@@ -193,12 +193,12 @@ fn bilewaters_hornet_is_hidden_when_picked() {
 }
 
 /// The registry's radar choices (`radarDotR/G/B`, `radarHide`,
-/// `radarAlways`) reach `Tuning`, and the original's data has none.
+/// `radarAlways`, `radarColorOf`) reach `Tuning`, and the original's data has none.
 #[test]
 fn the_species_registrys_radar_marks_reach_the_tuning() {
     let all = resolved(
         "characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
-{\n name = 'Skin'\n ai = 10\n radar = TRUE\n radR = 240\n radarDotR = 0\n radarDotG = 128\n radarDotB = 300\n radarAlways = TRUE\n}\n\
+{\n name = 'Skin'\n ai = 10\n radar = TRUE\n radR = 240\n radarDotR = 0\n radarDotG = 128\n radarDotB = 300\n radarAlways = TRUE\n radarColorOf = 3\n}\n\
 {\n name = 'Gone'\n ai = 10\n radarHide = TRUE\n}\n\
 {\n name = 'Plain'\n ai = 10\n}\n}\n.\n",
         1,
@@ -208,11 +208,17 @@ fn the_species_registrys_radar_marks_reach_the_tuning() {
     let t = named(&all, "Skin");
     assert_eq!(t.radar_dot_rgb, Some([0, 128, 255]));
     assert!(t.radar_always && !t.radar_hide);
+    assert_eq!(t.radar_color_of, Some(3));
     assert_eq!(t.radar_rgb, Some([240, 0, 0]), "the authored colour stays");
     assert!(named(&all, "Gone").radar_hide);
     let p = named(&all, "Plain");
     assert_eq!(
-        (p.radar_dot_rgb, p.radar_hide, p.radar_always),
-        (None, false, false)
+        (
+            p.radar_dot_rgb,
+            p.radar_hide,
+            p.radar_always,
+            p.radar_color_of
+        ),
+        (None, false, false, None)
     );
 }

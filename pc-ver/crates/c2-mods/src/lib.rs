@@ -11,6 +11,7 @@ pub mod dhc;
 pub mod ecosystem;
 pub mod flee;
 pub mod hands;
+pub mod hands_list;
 pub mod hunt;
 pub mod hunter;
 pub mod ice_age;

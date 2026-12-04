@@ -204,29 +204,9 @@ impl Specimens {
             models.push(def.and_then(|d| d.file.clone()));
         }
         let (arms, arm_models) = menu
-            .weapons
-            .iter()
-            .enumerate()
-            .map(|(k, w)| {
-                // By name; else the entry in the same place. Same-named
-                // guns (a mod's second "Rifle") match in order, so the
-                // menu shows the gun the hunt will carry.
-                let named = |d: &&c2_formats::res_txt::WeaponDef| {
-                    d.name
-                        .as_deref()
-                        .is_some_and(|n| n.trim().eq_ignore_ascii_case(w.name.trim()))
-                };
-                let nth = menu.weapons[..k]
-                    .iter()
-                    .filter(|e| e.name.trim().eq_ignore_ascii_case(w.name.trim()))
-                    .count();
-                let def = data
-                    .weapons
-                    .get(k)
-                    .filter(named)
-                    .or_else(|| data.weapons.iter().filter(named).nth(nth))
-                    .or_else(|| data.weapons.iter().find(named))
-                    .or_else(|| data.weapons.get(k));
+            .weapon_defs(data)
+            .into_iter()
+            .map(|def| {
                 let Some(info) = def.map(WeaponInfo::from_def) else {
                     return (Arm::default(), None);
                 };

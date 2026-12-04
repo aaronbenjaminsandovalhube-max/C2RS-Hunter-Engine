@@ -21,6 +21,8 @@ pub(crate) enum Completion {
     Imported(PathBuf),
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
+    /// The hands editor's weapons (`balance::read_hands_weapons`).
+    HandsWeapons(Vec<c2_mods::hands_list::HandsWeapon>),
     /// The recipe editor's variant choices (`variants::catalog`).
     VariantCatalog(Box<c2_mods::variants::Catalog>),
     /// The map editor's picture of an area: its name and RGBA8 pixels

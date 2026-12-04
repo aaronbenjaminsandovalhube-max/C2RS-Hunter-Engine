@@ -20,6 +20,7 @@ mod creature;
 mod entries;
 mod flee;
 mod hands;
+mod hands_read;
 mod hunt;
 mod instance;
 mod mission_map;
@@ -281,6 +282,10 @@ impl Editor {
         self.extras.values_read(values);
     }
 
+    pub(crate) fn hands_weapons_read(&mut self, list: Vec<c2_mods::hands_list::HandsWeapon>) {
+        self.extras.hands.arrived(list);
+    }
+
     pub(crate) fn catalog_read(&mut self, catalog: c2_mods::variants::Catalog) {
         self.extras.catalog_read(catalog);
     }
@@ -506,7 +511,7 @@ impl Editor {
         ui.add_space(6.0);
         panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
-        panel(ui, |ui| hands::hands_ui(ui, r, &game));
+        panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);

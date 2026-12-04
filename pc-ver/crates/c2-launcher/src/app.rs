@@ -307,6 +307,11 @@ impl Launcher {
                         editor.values_read(*values);
                     }
                 }
+                Ok(crate::jobs::Completion::HandsWeapons(list)) => {
+                    if let Some(editor) = &mut self.ui.recipe_edit {
+                        editor.hands_weapons_read(list);
+                    }
+                }
                 Ok(crate::jobs::Completion::VariantCatalog(catalog)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.catalog_read(*catalog);

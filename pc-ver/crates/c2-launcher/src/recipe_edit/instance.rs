@@ -40,6 +40,8 @@ pub(super) struct Extras {
     /// The base game's parts, and the folders (game, overlays) read.
     base_parts: Option<(Vec<PathBuf>, Option<Parts>)>,
     addon_names: Option<(Instance, Vec<(String, String)>)>,
+    /// The weapons the hands editor lists (`super::hands_read`).
+    pub(super) hands: super::hands_read::Weapons,
     /// The map editor (`super::world`).
     pub(super) world: super::world::State,
     /// The mission editor's own map (`super::mission_map`).
@@ -139,7 +141,7 @@ impl Extras {
 
     /// The instance's values or the map editor's picture are being read.
     pub(super) fn reading(&self) -> bool {
-        self.reading || self.world.reading() || self.mission_map.reading()
+        self.reading || self.hands.reading() || self.world.reading() || self.mission_map.reading()
     }
 
     /// Reads the instance's values and parts again on the next frame.
@@ -147,6 +149,7 @@ impl Extras {
         crate::jobs::balance::forget_game();
         self.read_for = None;
         self.error = None;
+        self.hands.forget();
         self.parts.clear();
         self.base_parts = None;
         self.addon_names = None;
@@ -241,6 +244,7 @@ impl Extras {
             self.catalog = None;
             self.catalog_reading = false;
         }
+        self.hands.failed(error);
         self.world.failed(error);
         self.mission_map.failed(error);
         if self.reading {

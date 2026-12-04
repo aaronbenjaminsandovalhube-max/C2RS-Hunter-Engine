@@ -6,10 +6,11 @@
 //! carry them.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use c2_formats::hands::Hands;
 use c2_mods::hands::ModelHands;
+use c2_mods::hands_list::HandsWeapon;
 use c2_mods::recipe::Recipe;
 use eframe::egui::{self, RichText};
 
@@ -42,44 +43,41 @@ pub(super) fn adopt(
     (added, other)
 }
 
-/// The `sha256:` of every `.CAR` this instance can use: those its add-ons
-/// and standalones list, and those in its base game's folders.
-fn instance_models(r: &Recipe, game: &[PathBuf]) -> BTreeSet<String> {
-    let mut out: BTreeSet<String> = r
-        .mods
-        .iter()
-        .chain(&r.standalones)
-        .flat_map(|m| &m.files)
-        .filter(|(path, _)| path.to_ascii_lowercase().ends_with(".car"))
-        .map(|(_, hash)| hash.trim().to_ascii_lowercase())
-        .collect();
-    let mut stack: Vec<PathBuf> = game
-        .iter()
-        .filter_map(|g| c2_mods::pack::find_path(g, "HUNTDAT"))
-        .collect();
-    while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for p in entries.flatten().map(|e| e.path()) {
-            if p.is_dir() {
-                stack.push(p);
-            } else if is_car(&p) {
-                if let Ok(bytes) = std::fs::read(&p) {
-                    out.insert(c2_mods::recipe::sha256(&bytes));
+/// The Advanced page's weapon hands panel.
+impl super::instance::Extras {
+    pub(super) fn hands_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        r: &mut Recipe,
+        game: &[PathBuf],
+        folders: &std::collections::BTreeMap<String, PathBuf>,
+        handle: &mut crate::jobs::Handle,
+    ) {
+        let (inst, _) = super::instance::instance(r, game, folders);
+        let weapons = inst.and_then(|i| self.hands.get(&i, handle));
+        hands_panel(ui, r, weapons.as_deref().map(Vec::as_slice));
+        if weapons.is_none() {
+            if let Some(e) = self.hands.error() {
+                ui.label(RichText::new(format!("Can't read the weapons: {e}")).color(theme::red()));
+                if ui.small_button("Try again").clicked() {
+                    self.hands.forget();
                 }
+            } else if !game.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Reading the instance's weapons...");
+                });
             }
         }
     }
-    out
 }
 
-fn is_car(p: &Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("car"))
+/// The weapons' model ids (`sha256:<hex>`, lower case).
+fn present(weapons: &[HandsWeapon]) -> BTreeSet<String> {
+    weapons.iter().filter_map(|w| w.id.clone()).collect()
 }
 
-/// The Advanced page's weapon hands panel.
-pub(super) fn hands_ui(ui: &mut egui::Ui, r: &mut Recipe, game: &[PathBuf]) {
+fn hands_panel(ui: &mut egui::Ui, r: &mut Recipe, weapons: Option<&[HandsWeapon]>) {
     ui.label(RichText::new("Weapon hands").color(theme::sand()).strong());
     help(
         ui,
@@ -91,7 +89,7 @@ pub(super) fn hands_ui(ui: &mut egui::Ui, r: &mut Recipe, game: &[PathBuf]) {
     let note_id = egui::Id::unique("recipe-weapon-hands-note");
     ui.horizontal(|ui| {
         if ui
-            .button("Add my weapon hands")
+            .add_enabled(weapons.is_some(), egui::Button::new("Add my weapon hands"))
             .on_hover_text(
                 "Copies your choices from the hands editor for this instance's weapon models \
                  (replacing the recipe's for the same model).",
@@ -102,7 +100,7 @@ pub(super) fn hands_ui(ui: &mut egui::Ui, r: &mut Recipe, game: &[PathBuf]) {
             let note = if player.models.is_empty() {
                 "You have no weapon hands yet: open Options > Weapon hands... first.".to_string()
             } else {
-                let present = instance_models(r, game);
+                let present = present(weapons.unwrap_or_default());
                 let (added, other) = adopt(&mut r.settings.hands, &player, &present);
                 let mut s = format!("Added {added} model(s).");
                 if other > 0 {
@@ -172,33 +170,5 @@ mod tests {
         assert_eq!(list.len(), 1, "the recipe's entry replaced");
         assert!(list[0].keep_all && list[0].drop_pieces.is_empty());
         assert_eq!(list[0].note, "HUNTDAT/WEAPONS/RIFLE.CAR");
-    }
-
-    #[test]
-    fn the_instance_lists_its_add_ons_models_and_its_games() {
-        let t = crate::publish::tests::Temp::new();
-        let weapons = t.0.join("game/huntdat/weapons");
-        std::fs::create_dir_all(&weapons).unwrap();
-        std::fs::write(weapons.join("gun.car"), b"synthetic").unwrap();
-        std::fs::write(weapons.join("bullet.tga"), b"x").unwrap();
-        let mut r = Recipe::default();
-        r.mods.push(c2_mods::recipe::RecipeMod {
-            files: [
-                (
-                    "HUNTDAT/WEAPONS/LEVER.CAR".to_string(),
-                    "SHA256:CC".to_string(),
-                ),
-                ("HUNTDAT/_RES.TXT".to_string(), "sha256:dd".to_string()),
-            ]
-            .into(),
-            ..Default::default()
-        });
-        let found = instance_models(&r, &[t.0.join("game")]);
-        let want: BTreeSet<String> = [
-            "sha256:cc".to_string(),
-            c2_mods::recipe::sha256(b"synthetic"),
-        ]
-        .into();
-        assert_eq!(found, want);
     }
 }

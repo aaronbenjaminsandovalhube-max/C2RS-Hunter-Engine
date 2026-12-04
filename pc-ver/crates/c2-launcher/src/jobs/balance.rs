@@ -97,6 +97,13 @@ pub(crate) fn read_instance(i: Instance) -> Result<super::Completion, String> {
     Ok(super::Completion::RecipeBalance(Box::new(values)))
 }
 
+/// The instance's weapons for the hands editor, in menu order, each with
+/// its model file's hash and the game's own hand rules for it.
+pub(crate) fn read_hands_weapons(i: Instance) -> Result<super::Completion, String> {
+    let list = c2_mods::hands_list::read(&*game(i)?).map_err(|e| e.to_string())?;
+    Ok(super::Completion::HandsWeapons(list))
+}
+
 /// The overview picture of the instance's area called `area` (as the
 /// balance editor names it), for the map editor: RGBA8,
 /// [`c2_formats::overview::SIZE`] a side. It is the map screen's picture,
@@ -180,5 +187,40 @@ mod tests {
             panic!("no picture");
         };
         assert_eq!(p.1.len(), c2_formats::overview::SIZE.pow(2) * 4);
+    }
+
+    /// The hands editor's weapons come off a synthetic game folder in the
+    /// menu's order, each with the hash the recipe pins its file by.
+    #[test]
+    fn the_hands_weapons_are_read_from_the_game_folder() {
+        let t = crate::publish::tests::Temp::new();
+        let huntdat = t.0.join("game/HUNTDAT");
+        std::fs::create_dir_all(huntdat.join("WEAPONS")).unwrap();
+        std::fs::write(
+            huntdat.join("_RES.TXT"),
+            "weapons {\n{\n name = 'Rifle'\n file = 'RIFLE.CAR'\n}\n}\n.\n",
+        )
+        .unwrap();
+        std::fs::write(huntdat.join("WEAPONS/RIFLE.CAR"), b"synthetic").unwrap();
+        let i = Instance {
+            bases: vec![t.0.join("game")],
+            base_skip: Skip::default(),
+            standalones: Vec::new(),
+            standalone_ids: Vec::new(),
+            unlisted: Vec::new(),
+            mods: Vec::new(),
+            mod_ids: Vec::new(),
+            random_ambients: false,
+            scratch: t.0.join("scratch"),
+        };
+        let Ok(super::super::Completion::HandsWeapons(list)) = read_hands_weapons(i) else {
+            panic!("no list");
+        };
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "Rifle");
+        assert_eq!(
+            list[0].id.as_deref(),
+            Some(c2_mods::recipe::sha256(b"synthetic").as_str())
+        );
     }
 }

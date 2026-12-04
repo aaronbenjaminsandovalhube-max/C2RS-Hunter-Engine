@@ -71,8 +71,8 @@ is the only other tab.
   are remembered separately for each instance.
 - **Options** (or a right click on the box): **Play Vanilla**, **Edit**, **Clone**, **Fix missing**,
   **Export...** (the recipe to share, with its base game's hash list and patches), **Play in VR**,
-  **Weapon hands...** (choose which parts of each weapon model are the hunter's arms; saved at once,
-  for every instance) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
+  **Weapon hands...** (the instance's weapon hands editor: choose which parts of each gun are the
+  hunter's arms; **Use this one** keeps a gun's choice in the instance, and Save keeps the instance) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
   Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
   base game that can't be checked and one that differs.
 - **Play Vanilla** plays the instance without its enhanced rules (predation, custom flee limits,
@@ -100,7 +100,8 @@ been saved.
   the instance and are never written into the game.
 - **Advanced:** shown after ticking **Settings** > **Advanced** > **Show the Advanced tab in the
   instance editor**. It has the base game's own **Pick parts**, the times of day, locked settings,
-  spawn and weapon rules, **Add my weapon hands** and the experimental options.
+  spawn and weapon rules, the weapon hands editor (**Open editor...**, **Import hands.txt...**) and the
+  experimental options.
 
 **Launch protection:** each instance keeps its own game folder. Play and the builds stop when that
 folder's files don't match the base game the recipe names (its SHA-256 hashes). Overlays are copied

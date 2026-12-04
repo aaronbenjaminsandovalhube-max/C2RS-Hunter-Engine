@@ -5,7 +5,7 @@ mod accepted_base;
 mod first_run;
 mod overlay;
 
-fn launcher() -> Launcher {
+pub(super) fn launcher() -> Launcher {
     Launcher {
         cfg: Config::default(),
         ui: View {
@@ -19,6 +19,7 @@ fn launcher() -> Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             storage: Default::default(),

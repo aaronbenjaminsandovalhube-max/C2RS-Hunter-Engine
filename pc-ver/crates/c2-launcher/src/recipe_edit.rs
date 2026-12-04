@@ -20,6 +20,7 @@ mod creature;
 mod entries;
 mod flee;
 mod hands;
+pub(crate) mod hands_import;
 mod hands_read;
 mod hands_session;
 mod hands_view;
@@ -548,6 +549,24 @@ impl Editor {
         let game = self.draft.game_dirs();
         self.extras
             .hands_page(ui, &mut self.recipe, &game, &self.draft.folders, handle)
+    }
+
+    /// A rules file dropped on the editor: its preview opens (an error
+    /// text when it can't be read, or the editor has changes not used).
+    pub fn hands_import_file(&mut self, path: PathBuf) -> Result<(), String> {
+        if self.hands_unused() {
+            return Err("Use this one on the changed guns first, then import.".into());
+        }
+        let ids = self.extras.hands.cached_ids();
+        self.extras.start_import(
+            hands::Source::File(path),
+            &self.recipe.settings.hands,
+            ids.as_ref(),
+        );
+        match self.extras.hands_note.take() {
+            Some(e) if self.extras.hands_import.is_none() => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// Whether the editor holds guns changed and not used.

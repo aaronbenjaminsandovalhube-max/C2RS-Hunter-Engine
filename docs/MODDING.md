@@ -1211,33 +1211,49 @@ face. `c2-pc` logs each weapon's digest, what decided its mask and how many
 faces were hidden when its armoury file opens. Two mods that both ship
 `_HANDS.TXT` don't merge: the later one's file wins, as with any file.
 
-**The hands editor** picks pieces by clicking them. In the launcher it is an
-instance's **Options > Weapon hands...** (that instance's game, mods' weapons
-included); from a terminal:
+**The hands editor** picks pieces by clicking them. In the launcher it fills the
+instance editor's page: open it from the Advanced page (**Open editor...**, or **Edit**
+on an entry) or from an instance's **Options > Weapon hands...**. The guns of the
+instance's game (mods' weapons included) are listed in the game's order, each marked
+*in recipe*, *changed, not used* or *nothing recognised*. Hidden parts are tinted red;
+click a piece to hide or show it, drag to turn the model, right-drag to move it, wheel
+to zoom. **Undo**, **Reset** (the game's own rules for the model) and **Gun only**
+(the gun as the armoury draws it) are above the view. Left and Right change gun, `1`-`9`
+and `0` pick guns 1-10 and `Shift`+digit guns 11-20 (not while a text field has focus).
+**Use this one** writes the gun's choice to the instance (the recipe draft: Save keeps
+it) and becomes **Next gun**; another edit turns it back, and **Done** appears on the
+last gun. Enter presses it. Closing asks about guns changed and not used. A choice equal
+to the game's own rules writes no entry, and guns that share one model file change
+together. The player's global `hands.txt` is never changed here; a gun with no entry in
+the instance starts from it.
+
+From a terminal the separate window is still there, and it edits the global file:
 
 ```
 c2-pc hands <GAME_DIR|HUNTDAT|WEAPONS dir|file.car>
 ```
 
-Hidden parts are tinted red. Click a piece to hide or show it; `H` shows the
+In it, click a piece to hide or show it; `H` shows the
 gun alone as the armoury draws it; `R` goes back to the game's rules for that
 model; `[` `]` change file; `N`/`P` and `Space` choose and play animations;
 drag to orbit, wheel to zoom. The window title names the piece under the
 cursor and its bones. Each change is saved at once to the player's own
 `hands.txt` in the data folder (`~/.local/share/c2rs` on Linux, `%APPDATA%\c2rs`
-on Windows), whose entry for a model replaces the game's `_HANDS.TXT` rules
-for it. Android and Windows packages built by the launcher carry these
-choices in their game's `_HANDS.TXT` (rebuild the package after editing).
-The editor also prints the model's lines; paste them into your mod's
-`HUNTDAT/_HANDS.TXT` to ship them.
+on Windows), whose entry for a model replaces the mods' `_HANDS.TXT` rules
+for it (an instance's own entries still win over it). Android and Windows
+packages built by the launcher carry these choices in their game's
+`_HANDS.TXT` (rebuild the package after editing). The editor also prints the
+model's lines; paste them into your mod's `HUNTDAT/_HANDS.TXT` to ship them.
 
-**In a recipe.** To share your choices with an instance, open its recipe
-editor's Advanced page, **Weapon hands**, and press **Add my weapon hands**:
-it copies your rules for the weapon models this instance uses (its add-ons'
-and its base game's) into the recipe, where each entry can be removed again.
-Everyone who builds or imports the recipe on PC or Android gets them, and
-**Export...** shares them. The 3DS and Wii U have no gun-only view and do not
-use them. By hand:
+**In a recipe.** What you **Use** in the editor is kept in the recipe, where each
+entry can be edited or removed on the Advanced page. Everyone who builds or imports the
+recipe on PC or Android gets them, and **Export...** shares them. The 3DS and Wii U have
+no gun-only view and do not use them. **Import hands.txt...** adds the rules of a rules
+file (a mod's `_HANDS.TXT`; or drop a `.txt` on the editor) after a preview of what is
+added, replaced and left out as not in this instance; **From my global file** does the
+same with your `hands.txt`. A file is read to 4 MiB and 100,000 rules. **Import
+recipe...** offers a `<recipe name>.hands.txt` found beside the recipe (never a plain
+`hands.txt`). By hand:
 
 ```toml
 [[settings.hands]]

@@ -10353,3 +10353,20 @@ on every machine; the global file stays the player's default for models no insta
   through `MenuData::weapon_defs`, the code `c2-pc`'s specimens now call as well, so a gun in the editor is
   the gun `c2-pc` shows and its model hash is the one the rules are looked up by.
 
+### The editor in the launcher (LAUNCHER-HANDS)
+
+- **One page, no second window.** The launcher's **Open editor...** / **Edit** / Options > Weapon hands...
+  open `recipe_edit/hands_view.rs` over `hands_session.rs` (state, tested without a window). The 3D view is
+  `c2_formats::portrait::render_view`, software, at most 900 pixels a side and redrawn only when the camera,
+  the rules or the hovered piece change; its per-pixel face id is the pick, so no second picking path. Speed is
+  unmeasured on large models. `c2-pc hands` stays, and edits `hands.txt`; the launcher's old Destination that
+  started it is gone.
+- **Writing.** **Use this one** writes the gun's whole rule set to the recipe draft, or removes the entry when
+  it equals the game's own rules (the mods'); nothing is written for an untouched gun with no entry. Guns are
+  keyed by the model file's hash, so guns sharing a file change together. Closing with changes not used asks;
+  Save and exit with such changes says they were left out. Importing while changes are unused is refused.
+- **Import.** `hands_import` plans an import (added, replaced, same, not in this instance) and applies it on
+  Apply; with the game's weapons not yet read nothing is left out, and the Advanced list marks entries the game
+  lacks once they are. A companion `<recipe stem>.hands.txt` is offered on **Import recipe...**. Files are read
+  to `hands::MAX_BYTES` / `MAX_RULES`, which every reader of `_HANDS.TXT` now applies.
+

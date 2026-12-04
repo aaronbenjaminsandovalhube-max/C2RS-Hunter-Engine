@@ -338,6 +338,8 @@ impl Launcher {
         self.ui.note = Some(match copy_recipe(&from, &to, CopyMode::New) {
             Ok(()) => {
                 self.ui.instances.refresh(&self.cfg);
+                // A weapon hands file shared with it: previewed.
+                self.offer_hands(&from, &to);
                 // Advanced rules in it: shown, to keep or take out.
                 if Recipe::load(&to)
                     .is_ok_and(|r| !c2_mods::classic::advanced_summary(&r).is_empty())

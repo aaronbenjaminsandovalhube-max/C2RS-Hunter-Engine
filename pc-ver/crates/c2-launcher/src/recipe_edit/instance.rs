@@ -47,6 +47,10 @@ pub(super) struct Extras {
     /// A request to open it: `Some(None)` at the first gun, else at the
     /// model with that id.
     pub(super) hands_wanted: Option<Option<String>>,
+    /// An import waiting for Apply (what it comes from, what it does).
+    pub(super) hands_import: Option<(String, super::hands_import::Plan)>,
+    /// What the last import said.
+    pub(super) hands_note: Option<String>,
     /// The model to select once the editor is there.
     pub(super) hands_select: Option<String>,
     /// The map editor (`super::world`).

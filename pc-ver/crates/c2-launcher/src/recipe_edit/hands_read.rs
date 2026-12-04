@@ -42,6 +42,12 @@ impl Weapons {
         None
     }
 
+    /// The model ids of the last list read, whichever instance it was for.
+    pub(super) fn cached_ids(&self) -> Option<std::collections::BTreeSet<String>> {
+        let (_, list) = self.list.as_ref()?;
+        Some(list.iter().filter_map(|w| w.id.clone()).collect())
+    }
+
     pub(super) fn reading(&self) -> bool {
         self.reading.is_some()
     }

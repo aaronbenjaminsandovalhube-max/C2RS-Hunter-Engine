@@ -41,6 +41,14 @@ use alloc::{format, string::String, vec::Vec};
 /// The path the rules are read from.
 pub const PATH: &str = "HUNTDAT/_HANDS.TXT";
 
+/// The most of a rules file that is read, bytes. Past it the rest is
+/// ignored (`Hands::parse_capped` says so).
+pub const MAX_BYTES: usize = 4 << 20;
+
+/// The most rules read from one file, all models together. A hand-made
+/// range is capped to 4096 parts as well.
+pub const MAX_RULES: usize = 100_000;
+
 /// The name of the player's own rules file, in the user data folder.
 pub const USER_FILE: &str = "hands.txt";
 
@@ -93,13 +101,22 @@ impl Hands {
     /// Reads the file. Unknown lines and bad values are skipped, as are
     /// rules before any `model` line.
     pub fn parse(bytes: &[u8]) -> Self {
-        let text = String::from_utf8_lossy(bytes);
+        Self::parse_capped(bytes).0
+    }
+
+    /// [`Hands::parse`], and whether the file was cut short: it is longer
+    /// than [`MAX_BYTES`] or has more than [`MAX_RULES`] rules.
+    pub fn parse_capped(bytes: &[u8]) -> (Self, bool) {
+        let mut capped = bytes.len() > MAX_BYTES;
+        let text = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_BYTES)]);
+        let mut total = 0usize;
         let mut h = Self::default();
         for line in text.lines() {
             let (body, note) = line.split_once(';').unwrap_or((line, ""));
             let words: Vec<&str> = body.split_whitespace().collect();
             let lower = |i: usize| words.get(i).map(|w| w.to_ascii_lowercase());
             match (lower(0).as_deref(), lower(1).as_deref()) {
+                (Some("model"), Some(_)) if h.models.len() >= MAX_RULES => capped = true,
                 (Some("model"), Some(id)) => h.models.push(Model {
                     id: id.into(),
                     note: note.trim().into(),
@@ -114,6 +131,7 @@ impl Hands {
                 (Some("keep"), Some("all")) => {
                     if let Some(m) = h.models.last_mut() {
                         m.rules.push(Rule::KeepAll);
+                        total += 1;
                     }
                 }
                 (Some(verb @ ("keep" | "drop")), Some(kind @ ("owner" | "piece"))) => {
@@ -125,6 +143,10 @@ impl Hands {
                     const MAX: u32 = 4096;
                     for (a, b) in words[2..].iter().filter_map(|w| range(w)) {
                         for n in a..=b.min(a.saturating_add(MAX)) {
+                            if total >= MAX_RULES {
+                                capped = true;
+                                break;
+                            }
                             let part = match kind {
                                 "owner" => match i16::try_from(n) {
                                     Ok(o) => Part::Owner(o),
@@ -132,6 +154,7 @@ impl Hands {
                                 },
                                 _ => Part::Piece(n),
                             };
+                            total += 1;
                             m.rules.push(if verb == "keep" {
                                 Rule::Keep(part)
                             } else {
@@ -143,7 +166,7 @@ impl Hands {
                 _ => {}
             }
         }
-        h
+        (h, capped)
     }
 
     /// Every rule for the model `id` (`sha256:<hex>`, case ignored), in the
@@ -446,5 +469,26 @@ drop owner 3
         assert_eq!(bb, [Rule::KeepAll]);
         assert!(all.names("sha256:cc"));
         assert_eq!(all.models.len(), 3, "no entry twice");
+    }
+
+    #[test]
+    fn a_file_is_cut_at_its_size_and_rule_limits() {
+        let (h, capped) = Hands::parse_capped(b"model a\ndrop piece 1-3\n");
+        assert!(!capped);
+        assert_eq!(h.rules_for("a").count(), 3);
+        // Many ranges of 4097 each reach the rule limit.
+        let mut text = String::from("model a\n");
+        for _ in 0..40 {
+            text.push_str("drop piece 0-4095\n");
+        }
+        let (h, capped) = Hands::parse_capped(text.as_bytes());
+        assert!(capped);
+        assert_eq!(h.rules_for("a").count(), MAX_RULES);
+        // Past the byte limit the rest is ignored.
+        let mut big = b"model a\ndrop piece 1\n".to_vec();
+        big.resize(MAX_BYTES, b' ');
+        big.extend_from_slice(b"\nmodel late\n");
+        let (h, capped) = Hands::parse_capped(&big);
+        assert!(capped && !h.names("late") && h.names("a"));
     }
 }

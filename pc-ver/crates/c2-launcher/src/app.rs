@@ -16,6 +16,7 @@ mod android;
 mod builds;
 mod dhc_hint;
 mod edit;
+mod hands_offer;
 mod home;
 mod menu;
 mod new_instance;
@@ -93,6 +94,8 @@ struct View {
     /// Fix missing, while it runs.
     fixing: Option<home::Fixing>,
     dialog: Option<home::Dialog>,
+    /// A weapon hands file that came with an imported recipe, to preview.
+    hands_offer: Option<hands_offer::Offer>,
     /// The Install over adb confirmation is showing.
     adb_confirm: bool,
     /// The engine APK is older than its source: the source tree to rebuild it
@@ -284,6 +287,7 @@ impl Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             storage: Default::default(),
@@ -488,6 +492,17 @@ impl Launcher {
             return;
         }
         let first = files[0].clone();
+        // A weapon hands file on the editor or the Advanced page: previewed.
+        if matches!(self.ui.tab, Tab::Hands | Tab::Advanced)
+            && first
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("txt"))
+        {
+            if let Err(msg) = e.hands_import_file(first) {
+                self.ui.note = Some((msg, theme::red()));
+            }
+            return;
+        }
         if first
             .extension()
             .is_some_and(|x| x.eq_ignore_ascii_case("apk"))
@@ -650,6 +665,7 @@ impl eframe::App for Launcher {
                 });
         });
         self.dialogs(&ctx);
+        self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
     }
 }

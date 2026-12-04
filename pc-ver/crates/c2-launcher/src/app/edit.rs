@@ -159,6 +159,9 @@ impl Launcher {
                 );
                 if let Some(e) = &mut self.ui.recipe_edit {
                     e.advanced_ui(ui, &mut self.job);
+                    if e.hands_requested() {
+                        self.ui.tab = Tab::Hands;
+                    }
                 }
             }
             Tab::AddOns => {
@@ -185,6 +188,23 @@ impl Launcher {
                     panel(ui, |ui| e.balance_ui(ui, &mut self.job));
                 }
             }
+        }
+    }
+
+    /// The weapon hands editor, filling the page (`recipe_edit::hands_view`).
+    pub(super) fn hands_tab(&mut self, ui: &mut egui::Ui) {
+        self.sync_edit();
+        let leave = if self.cfg.show_advanced {
+            Tab::Advanced
+        } else {
+            Tab::BaseGame
+        };
+        let Some(e) = &mut self.ui.recipe_edit else {
+            self.go_home();
+            return;
+        };
+        if e.hands_page(ui, &mut self.job) {
+            self.ui.tab = leave;
         }
     }
 
@@ -238,6 +258,7 @@ impl Launcher {
             return;
         };
         let (changed, working) = (e.changed(), e.working());
+        let hands_unused = e.hands_unused();
         let leave = if e.unsaved_file.is_some() {
             "Leave without saving: this new instance is removed. Your game and mod folders are \
              not touched."
@@ -286,6 +307,14 @@ impl Launcher {
         });
         if save && !self.save_edit() {
             return;
+        }
+        if (save || exit && !cancel) && hands_unused {
+            self.ui.note = Some((
+                "Weapon hands changed in the editor and not used were left out: press Use this \
+                 one on a gun to keep it."
+                    .into(),
+                theme::gold(),
+            ));
         }
         if discard {
             self.discard_edit();

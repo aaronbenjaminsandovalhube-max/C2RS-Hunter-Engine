@@ -39,7 +39,6 @@ fn all_entry_points_keep_the_current_job_and_pending_result() {
     app.add_addons(vec!["input.zip".into()]);
     app.play();
     app.play_vr();
-    app.weapon_hands();
     app.build_3ds();
     app.build_wiiu();
     app.build_windows();
@@ -70,6 +69,7 @@ fn all_tabs_render_without_game_data() {
         Tab::AddOns,
         Tab::Balance,
         Tab::Advanced,
+        Tab::Hands,
         Tab::Build,
         Tab::Windows,
         Tab::Android,

@@ -74,8 +74,6 @@ pub enum Destination {
     PlayVanilla,
     /// The same game in a headset (`c2-vr`, a first draft).
     PlayVr,
-    /// The weapon hands editor (`c2-pc hands`) on the instance's game.
-    WeaponHands,
     Windows,
     Android,
     ThreeDs,

@@ -11,6 +11,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+c2-core.workspace = true
 c2-formats.workspace = true
 c2-vfs.workspace = true
 c2-mods.workspace = true

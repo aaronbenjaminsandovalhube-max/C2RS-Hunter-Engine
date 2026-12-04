@@ -7,10 +7,9 @@ type Action = fn(&mut Launcher);
 
 /// Every launcher action given the recipe's base game to check (VR's tool
 /// takes Play's arguments and checks nothing).
-const STEPS: [(&str, Action); 6] = [
+const STEPS: [(&str, Action); 5] = [
     ("Play", |app| app.launch_game(false)),
     ("VR", Launcher::play_vr),
-    ("Weapon hands", Launcher::weapon_hands),
     ("Windows", Launcher::build_windows),
     ("Android", Launcher::build_android),
     ("3DS", Launcher::build_3ds),

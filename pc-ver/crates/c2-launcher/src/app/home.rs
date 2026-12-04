@@ -42,7 +42,14 @@ impl Launcher {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),
             Ask::PlayVr(p) => self.start(p, Destination::PlayVr),
-            Ask::WeaponHands(p) => self.start(p, Destination::WeaponHands),
+            Ask::WeaponHands(p) => {
+                // The editor opens inside the instance's own pages.
+                self.edit_recipe(&p);
+                if let Some(e) = &mut self.ui.recipe_edit {
+                    e.open_hands();
+                    self.ui.tab = Tab::Hands;
+                }
+            }
             Ask::PlayVanilla(p) => self.start(p, Destination::PlayVanilla),
             Ask::Build(p) => {
                 // One platform: straight to it.

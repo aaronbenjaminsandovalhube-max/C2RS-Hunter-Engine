@@ -43,8 +43,8 @@ pub(super) fn adopt(
     (added, other)
 }
 
-/// The Advanced page's weapon hands panel.
 impl super::instance::Extras {
+    /// The Advanced page's weapon hands panel.
     pub(super) fn hands_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -55,7 +55,14 @@ impl super::instance::Extras {
     ) {
         let (inst, _) = super::instance::instance(r, game, folders);
         let weapons = inst.and_then(|i| self.hands.get(&i, handle));
-        hands_panel(ui, r, weapons.as_deref().map(Vec::as_slice));
+        let before = r.settings.hands.clone();
+        if let Some(open) = hands_panel(ui, r, weapons.as_deref().map(Vec::as_slice)) {
+            self.hands_wanted = Some(open);
+        }
+        if r.settings.hands != before {
+            // The editor starts again from the recipe's entries.
+            self.hands_editor = None;
+        }
         if weapons.is_none() {
             if let Some(e) = self.hands.error() {
                 ui.label(RichText::new(format!("Can't read the weapons: {e}")).color(theme::red()));
@@ -70,6 +77,64 @@ impl super::instance::Extras {
             }
         }
     }
+
+    /// The editor's page: the guns and their 3D view, over the recipe's
+    /// entries. True when it was closed.
+    pub(super) fn hands_page(
+        &mut self,
+        ui: &mut egui::Ui,
+        r: &mut Recipe,
+        game: &[PathBuf],
+        folders: &std::collections::BTreeMap<String, PathBuf>,
+        handle: &mut crate::jobs::Handle,
+    ) -> bool {
+        if let Some(Some(id)) = self.hands_wanted.take() {
+            self.hands_select = Some(id);
+        }
+        let (inst, _) = super::instance::instance(r, game, folders);
+        let Some(inst) = inst else {
+            ui.label(
+                RichText::new("Choose the base game first (Base game page).").color(theme::red()),
+            );
+            return ui.button("Close").clicked();
+        };
+        let Some(weapons) = self.hands.get(&inst, handle) else {
+            ui.add_space(8.0);
+            match self.hands.error().map(str::to_string) {
+                Some(e) => {
+                    ui.label(
+                        RichText::new(format!("Can't read the weapons: {e}")).color(theme::red()),
+                    );
+                    if ui.button("Try again").clicked() {
+                        self.hands.forget();
+                    }
+                }
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Reading the instance's weapons...");
+                    });
+                }
+            }
+            return ui.button("Close").clicked();
+        };
+        let editor = self.hands_editor.get_or_insert_with(|| {
+            let global = crate::hands::player();
+            super::hands_view::Editor::new(super::hands_session::Session::new(
+                &weapons,
+                &r.settings.hands,
+                &global,
+            ))
+        });
+        if let Some(id) = self.hands_select.take() {
+            editor.select_model(&id);
+        }
+        let closed = editor.ui(ui, &mut r.settings.hands) == super::hands_view::Outcome::Close;
+        if closed {
+            self.hands_editor = None;
+        }
+        closed
+    }
 }
 
 /// The weapons' model ids (`sha256:<hex>`, lower case).
@@ -77,28 +142,42 @@ fn present(weapons: &[HandsWeapon]) -> BTreeSet<String> {
     weapons.iter().filter_map(|w| w.id.clone()).collect()
 }
 
-fn hands_panel(ui: &mut egui::Ui, r: &mut Recipe, weapons: Option<&[HandsWeapon]>) {
+/// The panel. Returns a request to open the editor: at the first gun
+/// (`Some(None)`), or at the model of one of the recipe's entries.
+fn hands_panel(
+    ui: &mut egui::Ui,
+    r: &mut Recipe,
+    weapons: Option<&[HandsWeapon]>,
+) -> Option<Option<String>> {
+    let mut open = None;
     ui.label(RichText::new("Weapon hands").color(theme::sand()).strong());
     help(
         ui,
         "Which parts of each weapon model are the hunter's arms, hidden where the gun is shown \
-         alone (the DHC OS armoury, guns held in VR). Pick them with the instance's Options > \
-         Weapon hands..., then add them here so everyone who builds or imports this instance \
-         gets them, on every platform. Changes no hunt; kept by Play Vanilla.",
+         alone (the DHC OS armoury, guns held in VR). Pick them in the editor, gun by gun; \
+         what you use is kept in this instance, so everyone who builds or imports it gets it, \
+         on every platform, over their own choices. Changes no hunt; kept by Play Vanilla.",
     );
     let note_id = egui::Id::unique("recipe-weapon-hands-note");
     ui.horizontal(|ui| {
         if ui
+            .add_enabled(weapons.is_some(), egui::Button::new("Open editor..."))
+            .on_hover_text("Choose which parts of each gun are the hunter's hands.")
+            .clicked()
+        {
+            open = Some(None);
+        }
+        if ui
             .add_enabled(weapons.is_some(), egui::Button::new("Add my weapon hands"))
             .on_hover_text(
-                "Copies your choices from the hands editor for this instance's weapon models \
-                 (replacing the recipe's for the same model).",
+                "Copies your global choices (hands.txt) for this instance's weapon models \
+                 (replacing the instance's for the same model).",
             )
             .clicked()
         {
             let player = crate::hands::player();
             let note = if player.models.is_empty() {
-                "You have no weapon hands yet: open Options > Weapon hands... first.".to_string()
+                "You have no global weapon hands.".to_string()
             } else {
                 let present = present(weapons.unwrap_or_default());
                 let (added, other) = adopt(&mut r.settings.hands, &player, &present);
@@ -118,12 +197,12 @@ fn hands_panel(ui: &mut egui::Ui, r: &mut Recipe, weapons: Option<&[HandsWeapon]
     });
     if r.settings.hands.is_empty() {
         ui.label(RichText::new("None: the game's own rules.").color(theme::dim()));
-        return;
+        return open;
     }
     let mut remove = None;
     egui::Grid::new("weapon-hands")
         .striped(true)
-        .num_columns(3)
+        .num_columns(4)
         .spacing([16.0, 4.0])
         .show(ui, |ui| {
             for (i, h) in r.settings.hands.iter().enumerate() {
@@ -135,6 +214,12 @@ fn hands_panel(ui: &mut egui::Ui, r: &mut Recipe, weapons: Option<&[HandsWeapon]
                 ui.label(RichText::new(name).color(theme::text()))
                     .on_hover_text(&h.model);
                 ui.label(RichText::new(h.summary()).color(theme::dim()));
+                if ui
+                    .add_enabled(weapons.is_some(), egui::Button::new("Edit").small())
+                    .clicked()
+                {
+                    open = Some(Some(h.model.clone()));
+                }
                 if ui.small_button("Remove").clicked() {
                     remove = Some(i);
                 }
@@ -144,6 +229,7 @@ fn hands_panel(ui: &mut egui::Ui, r: &mut Recipe, weapons: Option<&[HandsWeapon]
     if let Some(i) = remove {
         r.settings.hands.remove(i);
     }
+    open
 }
 
 #[cfg(test)]

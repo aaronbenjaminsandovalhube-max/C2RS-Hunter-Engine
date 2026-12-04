@@ -42,6 +42,13 @@ pub(super) struct Extras {
     addon_names: Option<(Instance, Vec<(String, String)>)>,
     /// The weapons the hands editor lists (`super::hands_read`).
     pub(super) hands: super::hands_read::Weapons,
+    /// The hands editor, while it has been opened (`hands_page`).
+    pub(super) hands_editor: Option<super::hands_view::Editor>,
+    /// A request to open it: `Some(None)` at the first gun, else at the
+    /// model with that id.
+    pub(super) hands_wanted: Option<Option<String>>,
+    /// The model to select once the editor is there.
+    pub(super) hands_select: Option<String>,
     /// The map editor (`super::world`).
     pub(super) world: super::world::State,
     /// The mission editor's own map (`super::mission_map`).
@@ -150,6 +157,7 @@ impl Extras {
         self.read_for = None;
         self.error = None;
         self.hands.forget();
+        self.hands_editor = None;
         self.parts.clear();
         self.base_parts = None;
         self.addon_names = None;

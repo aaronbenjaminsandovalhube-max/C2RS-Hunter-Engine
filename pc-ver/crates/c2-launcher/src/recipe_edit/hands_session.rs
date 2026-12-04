@@ -1,0 +1,486 @@
+//! The weapon hands editor's state, apart from the window: the instance's
+//! guns, their models and the rules being tried, what was written to the
+//! recipe draft, and the buttons' states. `hands_view` draws it.
+//!
+//! A gun's rules start from the instance's own entry (`[[settings.hands]]`),
+//! else the player's global `hands.txt`, else the game's (the mods'). The
+//! editor writes only to the recipe draft: `hands.txt` is never changed.
+//! Guns sharing one model file share its rules.
+
+use c2_core::hands::{pieces, toggle_piece, HandMask, Source};
+use c2_formats::car::Car;
+use c2_formats::hands::{Hands, Rule};
+use c2_mods::hands::ModelHands;
+use c2_mods::hands_list::HandsWeapon;
+
+/// A model's rules in one comparable form (sorted, no repeats).
+fn canon(rules: &[Rule]) -> ModelHands {
+    ModelHands::from_model(&c2_formats::hands::Model {
+        id: String::new(),
+        note: String::new(),
+        instance: false,
+        rules: rules.to_vec(),
+    })
+}
+
+fn same(a: &[Rule], b: &[Rule]) -> bool {
+    canon(a) == canon(b)
+}
+
+/// One weapon model, shared by every gun with its file.
+pub(super) struct Model {
+    pub id: String,
+    /// `HUNTDAT/WEAPONS/<file>`, the entry's note.
+    pub note: String,
+    pub car: Car,
+    pub piece_of: Vec<u32>,
+    /// The game's own rules for it (the mods').
+    pub game_rules: Vec<Rule>,
+    /// The rules being tried.
+    pub rules: Vec<Rule>,
+    undo: Vec<Vec<Rule>>,
+    /// What was last written to the recipe draft (or was there at the
+    /// start): `None` when nothing was.
+    used: Option<Vec<Rule>>,
+    /// Bumped on every change, for the view's picture.
+    pub revision: u64,
+    mask: HandMask,
+}
+
+impl Model {
+    pub fn mask(&self) -> &HandMask {
+        &self.mask
+    }
+
+    fn set(&mut self, rules: Vec<Rule>) {
+        self.rules = rules;
+        self.mask = HandMask::with_rules(&self.car.mesh, &self.rules);
+        self.revision += 1;
+    }
+
+    /// Changed since it was last used (or since the start, if never).
+    pub fn unused_change(&self, start: &[Rule]) -> bool {
+        match &self.used {
+            Some(u) => !same(u, &self.rules),
+            None => !same(start, &self.rules),
+        }
+    }
+}
+
+/// A gun in the game's order.
+pub(super) struct Gun {
+    pub name: String,
+    /// Its model (none: the game has no readable file for it).
+    pub model: Option<usize>,
+}
+
+/// The state of the main button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Next {
+    Use,
+    Advance,
+    Done,
+}
+
+/// What a gun's row says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Status {
+    /// The recipe has an entry for its model.
+    InRecipe,
+    /// Changed here and not yet used.
+    Changed,
+    /// No hands recognised and no rules: nothing is hidden.
+    NothingRecognised,
+    Plain,
+}
+
+pub(super) struct Session {
+    pub guns: Vec<Gun>,
+    pub models: Vec<Model>,
+    /// What each model's rules were at the start (for the "changed" test).
+    start: Vec<Vec<Rule>>,
+    pub current: usize,
+    /// Hidden faces left out, as the gun-only views draw the model.
+    pub gun_only: bool,
+}
+
+impl Session {
+    /// The guns of `weapons`, their rules from the recipe's entries
+    /// (`instance`), else the player's `global` file, else the game's.
+    pub fn new(weapons: &[HandsWeapon], instance: &[ModelHands], global: &Hands) -> Self {
+        let mut guns = Vec::new();
+        let mut models: Vec<Model> = Vec::new();
+        let mut start = Vec::new();
+        for w in weapons {
+            let model = w.id.as_ref().and_then(|id| {
+                if let Some(i) = models.iter().position(|m| m.id == *id) {
+                    return Some(i);
+                }
+                let car = c2_formats::car::parse(&w.bytes).ok()?;
+                let from_instance = instance
+                    .iter()
+                    .find(|h| h.model.eq_ignore_ascii_case(id))
+                    .map(|h| h.to_model().rules);
+                let rules = from_instance
+                    .clone()
+                    .or_else(|| {
+                        global
+                            .names(id)
+                            .then(|| global.rules_for(id).copied().collect())
+                    })
+                    .unwrap_or_else(|| w.rules.clone());
+                let mask = HandMask::with_rules(&car.mesh, &rules);
+                start.push(rules.clone());
+                models.push(Model {
+                    id: id.clone(),
+                    note: format!("HUNTDAT/WEAPONS/{}", w.file),
+                    piece_of: pieces(&car.mesh),
+                    car,
+                    game_rules: w.rules.clone(),
+                    used: from_instance.map(|_| rules.clone()),
+                    rules,
+                    undo: Vec::new(),
+                    revision: 0,
+                    mask,
+                });
+                Some(models.len() - 1)
+            });
+            guns.push(Gun {
+                name: w.name.clone(),
+                model,
+            });
+        }
+        Session {
+            guns,
+            models,
+            start,
+            current: 0,
+            gun_only: false,
+        }
+    }
+
+    pub fn model(&self) -> Option<&Model> {
+        self.models.get(self.guns.get(self.current)?.model?)
+    }
+
+    fn model_mut(&mut self) -> Option<&mut Model> {
+        let i = self.guns.get(self.current)?.model?;
+        self.models.get_mut(i)
+    }
+
+    /// Selects gun `n` (0-based), if there is one.
+    pub fn select(&mut self, n: usize) {
+        if n < self.guns.len() {
+            self.current = n;
+        }
+    }
+
+    /// The gun `by` places on, wrapping.
+    pub fn step(&mut self, by: isize) {
+        let n = self.guns.len() as isize;
+        if n > 0 {
+            self.current = (self.current as isize + by).rem_euclid(n) as usize;
+        }
+    }
+
+    /// Hides or shows piece `piece` of the current model.
+    pub fn toggle(&mut self, piece: u32) {
+        if let Some(m) = self.model_mut() {
+            let next = toggle_piece(&m.car.mesh, &m.piece_of, &m.rules, piece);
+            if !same(&next, &m.rules) {
+                m.undo.push(std::mem::take(&mut m.rules));
+                m.set(next);
+            }
+        }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.model().is_some_and(|m| !m.undo.is_empty())
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(m) = self.model_mut() {
+            if let Some(prev) = m.undo.pop() {
+                m.set(prev);
+            }
+        }
+    }
+
+    /// Back to the game's own rules for the model (an edit that can be
+    /// undone).
+    pub fn reset(&mut self) {
+        if let Some(m) = self.model_mut() {
+            if !same(&m.game_rules, &m.rules) {
+                m.undo.push(std::mem::take(&mut m.rules));
+                m.set(m.game_rules.clone());
+            }
+        }
+    }
+
+    /// The other guns that share the current gun's model file.
+    pub fn sharing(&self) -> Vec<&str> {
+        let Some(me) = self.guns.get(self.current).and_then(|g| g.model) else {
+            return Vec::new();
+        };
+        self.guns
+            .iter()
+            .enumerate()
+            .filter(|(i, g)| *i != self.current && g.model == Some(me))
+            .map(|(_, g)| g.name.as_str())
+            .collect()
+    }
+
+    /// What the main button does now: **Use this one** until the current
+    /// rules are the ones last written; then **Next gun**, or **Done** on
+    /// the last gun.
+    pub fn next_state(&self) -> Next {
+        match self.model() {
+            Some(m) if m.used.as_deref().is_some_and(|u| same(u, &m.rules)) => {
+                if self.current + 1 >= self.guns.len() {
+                    Next::Done
+                } else {
+                    Next::Advance
+                }
+            }
+            Some(_) => Next::Use,
+            // A gun with no model has nothing to use.
+            None if self.current + 1 >= self.guns.len() => Next::Done,
+            None => Next::Advance,
+        }
+    }
+
+    /// Writes the current model's rules into the recipe draft: its entry
+    /// replaced, or taken out when the rules are the game's own.
+    pub fn use_current(&mut self, list: &mut Vec<ModelHands>) {
+        let Some(m) = self.model_mut() else {
+            return;
+        };
+        list.retain(|h| !h.model.eq_ignore_ascii_case(&m.id));
+        if !same(&m.rules, &m.game_rules) {
+            list.push(ModelHands {
+                model: m.id.clone(),
+                note: m.note.clone(),
+                ..canon(&m.rules)
+            });
+        }
+        m.used = Some(m.rules.clone());
+    }
+
+    /// Presses the main button: use, or go on. True when the editor is done.
+    pub fn press(&mut self, list: &mut Vec<ModelHands>) -> bool {
+        match self.next_state() {
+            Next::Use => self.use_current(list),
+            Next::Advance => self.step(1),
+            Next::Done => return true,
+        }
+        false
+    }
+
+    /// How gun `n`'s row reads, given the recipe's entries.
+    pub fn status(&self, n: usize, list: &[ModelHands]) -> Status {
+        let Some(i) = self.guns.get(n).and_then(|g| g.model) else {
+            return Status::Plain;
+        };
+        let m = &self.models[i];
+        if m.unused_change(&self.start[i]) {
+            Status::Changed
+        } else if list.iter().any(|h| h.model.eq_ignore_ascii_case(&m.id)) {
+            Status::InRecipe
+        } else if m.mask.source == Source::Unrecognised {
+            Status::NothingRecognised
+        } else {
+            Status::Plain
+        }
+    }
+
+    /// The guns changed here and not used, once per model.
+    pub fn unused(&self) -> Vec<&str> {
+        self.guns
+            .iter()
+            .enumerate()
+            .filter(|(n, g)| {
+                g.model.is_some_and(|i| {
+                    self.models[i].unused_change(&self.start[i])
+                        && self.guns.iter().position(|o| o.model == g.model) == Some(*n)
+                })
+            })
+            .map(|(_, g)| g.name.as_str())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use c2_formats::hands::Part;
+    use c2_formats::model::{Face, Mesh, Vertex};
+
+    /// A model of two pieces (two triangles apart), numbered 0 and 1.
+    fn weapon(name: &str, file: &str, shift: f32, rules: Vec<Rule>) -> HandsWeapon {
+        let v = |x: f32, owner: i16| Vertex {
+            x,
+            y: 0.0,
+            z: 0.0,
+            owner,
+            hide: 0,
+        };
+        let face = |a: i32| Face {
+            v: [a, a + 1, a + 2],
+            tu: [0; 3],
+            tv: [0; 3],
+            flags: 0,
+            dmask: 0,
+            distant: 0,
+            next: 0,
+            group: 0,
+            reserved: [0; 12],
+        };
+        let mut vertices = Vec::new();
+        for (k, x) in [0.0, 100.0].into_iter().enumerate() {
+            vertices.extend([v(x + shift, k as i16), v(x + 1.0 + shift, k as i16)]);
+            vertices.push(Vertex {
+                y: 1.0,
+                ..v(x + shift, k as i16)
+            });
+        }
+        let car = c2_formats::car::Car {
+            name_raw: [0; 32],
+            mesh: Mesh {
+                vertices,
+                faces: vec![face(0), face(3)],
+                texture: vec![0; 16],
+            },
+            animations: Vec::new(),
+            sounds: Vec::new(),
+            anim_sounds: None,
+            trailing: Vec::new(),
+        };
+        let bytes = c2_formats::car::write(&car);
+        HandsWeapon {
+            name: name.into(),
+            file: file.into(),
+            id: Some(c2_mods::recipe::sha256(&bytes)),
+            bytes,
+            rules,
+            named: false,
+        }
+    }
+
+    pub(in super::super) fn guns() -> Vec<HandsWeapon> {
+        vec![
+            weapon("Rifle", "RIFLE.CAR", 0.0, Vec::new()),
+            weapon(
+                "Pistol",
+                "PISTOL.CAR",
+                5.0,
+                vec![Rule::Drop(Part::Piece(1))],
+            ),
+            weapon("Rifle II", "RIFLE.CAR", 0.0, Vec::new()),
+        ]
+    }
+
+    #[test]
+    fn guns_sharing_a_file_share_their_rules() {
+        let mut s = Session::new(&guns(), &[], &Hands::default());
+        assert_eq!(s.models.len(), 2);
+        assert_eq!(s.sharing(), ["Rifle II"]);
+        s.toggle(0);
+        s.select(2);
+        assert!(
+            s.model().is_some_and(|m| m.mask().hides(0)),
+            "changed together"
+        );
+        assert_eq!(s.unused(), ["Rifle"], "named once, for the first gun");
+    }
+
+    #[test]
+    fn the_starting_rules_come_from_the_instance_then_the_global_file_then_the_game() {
+        let w = guns();
+        let rifle = w[0].id.clone().unwrap();
+        let pistol = w[1].id.clone().unwrap();
+        let mut global = Hands::default();
+        global.set(&rifle, None, vec![Rule::Drop(Part::Piece(0))]);
+        let instance = [ModelHands {
+            model: pistol.clone(),
+            drop_pieces: vec![0],
+            ..Default::default()
+        }];
+        let s = Session::new(&w, &instance, &global);
+        assert_eq!(s.models[0].rules, [Rule::Drop(Part::Piece(0))], "global");
+        assert_eq!(
+            s.models[1].rules,
+            [Rule::Drop(Part::Piece(0))],
+            "instance wins"
+        );
+        let s = Session::new(&w, &[], &Hands::default());
+        assert_eq!(
+            s.models[1].rules,
+            [Rule::Drop(Part::Piece(1))],
+            "the game's"
+        );
+    }
+
+    #[test]
+    fn use_this_one_writes_the_draft_and_becomes_next_gun() {
+        let mut list = Vec::new();
+        let mut s = Session::new(&guns(), &[], &Hands::default());
+        assert_eq!(s.next_state(), Next::Use);
+        s.toggle(1);
+        assert_eq!(s.status(0, &list), Status::Changed);
+        assert!(!s.press(&mut list));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].drop_pieces, [1]);
+        assert_eq!(list[0].note, "HUNTDAT/WEAPONS/RIFLE.CAR");
+        assert_eq!(s.next_state(), Next::Advance);
+        assert_eq!(s.status(0, &list), Status::InRecipe);
+        // Another edit turns it back; undoing to the used selection restores it.
+        s.toggle(0);
+        assert_eq!(s.next_state(), Next::Use);
+        s.undo();
+        assert_eq!(s.next_state(), Next::Advance);
+        assert!(!s.press(&mut list));
+        assert_eq!(s.current, 1);
+    }
+
+    #[test]
+    fn a_selection_equal_to_the_games_writes_no_entry() {
+        let mut list = vec![ModelHands {
+            model: guns()[1].id.clone().unwrap(),
+            keep_all: true,
+            ..Default::default()
+        }];
+        let mut s = Session::new(&guns(), &list, &Hands::default());
+        s.select(1);
+        assert_eq!(s.next_state(), Next::Advance, "already in the recipe");
+        s.reset();
+        assert_eq!(s.next_state(), Next::Use);
+        s.use_current(&mut list);
+        assert!(list.is_empty(), "the entry is taken out: {list:?}");
+        // Reset is an edit that can be undone.
+        assert!(s.can_undo());
+    }
+
+    #[test]
+    fn the_last_gun_says_done() {
+        let mut list = Vec::new();
+        let mut s = Session::new(&guns(), &[], &Hands::default());
+        s.select(2);
+        assert!(!s.press(&mut list));
+        assert_eq!(s.next_state(), Next::Done);
+        assert!(s.press(&mut list));
+        s.step(1);
+        assert_eq!(s.current, 0, "wraps");
+    }
+
+    #[test]
+    fn nothing_recognised_is_told_apart() {
+        let list = Vec::new();
+        let s = Session::new(&guns(), &[], &Hands::default());
+        assert_eq!(s.status(0, &list), Status::NothingRecognised);
+        assert_eq!(
+            s.status(1, &list),
+            Status::Plain,
+            "the game names its parts"
+        );
+    }
+}

@@ -45,6 +45,9 @@ enum Tab {
     Balance,
     /// Experimental options, shown when enabled in Settings.
     Advanced,
+    /// The weapon hands editor, filling the page (opened from Advanced or
+    /// an instance's Options).
+    Hands,
     /// Building an instance: the platform, then its page.
     Build,
     Windows,
@@ -57,7 +60,7 @@ impl Tab {
     fn editing(self) -> bool {
         matches!(
             self,
-            Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced
+            Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced | Tab::Hands
         )
     }
 
@@ -570,14 +573,10 @@ impl eframe::App for Launcher {
             if destination == crate::instances::Destination::PlayVanilla {
                 self.play_vanilla();
             }
-            if destination == crate::instances::Destination::WeaponHands {
-                self.weapon_hands();
-            }
             self.ui.tab = match destination {
                 crate::instances::Destination::Play
                 | crate::instances::Destination::PlayVr
-                | crate::instances::Destination::PlayVanilla
-                | crate::instances::Destination::WeaponHands => Tab::Instances,
+                | crate::instances::Destination::PlayVanilla => Tab::Instances,
                 crate::instances::Destination::Windows => Tab::Windows,
                 crate::instances::Destination::Android => Tab::Android,
                 crate::instances::Destination::ThreeDs => Tab::ThreeDs,
@@ -638,6 +637,11 @@ impl eframe::App for Launcher {
             .is_some_and(|e| e.reading() || e.working());
         let enabled = !self.busy() || editor_job;
         egui::CentralPanel::default().show(ui, |ui| {
+            // The hands editor fills the page and scrolls its own lists.
+            if self.ui.tab == Tab::Hands {
+                ui.add_enabled_ui(enabled, |ui| self.page(ui));
+                return;
+            }
             egui::ScrollArea::vertical()
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .auto_shrink(false)
@@ -657,6 +661,7 @@ impl Launcher {
             Tab::Instances => self.instances_tab(ui),
             Tab::Settings => self.settings_tab(ui),
             Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced => self.edit_tab(ui),
+            Tab::Hands => self.hands_tab(ui),
             Tab::Build => self.build_pick_tab(ui),
             Tab::Windows => self.windows_tab(ui),
             Tab::Android => self.android_tab(ui),

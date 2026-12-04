@@ -21,6 +21,8 @@ mod entries;
 mod flee;
 mod hands;
 mod hands_read;
+mod hands_session;
+mod hands_view;
 mod hunt;
 mod instance;
 mod mission_map;
@@ -528,6 +530,32 @@ impl Editor {
         panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
+    }
+
+    /// Whether the weapon hands editor was asked for (from the Advanced
+    /// page or an instance's Options): the launcher shows its page.
+    pub fn hands_requested(&self) -> bool {
+        self.extras.hands_wanted.is_some()
+    }
+
+    /// Asks for the weapon hands editor, at the first gun.
+    pub fn open_hands(&mut self) {
+        self.extras.hands_wanted = Some(None);
+    }
+
+    /// The weapon hands editor's page; true when it was closed.
+    pub fn hands_page(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) -> bool {
+        let game = self.draft.game_dirs();
+        self.extras
+            .hands_page(ui, &mut self.recipe, &game, &self.draft.folders, handle)
+    }
+
+    /// Whether the editor holds guns changed and not used.
+    pub fn hands_unused(&self) -> bool {
+        self.extras
+            .hands_editor
+            .as_ref()
+            .is_some_and(|e| !e.session.unused().is_empty())
     }
 
     /// Reads the instance's areas, animals and weapons again (after its

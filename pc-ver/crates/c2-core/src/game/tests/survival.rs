@@ -68,7 +68,9 @@ fn budget_survival_filters_rosters_and_spends_without_touching_hunter_points() {
         sp.hunt_price = Some(cost as i32);
         hunt.herd.species.push(sp);
     }
-    let classic = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 6);
+    let mut classic = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 6);
+    // The budget's logic, on Classic's roster (Classic's own waves are scripted).
+    classic.waves = WaveList::Budget;
     assert_eq!(classic.roster, [(2, 18), (3, 25)]);
     let modded = SurvivalOptions::pick(&hunt, SurvivalKind::Modded, 6);
     assert_eq!(modded.roster, [(2, 18), (3, 25), (4, 12), (5, 0)]);
@@ -229,152 +231,15 @@ fn survival_sends_growing_waves_and_awards_no_trophies() {
     // The next wave (capped at 3) replaces the fallen; health is back.
     hunt.health = 1000;
     run(&mut hunt, 2100, &mut out);
-    assert_eq!((hunt.wave(), wave(&hunt, 1), wave(&hunt, 2)), (2, 0, 3));
+    assert_eq!((hunt.wave(), wave(&hunt, 2)), (2, 3));
     assert_eq!(hunt.health, MAX_HEALTH);
-}
-
-#[test]
-fn box_survival_waves_keep_to_the_ravine_floor() {
-    let (mut area, mut hunt, car) = setup(false);
-    // High ground everywhere, a ravine floor (cells x 380..400) running
-    // from the spawn box (z ~ 400) down to the hunter (z ~ 500).
-    for z in 0..1024 {
-        for x in 0..1024 {
-            let floor = (380..400).contains(&x) && (360..540).contains(&z);
-            area.map.height[z * 1024 + x] = if floor { 10 } else { 60 };
-        }
+    // The fallen of wave 1 lie there and sink, and are gone at 12 s.
+    assert_eq!(wave(&hunt, 1), 3);
+    for c in hunt.herd.chars.iter_mut().filter(|c| c.wave == 1) {
+        c.dead_ms = crate::dino::SUNK_MS - 10;
     }
-    let mut i = info(ai::CHASM);
-    i.name = "Chasmosaurus".into();
-    hunt.herd.species.push(Species::new(i, &car));
-    let arena = Arena {
-        hunter: [390.0 * 256.0, 500.0 * 256.0],
-        spawn: [390.0 * 256.0, 400.0 * 256.0, 1000.0, 1000.0],
-        ..Arena::ravine()
-    };
-    hunt.start_survival(&area, priced(3, arena));
-    let cars = [None, Some(&car), Some(&car)];
-    let mut out = Vec::new();
-    for _ in 0..60 {
-        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
-    }
-    let i = hunt
-        .herd
-        .chars
-        .iter()
-        .position(|c| c.wave == 1)
-        .expect("a wave");
-    let on_floor = |c: &Character| (380.0 * 256.0..400.0 * 256.0).contains(&c.pos[0]);
-    assert!(on_floor(&hunt.herd.chars[i]));
-    // Pushed up the wall: back on the floor next step.
-    hunt.herd.chars[i].pos[0] = 420.0 * 256.0;
-    hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
-    assert!(
-        on_floor(&hunt.herd.chars[i]),
-        "{}",
-        hunt.herd.chars[i].pos[0] / 256.0
-    );
-}
-
-#[test]
-fn survival_waves_start_by_the_hunter_not_up_a_mountain() {
-    let (mut area, mut hunt, car) = setup(false);
-    // The box's west half a plateau far above the hunter.
-    for z in 0..1024 {
-        for x in 0..388 {
-            area.map.height[z * 1024 + x] = 250;
-        }
-    }
-    let mut i = info(ai::CHASM);
-    i.name = "Chasmosaurus".into();
-    hunt.herd.species.push(Species::new(i, &car));
-    let arena = Arena {
-        hunter: [100_000.0, 100_000.0],
-        spawn: [100_000.0, 106_000.0, 2000.0, 500.0],
-        ..Arena::ravine()
-    };
-    hunt.start_survival(&area, priced(6, arena));
-    let cars = [None, Some(&car), Some(&car)];
-    let mut out = Vec::new();
-    for _ in 0..60 {
-        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
-    }
-    let wave: Vec<&Character> = hunt.herd.chars.iter().filter(|c| c.wave == 1).collect();
-    assert_eq!(wave.len(), 6);
-    assert!(
-        wave.iter().all(|c| c.pos[0] >= 388.0 * 256.0),
-        "none on the plateau"
-    );
-}
-
-#[test]
-fn blocked_budget_survival_box_never_falls_back_behind_the_hunter_or_skips_a_wave() {
-    let (mut area, mut hunt, car) = setup(false);
-    // Entire spawn box is on a plateau with no route down to the hunter's
-    // pocket, and the rest is sea: no other arena to fit
-    // (`Arena::fitted`), so the blocked one stays.
-    for z in 0..1024 {
-        for x in 0..1024 {
-            let i = z * 1024 + x;
-            if (370..388).contains(&x) && (390..410).contains(&z) {
-                area.map.height[i] = 250;
-            } else if !((396..=404).contains(&x) && (396..=404).contains(&z)) {
-                area.map.flags[i] |= crate::area::cell_flags::WATER;
-                area.map.water[i] = 0;
-                area.map.height[i] = 0;
-            }
-        }
-    }
-    hunt.herd.species.push(Species::new(info(ai::ALLO), &car));
-    hunt.start_survival(
-        &area,
-        SurvivalOptions {
-            max_wave: 3,
-            roster: vec![(2, 18)],
-            arena: Arena {
-                hunter: [400.0 * 256.0, 400.0 * 256.0],
-                spawn: [380.0 * 256.0, 400.0 * 256.0, 512.0, 512.0],
-                first_ms: 0,
-                rest_ms: 100,
-                ..Arena::ravine()
-            },
-            ..Default::default()
-        },
-    );
-    let mut out = Vec::new();
-    for _ in 0..25 {
-        hunt.tick(
-            &area,
-            &[None, Some(&car), Some(&car)],
-            &HuntInput::default(),
-            10,
-            &mut out,
-        );
-    }
-    assert!(
-        hunt.herd.chars.is_empty(),
-        "no ring fallback outside the box"
-    );
-    assert_eq!(hunt.wave(), 0, "blocked first wave remains pending");
-    assert!(out
-        .iter()
-        .any(|e| matches!(e, GameEvent::Message(m) if m.contains("spawn blocked"))));
-    let before = (hunt.player.x, hunt.player.z);
-    let input = HuntInput {
-        controls: crate::player::Controls {
-            strafe_right: true,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    for _ in 0..20 {
-        hunt.tick(&area, &[None, Some(&car), Some(&car)], &input, 10, &mut out);
-    }
-    assert_ne!(
-        (hunt.player.x, hunt.player.z),
-        before,
-        "survival still allows dodging"
-    );
+    run(&mut hunt, 50, &mut out);
+    assert_eq!(wave(&hunt, 1), 0);
 }
 
 #[test]
@@ -449,9 +314,11 @@ fn the_fixed_wave_list_comes_in_order_and_its_bodies_sink_away() {
     stock_five(&mut hunt, &car);
     let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 12);
     assert_eq!(opts.cast, [Some(2), Some(3), Some(4), Some(5), Some(6)]);
-    assert!(opts.direct_waves && opts.classic_hunter);
-    assert_eq!(opts.waves, WaveList::Budget, "budget waves by default");
-    opts.waves = WaveList::Fixed;
+    assert!(opts.classic_hunter);
+    assert_eq!(opts.waves, WaveList::Scripted, "Classic follows the script");
+    let modded = SurvivalOptions::pick(&hunt, SurvivalKind::Modded, 12);
+    assert_eq!(modded.waves, WaveList::Budget);
+    assert!(!modded.classic_hunter);
     opts.arena = open_arena();
     assert!(opts.budget_ready());
     hunt.start_survival(&area, opts);
@@ -489,7 +356,7 @@ fn the_fixed_wave_list_comes_in_order_and_its_bodies_sink_away() {
             assert!(sunk(&hunt).is_some_and(|d| d.abs() < 1.0));
         }
         if t == 850 {
-            assert!(sunk(&hunt).is_some_and(|d| (d - 512.0).abs() < 8.0));
+            assert!(sunk(&hunt).is_some_and(|d| (d - 500.0).abs() < 8.0));
         }
     }
     assert_eq!(
@@ -560,7 +427,6 @@ fn the_classic_hunter_starts_ready_cannot_jump_and_shoots_through_hills() {
     hunt.start_survival(
         &area,
         SurvivalOptions {
-            direct_waves: true,
             classic_hunter: true,
             unlimited: true,
             ..Default::default()
@@ -764,7 +630,7 @@ fn direct_waves_reach_the_hunter_on_mount_ravan() {
     let (_, mut hunt, car) = setup(false);
     stock_five(&mut hunt, &car);
     let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 12);
-    opts.waves = WaveList::Fixed;
+    opts.waves = WaveList::Scripted;
     hunt.start_survival(&area, opts);
     assert_eq!(
         hunt.survival.as_ref().map(|s| s.opts.arena),

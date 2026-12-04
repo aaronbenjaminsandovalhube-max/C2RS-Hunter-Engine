@@ -38,8 +38,15 @@ pub fn classic_identity(name: &str, file: &str) -> bool {
         .any(|(n, f)| name.trim().eq_ignore_ascii_case(n) && file.trim().eq_ignore_ascii_case(f))
 }
 
+/// A water animal (fish, Mosasaurus, Ichthyosaur): survival is on land, so
+/// none is sent.
+fn aquatic(sp: &Species) -> bool {
+    let ai_id = sp.mee.as_ref().map_or_else(|| sp.runs_as(), |m| m.ai);
+    mee::is_fish(ai_id) || ai_id == mee::mee_ai::ICTH
+}
+
 fn can_attack(sp: &Species) -> bool {
-    if sp.ani_time.is_empty() {
+    if sp.ani_time.is_empty() || aquatic(sp) {
         return false;
     }
     match &sp.mee {
@@ -111,14 +118,15 @@ impl SurvivalOptions {
         self.max_wave > 0
             && match self.waves {
                 WaveList::Budget => self.roster.iter().any(|(_, c)| *c <= self.initial_budget()),
-                WaveList::Fixed => self.cast.iter().any(Option::is_some),
+                WaveList::Scripted => self.cast.iter().any(Option::is_some),
             }
     }
 
     /// The survival `kind` for a hunt: every loaded animal that can attack
     /// and has a menu price (Classic: the stock animals only), from Mount
-    /// Ravan's ravine, with unlimited ammunition. Waves bought with points;
-    /// direct waves, and Classic's own hunter and shotgun.
+    /// Ravan's ravine, with unlimited ammunition. Classic's waves follow the
+    /// script and it has its own hunter and shotgun; the others buy their
+    /// waves with points.
     pub fn pick(hunt: &Hunt, kind: SurvivalKind, max_wave: usize) -> Self {
         let roster = roster(&hunt.herd.species, kind);
         Self {
@@ -129,8 +137,12 @@ impl SurvivalOptions {
             unlimited: true,
             arena: Arena::ravine(),
             starting_budget: 0,
-            waves: WaveList::Budget,
-            direct_waves: true,
+            // Classic is the five stock animals' script; the others buy.
+            waves: if kind == SurvivalKind::Classic {
+                WaveList::Scripted
+            } else {
+                WaveList::Budget
+            },
             classic_hunter: kind == SurvivalKind::Classic,
         }
     }

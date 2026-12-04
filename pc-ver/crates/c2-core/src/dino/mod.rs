@@ -110,7 +110,7 @@ pub mod ai {
 pub const CS_ON_WATER: i32 = 0x0001_0000;
 
 /// A direct wave animal's body starts sinking this long after it
-/// died (ms), 128 units a second, ...
+/// died (ms), at the shared sinking speed, ...
 pub const SINK_AFTER_MS: i32 = 4000;
 /// ... and is gone this long after (ms; the survival removes it).
 pub const SUNK_MS: i32 = 12_000;
@@ -187,10 +187,7 @@ pub struct Character {
     /// Survival: where its AI is told the hunter is while it is far off (a
     /// point on a walkable way to him; ours).
     pub lure: Option<(f32, f32)>,
-    /// Survival with a fence: its last place on the fenced ground, where it
-    /// is put back when it strays onto a wall.
-    pub fenced_at: Option<(f32, f32)>,
-    /// A survival wave's that comes straight for the hunter (direct waves):
+    /// A survival wave animal, which comes straight for the hunter:
     /// nothing on the ground holds it up (its ways and moves are never
     /// blocked), it leaves no blood trail, and its body sinks once dead.
     pub direct_wave: bool,

@@ -699,7 +699,7 @@ fn a_direct_wave_goes_through_a_wall_and_leaves_no_blood_trail() {
 }
 
 /// A direct survival wave animal's body lies 4 s, then
-/// sinks 128 units a second.
+/// sinks at the shared speed.
 #[test]
 fn a_direct_wave_body_sinks_after_four_seconds() {
     let area = Area::flat(10);
@@ -724,7 +724,7 @@ fn a_direct_wave_body_sinks_after_four_seconds() {
         run(&mut herd, &area, hunter, 4010);
         if direct {
             assert_eq!(herd.chars[0].dead_ms, 8000);
-            assert!((below(&herd) - 512.0).abs() < 2.0, "{}", below(&herd));
+            assert!((below(&herd) - 500.0).abs() < 2.0, "{}", below(&herd));
         } else {
             assert!(below(&herd).abs() < 1.0, "a hunt's stays");
         }

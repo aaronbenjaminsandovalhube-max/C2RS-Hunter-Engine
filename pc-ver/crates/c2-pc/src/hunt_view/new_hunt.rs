@@ -129,7 +129,7 @@ impl HuntView {
             let mut opts = SurvivalOptions::pick(&hunt, kind, SURVIVAL_MAX);
             opts.starting_budget = setup.pc.survival_budget.max(0) as u32;
             if setup.pc.survival_fixed_waves != 0 {
-                opts.waves = c2_core::game::WaveList::Fixed;
+                opts.waves = c2_core::game::WaveList::Scripted;
             }
             hunt.start_survival(area, opts);
         }

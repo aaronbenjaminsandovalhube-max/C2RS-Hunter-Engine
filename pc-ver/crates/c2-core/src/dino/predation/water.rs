@@ -236,9 +236,16 @@ fn end_bite(c: &mut Character, sp: &Species, ph: usize) {
 }
 
 /// A sinking body's step, after its death animation put it on the ground:
-/// it drops from `from`, where it was, instead.
+/// it drops from `from`, where it was, instead. A body in water rests on
+/// the bed; a direct survival wave's goes down into the ground until the
+/// survival removes it.
 pub fn sink(c: &mut Character, from: f32, dt: i32) {
     if c.health == 0 && c.predation.sunk {
-        c.pos[1] = (from - SINK_SPEED * dt as f32).max(c.pos[1]);
+        let floor = if c.direct_wave {
+            f32::NEG_INFINITY
+        } else {
+            c.pos[1]
+        };
+        c.pos[1] = (from - SINK_SPEED * dt as f32).max(floor);
     }
 }

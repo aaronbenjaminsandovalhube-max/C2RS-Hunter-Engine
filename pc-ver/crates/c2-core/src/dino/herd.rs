@@ -367,12 +367,10 @@ impl Herd {
             let before = self.eco.as_ref().map(|e| e.before(c));
             let height = c.pos[1];
             animate(c, i, sp, ctx, pack, leader, group, carrier);
-            if !c.direct_wave {
-                predation::water::sink(c, height, ctx.dt);
-            }
             if c.direct_wave && c.health == 0 {
-                c.sink(ctx.area, ctx.dt);
+                c.count_dead_time(ctx.dt);
             }
+            predation::water::sink(c, height, ctx.dt);
             if let (Some(e), Some(b)) = (self.eco.as_ref(), before) {
                 e.after_step(i, b, &mut self.chars, ctx.rng);
             }

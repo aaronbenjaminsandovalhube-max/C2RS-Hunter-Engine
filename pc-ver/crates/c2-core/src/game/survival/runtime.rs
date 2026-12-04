@@ -3,7 +3,6 @@
 #[cfg(not(feature = "std"))]
 use alloc::{format, vec::Vec};
 
-use super::navigation::{Fence, Flow};
 use super::options::{SurvivalOptions, WaveList};
 use super::{tuning, Arena};
 use crate::area::Area;
@@ -16,10 +15,6 @@ pub struct Survival {
     pub wave: u32,
     /// Until the next wave comes (ms).
     pub rest_ms: i32,
-    /// Ways to the hunter, for wave animals far off.
-    pub(super) flow: Option<Flow>,
-    /// The ground wave animals keep to (a survival with a spawn box).
-    pub(super) fence: Option<Fence>,
 }
 
 impl Survival {
@@ -29,8 +24,6 @@ impl Survival {
             opts,
             wave: 0,
             rest_ms,
-            flow: None,
-            fence: None,
         }
     }
 }
@@ -38,10 +31,10 @@ impl Survival {
 impl Hunt {
     /// Turns this hunt into a survival: all ordinary map wildlife goes;
     /// only survival waves may populate the map. The hunter goes to the
-    /// arena's spot; the waves keep to the ground between it and their box.
+    /// arena's spot; the waves come from their box.
     /// The arena is fitted to the map first ([`super::Arena::fitted`]): a
-    /// standalone game's map gets one of its own. Direct waves have no
-    /// fence (nothing holds them up); Classic's hunter stands on the
+    /// standalone game's map gets one of its own. Waves come straight for
+    /// the hunter (nothing holds them up); Classic's hunter stands on the
     /// ravine's spot with its view, the weapon in hand.
     pub fn start_survival(&mut self, area: &Area, mut opts: SurvivalOptions) {
         opts.arena = opts.arena.fitted(area);
@@ -61,25 +54,7 @@ impl Hunt {
         if opts.classic_hunter {
             self.classic_hunter_start(area, m);
         }
-        let mut s = Survival::new(opts);
-        if s.opts.direct_waves {
-            self.survival = Some(s);
-            return;
-        }
-        let at = (i32::from(at.0), i32::from(at.1));
-        let fence = Fence::new(area, at, m.spawn);
-        // Routes go round trees and rocks only while that leaves the box
-        // reachable: a forested ravine (AREA5) can be walled off by them,
-        // and then waves would never place. Terrain alone routes it.
-        let with_objects = fence.clone().with_objects(area);
-        s.fence = Some(if m.reached_from(area, at, &with_objects) {
-            with_objects
-        } else {
-            #[cfg(feature = "std")]
-            tracing::warn!("survival: objects wall off the spawn box; routing by terrain only");
-            fence
-        });
-        self.survival = Some(s);
+        self.survival = Some(Survival::new(opts));
     }
 
     /// Classic's hunter: on the ravine's spot with its view, the weapon
@@ -143,19 +118,14 @@ impl Hunt {
         if s.opts.unlimited {
             self.weapons.resupply();
         }
-        let down = if s.opts.direct_waves {
-            self.direct_wave_step()
-        } else {
-            self.wave_ways(area)
-        };
-        if down {
+        if self.wave_step() {
             self.next_wave(area, dt, out);
         }
     }
 
-    /// Direct waves, one step: they hunt the hunter and keep him as their
+    /// The waves, one step: they hunt the hunter and keep him as their
     /// target; bodies sunk away go. Whether the wave is down.
-    fn direct_wave_step(&mut self) -> bool {
+    fn wave_step(&mut self) -> bool {
         let (hx, hz) = (self.player.x, self.player.z);
         let mut alive = 0;
         for c in self
@@ -165,7 +135,6 @@ impl Hunt {
             .filter(|c| c.wave > 0 && c.health > 0)
         {
             alive += 1;
-            c.lure = None;
             if c.state == 0 {
                 c.state = 2;
                 c.afraid_time = tuning::ALERT_MS;
@@ -184,70 +153,6 @@ impl Hunt {
         alive == 0
     }
 
-    /// This engine's waves, one step: their ways to the hunter round what
-    /// blocks them, kept to the fence. Whether the wave is down.
-    fn wave_ways(&mut self, area: &Area) -> bool {
-        let Some(s) = self.survival.as_mut() else {
-            return false;
-        };
-        // The ways to the hunter, again when he has moved a few cells.
-        let (hx, hz) = (self.player.x, self.player.z);
-        let cell = ((hx / 256.0) as i32, (hz / 256.0) as i32);
-        let stale = s
-            .flow
-            .as_ref()
-            .is_none_or(|f| (f.from.0 - cell.0).abs().max((f.from.1 - cell.1).abs()) >= 3);
-        let waves = self.herd.chars.iter().any(|c| c.wave > 0 && c.health > 0);
-        if stale && waves {
-            s.flow = Some(Flow::new(area, cell, s.fence.as_ref()));
-        }
-        // Fenced: a wave animal that stepped off the ground goes back.
-        if let Some(f) = s.fence.as_ref() {
-            for c in self
-                .herd
-                .chars
-                .iter_mut()
-                .filter(|c| c.wave > 0 && c.health > 0)
-            {
-                if f.allows_pos(c.pos[0], c.pos[2]) {
-                    c.fenced_at = Some((c.pos[0], c.pos[2]));
-                } else if let Some((x, z)) = c.fenced_at {
-                    c.pos = [x, area.land_height(x, z), z];
-                    // On its way, not back at the wall.
-                    (c.tgx, c.tgz) = c.lure.unwrap_or((hx, hz));
-                }
-            }
-        }
-        let flow = s.flow.take();
-        for c in self.herd.chars.iter_mut().filter(|c| c.wave > 0) {
-            c.lure = flow
-                .as_ref()
-                .filter(|_| c.health > 0)
-                .and_then(|f| f.lure((c.pos[0] / 256.0) as i32, (c.pos[2] / 256.0) as i32));
-        }
-        if let Some(s) = self.survival.as_mut() {
-            s.flow = flow;
-        }
-        // The wave keeps coming (a hunter that lost the hunter's track
-        // takes it up again).
-        let mut alive = 0;
-        for c in self
-            .herd
-            .chars
-            .iter_mut()
-            .filter(|c| c.wave > 0 && c.health > 0)
-        {
-            alive += 1;
-            if c.state == 0 {
-                c.state = 2;
-                c.afraid_time = 60_000;
-                c.aware_hunter = true;
-                (c.tgx, c.tgz) = c.lure.unwrap_or((hx, hz));
-            }
-        }
-        alive == 0
-    }
-
     /// The wave is down: counts the rest down, then sends the next one.
     fn next_wave(&mut self, area: &Area, dt: i32, out: &mut Vec<GameEvent>) {
         let Some(s) = self.survival.as_mut() else {
@@ -260,18 +165,8 @@ impl Hunt {
         s.wave += 1;
         s.rest_ms = s.opts.arena.rest_ms;
         let n = s.wave;
-        // The fallen of the last wave go (a direct wave's sink away first,
-        // in their own time).
-        if !s.opts.direct_waves {
-            while let Some(i) = self
-                .herd
-                .chars
-                .iter()
-                .position(|c| c.wave > 0 && c.health == 0)
-            {
-                self.remove_character(i);
-            }
-        }
+        // The fallen of the last wave sink away in their own time
+        // ([`Hunt::wave_step`] removes them).
         // Who comes: what the wave's points buy, or the fixed list's.
         let s = self.survival.clone().unwrap_or_default();
         let kinds = match s.opts.waves {
@@ -281,7 +176,7 @@ impl Hunt {
                 s.opts.max_wave,
                 &mut self.rng,
             ),
-            WaveList::Fixed => tuning::wave(n, &s.opts.cast, s.opts.max_wave),
+            WaveList::Scripted => tuning::wave(n, &s.opts.cast, s.opts.max_wave),
         };
         if kinds.is_empty() {
             if let Some(s) = self.survival.as_mut() {
@@ -290,7 +185,7 @@ impl Hunt {
             out.push(GameEvent::Message(
                 match s.opts.waves {
                     WaveList::Budget => "No eligible animal fits this wave budget",
-                    WaveList::Fixed => "No animal of the fixed wave list is loaded",
+                    WaveList::Scripted => "No animal of the fixed wave list is loaded",
                 }
                 .into(),
             ));
@@ -312,7 +207,7 @@ impl Hunt {
         self.weapons.resupply();
         out.push(GameEvent::Message(match s.opts.waves {
             WaveList::Budget => format!("Wave {n} ({} points)", s.opts.wave_budget(n)),
-            WaveList::Fixed => format!("Wave {n}"),
+            WaveList::Scripted => format!("Wave {n}"),
         }));
     }
 }

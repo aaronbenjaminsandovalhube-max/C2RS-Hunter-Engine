@@ -214,7 +214,11 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
     assert_eq!((m.page, m.focus), (Page::Title, Id::Settings));
     m.open_death(12, 3);
     m.input(B);
-    assert_eq!((m.page, m.action), (Page::Death, Action::MainMenu), "B leaves");
+    assert_eq!(
+        (m.page, m.action),
+        (Page::Death, Action::MainMenu),
+        "B leaves"
+    );
     m.open_death(12, 3);
     assert_eq!(m.action, Action::None);
     shot(&m, "9-death");

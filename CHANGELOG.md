@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Shoutout to an anonymous user for their work on the survival mode! We were able to finalize the mobile feel of survival mode inside of the PC version of the game!
+
 ### Changed
 
 - Survival: wave animals hunt from the start and never give up, keep the hunter as their target, skip

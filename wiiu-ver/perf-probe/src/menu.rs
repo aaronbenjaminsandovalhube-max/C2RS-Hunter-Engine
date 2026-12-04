@@ -1841,7 +1841,7 @@ impl Menu {
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
-                Id::SecretRadar => ("Secret dinos on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
+                Id::SecretRadar => ("Show secret dinosaurs on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
                     self.button(c, r, "Back", focused, true);

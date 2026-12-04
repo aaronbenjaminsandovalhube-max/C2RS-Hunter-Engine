@@ -70,8 +70,8 @@ const LOCKS: [(Lock, &str, &str, u32); 11] = [
     ),
     (
         Lock::SecretRadar,
-        "Secret dinos on radar",
-        "On: unmarked huntable animals, and picked ones the mod hides, show blue. Off: the original's radar. The player's own default is on; locking starts at off.",
+        "Show secret dinosaurs on radar",
+        "On: unmarked huntable animals, and picked ones the mod hides, show blue. Off: the original's radar. The player's own default is off; locking starts at off.",
         0,
     ),
     (

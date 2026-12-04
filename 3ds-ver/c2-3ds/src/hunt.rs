@@ -89,7 +89,7 @@ pub struct Setup {
     /// Bounded fleeing (experimental here): scared animals stay on the map
     /// and a flight has limits (`_FLEE.TXT`, else built-in ones).
     pub bounded_flee: bool,
-    /// Settings: "Secret dinos on radar" (`c2_core::game::radar`).
+    /// Settings: "Show secret dinosaurs on radar" (`c2_core::game::radar`).
     pub secret_radar: bool,
     /// Settings: blood, and the death camera.
     pub blood: bool,

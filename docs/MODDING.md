@@ -707,7 +707,7 @@ teleport = false
 all_huntable = false
 secret_dinos = 4                 # unpicked huntables per map (0: none)
 survival_budget = 500            # starting survival points (0: from menu prices)
-secret_radar = false             # "Secret dinos on radar": false is the original's radar visibility
+secret_radar = false             # "Show secret dinosaurs on radar": false (the default) is the original's radar visibility
 blood = false                    # no blood sprays or trails; kept in Play Vanilla
 death_animation = false          # black screen and the prompt at once; kept in Play Vanilla
 

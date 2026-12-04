@@ -9,7 +9,7 @@
 //! animal gets, and is pure so that every front end and its tests share it.
 //!
 //! Precedence, first match wins: tracker hit; picked animal; authored
-//! `radar = TRUE`; unmarked huntable (the "Secret dinos on radar" setting);
+//! `radar = TRUE`; unmarked huntable (the "Show secret dinosaurs on radar" setting);
 //! swimmer (a setting). Three data marks of this rewrite (`radarHide`,
 //! `radarAlways`, `radarDotR/G/B`, written by the species registry's radar
 //! choices) act around that order: hidden beats everything (no dot, not even
@@ -69,13 +69,13 @@ pub struct RadarInput {
     pub dot_rgb: Option<[u8; 3]>,
 }
 
-/// The "Secret dinos on radar" setting (a lock, `_RULES.TXT`
+/// The "Show secret dinosaurs on radar" setting (a lock, `_RULES.TXT`
 /// `secret_radar`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RadarPolicy {
-    /// On (the default): a huntable animal nothing marks, and one the data
-    /// marks `radar = FALSE` (picked or not), shows blue. Off: the
-    /// original's visibility: those stay hidden, a picked animal with no
+    /// Off (the default): the original's visibility. On: a huntable animal nothing marks, and one the data
+    /// marks `radar = FALSE` (picked or not), shows blue.
+    /// Off: those stay hidden, a picked animal with no
     /// flag stays green, and authored `radar = TRUE` animals keep their
     /// colour and "?" in both.
     pub secret_dinos: bool,
@@ -90,7 +90,7 @@ impl RadarPolicy {
 
 impl Default for RadarPolicy {
     fn default() -> Self {
-        Self::ON
+        Self::OFF
     }
 }
 
@@ -247,8 +247,50 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_defaults_on() {
-        assert_eq!(RadarPolicy::default(), ON);
+    fn the_setting_defaults_off_and_blue_dots_follow_it() {
+        assert_eq!(RadarPolicy::default(), OFF);
+        // Blue is the `Secret` kind: unmarked huntable, not picked.
+        let secret = RadarInput {
+            huntable: true,
+            ..Default::default()
+        };
+        assert_eq!(classify(&secret, OFF), None);
+        assert_eq!(
+            classify(&secret, ON),
+            Some(RadarDot {
+                kind: RadarKind::Secret,
+                rgb: None,
+                mystery: false
+            })
+        );
+        // Any other kind is unaffected by the setting.
+        let green = RadarInput {
+            picked: true,
+            ..Default::default()
+        };
+        let tracked = RadarInput {
+            tracked: Some([9, 8, 7]),
+            huntable: true,
+            ..Default::default()
+        };
+        for p in [ON, OFF] {
+            assert_eq!(classify(&green, p).map(|d| d.kind), Some(RadarKind::Picked));
+            assert_eq!(
+                classify(&tracked, p).map(|d| d.kind),
+                Some(RadarKind::Tracked)
+            );
+        }
+        // A mod's `radarAlways` still draws a dot with the setting off.
+        let always = RadarInput {
+            huntable: true,
+            always: true,
+            dot_rgb: Some([1, 2, 3]),
+            ..Default::default()
+        };
+        assert_eq!(
+            classify(&always, OFF).map(|d| (d.kind, d.rgb)),
+            Some((RadarKind::Authored, Some([1, 2, 3])))
+        );
     }
 
     #[test]

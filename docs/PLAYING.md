@@ -322,6 +322,11 @@ replaces another file; each folder keeps the 10 newest complete ones.
   original).
 - **Advanced observer mode** (Options > Game): in observer hunts, teleport by the map with no wait or
   cooldown, **F** flies (jump rises, crouch sinks), **T** stops time for camera shots.
+- **Show secret dinosaurs on radar** (Options > Game, off by default; 3DS: settings, "Secret dinos
+  radar"; Wii U: Settings): off, the radar is the original's, so animals you have not picked and
+  no mod marks do not appear. Picked animals stay green, tracker hits keep their colour, and
+  animals a mod marks to show keep the mod's colour. On, unmarked huntable animals (and picked
+  ones a mod hides) show as blue dots.
 - **Bounded fleeing** (Options > Video, off by default; experimental on 3DS, where it is in the
   hunt options, and on Wii U, in Settings; in VR, `c2-vr play GAME --bounded-flee`): scared
   animals keep to the map and run clear of cliffs and water (fish keep to water of their depth)

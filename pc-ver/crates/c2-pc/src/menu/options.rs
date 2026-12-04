@@ -34,7 +34,7 @@ pub(super) const GAME_OPTS: [Opt; 28] = [
     Opt::PcToggle("Multi ammo", |p| &mut p.multi_ammo),
     Opt::PcToggle("Advanced observer mode", |p| &mut p.advanced_observer),
     Opt::PcToggle("Water animals on radar", |p| &mut p.radar_water),
-    Opt::PcToggle("Secret dinos on radar", |p| &mut p.secret_radar),
+    Opt::PcToggle("Show secret dinosaurs on radar", |p| &mut p.secret_radar),
     Opt::PcSlider("Survival starting budget", |p| &mut p.survival_budget),
     Opt::PcToggle("Enable hardcore survival mode", |p| {
         &mut p.hardcore_survival

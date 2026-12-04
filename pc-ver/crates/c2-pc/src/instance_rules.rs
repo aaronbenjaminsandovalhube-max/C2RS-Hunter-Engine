@@ -175,7 +175,7 @@ pub fn lock_of(label: &str) -> Option<Lock> {
         "All dinos huntable" => Lock::AllHuntable,
         "Total number of secret dinos on map" => Lock::SecretDinos,
         "Survival starting budget" => Lock::SurvivalBudget,
-        "Secret dinos on radar" => Lock::SecretRadar,
+        "Show secret dinosaurs on radar" => Lock::SecretRadar,
         "Blood" => Lock::Blood,
         "Death animation" => Lock::DeathAnimation,
         _ => return None,
@@ -270,15 +270,21 @@ mod tests {
     }
 
     #[test]
-    fn secret_radar_defaults_on_and_a_lock_fixes_it_over_the_players_own() {
-        assert_eq!(PcSettings::default().secret_radar, 1);
-        // A settings file from before the setting: on.
-        assert_eq!(PcSettings::parse("teleport = 1\n").secret_radar, 1);
+    fn secret_radar_defaults_off_persists_and_a_lock_fixes_it_over_the_players_own() {
+        assert_eq!(PcSettings::default().secret_radar, 0);
+        // A settings file from before the setting: off.
+        assert_eq!(PcSettings::parse("teleport = 1\n").secret_radar, 0);
+        // Saved choices survive a round trip, both ways.
         assert_eq!(
             PcSettings::parse(&PcSettings::default().to_text()).secret_radar,
-            1
+            0
         );
-        let own = PcSettings::default();
+        let on = PcSettings {
+            secret_radar: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()).secret_radar, 1);
+        let own = on;
         let r = Rules::parse(b"lock secret_radar 0\n");
         let s = apply(own, &r);
         assert_eq!(s.secret_radar, 0);
@@ -286,7 +292,10 @@ mod tests {
         let mut changed = s;
         changed.secret_radar = 1;
         assert_eq!(unapply(changed, &own, &r).secret_radar, 1);
-        assert_eq!(lock_of("Secret dinos on radar"), Some(Lock::SecretRadar));
+        assert_eq!(
+            lock_of("Show secret dinosaurs on radar"),
+            Some(Lock::SecretRadar)
+        );
     }
 
     /// The launcher's Always On fixes the Advanced DHC OS UI on (over the
@@ -343,7 +352,7 @@ mod tests {
                 "All dinos huntable",
                 "Total number of secret dinos on map",
                 "Survival starting budget",
-                "Secret dinos on radar",
+                "Show secret dinosaurs on radar",
                 "Blood",
                 "Death animation",
             ]

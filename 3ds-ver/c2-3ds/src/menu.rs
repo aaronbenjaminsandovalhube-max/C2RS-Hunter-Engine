@@ -817,7 +817,7 @@ impl Menu {
             max_ambient: 0,
             dino_run_k: 1.0,
             secret_max: 0,
-            secret_radar: true,
+            secret_radar: false,
             bounded_flee: false,
             blood: true,
             death_anim: true,

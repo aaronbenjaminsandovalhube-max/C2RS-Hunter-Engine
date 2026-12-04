@@ -219,7 +219,7 @@ impl Default for PcSettings {
             half_tranq: 1,
             advanced_observer: 0,
             radar_water: 0,
-            secret_radar: 1,
+            secret_radar: 0,
             survival_budget: 0,
             hardcore_survival: 0,
             map_holsters: 1,

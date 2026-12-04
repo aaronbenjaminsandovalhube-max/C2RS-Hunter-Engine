@@ -280,6 +280,7 @@ fn a_hard_lockout_holds_whatever_the_hunter_does() {
 fn the_radar_dot_follows_pick_authored_mark_and_tracker() {
     use crate::game::radar::RadarKind;
     let (_, mut h, _) = setup(false);
+    h.opts.secret_radar = true;
     let mut c = h.herd.chars[0].clone();
     c.ai = 12;
     h.herd.species[c.ctype].info.ai = 12;
@@ -325,6 +326,7 @@ fn the_radar_dot_follows_pick_authored_mark_and_tracker() {
 fn a_skin_sharing_its_species_colour_takes_the_default_skins_colour() {
     use crate::game::radar::RadarKind;
     let (_, mut h, _) = setup(false);
+    h.opts.secret_radar = true;
     let mut c = h.herd.chars[0].clone();
     c.ai = 12;
     let normal = c.ctype;
@@ -357,4 +359,35 @@ fn a_skin_sharing_its_species_colour_takes_the_default_skins_colour() {
             Some([240, 100, 240])
         );
     }
+}
+
+#[test]
+fn blue_secret_dots_are_off_by_default_and_other_dots_are_unaffected() {
+    use crate::game::radar::RadarKind;
+    let (_, mut h, _) = setup(false);
+    assert!(!h.opts.secret_radar, "default off");
+    let mut c = h.herd.chars[0].clone();
+    c.ai = 12;
+    h.herd.species[c.ctype].info.ai = 12;
+    h.opts.targets = Bits::bit(30);
+    h.herd.species[c.ctype].tuning.menu_slot = Some(21);
+    // Unpicked, unmarked: no blue dot by default, a blue one when on.
+    assert_eq!(h.radar_dot(&c, false), None);
+    h.opts.secret_radar = true;
+    assert_eq!(
+        h.radar_dot(&c, false).map(|d| d.kind),
+        Some(RadarKind::Secret)
+    );
+    h.opts.secret_radar = false;
+    // Picked (green) and tracked dots show either way.
+    h.herd.species[c.ctype].tuning.menu_slot = Some(20);
+    assert_eq!(
+        h.radar_dot(&c, false).map(|d| d.kind),
+        Some(RadarKind::Picked)
+    );
+    c.tracked = Some(([9, 8, 7], None));
+    assert_eq!(
+        h.radar_dot(&c, false).map(|d| (d.kind, d.rgb)),
+        Some((RadarKind::Tracked, Some([9, 8, 7])))
+    );
 }

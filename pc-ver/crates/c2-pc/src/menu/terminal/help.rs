@@ -17,7 +17,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Multi ammo" => "With the tranquilizer, asks for half or full darts.",
         "Advanced observer mode" => "Observing: teleport, fly and stop time.",
         "Water animals on radar" => "Fish and Mosasaurus kinds show on the radar.",
-        "Secret dinos on radar" => "Unmarked huntable animals show on the radar, blue.",
+        "Show secret dinosaurs on radar" => {
+            "Off (default): the original's radar. On: huntable animals nothing marks show blue."
+        }
         "Survival starting budget" => "Survival points to start with; Automatic from prices.",
         "Enable hardcore survival mode" => "Adds a night-time survival to the survival modes.",
         "Fire reloads when empty" => "Fire reloads an empty weapon that needs a reload.",

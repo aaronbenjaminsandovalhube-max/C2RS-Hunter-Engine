@@ -95,7 +95,7 @@ below says **Off**.
 | `fire_reloads_empty` | 0 (Android 1) | fire reloads an empty MEE weapon | Kept |
 | `secret_dinos` | 10 | unselected huntable animals per map | Kept |
 | `survival_budget` | 0 | survival starting points | Kept |
-| `secret_radar` | 1 | "Secret dinos on radar": huntable animals nothing marks, and picked ones marked `radar = FALSE`, show blue; 0 is the original's radar | Kept |
+| `secret_radar` | 0 | "Show secret dinosaurs on radar": huntable animals nothing marks, and picked ones marked `radar = FALSE`, show blue; 0 (default) is the original's radar | Kept |
 | `narrow_flashlight` | 0 | flashlight beam | Kept (no effect without dynamic time or hardcore survival) |
 | `half_tranq` | 1 | multi-ammo answer | Kept (no effect without multi ammo) |
 | `teleport` | 0 | teleport by the map | **Off** |

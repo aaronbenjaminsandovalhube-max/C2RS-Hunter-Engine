@@ -10389,3 +10389,13 @@ Follows "Radar dots set in the Variant manager" above.
   skins only, once on a rebuild, note for a skin ID and for an overridden skin colour, settings and recipe round
   trip, schema 1, older entries default off), the launcher's radar picker test, and `docs_recipes.rs` over the new
   example in `docs/RECIPES.md`.
+
+## 2026-12-04 — "Show secret dinosaurs on radar": default off
+
+- **What existed.** D61's "Secret dinos on radar" (`secret_radar`; `RadarPolicy`, `HuntOptions::secret_radar`, the lock `Lock::SecretRadar`, rows on PC, 3DS and Wii U) already hid exactly the blue dots when off, default on. It is reused; nothing was added beside it.
+- **Change.** The player-facing label is "Show secret dinosaurs on radar" (3DS keeps the short "Secret dinos radar" row; the `secret_radar` key and `Lock::SecretRadar` keep their names). The default is **off** everywhere: `HuntOptions`, `RadarPolicy::default()`, `PcSettings` (so Android), the 3DS settings and the Wii U `HuntChoice`. A settings file written by an earlier build stores `secret_radar = 1` explicitly and keeps it; files without the key, and new installs, are off. A recipe lock still fixes either value, and the launcher's lock starts at off as before.
+- **What a blue dot is.** Blue is the default colour of `RadarKind::Secret`: a huntable animal that is not picked and that nothing marks, plus a picked animal marked `radar = FALSE` (drawn blue so it reads apart from targets). Only that kind is suppressed when the setting is off. Green (picked), tracker colours, authored `radar = TRUE` (with its colour and "?"), the water setting, a species' `radarAlways` dot and a recipe dot colour are decided by their own rules and show in both modes. A dot colour only recolours a dot that exists, so it does not bring back a suppressed blue dot.
+- **All skins in one colour.** The skin shows per its own rules; its colour comes from the default skin's dot (`in_species_colour`). With the setting off, a default skin that would be blue has no dot, so a marked skin keeps its own visibility and "?" but draws the kind's default colour instead of the blue it would have borrowed; a skin nothing marks is hidden like its default.
+- **Tests.** `radar::tests::the_setting_defaults_off_and_blue_dots_follow_it`, `game::tests::wildlife` (default off, blue only when on, picked and tracked unaffected; the existing radar tests set it on explicitly), `c2-pc` `instance_rules` (default off, older file, round trip both values, lock). 3DS and Wii U compile against the same core.
+- **Follow-up.** The Wii U C menu and 3DS rows keep their wording; their on-device text and default need a hardware check.
+

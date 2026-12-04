@@ -75,7 +75,7 @@ pub struct HuntChoice {
     /// Roaming add-ons listed among the animals; off, they only roam
     /// their own maps (as their makers meant).
     pub all_huntable: u32,
-    /// "Secret dinos on radar" (`c2_core::game::radar`): on by default.
+    /// "Show secret dinosaurs on radar" (`c2_core::game::radar`): off by default.
     pub secret_radar: u32,
     /// Experimental visual day/night cycle (Wii U only).
     pub dynamic_time: u32,
@@ -162,7 +162,7 @@ impl Default for HuntChoice {
             teleport: 0,
             hints: 0,
             all_huntable: 0,
-            secret_radar: 1,
+            secret_radar: 0,
             dynamic_time: 0,
             night_vision: 0,
             flashlight: 0,

@@ -70,7 +70,7 @@ impl Tog {
             Tog::Hints => "Hints",
             Tog::Dhc => "DHC terminal",
             Tog::AllHuntable => "All dinos",
-            Tog::SecretRadar => "Secret radar",
+            Tog::SecretRadar => "Secret dinos radar",
             Tog::Test => "Test points",
             Tog::MultiAmmo => "Multi ammo",
             Tog::FreeObserver => "Adv observer",

@@ -571,7 +571,6 @@ version = "0.8.6"
 dependencies = [
  "ab_glyph",
  "c2-formats",
- "c2-platform",
  "c2-vfs",
  "font8x8",
  "libm",
@@ -648,7 +647,6 @@ dependencies = [
  "c2-formats",
  "c2-mods",
  "c2-pad",
- "c2-platform",
  "c2-regress",
  "c2-vfs",
  "font8x8",

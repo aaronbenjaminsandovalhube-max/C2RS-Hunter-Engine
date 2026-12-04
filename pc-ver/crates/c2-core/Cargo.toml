@@ -12,7 +12,7 @@ workspace = true
 [features]
 # The full game remains the default; the portable subset is an early console step.
 default = ["std"]
-std = ["dep:thiserror", "dep:tracing", "c2-formats/std", "dep:c2-platform", "dep:c2-vfs", "c2-vfs/std"]
+std = ["dep:thiserror", "dep:tracing", "c2-formats/std", "dep:c2-vfs", "c2-vfs/std"]
 # Enables the shared dinosaur simulation on allocation-capable no_std targets.
 portable-dino = []
 portable-hunt = ["portable-dino"]
@@ -26,7 +26,6 @@ thiserror = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 c2-formats = { path = "../c2-formats", default-features = false }
 libm = "0.2"
-c2-platform = { workspace = true, optional = true }
 # By path: the workspace entry turns on its `std`, which `std` above adds.
 c2-vfs = { path = "../c2-vfs", default-features = false, optional = true }
 

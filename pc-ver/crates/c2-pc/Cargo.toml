@@ -14,7 +14,6 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 c2-core.workspace = true
-c2-platform.workspace = true
 c2-formats.workspace = true
 c2-mods.workspace = true
 c2-vfs.workspace = true

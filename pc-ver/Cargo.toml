@@ -13,7 +13,6 @@ c2-formats = { path = "crates/c2-formats" }
 c2-vfs = { path = "crates/c2-vfs" }
 c2-mods = { path = "crates/c2-mods" }
 c2-core = { path = "crates/c2-core" }
-c2-platform = { path = "crates/c2-platform" }
 thiserror = "2"
 anyhow = "1"
 tracing = "0.1"

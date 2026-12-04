@@ -262,7 +262,6 @@ name = "c2-core"
 version = "0.8.6"
 dependencies = [
  "c2-formats",
- "c2-platform",
  "c2-vfs",
  "libm",
  "thiserror 2.0.21",
@@ -311,7 +310,6 @@ dependencies = [
  "c2-formats",
  "c2-mods",
  "c2-pad",
- "c2-platform",
  "c2-regress",
  "c2-vfs",
  "font8x8",
@@ -328,10 +326,6 @@ dependencies = [
  "wgpu",
  "winit",
 ]
-
-[[package]]
-name = "c2-platform"
-version = "0.8.6"
 
 [[package]]
 name = "c2-regress"

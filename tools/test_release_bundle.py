@@ -60,7 +60,7 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(set(manifest['sha256']), set(names) - {'manifest.json'})
             self.assertFalse(any('private' in name or 'source/' in name for name in names))
             self.assertIn('recipes/bases/c2-vanilla.toml', names)
-            for name in ('README.md', 'LICENSE', 'docs/PLAYING.md', NOTES,
+            for name in ('README.md', 'LICENSE', 'docs/PLAYING.md', 'docs/RECIPES.md', NOTES,
                          'THIRD-PARTY-NOTICES.txt'):
                 self.assertIn(name, names)
 

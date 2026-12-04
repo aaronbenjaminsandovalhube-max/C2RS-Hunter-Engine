@@ -6,6 +6,10 @@ date, task ID or feature, or use the outline button above the file on GitHub. `p
 name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
 repository.
 
+## 2026-12-03 — Recipe format reference ships in the desktop bundle
+
+`docs/RECIPES.md` is part of the `DOCS` list in `tools/release_bundle.py`, so the Linux and Windows archives include it next to the playing guide. `tools/test_release_bundle.py` asserts it is packaged.
+
 ## 2026-12-03 — DHC OS hunt menu fixes: sense bars, scrolling sheet, clickable trail
 
 - **Sense bars.** The Advanced UI's dinosaur sheet drops the hunt menu's own `Sight: ==={^` lines from the

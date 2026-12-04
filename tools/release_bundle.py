@@ -12,7 +12,8 @@ import zipfile
 
 TOOLS = ('c2-launcher', 'c2-pc', 'c2-vr', 'c2-3ds-builder', 'c2-wiiu-builder')
 DOCS = ('LICENSE', 'README.md', 'docs/BUNDLE.md', 'docs/PLAYING.md', 'docs/WINDOWS.md',
-        'docs/3DS.md', 'docs/WIIU.md', 'docs/MODDING.md')
+        'docs/3DS.md', 'docs/WIIU.md', 'docs/MODDING.md',
+        'docs/RECIPES.md')
 NOTICES = 'THIRD-PARTY-NOTICES.txt'
 
 

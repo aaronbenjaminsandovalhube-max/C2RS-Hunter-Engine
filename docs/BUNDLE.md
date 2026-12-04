@@ -30,7 +30,8 @@ the authors and select your own base game. The archive contains no `source/`,
 personal instances, game data or mod data.
 
 `THIRD-PARTY-NOTICES.txt` lists the Rust crates inside the executables with their
-license texts. `README.md`, the [playing guide](PLAYING.md) and this version's
+license texts. `README.md`, the [playing guide](PLAYING.md), the
+[recipe format reference](RECIPES.md) and this version's
 release notes (`docs/releases/`) are included; links in them to files that are not
 in the archive refer to the repository.
 

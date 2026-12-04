@@ -10305,3 +10305,22 @@ The four defects left open by the entry above are decided and fixed.
   load (`Recipe::check_entries`); the entry did nothing before, so a recipe that loaded was hiding a mistake.
   `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled = true` is a warning from `validate`
   (`settings.dhc.enabled`). Bundled recipes were checked: none has an empty entry or a repeated id.
+- **Mod-folder advice, and Choose from list (2026-12-03).** Fix missing's message, the Settings panel and the
+  recipe check page now say the same thing: unpack each download into its own folder inside one mods folder
+  and add that folder under Settings (Mod and add-on folders). The check page's missing panel has **Add a mod
+  folder...** (appends to the same list through `Config::add_search_dir`, saves, and searches at once) and
+  lists the folders searched. The Settings panel says "No folders yet." when the list is empty. Each entry list
+  in the editor has **Choose from list...**: every entry of every other instance that has a remembered folder
+  that still exists, grouped by content (hash set with common wrapper folders removed, kind and `loose`), so
+  the same download under two ids is one row. A row is addable only after its folder has been hashed against
+  the entry's files in this session (one worker job per distinct folder and file list, shown progressively;
+  nothing stored on disk; **Check again** clears the results). Adding copies `id`, `files`, `loose`, folder
+  hint, author and link (the most common non-empty value) and the folder, which goes only into the launcher's
+  remembered folders; `skip`, load order choices, resolutions, variants and settings are not copied. Add-ons
+  from an instance with another base or other overlays, or with no base, are pinned again against this
+  instance's game (open question 2: pin again), keeping `id`, author and link. Rows already here (same content
+  under any id), under an id with other files, or using a folder another entry here uses are greyed with the
+  reason. Not done: re-hashing at **Add** time (Play and Build keep their own hash checks), the author or link
+  conflict choice on the row (the hover says the instances disagree), the "listed against <base>" label, and
+  phase C. Android and Windows control names: the texts were already corrected (Reading B); the Android error
+  label is guarded by the first-run operation test.

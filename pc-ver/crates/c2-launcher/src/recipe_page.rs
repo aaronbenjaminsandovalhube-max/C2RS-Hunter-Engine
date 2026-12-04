@@ -84,6 +84,8 @@ pub enum Ask {
     Close,
     /// Build the game from the player's APK, for this recipe.
     ChooseApk,
+    /// Add a folder to the mod and add-on search folders, and search it.
+    AddSearchDir(PathBuf),
 }
 
 pub struct Page {
@@ -100,6 +102,8 @@ pub struct Page {
     base_status: Status,
     /// Downloads folders being looked through.
     scanning: usize,
+    /// The launcher's search folders, shown beside the missing downloads.
+    pub searched: Vec<PathBuf>,
     note: Option<String>,
     /// Continue to Play or a console builder once the downloads are ready.
     pub next: Option<crate::instances::Destination>,
@@ -176,6 +180,7 @@ impl Page {
             rows,
             base_status: Status::Unset,
             scanning: 0,
+            searched: Vec::new(),
             note: None,
             next: None,
             candidates,
@@ -374,7 +379,7 @@ impl Page {
     }
 
     /// The downloads still to get, each with its author and download page.
-    fn missing_ui(&self, ui: &mut egui::Ui) {
+    fn missing_ui(&self, ui: &mut egui::Ui, ask: &mut Ask) {
         let missing = self.missing();
         if missing.is_empty() {
             return;
@@ -397,9 +402,30 @@ impl Page {
             });
             help(
                 ui,
-                "Download each from its page and unpack it into a mod or add-on folder \
-                 (Settings), then use Fix missing; or give its folder below.",
+                "Download each from its page and unpack it into its own folder inside your \
+                 mods folder, then add that folder here or under Settings; or give its \
+                 folder below.",
             );
+            ui.horizontal(|ui| {
+                if ui.button("Add a mod folder...").clicked() {
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        *ask = Ask::AddSearchDir(d);
+                    }
+                }
+                if self.searched.is_empty() {
+                    ui.label(RichText::new("No mod and add-on folders set.").color(theme::dim()));
+                } else {
+                    let names: Vec<String> = self
+                        .searched
+                        .iter()
+                        .map(|d| d.display().to_string())
+                        .collect();
+                    ui.label(
+                        RichText::new(format!("Searched: {}", names.join(", ")))
+                            .color(theme::dim()),
+                    );
+                }
+            });
             for r in missing {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&r.entry.id).color(theme::sand()));
@@ -528,7 +554,7 @@ impl Page {
             }
         });
         ui.add_space(4.0);
-        self.missing_ui(ui);
+        self.missing_ui(ui, &mut ask);
         let mut browse: Option<usize> = None;
         let mut clear: Option<usize> = None;
         if self.rows.is_empty() {

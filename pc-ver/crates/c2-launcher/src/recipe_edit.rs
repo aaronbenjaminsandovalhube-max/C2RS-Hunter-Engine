@@ -14,6 +14,7 @@ mod dhc;
 mod ecosystem;
 mod map_groups;
 pub use base_tab::BaseAsk;
+pub use reuse::{Key as ReuseKey, Other, Verdict as ReuseVerdict};
 mod behavior;
 mod creature;
 mod entries;
@@ -25,6 +26,8 @@ mod mission_map;
 mod missions;
 mod pick;
 mod predation;
+mod reuse;
+mod reuse_ui;
 mod rules;
 mod weapons;
 mod world;
@@ -103,6 +106,12 @@ pub struct Editor {
     queue: Vec<(Kind, PathBuf)>,
     note: Option<(String, Color32)>,
     extras: instance::Extras,
+    /// The player's other instances, for Choose from list.
+    others: Vec<reuse::Other>,
+    reuse: Option<reuse_ui::Reuse>,
+    checks: reuse_ui::Checks,
+    /// Entries being pinned again after Choose from list, by folder.
+    pin_meta: BTreeMap<PathBuf, RecipeMod>,
 }
 
 /// The ids of the base profiles in the first `bases/` folder beside or
@@ -224,6 +233,10 @@ impl Editor {
             adding: false,
             queue: Vec::new(),
             note: None,
+            others: Vec::new(),
+            reuse: None,
+            checks: Default::default(),
+            pin_meta: BTreeMap::new(),
         })
     }
 
@@ -289,8 +302,9 @@ impl Editor {
         self.base_match = BaseMatch::Done(game, id);
     }
 
-    pub(crate) fn pinned(&mut self, kind: Kind, entry: RecipeMod, dir: PathBuf) {
+    pub(crate) fn pinned(&mut self, kind: Kind, mut entry: RecipeMod, dir: PathBuf) {
         self.adding = false;
+        reuse_ui::pin_meta_apply(&mut self.pin_meta, &dir, &mut entry);
         let id = entry.id.clone();
         self.note = Some(match add_entry(&mut self.recipe, kind, entry) {
             Ok(()) => {
@@ -336,10 +350,8 @@ impl Editor {
             self.add_from(kind, dir, self.draft.game_dirs(), handle);
             return;
         }
-        if self.base_match == BaseMatch::Unchecked {
-            let Some(game) = self.draft.game.clone() else {
-                return;
-            };
+        let game = self.draft.game.clone();
+        if let (BaseMatch::Unchecked, Some(game)) = (&self.base_match, game) {
             let recipe = self.path.clone();
             let g = game.clone();
             match handle.start_task("Reading the base game", move |_| {
@@ -350,6 +362,13 @@ impl Editor {
                     self.note = Some((e, theme::red()));
                     self.base_match = BaseMatch::Done(game, None);
                 }
+            }
+            return;
+        }
+        if let Some((key, entry)) = self.checks.next() {
+            let task = move |_: &crate::jobs::Job| crate::jobs::recipe_edit::verify(key, entry);
+            if let Err(e) = handle.start_task("Checking a mod folder", task) {
+                self.note = Some((e, theme::red()));
             }
         }
     }
@@ -393,6 +412,7 @@ impl Editor {
         self.base_match = BaseMatch::Unchecked;
         self.take_base = false;
         self.queue.clear();
+        self.pin_meta.clear();
         self.note = Some(("Changes discarded.".into(), theme::text()));
     }
 

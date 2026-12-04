@@ -153,11 +153,14 @@ impl Launcher {
             help(
                 ui,
                 "Where Play, the builds and Fix missing look for an instance's base game and \
-                 downloads (each folder and the folders and .zips in it, up to 4 folders down). \
-                 Add your mods folder and your add-ons folder here, then drop new downloads in \
-                 them. With none added: source, source/mods, addons and mods beside the \
-                 recipes folder.",
+                 downloads (each folder in it, up to 4 folders down). Unpack each download \
+                 (.zip, .rar, .7z) into its own folder inside one mods folder, add that folder \
+                 here, and keep a clean copy of your game there or add its folder too. With \
+                 none added: source, source/mods, addons and mods beside the recipes folder.",
             );
+            if self.cfg.search_dirs().is_empty() {
+                ui.label(RichText::new("No folders yet.").color(theme::dim()));
+            }
             let mut remove = None;
             for (i, d) in self.cfg.search_dirs().iter().enumerate() {
                 ui.horizontal(|ui| {
@@ -174,11 +177,7 @@ impl Launcher {
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        if self.cfg.mod_dirs.is_empty() {
-                            self.cfg.mod_dirs = self.cfg.search_dirs();
-                        }
-                        self.cfg.mod_dirs.push(p);
-                        changed = true;
+                        changed = self.cfg.add_search_dir(p);
                     }
                 }
                 if !self.cfg.mod_dirs.is_empty() && ui.button("Reset").clicked() {

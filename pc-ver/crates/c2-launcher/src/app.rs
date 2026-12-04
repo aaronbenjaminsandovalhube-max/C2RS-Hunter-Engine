@@ -326,6 +326,12 @@ impl Launcher {
                         editor.pinned(kind, entry, dir);
                     }
                 }
+                Ok(crate::jobs::Completion::ReuseChecked(checked)) => {
+                    if let Some(editor) = &mut self.ui.recipe_edit {
+                        let (key, verdict) = *checked;
+                        editor.reuse_checked(key, verdict);
+                    }
+                }
                 Ok(crate::jobs::Completion::Recipe(messages)) => {
                     if let Some(page) = &mut self.ui.recipe_page {
                         page.apply(messages);

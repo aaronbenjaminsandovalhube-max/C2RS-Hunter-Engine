@@ -34,6 +34,13 @@ pub(crate) enum Completion {
         )>,
     ),
     Recipe(Vec<crate::recipe_page::Msg>),
+    /// A folder from another instance checked against its entry's files.
+    ReuseChecked(
+        Box<(
+            crate::recipe_edit::ReuseKey,
+            crate::recipe_edit::ReuseVerdict,
+        )>,
+    ),
     /// The editor's game folder and the base profile it matches.
     BaseMatch(Box<(PathBuf, Option<String>)>),
     Addons(Vec<PathBuf>),

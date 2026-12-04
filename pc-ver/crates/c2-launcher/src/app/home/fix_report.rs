@@ -11,8 +11,9 @@ use crate::theme;
 pub(super) fn report(missing: &[String], base: &[BaseProblem]) -> (String, Color32) {
     let downloads = (!missing.is_empty()).then(|| {
         format!(
-            "still missing {}. Put them in a search folder (Settings) or give their folders \
-             with Edit.",
+            "still missing {}. Download each from its page and unpack it into its own folder \
+             inside your mods folder, add that folder under Settings (Mod and add-on folders), \
+             then run Fix missing again; or give their folders with Edit.",
             missing.join(", ")
         )
     });

@@ -197,6 +197,7 @@ impl Launcher {
     pub(super) fn recipe_ui(&mut self, ui: &mut egui::Ui) {
         let dirs = self.game_folders().0;
         let busy = self.busy();
+        let searched = self.cfg.search_dirs();
         let Some(p) = &mut self.ui.recipe_page else {
             return;
         };
@@ -207,6 +208,7 @@ impl Launcher {
                 ui.label("Fix missing: looking for the base game and downloads...");
             });
         }
+        p.searched = searched;
         let mut ask = crate::recipe_page::Ask::Nothing;
         let play = self.ui.mode == Mode::Full;
         panel(ui, |ui| {
@@ -227,6 +229,16 @@ impl Launcher {
             crate::recipe_page::Ask::Use => self.use_recipe(false),
             crate::recipe_page::Ask::Play => self.use_recipe(true),
             crate::recipe_page::Ask::Close => self.go_home(),
+            crate::recipe_page::Ask::AddSearchDir(dir) => {
+                if self.cfg.add_search_dir(dir) {
+                    self.save();
+                }
+                let dirs = self.cfg.search_dirs();
+                if let Some(p) = &mut self.ui.recipe_page {
+                    p.scan(dirs);
+                    p.dispatch(&mut self.job);
+                }
+            }
             crate::recipe_page::Ask::ChooseApk => {
                 if let Some(apk) = rfd::FileDialog::new()
                     .add_filter("Android app", &["apk"])

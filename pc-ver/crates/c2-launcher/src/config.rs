@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 mod accepted;
 mod game_root;
 mod persist;
+mod search;
 pub use game_root::game_root;
 use game_root::same_game;
 

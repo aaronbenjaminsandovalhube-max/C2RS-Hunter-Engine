@@ -37,12 +37,36 @@ impl Launcher {
                 return;
             }
         };
+        e.set_others(self.other_instances(path));
         self.take_settings(&e.recipe.settings, path, &e.recipe.recipe.id);
         self.cfg.recipe = Some(e.to_use(true));
         e.settle_settings(self.cfg.settings(&e.recipe.settings));
         self.ui.recipe_edit = Some(e);
         self.ui.recipe_page = None;
         self.ui.tab = Tab::BaseGame;
+    }
+
+    /// The other instances and the folders kept for them (Choose from list).
+    fn other_instances(&self, path: &Path) -> Vec<crate::recipe_edit::Other> {
+        self.ui
+            .instances
+            .items
+            .iter()
+            .filter(|i| i.path != path)
+            .map(|i| crate::recipe_edit::Other {
+                name: if i.recipe.recipe.name.is_empty() {
+                    i.shown.clone()
+                } else {
+                    i.recipe.recipe.name.clone()
+                },
+                recipe: i.recipe.clone(),
+                folders: self
+                    .cfg
+                    .remembered(&i.path)
+                    .map(|u| u.folders.clone())
+                    .unwrap_or_default(),
+            })
+            .collect()
     }
 
     /// A recipe's choices taken in by the launcher, its build outputs and
@@ -94,6 +118,7 @@ impl Launcher {
             self.go_home();
             return;
         };
+        e.reuse_modal(ui.ctx());
         if e.working() || e.reading() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));

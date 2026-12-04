@@ -3,7 +3,7 @@ use crate::dino::{ai, Character, Species};
 use crate::game::survival::tuning;
 use crate::game::{
     dangerous, Arena, GameEvent, Hunt, HuntInput, SurvivalKind, SurvivalOptions, WaveList,
-    WeaponState, MAX_HEALTH, WAVE_HEALTH,
+    WaveSetup, WeaponState, MAX_HEALTH, WAVE_HEALTH,
 };
 #[cfg(not(feature = "std"))]
 use alloc::{string::String, vec, vec::Vec};
@@ -152,6 +152,118 @@ fn survival_starting_budget_never_falls_below_the_automatic_one() {
         ..Default::default()
     };
     assert_eq!(free.initial_budget(), 10);
+}
+
+/// The launcher's animals scope for Modded and Hardcore: the stock
+/// animals, the installed non-stock ones, or both; Classic ignores it.
+#[test]
+fn the_animals_scope_picks_stock_modded_or_both() {
+    use c2_formats::rules::SurvivalAnimals;
+    let (_, mut hunt, car) = setup(false);
+    for (name, file) in [
+        ("Chasmosaurus", "chasmosa.car"),
+        ("Velociraptor", "velo2.car"),
+        ("Mod raptor", "mods/raptor.car"),
+        ("Velociraptor", "mods/velo2.car"),
+    ] {
+        let mut i = info(ai::VELO);
+        i.name = name.into();
+        i.file = file.into();
+        let mut sp = Species::new(i, &car);
+        sp.hunt_price = Some(15);
+        hunt.herd.species.push(sp);
+    }
+    let pick = |kind, animals| {
+        let setup = WaveSetup {
+            animals,
+            ..WaveSetup::default()
+        };
+        let o = SurvivalOptions::pick_with(&hunt, kind, 6, &setup);
+        o.roster.iter().map(|&(i, _)| i).collect::<Vec<_>>()
+    };
+    let modded = SurvivalKind::Modded;
+    assert_eq!(pick(modded, SurvivalAnimals::Vanilla), [2, 3]);
+    assert_eq!(pick(modded, SurvivalAnimals::Modded), [4, 5]);
+    assert_eq!(pick(modded, SurvivalAnimals::Both), [2, 3, 4, 5]);
+    assert_eq!(
+        pick(SurvivalKind::Hardcore, SurvivalAnimals::Modded),
+        [4, 5]
+    );
+    // The default (an old rules file) is today's Modded roster.
+    let old = SurvivalOptions::pick(&hunt, modded, 6);
+    assert_eq!(old.roster.len(), 4);
+    assert_eq!(old.waves, WaveList::Budget);
+    for animals in SurvivalAnimals::ALL {
+        assert_eq!(pick(SurvivalKind::Classic, animals), [2, 3]);
+    }
+}
+
+/// Modded and Hardcore follow the instance's waves file by name (modded
+/// animals included), the built-in list without one; Classic never reads
+/// the file.
+#[test]
+fn scripted_modded_waves_follow_the_file_by_name() {
+    use c2_formats::rules::{SurvivalAnimals, SurvivalSetup, SurvivalWaves};
+    let (area, mut hunt, car) = setup(false);
+    stock_five(&mut hunt, &car);
+    let mut i = info(ai::VELO);
+    (i.name, i.file) = ("Mod Raptor".into(), "mods/raptor.car".into());
+    let mut sp = Species::new(i, &car);
+    sp.hunt_price = Some(10);
+    hunt.herd.species.push(sp);
+    let rules = SurvivalSetup {
+        waves: SurvivalWaves::Scripted,
+        ..SurvivalSetup::default()
+    };
+    let file = "; mine\nmod raptor x2, Unicorn\nUnicorn\nALLOSAURUS\n";
+    let setup = WaveSetup::new(&rules, Some(file));
+    let o = SurvivalOptions::pick_with(&hunt, SurvivalKind::Modded, 8, &setup);
+    assert_eq!(o.waves, WaveList::Scripted);
+    assert_eq!(o.script, [vec![7, 7], vec![3]], "unknown names skipped");
+    assert!(o.budget_ready() && !o.classic_hunter);
+    // Without a file: the built-in list, by name.
+    let builtin = SurvivalOptions::pick_with(
+        &hunt,
+        SurvivalKind::Hardcore,
+        8,
+        &WaveSetup::new(&rules, None),
+    );
+    assert_eq!(builtin.script.len(), 20);
+    assert_eq!(builtin.script[0], [2, 2]);
+    // Classic keeps its list whatever the file says.
+    let classic = SurvivalOptions::pick_with(&hunt, SurvivalKind::Classic, 8, &setup);
+    assert_eq!(classic.script, builtin.script);
+    // A scope with none of the file's animals: nothing to send.
+    let vanilla = WaveSetup {
+        animals: SurvivalAnimals::Modded,
+        script: Some(c2_formats::survival_waves::parse("Allosaurus\n")),
+        ..setup.clone()
+    };
+    let none = SurvivalOptions::pick_with(&hunt, SurvivalKind::Modded, 8, &vanilla);
+    assert!(none.script.is_empty() && !none.budget_ready());
+    // The waves come in the file's order, the last repeating.
+    let mut opts = o;
+    opts.arena = open_arena();
+    hunt.start_survival(&area, opts);
+    let mut out = Vec::new();
+    for n in 1..=3u32 {
+        hunt.survival.as_mut().unwrap().rest_ms = 0;
+        for c in hunt.herd.chars.iter_mut() {
+            c.health = 0;
+            c.dead_ms = crate::dino::SUNK_MS;
+        }
+        hunt.survival_step(&area, 10, &mut out);
+        assert_eq!(hunt.wave(), n);
+        let mut kinds: Vec<usize> = hunt
+            .herd
+            .chars
+            .iter()
+            .filter(|c| c.wave == n)
+            .map(|c| c.ctype)
+            .collect();
+        kinds.sort_unstable();
+        assert_eq!(kinds, if n == 1 { vec![7, 7] } else { vec![3] });
+    }
 }
 
 #[test]
@@ -313,7 +425,9 @@ fn the_fixed_wave_list_comes_in_order_and_its_bodies_sink_away() {
     let (area, mut hunt, car) = setup(false);
     stock_five(&mut hunt, &car);
     let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 12);
-    assert_eq!(opts.cast, [Some(2), Some(3), Some(4), Some(5), Some(6)]);
+    assert_eq!(opts.script.len(), 20);
+    assert_eq!(opts.script[0], [2, 2]);
+    assert_eq!(opts.script[19], [2, 3, 4, 4, 5, 5, 6, 3]);
     assert!(opts.classic_hunter);
     assert_eq!(opts.waves, WaveList::Scripted, "Classic follows the script");
     let modded = SurvivalOptions::pick(&hunt, SurvivalKind::Modded, 12);

@@ -167,7 +167,7 @@ impl Hunt {
         let n = s.wave;
         // The fallen of the last wave sink away in their own time
         // ([`Hunt::wave_step`] removes them).
-        // Who comes: what the wave's points buy, or the fixed list's.
+        // Who comes: what the wave's points buy, or the script's.
         let s = self.survival.clone().unwrap_or_default();
         let kinds = match s.opts.waves {
             WaveList::Budget => super::budget::buy_wave(
@@ -176,7 +176,7 @@ impl Hunt {
                 s.opts.max_wave,
                 &mut self.rng,
             ),
-            WaveList::Scripted => tuning::wave(n, &s.opts.cast, s.opts.max_wave),
+            WaveList::Scripted => super::script::wave(n, &s.opts.script, s.opts.max_wave),
         };
         if kinds.is_empty() {
             if let Some(s) = self.survival.as_mut() {
@@ -185,7 +185,7 @@ impl Hunt {
             out.push(GameEvent::Message(
                 match s.opts.waves {
                     WaveList::Budget => "No eligible animal fits this wave budget",
-                    WaveList::Scripted => "No animal of the fixed wave list is loaded",
+                    WaveList::Scripted => "No scripted wave has an animal in this game",
                 }
                 .into(),
             ));

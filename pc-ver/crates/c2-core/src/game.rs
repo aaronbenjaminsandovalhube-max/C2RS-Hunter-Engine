@@ -51,9 +51,9 @@ pub use spawn_rules::{index_named, species_named};
 pub use state::{Hunt, Wind, MAX_HEALTH};
 pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill};
 pub use survival::{
-    classic_identity, dangerous, dangerous_ai, fixed_cast, is_trex, price_species, roster,
-    survival_area, survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions,
-    WaveList, WAVE_HEALTH,
+    classic_identity, dangerous, dangerous_ai, is_trex, price_species, roster, survival_area,
+    survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions, WaveList,
+    WaveSetup, WAVE_HEALTH,
 };
 pub use tally::Tally;
 pub use teleport::{Teleport, COOLDOWN_MS as TELEPORT_COOLDOWN_MS, DELAY_MS as TELEPORT_DELAY_MS};

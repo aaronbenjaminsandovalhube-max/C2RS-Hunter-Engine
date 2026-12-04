@@ -1,5 +1,5 @@
-//! Survival's tuning: the fixed wave list, and the numbers its wave
-//! animals, Classic's hunter and his shotgun go by.
+//! Survival's tuning: the numbers its wave animals, Classic's hunter and
+//! his shotgun go by. The scripted waves are [`super::script`].
 //!
 //! Direct waves ([`super::SurvivalOptions::direct_waves`]): wave animals
 //! come hunting and never calm down, keep the hunter as their target every
@@ -13,61 +13,6 @@
 //! jump and sees a narrower field of view; shots spend no shells, spread a
 //! quarter as much, hit three times as hard, do not sway, and only animals
 //! stop them.
-
-#[cfg(not(feature = "std"))]
-use alloc::vec::Vec;
-
-/// The list's animals (name, model file), in [`WAVES`]' numbering:
-/// Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus, Ceratosaurus.
-pub(super) const CAST: [(&str, &str); 5] = [
-    ("chasmosaurus", "chasmosa.car"),
-    ("allosaurus", "allo.car"),
-    ("velociraptor", "velo2.car"),
-    ("spinosaurus", "spino.car"),
-    ("ceratosaurus", "cerato1.car"),
-];
-
-const C: u8 = 0;
-const A: u8 = 1;
-const R: u8 = 2;
-const S: u8 = 3;
-const CE: u8 = 4;
-
-/// Waves 1 to 20, each animal in the order it is placed ([`CAST`]
-/// numbers); every later wave is the last.
-const WAVES: [&[u8]; 20] = [
-    &[C, C],
-    &[C, C, C],
-    &[C, C, A],
-    &[C, C, A, A],
-    &[C, C, A, R],
-    &[C, C, A, A, R],
-    &[C, C, A, A, R, R],
-    &[C, A, A, A, R, R],
-    &[C, A, A, S],
-    &[C, A, A, S, R],
-    &[C, A, A, S, R, R],
-    &[C, R, R, S, S],
-    &[CE, CE],
-    &[A, A, A, S, CE],
-    &[R, R, R, R, R, R],
-    &[C, A, R, S, CE],
-    &[C, C, R, R, CE, CE],
-    &[A, A, R, R, S, S],
-    &[A, A, A, A, A, A],
-    &[C, A, R, R, S, S, CE, A],
-];
-
-/// Wave `n` (from 1) of the list: the character types of `cast` (an
-/// animal not loaded is left out), at most `cap`.
-pub(super) fn wave(n: u32, cast: &[Option<usize>; 5], cap: usize) -> Vec<usize> {
-    let i = (n.max(1) as usize - 1).min(WAVES.len() - 1);
-    WAVES[i]
-        .iter()
-        .filter_map(|&k| cast[usize::from(k)])
-        .take(cap)
-        .collect()
-}
 
 /// A wave animal is alert this long (ms; 10,000 s: it never calms down).
 pub const ALERT_MS: i32 = 10_000_000;
@@ -95,32 +40,6 @@ pub const SWAY: f32 = 0.2;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_list_has_twenty_waves_then_its_last_for_ever() {
-        let cast = [Some(10), Some(11), Some(12), Some(13), Some(14)];
-        assert_eq!(wave(1, &cast, 8), [10, 10]);
-        assert_eq!(wave(3, &cast, 8), [10, 10, 11]);
-        assert_eq!(wave(13, &cast, 8), [14, 14]);
-        assert_eq!(wave(15, &cast, 8), [12; 6]);
-        let last = [10, 11, 12, 12, 13, 13, 14, 11];
-        assert_eq!(wave(20, &cast, 8), last);
-        assert_eq!(wave(21, &cast, 8), last);
-        assert_eq!(wave(500, &cast, 8), last);
-        // Counted by animal (`1C 2A 2R 2S 1Ce` and so on).
-        let count = |n: u32, k: usize| wave(n, &cast, 8).iter().filter(|&&t| t == 10 + k).count();
-        assert_eq!([0, 1, 2, 3, 4].map(|k| count(8, k)), [1, 3, 2, 0, 0]);
-        assert_eq!([0, 1, 2, 3, 4].map(|k| count(14, k)), [0, 3, 0, 1, 1]);
-        assert_eq!([0, 1, 2, 3, 4].map(|k| count(19, k)), [0, 6, 0, 0, 0]);
-    }
-
-    #[test]
-    fn animals_not_loaded_are_left_out_and_the_cap_holds() {
-        let cast = [Some(3), None, Some(5), None, None];
-        assert_eq!(wave(5, &cast, 8), [3, 3, 5]);
-        assert!(wave(13, &cast, 8).is_empty());
-        assert_eq!(wave(20, &[Some(1); 5], 6).len(), 6);
-    }
 
     #[test]
     fn the_hunter_view_faces_the_ravine() {

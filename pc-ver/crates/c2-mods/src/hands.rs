@@ -5,9 +5,12 @@
 //! wrote, keyed by the `.CAR`'s SHA-256 as `[[mods]] files` are, so a
 //! recipe carries no mod content.
 //!
-//! A model the recipe names takes its rules from the recipe, over the
-//! mods' own `_HANDS.TXT`; the player's `hands.txt` still goes over both.
-//! Kept by Play Vanilla: the rules change no hunt.
+//! The order, lowest first: the mods' own `_HANDS.TXT`, the player's
+//! `hands.txt`, the recipe's. A model the recipe names takes its rules from
+//! the recipe alone, and the build marks the entry as the instance's
+//! (`scope instance`, `c2_formats::hands::Model::instance`) so the
+//! player's file does not replace it. Kept by Play Vanilla: the rules
+//! change no hunt.
 //!
 //! ```toml
 //! [[settings.hands]]
@@ -87,6 +90,7 @@ impl ModelHands {
         Model {
             id: self.model.trim().to_ascii_lowercase(),
             note: self.note.clone(),
+            instance: false,
             rules,
         }
     }
@@ -131,7 +135,7 @@ pub fn push(vfs: &mut Vfs, list: &[ModelHands]) -> Result<bool, ModError> {
         Hands::default()
     };
     let text = game
-        .with_user(&to_hands(list))
+        .with_instance(&to_hands(list))
         .write("Weapon hands: the game's rules, with the recipe's ([[settings.hands]]) over them.");
     let mut layer = MemBackend::new();
     layer.insert(PATH, text.into_bytes());
@@ -223,6 +227,18 @@ mod tests {
             "the recipe's replace the game's"
         );
         assert_eq!(h.rules_for("sha256:bb").count(), 1, "others kept");
+        assert!(h.from_instance("sha256:aa"), "marked as the instance's");
+        assert!(!h.from_instance("sha256:bb"));
+        // The player's file does not replace the instance's entry, only
+        // the mods'.
+        let mut player = Hands::default();
+        player.set("sha256:aa", None, vec![Rule::KeepAll]);
+        player.set("sha256:bb", None, vec![Rule::KeepAll]);
+        let both = h.with_user(&player);
+        let aa: Vec<Rule> = both.rules_for("sha256:aa").copied().collect();
+        assert_eq!(aa, [Rule::Keep(Part::Piece(2))]);
+        let bb: Vec<Rule> = both.rules_for("sha256:bb").copied().collect();
+        assert_eq!(bb, [Rule::KeepAll]);
         // No game file: the recipe's alone.
         let mut empty = Vfs::new();
         push(

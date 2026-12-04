@@ -10330,3 +10330,26 @@ Follows "Radar dots set in the Variant manager" above.
 - **Tests.** `radar::tests::the_setting_defaults_off_and_blue_dots_follow_it`, `game::tests::wildlife` (default off, blue only when on, picked and tracked unaffected; the existing radar tests set it on explicitly), `c2-pc` `instance_rules` (default off, older file, round trip both values, lock). 3DS and Wii U compile against the same core.
 - **Follow-up.** The Wii U C menu and 3DS rows keep their wording; their on-device text and default need a hardware check.
 
+## 2026-12-04 — Weapon hands: the instance's rules outrank the player's file
+
+Replaces the order of 2026-11-21 (mods < recipe < player's `hands.txt`) with **mods' rules < the player's
+global `hands.txt` < the instance's rules** (`[[settings.hands]]`). The hands editor moves into the launcher
+(LAUNCHER-HANDS) and writes the instance's choices to the recipe, so what the instance's author set must win
+on every machine; the global file stays the player's default for models no instance names.
+
+- **The build marks the instance's entries.** `c2_mods::hands::push` writes them into the built `_HANDS.TXT`
+  with a `scope instance` line under the `model` line (`c2_formats::hands::Model::instance`,
+  `Hands::with_instance`). Older readers skip the unknown line. `Hands::with_user` leaves a marked entry as it
+  is and replaces only the unmarked (mods') ones, so the readers needed no new logic: `c2-pc` (`menu/specimens`
+  `hands_under`), `c2-vr` (`guns::overrides`) and the launcher's `hands::bake` (Android and Windows packages)
+  all go through it. A package therefore keeps the instance's entries and still gains the player's for other
+  models. Tests: `c2_formats::hands` (`the_instances_entry_is_marked_and_outranks_the_players`), `c2-mods`
+  `hands`, one test in each reader.
+- **The editor's own state.** The editor shows the game's mod rules, the global file and the instance's
+  entries separately (see the weapon list in `c2_mods::hands_list`); `hands.txt` is never changed by it. The
+  `c2-pc hands` command still edits `hands.txt`; for a model the instance names it says so and its edit has
+  no effect in that instance.
+- **Weapon matching.** The weapon list (`c2_mods::hands_list`) takes each menu weapon's `_RES.TXT` definition
+  through `MenuData::weapon_defs`, the code `c2-pc`'s specimens now call as well, so a gun in the editor is
+  the gun `c2-pc` shows and its model hash is the one the rules are looked up by.
+

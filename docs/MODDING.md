@@ -1250,9 +1250,11 @@ drop_owners = []                            # bones, as `drop owner`
 keep_owners = []
 ```
 
-The build writes these into the game's `_HANDS.TXT`. For a model it names,
-the recipe's rules replace the mods' own; a player's `hands.txt` still goes
-over both. They change no hunt, so Play Vanilla keeps them.
+The build writes these into the game's `_HANDS.TXT`, each entry marked
+`scope instance`. The order, lowest first: the mods' own rules, the player's
+`hands.txt`, the recipe's. For a model the recipe names, its rules replace the
+others; the player's `hands.txt` replaces only the mods' rules, never the
+recipe's. They change no hunt, so Play Vanilla keeps them.
 
 ### DHC OS terminal rules
 

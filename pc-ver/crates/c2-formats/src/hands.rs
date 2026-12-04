@@ -28,6 +28,12 @@
 //! `c2-pc hands`) has the same form. A model it names takes its rules from
 //! there only ([`Hands::with_user`]), so a player's choice is not added to
 //! the game's.
+//!
+//! The order, lowest first: the mods' rules, the player's own file, the
+//! instance's (a recipe's `[[settings.hands]]`). A build writes the
+//! instance's entries into the game's file with a `scope instance` line
+//! under their `model` line ([`Model::instance`]); the player's file never
+//! replaces such an entry, so the instance plays as its author set it.
 
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, vec::Vec};
@@ -64,6 +70,10 @@ pub struct Model {
     /// The comment on the `model` line (by convention the model's file),
     /// kept when the file is written again.
     pub note: String,
+    /// The entry came from the instance (a recipe's `[[settings.hands]]`),
+    /// written as a `scope instance` line: the player's file does not
+    /// replace it.
+    pub instance: bool,
     pub rules: Vec<Rule>,
 }
 
@@ -93,8 +103,14 @@ impl Hands {
                 (Some("model"), Some(id)) => h.models.push(Model {
                     id: id.into(),
                     note: note.trim().into(),
+                    instance: false,
                     rules: Vec::new(),
                 }),
+                (Some("scope"), Some("instance")) => {
+                    if let Some(m) = h.models.last_mut() {
+                        m.instance = true;
+                    }
+                }
                 (Some("keep"), Some("all")) => {
                     if let Some(m) = h.models.last_mut() {
                         m.rules.push(Rule::KeepAll);
@@ -148,16 +164,46 @@ impl Hands {
 
     /// These rules under the player's: each model `user` names takes its
     /// rules from `user` alone (none, if its entry is empty), the others
-    /// keep these.
+    /// keep these. An entry from the instance ([`Model::instance`]) stays
+    /// as it is.
     pub fn with_user(&self, user: &Hands) -> Hands {
         let mut models: Vec<Model> = self
             .models
             .iter()
-            .filter(|m| !user.names(&m.id))
+            .filter(|m| m.instance || !user.names(&m.id))
             .cloned()
             .collect();
-        models.extend(user.models.iter().cloned());
+        models.extend(
+            user.models
+                .iter()
+                .filter(|m| !self.from_instance(&m.id))
+                .cloned(),
+        );
         Hands { models }
+    }
+
+    /// These rules under the instance's: each model `instance` names takes
+    /// its rules from `instance` alone, marked as the instance's.
+    pub fn with_instance(&self, instance: &Hands) -> Hands {
+        let mut models: Vec<Model> = self
+            .models
+            .iter()
+            .filter(|m| !instance.names(&m.id))
+            .cloned()
+            .collect();
+        models.extend(instance.models.iter().cloned().map(|mut m| {
+            m.instance = true;
+            m
+        }));
+        Hands { models }
+    }
+
+    /// Whether the entry for `id` came from the instance.
+    pub fn from_instance(&self, id: &str) -> bool {
+        let id = id.trim();
+        self.models
+            .iter()
+            .any(|m| m.instance && m.id.eq_ignore_ascii_case(id))
     }
 
     /// Sets model `id`'s rules to `rules` (one entry, replacing any before),
@@ -173,6 +219,7 @@ impl Hands {
         self.models.push(Model {
             id: id.to_ascii_lowercase(),
             note: note.map(String::from).or(old).unwrap_or_default(),
+            instance: false,
             rules,
         });
     }
@@ -205,6 +252,9 @@ impl Hands {
                 out.push_str(&format!("  ; {}", m.note));
             }
             out.push('\n');
+            if m.instance {
+                out.push_str("scope instance\n");
+            }
             if m.rules.contains(&Rule::KeepAll) {
                 out.push_str("keep all\n");
             }
@@ -359,5 +409,42 @@ mod tests {
     fn a_huge_range_is_capped() {
         let h = Hands::parse(b"model a\ndrop piece 0-4294967295\n");
         assert_eq!(h.rules_for("a").count(), 4097);
+    }
+
+    #[test]
+    fn the_instances_entry_is_marked_and_outranks_the_players() {
+        let mods = Hands::parse(
+            b"model sha256:aa
+drop piece 1
+model sha256:bb
+drop owner 3
+",
+        );
+        let mut inst = Hands::default();
+        inst.set(
+            "sha256:aa",
+            Some("RIFLE.CAR"),
+            vec![Rule::Keep(Part::Piece(2))],
+        );
+        let built = mods.with_instance(&inst);
+        assert!(built.from_instance("SHA256:AA") && !built.from_instance("sha256:bb"));
+        // Written and read back, the mark stays; older readers skip the line.
+        let text = built.write("");
+        assert!(text.contains("model sha256:aa  ; RIFLE.CAR\nscope instance\nkeep piece 2\n"));
+        let back = Hands::parse(text.as_bytes());
+        assert!(back.from_instance("sha256:aa"));
+        assert_eq!(back.rules_for("sha256:aa").count(), 1);
+        // The player's file replaces the mods' entry, not the instance's.
+        let mut user = Hands::default();
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        user.set("sha256:bb", None, vec![Rule::KeepAll]);
+        user.set("sha256:cc", None, vec![Rule::KeepAll]);
+        let all = back.with_user(&user);
+        let aa: Vec<Rule> = all.rules_for("sha256:aa").copied().collect();
+        assert_eq!(aa, [Rule::Keep(Part::Piece(2))]);
+        let bb: Vec<Rule> = all.rules_for("sha256:bb").copied().collect();
+        assert_eq!(bb, [Rule::KeepAll]);
+        assert!(all.names("sha256:cc"));
+        assert_eq!(all.models.len(), 3, "no entry twice");
     }
 }

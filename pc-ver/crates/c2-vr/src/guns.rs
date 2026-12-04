@@ -100,17 +100,26 @@ fn user_hands() -> Hands {
         .unwrap_or_default()
 }
 
+/// The rules of the first `_HANDS.TXT` in `huntdat`, under the player's
+/// `user` (but not under the instance's entries the build marked).
+fn overrides(huntdat: &[PathBuf], user: &Hands) -> Hands {
+    huntdat
+        .iter()
+        .find_map(|d| {
+            crate::hunt::find_file(d, c2_formats::hands::PATH.trim_start_matches("HUNTDAT/"))
+        })
+        .and_then(|p| std::fs::read(p).ok())
+        .map(|b| Hands::parse(&b))
+        .unwrap_or_default()
+        .with_user(user)
+}
+
 /// The game's weapons (`res`'s, in order) as held guns, read from the
 /// first of `huntdat` (overlays first) that has each file; the overrides
 /// from the first `_HANDS.TXT`, under the player's own. None where a
 /// weapon's model doesn't load.
 pub fn load(huntdat: &[PathBuf], res: &ResData) -> Vec<Option<HeldGun>> {
-    let find = |name: &str| huntdat.iter().find_map(|d| crate::hunt::find_file(d, name));
-    let overrides = find(c2_formats::hands::PATH.trim_start_matches("HUNTDAT/"))
-        .and_then(|p| std::fs::read(p).ok())
-        .map(|b| Hands::parse(&b))
-        .unwrap_or_default()
-        .with_user(&user_hands());
+    let overrides = overrides(huntdat, &user_hands());
     res.weapons
         .iter()
         .map(|d| {
@@ -245,5 +254,25 @@ mod tests {
         assert!(g.holdable());
         assert_eq!(g.model.faces.len(), 298);
         assert!(summary(&[Some(g), None]).contains("Lever action (parts left out"));
+    }
+
+    #[test]
+    fn the_instances_rules_outrank_the_players_in_vr() {
+        let dir = std::env::temp_dir().join(format!("c2-vr-hands-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("_HANDS.TXT"),
+            "model sha256:aa\nscope instance\ndrop piece 1\nmodel sha256:bb\ndrop piece 2\n",
+        )
+        .unwrap();
+        let user = Hands::parse(b"model sha256:aa\nkeep all\nmodel sha256:bb\nkeep all\n");
+        let h = overrides(std::slice::from_ref(&dir), &user);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(!h
+            .rules_for("sha256:aa")
+            .any(|r| *r == c2_formats::hands::Rule::KeepAll));
+        assert!(h
+            .rules_for("sha256:bb")
+            .any(|r| *r == c2_formats::hands::Rule::KeepAll));
     }
 }

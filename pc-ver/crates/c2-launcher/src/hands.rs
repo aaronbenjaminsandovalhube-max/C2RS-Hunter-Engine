@@ -79,4 +79,28 @@ mod tests {
         let bb: Vec<Rule> = h.rules_for("sha256:bb").copied().collect();
         assert_eq!(bb, vec![Rule::Drop(Part::Owner(3))]);
     }
+
+    #[test]
+    fn the_players_rules_do_not_replace_the_instances_in_a_package() {
+        let t = crate::publish::tests::Temp::new();
+        let game = t.0.join("game");
+        fs::create_dir_all(game.join("HUNTDAT")).unwrap();
+        // What a build of the instance wrote: its entry is marked.
+        let made = game.join("HUNTDAT/_HANDS.TXT");
+        fs::write(
+            &made,
+            "model sha256:aa\nscope instance\ndrop piece 1\nmodel sha256:bb\ndrop owner 3\n",
+        )
+        .unwrap();
+        let mut user = Hands::default();
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        user.set("sha256:bb", None, vec![Rule::KeepAll]);
+        bake(&game, &user).unwrap();
+        let h = Hands::parse(&fs::read(&made).unwrap());
+        let aa: Vec<Rule> = h.rules_for("sha256:aa").copied().collect();
+        assert_eq!(aa, vec![Rule::Drop(Part::Piece(1))]);
+        assert!(h.from_instance("sha256:aa"), "the mark is kept");
+        let bb: Vec<Rule> = h.rules_for("sha256:bb").copied().collect();
+        assert_eq!(bb, vec![Rule::KeepAll], "the player's over the mods'");
+    }
 }

@@ -556,6 +556,12 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
 /// The game's weapon hand overrides (`_HANDS.TXT`; none: empty) under the
 /// player's own (`c2-pc hands`).
 fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
+    hands_under(huntdat, &crate::hands_edit::read_user())
+}
+
+/// The game's `_HANDS.TXT` under the player's rules `user`, except the
+/// entries a build marked as the instance's (which `user` does not replace).
+fn hands_under(huntdat: &Path, user: &c2_formats::hands::Hands) -> c2_formats::hands::Hands {
     let game = find_file(
         huntdat,
         c2_formats::hands::PATH.trim_start_matches("HUNTDAT/"),
@@ -563,7 +569,7 @@ fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
     .and_then(|p| std::fs::read(p).ok())
     .map(|b| c2_formats::hands::Hands::parse(&b))
     .unwrap_or_default();
-    crate::hands_edit::with_user(&game)
+    game.with_user(user)
 }
 
 /// Area `map`'s relief for its survey's 3D view (none: its `.MAP` or
@@ -578,4 +584,26 @@ pub(super) fn relief(map: &Path) -> Option<c2_core::model::PreparedModel> {
     read()
         .map_err(|e| tracing::warn!("{}: {e:#}", map.display()))
         .ok()
+}
+
+#[cfg(test)]
+mod hands_tests {
+    use super::*;
+    use c2_formats::hands::{Hands, Rule};
+
+    #[test]
+    fn the_instances_entry_outranks_the_players_and_the_players_the_mods() {
+        let dir = std::env::temp_dir().join(format!("c2-pc-hands-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("_HANDS.TXT"),
+            "model sha256:aa\nscope instance\ndrop piece 1\nmodel sha256:bb\ndrop piece 2\n",
+        )
+        .unwrap();
+        let user = Hands::parse(b"model sha256:aa\nkeep all\nmodel sha256:bb\nkeep all\n");
+        let h = hands_under(&dir, &user);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(!h.rules_for("sha256:aa").any(|r| *r == Rule::KeepAll));
+        assert!(h.rules_for("sha256:bb").any(|r| *r == Rule::KeepAll));
+    }
 }

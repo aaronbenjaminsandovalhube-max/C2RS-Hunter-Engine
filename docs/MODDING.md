@@ -706,10 +706,15 @@ mobile_radar = true
 teleport = false
 all_huntable = false
 secret_dinos = 4                 # unpicked huntables per map (0: none)
-survival_budget = 500            # starting survival points (0: from menu prices)
+survival_budget = 500            # starting survival points (unset: from menu prices); set on the launcher's Base game page
 secret_radar = false             # "Show secret dinosaurs on radar": false (the default) is the original's radar visibility
 blood = false                    # no blood sprays or trails; kept in Play Vanilla
 death_animation = false          # black screen and the prompt at once; kept in Play Vanilla
+
+[settings.rules.survival]        # Modded and Hardcore survival (the launcher's Base game > Game modes)
+waves = "scripted"               # "budget" (default): bought from the budget; "scripted": the waves file
+animals = "vanilla"              # "both" (default), "vanilla" (stock) or "modded" (installed, not stock)
+hardcore = true                  # offer Hardcore survival (players can turn it off in game)
 
 [[settings.rules.areas]]
 area = "Vengar Peninsula"        # the area's name, as the balance editor lists it

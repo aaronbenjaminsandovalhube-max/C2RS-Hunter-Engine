@@ -434,11 +434,29 @@ it (PC, Windows packages, and 3DS and Wii U packs built after the change). From 
 built from your APK always offers it.
 
 Survival offers **Classic** (stock animals; hidden on standalone rosters) and **Modded** (eligible
-stock and installed mod animals). Neither requires an APK. Waves use hunt-menu prices and a separate
-budget that grows 10% per round. The starting budget defaults to twice the cheapest eligible
-dangerous animal's price (minimum 10). PC Game options can raise it; packs can set
-`survival_start` in the menu script's `prices` section on all platforms. A setting below the
-default is raised to the default, so the first wave always has an animal it can afford.
+stock and installed mod animals). Neither requires an APK. Classic always follows its own script
+(below). Modded's waves are set up per instance under the same **Survival mode** box:
+
+- **Waves:** **Random from a starting budget** (the default) buys each wave at random at hunt-menu
+  prices from a separate budget that grows 10% per round. **Scripted waves** follows the instance's
+  waves file instead.
+- **Animals:** **Vanilla** (the stock animals), **Modded** (installed animals that are not stock) or
+  **Both** (the default). Water animals are never sent.
+- **Starting budget:** the first wave's points; 0 (automatic) uses the pack's `survival_start` (the
+  menu script's `prices` section) or else twice the cheapest eligible dangerous animal's price
+  (minimum 10). A value below that is raised to it, so the first wave always has an animal it can
+  afford. The game's options no longer have a budget row.
+- **Edit waves...** (with Scripted waves) writes the instance's waves file if it is missing and opens
+  it. It starts as Classic's 20 waves. One wave per line, animals by name (case ignored, so mod
+  animals work), separated by commas; `Allosaurus x2` sends two; lines starting with `;` are
+  comments and blank lines are ignored. After the last wave the last repeats. Names the survival does
+  not have are skipped (the game log names them), and a wave left with no animal is skipped. The file
+  is `survival-waves.txt` in the instance's saves folder, and a Windows package carries a copy. Without
+  a file the built-in list is used.
+
+The wave source, animals and budget also apply in Play Vanilla. Android, the 3DS and the Wii U use
+the built-in waves; the consoles keep budget waves from every eligible animal, and honour the starting
+budget.
 
 Choosing Classic or Modded starts immediately on Mount Ravan in the mobile survival ravine, with a
 shotgun only. Waves come from the fixed approach; ordinary map wildlife is removed. A standalone
@@ -455,10 +473,13 @@ in hand, cannot jump, has a narrower view, and his shots spend no shells, spread
 hard and are stopped only by animals. There is no shell row in a survival. Ending a survival is at once,
 with no countdown, and its recap shows the final score (the points of the kills) and the highest score.
 
-**Hardcore survival** (PC; off by default, not part of the original game): turn on Game options >
-"Enable hardcore survival mode" and a third choice appears. It has Modded's waves, but at a night
-that never ends, as pitch black as the dynamic day cycle's midnight, with the flashlight, the radar
-and the shotgun.
+**Hardcore survival** (PC; off by default, not part of the original game): tick **Hardcore
+survival** under the instance's **Survival mode** and a third choice appears. It has Modded's waves
+(the same wave source and animals), but at a night that never ends, as pitch black as the dynamic day
+cycle's midnight, with the flashlight, the radar and the shotgun. A player can hide it again with the
+**Hardcore survival** switch in Game options (and the DHC OS options), which shows only when the
+instance offers it; that switch is the only survival setting in the game. Play Vanilla does not offer
+Hardcore survival.
 
 ### Hardcore hunt
 

@@ -13,9 +13,26 @@
 - Survival ends at once from the exit prompt (no 4 s evacuation), with a recap that shows the final
   score and the highest score. The shell row no longer shows in a survival on PC.
 
+- Survival setup moved to the launcher, per instance (Base game > Game modes > Survival mode): the
+  starting budget is no longer an in-game option, and Hardcore survival is offered by the instance
+  instead of the PC Game options. The game keeps one **Hardcore survival** switch (Game options and
+  DHC OS options), shown only when the instance offers it, to turn it off. `c2rs.cfg` no longer reads
+  `survival_budget`, `survival_fixed_waves` or the old `hardcore_survival`.
+
 ### Added
 
 - Survival score: the points of the survival's kills; the record keeps the best (`best_score`).
+- Launcher survival settings for Modded and Hardcore survival: **Waves** (random from a starting
+  budget, or scripted), **Animals** (Vanilla, Modded or Both), **Starting budget** (0: automatic) and
+  **Hardcore survival**, kept in the recipe (`[settings.rules.survival]`,
+  `[settings.rules.locks] survival_budget`).
+- Scripted survival waves from an editable waves file (**Edit waves...**): one wave per line, animals
+  by name, `Allosaurus x2`, `;` comments, the last wave repeating. It starts as Classic's 20 waves.
+  Read on PC and in Windows packages (`c2-pc play --survival-waves FILE`).
+
+### Removed
+
+- The `survival_fixed_waves` stopgap in `c2rs.cfg`; the launcher's wave source replaces it.
 
 ## 0.8.6 — 2026-12-04
 

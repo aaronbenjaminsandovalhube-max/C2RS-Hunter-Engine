@@ -21,18 +21,51 @@ optional (`game/survival/tuning.rs`).
   `zoom`). Shots spend no shells, spread a quarter as much, do three times the damage, do not sway and
   are stopped only by animals (`trace_shot_world`); a wave animal's health is its own up to 18 instead
   of 3. The script is 20 waves of Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus and Ceratosaurus
-  (2 to 8 animals), then the last for ever; the five are found in the roster by stock identity
-  (`fixed_cast`). Modded and Hardcore keep their own hunter, shotgun and health cap (3) and buy their
-  waves with points.
+  (2 to 8 animals), then the last for ever; the five are found by name in Classic's roster, which holds
+  only stock identities (see "Launcher survival setup" below). Modded and Hardcore keep their own hunter,
+  shotgun and health cap (3).
 - **Ending a survival** is immediate: confirming the exit sets a 1 ms wait, not the 4 s evacuation. The
   recap shows `FINAL SCORE` and `HIGHEST SCORE` (or `NEW HIGH SCORE`). The score is the sum of the kills'
   points as a hunt scores them (`Hunt::survival_score`); the record keeps the best in `best_score`
   (written only once above 0). Consoles pass 0 as the earlier best until their stores read it.
 - **No shell row** on the PC HUD in a survival: its ammunition never runs out; the wave box moves up.
-- **Open:** the launcher's survival settings (wave source, animals, budget) and an editable wave file;
-  the Hardcore switch in game. `survival_fixed_waves` in `c2rs.cfg` is a stopgap until then. Consoles
-  need a play test (direct waves reach them through the shared core). The friend's rule for a score
-  (species score x5, x3 very long shot, x2 point blank, plus accuracy x waves) is not used.
+- **Launcher survival setup.** The launcher owns survival setup per instance, beside its Survival mode
+  switch (Base game > Game modes), through the existing recipe -> `_RULES.TXT` -> game path:
+  - Recipe `[settings.rules.survival]` `waves` (`budget` default, `scripted`), `animals` (`both`
+    default, `vanilla`, `modded`), `hardcore`; the budget stays `[settings.rules.locks] survival_budget`
+    (`Lock::SurvivalBudget`; 0 in the launcher writes no lock). `_RULES.TXT` gets `survival_waves`,
+    `survival_animals` and `survival_hardcore` lines; a file or recipe without them is today's game
+    (budget waves from every eligible animal, no Hardcore).
+  - Animals: Vanilla is `classic_identity`, Modded its complement, Both today's roster; water animals
+    never. Classic ignores the setting and the file.
+  - Scripted waves read a waves file (`c2_formats::survival_waves`): one wave per line, names
+    case-insensitive, `name xN` (at most 64), `;` comments, blank lines ignored; unknown names are
+    skipped with a warning, a wave that resolves empty is dropped, the last repeats. Names resolve within
+    the survival's roster (eligible, priced animals of the chosen scope); the first match wins. Its
+    default is Classic's 20 waves, and Classic resolves that same text within its stock-only roster, so
+    `fixed_cast` and the numbered table are gone. One behaviour change: a Classic wave whose five animals
+    are all missing is now skipped instead of stalling.
+  - The file is `survival-waves.txt` in the instance's saves folder (`c2-pc` `saves_dir`, the id
+    hex-encoded), written with the default by **Edit waves** and passed as `--survival-waves FILE` to
+    `c2-pc play` and Windows packages (copied in like `--balance`). Android, the 3DS and the Wii U get no
+    file: the built-in list. `c2-cook` gets no new option; consoles ignore the new rules lines and keep
+    budget waves from every animal, honouring only the budget lock as before.
+  - The core keeps `SurvivalOptions::pick(hunt, kind, max_wave)` (the default setup) for the console
+    callers, which cannot be built here; the PC calls `pick_with(.., &WaveSetup)`.
+  - The budget is no longer an options row (original, mobile and DHC OS menus) nor a `c2rs.cfg` key: the
+    hunt takes the lock, else the pack's `survival_start`, else automatic (the floor still applies).
+    The recipe editor's Advanced page drops its budget row: the Base game page owns it.
+  - **Hardcore mapping.** The instance offers Hardcore (`survival_hardcore`, not a lock: a lock fixes
+    and hides). The in-game "Hardcore survival" switch (Game options and the DHC OS options) shows only
+    then and is `PcSettings::hardcore_survival`, now default on and stored as
+    `hardcore_survival_enabled`; the earlier opt-in key `hardcore_survival` is not read, because old
+    files store `0` for every player and would hide what the instance offers. Like every PC setting it
+    is shared by all games.
+  - Play Vanilla keeps the wave source, animals and budget (survival setup, like the switch) and drops
+    Hardcore. `survival_fixed_waves` is removed.
+- **Open:** consoles need a play test (direct waves reach them through the shared core). The friend's
+  rule for a score (species score x5, x3 very long shot, x2 point blank, plus accuracy x waves) is not
+  used.
 
 ## 2026-11-28 — Dev capture (RT-D12)
 

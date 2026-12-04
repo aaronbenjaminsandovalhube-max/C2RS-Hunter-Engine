@@ -172,7 +172,7 @@ the linked page.
 | `[settings.balance]` | `start`, `[[areas]]` `name price`, `[[animals]]` `name price score health`, `[[weapons]]` `name price power prec rate shots` ([balance files](MODDING.md#balance-files)) |
 | `[[settings.weapon_restrictions]]` | `name`, `allow_tranq`, `allow_trophy` ([MODDING.md](MODDING.md#weapon-restrictions)) |
 | `[[settings.hands]]` | `model`, `note`, `keep_all`, `drop_owners`, `keep_owners`, `drop_pieces`, `keep_pieces` ([MODDING.md](MODDING.md#weapon-hands-_handstxt)) |
-| `[settings.rules]` | `times`, `hidden`, `scuba_gear`, `advanced_dhc_ui`; `.locks` `dynamic_time advanced_observer multi_ammo mobile_radar teleport all_huntable secret_radar blood death_animation` (booleans), `secret_dinos` (0-255), `survival_budget`; `[[.areas]]` `area max_huntable`; `[[.secrets]]` `animal count areas` ([MODDING.md](MODDING.md#instance-rules-times-of-day-locked-settings-spawn-rules)) |
+| `[settings.rules]` | `times`, `hidden`, `scuba_gear`, `advanced_dhc_ui`; `.locks` `dynamic_time advanced_observer multi_ammo mobile_radar teleport all_huntable secret_radar blood death_animation` (booleans), `secret_dinos` (0-255), `survival_budget`; `.survival` `waves` (`budget`, `scripted`) `animals` (`both`, `vanilla`, `modded`) `hardcore`; `[[.areas]]` `area max_huntable`; `[[.secrets]]` `animal count areas` ([MODDING.md](MODDING.md#instance-rules-times-of-day-locked-settings-spawn-rules)) |
 | `[settings.predation]` | `enabled`, `carnivore_fights`, `priority` (`hunter`, `prey`, `custom`), `apex` or `chain` (`chain` wins), `[[animals]]` `name diet scavenger defensive prefers_hunter` ([MODDING.md](MODDING.md#predation-carnivores-hunt-herbivores)) |
 | `[settings.flee]` | `enabled`, `max_distance` (4-200; 24), `max_duration` (2-300; 20), `chase_extension` (0-120; 10), `retrigger_lockout` (0-60; 4), `[[animals]]` `name` plus the four ([MODDING.md](MODDING.md#flee-limits-bounded-fleeing)) |
 | `[settings.behavior]` | `enabled`, `awareness` (`enabled suspicion investigate_after search`), `[[animals]]` `name archetype capabilities friends foes juveniles juvenile_scale senses hunter` ([MODDING.md](MODDING.md#advanced-dinosaur-behavior-and-ai)) |
@@ -202,8 +202,8 @@ hesitation and `back_angle` is unused; `[settings.pictures] bullets` is read by 
 standalones, and refuses the same wrong answers (rarity not totalling 100). A recipe with standalones is merged
 by `c2-pc` first (`c2-pc recipe build`, then `c2-cook --game`).
 
-Opening a recipe in the launcher replaces `offer_survival`, `advanced_dhc_ui`, `pictures`, `tuning` and
-balance with the recipe's values, unset meaning off, automatic or empty. An unset `menu`, `three_ds_target` or
+Opening a recipe in the launcher replaces `offer_survival`, `[settings.rules.survival]`,
+`locks.survival_budget`, `advanced_dhc_ui`, `pictures`, `tuning` and balance with the recipe's values, unset meaning off, automatic or empty. An unset `menu`, `three_ds_target` or
 `ice_age_title` keeps the previous choice.
 
 ## What the launcher writes
@@ -211,7 +211,7 @@ balance with the recipe's values, unset meaning off, automatic or empty. An unse
 | Part | Launcher | By hand only |
 |---|---|---|
 | `[recipe]`, entries, hashes, `[load_order]`, `[combine]`, parts left out | Base game, Add-ons and Advanced pages | |
-| menu, survival, console choices, `pictures`, `tuning` | Base game, Balance and Build pages | |
+| menu, survival (switch, `[settings.rules.survival]`, `survival_budget`), console choices, `pictures`, `tuning` | Base game, Balance and Build pages | |
 | balance | Balance page | |
 | rules, locks, restrictions, hands, predation, flee, behaviour, hunt, DHC, world, missions | Advanced page | hunter `time` and `reset`; time-of-day animal caps, allow lists and weights; world `areas` |
 | species answers | Add-ons page, Variant manager | |

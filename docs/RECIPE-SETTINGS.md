@@ -33,6 +33,8 @@ Treatments:
 | `[settings] menu`, `mobile_card_layout` | which menu screens and layout | Kept |
 | `[settings.pictures]`, `[settings.tuning]` | PC or phone pictures and game rules | Kept |
 | `[settings] offer_survival`, `advanced_dhc_ui` | survival offered in the hunt menu; the Advanced DHC OS UI always on | Kept |
+| `[settings.rules.survival] waves`, `animals`; `[settings.rules.locks] survival_budget` | Modded and Hardcore survival's wave source and animals; survival's starting budget (the launcher's Game modes) | Kept |
+| `[settings.rules.survival] hardcore` | Hardcore survival offered | **Off** (no `survival_hardcore` line) |
 | `[[settings.hands]]` | weapon hand rules (PC and Android) | Kept |
 | `[settings] three_ds_target`, `ice_age_title` | console build options | Kept (not used on PC) |
 | `[settings.balance]` | prices, base scores, starting points | Kept |
@@ -53,15 +55,16 @@ Treatments:
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off**, except `blood` and `death_animation`, which are **Kept** (see below) |
 
-The classic `_RULES.TXT` holds only `times`, `hidden`, `advanced_dhc_ui` and the `blood` and
-`death_animation` locks, in the existing format. When none of them is set, the
+The classic `_RULES.TXT` holds only `times`, `hidden`, `advanced_dhc_ui`, the survival wave source and
+animals, and the `blood`, `death_animation` and `survival_budget` locks, in the existing format. When none of them is set, the
 classic pack has no `_RULES.TXT`.
 
 The other locks are dropped. A lock that forces an enhanced feature on
 (`dynamic_time`, `advanced_observer`, `multi_ammo`, `teleport`,
 `all_huntable` set to true) is listed among the recipe's advanced sections.
-The others (`mobile_radar`, `secret_dinos`, `survival_budget`, `secret_radar`, or a feature
-forced off) do not make a game enhanced; in a classic session the player's
+The survival budget is kept: it is the launcher's survival setup and has no in-game setting to fall back
+on. The others (`mobile_radar`, `secret_dinos`, `secret_radar`, or a feature forced off) do not make a
+game enhanced; in a classic session the player's
 own value applies to the settings they name, or the default where the table
 below says **Off**.
 
@@ -94,7 +97,6 @@ below says **Off**.
 | `map_holsters` | 1 | map puts the gun away | Kept |
 | `fire_reloads_empty` | 0 (Android 1) | fire reloads an empty MEE weapon | Kept |
 | `secret_dinos` | 10 | unselected huntable animals per map | Kept |
-| `survival_budget` | 0 | survival starting points | Kept |
 | `secret_radar` | 0 | "Show secret dinosaurs on radar": huntable animals nothing marks, and picked ones marked `radar = FALSE`, show blue; 0 (default) is the original's radar | Kept |
 | `narrow_flashlight` | 0 | flashlight beam | Kept (no effect without dynamic time or hardcore survival) |
 | `half_tranq` | 1 | multi-ammo answer | Kept (no effect without multi ammo) |
@@ -104,7 +106,7 @@ below says **Off**.
 | `bounded_flee` | 0 | bounded fleeing | **Off** |
 | `all_huntable` | 0 | every huntable animal in the menu | **Off** |
 | `radar_water` | 0 | fish and Mosasaurus on the radar | **Off** |
-| `hardcore_survival` | 0 | hardcore survival offered | **Off** |
+| `hardcore_survival_enabled` | 1 | the player's switch for a Hardcore survival the instance offers (shown only then); the earlier `hardcore_survival`, `survival_budget` and `survival_fixed_waves` keys are no longer read | Kept (no effect: Play Vanilla offers no Hardcore survival) |
 | `dynamic_time` | 0 | day/night cycle, night vision, flashlight | **Off** |
 | `map_zoom` | 0 | map zoom and panning | **Off** |
 | `dhc_terminal` | 0 | the DHC OS terminal as main menu and hunt setup | **Off** (row hidden) |

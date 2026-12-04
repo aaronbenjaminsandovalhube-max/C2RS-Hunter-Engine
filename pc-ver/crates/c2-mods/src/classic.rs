@@ -4,7 +4,9 @@
 //!
 //! Game-defining parts (files, balance, weapon restrictions, skips, menu,
 //! pictures, tuning, variants, times of day, hidden animals) always stay, and
-//! so do the blood and death animation locks ([`Lock::CONTENT`]).
+//! so do the blood and death animation locks ([`Lock::CONTENT`]) and the
+//! launcher's survival setup (wave source, animals and starting budget) but
+//! not its Hardcore survival.
 
 use c2_formats::rules::Lock;
 
@@ -199,10 +201,12 @@ pub fn advanced_summary(r: &Recipe) -> Vec<Advanced> {
 
 /// The recipe a classic build uses: `r` without predation, custom flee
 /// limits, advanced behavior, the hardcore hunt ruleset, the DHC terminal's rules, world zones,
-/// spawn rules, scuba gear and locks other than [`Lock::CONTENT`] (blood and
-/// the death animation, which a classic session may not bypass). Everything
-/// else, `times` and `hidden` included, is kept, so the classic `_RULES.TXT`
-/// holds only those and the two locks.
+/// spawn rules, scuba gear, Hardcore survival and locks other than
+/// [`Lock::CONTENT`] (blood and the death animation, which a classic session
+/// may not bypass) and the survival budget (the launcher's survival setup,
+/// which has no in-game setting to fall back on). Everything else, `times`,
+/// `hidden` and the survival wave source and animals included, is kept, so
+/// the classic `_RULES.TXT` holds only those, the two locks and the budget.
 pub fn classic_recipe(r: &Recipe) -> Recipe {
     let mut c = r.clone();
     let s = &mut c.settings;
@@ -215,7 +219,11 @@ pub fn classic_recipe(r: &Recipe) -> Recipe {
     s.rules.areas.clear();
     s.rules.secrets.clear();
     s.rules.scuba_gear = false;
-    s.rules.locks = s.rules.locks.content();
+    s.rules.locks = crate::rules::Locks {
+        survival_budget: s.rules.locks.survival_budget,
+        ..s.rules.locks.content()
+    };
+    s.rules.survival.hardcore = false;
     // The species registry is not an enhancement: Play Vanilla keeps the
     // instance's level, so both record kills the same way (D40).
     c
@@ -373,6 +381,25 @@ mod tests {
         assert_eq!(f.hidden, ["Velociraptor"]);
         assert!(f.locks.is_empty() && f.huntable.is_empty() && f.secrets.is_empty());
         assert!(!f.scuba, "classic offers no scuba gear");
+    }
+
+    /// The survival setup is the launcher's, like its survival switch:
+    /// Play Vanilla keeps the waves, animals and budget, not Hardcore.
+    #[test]
+    fn play_vanilla_keeps_the_survival_setup_but_not_hardcore() {
+        let r = parse(
+            "[settings.rules.locks]\nsurvival_budget = 300\nteleport = true\n\
+             [settings.rules.survival]\nwaves = \"scripted\"\nanimals = \"vanilla\"\n\
+             hardcore = true\n",
+        );
+        assert!(advanced_summary(&r) == [Advanced::ForcedOn(Lock::Teleport)]);
+        let c = classic_recipe(&r).settings.rules;
+        assert_eq!(c.locks.list(), [(Lock::SurvivalBudget, 300)]);
+        assert_eq!(c.survival.waves, r.settings.rules.survival.waves);
+        assert_eq!(c.survival.animals, r.settings.rules.survival.animals);
+        assert!(!c.survival.hardcore);
+        let f = c.to_format(&[]);
+        assert!(!f.survival_setup.hardcore && f.lock(Lock::SurvivalBudget) == Some(300));
     }
 
     const ALL: &str = "[settings.balance]\nstart = 200\n\

@@ -48,6 +48,9 @@ pub(super) struct Specimens {
     /// Which parts of a weapon model are the hunter's hands, beyond those
     /// recognised (`_HANDS.TXT`, `c2_core::hands`).
     hands: c2_formats::hands::Hands,
+    /// Per weapon: its `_HANDS.TXT` rules (instance, player's, mods')
+    /// ask for the menu picture instead of the model (`menu art`).
+    menu_art: Vec<bool>,
     /// Per area (the area column's item), the animals that may turn up
     /// there unpicked: those the game places without a permit, and the
     /// instance's secret animals (`_RULES.TXT`).
@@ -203,7 +206,7 @@ impl Specimens {
             });
             models.push(def.and_then(|d| d.file.clone()));
         }
-        let (arms, arm_models) = menu
+        let (arms, arm_models): (Vec<Arm>, Vec<Option<String>>) = menu
             .weapon_defs(data)
             .into_iter()
             .map(|def| {
@@ -372,6 +375,11 @@ impl Specimens {
                     });
             }
         }
+        let hands = read_hands(huntdat);
+        let menu_art = arm_models
+            .iter()
+            .map(|f| wants_menu_art(huntdat, f.as_deref(), &hands))
+            .collect();
         Specimens {
             measured: vec![false; facts.len()],
             unlisted,
@@ -384,9 +392,17 @@ impl Specimens {
             arm_texts,
             arms,
             arm_models,
-            hands: read_hands(huntdat),
+            hands,
+            menu_art,
             appear,
         }
+    }
+
+    /// Whether weapon `k` is shown by its menu picture, not its model:
+    /// the engine does so for a scoped gun (a scope overlay over the
+    /// screen), and the rules' `menu art` asks for it on any gun.
+    pub(super) fn menu_art(&self, k: usize) -> bool {
+        self.arms.get(k).is_some_and(|a| a.scope) || self.menu_art.get(k).copied().unwrap_or(false)
     }
 
     /// Weapon `k`'s model as its file shows it: the gun without the
@@ -553,6 +569,17 @@ fn read_groups(huntdat: &Path) -> Vec<SkinSet> {
         .collect()
 }
 
+/// Whether the rules in `hands` give the weapon model file `file` (under
+/// `huntdat`'s `WEAPONS`) the menu picture: its entry is looked up by the
+/// file's hash, as everywhere.
+fn wants_menu_art(huntdat: &Path, file: Option<&str>, hands: &c2_formats::hands::Hands) -> bool {
+    let Some(file) = file else { return false };
+    find_file(huntdat, "WEAPONS")
+        .and_then(|d| find_file(&d, file))
+        .and_then(|p| std::fs::read(p).ok())
+        .is_some_and(|b| hands.menu_art(&c2_mods::recipe::sha256(&b)))
+}
+
 /// The game's weapon hand overrides (`_HANDS.TXT`; none: empty) under the
 /// player's own (`c2-pc hands`).
 fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
@@ -590,6 +617,20 @@ pub(super) fn relief(map: &Path) -> Option<c2_core::model::PreparedModel> {
 mod hands_tests {
     use super::*;
     use c2_formats::hands::{Hands, Rule};
+
+    #[test]
+    fn menu_art_follows_the_rules_by_the_files_hash() {
+        let dir = std::env::temp_dir().join(format!("c2-pc-art-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("WEAPONS")).unwrap();
+        std::fs::write(dir.join("WEAPONS/SNIPER.CAR"), b"synthetic").unwrap();
+        let id = c2_mods::recipe::sha256(b"synthetic");
+        let hands = Hands::parse(format!("model {id}\nmenu art\n").as_bytes());
+        assert!(wants_menu_art(&dir, Some("sniper.car"), &hands));
+        assert!(!wants_menu_art(&dir, Some("sniper.car"), &Hands::default()));
+        assert!(!wants_menu_art(&dir, Some("missing.car"), &hands));
+        assert!(!wants_menu_art(&dir, None, &hands));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn the_instances_entry_outranks_the_players_and_the_players_the_mods() {

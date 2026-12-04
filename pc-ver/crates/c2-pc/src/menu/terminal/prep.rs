@@ -292,8 +292,9 @@ impl Menu {
                 Tab::Area => Source::Area(files.get(item)?.clone()),
                 Tab::Targets => Source::Animal(specimens.model_path(huntdat, item)?),
                 _ => {
-                    // A scoped weapon shows its menu picture instead.
-                    if specimens.arms.get(item)?.scope {
+                    // A scoped weapon, or one the rules ask for, shows its menu
+                    // picture instead.
+                    if specimens.menu_art(item) {
                         return None;
                     }
                     let (p, hands) = specimens.arm_file(huntdat, item)?;

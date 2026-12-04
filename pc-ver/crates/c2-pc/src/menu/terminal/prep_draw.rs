@@ -827,11 +827,11 @@ fn record_lines(t: &Terminal, r: Rect, world: Option<&(String, [f32; 4])>) -> Ve
 }
 
 impl Menu {
-    /// Whether weapon `k` of list `tab` is a scoped one: it has no model
-    /// of its own to show (the scope is a picture over the screen), so
-    /// its menu picture stands in.
+    /// Whether weapon `k` of list `tab` shows its menu picture instead
+    /// of its model: a scoped one (the scope is a picture over the
+    /// screen), or one the hands rules ask for (`menu art`).
     pub(super) fn flat_weapon(&self, tab: Tab, k: usize) -> bool {
-        tab == Tab::Arms && self.specimens.arms.get(k).is_some_and(|a| a.scope)
+        tab == Tab::Arms && self.specimens.menu_art(k)
     }
 }
 

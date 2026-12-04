@@ -247,6 +247,17 @@ impl Editor {
             }
             ui.checkbox(&mut self.session.gun_only, "Gun only")
                 .on_hover_text("Leave the hidden parts out, as the armoury and VR draw the gun.");
+            let mut art = self.session.menu_art();
+            if ui
+                .checkbox(&mut art, "Use gun menu art instead in DHC")
+                .on_hover_text(
+                    "The DHC OS armoury shows this gun's menu picture instead of its 3D model, as \
+                     it already does for scoped guns. Off keeps the engine's own choice.",
+                )
+                .changed()
+            {
+                self.session.set_menu_art(art);
+            }
             if let Some(m) = self.session.model() {
                 ui.label(
                     RichText::new(format!("{} faces hidden", m.mask().hidden_faces()))

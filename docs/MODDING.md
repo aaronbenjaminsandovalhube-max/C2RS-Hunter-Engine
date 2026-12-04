@@ -1203,6 +1203,7 @@ drop owner 1-23 26        ; hide faces whose vertices are all on these bones
 drop piece 4 7            ; hide these mesh pieces
 keep owner 5              ; show these bones' faces after all
 keep piece 2              ; show these pieces, whatever else says
+menu art                  ; the DHC armoury shows the menu picture, not the model
 ```
 
 A piece is a connected part of the mesh: faces that share a vertex, or
@@ -1218,7 +1219,9 @@ instance's game (mods' weapons included) are listed in the game's order, each ma
 *in recipe*, *changed, not used* or *nothing recognised*. Hidden parts are tinted red;
 click a piece to hide or show it, drag to turn the model, right-drag to move it, wheel
 to zoom. **Undo**, **Reset** (the game's own rules for the model) and **Gun only**
-(the gun as the armoury draws it) are above the view. Left and Right change gun, `1`-`9`
+(the gun as the armoury draws it), and **Use gun menu art instead in DHC** (the armoury
+shows the gun's menu picture instead of its model, as it already does for scoped guns;
+kept as `menu art` / `menu_art = true`, with the same precedence as the hand rules) are above the view. Left and Right change gun, `1`-`9`
 and `0` pick guns 1-10 and `Shift`+digit guns 11-20 (not while a text field has focus).
 **Use this one** writes the gun's choice to the instance (the recipe draft: Save keeps
 it) and becomes **Next gun**; another edit turns it back, and **Done** appears on the
@@ -1262,6 +1265,7 @@ note = "HUNTDAT/WEAPONS/LEVER.CAR"          # for readers only
 keep_all = false                            # ignore what was recognised
 drop_pieces = [3, 4]
 keep_pieces = [1]
+menu_art = false                            # true: the armoury shows the menu picture
 drop_owners = []                            # bones, as `drop owner`
 keep_owners = []
 ```

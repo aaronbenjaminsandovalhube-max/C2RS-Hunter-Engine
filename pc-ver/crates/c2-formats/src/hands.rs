@@ -18,6 +18,7 @@
 //! drop piece 4 7             ; hide these mesh pieces
 //! keep owner 5               ; show these, whatever else says
 //! keep piece 2
+//! menu art                   ; the DHC armoury shows the menu picture, not the model
 //! ```
 //!
 //! An owner is a vertex's bone (`Vertex::owner`). A piece is a connected
@@ -66,6 +67,10 @@ pub enum Part {
 pub enum Rule {
     /// Start from nothing hidden, ignoring what was recognised.
     KeepAll,
+    /// The DHC armoury shows the gun's menu picture instead of its model,
+    /// as it does for a sniper-rifle-like gun with a scope overlay by
+    /// itself. Hides nothing.
+    MenuArt,
     Drop(Part),
     Keep(Part),
 }
@@ -128,6 +133,12 @@ impl Hands {
                         m.instance = true;
                     }
                 }
+                (Some("menu"), Some("art")) => {
+                    if let Some(m) = h.models.last_mut() {
+                        m.rules.push(Rule::MenuArt);
+                        total += 1;
+                    }
+                }
                 (Some("keep"), Some("all")) => {
                     if let Some(m) = h.models.last_mut() {
                         m.rules.push(Rule::KeepAll);
@@ -177,6 +188,11 @@ impl Hands {
             .iter()
             .filter(move |m| m.id.eq_ignore_ascii_case(id))
             .flat_map(|m| m.rules.iter())
+    }
+
+    /// Whether the rules for `id` ask for the menu picture (`menu art`).
+    pub fn menu_art(&self, id: &str) -> bool {
+        self.rules_for(id).any(|r| *r == Rule::MenuArt)
     }
 
     /// Whether any `model` line names `id` (even one with no rules).
@@ -280,6 +296,9 @@ impl Hands {
             }
             if m.rules.contains(&Rule::KeepAll) {
                 out.push_str("keep all\n");
+            }
+            if m.rules.contains(&Rule::MenuArt) {
+                out.push_str("menu art\n");
             }
             for (verb, keep) in [("drop", false), ("keep", true)] {
                 for (kind, owner) in [("owner", true), ("piece", false)] {
@@ -490,5 +509,23 @@ drop owner 3
         big.extend_from_slice(b"\nmodel late\n");
         let (h, capped) = Hands::parse_capped(&big);
         assert!(capped && !h.names("late") && h.names("a"));
+    }
+
+    #[test]
+    fn menu_art_is_a_rule_that_hides_nothing() {
+        let h =
+            Hands::parse(b"model sha256:aa\nmenu art\ndrop piece 1\nmodel sha256:bb\nkeep all\n");
+        assert!(h.menu_art("sha256:AA") && !h.menu_art("sha256:bb"));
+        let text = h.write("");
+        assert!(
+            text.contains("keep all\nmenu art\n") || text.contains("menu art\ndrop piece 1\n"),
+            "{text}"
+        );
+        assert!(Hands::parse(text.as_bytes()).menu_art("sha256:aa"));
+        // The player's entry replaces the mods', menu art with it.
+        let mut user = Hands::default();
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        assert!(!h.with_user(&user).menu_art("sha256:aa"));
+        assert!(h.with_instance(&Hands::default()).menu_art("sha256:aa"));
     }
 }

@@ -17,6 +17,7 @@
 //! model = "sha256:9f2c..."
 //! note = "HUNTDAT/WEAPONS/LEVER.CAR"
 //! keep_all = true
+//! menu_art = false   # true: the DHC armoury shows the menu picture
 //! drop_pieces = [3, 4]
 //! keep_pieces = [1]
 //! ```
@@ -39,6 +40,9 @@ pub struct ModelHands {
     /// Ignore the hand rig recognised by itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub keep_all: bool,
+    /// The DHC armoury shows the gun's menu picture, not its model.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub menu_art: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drop_owners: Vec<i16>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -60,6 +64,7 @@ impl ModelHands {
         for r in &m.rules {
             match *r {
                 Rule::KeepAll => h.keep_all = true,
+                Rule::MenuArt => h.menu_art = true,
                 Rule::Drop(Part::Owner(o)) => h.drop_owners.push(o),
                 Rule::Keep(Part::Owner(o)) => h.keep_owners.push(o),
                 Rule::Drop(Part::Piece(p)) => h.drop_pieces.push(p),
@@ -83,6 +88,9 @@ impl ModelHands {
         if self.keep_all {
             rules.push(Rule::KeepAll);
         }
+        if self.menu_art {
+            rules.push(Rule::MenuArt);
+        }
         rules.extend(self.drop_owners.iter().map(|&o| Rule::Drop(Part::Owner(o))));
         rules.extend(self.drop_pieces.iter().map(|&p| Rule::Drop(Part::Piece(p))));
         rules.extend(self.keep_owners.iter().map(|&o| Rule::Keep(Part::Owner(o))));
@@ -100,6 +108,9 @@ impl ModelHands {
         let mut parts = Vec::new();
         if self.keep_all {
             parts.push("ignores the recognised hands".to_string());
+        }
+        if self.menu_art {
+            parts.push("shows the menu picture".to_string());
         }
         let count = |n: usize, what: &str, verb: &str| {
             (n > 0).then(|| format!("{verb} {n} {what}{}", if n == 1 { "" } else { "s" }))

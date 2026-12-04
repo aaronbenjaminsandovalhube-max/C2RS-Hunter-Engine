@@ -217,6 +217,33 @@ impl Session {
         }
     }
 
+    /// Whether the current model asks for the menu picture in DHC.
+    pub fn menu_art(&self) -> bool {
+        self.model()
+            .is_some_and(|m| m.rules.contains(&Rule::MenuArt))
+    }
+
+    /// Sets the current model's menu picture choice (an edit that can be
+    /// undone).
+    pub fn set_menu_art(&mut self, on: bool) {
+        if let Some(m) = self.model_mut() {
+            if m.rules.contains(&Rule::MenuArt) == on {
+                return;
+            }
+            let mut next: Vec<Rule> = m
+                .rules
+                .iter()
+                .copied()
+                .filter(|r| *r != Rule::MenuArt)
+                .collect();
+            if on {
+                next.push(Rule::MenuArt);
+            }
+            m.undo.push(std::mem::take(&mut m.rules));
+            m.set(next);
+        }
+    }
+
     /// The other guns that share the current gun's model file.
     pub fn sharing(&self) -> Vec<&str> {
         let Some(me) = self.guns.get(self.current).and_then(|g| g.model) else {
@@ -458,6 +485,31 @@ pub(super) mod tests {
         assert!(list.is_empty(), "the entry is taken out: {list:?}");
         // Reset is an edit that can be undone.
         assert!(s.can_undo());
+    }
+
+    #[test]
+    fn menu_art_is_a_rule_with_undo_reset_and_use() {
+        let mut list = Vec::new();
+        let mut s = Session::new(&guns(), &[], &Hands::default());
+        s.set_menu_art(true);
+        assert!(s.menu_art());
+        assert_eq!(s.status(0, &list), Status::Changed);
+        s.use_current(&mut list);
+        assert!(list[0].menu_art, "written to the entry");
+        assert_eq!(s.status(0, &list), Status::InRecipe);
+        s.undo();
+        assert!(!s.menu_art());
+        s.undo();
+        assert!(!s.menu_art(), "nothing more to undo");
+        s.set_menu_art(true);
+        s.reset();
+        assert!(!s.menu_art(), "Reset goes back to the game's rules");
+        s.use_current(&mut list);
+        assert!(list.is_empty(), "equal to the game's: no entry");
+        // The choice survives a piece being turned over.
+        s.set_menu_art(true);
+        s.toggle(0);
+        assert!(s.menu_art());
     }
 
     #[test]

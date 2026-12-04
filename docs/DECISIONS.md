@@ -10370,3 +10370,21 @@ on every machine; the global file stays the player's default for models no insta
   lacks once they are. A companion `<recipe stem>.hands.txt` is offered on **Import recipe...**. Files are read
   to `hands::MAX_BYTES` / `MAX_RULES`, which every reader of `_HANDS.TXT` now applies.
 
+### Menu art instead of the model in DHC (`menu art`)
+
+- **Where the engine decides.** The DHC OS armoury shows a scoped gun (`optic` in `_RES.TXT`: a scope overlay
+  picture over the screen) by its menu picture, not its model (`Specimens::arms[k].scope`, read by
+  `prep_previews` and `flat_weapon`). The new rule reuses that path: `Specimens::menu_art(k)` is true for a
+  scoped gun or one whose rules say `menu art`, and both callers use it. The OPTICS fact still follows `optic`.
+- **A rule, not a setting.** `menu art` is a `Rule::MenuArt` line in `_HANDS.TXT` (`menu_art = true` in
+  `[[settings.hands]]`), so it takes the same road as the hand rules: the same precedence (mods < global
+  `hands.txt` < instance), the `scope instance` mark, `Hands::write`, Undo, Reset, Use this one, the gun's
+  status, import and export. It hides no face (`HandMask` ignores it). "Leave the engine default" is the
+  rule's absence: the box can force the picture on, not force a scoped gun's model on. A selection equal to
+  the mod rules writes no entry, as before.
+- **Readers.** `c2-pc` looks the rule up by the model file's hash when it reads the game
+  (`wants_menu_art`). `c2-vr` holds guns and has no menu picture, so it reads and ignores the rule; the
+  launcher's package bake carries it through the generic file write. Tests: `c2_formats::hands`
+  (`menu_art_is_a_rule_that_hides_nothing`), `c2-pc` `menu_art_follows_the_rules_by_the_files_hash`, the
+  launcher session's `menu_art_is_a_rule_with_undo_reset_and_use`.
+

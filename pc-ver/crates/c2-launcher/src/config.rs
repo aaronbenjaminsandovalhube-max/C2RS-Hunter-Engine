@@ -31,6 +31,30 @@ pub fn data_dir() -> PathBuf {
     base.unwrap_or_else(|| PathBuf::from(".")).join("c2rs")
 }
 
+/// The folder `c2-pc` keeps instance `id`'s saves in, beside which its
+/// other per-instance files go (`c2-pc/src/save.rs`: `saves_dir`, the id
+/// hex-encoded so it cannot alias another or leave the folder).
+pub fn instance_data_dir(id: &str) -> PathBuf {
+    let key: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+    data_dir().join("instances").join(key)
+}
+
+/// Instance `id`'s survival waves file (the launcher's "Edit waves").
+pub fn survival_waves_file(id: &str) -> PathBuf {
+    instance_data_dir(id).join(c2_formats::survival_waves::FILE)
+}
+
+/// Writes the built-in waves to `file` unless it exists; the file.
+pub fn ensure_waves_file(file: &Path) -> std::io::Result<&Path> {
+    if !file.exists() {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(file, c2_formats::survival_waves::DEFAULT)?;
+    }
+    Ok(file)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AddOn {
     /// A folder (archives are unpacked into the data folder first).
@@ -249,6 +273,14 @@ pub struct Config {
     /// (its recipe's `[settings]`; off by default). A game built from the
     /// APK always offers it.
     pub survival: bool,
+    /// The instance in use's survival setup (Game modes > Survival mode;
+    /// its recipe's `[settings.rules.survival]`): Modded and Hardcore's wave
+    /// source and animals, and whether Hardcore survival is offered. The
+    /// default is the game as it was.
+    pub survival_setup: c2_mods::rules::Survival,
+    /// Its survival starting budget (`[settings.rules.locks]
+    /// survival_budget`); 0: automatic, no lock.
+    pub survival_budget: u32,
     /// "Advanced DHC OS UI: Always On": the instance in use's choice (its
     /// recipe's `[settings.rules] advanced_dhc_ui`; off by default). It
     /// forces the game's Advanced DHC OS UI on and fixes its switch, only
@@ -538,6 +570,8 @@ impl Config {
         }
         // Always taken, so one instance's survival never carries to another.
         self.survival = s.offer_survival;
+        self.survival_setup = s.rules.survival;
+        self.survival_budget = s.rules.locks.survival_budget.unwrap_or(0);
         self.advanced_dhc_ui = s.rules.advanced_dhc_ui;
         if let Some(t) = s.ice_age_title {
             self.three_ds.ice_age_title = t;
@@ -564,6 +598,11 @@ impl Config {
             offer_survival: self.survival,
             rules: c2_mods::rules::Rules {
                 advanced_dhc_ui: self.advanced_dhc_ui,
+                survival: self.survival_setup,
+                locks: c2_mods::rules::Locks {
+                    survival_budget: (self.survival_budget > 0).then_some(self.survival_budget),
+                    ..old.rules.locks.clone()
+                },
                 ..old.rules.clone()
             },
             pictures: self.pictures,
@@ -678,6 +717,65 @@ mod tests {
         assert!(!toml::to_string(&Settings::default())
             .unwrap()
             .contains("offer_survival"));
+    }
+
+    #[test]
+    fn the_waves_file_sits_in_the_instances_saves_folder_and_starts_as_the_builtin_list() {
+        let f = survival_waves_file("a/b");
+        assert!(f.ends_with("instances/612f62/survival-waves.txt"));
+        assert_ne!(instance_data_dir("a/b"), instance_data_dir("a-b"));
+        let t = crate::publish::tests::Temp::new();
+        let file = t.0.join("instances/6f6e65/survival-waves.txt");
+        ensure_waves_file(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text, c2_formats::survival_waves::DEFAULT);
+        // An edited file is never overwritten.
+        std::fs::write(&file, "Allosaurus x2\n").unwrap();
+        ensure_waves_file(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "Allosaurus x2\n");
+    }
+
+    /// The survival setup is the instance's own, like its survival switch:
+    /// off by default (the game as it was), taken from each recipe and
+    /// written back into its rules beside the other locks.
+    #[test]
+    fn the_survival_setup_is_per_instance_and_off_by_default() {
+        use c2_formats::rules::{SurvivalAnimals, SurvivalWaves};
+        let mut c = Config::default();
+        assert_eq!(c.survival_setup, c2_mods::rules::Survival::default());
+        assert_eq!(c.survival_budget, 0);
+        assert!(!c.survival_setup.hardcore);
+        let mut on = Settings {
+            offer_survival: true,
+            ..Default::default()
+        };
+        on.rules.survival = c2_mods::rules::Survival {
+            waves: SurvivalWaves::Scripted,
+            animals: SurvivalAnimals::Vanilla,
+            hardcore: true,
+        };
+        on.rules.locks.survival_budget = Some(400);
+        on.rules.locks.teleport = Some(true);
+        c.apply(&on);
+        assert_eq!(c.survival_setup, on.rules.survival);
+        assert_eq!(c.survival_budget, 400);
+        let back = c.settings(&on);
+        assert_eq!(back.rules, on.rules, "written back, other locks kept");
+        // 0 is automatic: no lock.
+        c.survival_budget = 0;
+        assert_eq!(c.settings(&on).rules.locks.survival_budget, None);
+        assert_eq!(c.settings(&on).rules.locks.teleport, Some(true));
+        // Another instance without it does not inherit it.
+        c.apply(&Settings::default());
+        assert_eq!(c.survival_setup, c2_mods::rules::Survival::default());
+        assert_eq!(c.survival_budget, 0);
+        let plain = c.settings(&Settings::default());
+        assert!(plain.rules.is_empty());
+        assert!(!toml::to_string(&plain).unwrap().contains("survival"));
+        // An older launcher.toml without the fields loads as before.
+        let old: Config = toml::from_str("survival = true\n").unwrap();
+        assert!(old.survival && old.survival_budget == 0);
+        assert_eq!(old.survival_setup, c2_mods::rules::Survival::default());
     }
 
     /// Always On is the instance's own, like survival, and is written

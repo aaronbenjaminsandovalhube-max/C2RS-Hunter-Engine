@@ -225,6 +225,7 @@ impl Launcher {
         args.extend(self.balance_args());
         args.extend(self.menu_args());
         args.extend(self.survival_args());
+        args.extend(self.survival_waves_args());
         args
     }
 }

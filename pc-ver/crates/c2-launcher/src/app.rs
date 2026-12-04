@@ -26,6 +26,7 @@ mod settings;
 mod setup;
 pub(crate) mod standalones;
 mod storage;
+mod survival;
 mod three_ds;
 mod tuning;
 mod update_notice;

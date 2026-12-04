@@ -33,6 +33,7 @@ const VALUE_OPTIONS: &[&str] = &[
     "--standalone",
     "--survival",
     "--survival-modes",
+    "--survival-waves",
 ];
 
 /// The arguments of `play` that VR reads. The other options of `c2-pc play`

@@ -401,6 +401,7 @@ impl Launcher {
             launch.extend(["--save-instance".into(), r.id()]);
             launch.extend(self.menu_args());
             launch.extend(self.survival_args());
+            launch.extend(self.survival_waves_args());
             crate::windows::validate_exe(&exe)?;
             Ok(vec![
                 Step::Run { program: pc, args },

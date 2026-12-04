@@ -19,7 +19,9 @@ use crate::theme;
 
 /// Each lockable setting's name in the launcher, its hint, and the value
 /// it starts at when locked.
-const LOCKS: [(Lock, &str, &str, u32); 11] = [
+/// The survival budget is set with the rest of survival's setup (the Base
+/// game page's Game modes), not here.
+const LOCKS: [(Lock, &str, &str, u32); 10] = [
     (
         Lock::DynamicTime,
         "Dynamic time",
@@ -61,12 +63,6 @@ const LOCKS: [(Lock, &str, &str, u32); 11] = [
         "Secret dinos per map",
         "Unpicked huntable animals per map (0: none).",
         10,
-    ),
-    (
-        Lock::SurvivalBudget,
-        "Survival starting budget",
-        "Starting survival points (0: from the menu's prices; never below twice the cheapest attacker).",
-        0,
     ),
     (
         Lock::SecretRadar,
@@ -417,7 +413,9 @@ mod tests {
     #[test]
     fn every_lock_has_a_row_and_blood_and_death_start_off() {
         for l in Lock::ALL {
-            assert_eq!(LOCKS.iter().filter(|r| r.0 == l).count(), 1, "{l:?}");
+            // The survival budget is on the Base game page's Game modes.
+            let want = usize::from(l != Lock::SurvivalBudget);
+            assert_eq!(LOCKS.iter().filter(|r| r.0 == l).count(), want, "{l:?}");
         }
         for (l, _, _, start) in LOCKS {
             assert!(!l.is_content() || start == 0, "{l:?}");

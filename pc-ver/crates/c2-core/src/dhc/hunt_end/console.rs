@@ -239,6 +239,7 @@ impl Console {
             map: &self.books.map,
             area: &self.books.area,
             weapon: &weapon,
+            best_score: 0,
         })?;
         if completed {
             self.unsaved.room = Some((Box::new(hunt.room.clone()), survival));

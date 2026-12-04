@@ -147,6 +147,12 @@ impl HuntSummary {
         let mut totals = Vec::new();
         if survival {
             totals.push(format!("WAVE {}   {}", self.wave, kills(n)));
+            totals.push(format!("FINAL SCORE {}", self.score));
+            totals.push(if self.score > self.best_score {
+                "NEW HIGH SCORE".to_string()
+            } else {
+                format!("HIGHEST SCORE {}", self.best_score)
+            });
             if banked {
                 let saved = if survival_saved {
                     "SAVED"

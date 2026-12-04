@@ -22,6 +22,8 @@ pub struct HuntEnd<'a> {
     pub area: &'a str,
     /// The name of the hunt's weapon `i`.
     pub weapon: &'a dyn Fn(usize) -> String,
+    /// The record's best survival score before this hunt (0: none).
+    pub best_score: i32,
 }
 
 /// A finished hunt's lines for the record ([`Hunt::take_record`]).
@@ -36,6 +38,8 @@ pub struct HuntRecord {
     pub scans: Vec<Scan>,
     /// The survival wave reached (0: none).
     pub wave: u32,
+    /// The survival score ([`Hunt::survival_score`]; 0: none).
+    pub score: i32,
 }
 
 impl HuntRecord {
@@ -47,6 +51,7 @@ impl HuntRecord {
         r.shots.extend(self.shots);
         r.scans.extend(self.scans);
         r.best_wave = r.best_wave.max(self.wave);
+        r.best_score = r.best_score.max(self.score);
     }
 }
 
@@ -107,6 +112,7 @@ impl Hunt {
         if core::mem::replace(&mut self.recorded, true) {
             return None;
         }
+        let score = self.survival_score();
         let kills = core::mem::take(&mut self.kills);
         let tally = core::mem::take(&mut self.tally);
         let wave = self.wave();
@@ -129,6 +135,7 @@ impl Hunt {
         let died = !end.completed && self.death.is_some();
         let mut out = HuntRecord {
             wave,
+            score,
             hunt: (end.completed && deployed).then(|| HuntDone {
                 map: map.clone(),
                 date,

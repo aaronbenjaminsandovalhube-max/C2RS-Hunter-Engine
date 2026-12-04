@@ -95,7 +95,7 @@ fn menu_buttons(hunt: &Hunt, touch: bool) -> Vec<Button> {
             "trophies and points are lost",
         )
     } else if hunt.survival.is_some() {
-        button(Choice::Leave, "END SURVIVAL", "takes 4 s")
+        button(Choice::Leave, "END SURVIVAL", "ends it at once")
     } else if o.observer {
         button(Choice::Leave, "LEAVE", "evacuation takes 4 s")
     } else {

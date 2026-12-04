@@ -14,7 +14,8 @@
 //! `scale`, tranq `1` for a tranquilized animal, map the map's file stem,
 //! skin the skin variant's member id; records written before they were
 //! kept lack them), `hunt<TAB>map<TAB>date` (a hunt left alive, by the
-//! map's file stem), `best_wave<TAB>n`, the tallies' `deploy` and `shots`
+//! map's file stem), `best_wave<TAB>n`, `best_score<TAB>n` (the best survival
+//! score; absent while none), the tallies' `deploy` and `shots`
 //! lines and `found.rs`'s `scan` lines. Unknown lines are skipped.
 
 #[cfg(not(feature = "std"))]
@@ -96,6 +97,8 @@ pub struct Record {
     /// skin per hunt.
     pub scans: Vec<Scan>,
     pub best_wave: u32,
+    /// The best survival score (0: none).
+    pub best_score: i32,
 }
 
 /// Tabs and line breaks out of a name.
@@ -146,6 +149,7 @@ impl Record {
                     date: date.parse().unwrap_or(0),
                 }),
                 ["best_wave", n] => r.best_wave = n.parse().unwrap_or(0),
+                ["best_score", n] => r.best_score = n.parse().unwrap_or(0).max(0),
                 f => {
                     tally::parse(&mut r, f);
                     found::parse(&mut r, f);
@@ -157,6 +161,9 @@ impl Record {
 
     pub fn write(&self) -> String {
         let mut s = format!("best_wave\t{}\n", self.best_wave);
+        if self.best_score > 0 {
+            s.push_str(&format!("best_score\t{}\n", self.best_score));
+        }
         for h in &self.hunts {
             s.push_str(&format!("hunt\t{}\t{}\n", clean(&h.map), h.date));
         }
@@ -291,10 +298,13 @@ mod tests {
                 k(Mode::Hunt, "Stego", 3, 12.0),
             ],
             best_wave: 9,
+            best_score: 4321,
             ..Record::default()
         };
         let back = Record::parse(&r.write());
         assert_eq!(back.best_wave, 9);
+        assert_eq!(back.best_score, 4321);
+        assert!(!Record::default().write().contains("best_score"));
         assert_eq!(back.kills.len(), 3);
         assert_eq!(back.kills[0].area, "Fort Ciskin");
         assert_eq!(back.longest().map(|k| k.animal.as_str()), Some("Raptor"));

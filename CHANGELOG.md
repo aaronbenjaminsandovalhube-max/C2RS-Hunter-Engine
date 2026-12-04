@@ -6,14 +6,17 @@
 
 - Survival: wave animals hunt from the start and never give up, keep the hunter as their target, skip
   collision checks (they go straight through trees, rocks and slopes), leave no blood trail, and their
-  bodies sink after 4 s (every kind). Classic's hunter starts on the ravine's spot with the shotgun in
-  hand, cannot jump, has a narrower view, and his shots spend no shells, spread less, hit three times
-  as hard and pass through the ground and objects.
+  bodies sink after 4 s (Classic, Modded and Hardcore). The fenced waves are gone. Classic's waves are a
+  fixed list of five stock animals; its hunter starts on the ravine's spot with the shotgun in hand,
+  cannot jump, has a narrower view, and his shots spend no shells, spread less, hit three times as hard
+  and pass through the ground and objects. Water animals are never sent.
+- Survival ends at once from the exit prompt (no 4 s evacuation), with a recap that shows the final
+  score and the highest score. The shell row no longer shows in a survival on PC.
 
 ### Added
 
-- Survival: a fixed wave list beside the budget waves (`survival_fixed_waves = 1` in `c2rs.cfg`; no
-  menu row yet).
+- Survival score: the points of the survival's kills; the record keeps the best (`best_score`).
+
 ## 0.8.6 — 2026-12-04
 
 The release after the v0.8.4 review. It ships updated bundled recipes, a reference for the recipe file

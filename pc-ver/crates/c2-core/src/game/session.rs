@@ -49,7 +49,9 @@ impl Hunt {
     /// alive this way forfeits the hunt.
     pub fn confirm_exit(&mut self) {
         if self.show_exit() && self.exit_time == 0 {
-            self.exit_time = if self.health > 0 { 4000 } else { 1 };
+            // A survival ends at once; a hunt is evacuated in 4 s.
+            let wait = if self.survival.is_some() { 1 } else { 4000 };
+            self.exit_time = if self.health > 0 { wait } else { 1 };
             self.exit_prompt = false;
         }
     }

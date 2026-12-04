@@ -1,172 +1,38 @@
 # Decisions and deviations
 
-## 2026-12-04 — Survival: direct waves, Classic's hunter, a fixed wave list
+## 2026-12-04 — Survival: direct waves, Classic's hunter and script, an immediate end with a score
 
 Wave animals walked round trees and rocks along ways found for them, inside a fence, and could still
-hang on the ravine's walls. Survival's waves now come straight on, and Classic gets its own hunter and
-shotgun (`game/survival/tuning.rs`).
+hang on the ravine's walls. Survival's waves now come straight on; the fenced waves are removed, not
+optional (`game/survival/tuning.rs`).
 
-- **Direct waves, every kind** (`SurvivalOptions::direct_waves`, on in `pick`): wave animals come
-  hunting, alert for 10,000 s (they never calm down), keep the hunter as their target every step and
-  never give up however far (the Chasmosaurus charges too). They skip collision checks:
-  `Character::direct_wave` makes `look_for_a_way*` and `move_character*` find every way free, so they
-  go straight through trees, rocks and steep ground (no fence, no `Flow` ways, no lure). No blood
-  trails. A body lies 4 s, then sinks 128 units a second and is removed at 12 s (`dead_ms`; it no longer
-  goes when the next wave comes). Spots: 33 random tries in the box for ground within 200 of the spot's
-  at 164 units round it and clear of big objects, the cells' water and no-way flags not looked at; the
-  last spot when none is good.
-- **Classic's hunter and shotgun** (`classic_hunter`): the ravine's spot with a set view (yaw -14.8°,
-  6.6° down), the weapon already in hand, no jumping, a field of view 0.72 of the usual angle
-  (`Hunt::view_zoom`; the PC frontend uses it, the 3DS and Wii U renderers still take `zoom`). Shots
-  spend no shells, spread a quarter as much, do three times the damage, do not sway (the sway held at
-  its least, 0.2) and are stopped only by animals: the trace skips the ground, water and objects
-  (`trace_shot_world`). A wave animal's health is its own up to 18 instead of 3, since the shotgun
-  hits harder.
-- **The fixed wave list** (`WaveList::Fixed`, beside the budget waves; `budget_ready` checks either):
-  20 fixed waves of Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus and Ceratosaurus (2 to 8
-  animals), then the last for ever; the five are found in the roster by stock identity (`fixed_cast`).
-  PC: the settings file's `survival_fixed_waves = 1`. **Not in the menus yet**: the DHC OS GAME tab has
-  no room for another row (`tabs_show_every_row_once_inside_the_panel`), so where it goes (an options
-  row, a survival chooser entry, the launcher) is the owner's call. Consoles keep the budget waves.
-- **Modded and Hardcore** get direct waves but keep their own hunter, shotgun and health cap (3).
-  Turning `direct_waves` off brings back the fence and ways (`wave_ways`), unchanged.
-- **Not done**: a survival score (a kill's species score x5, x3 for a very long shot, x2 point blank;
-  accuracy % x waves at the end) — the survival HUD shows no score.
-Finding an entry: the first part runs newest first, down to 2026-10-17. Later entries were also added at
-the end of the file, where they run oldest first, some titled by task ID instead of date. Search for the
-date, task ID or feature, or use the outline button above the file on GitHub. `pc-ver/(testing)/` paths
-name [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts) that are not in the
-repository.
-
-## 2026-12-03 — Recipe format reference ships in the desktop bundle
-
-`docs/RECIPES.md` is part of the `DOCS` list in `tools/release_bundle.py`, so the Linux and Windows archives include it next to the playing guide. `tools/test_release_bundle.py` asserts it is packaged.
-
-## 2026-12-03 — DHC OS hunt menu fixes: sense bars, scrolling sheet, clickable trail
-
-- **Sense bars.** The Advanced UI's dinosaur sheet drops the hunt menu's own `Sight: ==={^` lines from the
-  description and shows SIGHT, SCENT and HEARING bars in their own section under the description
-  (`c2_core::dhc::senses`). Each bar is the animal's `look`, `smell` and `hear` between the least and the greatest
-  of every listed animal, modded ones included, so a sharper modded animal lowers the rest. Green is the
-  least sensitive, through amber to red the most; animals that are all alike read half full. The values are
-  relative, not the original's scale. Plain DHC OS lists and the field manual are unchanged.
-- **Description.** The sheet's description scrolls with the wheel while the pointer is over the panel (two lines a
-  notch; elsewhere the wheel still browses). The picture has a fixed slot so the text starts at the same place
-  on every sheet. "Not dangerous" reads white, any other danger line red. A name that does not fit takes the
-  small size, and clipped terminal text ends in "...".
-- **Trail.** In the Advanced UI the stage names at the top go to that stage (any stage, either way, no checks:
-  the hunt rules still apply when it starts), and the corporation's name goes to the main menu from any
-  stage. On a compact screen the Back button stands in for the name. The hunter's name at the top right gives way
-  when the trail would run into it.
-- **Tranquilizer question.** The dim covers the whole window, not the 4:3 canvas, and the notes wrap with a margin.
-- **Equipment art.** Night vision shows `EQUIP_NV.TGA` where a game ships it (the mobile games do). Flashlight,
-  binoculars and scuba have no art in any game on file and keep "No image on file".
-
-## 2026-11-29 — Hidden items are left out of every menu (ADV-WORLDS)
-
-- **Scope.** A map group's exclusives (`hide animal` / `hide weapon` in `_DHC.TXT`) are now left out of
-  the drawn lists and the row navigation outside the Advanced DHC OS UI too: the plain terminal's setup
-  tabs, the PC and Android original menus (both layouts), the 3DS menus (hexagons and terminal) and the
-  Wii U menus (both looks). This replaces "Not yet" in the 2026-11-20 World stage entry. Choosing among
-  dozens of struck-through entries made large modpacks clumsy.
-- **Restricted stays.** What a map's island `animals`, `weapons` or `equipment` lists do not issue is
-  still listed as restricted or dimmed in these menus. The Advanced UI keeps leaving it off its carousels
-  (2026-11-23). Maps and gear are never hidden, and games without map groups list as before.
-- **One filter.** `c2_core::dhc::island_listed` (and `Rules::listed`) says what a list shows. Each front
-  end draws, hit-tests, scrolls and pages that list, and picks by the menu's own item index, never by row.
-- **Picks.** A pick the new map hides is dropped on arrival and given back before the map is priced, so it
-  cannot cause "insufficient funds" (the terminal, the original menus, the 3DS terminal). It is also
-  dropped from a remembered or saved hunt, and from a survival's weapon on the way back to the hunt setup.
-  Restricted picks are priced as before. A survival ignores island rules, so it hides nothing.
-- **Focus.** The plain terminal keeps each tab's focused item; while the map hides it the list's first is
-  focused. The 3DS terminal keeps its rows, and the Wii U its scroll, within the new list.
-- **Wii U keys.** The Wii U now tells same-named entries apart with the `Name #2` keys
-  (`island_allows_at`), as the PC and 3DS do; before, a plain name matched every entry of that name.
-- **Unchanged.** The Field Guide lists every species and weapon whatever the map, `_DHC.TXT` is the same,
-  and what spawns in a hunt is not affected.
-
-## 2026-11-29 — 0.8.6 release candidate
-
-- **Number.** The release after 0.8.4 is 0.8.6; there is no 0.8.5. Android `versionCode` is 806.
-- **Notices.** No new one-time launcher notice: saves, recipes and console packs are unchanged from 0.8.4.
-- **Tag.** Not created yet: [RELEASING.md](RELEASING.md) puts it after CI on the exact commit.
-
-## 2026-11-29 — Release order, toolchain pin and CI triggers (RV-RELEASE-PROCESS)
-
-- **Order.** A release tag is created only after CI has passed on its exact commit
-  ([RELEASING.md](RELEASING.md)). The v0.8.4 tag preceded its CI run; it is published and stays.
-- **Toolchain.** Rust 1.100.1, which CI and the published v0.8.4 bundles used, pinned for CI, Windows and
-  the release bundles. An older pin would have moved release builds backwards. The scheduled Parity
-  workflow keeps testing, and now lints, with the newest stable.
-- **Triggers.** CI, Windows and Audit run on pushes to `main` and on pull requests, so a push no longer
-  runs them twice and a tag push runs none. A branch needs a pull request for CI.
-- **Open.** Build provenance and signing.
-
-## 2026-11-29 — One recovery policy for the launcher's settings files
-
-- **Finding.** `balance.toml` had RV-S7's fault: a file that did not parse became an empty balance without
-  a word, and the next save wrote over it or removed it.
-- **Policy** (`c2-launcher/src/safe_file.rs`, for `launcher.toml` and `balance.toml`). A file that can't be
-  read or parsed is renamed to `<name>.broken` and the launcher says what it uses instead and how to get
-  the file back. This also happens before a save, if the file stopped parsing while the launcher ran; if it
-  can't be renamed, it is neither written nor removed. Saves replace the file whole.
-- **Recovery** is by hand (correct the kept file, rename it, restart); there is no button for it. Unknown
-  keys in a file that parses are still ignored and are dropped by the next save.
-
-## 2026-11-29 — A size ceiling for PNG pictures (RV-S10)
-
-- **Finding, confirmed.** `png` 0.18.1 limits its own buffers, not the caller's picture buffer
-  (`Decoder::set_limits`), so a header claiming a huge size reached an allocation that large.
-- **Fix.** `c2_mods::mobile::decode_png` refuses more than 8192 x 8192 pixels (256 MiB as RGBA) before
-  allocating. The PC menu's second decoder now calls it. `c2-regress` decodes only its own captures and
-  is unchanged.
-
-## 2026-11-29 — The standalone export is staged (RV-S9)
-
-- **Finding, reproduced.** The combined-game export deleted the output folder and wrote into it. A failed
-  or interrupted export lost the earlier one and left a folder without its marker, which every later
-  export refused.
-- **Fix.** It is written to `<out>.partial` and swapped in when complete, as packs are (`materialize`).
-  A failed export removes the partial folder and keeps the earlier output.
-- **Left as is.** A folder left half-written by an earlier version has no marker and is still refused.
-
-## 2026-11-29 — Launcher settings are replaced whole and never silently dropped (RV-S7)
-
-- **Finding.** `launcher.toml` was written in place, and a file that did not parse became the defaults
-  without a word; the next save then overwrote it.
-- **Save.** A temporary file beside it is written, synced and renamed over it. A linked file stays a link.
-- **Load.** A file that can't be read or parsed is renamed to `launcher.toml.broken` (numbered if taken)
-  and the launcher says so and starts with the defaults. A missing file is a first run, as before.
-
-## 2026-11-29 — The view above a game folder opens only the recipe's files (RV-S4)
-
-- **Finding.** A recipe path that starts with the names of the chosen folder and its parents opens that
-  folder from above. The whole ancestor was indexed, so `Downloads/<folder>/...` read through everything
-  beside the downloads, and a longer path reached higher. Reproduced with a synthetic tree.
-- **Policy.** Only the entry's listed files are looked up above the folder, with the same path safety rules
-  as other reads, and no more than five folders up: as far down a download as its game is searched for.
-
-## 2026-11-29 — Mod folder walks end (RV-S3)
-
-- **Finding, reproduced.** The loose add-on and standalone walks followed linked folders without limit: a
-  folder linking to itself listed one file 42 times, and two such links double the work at every level.
-- **Policy.** Linked folders are still followed, since a mod or one of its folders is often a link to
-  where it was unpacked. A link to a folder already being walked, or to one holding it, is not entered.
-  A walk stops at 16 folders down or 4096 folders (`c2-mods/src/walk.rs`); a loose add-on reports it.
-- **Not changed.** `DirBackend` (recipe checks) never followed linked folders. Recipe searches were
-  already limited in depth.
-
-## 2026-11-29 — Bundle notices, and audits for every workspace (RV-R7, RV-DEPS)
-
-- **Notices.** `tools/third_party_notices.py` builds `THIRD-PARTY-NOTICES.txt` from `cargo metadata` for
-  the bundled packages and the target platform (normal dependencies only), with the license files each
-  crate ships. A crate without one is covered by the standard Apache-2.0 text if it offers that license;
-  a Boost-licensed crate needs no notice with binaries; anything else fails the build. Chosen over a new
-  tool dependency (`cargo-about`).
-- **Bundle guides.** README, playing guide and the notes for the workspace version are required; their
-  links to files outside the archive are left pointing at the repository.
-- **Audit policy.** One `pc-ver/deny.toml` for all four workspaces, with the rust3ds git sources
-  allowed by URL (`Cargo.lock` pins the commits) and the 3DS triple among the targets.
+- **Direct waves, every kind:** wave animals come hunting, alert for 10,000 s, keep the hunter as their
+  target every step and never give up however far. They skip collision checks: `Character::direct_wave`
+  makes `look_for_a_way*` and `move_character*` find every way free, so they go straight through trees,
+  rocks and steep ground (no fence, no `Flow` ways, no lure). No blood trails. A body lies 4 s, then
+  sinks through the shared `predation::water::sink` (its speed; a direct wave's goes below the ground,
+  not onto a bed) and is removed at 12 s (`dead_ms`). Spots: 33 random tries in the box for ground within
+  200 of the spot's at 164 units round it and clear of big objects, water and no-way flags not looked at;
+  the last spot when none is good. `navigation.rs` keeps only what fitting an arena to a map uses.
+- **Water animals** (fish, Mosasaurus, Ichthyosaur) are never in a survival roster.
+- **Classic** has its own hunter and script (`classic_hunter`, `WaveList::Scripted`): the ravine's spot
+  with a set view (yaw -14.8°, 6.6° down), the weapon in hand, no jumping, a field of view 0.72 of the
+  usual angle (`Hunt::view_zoom`; the PC frontend uses it, the 3DS and Wii U renderers still take
+  `zoom`). Shots spend no shells, spread a quarter as much, do three times the damage, do not sway and
+  are stopped only by animals (`trace_shot_world`); a wave animal's health is its own up to 18 instead
+  of 3. The script is 20 waves of Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus and Ceratosaurus
+  (2 to 8 animals), then the last for ever; the five are found in the roster by stock identity
+  (`fixed_cast`). Modded and Hardcore keep their own hunter, shotgun and health cap (3) and buy their
+  waves with points.
+- **Ending a survival** is immediate: confirming the exit sets a 1 ms wait, not the 4 s evacuation. The
+  recap shows `FINAL SCORE` and `HIGHEST SCORE` (or `NEW HIGH SCORE`). The score is the sum of the kills'
+  points as a hunt scores them (`Hunt::survival_score`); the record keeps the best in `best_score`
+  (written only once above 0). Consoles pass 0 as the earlier best until their stores read it.
+- **No shell row** on the PC HUD in a survival: its ammunition never runs out; the wave box moves up.
+- **Open:** the launcher's survival settings (wave source, animals, budget) and an editable wave file;
+  the Hardcore switch in game. `survival_fixed_waves` in `c2rs.cfg` is a stopgap until then. Consoles
+  need a play test (direct waves reach them through the shared core). The friend's rule for a score
+  (species score x5, x3 very long shot, x2 point blank, plus accuracy x waves) is not used.
 
 ## 2026-11-28 — Dev capture (RT-D12)
 

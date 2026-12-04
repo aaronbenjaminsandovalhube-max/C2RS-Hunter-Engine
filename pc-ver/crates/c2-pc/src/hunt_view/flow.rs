@@ -80,6 +80,7 @@ impl Flow {
             map: &self.books.map,
             area: &self.books.area,
             weapon: &weapon,
+            best_score: crate::save::best_score(&self.books.rec),
         })?;
         let room = completed.then(|| hunt.room.clone());
         let files = (self.books.sav.as_path(), self.books.rec.as_path());

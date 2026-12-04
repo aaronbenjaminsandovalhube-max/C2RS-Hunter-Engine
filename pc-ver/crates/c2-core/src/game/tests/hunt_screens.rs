@@ -103,6 +103,7 @@ impl Sim {
             map: "AREA1",
             area: "Delta",
             weapon: &weapon,
+            best_score: 0,
         };
         let summary = self.hunt.finish(&end).expect("once").summary;
         self.screens.show_recap(summary.clone(), false);

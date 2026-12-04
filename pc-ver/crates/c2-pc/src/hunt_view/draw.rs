@@ -70,7 +70,8 @@ impl HuntView {
         self.draw_breath(screen, scale, &mut sprites);
         self.draw_optics(screen, &mut sprites);
         let ammo_start = sprites.len();
-        if !self.ammo_as_count() {
+        // A survival's ammunition never runs out: nothing to show.
+        if !self.ammo_as_count() && self.hunt.survival.is_none() {
             sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
         }
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);

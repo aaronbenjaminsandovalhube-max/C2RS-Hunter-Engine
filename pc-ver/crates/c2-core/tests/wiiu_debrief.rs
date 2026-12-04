@@ -514,6 +514,8 @@ fn summary(ending: Ending, kind: HuntKind, kills: usize) -> HuntSummary {
         shots: 99,
         seconds: 600,
         wave: 3,
+        score: 2_468,
+        best_score: 1_000,
         death: (ending == Ending::Died).then(|| c2_core::game::Death {
             kind: 0,
             killer: "Velociraptor".into(),

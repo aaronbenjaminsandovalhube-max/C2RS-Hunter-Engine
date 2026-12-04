@@ -72,6 +72,9 @@ pub struct HuntSummary {
     pub seconds: u32,
     /// The survival wave reached.
     pub wave: u32,
+    /// The survival score, and the best before it (0: none).
+    pub score: i32,
+    pub best_score: i32,
     pub death: Option<Death>,
     /// The hunter's points before this hunt.
     pub account: i32,
@@ -110,6 +113,15 @@ fn readable(skin: &str) -> bool {
 }
 
 impl Hunt {
+    /// The survival's score: the points of its kills, as a hunt scores them
+    /// (0 outside a survival).
+    pub fn survival_score(&self) -> i32 {
+        if self.survival.is_none() {
+            return 0;
+        }
+        self.kills.iter().map(|k| k.score).sum()
+    }
+
     /// The hunt as it stands, for the end screens. Read it before
     /// [`take_record`](Self::take_record), which empties the kills.
     pub fn summary(&self, end: &HuntEnd) -> HuntSummary {
@@ -178,6 +190,8 @@ impl Hunt {
             shots: self.shots_made,
             seconds: self.time_s as u32,
             wave: self.wave(),
+            score: self.survival_score(),
+            best_score: end.best_score,
             death,
             account: self.room.score - points,
             imperial: self.room.options.sys != 0,

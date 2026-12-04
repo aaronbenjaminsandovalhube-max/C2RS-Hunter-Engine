@@ -200,6 +200,11 @@ pub fn load_record(reg: i32) -> c2_core::record::Record {
     r
 }
 
+/// The best survival score in the record file `p` (0: none, or unreadable).
+pub fn best_score(p: &Path) -> i32 {
+    read_record(p).map_or(0, |r| r.best_score)
+}
+
 /// The record file `p` (none: an empty one). One that is there but can't be
 /// read is an error.
 fn read_record(p: &Path) -> Result<c2_core::record::Record> {

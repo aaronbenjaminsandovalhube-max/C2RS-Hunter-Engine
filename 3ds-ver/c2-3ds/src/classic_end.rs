@@ -111,6 +111,7 @@ pub fn keep(hunt: &mut Hunt, end: End, books: &Books) -> Kept {
         map: &books.map,
         area: &books.area,
         weapon: &weapon,
+        best_score: 0,
     });
     Kept {
         end,

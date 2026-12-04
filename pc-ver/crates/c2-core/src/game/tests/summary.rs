@@ -19,6 +19,7 @@ fn end(completed: bool) -> HuntEnd<'static> {
         map: "AREA1",
         area: "Delta",
         weapon: &weapon,
+        best_score: 0,
     }
 }
 

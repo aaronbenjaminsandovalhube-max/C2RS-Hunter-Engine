@@ -668,3 +668,56 @@ fn direct_waves_reach_the_hunter_on_mount_ravan() {
         "nothing in the way: no test of passing through"
     );
 }
+
+#[test]
+fn a_survival_ends_at_once_with_its_score_and_best_score() {
+    let (area, mut hunt, car) = setup(false);
+    hunt.herd.species.push(Species::new(info(ai::VELO), &car));
+    hunt.start_survival(
+        &area,
+        SurvivalOptions {
+            roster: vec![(2, 0)],
+            max_wave: 2,
+            arena: open_arena(),
+            ..Default::default()
+        },
+    );
+    let cars = [None, Some(&car), Some(&car)];
+    let mut out = Vec::new();
+    for _ in 0..60 {
+        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    }
+    while let Some(i) = hunt
+        .herd
+        .chars
+        .iter()
+        .position(|c| c.wave > 0 && c.health > 0)
+    {
+        hunt.debug_bag(&area, i, &mut out);
+    }
+    let score = hunt.survival_score();
+    assert_eq!(score, hunt.kills.iter().map(|k| k.score).sum::<i32>());
+    // Confirming the exit needs no evacuation: the next step leaves.
+    hunt.press_escape();
+    hunt.confirm_exit();
+    hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    assert_eq!(hunt.outcome(), Some(crate::game::Outcome::Exited));
+    // The record keeps the best score; a lower one does not replace it.
+    let weapon = |_: usize| String::from("Shotgun");
+    let end = crate::game::HuntEnd {
+        completed: true,
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon,
+        best_score: 10_000,
+    };
+    let done = hunt.finish(&end).expect("finished");
+    assert_eq!(done.summary.score, score);
+    assert_eq!(done.summary.best_score, 10_000);
+    let mut rec = crate::record::Record {
+        best_score: 10_000,
+        ..Default::default()
+    };
+    done.record.expect("lines").apply(&mut rec);
+    assert_eq!(rec.best_score, 10_000.max(score));
+}

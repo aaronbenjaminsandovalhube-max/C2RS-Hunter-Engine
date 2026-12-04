@@ -111,7 +111,7 @@ impl Menu {
         let map = format!("AREA{}", hunt.area_no);
         let names: Vec<String> = weapons.iter().map(|&w| String::from(self.weapon_name(w))).collect();
         let weapon = |k: usize| names.get(k).cloned().unwrap_or_default();
-        let end = HuntEnd { completed: left, map: &map, area: &area, weapon: &weapon };
+        let end = HuntEnd { completed: left, map: &map, area: &area, weapon: &weapon, best_score: 0 };
         if let Some(lines) = hunt.take_record(&end) {
             lines.apply(&mut self.record);
             self.changed(PROFILE_RECORD);

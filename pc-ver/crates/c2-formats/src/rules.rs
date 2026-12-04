@@ -18,11 +18,16 @@
 //! hide Tyrannosaurus         ; in the game, but not in the hunt menu
 //! hunt max_firearms 2        ; the hardcore hunt ruleset ([`crate::hardcore`])
 //! survival                   ; survival offered (the launcher's switch)
+//! survival_waves scripted    ; Modded and Hardcore waves: budget or scripted
+//! survival_animals vanilla   ; their animals: both, vanilla or modded
+//! survival_hardcore          ; Hardcore survival offered (the player may turn it off)
 //! advanced_dhc_ui            ; the Advanced DHC OS UI always on (presentation only)
 //! ```
 //!
 //! Survival is offered only with the `survival` line (or a game built from
-//! the mobile APK, whose menus always offer it).
+//! the mobile APK, whose menus always offer it). The `survival_*` lines are
+//! the launcher's survival setup ([`SurvivalSetup`]); the starting budget is
+//! `lock survival_budget`.
 
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, vec::Vec};
@@ -109,6 +114,78 @@ impl Lock {
     }
 }
 
+/// Who Modded and Hardcore survival's waves are (Classic always follows
+/// its script).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SurvivalWaves {
+    /// Bought at random from a starting budget growing each wave.
+    #[default]
+    Budget,
+    /// The waves file's script (the built-in list without one).
+    Scripted,
+}
+
+/// Which animals Modded and Hardcore survival send (water animals never).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SurvivalAnimals {
+    /// Every eligible animal.
+    #[default]
+    Both,
+    /// The stock animals only (exact stock identity).
+    Vanilla,
+    /// Installed animals that are not stock.
+    Modded,
+}
+
+impl SurvivalWaves {
+    pub const ALL: [Self; 2] = [Self::Budget, Self::Scripted];
+
+    /// The file's (and the recipe's) name for it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Budget => "budget",
+            Self::Scripted => "scripted",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|v| v.key().eq_ignore_ascii_case(k))
+    }
+}
+
+impl SurvivalAnimals {
+    pub const ALL: [Self; 3] = [Self::Both, Self::Vanilla, Self::Modded];
+
+    /// The file's (and the recipe's) name for it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Vanilla => "vanilla",
+            Self::Modded => "modded",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|v| v.key().eq_ignore_ascii_case(k))
+    }
+}
+
+/// The launcher's survival setup for an instance (Game modes > Survival
+/// mode). The default is the game as it was: Modded buys its waves from
+/// every eligible animal, and Hardcore survival is not offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SurvivalSetup {
+    pub waves: SurvivalWaves,
+    pub animals: SurvivalAnimals,
+    /// Hardcore survival offered beside Classic and Modded; the player can
+    /// still turn it off in the game's options.
+    pub hardcore: bool,
+}
+
 /// Extra unpicked animals of one kind, placed at random on some areas.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Secret {
@@ -135,6 +212,8 @@ pub struct Rules {
     /// Survival is offered in the menus (the `survival` line, the
     /// launcher's switch; off without it).
     pub survival: bool,
+    /// The launcher's survival setup (the `survival_*` lines).
+    pub survival_setup: SurvivalSetup,
     /// The scuba gear is offered on the gear page (the `scuba` line, the
     /// recipe's `scuba_gear`; hidden without it).
     pub scuba: bool,
@@ -288,6 +367,17 @@ impl Rules {
                 }
                 "hunt" => r.hunt.parse_line(words),
                 "survival" => r.survival = true,
+                "survival_waves" => {
+                    if let Some(w) = words.next().and_then(SurvivalWaves::from_key) {
+                        r.survival_setup.waves = w;
+                    }
+                }
+                "survival_animals" => {
+                    if let Some(a) = words.next().and_then(SurvivalAnimals::from_key) {
+                        r.survival_setup.animals = a;
+                    }
+                }
+                "survival_hardcore" => r.survival_setup.hardcore = true,
                 "scuba" => r.scuba = true,
                 "advanced_dhc_ui" => r.advanced_dhc_ui = true,
                 _ => {}
@@ -327,6 +417,16 @@ impl Rules {
         self.hunt.lines(&mut s);
         if self.survival {
             s += "survival\n";
+        }
+        let setup = self.survival_setup;
+        if setup.waves != SurvivalWaves::default() {
+            s += &format!("survival_waves {}\n", setup.waves.key());
+        }
+        if setup.animals != SurvivalAnimals::default() {
+            s += &format!("survival_animals {}\n", setup.animals.key());
+        }
+        if setup.hardcore {
+            s += "survival_hardcore\n";
         }
         if self.scuba {
             s += "scuba\n";
@@ -422,6 +522,42 @@ mod tests {
         assert!(!Rules::parse(b"times day\n").survival);
         assert!(Rules::parse(b"survival ; the launcher's switch\n").survival);
         assert!(!Rules::parse(b"survival\n").is_empty());
+    }
+
+    #[test]
+    fn the_survival_setup_round_trips_and_defaults_to_the_game_as_it_was() {
+        let r = Rules::parse(
+            b"survival_waves Scripted\nsurvival_animals vanilla\nsurvival_hardcore\n\
+              lock survival_budget 300\n",
+        );
+        let setup = SurvivalSetup {
+            waves: SurvivalWaves::Scripted,
+            animals: SurvivalAnimals::Vanilla,
+            hardcore: true,
+        };
+        assert_eq!(r.survival_setup, setup);
+        assert_eq!(r.lock(Lock::SurvivalBudget), Some(300));
+        assert!(!r.survival, "the setup does not offer survival by itself");
+        assert_eq!(Rules::parse(r.to_text().as_bytes()), r);
+        for a in SurvivalAnimals::ALL {
+            let r = Rules {
+                survival_setup: SurvivalSetup {
+                    animals: a,
+                    ..setup
+                },
+                ..Rules::default()
+            };
+            assert_eq!(Rules::parse(r.to_text().as_bytes()), r);
+        }
+        // A file from before the setup, and bad values: the defaults
+        // (budget waves, every eligible animal, no Hardcore).
+        let old = Rules::parse(b"survival\nsurvival_waves never\nsurvival_animals\n");
+        assert_eq!(old.survival_setup, SurvivalSetup::default());
+        assert_eq!(old.survival_setup.waves, SurvivalWaves::Budget);
+        assert_eq!(old.survival_setup.animals, SurvivalAnimals::Both);
+        assert!(!old.survival_setup.hardcore);
+        // The defaults write no line.
+        assert!(!Rules::default().to_text().contains("survival"));
     }
 
     #[test]

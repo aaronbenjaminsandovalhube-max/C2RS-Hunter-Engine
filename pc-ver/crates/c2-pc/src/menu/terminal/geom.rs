@@ -17,6 +17,9 @@ pub(in crate::menu) struct Geom {
     pub l: f32,
     pub w: f32,
     pub compact: bool,
+    /// The compact setup, index and hunter lists' row height: [`TOUCH`], or
+    /// taller on a screen where that is under a finger's 48 dp.
+    pub touch: f32,
 }
 
 /// Margin between the window's edge and the content.
@@ -33,6 +36,24 @@ pub(in crate::menu) const TOUCH: f32 = 56.0;
 pub(in crate::menu) const PRIMARY: f32 = 72.0;
 /// The smallest compact text.
 pub(in crate::menu) const COMPACT_TEXT: f32 = 18.0;
+/// The room the plain setup's "EARNINGS x0.50" needs (a wide figure too).
+const EARNINGS_W: f32 = 160.0;
+/// The least a compact list row is tall in dp (a finger's target).
+const FINGER_DP: f32 = 48.0;
+/// The tallest a compact list row grows: the canvas has no room for more.
+const MAX_ROW: f32 = 72.0;
+
+/// A compact list row's height in canvas units on a screen drawn at `s`
+/// pixels a unit with `dpi` pixels an inch: [`TOUCH`], taller up to
+/// [`MAX_ROW`] while that is under [`FINGER_DP`] (about 34 dp on a phone
+/// 360 dp tall). An unknown density keeps [`TOUCH`].
+pub(in crate::menu) fn touch_rows(s: f32, dpi: Option<u32>) -> f32 {
+    match dpi.filter(|&d| d > 0) {
+        Some(d) if s > 0.0 => (FINGER_DP * d as f32 / 160.0 / s).clamp(TOUCH, MAX_ROW),
+        _ => TOUCH,
+    }
+}
+
 /// The compact tabs' top, and the content under them.
 const TABS_Y: f32 = 38.0;
 const BODY_Y: f32 = TABS_Y + TOUCH + 6.0;
@@ -48,7 +69,13 @@ impl Geom {
             l: (CW - win_w) / 2.0 + MARGIN,
             w: win_w - 2.0 * MARGIN,
             compact: false,
+            touch: TOUCH,
         }
+    }
+
+    /// The lists' compact rows `h` units tall (`touch_rows`).
+    pub(in crate::menu) fn with_touch(self, h: f32) -> Self {
+        Geom { touch: h, ..self }
     }
 
     /// The same panels in the compact sizes, or not.
@@ -65,8 +92,14 @@ impl Geom {
         }
     }
 
-    /// A list row's height (the setup, the index, the options).
+    /// A list row's height (the setup and the index).
     pub(in crate::menu) fn row(self) -> f32 {
+        self.pick(20.0, self.touch)
+    }
+
+    /// An options row's height: the tabs show eight, so never taller than
+    /// [`TOUCH`].
+    pub(in crate::menu) fn opt_row(self) -> f32 {
         self.pick(20.0, TOUCH)
     }
 
@@ -176,7 +209,14 @@ impl Geom {
     }
 
     pub(in crate::menu) fn meter(self) -> Rect {
-        (self.l + 12.0, 506.0, (self.w - 208.0).min(560.0), 12.0)
+        // Short of DEPLOY by the earnings figure that follows it.
+        let room = self.earnings_right() - EARNINGS_W - 12.0 - (self.l + 12.0);
+        (
+            self.l + 12.0,
+            506.0,
+            (self.w - 208.0).min(560.0).min(room),
+            12.0,
+        )
     }
 
     /// Compact: chip `i` of the three under the detail panel; the third
@@ -190,19 +230,21 @@ impl Geom {
     }
 
     pub(in crate::menu) fn time(self) -> Rect {
-        self.pick((self.l + 8.0, 524.0, 180.0, 18.0), self.chip(0))
+        self.pick((self.l + 8.0, 524.0, 160.0, 18.0), self.chip(0))
     }
 
-    pub(in crate::menu) fn earnings_x(self) -> f32 {
-        self.l + 204.0
+    /// The plain setup's earnings figure, after the budget meter, ends
+    /// here at the latest: left of DEPLOY.
+    pub(in crate::menu) fn earnings_right(self) -> f32 {
+        self.deploy().0 - 8.0
     }
 
     pub(in crate::menu) fn tranq(self) -> Rect {
-        self.pick((self.l + 334.0, 524.0, 110.0, 18.0), self.chip(1))
+        self.pick((self.l + 176.0, 524.0, 148.0, 18.0), self.chip(1))
     }
 
     pub(in crate::menu) fn observer(self) -> Rect {
-        self.pick((self.l + 454.0, 524.0, 130.0, 18.0), self.chip(2))
+        self.pick((self.l + 332.0, 524.0, 190.0, 18.0), self.chip(2))
     }
 
     pub(in crate::menu) fn deploy(self) -> Rect {
@@ -306,7 +348,7 @@ impl Geom {
 
     /// A hunter list row's height.
     pub(in crate::menu) fn row_of_records(self) -> f32 {
-        self.pick(28.0, TOUCH)
+        self.pick(28.0, self.touch)
     }
 
     /// The hunter list's row `row` of those shown.
@@ -384,7 +426,7 @@ impl Geom {
 
     /// The compact options' rows that show at once.
     pub(in crate::menu) fn opt_rows(self) -> usize {
-        (self.opt_wide().3 / self.row()) as usize
+        (self.opt_wide().3 / self.opt_row()) as usize
     }
 
     pub(in crate::menu) fn opt_cols(self) -> [Rect; 2] {
@@ -397,6 +439,15 @@ impl Geom {
 }
 
 impl Menu {
+    /// The compact lists' row height for this screen.
+    fn touch_rows(&self) -> f32 {
+        #[cfg(target_os = "android")]
+        let dpi = crate::app::screen_dpi();
+        #[cfg(not(target_os = "android"))]
+        let dpi = None;
+        touch_rows(self.canvas().0 / self.pc.resolution_scale(), dpi)
+    }
+
     /// The terminal's geometry for the window as last drawn.
     pub(in crate::menu) fn geom(&self) -> Geom {
         let (s, _, _) = self.canvas();
@@ -405,7 +456,8 @@ impl Menu {
         } else {
             self.screen_size.0 as f32 / s
         };
-        Geom::for_width(win_w).sized(self.ui.compact)
+        let g = Geom::for_width(win_w).sized(self.ui.compact);
+        g.with_touch(self.touch_rows())
     }
 }
 
@@ -433,6 +485,27 @@ mod tests {
         assert!(pic.1 + pic.3 < text.1 && text.1 + text.3 <= 568.0);
         assert!(pic.0 + pic.2 < facts.0 && facts.1 + facts.3 <= 568.0);
         assert_eq!(g.index_detail(), facts);
+    }
+
+    #[test]
+    fn list_rows_grow_towards_a_finger_on_a_narrow_phone() {
+        // 1080 px tall in a 600-unit canvas on a 420 dpi phone: 48 dp is
+        // 126 px, 70 units.
+        let s = 1080.0 / 600.0;
+        assert!((touch_rows(s, Some(420)) - 70.0).abs() < 0.5);
+        // A smaller phone hits the ceiling; a tablet and an unknown
+        // density keep the base height.
+        assert_eq!(touch_rows(0.4, Some(420)), MAX_ROW);
+        assert_eq!(touch_rows(1.5, Some(240)), TOUCH);
+        assert_eq!(touch_rows(s, None), TOUCH);
+        // Taller rows still tile the lists and keep the targets apart.
+        let g = Geom::for_width(CW).sized(true).with_touch(MAX_ROW);
+        assert!(g.list_rows() >= 5 && g.index_rows() >= 4 && g.record_rows() >= 5);
+        let last = g.list_row(g.list_rows() - 1);
+        assert!(last.1 + last.3 <= g.list().1 + g.list().3);
+        let last = g.index_row(g.index_rows() - 1);
+        assert!(last.1 + last.3 <= g.index_list().1 + g.index_list().3);
+        assert_eq!(g.opt_rows(), 8);
     }
 
     fn apart(a: Rect, b: Rect) -> bool {
@@ -513,5 +586,45 @@ mod tests {
     #[test]
     fn narrow_window_keeps_the_design() {
         assert_eq!(Geom::for_width(500.0), Geom::for_width(CW));
+    }
+
+    /// The plain setup's budget line and bar at the design size: each
+    /// label stays inside its own box, the earnings figure beside the
+    /// account line, and nothing runs into DEPLOY.
+    #[test]
+    fn the_plain_setup_bar_texts_do_not_overlap() {
+        use crate::hud::measure;
+        use crate::menu::terminal::draw::{PX, SMALL, TIMES};
+        for win in [CW, 1330.0] {
+            let g = Geom::for_width(win);
+            let widest_time = TIMES
+                .iter()
+                .map(|t| measure(SMALL, &format!("TIME: {t}  [T]")))
+                .fold(0.0, f32::max);
+            let mut row = vec![("time", g.time(), widest_time)];
+            for (name, r, text) in [
+                ("tranq", g.tranq(), "TRANQ: OFF  [Q]"),
+                ("observer", g.observer(), "OBSERVER: OFF  [O]"),
+            ] {
+                row.push((name, r, measure(SMALL, text)));
+            }
+            for (i, &(name, r, w)) in row.iter().enumerate() {
+                assert!(4.0 + w <= r.2, "{win}: {name} text is wider than its box");
+                assert!(
+                    r.0 + r.2 <= g.deploy().0 - 4.0,
+                    "{win}: {name} meets DEPLOY"
+                );
+                for &(other, o, _) in &row[i + 1..] {
+                    assert!(r.0 + r.2 + 4.0 <= o.0, "{win}: {name} meets {other}");
+                }
+            }
+            // The earnings figure follows the meter, short of DEPLOY.
+            let m = g.meter();
+            let earn = measure(SMALL, "EARNINGS x10.00");
+            assert!(m.0 + m.2 + 12.0 + earn <= g.earnings_right(), "{win}");
+            // The account line, at its widest typical, stays above them.
+            let line = measure(PX, "ACCOUNT 12000   PERMITS -3000   BALANCE 9000");
+            assert!(g.l + 12.0 + line <= g.right(), "{win}");
+        }
     }
 }

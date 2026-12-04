@@ -1,8 +1,9 @@
 //! Which sizes the terminal's screens use (`geom.rs` holds them): the
 //! compact ones on a small screen. Android judges the screen by its
-//! density; on the PC it is the "DHC OS large menu text" option. The
-//! original menus and the Advanced DHC OS UI's stages keep their sizes (the
-//! latter takes the large Back button).
+//! density, or the "DHC OS large menu text" option forces them; on the PC
+//! it is only the option. The original menus keep their sizes; the
+//! Advanced DHC OS UI's stages take the large Back button, trail and
+//! chevrons and keep the rest.
 
 use super::geom::{COMPACT_TEXT, TOUCH};
 use super::*;
@@ -28,7 +29,8 @@ impl Menu {
         // The canvas's height in the window's own pixels: the frame may be
         // drawn smaller (the Resolution option).
         let px = CH * self.canvas().0 / self.pc.resolution_scale();
-        small_screen(px, crate::app::screen_dpi())
+        // The option forces them on a tablet.
+        self.pc.dhc_large_menu != 0 || small_screen(px, crate::app::screen_dpi())
     }
 
     #[cfg(not(target_os = "android"))]

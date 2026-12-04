@@ -139,10 +139,11 @@ impl Scene for Menu {
         }
     }
 
-    /// The app is suspended or closing: the terminal's options are saved
-    /// as they stand (they are otherwise saved on leaving).
+    /// The app is suspended or closing: the options, the terminal's and the
+    /// original screen's, are saved as they stand (they are otherwise saved
+    /// on leaving).
     fn suspend(&mut self) {
-        if self.screen == Screen::Options && self.ui.options_open {
+        if self.screen == Screen::Options {
             self.store_me();
             self.pc.store();
         }

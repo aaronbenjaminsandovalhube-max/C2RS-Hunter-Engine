@@ -9,7 +9,7 @@ use c2_core::dhc::terminal::Terminal;
 use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
-use super::geom::Geom;
+use super::geom::{Geom, PRIMARY, TOUCH};
 use super::palette::*;
 use super::prep::PrepHit;
 use super::previews::State;
@@ -57,6 +57,8 @@ pub(super) fn points_colour(score: i32, remaining: i32) -> [f32; 4] {
 /// Where the map stage's panels go.
 #[derive(Clone, Copy)]
 pub(super) struct PrepGeom {
+    /// The compact sizes are in use: bigger chevrons.
+    compact: bool,
     pub record: Rect,
     pub carousel: Rect,
     pub info: Rect,
@@ -67,6 +69,7 @@ impl PrepGeom {
     pub(super) fn new(g: Geom) -> Self {
         let mid_w = g.w - RECORD_W - INFO_W - 2.0 * GAP;
         PrepGeom {
+            compact: g.compact,
             record: (g.l, TOP, RECORD_W, PANEL_H),
             carousel: (g.l + RECORD_W + GAP, TOP, mid_w, PANEL_H),
             info: (g.right() - INFO_W, TOP, INFO_W, PANEL_H),
@@ -134,14 +137,23 @@ impl PrepGeom {
         ((1.0 - d.abs()) / 0.3).clamp(0.0, 1.0)
     }
 
+    /// The chevron's size: compact, as wide and tall as a finger needs.
+    fn chevron(self) -> (f32, f32) {
+        if self.compact {
+            (TOUCH, PRIMARY)
+        } else {
+            (26.0, 52.0)
+        }
+    }
+
     pub(super) fn prev(self) -> Rect {
-        let c = self.carousel;
-        (c.0 + 2.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
+        let (c, (w, h)) = (self.carousel, self.chevron());
+        (c.0 + 2.0, c.1 + c.3 / 2.0 - h / 2.0 - 14.0, w, h)
     }
 
     pub(super) fn next(self) -> Rect {
-        let c = self.carousel;
-        (c.0 + c.2 - 28.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
+        let (c, (w, h)) = (self.carousel, self.chevron());
+        (c.0 + c.2 - w - 2.0, c.1 + c.3 / 2.0 - h / 2.0 - 14.0, w, h)
     }
 
     /// The main button, at the right of the bottom bar (USE THIS MAP; ADD
@@ -429,7 +441,7 @@ impl Menu {
     /// the corporation's name to the main menu (compact, the Back button
     /// stands where the name is). Tall enough for a finger when compact.
     pub(super) fn trail_hits(&self, v: &TermView, g: Geom) -> Vec<(Rect, PrepHit)> {
-        let (y, h) = if g.compact { (0.0, 34.0) } else { (6.0, 26.0) };
+        let (y, h) = if g.compact { (0.0, TOUCH) } else { (6.0, 26.0) };
         let mut out: Vec<(Rect, PrepHit)> = self
             .trail(&v.term, &v.prep, g)
             .into_iter()
@@ -585,7 +597,7 @@ impl Menu {
             self.text(
                 out,
                 r.0 + (r.2 - self.text_width(PX, label)) / 2.0,
-                r.1 + 18.0,
+                r.1 + (r.3 - 16.0) / 2.0,
                 PX,
                 c,
                 label,
@@ -835,6 +847,25 @@ impl TermView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The compact chevrons are finger sized and stay on the carousel,
+    /// apart from each other and from the bottom bar.
+    #[test]
+    fn compact_chevrons_are_finger_sized_and_on_the_carousel() {
+        for win in [800.0, 1330.0] {
+            let pg = PrepGeom::new(Geom::for_width(win).sized(true));
+            let (c, p, n) = (pg.carousel, pg.prev(), pg.next());
+            for r in [p, n] {
+                assert!(r.2 >= TOUCH && r.3 >= TOUCH, "{r:?}");
+                assert!(r.0 >= c.0 && r.0 + r.2 <= c.0 + c.2, "{r:?}");
+                assert!(r.1 >= c.1 && r.1 + r.3 <= c.1 + c.3, "{r:?}");
+            }
+            assert!(p.0 + p.2 <= n.0);
+            // Plain sizes are as before.
+            let plain = PrepGeom::new(Geom::for_width(win));
+            assert_eq!((plain.prev().2, plain.prev().3), (26.0, 52.0));
+        }
+    }
 
     #[test]
     fn points_go_from_orange_to_red_by_the_share_spent() {

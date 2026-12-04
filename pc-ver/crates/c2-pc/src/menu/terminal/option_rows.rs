@@ -134,9 +134,9 @@ pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool) -> Vec<Opt> {
             _ => !dhc,
         })
         .collect();
-    // The terminal's own row, which the original screen has no use for;
-    // Android chooses the sizes by the screen.
-    if dhc && !classic && !cfg!(target_os = "android") {
+    // The terminal's own row, which the original screen has no use for. On
+    // Android the screen chooses the sizes unless it is on.
+    if dhc && !classic {
         rows.push(LARGE_MENU);
     }
     rows
@@ -200,7 +200,7 @@ pub(super) fn rows(
             rect: i
                 .checked_sub(first)
                 .filter(|&k| k < g.opt_rows())
-                .map(|k| (col.0, col.1 + k as f32 * g.row(), col.2, g.row())),
+                .map(|k| (col.0, col.1 + k as f32 * g.opt_row(), col.2, g.opt_row())),
         })
         .collect()
 }
@@ -301,11 +301,7 @@ mod tests {
             .iter()
             .chain(&option_scroll::shown_in(&VIDEO_OPTS, &pc, false))
             .chain(&MOUSE_OPTS)
-            .chain(
-                [&LARGE_MENU]
-                    .into_iter()
-                    .filter(|_| !cfg!(target_os = "android")),
-            )
+            .chain([&LARGE_MENU])
             .map(name)
             .collect();
         every.sort_unstable();

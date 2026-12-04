@@ -30,7 +30,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",
         "DHC OS sounds" => "The terminal's beeps.",
         "DHC OS 3D specimens" => "Field Guide files show a turning 3D model.",
-        "DHC OS large menu text" => "Larger text and buttons, for small screens.",
+        "DHC OS large menu text" => {
+            "Larger text and buttons, for small screens (always on for a phone)."
+        }
         crate::instance_rules::ADVANCED_DHC_UI => "The hunt setup as a carousel preparation.",
         "Remember last hunt" => "The hunt setup starts from the last hunt's picks.",
         "View range" => "How far the hunt's view reaches before fog.",

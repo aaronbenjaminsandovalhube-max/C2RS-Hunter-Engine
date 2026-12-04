@@ -95,6 +95,18 @@ fn font_metrics() -> Vec<(u8, u8)> {
         .collect()
 }
 
+/// The width of `text` at `px`, as `Hud::label_width` measures it, for
+/// layout tests that have no GPU.
+#[cfg(test)]
+pub(crate) fn measure(px: f32, text: &str) -> f32 {
+    let metrics = font_metrics();
+    text.chars()
+        .map(|c| f32::from(metrics[((c as u32).clamp(32, 127) - 32) as usize].1))
+        .sum::<f32>()
+        * px
+        / 8.0
+}
+
 fn font_atlas() -> Vec<u8> {
     use font8x8::{UnicodeFonts, BASIC_FONTS};
     let (w, h) = (FONT_COLS * 8, FONT_ROWS * 8);

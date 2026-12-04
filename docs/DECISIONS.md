@@ -10324,3 +10324,34 @@ The four defects left open by the entry above are decided and fixed.
   conflict choice on the row (the hover says the instances disagree), the "listed against <base>" label, and
   phase C. Android and Windows control names: the texts were already corrected (Reading B); the Android error
   label is guarded by the first-run operation test.
+
+## 2026-12-03 — DHC OS menus: what is left after the controller and touch work
+
+PC and Android. Follows the 2026-11-30 entry on controller, touch and small screens.
+
+- **Trophy room actions** are reachable without a keyboard. The hint line is now a row of buttons, each
+  at least 11% of the screen's height tall: move left and right, remove, lock, and Yes and No while a
+  question is up. Taps and (with the pointer free) clicks press them. The pad uses the D-pad to move, X to
+  remove, Y to lock, and A and B to answer; Select and Escape still leave as before. The keys are unchanged.
+  The labels name the keys, or the pad's buttons after a pad was used.
+- **Compact list rows grow on a narrow phone.** The setup, index and hunter lists use rows up to 72 canvas
+  units tall (never under 56) where 56 units would be under 48 dp, judged by the reported density (an
+  unknown density keeps 56). Fewer rows then show; the lists scroll as before. The options keep 56, since
+  their tabs are laid out for eight rows. The canvas stays 600 units tall, so a phone under about 360 dp
+  tall still cannot reach 48 dp on every control (tabs, chips and buttons stay 56 or 72 units).
+- **Advanced UI, compact.** Beside the large BACK button, the carousel's chevrons are 56 by 72 units
+  (26 by 52 otherwise), and the stage trail's targets are 56 units tall. Its other sizes are unchanged.
+- **Text overlaps.** In the plain setup at the 4:3 size the earnings figure ran into the tranquilizer
+  label, and the observer label into DEPLOY (measured with the font's widths; a test now guards it). The
+  earnings now follow the budget meter, which is shorter, and the time, tranquilizer and observer boxes
+  are re-spaced to hold their labels and stop short of DEPLOY. The Advanced title was measured: the stage
+  trail never overlaps the hunter's name, which is hidden when the trail reaches it (a 4:3 window with
+  the World stage always hides it).
+- **Compact threshold stays 700 dp.** Phones and 7-inch handhelds (a canvas under 700 dp tall) get the compact
+  sizes; 10-inch tablets, about 800 dp, do not. The existing "DHC OS large menu text" option is now also
+  shown on Android and forces the compact sizes there (default off, the screen decides). There is no launcher
+  override: the option is the override.
+- **Suspend.** The original options screen is also saved when the app is suspended or closed on it, as the
+  terminal's already were. A hunt in progress is still not saved (2026-11-30, open question 17).
+- **Not covered:** display cutouts (the content has a 16-unit margin and no inset handling), CRT legibility
+  and the compact skin box need a device.

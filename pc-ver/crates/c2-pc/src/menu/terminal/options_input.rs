@@ -118,7 +118,7 @@ impl Menu {
         let mut rows = match self.drag {
             // A slider held by the mouse scrolls nothing.
             Some(_) => 0,
-            None => self.ui.gesture.rows(g.opt_wide(), g.row()),
+            None => self.ui.gesture.rows(g.opt_wide(), g.opt_row()),
         };
         if input.scroll.abs() >= 0.5 {
             rows -= input.scroll.signum() as isize;
@@ -138,7 +138,6 @@ impl Menu {
     }
 
     pub(in crate::menu) fn update_term_options(&mut self, input: &Input) {
-        self.ui.options_open = true;
         if let Some(mut focus) = self.ui.clear_confirm {
             match self.prompt_input(input, &mut focus) {
                 Some(remove) => {
@@ -159,7 +158,6 @@ impl Menu {
             self.pc.store();
             self.drag = None;
             (self.ui.opt_focus, self.ui.opt_first) = (0, 0);
-            self.ui.options_open = false;
             self.go_home();
             return;
         }

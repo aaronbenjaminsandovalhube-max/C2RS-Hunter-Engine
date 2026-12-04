@@ -572,14 +572,8 @@ impl Menu {
         self.term_box(out, budget, PANEL, LINE);
         let (score, spent, left) = (t.score, t.spent(), t.remaining());
         let line = format!("ACCOUNT {score}   PERMITS -{spent}   BALANCE {left}");
-        self.text(
-            out,
-            g.l + 12.0,
-            486.0,
-            PX,
-            if left < 0 { RED } else { MD },
-            &line,
-        );
+        let c = if left < 0 { RED } else { MD };
+        self.term_text(out, g.l + 12.0, 486.0, PX, c, &line, g.w - 24.0);
         // The budget meter: the share of the account spent.
         self.term_box(out, meter, [0.0, 0.0, 0.0, 0.4], LINE);
         let share = if score > 0 {
@@ -606,23 +600,17 @@ impl Menu {
             ),
             c,
         );
-        let time = format!("TIME: {}  [T]", TIMES[t.time.min(2)]);
-        let tc = if inside(self.cursor, time_r) { HI } else { MD };
-        self.text(out, time_r.0 + 4.0, time_r.1 + 3.0, SMALL, tc, &time);
         let k = t.earnings();
         let earn = if (k - 1.0).abs() < 1e-4 {
             "EARNINGS x1.00".to_string()
         } else {
             format!("EARNINGS x{k:.2}")
         };
-        self.text(
-            out,
-            g.earnings_x(),
-            527.0,
-            SMALL,
-            if k < 1.0 { AMBER } else { MD },
-            &earn,
-        );
+        let ec = if k < 1.0 { AMBER } else { MD };
+        self.text(out, meter.0 + meter.2 + 12.0, meter.1, SMALL, ec, &earn);
+        let time = format!("TIME: {}  [T]", TIMES[t.time.min(2)]);
+        let tc = if inside(self.cursor, time_r) { HI } else { MD };
+        self.text(out, time_r.0 + 4.0, time_r.1 + 3.0, SMALL, tc, &time);
         for (r, label, on) in [
             (tranq_r, "TRANQ", t.tranq),
             (observer_r, "OBSERVER", t.observer),

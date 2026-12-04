@@ -298,7 +298,7 @@ impl Menu {
         let g = self.geom();
         let (x, y, w, split) = if g.compact {
             let w = g.opt_wide();
-            let top = w.1 + MOUSE_OPTS.len() as f32 * g.row() + 6.0;
+            let top = w.1 + MOUSE_OPTS.len() as f32 * g.opt_row() + 6.0;
             (w.0, top, w.2, 300.0)
         } else {
             let c = g.opt_cols()[0];

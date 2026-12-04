@@ -69,8 +69,9 @@ pub(super) const DHC_MODELS: &str = "DHC OS 3D specimens";
 /// and hidden when the instance fixes it on (the launcher's Always On).
 pub(super) const ADVANCED_DHC_UI: &str = crate::instance_rules::ADVANCED_DHC_UI;
 
-/// The terminal's compact sizes, on the PC (only its DHC OS tab lists the
-/// row; `option_rows::game_rows`).
+/// The terminal's compact sizes: on the PC the only way, on Android a way
+/// to force them on a large screen (only the DHC OS tab lists the row;
+/// `option_rows::game_rows`).
 pub(super) const LARGE_MENU: Opt =
     Opt::PcToggle("DHC OS large menu text", |p| &mut p.dhc_large_menu);
 

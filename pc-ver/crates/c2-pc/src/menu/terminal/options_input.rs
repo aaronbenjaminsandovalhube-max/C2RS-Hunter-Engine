@@ -63,15 +63,10 @@ pub(in crate::menu) fn slider_step(v: i32, dir: i32) -> i32 {
     next_step(v, dir, (0..=20).map(|k| (k * 255 + 10) / 20))
 }
 
-/// PC slider `name` at `v`, stepped. The survival budget is kept in points,
-/// ten to the slider's unit.
+/// PC slider `name` at `v`, stepped.
 pub(in crate::menu) fn pc_slider_step(name: &str, v: i32, dir: i32) -> i32 {
     match name {
         "Total number of secret dinos on map" => next_step(v, dir, count_steps()),
-        "Survival starting budget" => {
-            let steps = (0..=20).map(|k| ((k * 255 + 10) / 20) * 10);
-            next_step(v, dir, steps)
-        }
         _ => slider_step(v, dir),
     }
 }
@@ -355,10 +350,7 @@ impl Menu {
                     *f(s) = v;
                 }
             }
-            Opt::PcSlider(name, f) => {
-                let budget = name == "Survival starting budget";
-                *f(&mut self.pc) = if budget { v * 10 } else { v };
-            }
+            Opt::PcSlider(_, f) => *f(&mut self.pc) = v,
             _ => {}
         }
     }
@@ -389,16 +381,12 @@ mod tests {
     }
 
     #[test]
-    fn the_secret_count_and_survival_budget_step_in_their_own_units() {
+    fn the_secret_count_steps_in_its_own_units() {
         const COUNT: &str = "Total number of secret dinos on map";
         // The default is reachable from both sides.
         assert_eq!(pc_slider_step(COUNT, 9, 1), 10);
         assert_eq!(pc_slider_step(COUNT, 11, -1), 10);
         assert_eq!(pc_slider_step(COUNT, 200, 1), 225);
         assert_eq!(pc_slider_step(COUNT, 250, 1), 255);
-        const BUDGET: &str = "Survival starting budget";
-        assert_eq!(pc_slider_step(BUDGET, 0, 1), 130);
-        assert_eq!(pc_slider_step(BUDGET, 130, -1), 0);
-        assert_eq!(pc_slider_step(BUDGET, 2420, 1), 2550);
     }
 }

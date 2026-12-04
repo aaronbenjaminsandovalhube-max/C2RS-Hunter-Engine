@@ -98,15 +98,12 @@ pub struct PcSettings {
     /// Huntable animals nothing marks show on the radar, blue (1 = on, the
     /// default); off: the original's radar visibility (`game::radar`).
     pub secret_radar: i32,
-    /// Starting survival points; zero derives the budget from menu prices.
-    pub survival_budget: i32,
-    /// Hardcore survival offered beside Classic and Modded (1 = on; off by
-    /// default, not in the original): endless night, flashlight, radar.
+    /// Hardcore survival kept beside Classic and Modded when the instance
+    /// offers it (the launcher's setting; `survival_setup`): 1, the default,
+    /// keeps it; 0 is the player turning it off. Stored as
+    /// `hardcore_survival_enabled`: the earlier `hardcore_survival` key (the
+    /// opt-in from before the launcher offered it) is not read.
     pub hardcore_survival: i32,
-    /// Survival's waves follow the fixed list (1) instead of being bought
-    /// with points (0, the default). No options row yet: the
-    /// settings file's `survival_fixed_waves` only.
-    pub survival_fixed_waves: i32,
     /// "Map puts the gun away" (1 = on, the default; not in the original,
     /// which opens the map only with the weapon put away).
     pub map_holsters: i32,
@@ -224,9 +221,7 @@ impl Default for PcSettings {
             advanced_observer: 0,
             radar_water: 0,
             secret_radar: 0,
-            survival_budget: 0,
-            hardcore_survival: 0,
-            survival_fixed_waves: 0,
+            hardcore_survival: 1,
             map_holsters: 1,
             high_end_view: 0,
             pretty_underwater: 1,
@@ -358,9 +353,7 @@ impl PcSettings {
                 "radar_water" => s.radar_water = i32::from(v != 0),
                 "secret_radar" => s.secret_radar = i32::from(v != 0),
                 "dynamic_time" => s.dynamic_time = i32::from(v != 0),
-                "survival_budget" => s.survival_budget = v.max(0),
-                "hardcore_survival" => s.hardcore_survival = i32::from(v != 0),
-                "survival_fixed_waves" => s.survival_fixed_waves = i32::from(v != 0),
+                "hardcore_survival_enabled" => s.hardcore_survival = i32::from(v != 0),
                 "map_holsters" => s.map_holsters = i32::from(v != 0),
                 "pretty_underwater" => s.pretty_underwater = i32::from(v != 0),
                 "classic_filter" => s.classic_filter = i32::from(v != 0),
@@ -442,7 +435,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nsurvival_fixed_waves = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -460,9 +453,7 @@ impl PcSettings {
             s.multi_ammo,
             s.half_tranq,
             s.advanced_observer,
-            s.survival_budget,
             s.hardcore_survival,
-            s.survival_fixed_waves,
             s.map_holsters,
             s.high_end_view,
             s.render_scale,
@@ -580,35 +571,21 @@ mod tests {
         assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
+    /// The survival setup is the launcher's now: the in-game budget and
+    /// the fixed-waves stopgap are gone, and the old opt-in to Hardcore no
+    /// longer reads (the instance offers it; the player may turn it off).
     #[test]
-    fn survival_budget_defaults_to_auto_and_accepts_point_overrides() {
-        assert_eq!(PcSettings::parse("").survival_budget, 0);
-        assert_eq!(
-            PcSettings::parse("survival_budget = -20").survival_budget,
-            0
+    fn survival_keys_from_before_the_launcher_setup_are_not_read() {
+        let old = PcSettings::parse(
+            "survival_budget = 5000\nsurvival_fixed_waves = 1\nhardcore_survival = 0\n",
         );
-        assert_eq!(
-            PcSettings::parse("survival_budget = 5000").survival_budget,
-            5000
-        );
-    }
-
-    #[test]
-    fn fixed_survival_waves_are_opt_in() {
-        assert_eq!(PcSettings::default().survival_fixed_waves, 0);
-        let on = PcSettings::parse("survival_fixed_waves = 1\n");
-        assert_eq!(on.survival_fixed_waves, 1);
-        assert!(on.to_text().contains("survival_fixed_waves = 1\n"));
-    }
-
-    #[test]
-    fn hardcore_survival_is_opt_in() {
-        assert_eq!(PcSettings::default().hardcore_survival, 0);
-        assert_eq!(PcSettings::parse("blood = 0\n").hardcore_survival, 0);
-        assert_eq!(
-            PcSettings::parse("hardcore_survival = 1\n").hardcore_survival,
-            1
-        );
+        assert_eq!(old, PcSettings::default());
+        let text = PcSettings::default().to_text();
+        assert!(!text.contains("survival_budget") && !text.contains("survival_fixed_waves"));
+        assert!(text.contains("hardcore_survival_enabled = 1\n"));
+        let off = PcSettings::parse("hardcore_survival_enabled = 0\n");
+        assert_eq!(off.hardcore_survival, 0);
+        assert_eq!(PcSettings::parse(&off.to_text()), off);
     }
 
     #[test]

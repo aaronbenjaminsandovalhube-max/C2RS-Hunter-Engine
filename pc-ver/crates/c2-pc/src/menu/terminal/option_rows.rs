@@ -61,8 +61,7 @@ fn is_hunt_row(name: &str) -> bool {
             | "Pitch black night"
             | "Multi ammo"
             | "Advanced observer mode"
-            | "Survival starting budget"
-            | "Enable hardcore survival mode"
+            | "Hardcore survival"
     )
 }
 
@@ -97,9 +96,7 @@ pub(in crate::menu) struct Placed {
 /// lines.
 fn row_height(o: &Opt) -> f32 {
     match o {
-        Opt::PcSlider("Total number of secret dinos on map" | "Survival starting budget", _) => {
-            38.0
-        }
+        Opt::PcSlider("Total number of secret dinos on map", _) => 38.0,
         _ => ROW,
     }
 }

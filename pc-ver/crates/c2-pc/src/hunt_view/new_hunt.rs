@@ -123,14 +123,12 @@ impl HuntView {
         if let Some(s) = &hunt.effects.snow {
             tracing::info!("snow: {} flakes", s.kind.dens);
         }
-        // Survival: the waves the menu prices buy (or the fixed list), in
-        // Mount Ravan's ravine.
+        // Survival: the waves the menu prices buy, or a script (Classic's,
+        // or the instance's waves file), in Mount Ravan's ravine.
         if let Some(kind) = setup.survival {
-            let mut opts = SurvivalOptions::pick(&hunt, kind, SURVIVAL_MAX);
-            opts.starting_budget = setup.pc.survival_budget.max(0) as u32;
-            if setup.pc.survival_fixed_waves != 0 {
-                opts.waves = c2_core::game::WaveList::Scripted;
-            }
+            let waves = crate::survival_setup::wave_setup(&crate::instance_rules::get());
+            let mut opts = SurvivalOptions::pick_with(&hunt, kind, SURVIVAL_MAX, &waves);
+            opts.starting_budget = setup.survival_budget;
             hunt.start_survival(area, opts);
         }
         hunt.clock = local_clock();
@@ -449,6 +447,7 @@ mod radar_lock_tests {
             scuba: false,
             observer: false,
             survival: None,
+            survival_budget: 0,
             hardcore: false,
             reg: 0,
             from_menu: false,

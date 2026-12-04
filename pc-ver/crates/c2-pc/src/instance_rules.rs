@@ -9,6 +9,10 @@
 //! The launcher's "Advanced DHC OS UI: Always On" (`advanced_dhc_ui`) is
 //! applied the same way but is not a [`Lock`]: it fixes that one
 //! presentation switch and nothing else.
+//!
+//! The survival budget lock has no options row: the starting budget is the
+//! launcher's survival setup ([`crate::survival_setup`]), and the only
+//! survival row, Hardcore survival, shows only when the instance offers it.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -57,9 +61,10 @@ pub fn get() -> Rules {
         .unwrap_or_default()
 }
 
-/// The settings field a lock fixes.
-fn field(s: &mut PcSettings, l: Lock) -> &mut i32 {
-    match l {
+/// The settings field a lock fixes (none for the survival budget, which
+/// the hunt reads from the rules: [`crate::survival_setup::budget`]).
+fn field(s: &mut PcSettings, l: Lock) -> Option<&mut i32> {
+    Some(match l {
         Lock::DynamicTime => &mut s.dynamic_time,
         Lock::AdvancedObserver => &mut s.advanced_observer,
         Lock::MultiAmmo => &mut s.multi_ammo,
@@ -67,11 +72,11 @@ fn field(s: &mut PcSettings, l: Lock) -> &mut i32 {
         Lock::Teleport => &mut s.teleport,
         Lock::AllHuntable => &mut s.all_huntable,
         Lock::SecretDinos => &mut s.secret_dinos,
-        Lock::SurvivalBudget => &mut s.survival_budget,
+        Lock::SurvivalBudget => return None,
         Lock::SecretRadar => &mut s.secret_radar,
         Lock::Blood => &mut s.blood,
         Lock::DeathAnimation => &mut s.death_anim,
-    }
+    })
 }
 
 /// The options row the Always On lock fixes.
@@ -142,11 +147,12 @@ pub fn apply(mut s: PcSettings, r: &Rules) -> PcSettings {
         s.dhc_advanced = 1;
     }
     for &(l, v) in &r.locks {
-        *field(&mut s, l) = match l {
-            Lock::SecretDinos => v.clamp(0, 255),
-            Lock::SurvivalBudget => v.max(0),
-            _ => i32::from(v != 0),
-        };
+        if let Some(f) = field(&mut s, l) {
+            *f = match l {
+                Lock::SecretDinos => v.clamp(0, 255),
+                _ => i32::from(v != 0),
+            };
+        }
     }
     s
 }
@@ -159,7 +165,9 @@ pub fn unapply(mut s: PcSettings, own: &PcSettings, r: &Rules) -> PcSettings {
         s.dhc_advanced = own.dhc_advanced;
     }
     for &(l, _) in &r.locks {
-        *field(&mut s, l) = *field(&mut own, l);
+        if let (Some(f), Some(o)) = (field(&mut s, l), field(&mut own, l)) {
+            *f = *o;
+        }
     }
     s
 }
@@ -174,7 +182,6 @@ pub fn lock_of(label: &str) -> Option<Lock> {
         "Teleport (map)" => Lock::Teleport,
         "All dinos huntable" => Lock::AllHuntable,
         "Total number of secret dinos on map" => Lock::SecretDinos,
-        "Survival starting budget" => Lock::SurvivalBudget,
         "Show secret dinosaurs on radar" => Lock::SecretRadar,
         "Blood" => Lock::Blood,
         "Death animation" => Lock::DeathAnimation,
@@ -184,11 +191,11 @@ pub fn lock_of(label: &str) -> Option<Lock> {
 
 /// Whether the options row labelled `label` is hidden (its setting fixed).
 pub fn hides(label: &str) -> bool {
-    hides_with(label, apk_base())
+    hides_with(label, apk_base(), &get())
 }
 
-/// [`hides`] for a game built from the APK (`apk`) or not.
-fn hides_with(label: &str, apk: bool) -> bool {
+/// [`hides`] for a game built from the APK (`apk`) or not, under rules `r`.
+fn hides_with(label: &str, apk: bool, r: &Rules) -> bool {
     if label == RIFLE_SWAY || label == AMMO_COUNT {
         return !apk;
     }
@@ -196,9 +203,12 @@ fn hides_with(label: &str, apk: bool) -> bool {
         return true;
     }
     if label == ADVANCED_DHC_UI {
-        return get().advanced_dhc_ui;
+        return r.advanced_dhc_ui;
     }
-    lock_of(label).is_some_and(|l| get().is_locked(l))
+    if label == crate::survival_setup::HARDCORE_SURVIVAL {
+        return !r.survival_setup.hardcore;
+    }
+    lock_of(label).is_some_and(|l| r.is_locked(l))
 }
 
 #[cfg(test)]
@@ -207,8 +217,8 @@ mod tests {
 
     #[test]
     fn ammo_choice_is_offered_only_in_an_apk_base() {
-        assert!(!hides_with(AMMO_COUNT, true));
-        assert!(hides_with(AMMO_COUNT, false));
+        assert!(!hides_with(AMMO_COUNT, true, &Rules::default()));
+        assert!(hides_with(AMMO_COUNT, false, &Rules::default()));
     }
 
     #[test]
@@ -225,8 +235,8 @@ mod tests {
         // The row appears only in an APK base (this test leaves the global
         // alone: the options tests run beside it).
         assert!(!apk_base() || !hides(RIFLE_SWAY));
-        assert!(!hides_with(RIFLE_SWAY, true));
-        assert!(hides_with(RIFLE_SWAY, false));
+        assert!(!hides_with(RIFLE_SWAY, true, &Rules::default()));
+        assert!(hides_with(RIFLE_SWAY, false, &Rules::default()));
     }
 
     #[test]
@@ -340,8 +350,11 @@ mod tests {
         assert_eq!(unfix_dhc_only(s, &own), own);
     }
 
+    /// Every lock but the survival budget has an options row it hides; the
+    /// budget is the launcher's survival setup and has none in the game.
     #[test]
-    fn every_lock_has_an_options_row() {
+    fn every_lock_but_the_survival_budget_has_an_options_row() {
+        let options = include_str!("menu/options.rs");
         for l in Lock::ALL {
             let label = [
                 "Dynamic time",
@@ -351,17 +364,45 @@ mod tests {
                 "Teleport (map)",
                 "All dinos huntable",
                 "Total number of secret dinos on map",
-                "Survival starting budget",
                 "Show secret dinosaurs on radar",
                 "Blood",
                 "Death animation",
             ]
             .into_iter()
             .find(|n| lock_of(n) == Some(l));
+            if l == Lock::SurvivalBudget {
+                assert!(label.is_none());
+                continue;
+            }
             assert!(label.is_some(), "{l:?}");
             // The label names a row the options screens have.
             let row = format!("\"{}\"", label.unwrap_or_default());
-            assert!(include_str!("menu/options.rs").contains(&row), "{l:?}");
+            assert!(options.contains(&row), "{l:?}");
         }
+        assert_eq!(lock_of("Survival starting budget"), None);
+        assert!(!options.contains("Survival starting budget"));
+        // A locked budget fixes no setting and stores nothing.
+        let r = Rules::parse(b"lock survival_budget 500\n");
+        let own = PcSettings::default();
+        assert_eq!(apply(own, &r), own);
+        assert_eq!(unapply(own, &own, &r), own);
+    }
+
+    /// The one survival row left in the game: shown only when the instance
+    /// offers Hardcore survival, so the player can turn it off.
+    #[test]
+    fn the_hardcore_survival_switch_shows_only_when_the_instance_enables_it() {
+        use crate::survival_setup::HARDCORE_SURVIVAL;
+        let row = format!("\"{HARDCORE_SURVIVAL}\"");
+        assert!(include_str!("menu/options.rs").contains("HARDCORE_SURVIVAL"));
+        assert_eq!(row, "\"Hardcore survival\"");
+        let off = Rules::parse(b"survival\n");
+        assert!(
+            hides_with(HARDCORE_SURVIVAL, false, &off),
+            "not enabled: hidden"
+        );
+        let on = Rules::parse(b"survival\nsurvival_hardcore\n");
+        assert!(!hides_with(HARDCORE_SURVIVAL, false, &on), "enabled: shown");
+        assert!(hides_with(HARDCORE_SURVIVAL, true, &Rules::default()));
     }
 }

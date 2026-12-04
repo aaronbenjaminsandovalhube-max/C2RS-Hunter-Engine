@@ -74,13 +74,7 @@ impl Panel {
 
 /// A row's height on the board: the two labelled sliders take two lines.
 fn row_height(o: &Opt) -> f32 {
-    if matches!(
-        o,
-        Opt::PcSlider(
-            "Total number of secret dinos on map" | "Survival starting budget",
-            _
-        )
-    ) {
+    if matches!(o, Opt::PcSlider("Total number of secret dinos on map", _)) {
         38.0
     } else {
         OPT_ROW

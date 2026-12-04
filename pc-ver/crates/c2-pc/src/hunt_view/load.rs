@@ -109,9 +109,8 @@ impl HuntView {
         if setup.survival.is_some() {
             setup.weapons = 1u128 << shotgun(&res, &menu)?;
         }
-        if setup.pc.survival_budget == 0 {
-            setup.pc.survival_budget = menu.survival_budget.min(i32::MAX as u32) as i32;
-        }
+        setup.survival_budget =
+            crate::survival_setup::budget(&crate::instance_rules::get(), menu.survival_budget);
         let mut hud = Hud::new(gpu);
         let (weapon_infos, weapon_anims, mut weapons) =
             load_weapons(gpu, view.globals(), &mut hud, &huntdat, &res.weapons);

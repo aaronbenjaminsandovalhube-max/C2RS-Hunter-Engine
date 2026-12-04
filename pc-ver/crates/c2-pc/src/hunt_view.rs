@@ -108,6 +108,10 @@ pub struct HuntSetup {
     pub observer: bool,
     /// A survival instead of a hunt (README M13).
     pub survival: Option<SurvivalKind>,
+    /// Survival's starting points: the instance's (the launcher's), else
+    /// the menu's `survival_start`; 0 is automatic. Set as the hunt loads
+    /// ([`crate::survival_setup::budget`]).
+    pub survival_budget: u32,
     /// The instance's hardcore hunt ruleset (`hunt` lines of `_RULES.TXT`)
     /// applies. Off: a regular hunt, whatever the rules file holds.
     pub hardcore: bool,

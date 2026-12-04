@@ -17,7 +17,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 28] = [
+pub(super) const GAME_OPTS: [Opt; 27] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -35,10 +35,7 @@ pub(super) const GAME_OPTS: [Opt; 28] = [
     Opt::PcToggle("Advanced observer mode", |p| &mut p.advanced_observer),
     Opt::PcToggle("Water animals on radar", |p| &mut p.radar_water),
     Opt::PcToggle("Show secret dinosaurs on radar", |p| &mut p.secret_radar),
-    Opt::PcSlider("Survival starting budget", |p| &mut p.survival_budget),
-    Opt::PcToggle("Enable hardcore survival mode", |p| {
-        &mut p.hardcore_survival
-    }),
+    Opt::PcToggle(HARDCORE_SURVIVAL, |p| &mut p.hardcore_survival),
     Opt::PcToggle("Fire reloads when empty", |p| &mut p.fire_reloads_empty),
     Opt::PcToggle(RIFLE_SWAY, |p| &mut p.rifle_sway),
     Opt::PcToggle(AMMO_COUNT, |p| &mut p.ammo_count),
@@ -51,6 +48,10 @@ pub(super) const GAME_OPTS: [Opt; 28] = [
     Opt::PcToggle("Remember last hunt", |p| &mut p.remember_hunt),
     Opt::ClearTrophies,
 ];
+
+/// The switch that turns off the instance's Hardcore survival: shown only
+/// when the instance offers it (the launcher's survival setup).
+pub(super) const HARDCORE_SURVIVAL: &str = crate::survival_setup::HARDCORE_SURVIVAL;
 
 /// The rifle sway switch: shown only in a game built from the Android APK,
 /// whose original has no sway (`instance_rules::apk_base`).
@@ -339,11 +340,7 @@ impl Menu {
                 _ => None,
             });
             if let Some(v) = r.and_then(|r| self.slider_value(r)) {
-                *f(&mut self.pc) = if name == "Survival starting budget" {
-                    v * 10
-                } else {
-                    v
-                };
+                *f(&mut self.pc) = v;
             }
         }
         if let Some(Opt::Slider(name, f)) = self.drag {
@@ -390,8 +387,7 @@ impl Menu {
                     slider(out, x0, r.1 + 4.0, v);
                 }
                 Opt::PcSlider(name, f) => {
-                    let budget = name == "Survival starting budget";
-                    let secret = budget || name == "Total number of secret dinos on map";
+                    let secret = name == "Total number of secret dinos on map";
                     self.text(
                         out,
                         r.0,
@@ -403,9 +399,7 @@ impl Menu {
                     let v = *f(&mut self.pc.clone());
                     let slider_y = r.1 + if secret { 20.0 } else { 4.0 };
                     if secret {
-                        let value = if budget && v == 0 {
-                            "Automatic".into()
-                        } else if v == 0 {
+                        let value = if v == 0 {
                             "Off (selected dinos only)".into()
                         } else {
                             v.to_string()
@@ -413,7 +407,6 @@ impl Menu {
                         self.text(out, r.0, slider_y, 10.0, value_c, &value);
                     }
                     let x0 = r.0 + r.2 - 128.0 - 8.0;
-                    let v = if budget { v / 10 } else { v };
                     slider(out, x0, slider_y, v);
                 }
                 Opt::Toggle(name, labels, f) => {

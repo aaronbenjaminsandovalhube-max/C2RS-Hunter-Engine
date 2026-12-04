@@ -20,8 +20,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Show secret dinosaurs on radar" => {
             "Off (default): the original's radar. On: huntable animals nothing marks show blue."
         }
-        "Survival starting budget" => "Survival points to start with; Automatic from prices.",
-        "Enable hardcore survival mode" => "Adds a night-time survival to the survival modes.",
+        "Hardcore survival" => "On: the night-time survival this game offers. Off: hidden.",
         "Fire reloads when empty" => "Fire reloads an empty weapon that needs a reload.",
         "Rifle sway" => {
             "The aim drifts, as in the PC game; Ctrl or a stick click holds the breath."

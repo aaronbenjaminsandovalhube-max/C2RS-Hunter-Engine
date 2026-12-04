@@ -9,7 +9,7 @@ use c2_core::area::TimeOfDay;
 use c2_core::game::SurvivalKind;
 
 const USAGE: &str = "usage:
-  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival]
+  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival] [--survival-waves FILE]
               [--screen main|stats|hunt|options|credits|register|quit|loading|terminal|terminal-hunt|terminal-prep|terminal-prep-hints|terminal-login|terminal-waiver|terminal-delete|terminal-options|terminal-quit|terminal-manual|terminal-manual-3d]
               [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png]
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
@@ -54,6 +54,7 @@ play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus 
        mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
        (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
        --offer-survival shows survival in the menus (always shown for a game built from an APK);
+       --survival-waves FILE the instance's waves file, for scripted Modded and Hardcore survival;
        --accept-overlay ID uses the folder given as --mods ID=FOLDER for the recipe's pinned overlay
        ID although its files differ (also recipe verify, build and preview)
 mod:   detect prints (or --write saves) an inferred mod.toml; build writes a combined game folder
@@ -103,6 +104,7 @@ const VALUE_FLAGS: &[&str] = &[
     "menu-art",
     "save-instance",
     "survival",
+    "survival-waves",
     "max-picks",
     // c2-pc mod species --combined BUILT_GAME_DIR.
     "combined",
@@ -721,6 +723,8 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     Some("hardcore") => Some(SurvivalKind::Hardcore),
                     Some(v) => bail!("--survival classic|modded|hardcore, not {v:?}"),
                 },
+                // Set from the instance and the menu as the hunt loads.
+                survival_budget: 0,
                 // --hardcore: the instance's hardcore hunt ruleset, if it has one.
                 hardcore: o.has("hardcore"),
                 reg: o.num("player", 0i32)?,
@@ -807,6 +811,10 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             // --offer-survival: survival in the menus (the launcher's switch).
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
+            }
+            // --survival-waves FILE: the instance's scripted waves.
+            if let Some(f) = o.value("survival-waves") {
+                let _ = crate::survival_setup::WAVES_FILE.set(PathBuf::from(f));
             }
             // --dhc-only: locked into the DHC OS menu (Android on a PC base).
             if o.has("dhc-only") {

@@ -399,7 +399,8 @@ impl Menu {
     }
 
     /// APK-independent modes, with Classic hidden for standalone rosters
-    /// and Hardcore only when its setting is on. None unless survival is
+    /// and Hardcore only when the instance offers it (the launcher) and the
+    /// player has not turned it off. None unless survival is
     /// offered (the launcher's switch), so the menus show no survival.
     pub(super) fn survival_modes(&self) -> Vec<SurvivalKind> {
         let mut v = Vec::new();
@@ -410,7 +411,7 @@ impl Menu {
             v.push(SurvivalKind::Classic);
         }
         v.push(SurvivalKind::Modded);
-        if self.pc.hardcore_survival != 0 {
+        if crate::survival_setup::hardcore_offered(&crate::instance_rules::get(), &self.pc) {
             v.push(SurvivalKind::Hardcore);
         }
         v
@@ -474,6 +475,7 @@ impl Menu {
             double_ammo,
             observer,
             survival: None,
+            survival_budget: 0,
             hardcore: false,
             reg,
             from_menu: true,

@@ -95,6 +95,7 @@ fn a_hunts_end_in_both_looks() {
             scuba: false,
             observer: false,
             survival: None,
+            survival_budget: 0,
             hardcore: false,
             reg: 0,
             from_menu,

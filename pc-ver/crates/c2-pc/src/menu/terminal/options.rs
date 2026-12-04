@@ -255,13 +255,10 @@ impl Menu {
                 self.term_slider(out, r, bar, *f(copy));
             }
             Opt::PcSlider(name, f) => {
-                let budget = name == "Survival starting budget";
-                let two = budget || name == "Total number of secret dinos on map";
+                let two = name == "Total number of secret dinos on map";
                 let v = *f(&mut self.pc.clone());
                 if two {
-                    let text = if budget && v == 0 {
-                        "Automatic".into()
-                    } else if v == 0 {
+                    let text = if v == 0 {
                         "Off (selected dinos only)".into()
                     } else {
                         v.to_string()
@@ -273,7 +270,6 @@ impl Menu {
                 } else {
                     label(out, name);
                 }
-                let v = if budget { v / 10 } else { v };
                 let bar = if two { self.sized(20.0, 29.0) } else { bar };
                 self.term_slider(out, r, bar, v);
             }

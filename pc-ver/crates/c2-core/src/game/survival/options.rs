@@ -25,6 +25,33 @@ pub struct SurvivalOptions {
     pub max_wave: usize,
     /// Where the hunter stands and the waves come from.
     pub arena: Arena,
+    /// Who the waves are: bought with points, or the fixed list.
+    pub waves: WaveList,
+    /// The fixed list's animals (character types; [`super::fixed_cast`]):
+    /// Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus, Ceratosaurus
+    /// (`None`: not loaded, left out of its waves).
+    pub cast: [Option<usize>; 5],
+    /// Direct waves ([`super::tuning`]): wave animals hunt from the start,
+    /// keep the hunter as their target and skip collision checks (nothing
+    /// holds them up), leave no blood trail, and their bodies sink. Off:
+    /// fenced waves that find ways round what blocks them.
+    pub direct_waves: bool,
+    /// Classic's hunter and shotgun ([`super::tuning`]): the ravine's spot
+    /// and view, the weapon in hand, no jumping, a narrower view; shots
+    /// spend no shells, spread less, hit harder, do not sway and are
+    /// stopped only by animals.
+    pub classic_hunter: bool,
+}
+
+/// Who a survival's waves are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WaveList {
+    /// Bought from the roster at menu prices, the points growing 10% a round.
+    #[default]
+    Budget,
+    /// A fixed list: 20 waves of five stock animals, then the last for
+    /// ever ([`super::tuning`]).
+    Fixed,
 }
 
 /// Which survival.

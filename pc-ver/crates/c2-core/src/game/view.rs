@@ -155,6 +155,10 @@ impl Hunt {
             || self.player.head_y < crate::player::HEAD_STAND
         {
             (0.0, 0.0)
+        } else if self.classic_hunter() {
+            // Classic survival: the sway held at its least.
+            self.weapons
+                .sway_with(super::survival::tuning::SWAY, self.real_time)
         } else {
             self.weapons.sway(self.real_time)
         }

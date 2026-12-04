@@ -376,10 +376,15 @@ impl Weapons {
 
     /// Sway of the aim (`wpnDAlpha`, `wpnDBeta`).
     pub fn sway(&self, real_time: i32) -> (f32, f32) {
+        self.sway_with(self.shakel, real_time)
+    }
+
+    /// [`Weapons::sway`] for a shake of `shakel`.
+    pub fn sway_with(&self, shakel: f32, real_time: i32) -> (f32, f32) {
         let t = real_time as f32 / 300.0;
         (
-            self.shakel * (t + PI / 2.0).sin() / 200.0,
-            self.shakel * t.sin() / 400.0,
+            shakel * (t + PI / 2.0).sin() / 200.0,
+            shakel * t.sin() / 400.0,
         )
     }
 }

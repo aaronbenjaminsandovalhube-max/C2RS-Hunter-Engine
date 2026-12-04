@@ -103,6 +103,10 @@ pub struct PcSettings {
     /// Hardcore survival offered beside Classic and Modded (1 = on; off by
     /// default, not in the original): endless night, flashlight, radar.
     pub hardcore_survival: i32,
+    /// Survival's waves follow the fixed list (1) instead of being bought
+    /// with points (0, the default). No options row yet: the
+    /// settings file's `survival_fixed_waves` only.
+    pub survival_fixed_waves: i32,
     /// "Map puts the gun away" (1 = on, the default; not in the original,
     /// which opens the map only with the weapon put away).
     pub map_holsters: i32,
@@ -222,6 +226,7 @@ impl Default for PcSettings {
             secret_radar: 0,
             survival_budget: 0,
             hardcore_survival: 0,
+            survival_fixed_waves: 0,
             map_holsters: 1,
             high_end_view: 0,
             pretty_underwater: 1,
@@ -355,6 +360,7 @@ impl PcSettings {
                 "dynamic_time" => s.dynamic_time = i32::from(v != 0),
                 "survival_budget" => s.survival_budget = v.max(0),
                 "hardcore_survival" => s.hardcore_survival = i32::from(v != 0),
+                "survival_fixed_waves" => s.survival_fixed_waves = i32::from(v != 0),
                 "map_holsters" => s.map_holsters = i32::from(v != 0),
                 "pretty_underwater" => s.pretty_underwater = i32::from(v != 0),
                 "classic_filter" => s.classic_filter = i32::from(v != 0),
@@ -436,7 +442,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nsurvival_fixed_waves = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -456,6 +462,7 @@ impl PcSettings {
             s.advanced_observer,
             s.survival_budget,
             s.hardcore_survival,
+            s.survival_fixed_waves,
             s.map_holsters,
             s.high_end_view,
             s.render_scale,
@@ -584,6 +591,14 @@ mod tests {
             PcSettings::parse("survival_budget = 5000").survival_budget,
             5000
         );
+    }
+
+    #[test]
+    fn fixed_survival_waves_are_opt_in() {
+        assert_eq!(PcSettings::default().survival_fixed_waves, 0);
+        let on = PcSettings::parse("survival_fixed_waves = 1\n");
+        assert_eq!(on.survival_fixed_waves, 1);
+        assert!(on.to_text().contains("survival_fixed_waves = 1\n"));
     }
 
     #[test]

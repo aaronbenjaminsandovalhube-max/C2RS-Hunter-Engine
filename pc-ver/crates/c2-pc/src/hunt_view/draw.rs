@@ -308,7 +308,7 @@ impl HuntView {
         };
         let far = self.view.radius as f32 * c2_core::CELL;
         let view = self.view.cam.view();
-        let vp = crate::camera::projection(aspect, far * 1.5, self.hunt.zoom()) * view;
+        let vp = crate::camera::projection(aspect, far * 1.5, self.hunt.view_zoom()) * view;
         let c = vp * glam::Vec4::new(p[0], p[1], p[2], 1.0);
         if c.w > 0.0 {
             let sx = (c.x / c.w + 1.0) * 0.5 * screen.0 as f32;

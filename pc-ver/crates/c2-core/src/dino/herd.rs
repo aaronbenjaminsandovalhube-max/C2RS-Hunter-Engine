@@ -297,7 +297,8 @@ impl Herd {
                     c.set_new_target_place(ctx.area, ctx.rng, 2048.0);
                 }
             }
-            if c.health != 0 && c.blood_ttime != 0 {
+            // Direct survival waves leave no blood trails.
+            if c.health != 0 && c.blood_ttime != 0 && !c.direct_wave {
                 c.blood_ttime = (c.blood_ttime - ctx.dt).max(0);
                 let k = ((20000.0 + c.blood_ttime as f32) / 90000.0).min(1.5);
                 c.blood_time += (ctx.dt as f32 * k) as i32;
@@ -366,7 +367,12 @@ impl Herd {
             let before = self.eco.as_ref().map(|e| e.before(c));
             let height = c.pos[1];
             animate(c, i, sp, ctx, pack, leader, group, carrier);
-            predation::water::sink(c, height, ctx.dt);
+            if !c.direct_wave {
+                predation::water::sink(c, height, ctx.dt);
+            }
+            if c.direct_wave && c.health == 0 {
+                c.sink(ctx.area, ctx.dt);
+            }
             if let (Some(e), Some(b)) = (self.eco.as_ref(), before) {
                 e.after_step(i, b, &mut self.chars, ctx.rng);
             }

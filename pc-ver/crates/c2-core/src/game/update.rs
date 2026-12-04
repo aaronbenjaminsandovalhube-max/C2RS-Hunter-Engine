@@ -67,6 +67,8 @@ impl Hunt {
             let mut controls = input.controls;
             controls.run &= self.weapons.state == WeaponState::Hidden
                 || self.weapons.mee().is_some_and(|m| m.can_run);
+            // Classic survival has no jumping.
+            controls.jump &= !self.classic_hunter();
             // The hunter relationship: running is a threat near an animal.
             if let Some(t) = self.herd.trust.as_deref_mut() {
                 let moving = controls.forward

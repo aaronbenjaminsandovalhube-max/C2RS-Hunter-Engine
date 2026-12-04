@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- Survival: wave animals hunt from the start and never give up, keep the hunter as their target, skip
+  collision checks (they go straight through trees, rocks and slopes), leave no blood trail, and their
+  bodies sink after 4 s (every kind). Classic's hunter starts on the ravine's spot with the shotgun in
+  hand, cannot jump, has a narrower view, and his shots spend no shells, spread less, hit three times
+  as hard and pass through the ground and objects.
+
+### Added
+
+- Survival: a fixed wave list beside the budget waves (`survival_fixed_waves = 1` in `c2rs.cfg`; no
+  menu row yet).
 ## 0.8.6 — 2026-12-04
 
 The release after the v0.8.4 review. It ships updated bundled recipes, a reference for the recipe file

@@ -591,7 +591,7 @@ impl HuntView {
         // Original yaw/pitch conventions are mirrored relative to the fly cam.
         self.view.cam.yaw = -alpha;
         self.view.cam.pitch = -beta;
-        self.view.zoom = self.hunt.zoom();
+        self.view.zoom = self.hunt.view_zoom();
         self.audio.set_camera(pos, alpha);
         let ship = &self.hunt.ship;
         let engine = (ship.state != -1).then_some(ship.pos);

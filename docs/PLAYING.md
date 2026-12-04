@@ -447,6 +447,13 @@ has one, else its third weapon; the hunter's spot and the waves' approach are th
 map (dry, walkable ground near its centre). Movement remains
 enabled. Console memory and wave limits still apply.
 
+Wave animals come hunting at once and never give up, go straight for the hunter through trees, rocks
+and steep ground, leave no blood trail, and their bodies sink after 4 s. In Classic the hunter starts
+on the ravine's spot with the shotgun already in hand, cannot jump, has a narrower view, and his shots
+spend no shells, spread less, hit three times as hard and are stopped only by animals. A fixed wave
+list (20 waves of five stock animals, then the last for ever) can replace the budget waves:
+`survival_fixed_waves = 1` in `c2rs.cfg` (PC; no menu row yet).
+
 **Hardcore survival** (PC; off by default, not part of the original game): turn on Game options >
 "Enable hardcore survival mode" and a third choice appears. It has Modded's waves, but at a night
 that never ends, as pitch black as the dynamic day cycle's midnight, with the flashlight, the radar

@@ -1,6 +1,6 @@
 //! Roster eligibility for the rewritten survival modes.
 
-use super::{Arena, SurvivalKind, SurvivalOptions};
+use super::{Arena, SurvivalKind, SurvivalOptions, WaveList};
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
@@ -105,24 +105,58 @@ impl SurvivalOptions {
     }
 
     /// Whether the initial budget can buy at least one loaded animal (with
-    /// the floor: whether the roster has one and a wave may hold it).
+    /// the floor: whether the roster has one and a wave may hold it). The
+    /// fixed list: whether one of its animals is in the roster.
     pub fn budget_ready(&self) -> bool {
-        self.max_wave > 0 && self.roster.iter().any(|(_, c)| *c <= self.initial_budget())
+        self.max_wave > 0
+            && match self.waves {
+                WaveList::Budget => self.roster.iter().any(|(_, c)| *c <= self.initial_budget()),
+                WaveList::Fixed => self.cast.iter().any(Option::is_some),
+            }
     }
 
     /// The survival `kind` for a hunt: every loaded animal that can attack
     /// and has a menu price (Classic: the stock animals only), from Mount
-    /// Ravan's ravine, with unlimited ammunition.
+    /// Ravan's ravine, with unlimited ammunition. Waves bought with points;
+    /// direct waves, and Classic's own hunter and shotgun.
     pub fn pick(hunt: &Hunt, kind: SurvivalKind, max_wave: usize) -> Self {
+        let roster = roster(&hunt.herd.species, kind);
         Self {
             kind,
-            roster: roster(&hunt.herd.species, kind),
+            cast: fixed_cast(&hunt.herd.species, &roster),
+            roster,
             max_wave,
             unlimited: true,
             arena: Arena::ravine(),
             starting_budget: 0,
+            waves: WaveList::Budget,
+            direct_waves: true,
+            classic_hunter: kind == SurvivalKind::Classic,
         }
     }
+}
+
+/// The model file a species' stock identity is checked by: a variant
+/// member's own file name.
+fn identity_file(sp: &Species) -> &str {
+    if sp.variant.is_some() {
+        sp.info.file.rsplit('/').next().unwrap_or(&sp.info.file)
+    } else {
+        &sp.info.file
+    }
+}
+
+/// The fixed list's animals in `roster` (character types), in
+/// [`super::tuning`]'s order: each the first with that stock identity.
+pub fn fixed_cast(species: &[Species], roster: &[(usize, u32)]) -> [Option<usize>; 5] {
+    super::tuning::CAST.map(|(name, file)| {
+        roster.iter().map(|&(i, _)| i).find(|&i| {
+            species.get(i).is_some_and(|sp| {
+                sp.info.name.trim().eq_ignore_ascii_case(name)
+                    && identity_file(sp).trim().eq_ignore_ascii_case(file)
+            })
+        })
+    })
 }
 
 /// The animals survival `kind` may send (character types) with their prices.
@@ -141,14 +175,7 @@ pub fn roster(species: &[Species], kind: SurvivalKind) -> Vec<(usize, u32)> {
             let cost = u32::try_from(sp.hunt_price?).ok()?;
             (can_attack(sp)
                 && (kind != SurvivalKind::Classic
-                    || classic_identity(
-                        &sp.info.name,
-                        if sp.variant.is_some() {
-                            sp.info.file.rsplit('/').next().unwrap_or(&sp.info.file)
-                        } else {
-                            &sp.info.file
-                        },
-                    )))
+                    || classic_identity(&sp.info.name, identity_file(sp))))
             .then_some((i, cost))
         })
         .collect()

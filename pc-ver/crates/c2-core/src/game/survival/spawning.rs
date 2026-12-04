@@ -6,6 +6,7 @@ use crate::portable_math::FloatMath;
 
 use super::navigation::Flow;
 use super::options::WAVE_HEALTH;
+use super::tuning;
 use crate::area::Area;
 use crate::dino::{find_vector_alpha, Character};
 use crate::game::Hunt;
@@ -31,11 +32,25 @@ impl Hunt {
     /// PC map's mountain sides: spots with a way down to the hunter, near
     /// his height, first.
     pub(super) fn spawn_in_box(&mut self, area: &Area, ctype: usize, n: u32, b: [f32; 4]) {
+        let r = |rng: &mut MsRand, h: f32| (rng.r_rand(20000) as f32 / 10000.0 - 1.0) * h;
+        // Direct waves: a few random spots for ground flat enough and clear
+        // of big objects; else the last tried.
+        if self.survival.as_ref().is_some_and(|s| s.opts.direct_waves) {
+            let mut p = (b[0], b[1]);
+            for _ in 0..tuning::SPAWN_TRIES {
+                p = (b[0] + r(&mut self.rng, b[2]), b[1] + r(&mut self.rng, b[3]));
+                let mut v = [p.0, 0.0, p.1];
+                if !crate::dino::check_place_collision_survival(area, &mut v) {
+                    break;
+                }
+            }
+            self.add_wave_animal(area, ctype, n, p);
+            return;
+        }
         let flow = self.wave_flow(area);
         let mut why = Rejects::default();
         for strict in [true, false] {
             for _ in 0..32 {
-                let r = |rng: &mut MsRand, h: f32| (rng.r_rand(20000) as f32 / 10000.0 - 1.0) * h;
                 let (x, z) = (b[0] + r(&mut self.rng, b[2]), b[1] + r(&mut self.rng, b[3]));
                 if self.spawn_spot(area, (x, z), &flow, strict, &mut why) {
                     self.add_wave_animal(area, ctype, n, (x, z));
@@ -150,10 +165,25 @@ impl Hunt {
             ..Default::default()
         };
         c.reset(sp, &mut self.rng, self.opts.opt_agres);
-        c.health = c.health.clamp(1, WAVE_HEALTH);
+        let (direct_waves, classic_hunter) = self.survival.as_ref().map_or((false, false), |s| {
+            (s.opts.direct_waves, s.opts.classic_hunter)
+        });
+        // Classic's shotgun hits three times as hard: each animal keeps its
+        // own health, up to the strongest of the fixed list's.
+        let most = if classic_hunter {
+            tuning::WAVE_HEALTH
+        } else {
+            WAVE_HEALTH
+        };
+        c.health = c.health.clamp(1, most);
         c.wave = n;
         c.state = 2;
-        c.afraid_time = 60_000;
+        c.afraid_time = if direct_waves {
+            tuning::ALERT_MS
+        } else {
+            60_000
+        };
+        c.direct_wave = direct_waves;
         c.aware_hunter = true;
         (c.tgx, c.tgz) = (hx, hz);
         self.herd.chars.push(c);

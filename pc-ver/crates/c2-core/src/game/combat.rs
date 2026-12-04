@@ -6,10 +6,11 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
+use super::survival::tuning;
 use super::{weapon_anim, Bullet, GameEvent, Hunt, WeaponInfo, WeaponState};
 use crate::area::Area;
 use crate::dino::{ai, PI};
-use crate::trace::{trace_shot, Hit};
+use crate::trace::{trace_shot_world, Hit};
 use c2_formats::car::Car;
 
 impl Hunt {
@@ -92,9 +93,15 @@ impl Hunt {
             };
             (v, l)
         });
+        // Classic survival's shotgun: a quarter of the spread.
+        let spread = if self.classic_hunter() {
+            tuning::SPREAD_K
+        } else {
+            1.0
+        };
         for _ in 0..=info.trace_c.max(0) {
-            let ra = self.rng.si_rand(128) as f32 * 0.0001 * (2.0 - prec);
-            let rb = self.rng.si_rand(128) as f32 * 0.0001 * (2.0 - prec);
+            let ra = self.rng.si_rand(128) as f32 * 0.0001 * (2.0 - prec) * spread;
+            let rb = self.rng.si_rand(128) as f32 * 0.0001 * (2.0 - prec) * spread;
             let (sa, ca) = (alpha + da + ra).sin_cos();
             let (sb, cb) = (beta + db + rb).sin_cos();
             let nv = [sa * cb, -sb, -ca * cb];
@@ -133,10 +140,13 @@ impl Hunt {
                 self.opts.view_r as f32 * 200.0 * info.loud * hush,
             );
         }
-        if chambers {
-            self.weapons.chambered[cur] -= 1;
-        } else {
-            self.weapons.shots_left[cur] -= 1;
+        // Classic survival's shotgun spends no shells.
+        if !self.classic_hunter() {
+            if chambers {
+                self.weapons.chambered[cur] -= 1;
+            } else {
+                self.weapons.shots_left[cur] -= 1;
+            }
         }
         self.auto_swap_kind();
     }
@@ -155,6 +165,11 @@ impl Hunt {
         out: &mut Vec<GameEvent>,
     ) {
         let (chars, species) = (&self.herd.chars, &self.herd.species);
+        // Classic survival: only animals stop a round.
+        let world = !self.classic_hunter();
+        let trace_shot = |area, chars, species, cars, a, b| {
+            trace_shot_world(area, chars, species, cars, a, b, world)
+        };
         let res = if !info.fall {
             trace_shot(area, chars, species, cars, a, b)
         } else {
@@ -246,6 +261,12 @@ impl Hunt {
         if self.herd.chars[index].health == 0 {
             return;
         }
+        // Classic survival's shotgun: three times as hard.
+        let damage = if self.classic_hunter() {
+            power * tuning::DAMAGE_K
+        } else {
+            power
+        };
         self.tally.hit(weapon, shot);
         // The hunter relationship: hitting an animal makes it and its herd
         // hostile (scoring is unchanged).
@@ -265,7 +286,7 @@ impl Hunt {
         if mortal {
             c.health = 0;
         } else {
-            c.health -= power as i32;
+            c.health -= damage as i32;
         }
         c.health = c.health.max(0);
         let mee = self
@@ -360,7 +381,9 @@ impl Hunt {
                     0.0,
                 );
             }
-            let res = trace_shot(area, &self.herd.chars, &self.herd.species, cars, b.pos, to)
+            let world = !self.classic_hunter();
+            let chars = &self.herd.chars;
+            let res = trace_shot_world(area, chars, &self.herd.species, cars, b.pos, to, world)
                 // A harpoon goes through the surface.
                 .filter(|(h, _)| !(m.harpoon && matches!(h, Hit::Water)));
             if let Some((hit, pos)) = res {

@@ -123,10 +123,14 @@ impl HuntView {
         if let Some(s) = &hunt.effects.snow {
             tracing::info!("snow: {} flakes", s.kind.dens);
         }
-        // Survival: the waves the menu prices buy, in Mount Ravan's ravine.
+        // Survival: the waves the menu prices buy (or the fixed list), in
+        // Mount Ravan's ravine.
         if let Some(kind) = setup.survival {
             let mut opts = SurvivalOptions::pick(&hunt, kind, SURVIVAL_MAX);
             opts.starting_budget = setup.pc.survival_budget.max(0) as u32;
+            if setup.pc.survival_fixed_waves != 0 {
+                opts.waves = c2_core::game::WaveList::Fixed;
+            }
             hunt.start_survival(area, opts);
         }
         hunt.clock = local_clock();

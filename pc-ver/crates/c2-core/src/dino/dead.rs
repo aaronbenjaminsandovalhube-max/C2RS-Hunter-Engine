@@ -15,7 +15,21 @@ use alloc::{
     vec::Vec,
 };
 
-use super::{delta_func, Character, Ctx, Species};
+use super::{delta_func, Character, Ctx, Species, SINK_AFTER_MS};
+use crate::area::Area;
+
+impl Character {
+    /// A direct survival wave animal's body: from [`SINK_AFTER_MS`] after
+    /// it died, it goes down into the ground 128 units
+    /// a second (until the survival removes it, at [`super::SUNK_MS`]).
+    pub fn sink(&mut self, area: &Area, dt: i32) {
+        self.dead_ms = self.dead_ms.saturating_add(dt.max(0));
+        if self.dead_ms > SINK_AFTER_MS {
+            let ground = area.land_height(self.pos[0], self.pos[2]);
+            self.pos[1] = ground - (self.dead_ms - SINK_AFTER_MS) as f32 * 0.128;
+        }
+    }
+}
 
 /// `slp = None`: the species can't be tranquilized.
 pub fn animate(

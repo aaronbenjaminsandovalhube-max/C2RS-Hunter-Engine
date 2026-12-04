@@ -1,11 +1,13 @@
-use super::support::{info, setup};
+use super::support::{info, setup, weapon_ticks};
 use crate::dino::{ai, Character, Species};
+use crate::game::survival::tuning;
 use crate::game::{
-    dangerous, Arena, GameEvent, Hunt, HuntInput, SurvivalKind, SurvivalOptions, MAX_HEALTH,
-    WAVE_HEALTH,
+    dangerous, Arena, GameEvent, Hunt, HuntInput, SurvivalKind, SurvivalOptions, WaveList,
+    WeaponState, MAX_HEALTH, WAVE_HEALTH,
 };
 #[cfg(not(feature = "std"))]
 use alloc::{string::String, vec, vec::Vec};
+use c2_formats::car::Car;
 
 #[test]
 fn variant_replacements_and_survival_waves_use_the_same_selector() {
@@ -422,6 +424,228 @@ fn survival_free_animals_keep_their_price_and_are_bounded_by_wave_cap() {
     assert_eq!(hunt.herd.chars.len(), 3);
 }
 
+/// The fixed list's five stock animals, priced: character types 2
+/// (Chasmosaurus) to 6 (Ceratosaurus).
+fn stock_five(hunt: &mut Hunt, car: &Car) {
+    for (name, file, ai_id) in [
+        ("Chasmosaurus", "chasmosa.car", ai::CHASM),
+        ("Allosaurus", "allo.car", ai::ALLO),
+        ("Velociraptor", "velo2.car", ai::VELO),
+        ("Spinosaurus", "spino.car", ai::SPINO),
+        ("Ceratosaurus", "cerato1.car", ai::CERAT),
+    ] {
+        let mut i = info(ai_id);
+        i.name = name.into();
+        i.file = file.into();
+        let mut sp = Species::new(i, car);
+        sp.hunt_price = Some(10);
+        hunt.herd.species.push(sp);
+    }
+}
+
+#[test]
+fn the_fixed_wave_list_comes_in_order_and_its_bodies_sink_away() {
+    let (area, mut hunt, car) = setup(false);
+    stock_five(&mut hunt, &car);
+    let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 12);
+    assert_eq!(opts.cast, [Some(2), Some(3), Some(4), Some(5), Some(6)]);
+    assert!(opts.direct_waves && opts.classic_hunter);
+    assert_eq!(opts.waves, WaveList::Budget, "budget waves by default");
+    opts.waves = WaveList::Fixed;
+    opts.arena = open_arena();
+    assert!(opts.budget_ready());
+    hunt.start_survival(&area, opts);
+    let cars = [Some(&car); 7];
+    let mut out = Vec::new();
+    let mut waves: Vec<Vec<usize>> = Vec::new();
+    // Every wave shot down as it comes, for 13 s.
+    for t in 1..=1300 {
+        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+        let n = hunt.wave();
+        if n as usize > waves.len() {
+            let w = hunt.herd.chars.iter().filter(|c| c.wave == n);
+            waves.push(w.map(|c| c.ctype).collect());
+            assert!(hunt
+                .herd
+                .chars
+                .iter()
+                .filter(|c| c.wave == n)
+                .all(|c| c.direct_wave && c.state != 0 && c.afraid_time == tuning::ALERT_MS));
+        }
+        while let Some(i) = hunt
+            .herd
+            .chars
+            .iter()
+            .position(|c| c.wave > 0 && c.health > 0)
+        {
+            hunt.debug_bag(&area, i, &mut out);
+        }
+        // Wave 1 fell at 0.5 s: on the ground at 4 s, sunk 4 s later.
+        let sunk = |hunt: &Hunt| {
+            let c = hunt.herd.chars.iter().find(|c| c.wave == 1)?;
+            Some(area.land_height(c.pos[0], c.pos[2]) - c.pos[1])
+        };
+        if t == 400 {
+            assert!(sunk(&hunt).is_some_and(|d| d.abs() < 1.0));
+        }
+        if t == 850 {
+            assert!(sunk(&hunt).is_some_and(|d| (d - 512.0).abs() < 8.0));
+        }
+    }
+    assert_eq!(
+        waves[..5],
+        [
+            vec![2, 2],
+            vec![2, 2, 2],
+            vec![2, 2, 3],
+            vec![2, 2, 3, 3],
+            vec![2, 2, 3, 4]
+        ]
+    );
+    // One every 2 s from 0.5 s.
+    assert_eq!(hunt.wave(), 7);
+    assert!(out
+        .iter()
+        .any(|e| matches!(e, GameEvent::Message(m) if m == "Wave 1")));
+    assert!(hunt.herd.chars.iter().all(|c| c.wave != 1), "gone at 12 s");
+    assert!(hunt.herd.chars.iter().any(|c| c.wave == 2));
+}
+
+#[test]
+fn direct_waves_come_from_afar_straight_through_a_wall() {
+    let (mut area, mut hunt, car) = setup(false);
+    stock_five(&mut hunt, &car);
+    // The box 92 cells off (beyond every hunter's give-up distance), a
+    // steep no-way wall across the way, with room round it.
+    let arena = Arena {
+        hunter: [512.0 * 256.0, 512.0 * 256.0],
+        spawn: [512.0 * 256.0, 420.0 * 256.0, 512.0, 512.0],
+        ..Arena::ravine()
+    };
+    for z in 440..=441 {
+        for x in 490..=534 {
+            let i = crate::area::idx(x, z);
+            area.map.height[i] = 200;
+            area.map.flags[i] |= crate::area::cell_flags::NO_WAY;
+        }
+    }
+    let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Modded, 12);
+    // Chasmosaurus and Velociraptor.
+    opts.roster = vec![(2, 10), (4, 10)];
+    opts.starting_budget = 20;
+    opts.arena = arena;
+    hunt.start_survival(&area, opts);
+    assert_eq!(hunt.survival.as_ref().map(|s| s.opts.arena), Some(arena));
+    let cars = [Some(&car); 7];
+    let mut out = Vec::new();
+    for _ in 0..850 {
+        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    }
+    let wave: Vec<&Character> = hunt.herd.chars.iter().filter(|c| c.wave == 1).collect();
+    assert_eq!(wave.len(), 2);
+    for c in wave {
+        assert!(
+            c.pos[2] > 442.0 * 256.0,
+            "through the wall: {}",
+            c.pos[2] / 256.0
+        );
+        assert!(c.state != 0 && c.afraid_time > tuning::ALERT_MS - 10_000);
+        assert_eq!((c.tgx, c.tgz), (hunt.player.x, hunt.player.z));
+    }
+}
+
+#[test]
+fn the_classic_hunter_starts_ready_cannot_jump_and_shoots_through_hills() {
+    let (mut area, mut hunt, car) = setup(false);
+    hunt.start_survival(
+        &area,
+        SurvivalOptions {
+            direct_waves: true,
+            classic_hunter: true,
+            unlimited: true,
+            ..Default::default()
+        },
+    );
+    // The ravine's spot and view, the weapon in hand.
+    let p = &hunt.player;
+    assert_eq!((p.x, p.z), (89330.13, 65388.617));
+    assert_eq!(
+        (p.alpha, p.beta),
+        (tuning::HUNTER_ALPHA, tuning::HUNTER_BETA)
+    );
+    assert_eq!(hunt.weapons.state, WeaponState::Ready);
+    // A narrower view: 0.72 of the angle.
+    let half = |zoom: f32| libm::atanf(0.6 / zoom);
+    assert!((half(hunt.view_zoom()) - 0.72 * half(1.0)).abs() < 1e-4);
+    assert_eq!(hunt.zoom(), 1.0);
+    let (da, db) = hunt.weapon_sway();
+    assert!(da.abs() <= 0.001 && db.abs() <= 0.0005);
+    // No jumping.
+    let y = hunt.player.y;
+    let jump = HuntInput {
+        controls: crate::player::Controls {
+            jump: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    for _ in 0..30 {
+        hunt.tick(&area, &[None, Some(&car)], &jump, 10, &mut out);
+    }
+    assert!((hunt.player.y - y).abs() < 1.0);
+    assert!(!out
+        .iter()
+        .any(|e| matches!(e, GameEvent::Player(crate::player::PlayerEvent::Jump))));
+    // An animal 3000 ahead, a hill half way: Classic's rounds
+    // go through the hill, hit three times as hard and spend nothing.
+    hunt.player.beta = 0.0;
+    let (sa, ca) = hunt.player.alpha.sin_cos();
+    let (hx, hz) = (hunt.player.x, hunt.player.z);
+    let ahead = |d: f32| (hx + sa * d, hz - ca * d);
+    let (x, z) = ahead(3000.0);
+    let mut c = Character {
+        ctype: 1,
+        alpha: crate::dino::PI / 2.0 + hunt.player.alpha,
+        pos: [x, area.land_height(x, z), z],
+        ..Default::default()
+    };
+    c.reset(&hunt.herd.species[1], &mut hunt.rng, 128);
+    (c.wave, c.health) = (1, 18);
+    hunt.herd.chars.push(c);
+    let (x, z) = ahead(1500.0);
+    let (cx, cz) = ((x / 256.0) as usize, (z / 256.0) as usize);
+    for dz in 0..3 {
+        for dx in 0..3 {
+            area.map.height[crate::area::idx(cx + dx - 1, cz + dz - 1)] = 60;
+        }
+    }
+    let cars = [Some(&car), Some(&car)];
+    let fire = HuntInput {
+        fire: true,
+        ..Default::default()
+    };
+    let left = hunt.weapons.shots_left[0];
+    let mut ev = Vec::new();
+    weapon_ticks(&mut hunt, &area, &cars, fire, 1, &mut ev);
+    assert_eq!(hunt.herd.chars[0].health, 18 - 3 * 4, "rifle power 4, x3");
+    assert_eq!(hunt.weapons.shots_left[0], left);
+    // Without them, the hill stops the round.
+    hunt.survival.as_mut().unwrap().opts.classic_hunter = false;
+    weapon_ticks(&mut hunt, &area, &cars, HuntInput::default(), 50, &mut ev);
+    ev.clear();
+    weapon_ticks(&mut hunt, &area, &cars, fire, 1, &mut ev);
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        GameEvent::Impact {
+            hit: crate::trace::Hit::Ground,
+            ..
+        }
+    )));
+    assert_eq!(hunt.herd.chars[0].health, 6);
+    assert_eq!(hunt.weapons.shots_left[0], left - 1);
+}
+
 /// Flat test ground: the hunter in the middle, the box 16 cells north.
 fn open_arena() -> Arena {
     Arena {
@@ -515,4 +739,66 @@ fn survival_wave_spawns_on_every_original_map() {
             "AREA{n}: no wave animal placed"
         );
     }
+}
+
+/// Direct waves on Mount Ravan, objects and all
+/// (`C2_ORIGINAL_HUNTDAT`; skipped without it): wave 1's Chasmosaurs come
+/// straight from the box to the hunter, over ground the engine's own
+/// collision would refuse, and get him.
+#[cfg(feature = "std")]
+#[test]
+fn direct_waves_reach_the_hunter_on_mount_ravan() {
+    use crate::area::{Area, TimeOfDay};
+    let Ok(root) = std::env::var("C2_ORIGINAL_HUNTDAT") else {
+        return;
+    };
+    let path = |ext: &str| std::path::Path::new(&root).join(format!("AREAS/AREA5.{ext}"));
+    let (Ok(m), Ok(r)) = (std::fs::read(path("MAP")), std::fs::read(path("RSC"))) else {
+        return;
+    };
+    let area = Area::new(
+        c2_formats::map::parse(&m).unwrap(),
+        c2_formats::rsc::parse(&r).unwrap(),
+        TimeOfDay::Day,
+    );
+    let (_, mut hunt, car) = setup(false);
+    stock_five(&mut hunt, &car);
+    let mut opts = SurvivalOptions::pick(&hunt, SurvivalKind::Classic, 12);
+    opts.waves = WaveList::Fixed;
+    hunt.start_survival(&area, opts);
+    assert_eq!(
+        hunt.survival.as_ref().map(|s| s.opts.arena),
+        Some(Arena::ravine())
+    );
+    let cars = [Some(&car); 7];
+    let mut out = Vec::new();
+    let mut refused = 0;
+    let mut ms = 0;
+    while hunt.death.is_none() && ms < 30_000 {
+        hunt.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+        ms += 10;
+        for c in hunt
+            .herd
+            .chars
+            .iter()
+            .filter(|c| c.wave == 1 && c.health > 0)
+        {
+            let mut p = c.pos;
+            if crate::dino::check_place_collision(&area, &mut p, true, true) {
+                refused += 1;
+            }
+        }
+    }
+    let by = hunt
+        .death
+        .and_then(|d| d.killer)
+        .and_then(|i| hunt.herd.chars.get(i));
+    std::println!(
+        "Mount Ravan: wave 1 got the hunter at {ms} ms; {refused} steps on refused ground"
+    );
+    assert!(by.is_some_and(|c| c.wave == 1 && c.ctype == 2), "{ms} ms");
+    assert!(
+        refused > 0,
+        "nothing in the way: no test of passing through"
+    );
 }

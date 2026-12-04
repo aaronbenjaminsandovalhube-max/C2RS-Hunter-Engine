@@ -97,7 +97,7 @@ impl HuntView {
         self.view.cam.pos = Vec3::from(pos);
         self.view.cam.yaw = -alpha;
         self.view.cam.pitch = -beta;
-        self.view.zoom = self.hunt.zoom();
+        self.view.zoom = self.hunt.view_zoom();
         self.view
             .update(gpu, TICK_MS as f32 / 1000.0, &Input::default());
     }

@@ -1,5 +1,37 @@
 # Decisions and deviations
 
+## 2026-12-04 — Survival: direct waves, Classic's hunter, a fixed wave list
+
+Wave animals walked round trees and rocks along ways found for them, inside a fence, and could still
+hang on the ravine's walls. Survival's waves now come straight on, and Classic gets its own hunter and
+shotgun (`game/survival/tuning.rs`).
+
+- **Direct waves, every kind** (`SurvivalOptions::direct_waves`, on in `pick`): wave animals come
+  hunting, alert for 10,000 s (they never calm down), keep the hunter as their target every step and
+  never give up however far (the Chasmosaurus charges too). They skip collision checks:
+  `Character::direct_wave` makes `look_for_a_way*` and `move_character*` find every way free, so they
+  go straight through trees, rocks and steep ground (no fence, no `Flow` ways, no lure). No blood
+  trails. A body lies 4 s, then sinks 128 units a second and is removed at 12 s (`dead_ms`; it no longer
+  goes when the next wave comes). Spots: 33 random tries in the box for ground within 200 of the spot's
+  at 164 units round it and clear of big objects, the cells' water and no-way flags not looked at; the
+  last spot when none is good.
+- **Classic's hunter and shotgun** (`classic_hunter`): the ravine's spot with a set view (yaw -14.8°,
+  6.6° down), the weapon already in hand, no jumping, a field of view 0.72 of the usual angle
+  (`Hunt::view_zoom`; the PC frontend uses it, the 3DS and Wii U renderers still take `zoom`). Shots
+  spend no shells, spread a quarter as much, do three times the damage, do not sway (the sway held at
+  its least, 0.2) and are stopped only by animals: the trace skips the ground, water and objects
+  (`trace_shot_world`). A wave animal's health is its own up to 18 instead of 3, since the shotgun
+  hits harder.
+- **The fixed wave list** (`WaveList::Fixed`, beside the budget waves; `budget_ready` checks either):
+  20 fixed waves of Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus and Ceratosaurus (2 to 8
+  animals), then the last for ever; the five are found in the roster by stock identity (`fixed_cast`).
+  PC: the settings file's `survival_fixed_waves = 1`. **Not in the menus yet**: the DHC OS GAME tab has
+  no room for another row (`tabs_show_every_row_once_inside_the_panel`), so where it goes (an options
+  row, a survival chooser entry, the launcher) is the owner's call. Consoles keep the budget waves.
+- **Modded and Hardcore** get direct waves but keep their own hunter, shotgun and health cap (3).
+  Turning `direct_waves` off brings back the fence and ways (`wave_ways`), unchanged.
+- **Not done**: a survival score (a kill's species score x5, x3 for a very long shot, x2 point blank;
+  accuracy % x waves at the end) — the survival HUD shows no score.
 Finding an entry: the first part runs newest first, down to 2026-10-17. Later entries were also added at
 the end of the file, where they run oldest first, some titled by task ID instead of date. Search for the
 date, task ID or feature, or use the outline button above the file on GitHub. `pc-ver/(testing)/` paths

@@ -294,4 +294,57 @@ mod tests {
         assert_eq!(at(2, 16), 0);
         assert_eq!(at(61, 16), 0);
     }
+
+    /// A mesh of several overlapping faces and a patterned texture.
+    fn sample_mesh() -> Mesh {
+        let v = |x: f32, y: f32, z: f32| Vertex {
+            x,
+            y,
+            z,
+            owner: 0,
+            hide: 0,
+        };
+        let face = |v: [i32; 3], tu: [i32; 3], tv: [i32; 3], flags: u16| MeshFace {
+            v,
+            tu,
+            tv,
+            flags,
+            dmask: 0,
+            distant: 0,
+            next: 0,
+            group: 0,
+            reserved: [0; 12],
+        };
+        Mesh {
+            vertices: vec![
+                v(0.0, 0.0, 50.0),
+                v(0.0, 0.0, -50.0),
+                v(0.0, 40.0, 0.0),
+                v(30.0, 10.0, 10.0),
+                v(-30.0, 20.0, -10.0),
+            ],
+            faces: vec![
+                face([0, 1, 2], [25, 230, 128], [25, 25, 230], 0),
+                face([0, 3, 2], [10, 200, 100], [30, 40, 250], 4),
+                face([1, 4, 2], [60, 70, 80], [20, 200, 90], 0),
+                face([0, 1, 9], [0, 0, 0], [0, 0, 0], 0),
+            ],
+            texture: (0..MODEL_TEXTURE_SIZE * MODEL_TEXTURE_SIZE)
+                .map(|i| ((i * 2654435761usize >> 7) & 0x7FFF) as u16)
+                .collect(),
+        }
+    }
+
+    fn fnv(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+        })
+    }
+
+    #[test]
+    fn existing_portraits_stay_byte_identical() {
+        let px = render(&sample_mesh(), 96, 64, 0.7).unwrap_or_default();
+        assert_eq!(px.len(), 96 * 64 * 4);
+        assert_eq!(fnv(&px), 9836172607548350761, "portrait output changed");
+    }
 }

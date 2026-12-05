@@ -19,7 +19,7 @@ revision only: nothing was published to download.
 | 0.7.1 | 2026-11-17 | yes | 2026-11-18 | yes | [notes](v0.7.1.md) |
 | 0.8.0 | 2026-11-18 | no | none | no | [draft](v0.8.0.md), never published; shipped in 0.8.4 |
 | 0.8.4 | 2026-11-27 | yes | 2026-11-29 | yes (with `SHA256SUMS`) | [notes](v0.8.4.md) |
-| 0.8.6 | 2026-11-29 | not yet | not yet | not yet | [notes](v0.8.6.md), release candidate |
+| 0.8.6 | 2026-12-05 | yes | 2026-12-05 | yes (checksums in the notes) | [notes](v0.8.6.md) |
 
 ## Gaps
 

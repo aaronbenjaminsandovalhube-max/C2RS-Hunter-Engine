@@ -10417,3 +10417,21 @@ on every machine; the global file stays the player's default for models no insta
   0x70/255 for it, as the PC and the 3DS do. The weapon's vertices are ordered with the solid and keyed faces first;
   `c2_weapon_transparent_start()` marks where the blended ones begin, and `main.c` draws them second with source-alpha
   blending and depth writes off. World objects ignore the alpha (blending stays off for them).
+
+## 2026-12-05 — Wii U: the scope frame model covers the screen
+
+- **Finding.** On hardware (vanilla and Fallen Kings sniper, no `SCOPE.RGBA`)
+  the frame model drew as a rounded rectangle of about 84% of the screen with
+  the world unmasked around it. The frame is modelled for the original's 4:3
+  camera (`RenderNearModel` with `CameraW` = 1.25 `VideoCX`, tan 0.8 across and
+  0.6 down, x3 in optic mode), where it fills the whole screen. The Wii U drew
+  it with the world's own camera (0.75 / 1.333 per depth, tan 1.333 / 0.75, a
+  wider view), which shrinks the frame to 0.6 across (0.8 with the 16:9
+  widening) and 0.8 down. The PC's view-matrix path has a different vertical
+  field, so its `widen` did not carry over.
+- **Fix.** `hunt_setup::gun_ndc_scale`: in optic mode the view model is
+  projected with the original's camera, stretched to the whole screen
+  (x 1.25 and y 1/0.6, per zoom), and the `widen` is dropped. The zoom is at
+  least the original's 3, so a dialect gun with a smaller zoom still covers
+  the view. Plain guns keep the world camera. Unit tests check the extent
+  against the original's projection. No black overlay fallback was added.

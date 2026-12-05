@@ -957,15 +957,14 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
                 let (da, db) = sim.hunt.weapon_sway();
                 let (sa, ca, sb, cb) = (libm::sinf(-da), libm::cosf(-da), libm::sinf(-db), libm::cosf(-db));
                 // Through a scope the view model zooms with the world (the
-                // original's `CameraW` x3); its frame, made for 4:3, is
-                // widened to the 16:9 screen as on the PC.
-                let zoom = sim.hunt.zoom();
-                let widen = if sim.hunt.weapons.optic_mode { (16.0 / 9.0) / (4.0 / 3.0) } else { 1.0 };
+                // original's `CameraW` x3); its frame is projected with the
+                // original's own 4:3 camera stretched to the whole screen
+                // (`hunt_setup::gun_ndc_scale`), not the world's wider one.
+                let (kx, ky) = hunt_setup::gun_ndc_scale(sim.hunt.weapons.optic_mode, sim.hunt.zoom());
                 let project = |v: [f32; 3]| {
-                    let vx = v[0] * widen;
-                    let x = vx*ca + v[2]*sa; let vz = v[2]*ca - vx*sa;
+                    let x = v[0]*ca + v[2]*sa; let vz = v[2]*ca - v[0]*sa;
                     let y = v[1]*cb - vz*sb; let depth = -(vz*cb + v[1]*sb);
-                    [x*0.75*zoom, y*1.333*zoom, hunt_setup::gun_clip_z(depth), depth]
+                    [x*kx, y*ky, hunt_setup::gun_clip_z(depth), depth]
                 };
                 // The muzzle flash (`MUZZ4.CAR` at the fire animation's time,
                 // turned by its roll), where the weapon is, as on the PC.

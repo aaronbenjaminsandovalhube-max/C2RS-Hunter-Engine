@@ -11,6 +11,10 @@ into the DHC OS menu (the terminal with the Advanced DHC OS UI, which takes touc
 the original board, the phone pages and the DHC OS switches are not offered. A
 standalone game can be combined beside either base on the PC (below).
 
+Parity: the game does not yet match the original mobile version 1:1. The
+remaining differences are mostly visual; gameplay and mod support have been the
+major focus so far.
+
 Status: runs on a Retroid Pocket 5 (Android 13, Adreno 650, Vulkan): menus in the phone layout, and
 hunter registration with the soft keyboard. Hunts are not yet checked on the device.
 

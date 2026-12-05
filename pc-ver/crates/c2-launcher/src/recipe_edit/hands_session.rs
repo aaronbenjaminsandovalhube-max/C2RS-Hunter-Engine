@@ -74,20 +74,12 @@ pub(super) struct Gun {
     pub model: Option<usize>,
 }
 
-/// The state of the main button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Next {
-    Use,
-    Advance,
-    Done,
-}
-
 /// What a gun's row says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Status {
     /// The recipe has an entry for its model.
     InRecipe,
-    /// Changed here and not yet used.
+    /// Changed here and not saved.
     Changed,
     /// No hands recognised and no rules: nothing is hidden.
     NothingRecognised,
@@ -257,50 +249,43 @@ impl Session {
             .collect()
     }
 
-    /// What the main button does now: **Use this one** until the current
-    /// rules are the ones last written; then **Next gun**, or **Done** on
-    /// the last gun.
-    pub fn next_state(&self) -> Next {
-        match self.model() {
-            Some(m) if m.used.as_deref().is_some_and(|u| same(u, &m.rules)) => {
-                if self.current + 1 >= self.guns.len() {
-                    Next::Done
-                } else {
-                    Next::Advance
-                }
+    /// Whether any model was changed and not saved.
+    pub fn dirty(&self) -> bool {
+        self.models
+            .iter()
+            .zip(&self.start)
+            .any(|(m, start)| m.unused_change(start))
+    }
+
+    /// Saves every model changed since it was last saved into the recipe
+    /// draft: its entry replaced, or taken out when its rules are the
+    /// game's own. Returns how many models were written.
+    pub fn save_all(&mut self, list: &mut Vec<ModelHands>) -> usize {
+        let mut n = 0;
+        for (m, start) in self.models.iter_mut().zip(&self.start) {
+            if !m.unused_change(start) {
+                continue;
             }
-            Some(_) => Next::Use,
-            // A gun with no model has nothing to use.
-            None if self.current + 1 >= self.guns.len() => Next::Done,
-            None => Next::Advance,
+            list.retain(|h| !h.model.eq_ignore_ascii_case(&m.id));
+            if !same(&m.rules, &m.game_rules) {
+                list.push(ModelHands {
+                    model: m.id.clone(),
+                    note: m.note.clone(),
+                    ..canon(&m.rules)
+                });
+            }
+            m.used = Some(m.rules.clone());
+            n += 1;
         }
+        n
     }
 
-    /// Writes the current model's rules into the recipe draft: its entry
-    /// replaced, or taken out when the rules are the game's own.
-    pub fn use_current(&mut self, list: &mut Vec<ModelHands>) {
-        let Some(m) = self.model_mut() else {
-            return;
-        };
-        list.retain(|h| !h.model.eq_ignore_ascii_case(&m.id));
-        if !same(&m.rules, &m.game_rules) {
-            list.push(ModelHands {
-                model: m.id.clone(),
-                note: m.note.clone(),
-                ..canon(&m.rules)
-            });
-        }
-        m.used = Some(m.rules.clone());
-    }
-
-    /// Presses the main button: use, or go on. True when the editor is done.
-    pub fn press(&mut self, list: &mut Vec<ModelHands>) -> bool {
-        match self.next_state() {
-            Next::Use => self.use_current(list),
-            Next::Advance => self.step(1),
-            Next::Done => return true,
-        }
-        false
+    /// Whether gun `n` asks for its menu picture in DHC.
+    pub fn gun_menu_art(&self, n: usize) -> bool {
+        self.guns
+            .get(n)
+            .and_then(|g| g.model)
+            .is_some_and(|i| self.models[i].rules.contains(&Rule::MenuArt))
     }
 
     /// How gun `n`'s row reads, given the recipe's entries.
@@ -320,7 +305,7 @@ impl Session {
         }
     }
 
-    /// The guns changed here and not used, once per model.
+    /// The guns changed here and not saved, once per model.
     pub fn unused(&self) -> Vec<&str> {
         self.guns
             .iter()
@@ -448,25 +433,27 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn use_this_one_writes_the_draft_and_becomes_next_gun() {
+    fn save_writes_every_changed_gun_to_the_draft() {
         let mut list = Vec::new();
         let mut s = Session::new(&guns(), &[], &Hands::default());
-        assert_eq!(s.next_state(), Next::Use);
+        assert!(!s.dirty());
         s.toggle(1);
-        assert_eq!(s.status(0, &list), Status::Changed);
-        assert!(!s.press(&mut list));
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].drop_pieces, [1]);
-        assert_eq!(list[0].note, "HUNTDAT/WEAPONS/RIFLE.CAR");
-        assert_eq!(s.next_state(), Next::Advance);
-        assert_eq!(s.status(0, &list), Status::InRecipe);
-        // Another edit turns it back; undoing to the used selection restores it.
+        s.select(1);
         s.toggle(0);
-        assert_eq!(s.next_state(), Next::Use);
+        assert!(s.dirty());
+        assert_eq!(s.status(0, &list), Status::Changed);
+        assert_eq!(s.save_all(&mut list), 2);
+        assert!(!s.dirty());
+        assert_eq!(list.len(), 2);
+        let rifle = list.iter().find(|h| h.note.ends_with("RIFLE.CAR")).unwrap();
+        assert_eq!(rifle.drop_pieces, [1]);
+        assert_eq!(s.status(0, &list), Status::InRecipe);
+        // Another edit makes it dirty again; undoing back to the saved one clears it.
+        s.toggle(1);
+        assert!(s.dirty());
         s.undo();
-        assert_eq!(s.next_state(), Next::Advance);
-        assert!(!s.press(&mut list));
-        assert_eq!(s.current, 1);
+        assert!(!s.dirty());
+        assert_eq!(s.save_all(&mut list), 0, "nothing to write");
     }
 
     #[test]
@@ -478,10 +465,10 @@ pub(super) mod tests {
         }];
         let mut s = Session::new(&guns(), &list, &Hands::default());
         s.select(1);
-        assert_eq!(s.next_state(), Next::Advance, "already in the recipe");
+        assert!(!s.dirty(), "already in the recipe");
         s.reset();
-        assert_eq!(s.next_state(), Next::Use);
-        s.use_current(&mut list);
+        assert!(s.dirty());
+        s.save_all(&mut list);
         assert!(list.is_empty(), "the entry is taken out: {list:?}");
         // Reset is an edit that can be undone.
         assert!(s.can_undo());
@@ -494,7 +481,7 @@ pub(super) mod tests {
         s.set_menu_art(true);
         assert!(s.menu_art());
         assert_eq!(s.status(0, &list), Status::Changed);
-        s.use_current(&mut list);
+        s.save_all(&mut list);
         assert!(list[0].menu_art, "written to the entry");
         assert_eq!(s.status(0, &list), Status::InRecipe);
         s.undo();
@@ -504,7 +491,7 @@ pub(super) mod tests {
         s.set_menu_art(true);
         s.reset();
         assert!(!s.menu_art(), "Reset goes back to the game's rules");
-        s.use_current(&mut list);
+        s.save_all(&mut list);
         assert!(list.is_empty(), "equal to the game's: no entry");
         // The choice survives a piece being turned over.
         s.set_menu_art(true);
@@ -513,15 +500,51 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn the_last_gun_says_done() {
+    fn menu_art_reaches_the_built_hands_file_and_what_c2_pc_reads() {
+        use c2_formats::hands::PATH;
+        use c2_vfs::{MemBackend, Vfs};
+        let w = guns();
         let mut list = Vec::new();
+        let mut s = Session::new(&w, &[], &Hands::default());
+        s.set_menu_art(true);
+        s.save_all(&mut list);
+        // Saved in the recipe and read back.
+        let mut r = c2_mods::recipe::Recipe::parse("[recipe]\nid = \"r\"\nbase = \"c2-vanilla\"\n")
+            .unwrap();
+        r.settings.hands = list;
+        let text = r.to_toml_over("");
+        let back = c2_mods::recipe::Recipe::parse(&text).unwrap();
+        assert!(back.settings.hands[0].menu_art, "{text}");
+        // The build writes it into the game's _HANDS.TXT, marked.
+        let mut vfs = Vfs::new();
+        let mut game = MemBackend::new();
+        game.insert("HUNTDAT/WEAPONS/RIFLE.CAR", w[0].bytes.clone());
+        vfs.push("game", Box::new(game));
+        assert!(c2_mods::hands::push(&mut vfs, &back.settings.hands).unwrap());
+        let built = Hands::parse(&vfs.read(PATH).unwrap());
+        // What c2-pc asks of it for the file's hash (a player's own
+        // file saying otherwise does not change it).
+        let id = c2_mods::recipe::sha256(&vfs.read("HUNTDAT/WEAPONS/RIFLE.CAR").unwrap());
+        let mut user = Hands::default();
+        user.set(&id, None, vec![Rule::KeepAll]);
+        assert!(built.with_user(&user).menu_art(&id));
+        // The editor shows it again when the instance is opened anew.
+        let again = Session::new(&w, &back.settings.hands, &Hands::default());
+        assert!(again.menu_art());
+    }
+
+    #[test]
+    fn gun_selection_wraps_and_marks_menu_art() {
         let mut s = Session::new(&guns(), &[], &Hands::default());
-        s.select(2);
-        assert!(!s.press(&mut list));
-        assert_eq!(s.next_state(), Next::Done);
-        assert!(s.press(&mut list));
-        s.step(1);
-        assert_eq!(s.current, 0, "wraps");
+        s.step(-1);
+        assert_eq!(s.current, 2, "wraps");
+        s.select(0);
+        s.set_menu_art(true);
+        assert!(
+            s.gun_menu_art(0) && s.gun_menu_art(2),
+            "a shared model shows it on each gun"
+        );
+        assert!(!s.gun_menu_art(1));
     }
 
     #[test]

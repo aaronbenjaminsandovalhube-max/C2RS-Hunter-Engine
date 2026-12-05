@@ -409,6 +409,11 @@ impl Specimens {
     /// hunter's hands where they are recognised or an override names them,
     /// else the whole model (none: no model, or a broken one).
     pub(super) fn arm_model(&self, huntdat: &Path, k: usize) -> Option<c2_formats::car::Car> {
+        // The rules ask for the picture: the armoury file opens no 3D
+        // schematic, as the carousel builds no preview.
+        if self.menu_art.get(k).copied().unwrap_or(false) {
+            return None;
+        }
         let (path, hands) = self.arm_file(huntdat, k)?;
         arm_car(&path, &hands)
     }
@@ -629,6 +634,80 @@ mod hands_tests {
         assert!(!wants_menu_art(&dir, Some("sniper.car"), &Hands::default()));
         assert!(!wants_menu_art(&dir, Some("missing.car"), &hands));
         assert!(!wants_menu_art(&dir, None, &hands));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// From a recipe's entry (as the launcher's editor writes it) through
+    /// the build's `_HANDS.TXT` to what the armoury reads for the gun.
+    #[test]
+    fn a_menu_art_entry_in_the_recipe_turns_the_armoury_file_to_the_picture() {
+        use c2_formats::model::{Face, Mesh, Vertex};
+        let dir = std::env::temp_dir().join(format!("c2-pc-art-e2e-{}", std::process::id()));
+        let huntdat = dir.join("HUNTDAT");
+        std::fs::create_dir_all(huntdat.join("WEAPONS")).unwrap();
+        let v = |x: f32| Vertex {
+            x,
+            y: 0.0,
+            z: 0.0,
+            owner: 0,
+            hide: 0,
+        };
+        let car = c2_formats::car::Car {
+            name_raw: [0; 32],
+            mesh: Mesh {
+                vertices: vec![v(0.0), v(1.0), v(2.0)],
+                faces: vec![Face {
+                    v: [0, 1, 2],
+                    tu: [0; 3],
+                    tv: [0; 3],
+                    flags: 0,
+                    dmask: 0,
+                    distant: 0,
+                    next: 0,
+                    group: 0,
+                    reserved: [0; 12],
+                }],
+                texture: vec![0; 16],
+            },
+            animations: Vec::new(),
+            sounds: Vec::new(),
+            anim_sounds: None,
+            trailing: Vec::new(),
+        };
+        let bytes = c2_formats::car::write(&car);
+        std::fs::write(huntdat.join("WEAPONS/RIFLE.CAR"), &bytes).unwrap();
+        let entry = c2_mods::hands::ModelHands {
+            model: c2_mods::recipe::sha256(&bytes),
+            menu_art: true,
+            ..Default::default()
+        };
+        // The build: the recipe's entry over the game's (here no) file.
+        let mut vfs = c2_vfs::Vfs::new();
+        assert!(c2_mods::hands::push(&mut vfs, &[entry]).unwrap());
+        std::fs::write(
+            huntdat.join("_HANDS.TXT"),
+            vfs.read(c2_formats::hands::PATH).unwrap(),
+        )
+        .unwrap();
+        let player = Hands::parse(
+            format!("model {}\nkeep all\n", c2_mods::recipe::sha256(&bytes)).as_bytes(),
+        );
+        let hands = hands_under(&huntdat, &player);
+        let mut s = Specimens {
+            arm_models: vec![Some("rifle.car".into())],
+            menu_art: vec![wants_menu_art(&huntdat, Some("rifle.car"), &hands)],
+            arms: vec![Default::default()],
+            hands,
+            ..Default::default()
+        };
+        assert!(s.menu_art(0));
+        assert!(
+            s.arm_model(&huntdat, 0).is_none(),
+            "the picture, not the model"
+        );
+        // Without the rule the model opens.
+        s.menu_art = vec![false];
+        assert!(s.arm_model(&huntdat, 0).is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 

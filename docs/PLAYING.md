@@ -72,7 +72,7 @@ is the only other tab.
 - **Options** (or a right click on the box): **Play Vanilla**, **Edit**, **Clone**, **Fix missing**,
   **Export...** (the recipe to share, with its base game's hash list and patches), **Play in VR**,
   **Weapon hands...** (the instance's weapon hands editor: choose which parts of each gun are the
-  hunter's arms; **Use this one** keeps a gun's choice in the instance, and Save keeps the instance) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
+  hunter's arms; the editor's **Save** keeps the changed guns in the instance, and the instance's Save keeps it) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
   Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
   base game that can't be checked and one that differs.
 - **Play Vanilla** plays the instance without its enhanced rules (predation, custom flee limits,

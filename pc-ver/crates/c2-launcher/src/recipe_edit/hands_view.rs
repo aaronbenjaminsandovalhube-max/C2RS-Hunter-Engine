@@ -9,7 +9,7 @@ use c2_formats::portrait::{render_view, Tint, View, NO_FACE};
 use c2_mods::hands::ModelHands;
 use eframe::egui::{self, Color32, Key, Modifiers, RichText};
 
-use super::hands_session::{Next, Session, Status};
+use super::hands_session::{Session, Status};
 use crate::theme;
 
 /// The largest picture, pixels a side: software drawing stays quick.
@@ -62,7 +62,7 @@ pub(super) struct Editor {
     pan: [f32; 2],
     picture: Option<Picture>,
     hover: Option<u32>,
-    /// The guns changed and not used, asked about on Close.
+    /// The guns changed and not saved, asked about on Close.
     confirm: Option<Vec<String>>,
     /// The selection just changed (the list scrolls to it).
     moved: bool,
@@ -128,8 +128,8 @@ impl Editor {
         if undo {
             self.session.undo();
         }
-        if press && self.session.press(list) {
-            return Outcome::Close;
+        if press && self.session.dirty() {
+            self.session.save_all(list);
         }
         Outcome::Stay
     }
@@ -161,9 +161,7 @@ impl Editor {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.main_button(ui, list) {
-                        out = Outcome::Close;
-                    }
+                    self.save_button(ui, list);
                 });
             });
             ui.add_space(4.0);
@@ -173,25 +171,26 @@ impl Editor {
         out
     }
 
-    /// **Use this one**, **Next gun** or **Done**. True when it is Done.
-    fn main_button(&mut self, ui: &mut egui::Ui, list: &mut Vec<ModelHands>) -> bool {
-        let (label, tip) = match self.session.next_state() {
-            Next::Use => (
-                "Use this one",
-                "Write this gun's hands to the instance (Save keeps them). Enter does it too.",
-            ),
-            Next::Advance => ("Next gun", "Go on to the next gun. Enter does it too."),
-            Next::Done => ("Done", "All guns are set: back to the Advanced page."),
+    /// **Save**: the changed guns written to the recipe draft. Primary
+    /// while there is something to save, dim when there is not.
+    fn save_button(&mut self, ui: &mut egui::Ui, list: &mut Vec<ModelHands>) {
+        let dirty = self.session.dirty();
+        let label = RichText::new("Save").size(16.0);
+        let b = if dirty {
+            egui::Button::new(label.color(theme::gold()).strong()).fill(theme::green())
+        } else {
+            egui::Button::new(label.color(theme::dim()))
         };
-        let b = egui::Button::new(
-            RichText::new(label)
-                .size(16.0)
-                .color(theme::gold())
-                .strong(),
-        )
-        .fill(theme::green())
-        .min_size(egui::vec2(150.0, 32.0));
-        ui.add(b).on_hover_text(tip).clicked() && self.session.press(list)
+        if ui
+            .add_enabled(dirty, b.min_size(egui::vec2(150.0, 32.0)))
+            .on_hover_text(
+                "Write the changed guns to the instance (the instance's own Save keeps them). \
+                 Enter does it too.",
+            )
+            .clicked()
+        {
+            self.session.save_all(list);
+        }
     }
 
     fn guns_ui(&mut self, ui: &mut egui::Ui, list: &[ModelHands]) {
@@ -204,15 +203,20 @@ impl Editor {
                 for (n, g) in self.session.guns.iter().enumerate() {
                     let (tag, col) = match self.session.status(n, list) {
                         Status::InRecipe => ("in recipe", theme::text()),
-                        Status::Changed => ("changed, not used", theme::gold()),
+                        Status::Changed => ("changed, not saved", theme::gold()),
                         Status::NothingRecognised => ("nothing recognised", theme::dim()),
                         Status::Plain => ("", theme::dim()),
                     };
                     let here = n == self.session.current;
-                    let text = if tag.is_empty() {
-                        format!("{}. {}", n + 1, g.name)
+                    let art = if self.session.gun_menu_art(n) {
+                        " [menu art]"
                     } else {
-                        format!("{}. {}  ({tag})", n + 1, g.name)
+                        ""
+                    };
+                    let text = if tag.is_empty() {
+                        format!("{}. {}{art}", n + 1, g.name)
+                    } else {
+                        format!("{}. {}{art}  ({tag})", n + 1, g.name)
                     };
                     let r = ui.selectable_label(here, RichText::new(text).color(col));
                     if here && self.moved {
@@ -302,7 +306,7 @@ impl Editor {
             rect.left_top() + egui::vec2(6.0, 4.0),
             egui::Align2::LEFT_TOP,
             "Click a part to hide or show it. Drag to turn, right-drag to move, wheel to zoom. \
-             Left/Right: gun. 1-0: guns 1-10, Shift+1-0: 11-20. Enter: the button.",
+             Left/Right: gun. 1-0: guns 1-10, Shift+1-0: 11-20. Enter: Save.",
             egui::FontId::proportional(11.0),
             theme::dim(),
         );
@@ -419,19 +423,19 @@ impl Editor {
         ctx.request_repaint();
     }
 
-    /// Asks before leaving with changes that were not used.
+    /// Asks before leaving with changes that were not saved.
     fn close_dialog(&mut self, ctx: &egui::Context, out: &mut Outcome) {
         let Some(names) = &self.confirm else {
             return;
         };
         let mut answer = None;
-        egui::Window::new("Changes not used")
+        egui::Window::new("Changes not saved")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(format!(
-                    "These guns were changed and not used, so the instance does not have the \
+                    "These guns were changed and not saved, so the instance does not have the \
                      changes: {}.",
                     names.join(", ")
                 ));
@@ -439,7 +443,7 @@ impl Editor {
                     if ui.button("Go back").clicked() {
                         answer = Some(false);
                     }
-                    if ui.button("Close without using").clicked() {
+                    if ui.button("Close without saving").clicked() {
                         answer = Some(true);
                     }
                 });
@@ -491,7 +495,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_pick_guns_and_enter_presses_the_button() {
+    fn keys_pick_guns_and_enter_saves_when_changed() {
         let ctx = egui::Context::default();
         let mut ed = Editor::new(Session::new(&guns(), &[], &Hands::default()));
         let mut list = Vec::new();
@@ -513,15 +517,15 @@ mod tests {
         assert_eq!(ed.session.current, 2, "nor a gun 10");
         frame(&ctx, &mut ed, &mut list, vec![key(Key::ArrowLeft, none)]);
         assert_eq!(ed.session.current, 1);
-        // Use this one, then Next gun; on the last gun, Use then Done.
-        assert_eq!(ed.session.next_state(), Next::Use);
+        // Enter saves only when there are changes.
         frame(&ctx, &mut ed, &mut list, vec![key(Key::Enter, none)]);
-        assert_eq!(ed.session.next_state(), Next::Advance);
+        assert!(list.is_empty());
+        ed.session.toggle(0);
+        assert!(ed.session.dirty());
         frame(&ctx, &mut ed, &mut list, vec![key(Key::Enter, none)]);
-        assert_eq!(ed.session.current, 2);
-        frame(&ctx, &mut ed, &mut list, vec![key(Key::Enter, none)]);
-        let out = frame(&ctx, &mut ed, &mut list, vec![key(Key::Enter, none)]);
-        assert_eq!(out, Outcome::Close);
+        assert!(!ed.session.dirty());
+        assert_eq!(list.len(), 1);
+        assert_eq!(ed.session.current, 1, "Enter does not move on");
     }
 
     #[test]
@@ -598,13 +602,13 @@ mod tests {
     }
 
     #[test]
-    fn close_asks_about_unused_changes() {
+    fn close_asks_about_unsaved_changes() {
         let ctx = egui::Context::default();
         let mut ed = Editor::new(Session::new(&guns(), &[], &Hands::default()));
         let mut list = Vec::new();
         ed.session.toggle(0);
         assert_eq!(ed.session.unused(), ["Rifle"]);
-        ed.session.press(&mut list);
+        ed.session.save_all(&mut list);
         assert!(ed.session.unused().is_empty());
         ed.session.toggle(1);
         ed.confirm = Some(vec!["Rifle".into()]);

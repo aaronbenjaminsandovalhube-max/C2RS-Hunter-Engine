@@ -552,10 +552,10 @@ impl Editor {
     }
 
     /// A rules file dropped on the editor: its preview opens (an error
-    /// text when it can't be read, or the editor has changes not used).
+    /// text when it can't be read, or the editor has changes not saved).
     pub fn hands_import_file(&mut self, path: PathBuf) -> Result<(), String> {
         if self.hands_unused() {
-            return Err("Use this one on the changed guns first, then import.".into());
+            return Err("Save the changed guns first, then import.".into());
         }
         let ids = self.extras.hands.cached_ids();
         self.extras.start_import(
@@ -569,7 +569,7 @@ impl Editor {
         }
     }
 
-    /// Whether the editor holds guns changed and not used.
+    /// Whether the editor holds guns changed and not saved.
     pub fn hands_unused(&self) -> bool {
         self.extras
             .hands_editor

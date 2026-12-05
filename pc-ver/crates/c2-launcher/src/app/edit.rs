@@ -310,8 +310,8 @@ impl Launcher {
         }
         if (save || exit && !cancel) && hands_unused {
             self.ui.note = Some((
-                "Weapon hands changed in the editor and not used were left out: press Use this \
-                 one on a gun to keep it."
+                "Weapon hands changed in the editor and not saved were left out: press Save in \
+                 the editor to keep them."
                     .into(),
                 theme::gold(),
             ));

@@ -10388,3 +10388,17 @@ on every machine; the global file stays the player's default for models no insta
   (`menu_art_is_a_rule_that_hides_nothing`), `c2-pc` `menu_art_follows_the_rules_by_the_files_hash`, the
   launcher session's `menu_art_is_a_rule_with_undo_reset_and_use`.
 
+### Weapon hands editor: one Save; menu art in the armoury file (supersedes the Use this one / Next gun / Done flow)
+
+- **Save replaces the button flow.** Moving between guns is done by the list and keys, so the **Use this one** /
+  **Next gun** / **Done** button and Enter-moves-on are gone. One **Save** at the bottom right writes every
+  changed gun to the recipe draft (`Session::save_all`); it is the primary button only while `Session::dirty`,
+  dim otherwise, and Enter presses it only then. Entries equal to the game's own rules are removed, as before.
+  Status reads "changed, not saved"; Close and Save-and-exit warn about unsaved guns.
+- **Menu art, root cause.** The rule was written and read correctly (recipe, built `_HANDS.TXT`, hash lookup),
+  but only the armoury carousel honoured it. Opening a weapon's file (`update_file_view`) built the 3D
+  schematic from `Specimens::arm_model` regardless, so the model still showed. `arm_model` now returns none for
+  a gun the rules give menu art, and the file shows the picture. Scoped guns keep opening their schematic as
+  before. Tests: `c2-pc` `a_menu_art_entry_in_the_recipe_turns_the_armoury_file_to_the_picture`, the session's
+  `menu_art_reaches_the_built_hands_file_and_what_c2_pc_reads`. The list tags such guns `[menu art]`.
+

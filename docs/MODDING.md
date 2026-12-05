@@ -1223,9 +1223,10 @@ to zoom. **Undo**, **Reset** (the game's own rules for the model) and **Gun only
 shows the gun's menu picture instead of its model, as it already does for scoped guns;
 kept as `menu art` / `menu_art = true`, with the same precedence as the hand rules) are above the view. Left and Right change gun, `1`-`9`
 and `0` pick guns 1-10 and `Shift`+digit guns 11-20 (not while a text field has focus).
-**Use this one** writes the gun's choice to the instance (the recipe draft: Save keeps
-it) and becomes **Next gun**; another edit turns it back, and **Done** appears on the
-last gun. Enter presses it. Closing asks about guns changed and not used. A choice equal
+**Save** (bottom right, bright only while there are changes; Enter does it too) writes
+every changed gun to the instance (the recipe draft; the instance's own Save keeps it).
+Guns with the menu picture chosen are marked `[menu art]` in the list. Closing asks
+about guns changed and not saved. A choice equal
 to the game's own rules writes no entry, and guns that share one model file change
 together. The player's global `hands.txt` is never changed here; a gun with no entry in
 the instance starts from it.

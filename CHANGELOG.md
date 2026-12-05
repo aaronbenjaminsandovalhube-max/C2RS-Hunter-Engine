@@ -45,7 +45,8 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
 - Weapon hands precedence is now mod rules, then the player's global `hands.txt`, then the instance's
   rules (`[[settings.hands]]`), so an instance can no longer be overridden by a global file. `_HANDS.TXT`
   marks the instance's entries with `scope instance`; PC, PC VR and the Android and Windows packages
-  read it. **Add my weapon hands** is now **From my global file** in the import preview.
+  read it. **Add my weapon hands** is now **From my global file** in the import preview. This is for
+  manual adjustment to create a more seamless experience with the DHC OS 3d viewer on PC and Android.
 - The launcher reads an instance's weapon list in the background instead of hashing every base `.CAR`
   on the interface thread.
 

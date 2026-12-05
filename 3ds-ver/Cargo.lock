@@ -109,7 +109,6 @@ name = "c2-core"
 version = "0.8.6"
 dependencies = [
  "c2-formats",
- "c2-platform",
  "c2-vfs",
  "libm",
  "thiserror",
@@ -139,10 +138,6 @@ dependencies = [
  "toml_edit",
  "tracing",
 ]
-
-[[package]]
-name = "c2-platform"
-version = "0.8.6"
 
 [[package]]
 name = "c2-vfs"

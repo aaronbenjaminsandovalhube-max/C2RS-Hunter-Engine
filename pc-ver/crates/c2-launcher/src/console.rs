@@ -14,13 +14,17 @@ pub struct RecipeInput {
 
 impl RecipeInput {
     /// `accept_base`: the player chose to use this game although it
-    /// differs from the recipe's base (`--accept-base` for the c2-pc
-    /// merge; the console cookers take the game as given).
+    /// differs from the recipe's base (`--accept-base` for the c2-pc merge,
+    /// or for `c2-cook` when it takes the recipe itself).
+    /// `accept_overlays`: the `--accept-overlay` arguments for the pinned
+    /// overlays the player chose to use, passed the same way
+    /// (`Config::accept_overlay_args`).
     pub fn new(
         recipe: &RecipeUse,
         games: &[PathBuf],
         work: &Path,
         accept_base: bool,
+        accept_overlays: &[String],
     ) -> Result<Self, String> {
         let source = c2_mods::recipe::Recipe::load(&recipe.path).map_err(|e| e.to_string())?;
         let base = games.first().ok_or("Set the instance's base game first.")?;
@@ -33,6 +37,10 @@ impl RecipeInput {
             let mut extra = overlays;
             extra.extend(["--recipe".to_string(), recipe.path.display().to_string()]);
             extra.extend(recipe.mods_args());
+            if accept_base {
+                extra.push("--accept-base".into());
+            }
+            extra.extend_from_slice(accept_overlays);
             Ok(Self {
                 game: base.clone(),
                 extra,
@@ -52,6 +60,7 @@ impl RecipeInput {
             if accept_base {
                 args.push("--accept-base".into());
             }
+            args.extend_from_slice(accept_overlays);
             // The species registry stays at the recipe's level: `c2-cook`
             // cooks an active build's into `_SPECIES.TXT`, which the 3DS
             // and Wii U games apply at hunt load (docs/SPECIES-VARIANTS.md
@@ -102,9 +111,18 @@ mod tests {
             ..Default::default()
         };
         let games = [PathBuf::from("base game"), PathBuf::from("engine overlay")];
-        let direct = RecipeInput::new(&recipe, &games, &dir, false).expect("direct input");
+        let direct = RecipeInput::new(&recipe, &games, &dir, false, &[]).expect("direct input");
         assert_eq!(direct.game, games[0]);
         assert!(direct.prepare(None).expect("no merge needed").is_empty());
+        assert!(!direct.cook_args().iter().any(|a| a == "--accept-base"));
+        // The cooker checks the base too, so an accepted game must be named.
+        let accepted = RecipeInput::new(&recipe, &games, &dir, true, &[]).expect("accepted input");
+        assert!(accepted.cook_args().iter().any(|a| a == "--accept-base"));
+        // So must an accepted overlay, apart from the base.
+        let overlay = ["--accept-overlay".to_string(), "me".to_string()];
+        let one = RecipeInput::new(&recipe, &games, &dir, false, &overlay).expect("overlay");
+        assert!(one.cook_args().windows(2).any(|a| a == overlay));
+        assert!(!one.cook_args().iter().any(|a| a == "--accept-base"));
         assert!(direct
             .cook_args()
             .windows(2)
@@ -115,13 +133,24 @@ mod tests {
             .any(|a| a == ["--mods", "addon=downloads/mod with spaces"]));
         source.standalones.push(c2_mods::recipe::RecipeMod {
             id: "standalone".into(),
+            files: [("HUNTDAT/X.CAR".to_string(), "sha256:00".to_string())].into(),
             ..Default::default()
         });
         std::fs::write(&recipe.path, source.to_toml()).expect("combined fixture");
-        let combined = RecipeInput::new(&recipe, &games, &dir, false).expect("combined input");
+        let combined =
+            RecipeInput::new(&recipe, &games, &dir, false, &overlay).expect("combined input");
         assert_eq!(combined.game, dir.join("test-instance"));
+        // The merge takes the acceptance; the cooked folder is already built.
         assert!(combined.extra.is_empty());
+        assert!(combined
+            .merge_args
+            .as_ref()
+            .is_some_and(|a| a.windows(2).any(|a| a == overlay)));
         assert!(combined.prepare(None).is_err());
+        let both = RecipeInput::new(&recipe, &games, &dir, true, &[]).expect("accepted merge");
+        assert!(both
+            .merge_args
+            .is_some_and(|a| a.iter().any(|a| a == "--accept-base")));
         let steps = combined.prepare(Some("c2-pc".into())).expect("merge step");
         assert!(
             matches!(&steps[..], [Step::Run { args, .. }] if args.windows(2).any(|a| a == ["--overlay", "engine overlay"]))
@@ -130,7 +159,7 @@ mod tests {
             matches!(&steps[..], [Step::Run { args, .. }] if !args.iter().any(|a| a == "--no-species-registry")),
             "consoles build with the recipe's species registry (P11)"
         );
-        assert!(RecipeInput::new(&recipe, &[], &dir, false).is_err());
+        assert!(RecipeInput::new(&recipe, &[], &dir, false, &[]).is_err());
         std::fs::remove_dir_all(dir).expect("clean fixture");
     }
 }

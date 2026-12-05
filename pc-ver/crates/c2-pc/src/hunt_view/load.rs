@@ -1,6 +1,7 @@
 //! Loading a hunt: the area, the game's data, weapons and HUD pictures.
 
 use super::*;
+use c2_formats::menu_txt::MenuData;
 
 /// The Modder's Edition hunt conditions for `setup` (area from the map
 /// name, dawn/day/night, the menu slots picked).
@@ -90,9 +91,6 @@ impl HuntView {
             .unwrap_or(Path::new("."))
             .to_path_buf();
         let (res, mee) = read_res(&huntdat, &setup)?;
-        if setup.survival.is_some() {
-            setup.weapons = 1u128 << shotgun(&res)?;
-        }
         let (mut species, cars) = load_species(&huntdat, &res)?;
         if let Some(t) = &mee {
             c2_core::mee::tune(&mut species, t);
@@ -108,9 +106,11 @@ impl HuntView {
         crate::species_play::play_identity(&huntdat, &mut species, area_no);
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
-        if setup.pc.survival_budget == 0 {
-            setup.pc.survival_budget = menu.survival_budget.min(i32::MAX as u32) as i32;
+        if setup.survival.is_some() {
+            setup.weapons = 1u128 << shotgun(&res, &menu)?;
         }
+        setup.survival_budget =
+            crate::survival_setup::budget(&crate::instance_rules::get(), menu.survival_budget);
         let mut hud = Hud::new(gpu);
         let (weapon_infos, weapon_anims, mut weapons) =
             load_weapons(gpu, view.globals(), &mut hud, &huntdat, &res.weapons);
@@ -164,11 +164,13 @@ impl HuntView {
             "Survival needs a loaded animal that can attack"
         );
         hunt.ship_anim_ms = dinos.ship_anim_ms();
+        hunt.opts.rifle_sway = crate::instance_rules::sways(kit.is_some(), &setup.pc);
         if let Some(ms) = weapons.muzzle_ms() {
             hunt.weapons.muzzle_ms = ms;
         }
         fit_view(&mut view, &hunt, &setup);
         let prev_cam = hunt.camera().0;
+        let books = books(&setup, &hunt, &weapon_infos);
         let effects = EffectsView::new(gpu, view.globals(), &huntdat);
         Ok(Self {
             view,
@@ -188,8 +190,9 @@ impl HuntView {
             gauges_hidden: false,
             map_cursor: None,
             screen: (1280, 720),
-            exit_focus: 0,
-            exit_cursor: None,
+            pointer: Default::default(),
+            release_wait: false,
+            touch_last: false,
             map_viewport: map_viewport::MapViewport::default(),
             teleport_pick: None,
             call_imgs,
@@ -202,6 +205,7 @@ impl HuntView {
             acc_ms: 0.0,
             run: false,
             pad_crouch: false,
+            r3_down: None,
             touch: touch::Touch::default(),
             last_jump_tap: None,
             fire_was_down: false,
@@ -220,7 +224,7 @@ impl HuntView {
             picker_axis: 0,
             weapon_flash: 0.0,
             seed,
-            done: false,
+            flow: super::flow::Flow::new(books),
             audio: Audio::new(),
             effects,
             sounds,
@@ -229,6 +233,24 @@ impl HuntView {
             wet: Default::default(),
             droplets: crate::render::DropletRenderer::new(gpu),
         })
+    }
+}
+
+/// What the record calls this hunt's map, area and weapons, and the
+/// hunter's files.
+fn books(setup: &HuntSetup, hunt: &Hunt, weapons: &[WeaponInfo]) -> super::flow::Books {
+    let sav = crate::save::slot_path(setup.reg);
+    super::flow::Books {
+        rec: sav.with_extension("rec"),
+        sav,
+        map: setup
+            .map
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        area: crate::save::area_title(&setup.game_dir, hunt.area_no),
+        weapons: weapons.iter().map(|w| w.name.clone()).collect(),
+        queue: crate::save::pending::queue().clone(),
     }
 }
 
@@ -280,16 +302,28 @@ fn read_res(
 
 /// The weapon slot survival hunts with alone: the shotgun, else (a
 /// standalone game without one) the third listed weapon
-/// (`c2_core::game::survival_weapon`).
-fn shotgun(res: &c2_formats::res_txt::ResData) -> Result<usize> {
+/// (`c2_core::game::survival_weapon`). Only the weapons the menu lists are
+/// chosen from, as on the consoles: its k-th is definition k, under the
+/// menu's name for it, and a definition past its list is not offered. A
+/// menu with no weapons to read leaves every definition.
+fn shotgun(res: &c2_formats::res_txt::ResData, menu: &MenuData) -> Result<usize> {
+    let listed = match menu.weapons.len() {
+        0 => res.weapons.len(),
+        n => n,
+    };
     let list: Vec<(&str, &str)> = res
         .weapons
         .iter()
-        .map(|w| {
-            (
-                w.name.as_deref().unwrap_or(""),
-                w.file.as_deref().unwrap_or(""),
-            )
+        .take(listed)
+        .enumerate()
+        .map(|(i, w)| {
+            let name = menu
+                .weapons
+                .get(i)
+                .map(|m| m.name.as_str())
+                .filter(|n| !n.is_empty())
+                .or(w.name.as_deref());
+            (name.unwrap_or(""), w.file.as_deref().unwrap_or(""))
         })
         .collect();
     c2_core::game::survival_weapon(&list).ok_or_else(|| anyhow::anyhow!("Survival needs a weapon"))
@@ -463,5 +497,94 @@ mod map_art_tests {
         assert!(same_map(&original, &selected));
         assert!(!same_map(&root.join("missing.MAP"), &selected));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod survival_weapon_tests {
+    use super::shotgun;
+    use c2_formats::menu_txt::MenuData;
+    use c2_formats::res_txt::{ResData, ResTxt};
+
+    /// A script's `weapons` section: each `(name, model file)`.
+    fn script(weapons: &[(&str, &str)]) -> ResTxt {
+        let blocks: String = weapons
+            .iter()
+            .map(|(n, f)| format!("{{\n name = '{n}'\n file = '{f}'\n}}\n"))
+            .collect();
+        ResTxt::parse(&format!("weapons {{\n{blocks}}}\n.\n")).unwrap()
+    }
+
+    /// The definition survival carries, from `_RES.TXT`'s definitions and
+    /// the names `_MENU.TXT` lists.
+    fn carried(defs: &[(&str, &str)], listed: &[&str]) -> usize {
+        let res: ResData = script(defs).to_data();
+        let listed: Vec<(&str, &str)> = listed.iter().map(|&n| (n, "")).collect();
+        let menu = MenuData::from_res(&script(&listed));
+        shotgun(&res, &menu).unwrap()
+    }
+
+    #[test]
+    fn the_fallback_pick_is_a_listed_weapon() {
+        let defs = [
+            ("Pistol", "pistol.car"),
+            ("Tac Rifle", "rifle.car"),
+            ("Pitbull", "dp12.car"),
+        ];
+        assert_eq!(carried(&defs, &["Pistol", "Tactical Rifle"]), 1);
+    }
+
+    #[test]
+    fn an_unlisted_shotgun_is_not_carried_by_name_or_model() {
+        let listed = ["Pistol", "Rifle"];
+        for third in [("Shotgun", "dp12.car"), ("Pitbull", "SHOTGUN.CAR")] {
+            let defs = [("Pistol", "pistol.car"), ("Rifle", "rifle.car"), third];
+            assert_eq!(carried(&defs, &listed), 1, "{third:?}");
+        }
+    }
+
+    #[test]
+    fn the_menus_name_finds_the_shotgun_at_its_menu_position() {
+        // As on the consoles: the menu's k-th weapon is definition k,
+        // whatever order the definitions' own names suggest.
+        let defs = [("Shotgun", "a.car"), ("Rifle", "b.car"), ("Bow", "c.car")];
+        assert_eq!(carried(&defs, &["Rifle", "Shotgun", "Bow"]), 1);
+    }
+
+    #[test]
+    fn the_shotguns_model_comes_before_any_name() {
+        // A menu may call it something else ("Sighted Shotgun").
+        let defs = [
+            ("Revolver", "revolver.car"),
+            ("Shotgun", "MODELS\\shotgun.car"),
+            ("Bow", "bow.car"),
+        ];
+        let listed = ["8-Shot Revolver", "Sighted Shotgun", "Bow"];
+        assert_eq!(carried(&defs, &listed), 1);
+    }
+
+    #[test]
+    fn an_entry_without_a_menu_name_goes_by_its_definitions() {
+        let defs = [("Pistol", "a.car"), ("Shotgun", "b.car"), ("Bow", "c.car")];
+        assert_eq!(carried(&defs, &["Pistol", "", "Bow"]), 1);
+    }
+
+    #[test]
+    fn a_menu_entry_without_a_definition_is_never_carried() {
+        let defs = [("Lever Action Rifle", "lar.car")];
+        assert_eq!(carried(&defs, &["Pistol", "Shotgun", "Bow"]), 0);
+    }
+
+    #[test]
+    fn without_a_menu_list_every_definition_stands() {
+        let defs = [
+            ("Pistol", "pistol.car"),
+            ("Rifle", "rifle.car"),
+            ("Shotgun", "dp12.car"),
+        ];
+        assert_eq!(carried(&defs, &[]), 2);
+        assert_eq!(carried(&defs[..2], &[]), 1);
+        let none: ResData = script(&[]).to_data();
+        assert!(shotgun(&none, &MenuData::default()).is_err());
     }
 }

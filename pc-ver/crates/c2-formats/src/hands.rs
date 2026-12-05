@@ -18,6 +18,7 @@
 //! drop piece 4 7             ; hide these mesh pieces
 //! keep owner 5               ; show these, whatever else says
 //! keep piece 2
+//! menu art                   ; the DHC armoury shows the menu picture, not the model
 //! ```
 //!
 //! An owner is a vertex's bone (`Vertex::owner`). A piece is a connected
@@ -28,12 +29,26 @@
 //! `c2-pc hands`) has the same form. A model it names takes its rules from
 //! there only ([`Hands::with_user`]), so a player's choice is not added to
 //! the game's.
+//!
+//! The order, lowest first: the mods' rules, the player's own file, the
+//! instance's (a recipe's `[[settings.hands]]`). A build writes the
+//! instance's entries into the game's file with a `scope instance` line
+//! under their `model` line ([`Model::instance`]); the player's file never
+//! replaces such an entry, so the instance plays as its author set it.
 
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String, vec::Vec};
 
 /// The path the rules are read from.
 pub const PATH: &str = "HUNTDAT/_HANDS.TXT";
+
+/// The most of a rules file that is read, bytes. Past it the rest is
+/// ignored (`Hands::parse_capped` says so).
+pub const MAX_BYTES: usize = 4 << 20;
+
+/// The most rules read from one file, all models together. A hand-made
+/// range is capped to 4096 parts as well.
+pub const MAX_RULES: usize = 100_000;
 
 /// The name of the player's own rules file, in the user data folder.
 pub const USER_FILE: &str = "hands.txt";
@@ -52,6 +67,10 @@ pub enum Part {
 pub enum Rule {
     /// Start from nothing hidden, ignoring what was recognised.
     KeepAll,
+    /// The DHC armoury shows the gun's menu picture instead of its model,
+    /// as it does for a sniper-rifle-like gun with a scope overlay by
+    /// itself. Hides nothing.
+    MenuArt,
     Drop(Part),
     Keep(Part),
 }
@@ -64,6 +83,10 @@ pub struct Model {
     /// The comment on the `model` line (by convention the model's file),
     /// kept when the file is written again.
     pub note: String,
+    /// The entry came from the instance (a recipe's `[[settings.hands]]`),
+    /// written as a `scope instance` line: the player's file does not
+    /// replace it.
+    pub instance: bool,
     pub rules: Vec<Rule>,
 }
 
@@ -83,21 +106,43 @@ impl Hands {
     /// Reads the file. Unknown lines and bad values are skipped, as are
     /// rules before any `model` line.
     pub fn parse(bytes: &[u8]) -> Self {
-        let text = String::from_utf8_lossy(bytes);
+        Self::parse_capped(bytes).0
+    }
+
+    /// [`Hands::parse`], and whether the file was cut short: it is longer
+    /// than [`MAX_BYTES`] or has more than [`MAX_RULES`] rules.
+    pub fn parse_capped(bytes: &[u8]) -> (Self, bool) {
+        let mut capped = bytes.len() > MAX_BYTES;
+        let text = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_BYTES)]);
+        let mut total = 0usize;
         let mut h = Self::default();
         for line in text.lines() {
             let (body, note) = line.split_once(';').unwrap_or((line, ""));
             let words: Vec<&str> = body.split_whitespace().collect();
             let lower = |i: usize| words.get(i).map(|w| w.to_ascii_lowercase());
             match (lower(0).as_deref(), lower(1).as_deref()) {
+                (Some("model"), Some(_)) if h.models.len() >= MAX_RULES => capped = true,
                 (Some("model"), Some(id)) => h.models.push(Model {
                     id: id.into(),
                     note: note.trim().into(),
+                    instance: false,
                     rules: Vec::new(),
                 }),
+                (Some("scope"), Some("instance")) => {
+                    if let Some(m) = h.models.last_mut() {
+                        m.instance = true;
+                    }
+                }
+                (Some("menu"), Some("art")) => {
+                    if let Some(m) = h.models.last_mut() {
+                        m.rules.push(Rule::MenuArt);
+                        total += 1;
+                    }
+                }
                 (Some("keep"), Some("all")) => {
                     if let Some(m) = h.models.last_mut() {
                         m.rules.push(Rule::KeepAll);
+                        total += 1;
                     }
                 }
                 (Some(verb @ ("keep" | "drop")), Some(kind @ ("owner" | "piece"))) => {
@@ -109,6 +154,10 @@ impl Hands {
                     const MAX: u32 = 4096;
                     for (a, b) in words[2..].iter().filter_map(|w| range(w)) {
                         for n in a..=b.min(a.saturating_add(MAX)) {
+                            if total >= MAX_RULES {
+                                capped = true;
+                                break;
+                            }
                             let part = match kind {
                                 "owner" => match i16::try_from(n) {
                                     Ok(o) => Part::Owner(o),
@@ -116,6 +165,7 @@ impl Hands {
                                 },
                                 _ => Part::Piece(n),
                             };
+                            total += 1;
                             m.rules.push(if verb == "keep" {
                                 Rule::Keep(part)
                             } else {
@@ -127,7 +177,7 @@ impl Hands {
                 _ => {}
             }
         }
-        h
+        (h, capped)
     }
 
     /// Every rule for the model `id` (`sha256:<hex>`, case ignored), in the
@@ -140,6 +190,11 @@ impl Hands {
             .flat_map(|m| m.rules.iter())
     }
 
+    /// Whether the rules for `id` ask for the menu picture (`menu art`).
+    pub fn menu_art(&self, id: &str) -> bool {
+        self.rules_for(id).any(|r| *r == Rule::MenuArt)
+    }
+
     /// Whether any `model` line names `id` (even one with no rules).
     pub fn names(&self, id: &str) -> bool {
         let id = id.trim();
@@ -148,16 +203,46 @@ impl Hands {
 
     /// These rules under the player's: each model `user` names takes its
     /// rules from `user` alone (none, if its entry is empty), the others
-    /// keep these.
+    /// keep these. An entry from the instance ([`Model::instance`]) stays
+    /// as it is.
     pub fn with_user(&self, user: &Hands) -> Hands {
         let mut models: Vec<Model> = self
             .models
             .iter()
-            .filter(|m| !user.names(&m.id))
+            .filter(|m| m.instance || !user.names(&m.id))
             .cloned()
             .collect();
-        models.extend(user.models.iter().cloned());
+        models.extend(
+            user.models
+                .iter()
+                .filter(|m| !self.from_instance(&m.id))
+                .cloned(),
+        );
         Hands { models }
+    }
+
+    /// These rules under the instance's: each model `instance` names takes
+    /// its rules from `instance` alone, marked as the instance's.
+    pub fn with_instance(&self, instance: &Hands) -> Hands {
+        let mut models: Vec<Model> = self
+            .models
+            .iter()
+            .filter(|m| !instance.names(&m.id))
+            .cloned()
+            .collect();
+        models.extend(instance.models.iter().cloned().map(|mut m| {
+            m.instance = true;
+            m
+        }));
+        Hands { models }
+    }
+
+    /// Whether the entry for `id` came from the instance.
+    pub fn from_instance(&self, id: &str) -> bool {
+        let id = id.trim();
+        self.models
+            .iter()
+            .any(|m| m.instance && m.id.eq_ignore_ascii_case(id))
     }
 
     /// Sets model `id`'s rules to `rules` (one entry, replacing any before),
@@ -173,6 +258,7 @@ impl Hands {
         self.models.push(Model {
             id: id.to_ascii_lowercase(),
             note: note.map(String::from).or(old).unwrap_or_default(),
+            instance: false,
             rules,
         });
     }
@@ -205,8 +291,14 @@ impl Hands {
                 out.push_str(&format!("  ; {}", m.note));
             }
             out.push('\n');
+            if m.instance {
+                out.push_str("scope instance\n");
+            }
             if m.rules.contains(&Rule::KeepAll) {
                 out.push_str("keep all\n");
+            }
+            if m.rules.contains(&Rule::MenuArt) {
+                out.push_str("menu art\n");
             }
             for (verb, keep) in [("drop", false), ("keep", true)] {
                 for (kind, owner) in [("owner", true), ("piece", false)] {
@@ -359,5 +451,81 @@ mod tests {
     fn a_huge_range_is_capped() {
         let h = Hands::parse(b"model a\ndrop piece 0-4294967295\n");
         assert_eq!(h.rules_for("a").count(), 4097);
+    }
+
+    #[test]
+    fn the_instances_entry_is_marked_and_outranks_the_players() {
+        let mods = Hands::parse(
+            b"model sha256:aa
+drop piece 1
+model sha256:bb
+drop owner 3
+",
+        );
+        let mut inst = Hands::default();
+        inst.set(
+            "sha256:aa",
+            Some("RIFLE.CAR"),
+            vec![Rule::Keep(Part::Piece(2))],
+        );
+        let built = mods.with_instance(&inst);
+        assert!(built.from_instance("SHA256:AA") && !built.from_instance("sha256:bb"));
+        // Written and read back, the mark stays; older readers skip the line.
+        let text = built.write("");
+        assert!(text.contains("model sha256:aa  ; RIFLE.CAR\nscope instance\nkeep piece 2\n"));
+        let back = Hands::parse(text.as_bytes());
+        assert!(back.from_instance("sha256:aa"));
+        assert_eq!(back.rules_for("sha256:aa").count(), 1);
+        // The player's file replaces the mods' entry, not the instance's.
+        let mut user = Hands::default();
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        user.set("sha256:bb", None, vec![Rule::KeepAll]);
+        user.set("sha256:cc", None, vec![Rule::KeepAll]);
+        let all = back.with_user(&user);
+        let aa: Vec<Rule> = all.rules_for("sha256:aa").copied().collect();
+        assert_eq!(aa, [Rule::Keep(Part::Piece(2))]);
+        let bb: Vec<Rule> = all.rules_for("sha256:bb").copied().collect();
+        assert_eq!(bb, [Rule::KeepAll]);
+        assert!(all.names("sha256:cc"));
+        assert_eq!(all.models.len(), 3, "no entry twice");
+    }
+
+    #[test]
+    fn a_file_is_cut_at_its_size_and_rule_limits() {
+        let (h, capped) = Hands::parse_capped(b"model a\ndrop piece 1-3\n");
+        assert!(!capped);
+        assert_eq!(h.rules_for("a").count(), 3);
+        // Many ranges of 4097 each reach the rule limit.
+        let mut text = String::from("model a\n");
+        for _ in 0..40 {
+            text.push_str("drop piece 0-4095\n");
+        }
+        let (h, capped) = Hands::parse_capped(text.as_bytes());
+        assert!(capped);
+        assert_eq!(h.rules_for("a").count(), MAX_RULES);
+        // Past the byte limit the rest is ignored.
+        let mut big = b"model a\ndrop piece 1\n".to_vec();
+        big.resize(MAX_BYTES, b' ');
+        big.extend_from_slice(b"\nmodel late\n");
+        let (h, capped) = Hands::parse_capped(&big);
+        assert!(capped && !h.names("late") && h.names("a"));
+    }
+
+    #[test]
+    fn menu_art_is_a_rule_that_hides_nothing() {
+        let h =
+            Hands::parse(b"model sha256:aa\nmenu art\ndrop piece 1\nmodel sha256:bb\nkeep all\n");
+        assert!(h.menu_art("sha256:AA") && !h.menu_art("sha256:bb"));
+        let text = h.write("");
+        assert!(
+            text.contains("keep all\nmenu art\n") || text.contains("menu art\ndrop piece 1\n"),
+            "{text}"
+        );
+        assert!(Hands::parse(text.as_bytes()).menu_art("sha256:aa"));
+        // The player's entry replaces the mods', menu art with it.
+        let mut user = Hands::default();
+        user.set("sha256:aa", None, vec![Rule::KeepAll]);
+        assert!(!h.with_user(&user).menu_art("sha256:aa"));
+        assert!(h.with_instance(&Hands::default()).menu_art("sha256:aa"));
     }
 }

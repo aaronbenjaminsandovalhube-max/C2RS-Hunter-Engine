@@ -16,7 +16,10 @@ use crate::app::help;
 use crate::config::Config;
 use crate::theme;
 
+mod copy;
 mod grid;
+
+pub use copy::{copy_recipe, CopyMode};
 
 pub struct Item {
     pub path: PathBuf,
@@ -71,8 +74,6 @@ pub enum Destination {
     PlayVanilla,
     /// The same game in a headset (`c2-vr`, a first draft).
     PlayVr,
-    /// The weapon hands editor (`c2-pc hands`) on the instance's game.
-    WeaponHands,
     Windows,
     Android,
     ThreeDs,
@@ -114,23 +115,56 @@ pub enum Ask {
     FromOldSetup,
 }
 
+/// A recipe file that does not load: left off the home screen, and named
+/// there with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unloadable {
+    /// The path under the recipes folder, as [`Item::shown`].
+    pub shown: String,
+    pub reason: String,
+}
+
 #[derive(Default)]
 pub struct List {
     pub dir: PathBuf,
     pub items: Vec<Item>,
+    /// The recipes under the folder that failed to load.
+    pub unloadable: Vec<Unloadable>,
     looked: bool,
+}
+
+/// The reason a recipe did not load, without the file's own path (the
+/// list names it).
+fn reason(e: &c2_mods::ModError) -> String {
+    match e {
+        c2_mods::ModError::Manifest { message, .. } => message.clone(),
+        other => other.to_string(),
+    }
 }
 
 impl List {
     pub fn refresh(&mut self, cfg: &Config) {
-        self.dir = crate::config::recipes_dir();
-        self.items = recipe::find_recipes(&self.dir)
-            .into_iter()
-            .filter_map(|path| {
-                let r = Recipe::load(&path).ok()?;
-                Some(Item::new(path, &self.dir, r, cfg))
-            })
-            .collect();
+        self.scan(crate::config::recipes_dir(), cfg);
+    }
+
+    /// Reads every recipe under `dir`.
+    fn scan(&mut self, dir: PathBuf, cfg: &Config) {
+        self.dir = dir;
+        self.items.clear();
+        self.unloadable.clear();
+        for path in recipe::find_recipes(&self.dir) {
+            match Recipe::load(&path) {
+                Ok(r) => self.items.push(Item::new(path, &self.dir, r, cfg)),
+                Err(e) => self.unloadable.push(Unloadable {
+                    shown: path
+                        .strip_prefix(&self.dir)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                    reason: reason(&e),
+                }),
+            }
+        }
         self.looked = true;
     }
 
@@ -178,6 +212,18 @@ impl List {
             }
         });
         ui.add_space(6.0);
+        for u in &self.unloadable {
+            ui.label(
+                RichText::new(format!(
+                    "Not shown: {} does not load. {}",
+                    u.shown, u.reason
+                ))
+                .color(theme::red()),
+            );
+        }
+        if !self.unloadable.is_empty() {
+            ui.add_space(6.0);
+        }
         let in_use = cfg.recipe.as_ref().map(|r| r.path.clone());
         grid::show(ui, &self.items, in_use.as_deref(), mode, busy, &mut ask);
         ask
@@ -218,7 +264,9 @@ pub(crate) fn match_base(recipe_path: &Path, game: &Path) -> Option<String> {
     files.sort();
     let bases: Vec<Base> = files
         .iter()
-        .filter_map(|p| toml::from_str(&std::fs::read_to_string(p).ok()?).ok())
+        .filter_map(|p| toml::from_str::<Base>(&std::fs::read_to_string(p).ok()?).ok())
+        // A recipe naming any other id would not load.
+        .filter(|b| recipe::is_base_id(&b.base.id))
         .collect();
     // A game built from an APK names its APK; others by their files.
     if let Some(b) = bases
@@ -236,39 +284,6 @@ pub(crate) fn match_base(recipe_path: &Path, game: &Path) -> Option<String> {
             missing.is_empty() && bad.is_empty()
         })
         .map(|b| b.base.id.clone())
-}
-
-/// A recipe copied from `from` to `to` as it is (its comments too), with
-/// the patches it names beside it and its base game's hash list in
-/// `bases/` beside it (unless one by that id is there already). Only
-/// credits, links and hashes: no game or mod files.
-pub fn copy_recipe(from: &Path, to: &Path) -> Result<(), String> {
-    let r = Recipe::load(from).map_err(|e| e.to_string())?;
-    let (src, dst) = (
-        from.parent().unwrap_or(Path::new(".")),
-        to.parent().unwrap_or(Path::new(".")),
-    );
-    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-    std::fs::copy(from, to).map_err(|e| e.to_string())?;
-    for p in &r.patches {
-        let (a, b) = (src.join(&p.patch), dst.join(&p.patch));
-        if a.is_file() && !b.exists() {
-            if let Some(d) = b.parent() {
-                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-            }
-            std::fs::copy(&a, &b).map_err(|e| format!("{}: {e}", a.display()))?;
-        }
-    }
-    if let Some(base) = recipe::load_base(from, &r) {
-        let out = dst.join("bases").join(format!("{}.toml", base.base.id));
-        let known = recipe::load_base(to, &r).is_some();
-        if !known && !out.exists() {
-            let text = toml::to_string_pretty(&base).map_err(|e| e.to_string())?;
-            std::fs::create_dir_all(dst.join("bases")).map_err(|e| e.to_string())?;
-            std::fs::write(&out, text).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
 }
 
 /// `name` as a recipe id: lower case letters, digits and `-`.
@@ -313,32 +328,24 @@ mod tests {
     }
 
     #[test]
-    fn a_recipe_is_copied_with_its_base_and_patches() {
-        let t = crate::publish::tests::Temp::new();
-        let (a, b) = (t.0.join("a"), t.0.join("b"));
-        std::fs::create_dir_all(a.join("bases")).unwrap();
-        std::fs::create_dir_all(&b).unwrap();
+    fn a_recipe_that_fails_to_load_is_listed_with_its_reason() {
+        let dir = std::env::temp_dir().join(format!("c2rs-unloadable-{}", std::process::id()));
+        let sub = dir.join("mine");
+        std::fs::create_dir_all(&sub).expect("dir");
+        std::fs::write(dir.join("good.toml"), "[recipe]\nid = \"good\"\n").expect("good");
         std::fs::write(
-            a.join("bases/sa.toml"),
-            "[base]\nid = 'sa'\n\n[files]\n'X' = 'y'\n",
+            sub.join("bad.toml"),
+            "[recipe]\nid = \"bad\"\n[[mods]]\nid = \"m\"\n",
         )
-        .unwrap();
-        std::fs::write(a.join("fix.patch"), "synthetic").unwrap();
-        std::fs::write(
-            a.join("r.toml"),
-            "# shared\n[recipe]\nid = 'r'\nbase = 'sa'\n\n[[patches]]\ntarget = 'T'\npatch = 'fix.patch'\n",
-        )
-        .unwrap();
-        copy_recipe(&a.join("r.toml"), &b.join("r.toml")).unwrap();
-        assert!(std::fs::read_to_string(b.join("r.toml"))
-            .unwrap()
-            .starts_with("# shared"));
-        assert!(b.join("fix.patch").is_file());
-        let r = Recipe::load(&b.join("r.toml")).unwrap();
-        assert_eq!(
-            recipe::load_base(&b.join("r.toml"), &r).map(|x| x.files.len()),
-            Some(1)
-        );
+        .expect("bad");
+        let mut list = List::default();
+        list.scan(dir.clone(), &Config::default());
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert_eq!(list.items.len(), 1);
+        assert_eq!(list.unloadable.len(), 1);
+        let u = &list.unloadable[0];
+        assert!(u.shown.ends_with("bad.toml") && !u.shown.contains("c2rs-unloadable"));
+        assert!(u.reason.contains("lists no files"), "{}", u.reason);
     }
 
     #[test]

@@ -76,6 +76,8 @@ pub struct Hunt {
     pub kills: Vec<HuntKill>,
     /// Its rounds per weapon and the hunter's killer (the record's tallies).
     pub tally: super::Tally,
+    /// The record has taken this hunt ([`Hunt::take_record`]).
+    pub(super) recorded: bool,
     /// A survival (README M13) instead of a hunt.
     pub survival: Option<Survival>,
     /// Aquatic animals kept near the hunter (the consoles'; `None`: the
@@ -92,6 +94,8 @@ pub struct Hunt {
     /// Looking through the binoculars (`BINMODE`) and their power (1.5..=3).
     pub bin_mode: bool,
     pub bin_power: f32,
+    /// The held breath that steadies the aim ([`super::breath`]).
+    pub breath: super::breath::Breath,
     /// The map is showing (`MapMode`).
     pub map_mode: bool,
     /// The map waits for the weapon to be put away (`map_holsters`).
@@ -174,6 +178,7 @@ impl Hunt {
             area_no: 0,
             kills: Vec::new(),
             tally: Default::default(),
+            recorded: false,
             path: 0.0,
             time_s: 0.0,
             amb_rnd,
@@ -181,6 +186,7 @@ impl Hunt {
             current_ambient: None,
             bin_mode: false,
             bin_power: 2.5,
+            breath: Default::default(),
             map_mode: false,
             map_pending: false,
             effects: Default::default(),

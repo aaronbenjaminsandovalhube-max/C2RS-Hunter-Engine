@@ -40,6 +40,16 @@
 //! [[settings.species.rarity.maps]]  # one map's own weights (the built game's map number)
 //! area = 7
 //! weights = { "anachronous:models/huntables/aerosteon.car" = 100 }
+//! [[settings.species.radar]]     # radar dots (docs/DECISIONS.md, radar dots)
+//! id = "anachronous:models/huntables/albino/aerosteonalb.car"  # a skin, or a species ID
+//! dot = "none"                   # | "#f064f0" (none: the skin's own dot)
+//! always = true                  # on the radar even without the radar equipment
+//! [[settings.species.radar]]
+//! id = "anachronous:menu:aerosteon"  # a species ID
+//! same_color = true              # all its skins in its default skin's radar colour
+//! [[settings.species.class]]     # an ambient or aquatic species' Field Guide class
+//! species = "genesis:aquatic:models/fish/fish.car"
+//! guide = "aquatic"              # | "water_ambient" | "ambient" (none: the game's rule)
 //! ```
 //!
 //! `[[skin]]` replaces the earlier `[[confirm]]` and `reject` keys, which
@@ -353,6 +363,14 @@ pub struct SpeciesSettings {
     /// Cross-mod links (recipe schema 2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub link: Vec<LinkChoice>,
+    /// Field Guide classes set by hand ([`super::guide_class`]): the guide
+    /// only, so they need no newer schema.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub class: Vec<super::guide_class::ClassChoice>,
+    /// Radar dot choices ([`super::radar`]): a skin's dot colour or none, a
+    /// dinosaur's "always on the radar" and "all skins in one colour".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub radar: Vec<super::radar::RadarChoice>,
 }
 
 impl SpeciesSettings {

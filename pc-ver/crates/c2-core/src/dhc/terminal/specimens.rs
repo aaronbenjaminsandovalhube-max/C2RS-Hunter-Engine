@@ -314,7 +314,7 @@ impl Terminal {
         let view: Vec<usize> = if first && self.file_from == Screen::Specimens {
             self.index_view(kind)
         } else if first && self.file_from == Screen::Setup {
-            (0..self.cat.list(kind).len()).collect()
+            self.listed(kind)
         } else {
             (0..self.guide_len(kind)).collect()
         };

@@ -2,7 +2,9 @@
 //! for the main menu and hunt setup (`c2_core::dhc`). It lists what the
 //! original menu loaded (names, prices, pictures, descriptions) under the
 //! recipe's `_DHC.TXT` rules and starts the hunt the same way the original
-//! menu does. Keyboard, mouse and the pad's pointer drive it.
+//! menu does. The keyboard, the mouse, fingers (`gesture.rs`) and the pad
+//! as keys (`pad_cursor.rs`) drive it, in its normal or compact sizes
+//! (`metrics.rs`).
 //!
 //! Off (the default), in Play Vanilla, or after "Classic menu" this
 //! session, the original menu shows. On, it also takes over from the phone
@@ -13,32 +15,47 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use c2_core::dhc::guide::{Guide, Unlisted};
-use c2_core::dhc::prep::{Prep, PrepAction};
+use c2_core::dhc::prep::{Prep, Stage};
 use c2_core::dhc::terminal::{Action, MainItem, Outcome, Screen as TScreen, Terminal};
-use c2_core::dhc::{Catalog, Dhc, Item, Limits, Loadout, Rules, Tab};
+use c2_core::dhc::{Dhc, Item, Limits, Loadout, Rules, Tab};
 
 use super::*;
 
 pub(super) mod beeps;
+mod catalog;
+mod compact_setup;
 pub(super) mod crt;
 mod draw;
 mod file_view;
 mod files;
 mod geom;
+mod gesture;
+mod help;
+mod index_bar;
+mod keyboard;
 mod login;
+mod metrics;
+mod option_rows;
 mod options;
+mod options_input;
+mod pointer;
 mod prep;
 mod prep_bar;
 mod prep_draw;
 mod prep_gear;
 mod prep_info;
+mod prep_sheet;
 mod prep_stand;
 mod prep_world;
 mod previews;
+mod prompt;
 pub(super) mod relief;
 mod skin_box;
+mod state;
+mod update;
 pub(super) mod viewer;
-pub(super) use options::term_layout;
+pub(super) use options::BIND_CANCEL;
+pub(super) use state::UiState;
 pub(crate) mod palette;
 
 /// The boot log has been shown this run.
@@ -51,8 +68,6 @@ pub(super) struct TermView {
     pub(super) term: Terminal,
     /// Per tab: catalog index → the column's item index.
     pub(super) map: [Vec<usize>; 4],
-    /// The pointer last frame (hovering focuses only when it moves).
-    pub(super) last_cursor: Option<(f32, f32)>,
     /// Per tab: the list's first shown row (the wheel scrolls it without
     /// moving the focus).
     pub(super) first: [usize; 4],
@@ -67,21 +82,11 @@ pub(super) struct TermView {
     pub(super) skin_pics: Vec<(String, Option<usize>)>,
     /// The Advanced DHC OS UI's stage and carousels, and its map previews.
     pub(super) prep: Prep,
+    /// The item sheet's first description line shown, and the stage and
+    /// item it was scrolled for (a new highlight starts at the top).
+    pub(super) info_scroll: usize,
+    pub(super) info_for: Option<(Stage, usize)>,
     pub(super) previews: previews::Previews,
-}
-
-/// The open file's model this frame ([`Menu::update_file_view`]).
-struct FileView {
-    /// The file's list and its item (`files::item_of`); none: no file.
-    file: Option<(Tab, usize)>,
-    /// The model of the skin it shows (none: its own).
-    skin: Option<String>,
-    /// It opened this frame, or its skin changed.
-    opened: bool,
-    reskin: bool,
-    retrieving: bool,
-    /// The pointer is over the model.
-    over: bool,
 }
 
 /// The game's `_DHC.TXT`, when the recipe has one (never in Play Vanilla).
@@ -114,26 +119,6 @@ pub(crate) fn terminal_look(pc: &crate::settings::PcSettings) -> bool {
 pub(crate) fn advanced_ui_look(pc: &crate::settings::PcSettings) -> bool {
     terminal_look(pc) && pc.dhc_advanced != 0
 }
-
-/// The menu screen's key for each tab, `1`..`4`.
-const TAB_KEYS: [KeyCode; 4] = [
-    KeyCode::Digit1,
-    KeyCode::Digit2,
-    KeyCode::Digit3,
-    KeyCode::Digit4,
-];
-
-const MAIN_KEYS: [KeyCode; 9] = [
-    KeyCode::Digit1,
-    KeyCode::Digit2,
-    KeyCode::Digit3,
-    KeyCode::Digit4,
-    KeyCode::Digit5,
-    KeyCode::Digit6,
-    KeyCode::Digit7,
-    KeyCode::Digit8,
-    KeyCode::Digit9,
-];
 
 impl Menu {
     /// Whether the menus take the terminal's look (the hunter list too).
@@ -217,30 +202,7 @@ impl Menu {
     }
 
     pub(super) fn build_terminal(&self, boot: bool) -> TermView {
-        let mut map: [Vec<usize>; 4] = Default::default();
-        let mut lists: [Vec<Item>; 4] = Default::default();
-        for (ci, col) in self.columns.iter().enumerate().take(4) {
-            for &i in &col.order {
-                let mut it = Item::new(&col.names[i], col.prices[i]);
-                if ci == 0 {
-                    it.stem = self
-                        .areas
-                        .get(i)
-                        .and_then(|p| p.file_stem())
-                        .map(|s| s.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                }
-                lists[ci].push(it);
-                map[ci].push(i);
-            }
-        }
-        let [areas, animals, weapons, equipment] = lists;
-        let cat = Catalog {
-            areas,
-            animals,
-            weapons,
-            equipment,
-        };
+        let (cat, map) = catalog::catalog(&self.columns, &self.areas);
         // The limits the original setup screen applies.
         let inst = crate::instance_rules::get();
         let hc = &inst.hunt;
@@ -318,7 +280,6 @@ impl Menu {
         TermView {
             term,
             map,
-            last_cursor: None,
             first: [0; 4],
             index_first: [0; 4],
             file_scroll: 0,
@@ -326,6 +287,8 @@ impl Menu {
             skin_seen: None,
             skin_pics: Vec::new(),
             prep: Prep::default(),
+            info_scroll: 0,
+            info_for: None,
             previews: Default::default(),
         }
     }
@@ -401,393 +364,6 @@ impl Menu {
                     t.act(a);
                 }
             }
-        }
-    }
-
-    pub(super) fn update_terminal(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
-        if self.prep_shown() {
-            self.update_prep(gpu, dt, input);
-            return;
-        }
-        let advanced = self.advanced_ui();
-        if let Some(v) = &mut self.term {
-            // Off the carousel stages, nothing is previewed.
-            v.previews.update(gpu, dt, &[], None);
-        }
-        let tranq = self.tranq();
-        let hits = self.terminal_hits();
-        let pic = self.geom().file_pic();
-        let skin_vis = self.skin_rows_visible();
-        let over_model = inside(self.cursor, pic);
-        let (s, ox, oy) = self.canvas();
-        let Some(v) = &mut self.term else {
-            self.screen = Screen::Main;
-            return;
-        };
-        let moved = self.cursor != v.last_cursor;
-        v.last_cursor = self.cursor;
-        let t = &mut v.term;
-        // The question for the tranquilizer's ammo is up: it takes the input.
-        t.tranq = tranq;
-        t.step(dt);
-        let mut acts = Vec::new();
-        let key = |k| input.pressed(k);
-        let file_open = t.screen == TScreen::Specimen && !t.retrieving();
-        // The skin box is open on the file: it takes the arrows and the
-        // wheel.
-        let picker = file_open && t.skin_picker().is_some();
-        // The pad's X opens the focused area's, target's or weapon's file
-        // (on the gear tab it is the time), or an animal's skin box.
-        let pad_file = input.pad.pressed(c2_pad::Action::Call)
-            && t.specimen_db
-            && (t.screen == TScreen::Setup && t.tab != Tab::Gear
-                || file_open && !t.file_slots().is_empty());
-        // A file with links takes the arrows to move between them.
-        let links = if file_open { t.links().len() } else { 0 };
-        // A finger on an open file: a swipe across it (off the model, which
-        // it turns) steps to the next or previous file of the list, and a
-        // tap opens a link when the finger lifts, so a swipe that starts on
-        // a link does not open it.
-        let touch_file = file_open && input.touch_mode;
-        let mut lifted_taps = Vec::new();
-        if touch_file {
-            for f in &input.lifted {
-                let (dx, dy) = (f.at.0 - f.start.0, f.at.1 - f.start.1);
-                let canvas = |p: (f32, f32)| Some(((p.0 - ox) / s, (p.1 - oy) / s));
-                if dx.abs() <= prep::SWIPE * s || dx.abs() < dy.abs() * 1.5 {
-                    if dx.hypot(dy) <= prep::SWIPE * s {
-                        lifted_taps.push(canvas(f.at));
-                    }
-                } else if !inside(canvas(f.start), pic) && !picker {
-                    acts.push(if dx < 0.0 {
-                        Action::Right
-                    } else {
-                        Action::Left
-                    });
-                }
-            }
-        }
-        if matches!(t.screen, TScreen::Boot | TScreen::Deploy)
-            || t.screen == TScreen::Specimen && t.retrieving()
-        {
-            if input.last_pressed.is_some() || input.clicked {
-                acts.push(if key(KeyCode::Escape) {
-                    Action::Back
-                } else {
-                    Action::Skip
-                });
-            }
-        } else {
-            // The index's search takes the typing: only the arrows, Enter and
-            // Escape (which leave it) are keys then.
-            let searching = t.index_searching();
-            let on_index = t.screen == TScreen::Specimens;
-            if on_index && searching {
-                acts.extend(input.typed.chars().map(Action::Type));
-                if key(KeyCode::Backspace) {
-                    acts.push(Action::Erase);
-                }
-            } else if on_index {
-                for (k, a) in [
-                    (KeyCode::Slash, Action::Search),
-                    (KeyCode::KeyK, Action::CycleKind),
-                    (KeyCode::KeyS, Action::CycleStatus),
-                    (KeyCode::KeyM, Action::CycleMap),
-                    (KeyCode::KeyX, Action::ClearFilters),
-                ] {
-                    if key(k) {
-                        acts.push(a);
-                    }
-                }
-            }
-            for (k, a) in [
-                (KeyCode::ArrowUp, Action::Up),
-                (KeyCode::ArrowDown, Action::Down),
-                (KeyCode::ArrowLeft, Action::Left),
-                (KeyCode::ArrowRight, Action::Right),
-                (KeyCode::Enter, Action::Confirm),
-                (KeyCode::NumpadEnter, Action::Confirm),
-                (KeyCode::Space, Action::Confirm),
-                (KeyCode::Escape, Action::Back),
-                (KeyCode::KeyT, Action::CycleTime),
-                (KeyCode::KeyV, Action::Inspect),
-                (KeyCode::KeyQ, Action::ToggleTranq),
-                (KeyCode::KeyO, Action::ToggleObserver),
-                (KeyCode::KeyF, Action::Deploy),
-                (KeyCode::F5, Action::Deploy),
-            ] {
-                // A file without links scrolls with the arrows
-                // (`file_scroll`).
-                let scrolls = file_open
-                    && links == 0
-                    && !picker
-                    && matches!(k, KeyCode::ArrowUp | KeyCode::ArrowDown);
-                let typing_key = !matches!(
-                    k,
-                    KeyCode::ArrowUp
-                        | KeyCode::ArrowDown
-                        | KeyCode::Enter
-                        | KeyCode::NumpadEnter
-                        | KeyCode::Escape
-                );
-                if key(k)
-                    && !scrolls
-                    && !(pad_file && k == KeyCode::KeyT)
-                    && !(searching && typing_key)
-                {
-                    acts.push(a);
-                }
-            }
-            if pad_file {
-                acts.push(Action::Inspect);
-            }
-            if key(KeyCode::Tab) && !searching {
-                let back = input.held(KeyCode::ShiftLeft) || input.held(KeyCode::ShiftRight);
-                acts.push(if back { Action::Left } else { Action::Right });
-            }
-            // The setup's tabs, and the field manual's lists (1-3).
-            if matches!(t.screen, TScreen::Setup | TScreen::Specimens) && !searching {
-                for (i, &k) in TAB_KEYS.iter().enumerate() {
-                    if key(k) {
-                        acts.push(Action::Tab(Tab::ALL[i]));
-                    }
-                }
-            } else if matches!(t.screen, TScreen::Main | TScreen::Survival) {
-                for (i, &k) in MAIN_KEYS.iter().enumerate() {
-                    if key(k) {
-                        acts.push(Action::Pick(i));
-                    }
-                }
-            }
-            // The wheel scrolls the setup's lists and the specimen index,
-            // leaving the focus; the main menu's rows all show, so there it
-            // moves the focus.
-            if matches!(t.screen, TScreen::Main | TScreen::Survival) {
-                if input.scroll > 0.0 {
-                    acts.push(Action::Up);
-                } else if input.scroll < 0.0 {
-                    acts.push(Action::Down);
-                }
-            }
-            // The pointer: hover focuses, a click picks.
-            for (r, hit) in &hits {
-                if let Hit::Row(i) = *hit {
-                    if lifted_taps.iter().any(|&p| inside(p, *r)) {
-                        acts.push(Action::Pick(i));
-                    }
-                }
-                if !inside(self.cursor, *r) {
-                    continue;
-                }
-                match *hit {
-                    Hit::Row(i) if input.clicked && !touch_file => acts.push(Action::Pick(i)),
-                    Hit::Row(i) if moved => acts.push(Action::Focus(i)),
-                    Hit::Tab(tab) if input.clicked => acts.push(Action::Tab(tab)),
-                    Hit::Time if input.clicked => acts.push(Action::CycleTime),
-                    Hit::Tranq if input.clicked => acts.push(Action::ToggleTranq),
-                    Hit::Observer if input.clicked => acts.push(Action::ToggleObserver),
-                    Hit::Deploy if input.clicked => acts.push(Action::Deploy),
-                    Hit::Back if input.clicked => acts.push(Action::Back),
-                    Hit::Skins if input.clicked => acts.push(Action::Inspect),
-                    Hit::Filter(a) if input.clicked => acts.push(a),
-                    _ => {}
-                }
-            }
-        }
-        let (tab, before) = (t.tab.index(), t.rows[t.tab.index()]);
-        let (screen_before, index_before) = (t.screen, (t.index_tab(), t.index_row()));
-        let (file_before, link_before) = (t.open_file_ref(), t.file_link());
-        // One beep a frame: the last action's that made one.
-        let mut beep = None;
-        for a in acts {
-            // The advanced preparation: Back goes to the stage before.
-            beep = if advanced && t.screen == TScreen::Setup && a == Action::Back {
-                v.prep.act(t, PrepAction::Back)
-            } else {
-                t.act_beep(a)
-            }
-            .or(beep);
-        }
-        if advanced && t.screen == TScreen::Setup {
-            if screen_before == TScreen::Main {
-                v.prep.enter(t);
-            } else {
-                v.prep.follow(t);
-            }
-        }
-        // The skin box keeps its focus in view; the wheel scrolls apart.
-        match t.skin_picker().filter(|_| t.screen == TScreen::Specimen) {
-            Some(at) => {
-                let rows = t
-                    .file_slots()
-                    .len()
-                    .div_ceil(c2_core::dhc::terminal::SKIN_COLS);
-                let row = at / c2_core::dhc::terminal::SKIN_COLS;
-                if v.skin_seen != Some(at) {
-                    v.skin_first = v.skin_first.clamp((row + 1).saturating_sub(skin_vis), row);
-                }
-                if input.scroll > 0.0 && !over_model {
-                    v.skin_first = v.skin_first.saturating_sub(1);
-                } else if input.scroll < 0.0 && !over_model {
-                    v.skin_first += 1;
-                }
-                v.skin_first = v.skin_first.min(rows.saturating_sub(skin_vis));
-                v.skin_seen = Some(at);
-            }
-            None => {
-                v.skin_first = 0;
-                v.skin_seen = None;
-            }
-        }
-        // Keep a focus the keys moved in view; the wheel scrolls apart.
-        if t.screen == TScreen::Setup {
-            let (vis, n) = (draw::visible_rows(), t.cat.list(t.tab).len());
-            let (now, row) = (t.tab.index(), t.rows[t.tab.index()]);
-            let first = &mut v.first[now];
-            if now != tab || row != before {
-                *first = (*first).clamp((row + 1).saturating_sub(vis), row);
-            }
-            if input.scroll > 0.0 {
-                *first = first.saturating_sub(1);
-            } else if input.scroll < 0.0 {
-                *first += 1;
-            }
-            *first = (*first).min(n.saturating_sub(vis));
-        }
-        if t.screen == TScreen::Specimens {
-            let it = t.index_tab();
-            let (vis, n, row) = (files::index_rows(), t.index_view(it).len(), t.index_row());
-            let first = &mut v.index_first[it.index()];
-            if (it, row) != index_before || screen_before != TScreen::Specimens {
-                *first = (*first).clamp((row + 1).saturating_sub(vis), row);
-            }
-            if input.scroll > 0.0 {
-                *first = first.saturating_sub(1);
-            } else if input.scroll < 0.0 {
-                *first += 1;
-            }
-            *first = (*first).min(n.saturating_sub(vis));
-        }
-        // A file opened (from the index, the setup or a link, or back to
-        // the one before): its model is read.
-        let shown = (t.screen == TScreen::Specimen)
-            .then(|| t.open_file_ref())
-            .flatten()
-            .map(|f| (f.kind, f.i));
-        let opened = shown.is_some()
-            && (screen_before != TScreen::Specimen || file_before.map(|f| (f.kind, f.i)) != shown);
-        let file = shown.and_then(|(kind, i)| {
-            Some((kind, files::item_of(&v.map, t, &self.specimens, kind, i)?))
-        });
-        // A skin picked in the open file: its model (none: the animal's own).
-        let skin = t.file_skin();
-        let reskin = !opened && file_before.is_some_and(|f| f.skin != skin);
-        let skin_file = skin.and_then(|k| Some(t.file_skins().get(k)?.file.clone()));
-        if opened {
-            v.file_scroll = 0;
-        }
-        let link_moved = !opened && t.file_link() != link_before;
-        if file_open {
-            // A wheel notch scrolls a line; the pad's right stick (a little
-            // scroll every frame) turns the model instead, the D-pad scrolls.
-            let wheel = if over_model || input.scroll.abs() < 0.5 {
-                0
-            } else {
-                -input.scroll.signum() as i32
-            };
-            let lines = if picker {
-                0
-            } else {
-                (input.pressed(KeyCode::ArrowDown) as i32 - input.pressed(KeyCode::ArrowUp) as i32)
-                    + wheel
-            };
-            v.file_scroll = v.file_scroll.saturating_add_signed(lines as isize);
-        }
-        let retrieving = t.retrieving();
-        let fresh_index = t.screen == TScreen::Specimens && screen_before != TScreen::Specimens;
-        if let Some(o) = t.take_outcome() {
-            self.terminal_outcome(o);
-        }
-        self.beep(beep);
-        // The record behind the files' kills and hunts, read when the
-        // database opens.
-        if fresh_index || opened && screen_before == TScreen::Setup {
-            if let Some(reg) = self.me().map(|p| p.reg_number) {
-                self.record = save::load_record(reg);
-            }
-            self.refresh_guide();
-        }
-        // Scrolling stops at the file's ends, and keeps a link the keys
-        // moved to in view.
-        if let Some(v) = &self.term {
-            let first = self.file_first(v, link_moved);
-            if let Some(v) = &mut self.term {
-                v.file_scroll = first;
-            }
-        }
-        let view = FileView {
-            file,
-            skin: skin_file,
-            opened,
-            reskin,
-            retrieving,
-            over: over_model,
-        };
-        self.update_file_view(gpu, dt, input, view);
-        self.update_skin_pics(gpu);
-    }
-
-    /// The open file's model: read when it opens (an animal's height
-    /// measured, and the 3D model made when that option is on), turned
-    /// while the file shows, dropped when it closes. `file`: the shown
-    /// file's list and its column's item.
-    fn update_file_view(&mut self, gpu: &Gpu, dt: f32, input: &Input, view: FileView) {
-        let FileView {
-            file,
-            skin,
-            opened,
-            reskin,
-            retrieving,
-            over,
-        } = view;
-        let Some((kind, k)) = file else {
-            self.viewer = None;
-            return;
-        };
-        let models = self.pc.dhc_models != 0;
-        // A skin found shows its own model in place of the animal's.
-        if reskin && models {
-            let car = match &skin {
-                Some(f) => find_file(&self.huntdat, f).and_then(|p| specimens::read_car_file(&p)),
-                None => self.specimens.model(&self.huntdat, k),
-            };
-            if let Some(car) = car {
-                self.viewer = viewer::Viewer::new(gpu, viewer::Subject::Animal(car));
-            }
-        }
-        if opened {
-            self.viewer = None;
-            let subject = match kind {
-                Tab::Targets if models || self.specimens.unmeasured(k) => {
-                    let car = self.specimens.model(&self.huntdat, k);
-                    self.specimens.measure(k, car.as_ref());
-                    car.filter(|_| models).map(viewer::Subject::Animal)
-                }
-                Tab::Arms if models => self
-                    .specimens
-                    .arm_model(&self.huntdat, k)
-                    .map(viewer::Subject::Weapon),
-                Tab::Area if models => self
-                    .areas
-                    .get(k)
-                    .and_then(|m| specimens::relief(m))
-                    .map(viewer::Subject::Terrain),
-                _ => None,
-            };
-            self.viewer = subject.and_then(|s| viewer::Viewer::new(gpu, s));
-        }
-        if let Some(w) = self.viewer.as_mut().filter(|_| !retrieving) {
-            w.update(gpu, dt, input, over);
         }
     }
 

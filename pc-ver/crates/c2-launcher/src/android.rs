@@ -20,6 +20,9 @@ pub const LABEL: &str = "c2rs";
 pub const APK: &str = "c2rs.apk";
 /// What the app reads from its files folder, beside `game/`.
 const BALANCE: &str = "balance.toml";
+/// Marker beside the game: the app offers survival (`--offer-survival`),
+/// since it takes no arguments. Read by `c2-android`.
+const SURVIVAL: &str = "offer-survival";
 
 /// The package of the app named `name` on the phone: the shared app when
 /// empty, else one of its own (`io.github.c2rs.<name>`), so that instances
@@ -100,9 +103,8 @@ pub fn validate_base(base: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{} has no HUNTDAT folder: the Android version needs a game built from your mobile \
-             APK (Base game > Use my APK as the game) or your PC Carnivores 2 install as the \
-             instance's base game.",
+            "{} has no HUNTDAT folder. Choose the base game on the instance's Base game page: \
+             Choose game folder... for your PC Carnivores 2 install, or Build from my APK...",
             base.display()
         ))
     }
@@ -115,6 +117,7 @@ pub fn package(
     base: &Path,
     apk: &Path,
     balance: Option<&Path>,
+    survival: bool,
     app: &str,
     out: &Path,
 ) -> io::Result<()> {
@@ -135,6 +138,9 @@ pub fn package(
         }
         if let Some(b) = balance {
             fs::copy(b, files.join(BALANCE))?;
+        }
+        if survival {
+            fs::write(files.join(SURVIVAL), "")?;
         }
         fs::copy(apk, stage.join(APK))?;
         fs::write(
@@ -186,6 +192,11 @@ pub fn install_steps(adb: &Path, package: &Path, app: &str) -> Vec<Step> {
         ])
     } else {
         shell(format!("rm -f '{r}/{BALANCE}'"))
+    });
+    steps.push(if package.join("files").join(SURVIVAL).is_file() {
+        shell(format!(": > '{r}/{SURVIVAL}'"))
+    } else {
+        shell(format!("rm -f '{r}/{SURVIVAL}'"))
     });
     steps.push(shell(format!(
         "rm -rf '{r}/game.old' && if [ -d '{r}/game' ]; then mv '{r}/game' '{r}/game.old'; fi \
@@ -342,7 +353,7 @@ mod tests {
         assert!(validate_base(&game).is_ok(), "a PC game is taken too");
         assert!(validate_base(&base).is_ok());
         assert!(validate_base(&t.0.join("nothing")).is_err());
-        package(&game, &base, &apk, Some(&bal), PACKAGE, &out).unwrap();
+        package(&game, &base, &apk, Some(&bal), true, PACKAGE, &out).unwrap();
         assert!(out.join(APK).is_file());
         assert!(out.join("files/game/HUNTDAT/_RES.TXT").is_file());
         assert!(out
@@ -350,14 +361,16 @@ mod tests {
             .join(c2_mods::mobile_base::SOURCE_APK)
             .is_file());
         assert!(out.join("files/balance.toml").is_file());
+        assert!(out.join("files/offer-survival").is_file());
         // A rebuild replaces it; a folder it did not make is left alone.
-        package(&game, &base, &apk, None, PACKAGE, &out).unwrap();
+        package(&game, &base, &apk, None, false, PACKAGE, &out).unwrap();
         assert!(!out.join("files/balance.toml").exists());
-        assert!(package(&game, &base, &apk, None, PACKAGE, &game).is_err());
+        assert!(!out.join("files/offer-survival").exists());
+        assert!(package(&game, &base, &apk, None, false, PACKAGE, &game).is_err());
         fs::write(&apk, b"ELF").unwrap();
-        assert!(package(&game, &base, &apk, None, PACKAGE, &out).is_err());
+        assert!(package(&game, &base, &apk, None, false, PACKAGE, &out).is_err());
         let steps = install_steps(Path::new("adb"), &out, PACKAGE);
-        assert_eq!(steps.len(), 5);
+        assert_eq!(steps.len(), 6);
     }
 
     #[test]

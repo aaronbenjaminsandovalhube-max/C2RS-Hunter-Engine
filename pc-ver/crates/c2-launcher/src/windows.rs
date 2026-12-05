@@ -134,6 +134,7 @@ pub fn package(game: &Path, exe: &Path, out: &Path, mut args: Vec<String>) -> io
             let relative = match args[i].as_str() {
                 "--balance" => Some("balance.toml"),
                 "--mobile-survival" => Some("mobile-survival.txt"),
+                "--survival-waves" => Some("survival-waves.txt"),
                 "--menu-art" => Some("menu-art"),
                 _ => None,
             };
@@ -215,6 +216,18 @@ mod tests {
             fs::read_to_string(out.join("game/synthetic.txt")).unwrap(),
             "first"
         );
+        // The instance's waves file goes in with the package, by a
+        // relative path.
+        let waves = root.join("survival-waves source.txt");
+        fs::write(&waves, "Allosaurus x2\n").unwrap();
+        let args = vec!["--survival-waves".into(), waves.display().to_string()];
+        package(&game, &exe, &out, args).unwrap();
+        assert_eq!(
+            fs::read_to_string(out.join("survival-waves.txt")).unwrap(),
+            "Allosaurus x2\n"
+        );
+        let portable = fs::read_to_string(out.join("c2-portable.toml")).unwrap();
+        assert!(portable.contains("\"survival-waves.txt\""), "{portable}");
         fs::write(out.join("stale.txt"), "old").unwrap();
         package(&game, &exe, &out, vec![]).unwrap();
         assert!(!out.join("stale.txt").exists());

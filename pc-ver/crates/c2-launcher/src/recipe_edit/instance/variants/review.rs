@@ -1,7 +1,8 @@
 //! The Variant manager's entries (docs/SPECIES-VARIANTS.md D42, D53): the
 //! last build's species, each with its skins beneath it, their spawn
-//! shares (custom rarity), score, menu identity and Field Guide secrecy,
-//! and Move or Remove per skin. Answers go into `[settings.species]` and
+//! shares (custom rarity), score, menu identity and Field Guide secrecy
+//! (and an ambient or aquatic species' guide class), and Move or Remove per
+//! skin. Answers go into `[settings.species]` and
 //! act at the next build; the panel only reads the built game.
 
 use std::path::{Path, PathBuf};
@@ -19,8 +20,13 @@ use eframe::egui::{self, RichText};
 use crate::theme;
 
 mod estimates;
+mod guide_class;
 mod links;
+mod radar;
 mod rarity;
+
+pub(super) use guide_class::guide_class_ui;
+pub(super) use radar::{always_ui, same_color_ui, skin_dot_ui};
 
 /// One read: the folder, its `SPECIES.TOML`'s time, what it held.
 type Read = (PathBuf, Option<SystemTime>, Result<Option<Review>, String>);
@@ -68,6 +74,14 @@ pub(super) enum Act {
     /// Take a skin out of its species (it waits among the issues).
     Remove(String),
     Identity(String, Option<MenuChoice>),
+    /// A species' Field Guide class (`None`: the game's own).
+    GuideClass(String, Option<c2_mods::species::guide_class::GuideClass>),
+    /// A skin's radar dot (`None`: the game's own).
+    RadarDot(String, Option<c2_mods::species::radar::Dot>),
+    /// A species' "always on the radar".
+    RadarAlways(String, bool),
+    /// A species' "all skins have the same radar colour".
+    RadarSameColor(String, bool),
     Score(ScoreChoice),
     Rarity(String, Option<RarityChoice>),
     /// The recipe's links, replaced.
@@ -131,6 +145,10 @@ pub(super) fn apply(r: &mut Recipe, acts: Vec<Act>, fix: &mut Option<(String, St
                 }
             }
             Act::Identity(v, c) => s.set_identity(&v, c),
+            Act::GuideClass(sp, c) => s.set_class(&sp, c),
+            Act::RadarDot(id, d) => s.set_radar_dot(&id, d),
+            Act::RadarAlways(id, on) => s.set_radar_always(&id, on),
+            Act::RadarSameColor(id, on) => s.set_radar_same_color(&id, on),
             Act::Rebind(old, new) => s.rebind(&old, &new),
             Act::Dismiss(old) => s.dismiss(&old),
             Act::ForgetLost(old) => s.forget_lost(&old),
@@ -190,7 +208,7 @@ pub(super) fn with_ctx<T>(
 
 /// What every row reads.
 pub(super) struct Ctx<'a> {
-    s: &'a SpeciesSettings,
+    pub(super) s: &'a SpeciesSettings,
     menu: &'a [(String, String, usize)],
     /// The recipe's legacy Balance scores, by animal name.
     legacy: &'a [(String, f32)],
@@ -374,11 +392,15 @@ fn score_ui(ui: &mut egui::Ui, ctx: &Ctx<'_>, sp: &SpeciesReview, acts: &mut Vec
                 ui.add_space(12.0);
                 ui.label(
                     RichText::new(format!(
-                        "The Balance page's score {score} for '{name}' reaches only its first                          skin, so the author's ratios between skins are lost."
+                        "The Balance page's score {score} for '{name}' reaches only its first \
+                         skin, so the author's ratios between skins are lost."
                     ))
                     .color(theme::dim()),
                 );
-                if ui.small_button("Apply to every skin (keep the author's ratio)").clicked() {
+                if ui
+                    .small_button("Apply to every skin (keep the author's ratio)")
+                    .clicked()
+                {
                     let mut to = c.clone();
                     to.target = Some(f64::from(*score));
                     acts.push(Act::ConvertLegacy(to, name.clone()));

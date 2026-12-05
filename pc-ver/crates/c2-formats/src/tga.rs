@@ -8,6 +8,7 @@
 //! mod images in other encodings decode correctly instead of as garbage.
 
 use crate::error::{FormatError, FormatErrorKind};
+use crate::limits::{bounded, too_large, CONSOLE_MAX_IMAGE_PIXELS, MAX_IMAGE_PIXELS};
 use crate::reader::{Reader, WriteLe};
 use alloc::{format, string::String, vec, vec::Vec};
 
@@ -25,7 +26,19 @@ fn pack_555(r: u8, g: u8, b: u8) -> u16 {
     (u16::from(r >> 3) << 10) | (u16::from(g >> 3) << 5) | u16::from(b >> 3)
 }
 
+/// A picture of at most [`MAX_IMAGE_PIXELS`]. For the 3DS and Wii U use
+/// [`parse_console`].
 pub fn parse(data: &[u8]) -> Result<Picture, FormatError> {
+    parse_within(data, MAX_IMAGE_PIXELS)
+}
+
+/// [`parse`] for a picture read for a 3DS or Wii U, on the console or on a
+/// PC preparing its data: at most [`CONSOLE_MAX_IMAGE_PIXELS`].
+pub fn parse_console(data: &[u8]) -> Result<Picture, FormatError> {
+    parse_within(data, CONSOLE_MAX_IMAGE_PIXELS)
+}
+
+fn parse_within(data: &[u8], max_pixels: usize) -> Result<Picture, FormatError> {
     let mut r = Reader::new(data);
     let id_len = usize::from(r.array::<1>("tga.id_length")?[0]);
     let [cmap_type, image_type] = r.array("tga.types")?;
@@ -56,7 +69,8 @@ pub fn parse(data: &[u8]) -> Result<Picture, FormatError> {
         }
     };
 
-    let count = width * height;
+    let count = bounded(width, height, max_pixels)
+        .ok_or_else(|| too_large("tga.size", width.saturating_mul(height)))?;
     let mut pixels = Vec::with_capacity(count.min(r.remaining()));
     if rle {
         while pixels.len() < count {

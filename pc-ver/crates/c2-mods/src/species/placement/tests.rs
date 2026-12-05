@@ -6,8 +6,8 @@ use c2_formats::species_reg::GroupKind;
 
 use super::super::cooked;
 use super::super::packed::{check, pack, record_names, Mapping};
-use super::super::settings::{Entry, MergeChoice, SpeciesSettings};
-use super::super::{discover, Source};
+use super::super::settings::{Entry, IdentityChoice, MenuChoice, MergeChoice, SpeciesSettings};
+use super::super::{discover, identity, Source};
 use super::*;
 
 /// Stegosaurus's sexes on slot 0; Troodon (F) and (M), each spawned by a
@@ -289,11 +289,71 @@ fn an_unused_skin_is_never_spawned_named_or_listed() {
         .flat_map(|s| &s.skins)
         .any(|k| k.id == SM));
     // Its whole menu species left out: its menu name is hidden.
-    let menu = ["Stegosaurus".to_string(), "Raptor".to_string()];
-    let (_, _, fresh) = setup();
-    assert!(hidden_names(&fresh, &s, &res, &menu).is_empty());
+    assert!(emptied(&s).is_empty());
     s.set_entry(SF, Some(Entry::Unused));
-    assert_eq!(hidden_names(&fresh, &s, &res, &menu), ["Stegosaurus"]);
+    assert_eq!(emptied(&s), ["Stegosaurus"]);
+}
+
+const RAPTOR: &str = "other:models/raptor.car";
+
+/// The menu entries the build's identities leave without an animal under
+/// `s`, on a menu naming slots 0 and 1 `menu`.
+fn emptied_on(s: &SpeciesSettings, menu: [&str; 2]) -> Vec<String> {
+    let (res, regs, p) = setup();
+    let menu = menu.map(str::to_string);
+    let mut r = identity::resolve(&p, &refs(&regs), &[], &res, &menu, &[]);
+    assert!(r.follow(&p, &identity_follows(&p, s)).is_empty());
+    assert!(r.choose(&p, &s.identity).is_empty());
+    r.exclude(&unused(&p, s));
+    r.emptied_menu_names(&menu)
+}
+
+fn emptied(s: &SpeciesSettings) -> Vec<String> {
+    emptied_on(s, ["Stegosaurus", "Raptor"])
+}
+
+fn placed(variants: &[&str], species: &str) -> SpeciesSettings {
+    let mut s = SpeciesSettings::default();
+    for v in variants {
+        s.set_entry(v, Some(Entry::Species(species.into())));
+    }
+    s
+}
+
+#[test]
+fn a_menu_entry_is_hidden_once_no_animal_is_picked_by_it() {
+    // The registry's own changes (Troodon, never picked) hide nothing.
+    assert!(emptied(&SpeciesSettings::default()).is_empty());
+    let raptor_moved = placed(&[RAPTOR], "genesis:menu:stegosaurus");
+    assert_eq!(emptied(&raptor_moved), ["Raptor"]);
+    // One of two sexes moved: the other keeps the entry.
+    let one = placed(&[SM], "other:menu:raptor");
+    assert!(emptied(&one).is_empty());
+    let both = placed(&[SF, SM], "other:menu:raptor");
+    assert_eq!(emptied(&both), ["Stegosaurus"]);
+    // Same-named entries are told apart.
+    assert_eq!(
+        emptied_on(&raptor_moved, ["Raptor", "Raptor"]),
+        ["Raptor #2"]
+    );
+}
+
+#[test]
+fn an_animal_moved_into_an_entry_keeps_it_on_the_menu() {
+    let mut s = placed(&[RAPTOR], "genesis:menu:stegosaurus");
+    s.set_entry(SF, Some(Entry::Unused));
+    s.set_entry(SM, Some(Entry::Unused));
+    assert_eq!(emptied(&s), ["Raptor"]);
+}
+
+#[test]
+fn an_entry_whose_animal_the_recipe_makes_roaming_is_hidden() {
+    let mut s = SpeciesSettings::default();
+    s.identity.push(IdentityChoice {
+        variant: RAPTOR.into(),
+        menu: MenuChoice::Roaming,
+    });
+    assert_eq!(emptied(&s), ["Raptor"]);
 }
 
 #[test]

@@ -25,6 +25,29 @@ pub struct SurvivalOptions {
     pub max_wave: usize,
     /// Where the hunter stands and the waves come from.
     pub arena: Arena,
+    /// Who the waves are: bought with points, or a script.
+    pub waves: WaveList,
+    /// The scripted waves as character types ([`super::script::resolve`];
+    /// none left without an animal), the last repeating for ever. Empty
+    /// with budget waves.
+    pub script: Vec<Vec<usize>>,
+    /// Classic's hunter and shotgun ([`super::tuning`]): the ravine's spot
+    /// and view, the weapon in hand, no jumping, a narrower view; shots
+    /// spend no shells, spread less, hit harder, do not sway and are
+    /// stopped only by animals.
+    pub classic_hunter: bool,
+}
+
+/// Who a survival's waves are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WaveList {
+    /// Bought from the roster at menu prices, the points growing 10% a round.
+    #[default]
+    Budget,
+    /// A script ([`SurvivalOptions::script`]): Classic's built-in 20 waves
+    /// of five stock animals, or the instance's waves file; then the last
+    /// for ever.
+    Scripted,
 }
 
 /// Which survival.
@@ -36,13 +59,13 @@ pub enum SurvivalKind {
     /// All eligible installed animals.
     Modded,
     /// Modded's waves at night that never ends, with the radar and the
-    /// flashlight (not in the original or the mobile game; a setting, off by
-    /// default, unlocks it).
+    /// flashlight (not in the original or the mobile game; offered only
+    /// when the instance enables it in the launcher).
     Hardcore,
 }
 
 impl SurvivalKind {
-    /// The modes always offered (Hardcore is unlocked by a setting).
+    /// The modes always offered (Hardcore only when the instance enables it).
     pub const ALL: [Self; 2] = [Self::Classic, Self::Modded];
 
     pub fn name(self) -> &'static str {

@@ -21,6 +21,7 @@ fn end(completed: bool) -> HuntEnd<'static> {
         map: "AREA2",
         area: "Vengar",
         weapon: &weapon,
+        best_score: 0,
     }
 }
 
@@ -80,6 +81,8 @@ fn a_hunt_left_alive_records_its_kills_deploy_rounds_and_scans() {
         weapon: 0,
         scale: 1.1,
         tranq: true,
+        off_target: false,
+        trophy: Default::default(),
     });
     let lines = hunt.take_record(&end(true)).expect("something to record");
     assert!(
@@ -257,4 +260,14 @@ fn an_ambient_seen_or_killed_is_met_but_never_a_kill() {
     lines.apply(&mut r);
     assert!(r.found("Moschops"));
     assert_eq!(r.figures("Moschops", None).kills, 0);
+}
+
+/// A hunt's lines are taken once: a second take (a platform finishing the
+/// hunt again) must not add a second deploy and hunt line.
+#[test]
+fn a_finished_hunt_is_taken_only_once() {
+    let (_, mut hunt, _) = setup(false);
+    let lines = hunt.take_record(&end(true)).expect("a hunt left alive");
+    assert!(lines.hunt.is_some() && lines.deploy.is_some());
+    assert_eq!(hunt.take_record(&end(true)), None, "taken already");
 }

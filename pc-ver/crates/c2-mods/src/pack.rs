@@ -1636,7 +1636,7 @@ fn pack_key(pack: &Pack) -> Result<String, ModError> {
 }
 
 /// Where a pack is written before it replaces `out`: beside it.
-fn staging_dir(out: &Path) -> PathBuf {
+pub(crate) fn staging_dir(out: &Path) -> PathBuf {
     let mut s = out.as_os_str().to_owned();
     s.push(".partial");
     PathBuf::from(s)

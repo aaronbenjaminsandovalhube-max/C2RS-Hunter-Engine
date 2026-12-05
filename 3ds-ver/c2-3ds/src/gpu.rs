@@ -375,6 +375,12 @@ impl Gpu {
         self.night = false;
     }
 
+    /// 2D over the top screen again, after the bottom one was drawn.
+    pub fn top_again(&mut self) {
+        unsafe { c3d::C3D_FrameDrawOn(self.target) };
+        self.begin_2d(None);
+    }
+
     /// Textured 2D: colour and alpha = texture x `rgba`, no fog. Undone by
     /// the next [`texenv`](Self::texenv).
     pub fn texenv_tint(&mut self, rgba: [u8; 4]) {

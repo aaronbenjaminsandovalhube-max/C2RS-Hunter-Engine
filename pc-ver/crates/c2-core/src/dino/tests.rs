@@ -659,6 +659,78 @@ fn a_survival_raptor_keeps_coming_from_afar() {
     assert!(wave < -1000.0, "a wave's comes on ({wave})");
 }
 
+/// A direct survival wave animal goes straight through a
+/// wall that holds others up (steep, no-way cells) and leaves no blood
+/// trail while it bleeds.
+#[test]
+fn a_direct_wave_goes_through_a_wall_and_leaves_no_blood_trail() {
+    let mut area = Area::flat(10);
+    for z in 400..=624 {
+        for x in 520..=523 {
+            let i = crate::area::idx(x, z);
+            area.map.height[i] = 200;
+            area.map.flags[i] |= crate::area::cell_flags::NO_WAY;
+        }
+    }
+    let hunter = HunterView {
+        x: 512.0 * 256.0,
+        z: 512.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let run_at = |direct| {
+        let mut herd = herd_with(&area, ai::VELO, 10, [hunter.x + 6000.0, 0.0, hunter.z]);
+        let c = &mut herd.chars[0];
+        (c.state, c.wave, c.afraid_time, c.aware_hunter) = (1, 1, 60_000, true);
+        c.blood_ttime = 90_000;
+        c.direct_wave = direct;
+        let events = run(&mut herd, &area, hunter, 6000);
+        let blood = events
+            .iter()
+            .filter(|e| matches!(e, DinoEvent::BloodTrail { .. }))
+            .count();
+        (herd.chars[0].pos[0] < 520.0 * 256.0, blood)
+    };
+    assert_eq!(run_at(true), (true, 0), "through, no blood");
+    let (through, blood) = run_at(false);
+    assert!(!through && blood > 0, "held up, bleeding");
+}
+
+/// A direct survival wave animal's body lies 4 s, then
+/// sinks at the shared speed.
+#[test]
+fn a_direct_wave_body_sinks_after_four_seconds() {
+    let area = Area::flat(10);
+    let hunter = HunterView {
+        x: 512.0 * 256.0,
+        z: 512.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    for direct in [true, false] {
+        let mut herd = herd_with(&area, ai::ALLO, 10, [hunter.x + 3000.0, 0.0, hunter.z]);
+        let c = &mut herd.chars[0];
+        (c.wave, c.health, c.direct_wave) = (1, 0, direct);
+        let below = |herd: &Herd| {
+            let c = &herd.chars[0];
+            area.land_height(c.pos[0], c.pos[2]) - c.pos[1]
+        };
+        run(&mut herd, &area, hunter, 3990);
+        assert!(below(&herd).abs() < 1.0, "on the ground at 4 s");
+        run(&mut herd, &area, hunter, 4010);
+        if direct {
+            assert_eq!(herd.chars[0].dead_ms, 8000);
+            assert!((below(&herd) - 500.0).abs() < 2.0, "{}", below(&herd));
+        } else {
+            assert!(below(&herd).abs() < 1.0, "a hunt's stays");
+        }
+    }
+}
+
 #[test]
 fn find_vector_alpha_matches_atan2() {
     for (x, y) in [

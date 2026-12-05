@@ -1,24 +1,37 @@
 #!/usr/bin/env python3
-"""Package only named host tools and tracked recipe/documentation files."""
+"""Package only named host tools, tracked recipe/documentation files and license notices."""
 import argparse
 import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import zipfile
 
 TOOLS = ('c2-launcher', 'c2-pc', 'c2-vr', 'c2-3ds-builder', 'c2-wiiu-builder')
-DOCS = ('LICENSE', 'docs/BUNDLE.md', 'docs/WINDOWS.md', 'docs/3DS.md',
-        'docs/WIIU.md', 'docs/MODDING.md')
+DOCS = ('LICENSE', 'README.md', 'docs/BUNDLE.md', 'docs/PLAYING.md', 'docs/WINDOWS.md',
+        'docs/3DS.md', 'docs/WIIU.md', 'docs/MODDING.md',
+        'docs/RECIPES.md')
+NOTICES = 'THIRD-PARTY-NOTICES.txt'
+
+
+def release_notes(root):
+    """The notes of the workspace version being packaged."""
+    manifest = (root / 'pc-ver/Cargo.toml').read_text(encoding='utf-8')
+    version = re.search(r'^\[workspace\.package\]\n(?:(?!\[).*\n)*?version = "([^"]+)"',
+                        manifest, re.MULTILINE)
+    if not version:
+        raise ValueError('No workspace version in pc-ver/Cargo.toml')
+    return f'docs/releases/v{version.group(1)}.md'
 
 
 def collect(root, pc, cooker, platform):
     suffix = '.exe' if platform == 'windows' else ''
     files = {name + suffix: pc / (name + suffix) for name in TOOLS}
     files['c2-cook' + suffix] = cooker / ('c2-cook' + suffix)
-    files.update({name: root / name for name in DOCS})
+    files.update({name: root / name for name in (*DOCS, release_notes(root))})
     # Never glob a working recipe directory: it can contain personal instances.
     tracked = subprocess.check_output(
         ['git', '-C', str(root), 'ls-files', '-z', '--', 'recipes'],
@@ -34,9 +47,10 @@ def collect(root, pc, cooker, platform):
     return files
 
 
-def package(root, pc, cooker, platform, output):
+def package(root, pc, cooker, platform, output, notices):
     files = collect(root, pc, cooker, platform)
     payload = {name: path.read_bytes() for name, path in files.items()}
+    payload[NOTICES] = notices
     payload['manifest.json'] = (json.dumps({
         'revision': subprocess.check_output(
             ['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -77,7 +91,10 @@ def main():
     parser.add_argument('--platform', required=True, choices=('windows', 'linux'))
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
-    print(package(args.root, args.pc, args.cooker, args.platform, args.output))
+    # Imported here: reading the lockfiles needs cargo, packaging does not.
+    import third_party_notices
+    notices = third_party_notices.collect(args.root.resolve(), args.platform)
+    print(package(args.root, args.pc, args.cooker, args.platform, args.output, notices))
 
 
 if __name__ == '__main__':

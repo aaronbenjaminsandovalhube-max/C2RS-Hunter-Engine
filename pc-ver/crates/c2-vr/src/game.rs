@@ -11,14 +11,17 @@
 //! - QUIT.
 //!
 //! Away from the menu, + or - returns to it, as does dying (after the
-//! original's 12 s). - in the menu quits. The right stick click recentres
-//! (`xr`: standing height from the head; here the menu in front again).
+//! original's 12 s; with the death animation locked off, the view goes black
+//! and the menu comes at once). - in the menu quits. The right stick click
+//! recentres (`xr`: standing height from the head; here the menu in front
+//! again).
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use ash::vk;
 use c2_core::CELL;
+use c2_formats::rules::Rules;
 use glam::Vec3;
 
 use crate::canvas::Canvas;
@@ -44,6 +47,9 @@ pub struct Game {
     pub huntdat: Vec<PathBuf>,
     /// Bounded fleeing (`--bounded-flee`; off: the original's).
     pub bounded_flee: bool,
+    /// The instance's locks on blood and the death animation
+    /// ([`crate::rules`]).
+    pub locks: Rules,
 }
 
 impl Game {
@@ -61,6 +67,7 @@ impl Game {
         Ok(Self {
             huntdat,
             bounded_flee: false,
+            locks: Rules::default(),
         })
     }
 
@@ -185,6 +192,12 @@ impl GameScene {
         }
     }
 
+    /// Back to the menu.
+    fn leave(&mut self) {
+        let make = menu(self.game.clone());
+        self.load("menu", make);
+    }
+
     /// Loads `make` (or says why not and stays).
     fn load(&mut self, what: &str, make: Result<MakeScene>) {
         self.next = Some(match make {
@@ -237,8 +250,7 @@ impl Scene for GameScene {
                     println!("You died: back to the menu.");
                 }
                 if died || f.input.back || f.input.pad.pressed(c2_pad::Action::Pause) {
-                    let make = menu(self.game.clone());
-                    self.load("menu", make);
+                    self.leave();
                 }
             }
         }
@@ -253,6 +265,7 @@ impl Scene for GameScene {
                 seed,
                 l.targets,
                 l.observer,
+                &self.game.locks,
             ));
         }
         let posed = match (&mut self.world, &self.roster) {
@@ -262,6 +275,15 @@ impl Scene for GameScene {
             }
             _ => Vec::new(),
         };
+        // Dead with the death animation off: black at once, then the menu.
+        if self.world.as_ref().is_some_and(HuntWorld::blacked_out) {
+            if self.next.is_none() {
+                println!("You died: back to the menu.");
+                self.leave();
+            }
+            self.terrain.draw_black(gpu, f);
+            return Ok(());
+        }
         match &mut self.menu {
             Some(m) => {
                 if m.menus.take_dirty() {

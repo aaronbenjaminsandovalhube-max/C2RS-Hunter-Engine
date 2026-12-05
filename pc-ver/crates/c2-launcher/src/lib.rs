@@ -18,6 +18,9 @@ mod jobs;
 mod publish;
 mod recipe_edit;
 mod recipe_page;
+mod safe_file;
+#[cfg(test)]
+mod source_strings;
 mod storage;
 mod wiiu;
 mod windows;

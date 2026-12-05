@@ -1,0 +1,7 @@
+# The 3DS tools and app read pictures with the consoles' ceiling
+# (c2_formats::limits).
+disallowed-methods = [
+    { path = "c2_formats::tga::parse", reason = "use tga::parse_console" },
+    { path = "c2_mods::mobile::decode_png", reason = "use mobile::decode_png_console" },
+    { path = "c2_mods::skin_pictures::layer", reason = "use skin_pictures::layer_console" },
+]

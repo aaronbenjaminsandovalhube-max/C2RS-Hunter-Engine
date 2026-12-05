@@ -20,6 +20,9 @@ Revision 2 added the identity guarantees (§3.2), score scaling (§3.7), the Fie
 
 The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species registry").
 
+Paths under `pc-ver/(testing)/` are
+[local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts), not in the repository.
+
 **Terms:**
 
 - **Character:** one `_RES.TXT` `characters` block.
@@ -32,6 +35,20 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 - **Cross-mod link:** species from different sources joined explicitly by the user.
 
 ---
+
+## Contents
+
+- [0. Decisions in force for this design](#0-decisions-in-force-for-this-design)
+- [1. Assessment of the current pipeline](#1-assessment-of-the-current-pipeline)
+- [2. How each source encodes skins and rarity](#2-how-each-source-encodes-skins-and-rarity)
+- [3. Canonical model](#3-canonical-model)
+- [4. Migration](#4-migration)
+- [5. Implementation phases](#5-implementation-phases)
+- [6. Regression cases](#6-regression-cases)
+- [7. Resolved questions](#7-resolved-questions)
+- [8. Implementation record (P1-P4, shadow mode)](#8-implementation-record-p1-p4-shadow-mode)
+- [Condition words that name nothing (D3)](#condition-words-that-name-nothing-d3)
+- [Per-map hunters and missing models (C6-R1)](#per-map-hunters-and-missing-models-c6-r1)
 
 ## 0. Decisions in force for this design
 
@@ -72,7 +89,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D33 | `callNo` is never treated as species identity. A huntable is unselectable only when its own source is a Modder's Edition dialect game (where `callNo` is just the call it answers), it has no S1/S2 binding, and its `callNo` names one of its own source's menu slots. Every other unbound slot stays unresolved and keeps today's identity. |
 | D34 | Unrelated same-name add-on characters (the two Carcharodontosaurus add-ons) stay separate sources and are never linked automatically. Today's merge, where the later add-on replaces the earlier character, is unchanged and reported: in the build log of an active build, in `c2-pc mod species`, and in the launcher's Variant manager. |
 | D36 | Skins no source declares are the user's call: the registry lists candidates (probable same-name characters, model-only files) and the user confirms or rejects each in the launcher's Variant manager, stored per instance in the recipe (`[settings.species]`). Confirmations change names in the record and the Field Guide only, never spawning, menu identity, stats or scores, and never join sources. A confirmed model-only skin is listed but stays undiscovered until it can spawn (P7). |
-| D37 | The registry gate is a recipe setting (`[settings.species] registry`), so the launcher sets it per instance; the command line's flags still apply, and the higher level wins. Play Vanilla turns it off. It stays in recipe schema 1: older builds read it as an unknown key and ignore it. |
+| D37 | The registry gate is a recipe setting (`[settings.species] registry`), so the launcher sets it per instance; the command line's flags still apply and win over the recipe. Play Vanilla turns it off. It stays in recipe schema 1: older builds read it as an unknown key and ignore it. |
 | D38 | Record and Field Guide names are unique across sources: a menu species takes its combined menu entry, a roamer its default variant's name, and a name an earlier source already has gets ` (<source>)` (then a number). The Field Guide names a menu slot's file after its registry species, so files, records and skins agree even when two menu entries share a name. |
 | D39 | Roamer de-duplication by species is not done: the registry groups roamers only on S3 (same name), and the PC hunt menu already shows one entry per name. Re-slotting the hidden duplicates would renumber roamer pick slots for no visible change. Revisit if confirmed cross-name groupings ever reach the menu. |
 | D40 | The registry is **active by default** on every PC instance (no key = active), Play Vanilla included, so both record kills the same way. `registry = "off"` in the recipe, or `--no-species-registry`, turns it off. A command-line level, when given, wins over the recipe's (replaces D37's "higher wins" and its Play Vanilla off). Spawning stays each mod's own (Original mode), so instances without DHC OS get the same skins as the mods intended; the skin viewer is the DHC OS Field Guide's. Console rebuilds pass `--no-species-registry` until P11 (their cookers read `menuSlot = -2` as roaming). Every PC build now writes `SPECIES.TOML`; R14 becomes "byte-identical apart from `SPECIES.TOML` and the registry's identity lines". |
@@ -94,6 +111,7 @@ The decisions in force are recorded in `DECISIONS.md` (2026-11-19, "Species regi
 | D56 | Field Guide pictures: a mod can ship a picture per model in its `MENU/PICS/SKINS/` (named like the model), which the build copies to `HUNTDAT/MENU/PICS/SKINS/<model key>.TGA`. A hunt menu picture belongs to the model it was drawn for, its menu species' default variant before the recipe's placements (`PackedVariant::menu`; `menu=<slot>` on the cooked `skin` line), and stays with that variant wherever it is placed; the entry's other skins never use it. A skin's picture: the modder's, then its own menu picture, then one drawn from the model, on every platform. DECISIONS.md 2026-11-20. |
 | D57 | A packed variant is the source character the combiner placed, never a name or model lookalike. The standalone combine records `(source character index, combined index)` for every character it places (`standalone::Placed::indices`; the dialect conversion's dropped blocks are accounted for), a build carries them to the written game (`addon::follow`) and `packed::Mapping::Combined` maps by them. A block must still have its variant's model and, for a dialect source, top-level AI, else the variant is left out with a note and never searched for. Sources that keep their order (the base, a single source) map in source order (`Mapping::Prefix`), also requiring the model and AI. `packed::check_sources` compares each variant with its source registry (character, model, AI) and rejects one combined character claimed twice. `SpeciesId`/`VariantId` values, `SPECIES.TOML`'s fields and `VERSION`, recipes and saved answers are unchanged; no record or trophy is reinterpreted. DECISIONS.md 2026-11-23. |
 | D58 | P0.1: `check_sources` also requires a source's characters to keep their order in the combined game (twins identical in name, model and AI are told apart only by it); the base is mapped by its own indices (the combiner's, else identity); a source it cannot check against its own registry is listed in `Check::unverified`; a short provenance list is an error, never a position. Add-on merge semantics and IDs unchanged. |
+| D63 | Field Guide classes set by hand are a recipe answer, `[[settings.species.class]]` (`species` = a species ID, `guide` = `aquatic`, `water_ambient` or `ambient`); none keeps D52's rule, which does not change. `aquatic`: CLASS AQUATIC, unlocked by a find and counted on its maps; `water_ambient`: listed from the start under the aquatic filter, CLASS AMBIENT WILDLIFE; `ambient`: land ambient, listed from the start. The guide only: AI, spawns, score, trophies, records, grouping and IDs are unchanged. An active build writes it to its own file, `HUNTDAT/_GUIDE.TXT`, never to `SPECIES.TOML`, whose readers refuse a field they do not know; the PC game and `c2-cook` set it on the cooked registry (`guide=` on the species' `char` lines), read by every platform's guide through `dhc::wild_class`. All of the species' characters make one entry under its record name. An answer for a species not in the build, on one that is not ambient or aquatic, on one left out, or without the active registry does nothing, is reported and is kept. Schema 1; Play Vanilla keeps it with the other species settings (D40). A species the map rules name as a secret animal stays a secret dinosaur (§8.32). |
 | D35 | The Saurophaganax reader fix is a separate change from P5. It first establishes which resource files each supported engine and dialect should use, without assuming that `C+` or `C2` wins, and keeps today's result as a documented baseline. |
 
 ---
@@ -937,7 +955,7 @@ both folders, over Carnivores 2 and over the Modder's Edition.
 
 **How it works.**
 
-- A build reads the recipe's `registry` (or the command line's, whichever is higher). An active
+- A build reads the recipe's `registry` (or the command line's, which wins). An active
   build marks `SPECIES.TOML` `active = true`, applies the recipe's confirmations to it, and gives each
   species its record name and, for a menu species, its combined menu slot. Identity is still
   resolved from the sources alone, so confirmations never touch the game files.
@@ -1515,6 +1533,46 @@ after every standalone's, and its numbered menu files follow them (base + Fallen
 weapon 16, `WEAPON7.tga` becomes `WEAPON16.tga`, Camo Pistol stays weapon 7 with its own picture and
 ammunition icon). Its menu entry is listed only when its own `_MENU.TXT` lists it. Fallen Kings' grouped
 licences, their slots and their contextual resolution do not involve weapons and are unchanged.
+
+### 8.32 Field Guide classes set by hand (D63)
+
+| Part | Code | Tests |
+|---|---|---|
+| Recipe | `c2-mods/src/species/guide_class.rs` (`ClassChoice`, `class_of`, `set_class`) | `species::guide_class::tests` (round trip, unchanged files, classic) |
+| Format | `c2-formats/src/guide_class.rs` (`GuideClass`, `_GUIDE.TXT`) | `guide_class::tests` |
+| Build | `guide_class::select` from `c2-pc/src/species_cli.rs` (`final_packed`, so the preview reports it too) and `guide_class::write`; `mods_cli::build_recipe` removes an earlier file | `species::guide_class::tests` (`SPECIES.TOML` unchanged), `a_field_guide_class_is_written_beside_the_game_and_changes_nothing_else`, `a_rebuild_without_an_answer_leaves_no_guide_file` |
+| Readers | `guide_class::cook_in`, from `c2-pc/src/species_play.rs` (`guide_classes`) and `c2-cook` (`guide_classes`); `c2_formats::species_reg` (`guide=`) | `species_play::tests`, `the_cooked_registry_carries_the_games_guide_classes`, `a_guide_class_leaves_the_fields_older_readers_take` |
+| Guide | `c2-core/src/dhc/wild_class.rs` (`classes`, `listing`), used by `dhc/book.rs` (consoles) and `c2-pc/src/menu/specimens.rs` (PC, Android) | `dhc::tests::wild_class` |
+| Launcher | `variants/review/guide_class.rs`, under each ambient or aquatic dinosaur of the Variant manager | `review::guide_class::tests` |
+
+**The file.** `HUNTDAT/_GUIDE.TXT` has a `version 1` line, then one `class<TAB>guide word<TAB>species ID`
+line per answer that applies. It sits in the built game's `HUNTDAT`, so the Android and Windows
+packages, which copy the whole game, carry it; console packs need only the cooked `_SPECIES.TXT`. A
+missing file means no answers. One that cannot be read is reported, and the registry works without it.
+A build removes any earlier file before writing its own, and names the answers in its report so that a
+build without them, by an older `c2-pc` too, replaces the folder. The preview writes no such file.
+
+**The entry.** A classed species is one guide entry under its record name, with the areas of all its
+characters, also those with other names, which the automatic rule lists one by one. A character of the
+same name that belongs to a differently named species adds nothing to it.
+
+**Finds.** The record is only read. A kill, death or sighting is kept under the species' name whatever
+its class, so a species changed to `aquatic` is found if the hunter met it before, and `???` (on the
+maps it is reported on; off the guide when on none) if not. Changing it back lists it from the start.
+
+**Limits.**
+
+- The answer is by species ID, which rests on the default skin's model: a mod that moves that model
+  gets a new ID, and the answer is reported as not in the game (rebinds cover skins, not this).
+- A species the map rules name as a secret animal stays a secret dinosaur.
+- **Older launchers and builds** read the recipe, warn that `settings.species.class` is an unknown key,
+  and drop the table when they save the recipe.
+- **Older apps and cookers** ignore `_GUIDE.TXT`, and `SPECIES.TOML` is as without an answer: they keep
+  the species registry and show the automatic classes. An older console app ignores the `guide=` field
+  of a newer pack the same way (its parser reads a `char` line's first eight fields; checked against
+  commit `cb6d763`).
+- **Consoles** need the game built and cooked again. A recipe of add-ons only, which `c2-cook` merges
+  itself, packs no species registry and so no classes (as for the registry's other answers).
 
 ## Condition words that name nothing (D3)
 

@@ -24,5 +24,6 @@ void main() {
         float d = max(length(vView) - 1.002, 0.0);
         fog = d / (0.4024 + d);
     }
-    color = vec4(mix(texel.rgb * illumination, vFog.rgb, fog), 1.0);
+    // vCutout 2: a blended (sfTransparent) face, 0x70/255 as on the PC and 3DS.
+    color = vec4(mix(texel.rgb * illumination, vFog.rgb, fog), vCutout > 1.5 ? 112.0 / 255.0 : 1.0);
 }

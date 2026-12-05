@@ -96,6 +96,18 @@ pub enum Surface {
 #[path = "guide.rs"]
 mod guide;
 
+/// The DHC OS setup pages on the TV: the file beside a read-only echo of the picks.
+#[path = "menu_setup_tv.rs"]
+pub mod setup_tv;
+
+/// The setup's lists without what the picked area hides.
+#[path = "menu_lists.rs"]
+mod lists;
+
+/// The hunter's files on the SD card.
+#[path = "menu_profile.rs"]
+pub mod profile;
+
 /// What the menu asks C to do.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,6 +200,8 @@ pub struct Menu {
     /// record (`trophy00.rec`).
     pub room: Save,
     pub record: Record,
+    /// How the two stand against the card.
+    standing: profile::Standing,
     font: Font,
     pics: Vec<Option<Image>>,
     texts: Vec<String>,
@@ -233,6 +247,10 @@ const SETUP: [Page; 3] = [Page::Area, Page::Animals, Page::Gear];
 const BACK: Rect = rect(32.0, 648.0, 200.0, 60.0);
 const NEXT: Rect = rect(1048.0, 648.0, 200.0, 60.0);
 const INFO: Rect = rect(800.0, 100.0, 448.0, 524.0);
+/// A GamePad list row's height (about 32 screen pixels, a thumb's target) and
+/// the width of its scroll strip's touch area.
+const PAD_ROW: f32 = 48.0;
+const STRIP: f32 = 36.0;
 /// The instance lock behind a settings row (`c2_formats::rules`).
 fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     use c2_formats::rules::Lock;
@@ -244,6 +262,8 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
         Id::DynamicTime => Lock::DynamicTime,
         Id::MultiAmmo => Lock::MultiAmmo,
         Id::FreeObserver => Lock::AdvancedObserver,
+        Id::Blood => Lock::Blood,
+        Id::DeathCam => Lock::DeathAnimation,
         _ => return None,
     })
 }
@@ -340,6 +360,7 @@ impl Menu {
             notice: None,
             room: crate::hunt_setup::new_save(),
             record: Record::default(),
+            standing: profile::Standing::default(),
             font,
             pics: (0..FIXED_PICS.len()).map(|_| None).collect(),
             texts: (0..FIXED_TEXTS.len()).map(|_| String::new()).collect(),
@@ -384,7 +405,7 @@ impl Menu {
         b.pic_dino = pics.len();
         for a in &install.animals {
             let own = slot(&a.pick).and_then(|n| read(&format!("PICS/DINO{n}.TGA"))).filter(|d| {
-                c2_formats::tga::parse(d).is_ok_and(|t| !c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
+                c2_formats::tga::parse_console(d).is_ok_and(|t| !c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
             });
             pics.push(match (own, &a.model) {
                 (Some(d), _) => Image::from_tga(&d),
@@ -460,9 +481,14 @@ impl Menu {
         c.area = c.area.min(areas.saturating_sub(1) as u32);
         c.animals &= mask(animals);
         c.weapons &= mask(weapons) as u32;
-        if c.weapons == 0 && weapons > 0 {
-            c.weapons = 1;
+        // What the area hides goes; with no weapon left, the first it lists.
+        self.drop_hidden_picks();
+        if self.choice.weapons == 0 {
+            if let Some(&w) = self.rows(2).first() {
+                self.choice.weapons = 1 << w;
+            }
         }
+        let c = &mut self.choice;
         // The instance's rules: its locked settings and times of day.
         if let Some(i) = &self.install {
             crate::hunt_setup::apply_locks(c, &i.inst);
@@ -540,6 +566,11 @@ impl Menu {
         self.pics.get(slot).and_then(Option::as_ref)
     }
 
+    /// The DHC OS look is on: the hunt takes its screens (`debrief.rs`).
+    pub fn dhc_terminal(&self) -> bool {
+        self.dhc_terminal
+    }
+
     // For the hunt overlay (overlay.rs), which draws with the menu's font
     // and pictures.
     pub fn font(&self) -> &Font {
@@ -573,6 +604,7 @@ impl Menu {
         }
     }
 
+    #[allow(dead_code)] // the host tests'
     pub fn profile_bytes(&self, which: u32) -> Vec<u8> {
         match which {
             PROFILE_SAVE => sav::write(&self.room),
@@ -706,7 +738,8 @@ impl Menu {
                     if self.list_geometry().is_some() {
                         self.list_items(&mut v, Id::Animal);
                     } else {
-                        for (i, r) in fit_honeycomb(self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().enumerate() {
+                        let shown = self.rows(1);
+                        for (r, i) in fit_honeycomb(shown.len(), rect(40.0, 96.0, 740.0, 520.0), 92.0).into_iter().zip(shown) {
                             v.push((Id::Animal(i), r));
                         }
                     }
@@ -722,7 +755,8 @@ impl Menu {
                 if self.list_geometry().is_some() {
                     self.list_items(&mut v, Id::Weapon);
                 } else {
-                    for (i, r) in fit_honeycomb(self.weapon_count(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().enumerate() {
+                    let shown = self.rows(2);
+                    for (r, i) in fit_honeycomb(shown.len(), rect(40.0, 96.0, 740.0, 214.0), 77.5).into_iter().zip(shown) {
                         v.push((Id::Weapon(i), r));
                     }
                 }
@@ -765,15 +799,15 @@ impl Menu {
     // (as on Android) that scroll, with the picture and text of the focused
     // row in the info panel beside them; the original look keeps the hexagons.
 
-    /// The page's list: its scroll slot, length, frame and row height.
+    /// The page's list: its scroll slot, rows (`rows`), frame and row height.
     fn list_geometry(&self) -> Option<(usize, usize, Rect, f32)> {
         if !self.dhc_terminal {
             return None;
         }
         match self.page {
-            Page::Area => Some((0, self.area_count(), rect(40.0, 96.0, 740.0, 396.0), 36.0)),
-            Page::Animals if !self.survival() => Some((1, self.animal_count(), rect(40.0, 96.0, 740.0, 520.0), 40.0)),
-            Page::Gear => Some((2, self.weapon_count(), rect(40.0, 96.0, 740.0, 216.0), 36.0)),
+            Page::Area => Some((0, self.rows(0).len(), rect(40.0, 96.0, 740.0, 396.0), PAD_ROW)),
+            Page::Animals if !self.survival() => Some((1, self.rows(1).len(), rect(40.0, 96.0, 740.0, 520.0), PAD_ROW)),
+            Page::Gear => Some((2, self.rows(2).len(), rect(40.0, 96.0, 740.0, 216.0), PAD_ROW)),
             _ => None,
         }
     }
@@ -793,8 +827,8 @@ impl Menu {
         let Some((kind, count, frame, row)) = self.list_geometry() else { return };
         let rows = (frame.h / row) as usize;
         let first = self.scroll[kind].min(count.saturating_sub(rows));
-        for (n, i) in (first..count.min(first + rows)).enumerate() {
-            v.push((make(i), rect(frame.x, frame.y + n as f32 * row, frame.w - 24.0, row - 4.0)));
+        for (n, i) in self.rows(kind).into_iter().skip(first).take(rows).enumerate() {
+            v.push((make(i), rect(frame.x, frame.y + n as f32 * row, frame.w - STRIP, row - 4.0)));
         }
     }
 
@@ -805,6 +839,7 @@ impl Menu {
         if k != kind {
             return;
         }
+        let Some(i) = self.rows(kind).iter().position(|&j| j == i) else { return };
         let rows = (frame.h / row) as usize;
         let at = &mut self.scroll[kind];
         if i < *at {
@@ -818,16 +853,19 @@ impl Menu {
     /// Up and down walk the list a row at a time, scrolling as needed;
     /// false at either end (the geometric move takes over).
     fn step_list(&mut self, dy: i32) -> bool {
-        let Some((kind, count, _, _)) = self.list_geometry() else { return false };
+        let Some((kind, _, _, _)) = self.list_geometry() else { return false };
         let Some((k, i)) = Self::list_index(self.focus) else { return false };
-        let next = i as i32 + dy;
-        if k != kind || dy == 0 || next < 0 || next as usize >= count {
+        let shown = self.rows(kind);
+        let Some(at) = shown.iter().position(|&j| j == i) else { return false };
+        let next = at as i32 + dy;
+        if k != kind || dy == 0 || next < 0 || next as usize >= shown.len() {
             return false;
         }
+        let next = shown[next as usize];
         self.focus = match kind {
-            0 => Id::Area(next as usize),
-            1 => Id::Animal(next as usize),
-            _ => Id::Weapon(next as usize),
+            0 => Id::Area(next),
+            1 => Id::Animal(next),
+            _ => Id::Weapon(next),
         };
         self.reveal();
         true
@@ -836,13 +874,15 @@ impl Menu {
     /// A tap on the list's scroll strip pages it; true when it was there.
     fn scroll_tap(&mut self, x: f32, y: f32) -> bool {
         let Some((kind, count, frame, row)) = self.list_geometry() else { return false };
-        if !rect(frame.x + frame.w - 24.0, frame.y, 24.0, frame.h).contains(x, y) {
+        if !rect(frame.x + frame.w - STRIP, frame.y, STRIP, frame.h).contains(x, y) {
             return false;
         }
         let rows = (frame.h / row) as usize;
         let page = rows.saturating_sub(1).max(1);
+        let last = count.saturating_sub(rows);
+        // Another area's longer list may have left the scroll past the end.
         let at = &mut self.scroll[kind];
-        *at = if y < frame.y + frame.h * 0.5 { at.saturating_sub(page) } else { (*at + page).min(count.saturating_sub(rows)) };
+        *at = if y < frame.y + frame.h * 0.5 { (*at).min(last).saturating_sub(page) } else { (*at + page).min(last) };
         true
     }
 
@@ -911,6 +951,10 @@ impl Menu {
             }
         }
         if SETUP.contains(&now.page) {
+            if self.list_geometry().is_some() && (now.focus != before.focus || now.scroll != before.scroll) {
+                // The TV's picks follow the focus, wherever it moved.
+                self.dirty.push(CONTENT);
+            }
             self.dirty.push(INFO);
             self.dirty.push(FOOTER);
         }
@@ -1029,14 +1073,21 @@ impl Menu {
             Page::Title => Id::Play,
             Page::Area => Id::Area(self.choice.area as usize),
             Page::Animals if self.survival() => Id::SurvivalKind(self.choice.survival as usize),
-            Page::Animals => Id::Animal((0..self.animal_count()).find(|i| self.choice.animals & (1 << i) != 0).unwrap_or(0)),
-            Page::Gear => Id::Weapon((0..self.weapon_count()).find(|i| self.choice.weapons & (1 << i) != 0).unwrap_or(0)),
+            Page::Animals => self.first_row(1, self.choice.animals).map_or(Id::Next, Id::Animal),
+            Page::Gear => self.first_row(2, self.choice.weapons.into()).map_or(Id::Equip(0), Id::Weapon),
             Page::Settings => Id::RunSpeed,
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
             Page::Guide => Id::FieldGuide,
         };
         self.reveal();
+    }
+
+    /// The row list `kind` opens on: the first picked (bits of `picked`),
+    /// else its first (none: it lists nothing).
+    fn first_row(&self, kind: usize, picked: u64) -> Option<usize> {
+        let shown = self.rows(kind);
+        shown.iter().copied().find(|&i| picked & (1 << i) != 0).or_else(|| shown.first().copied())
     }
 
     fn back(&mut self) {
@@ -1055,7 +1106,9 @@ impl Menu {
             Page::Animals => self.go(Page::Area),
             Page::Gear => self.go(Page::Animals),
             Page::Guide => self.close_guide(),
-            Page::Title | Page::Death => {}
+            // As on the other consoles, B leaves a dead hunt for the main menu.
+            Page::Death => self.action = Action::MainMenu,
+            Page::Title => {}
         }
     }
 
@@ -1107,23 +1160,6 @@ impl Menu {
             return None;
         }
         self.install.as_ref()?.island(self.choice.area as usize)
-    }
-
-    /// The name the island rules know item `id` by, and its list.
-    fn island_name(&self, id: Id) -> Option<(c2_core::dhc::Tab, &str)> {
-        use c2_core::dhc::Tab;
-        let n = self.install.as_ref()?;
-        Some(match id {
-            Id::Animal(i) => (Tab::Targets, n.animals.get(i)?.name.as_str()),
-            Id::Weapon(i) => (Tab::Arms, n.weapons.get(i)?.as_str()),
-            Id::Equip(i) => (Tab::Gear, *EQUIPMENT_NAMES.get(i)?),
-            _ => return None,
-        })
-    }
-
-    /// Whether the area's island lets item `id` be picked.
-    fn island_allows(&self, id: Id) -> bool {
-        self.island_name(id).is_none_or(|(tab, name)| c2_core::dhc::island_allows(self.island(), tab, name))
     }
 
     /// Whether item `id` is picked now.
@@ -1226,6 +1262,8 @@ impl Menu {
         match id {
             Id::Play => {
                 c.mode = MODE_HUNT;
+                // A survival's weapon may be one the hunt's area hides.
+                self.drop_hidden_picks();
                 self.go(Page::Area);
             }
             Id::Survival => {
@@ -1361,7 +1399,7 @@ impl Menu {
             Page::Death => self.draw_death(c),
             Page::Record => self.draw_record(c),
             Page::Guide => self.draw_guide(c, surface),
-            _ => self.draw_setup(c),
+            _ => self.draw_setup(c, surface),
         }
         if self.loading {
             c.fill(rect(0.0, 0.0, WIDTH, HEIGHT), [0, 0, 0, 150]);
@@ -1375,6 +1413,7 @@ impl Menu {
             c.frame(r, 3.0, t.gold);
             c.text_centered(&self.font, r, 36.0, t.gold, what);
         }
+        self.draw_save_notice(c);
     }
 
     fn shadowed(&self, c: &mut Canvas, x: f32, y: f32, size: f32, col: Rgba, s: &str) -> f32 {
@@ -1451,7 +1490,7 @@ impl Menu {
             };
             self.button(c, r, label, self.focus == id, true);
         }
-        match &self.notice {
+        match self.title_notice() {
             Some(n) => c.text(&self.font, 72.0, 660.0, 22.0, t.gold, n),
             None => c.text(&self.font, 72.0, 660.0, 20.0, t.dim, "A: select   D-pad: move   or tap the GamePad"),
         };
@@ -1513,7 +1552,18 @@ impl Menu {
         self.shadowed(c, 32.0, 22.0, 34.0, t.gold, title);
     }
 
-    fn draw_setup(&self, c: &mut Canvas) {
+    fn draw_setup(&self, c: &mut Canvas, surface: Surface) {
+        self.setup_head(c);
+        if surface == Surface::Tv && self.list_geometry().is_some() {
+            self.draw_setup_tv(c);
+        } else {
+            self.setup_items(c);
+        }
+        self.setup_foot(c, surface);
+    }
+
+    /// The setup pages' header and `[n]` tabs.
+    fn setup_head(&self, c: &mut Canvas) {
         let t = self.theme();
         let term = self.dhc_terminal;
         let title = match (self.survival(), term, self.page) {
@@ -1537,6 +1587,11 @@ impl Menu {
             }
             x += w + 48.0;
         }
+    }
+
+    /// The setup pages' items (lists, hexagons, toggles, buttons) and the info panel.
+    fn setup_items(&self, c: &mut Canvas) {
+        let t = self.theme();
         let ch = &self.choice;
         let survival = self.survival();
         let observer = ch.observer != 0 && !survival;
@@ -1579,12 +1634,22 @@ impl Menu {
             }
         }
         self.draw_scroll_strip(c);
-        self.draw_info(c);
-        // Summary and hints between the bottom buttons.
+        self.draw_info(c, INFO, 248.0, 21.0);
+    }
+
+    /// The summary, earnings and hints under the setup pages. The TV has no
+    /// buttons beside them, so its lines are wider and larger.
+    fn setup_foot(&self, c: &mut Canvas, surface: Surface) {
+        let t = self.theme();
+        let ch = &self.choice;
+        let survival = self.survival();
+        let observer = ch.observer != 0 && !survival;
+        let tv = surface == Surface::Tv && self.list_geometry().is_some();
         c.fill(rect(0.0, 632.0, WIDTH, 2.0), t.edge);
-        let mid = rect(250.0, 642.0, 780.0, 36.0);
+        let mid = if tv { rect(40.0, 640.0, WIDTH - 80.0, 40.0) } else { rect(250.0, 642.0, 780.0, 36.0) };
+        let size = if tv { 30.0 } else { 24.0 };
         match self.message {
-            Some(m) => c.text_centered(&self.font, mid, 26.0, t.red, m),
+            Some(m) => c.text_centered(&self.font, mid, size + 2.0, t.red, m),
             None => {
                 let animals = if survival { (ch.animals & self.dangerous()).count_ones() } else { ch.animals.count_ones() };
                 let weapons = if observer { String::from("observer") } else { format!("{} weapon{}", ch.weapons.count_ones(), if ch.weapons.count_ones() == 1 { "" } else { "s" }) };
@@ -1599,9 +1664,9 @@ impl Menu {
                     let names = EQUIPMENT_NAMES.iter().zip(gear).filter(|(_, on)| *on != 0).map(|(n, _)| *n);
                     let k = c2_core::dhc::earnings_factor(names, ch.tranq != 0 && !survival);
                     let s = if survival { s.to_ascii_uppercase() } else { format!("{}  //  EARNINGS x{k:.2}", s.to_ascii_uppercase()) };
-                    c.text_centered(&self.font, mid, 24.0, t.text, &s);
+                    c.text_centered(&self.font, mid, size, t.text, &s);
                 } else {
-                    c.text_centered(&self.font, mid, 24.0, t.text, &s);
+                    c.text_centered(&self.font, mid, size, t.text, &s);
                 }
             }
         }
@@ -1611,7 +1676,8 @@ impl Menu {
             (false, false) => "A: pick   B: back   L/R: page   +: start the hunt",
             (false, true) => "A: PICK   B: BACK   L/R: PAGE   +: DEPLOY",
         };
-        c.text_centered(&self.font, rect(250.0, 682.0, 780.0, 26.0), 18.0, t.dim, hint);
+        let hint_at = if tv { rect(40.0, 684.0, WIDTH - 80.0, 28.0) } else { rect(250.0, 682.0, 780.0, 26.0) };
+        c.text_centered(&self.font, hint_at, if tv { 22.0 } else { 18.0 }, t.dim, hint);
     }
 
     /// One row of a DHC OS list: a pick marker and the name.
@@ -1701,7 +1767,7 @@ impl Menu {
     }
 
     // The focused item's original picture and description.
-    fn draw_info(&self, c: &mut Canvas) {
+    fn draw_info(&self, c: &mut Canvas, panel: Rect, pic_h: f32, text_size: f32) {
         let t = self.theme();
         let ch = &self.choice;
         let b = self.bases;
@@ -1711,20 +1777,20 @@ impl Menu {
             Id::Animal(i) => (Some(b.pic_dino + i), self.animal_name(i), if ch.units_us != 0 { b.txt_dino_us } else { b.txt_dino_metric } + i),
             Id::Weapon(i) => (Some(b.pic_weapon + i), self.weapon_name(i), b.txt_weapon + i),
             Id::Equip(i @ 4..=5) => {
-                c.fill(INFO, t.well); c.frame(INFO, 2.0, t.edge);
-                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, t.gold, EQUIPMENT[i]);
+                c.fill(panel, t.well); c.frame(panel, 2.0, t.edge);
+                self.shadowed(c, panel.x + 20.0, panel.y + 20.0, 30.0, t.gold, EQUIPMENT[i]);
                 let help = if i == 4 { "Dynamic time equipment. Press the right stick to toggle night vision. Uses 150 points of the loadout budget." } else { "Dynamic time equipment. Press the left stick to toggle the flashlight. Uses 15 points of the loadout budget." };
-                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, help);
+                c.paragraph(&self.font, panel.x + 20.0, panel.y + 70.0, panel.w - 40.0, panel.y + panel.h - 12.0, text_size, t.text, help);
                 return;
             }
             Id::Equip(i) => (Some(PIC_EQUIP + i), EQUIPMENT[i], TXT_GEAR + i),
             Id::Tranq => (None, "Tranquilizer", TXT_GEAR + 4),
             Id::Observer => (None, "Observer mode", TXT_GEAR + 5),
             Id::SurvivalKind(i) => {
-                c.fill(INFO, t.well);
-                c.frame(INFO, 2.0, t.edge);
-                self.shadowed(c, INFO.x + 20.0, INFO.y + 20.0, 30.0, t.gold, &format!("{} survival", SURVIVALS[i]));
-                c.paragraph(&self.font, INFO.x + 20.0, INFO.y + 70.0, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, SURVIVAL_HELP[i]);
+                c.fill(panel, t.well);
+                c.frame(panel, 2.0, t.edge);
+                self.shadowed(c, panel.x + 20.0, panel.y + 20.0, 30.0, t.gold, &format!("{} survival", SURVIVALS[i]));
+                c.paragraph(&self.font, panel.x + 20.0, panel.y + 70.0, panel.w - 40.0, panel.y + panel.h - 12.0, text_size, t.text, SURVIVAL_HELP[i]);
                 return;
             }
             _ => match self.page {
@@ -1732,17 +1798,17 @@ impl Menu {
                 _ => (None, "", usize::MAX),
             },
         };
-        c.fill(INFO, t.well);
-        c.frame(INFO, 2.0, t.edge);
-        let mut y = INFO.y + 16.0;
+        c.fill(panel, t.well);
+        c.frame(panel, 2.0, t.edge);
+        let mut y = panel.y + 16.0;
         if let Some(img) = pic.and_then(|p| self.pic(p)) {
-            let r = c.image_fit(&mut self.tiles.borrow_mut(), pic.unwrap() as u32, img, rect(INFO.x + 12.0, y, INFO.w - 24.0, 248.0), if self.focus == Id::Time(2) { 0.6 } else { 1.0 });
+            let r = c.image_fit(&mut self.tiles.borrow_mut(), pic.unwrap() as u32, img, rect(panel.x + 12.0, y, panel.w - 24.0, pic_h), if self.focus == Id::Time(2) { 0.6 } else { 1.0 });
             y = r.y + r.h + 14.0;
         }
         if title.is_empty() {
             return;
         }
-        self.shadowed(c, INFO.x + 20.0, y, 30.0, t.gold, title);
+        self.shadowed(c, panel.x + 20.0, y, 30.0, t.gold, title);
         y += 44.0;
         let Some(body) = self.texts.get(text) else { return };
         // Drop a first line that only repeats the name ("Weapon : Pistol").
@@ -1752,7 +1818,7 @@ impl Menu {
                 body = rest.trim_start();
             }
         }
-        c.paragraph(&self.font, INFO.x + 20.0, y, INFO.w - 40.0, INFO.y + INFO.h - 12.0, 21.0, t.text, body);
+        c.paragraph(&self.font, panel.x + 20.0, y, panel.w - 40.0, panel.y + panel.h - 12.0, text_size, t.text, body);
     }
 
     fn draw_settings(&self, c: &mut Canvas) {
@@ -1775,7 +1841,7 @@ impl Menu {
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
-                Id::SecretRadar => ("Secret dinos on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
+                Id::SecretRadar => ("Show secret dinosaurs on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
                     self.button(c, r, "Back", focused, true);

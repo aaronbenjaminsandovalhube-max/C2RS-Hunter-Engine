@@ -38,6 +38,7 @@ use c2_vfs::{key, Backend, Vfs, VfsError};
 
 use crate::detect::{read_res, RES_TXT};
 use crate::res_merge::{block_id, Change};
+use crate::walk::{self, Walk};
 use crate::ModError;
 
 /// A loose add-on, placed.
@@ -73,9 +74,9 @@ pub struct SlotAdd {
 /// `HUNTDAT`)?
 pub fn is_loose(dir: &Path) -> bool {
     dir.is_dir() && {
-        let mut all = Vec::new();
-        walk(dir, &mut all);
-        all.iter().any(|p| ext(p) == "car" || ext(p) == "txt")
+        walk::files(dir)
+            .iter()
+            .any(|p| ext(p) == "car" || ext(p) == "txt")
     }
 }
 
@@ -89,21 +90,6 @@ fn lower_name(p: &Path) -> String {
     p.file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default()
-}
-
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk(&p, out);
-        } else {
-            out.push(p);
-        }
-    }
 }
 
 /// Which variant a folder name is.
@@ -185,11 +171,38 @@ fn in_mee_folder(file: &Path, dir: &Path) -> bool {
 /// the Modder's Edition's or the original's, and Ice Age's or Carnivores
 /// 2's (`ice`: the base is Ice Age) where both are given.
 fn gather(dir: &Path, dialect: bool, ice: bool, notes: &mut Vec<String>, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
+    let mut walk = Walk::default();
+    gather_in(&mut walk, dir, dialect, ice, notes, out);
+    if walk.cut_short {
+        notes.push(format!(
+            "`{}` holds too many folders: not all were read",
+            dir.display()
+        ));
+    }
+}
+
+fn gather_in(
+    walk: &mut Walk,
+    dir: &Path,
+    dialect: bool,
+    ice: bool,
+    notes: &mut Vec<String>,
+    out: &mut Vec<PathBuf>,
+) {
+    walk.folder(dir, |walk, entries| {
+        gather_entries(walk, &entries, dialect, ice, notes, out);
+    });
+}
+
+/// [`gather`] over one folder's entries.
+fn gather_entries(
+    walk: &mut Walk,
+    entries: &[PathBuf],
+    dialect: bool,
+    ice: bool,
+    notes: &mut Vec<String>,
+    out: &mut Vec<PathBuf>,
+) {
     let subs: Vec<&PathBuf> = entries.iter().filter(|p| p.is_dir()).collect();
     let kinds: Vec<Variant> = subs.iter().map(|p| variant(&lower_name(p))).collect();
     let both = kinds.contains(&Variant::Mee) && kinds.contains(&Variant::Plain);
@@ -204,7 +217,7 @@ fn gather(dir: &Path, dialect: bool, ice: bool, notes: &mut Vec<String>, out: &m
     // base is Carnivores 2, so the Carnivores+ copy is left out.
     let plus_split = subs.iter().any(|p| for_c2(&lower_name(p)))
         && subs.iter().any(|p| for_plus(&lower_name(p)));
-    for p in &entries {
+    for p in entries {
         if !p.is_dir() {
             out.push(p.clone());
             continue;
@@ -230,7 +243,7 @@ fn gather(dir: &Path, dialect: bool, ice: bool, notes: &mut Vec<String>, out: &m
             notes.push(format!("skipped `{}` (for the other game)", p.display()));
             continue;
         }
-        gather(p, dialect, ice, notes, out);
+        gather_in(walk, p, dialect, ice, notes, out);
     }
 }
 

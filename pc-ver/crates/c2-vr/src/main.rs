@@ -4,29 +4,21 @@
 //! - `c2-vr scene [--seconds N]`: the test scene (no game data).
 //! - `c2-vr area PATH/AREA1.MAP [--seconds N]`: that area's terrain.
 //! - `c2-vr play GAME [--overlay DIR].. [--mod DIR].. [--standalone DIR]..
+//!   [--recipe FILE [--mods DIR|ID=FOLDER].. [--accept-overlay ID]..]
 //!   [--bounded-flee]`
 //!   (what the launcher's "Play in VR" passes, the same as `c2-pc play`;
 //!   `--bounded-flee` is ours: scared animals stay on the map):
-//!   checks the runtime and the game, then the main menu in the first
-//!   area's camp (`game`). Other `c2-pc play` options are accepted and
-//!   ignored.
+//!   checks the game and the runtime, then the main menu in the first
+//!   area's camp (`game`). Of a `--recipe`, only its pinned overlays
+//!   (`play`) and its locks on blood and the death animation (`rules`) are
+//!   read: no base game check, and its add-ons and standalone games are not
+//!   loaded. Other `c2-pc play` options are accepted and ignored.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{anyhow, bail, Result};
+use c2_vr::play::{game_folders, PlayArgs};
 use c2_vr::runtime;
-
-fn has_huntdat(dir: &Path) -> bool {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten().any(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case("HUNTDAT")
-            })
-        })
-        .unwrap_or(false)
-}
 
 fn check_runtime() -> Result<runtime::Runtime> {
     match runtime::active() {
@@ -55,55 +47,18 @@ fn check_runtime() -> Result<runtime::Runtime> {
     }
 }
 
-/// The game folders `play` was given: (base, overlays, add-ons,
-/// standalones).
-fn play_folders(args: &[String]) -> (Option<PathBuf>, Vec<PathBuf>, Vec<PathBuf>, Vec<PathBuf>) {
-    let (mut base, mut overlays, mut mods, mut standalones) = (None, vec![], vec![], vec![]);
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        let slot = match a.as_str() {
-            "--overlay" => &mut overlays,
-            "--mod" => &mut mods,
-            "--standalone" => &mut standalones,
-            // An option of `c2-pc play` with a value (`--balance FILE` ...).
-            s if s.starts_with("--") => {
-                if !matches!(s, "--mobile-menu" | "--bounded-flee") {
-                    it.next();
-                }
-                continue;
-            }
-            _ => {
-                base.get_or_insert_with(|| PathBuf::from(a));
-                continue;
-            }
-        };
-        if let Some(v) = it.next() {
-            slot.push(PathBuf::from(v));
-        }
-    }
-    (base, overlays, mods, standalones)
-}
-
 fn play(args: &[String]) -> Result<()> {
-    let (base, overlays, mods, standalones) = play_folders(args);
-    let Some(base) = base else {
-        bail!("c2-vr play GAME: no game folder given");
-    };
-    if !has_huntdat(&base) {
-        bail!(
-            "{}: no HUNTDAT folder, so not a game folder",
-            base.display()
-        );
-    }
-    println!("Game: {}", base.display());
-    if let Some(o) = overlays.iter().find(|o| !has_huntdat(o)) {
-        bail!("overlay {}: no HUNTDAT folder", o.display());
-    }
-    let addons: usize = mods.iter().map(|m| c2_mods::expand_addons(m).len()).sum();
+    let a = PlayArgs::parse(args);
+    let (base, overlays) = game_folders(&a)?;
+    let addons: usize = a
+        .addons
+        .iter()
+        .map(|m| c2_mods::expand_addons(m).len())
+        .sum();
     println!(
         "Overlays: {}, add-ons: {addons}, standalone games: {}",
         overlays.len(),
-        standalones.len()
+        a.standalones.len()
     );
     check_runtime()?;
     if !c2_vr::PLAYABLE {
@@ -113,7 +68,15 @@ fn play(args: &[String]) -> Result<()> {
         );
     }
     let mut game = c2_vr::game::Game::new(&base, &overlays)?;
-    game.bounded_flee = args.iter().any(|a| a == "--bounded-flee");
+    game.locks = c2_vr::rules::content_locks(&game.huntdat, a.recipe.as_deref())?;
+    for (lock, value) in &game.locks.locks {
+        println!(
+            "Locked by the instance: {} {}",
+            lock.key(),
+            if *value != 0 { "on" } else { "off" }
+        );
+    }
+    game.bounded_flee = a.bounded_flee;
     if game.bounded_flee {
         println!("Bounded fleeing: on");
     }
@@ -199,39 +162,8 @@ fn main() -> Result<()> {
         }
         _ => bail!(
             "usage: c2-vr check | c2-vr scene [--seconds N] | c2-vr area MAP [--seconds N] | \
-             c2-vr play GAME [--overlay DIR].. [--mod DIR].. [--bounded-flee]"
+             c2-vr play GAME [--overlay DIR].. [--mod DIR].. [--recipe FILE [--mods DIR].. \
+             [--accept-overlay ID]..] [--bounded-flee]"
         ),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn play_args_as_the_launcher_sends_them() {
-        let a: Vec<String> = [
-            "/g",
-            "--overlay",
-            "/me",
-            "--mod",
-            "/a",
-            "--balance",
-            "/b.toml",
-            "--mobile-menu",
-            "--bounded-flee",
-            "--standalone",
-            "/s",
-            "--survival-modes",
-            "classic",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        let (base, o, m, s) = play_folders(&a);
-        assert_eq!(base, Some(PathBuf::from("/g")));
-        assert_eq!(o, vec![PathBuf::from("/me")]);
-        assert_eq!(m, vec![PathBuf::from("/a")]);
-        assert_eq!(s, vec![PathBuf::from("/s")]);
     }
 }

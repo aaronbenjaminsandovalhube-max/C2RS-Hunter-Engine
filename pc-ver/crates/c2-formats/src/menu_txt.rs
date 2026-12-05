@@ -18,7 +18,7 @@
 //!
 //! Which areas exist is for the caller to check (it knows the files).
 
-use crate::res_txt::{c_atof, c_atoi, Block, ResTxt};
+use crate::res_txt::{c_atof, c_atoi, Block, ResData, ResTxt, WeaponDef};
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
 
 /// A weapon or huntable as the menu lists it.
@@ -121,6 +121,30 @@ fn item(b: &Block) -> MenuItem {
 }
 
 impl MenuData {
+    /// Each menu weapon's definition in `_RES.TXT`'s weapons (`data`), the
+    /// one the hunt carries: by name, else the entry in the same place.
+    /// Same-named guns (a mod's second "Rifle") match in order.
+    pub fn weapon_defs<'a>(&self, data: &'a ResData) -> Vec<Option<&'a WeaponDef>> {
+        let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+        self.weapons
+            .iter()
+            .enumerate()
+            .map(|(k, w)| {
+                let named = |d: &&WeaponDef| d.name.as_deref().is_some_and(|n| same(n, &w.name));
+                let nth = self.weapons[..k]
+                    .iter()
+                    .filter(|e| same(&e.name, &w.name))
+                    .count();
+                data.weapons
+                    .get(k)
+                    .filter(named)
+                    .or_else(|| data.weapons.iter().filter(named).nth(nth))
+                    .or_else(|| data.weapons.iter().find(named))
+                    .or_else(|| data.weapons.get(k))
+            })
+            .collect()
+    }
+
     /// From a parsed `_MENU.TXT` (or `_RES.TXT`).
     pub fn from_res(res: &ResTxt) -> Self {
         let blocks = |name: &str| {

@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use c2_formats::sav::{self, Save};
 
+pub mod pending;
+pub mod recovery;
+
 /// Save slots (`trophy0%d.sav` has room for one digit).
 pub const MAX_PLAYERS: i32 = 10;
 
@@ -120,17 +123,24 @@ fn import(game_dir: &Path) {
     }
 }
 
-/// Every registered hunter, by slot.
+/// Every registered hunter, by slot; a hunt's save still waiting to be
+/// written ([`pending`]) reads as written.
 pub fn players(game_dir: &Path) -> Vec<Save> {
     import(game_dir);
-    find_saves(&saves_dir())
+    let mut players: Vec<Save> = find_saves(&saves_dir())
         .into_iter()
         .filter_map(|(reg, p)| {
             let mut s = read(&p)?;
             s.reg_number = reg;
             Some(s)
         })
-        .collect()
+        .collect();
+    for room in pending::lock(pending::queue()).rooms_in(&saves_dir()) {
+        players.retain(|s| s.reg_number != room.reg_number);
+        players.push(room);
+    }
+    players.sort_by_key(|s| s.reg_number);
+    players
 }
 
 /// Hunter `reg`, or a blank one.
@@ -141,12 +151,40 @@ pub fn load(game_dir: &Path, reg: i32) -> Save {
         .unwrap_or_else(|| new_player("", reg, 0))
 }
 
-pub fn store(s: &Save) -> Result<()> {
-    let p = slot_path(s.reg_number);
-    if let Some(dir) = p.parent() {
+/// Writes `bytes` to `path` whole or not at all: into a file beside it,
+/// then renamed over it, so a full disk or a killed game keeps the old file.
+/// A linked file stays linked.
+fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    std::fs::write(&p, sav::write(s)).with_context(|| format!("writing {}", p.display()))?;
+    let mut tmp = path.clone().into_os_string();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    let written = std::fs::File::create(&tmp)
+        .and_then(|mut f| {
+            f.write_all(bytes)?;
+            f.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.with_context(|| format!("writing {}", path.display()))
+}
+
+pub fn store(s: &Save) -> Result<()> {
+    let p = slot_path(s.reg_number);
+    let written = store_at(&p, s);
+    pending::lock(pending::queue()).newer_save(&p, s, written.is_ok());
+    written
+}
+
+/// [`store`] to the file `p`.
+pub fn store_at(p: &Path, s: &Save) -> Result<()> {
+    write_whole(p, &sav::write(s))?;
     tracing::info!("saved {}", p.display());
     Ok(())
 }
@@ -154,14 +192,35 @@ pub fn store(s: &Save) -> Result<()> {
 /// The hunter's record (`trophy0N.rec`, beside the save; see
 /// `c2_core::record`).
 pub fn load_record(reg: i32) -> c2_core::record::Record {
-    std::fs::read_to_string(slot_path(reg).with_extension("rec"))
+    let p = slot_path(reg).with_extension("rec");
+    let mut r = std::fs::read_to_string(&p)
         .map(|t| c2_core::record::Record::parse(&t))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    pending::lock(pending::queue()).apply_records(&p, &mut r);
+    r
 }
 
-pub fn store_record(reg: i32, r: &c2_core::record::Record) -> Result<()> {
-    let p = slot_path(reg).with_extension("rec");
-    std::fs::write(&p, r.write()).with_context(|| format!("writing {}", p.display()))
+/// The best survival score in the record file `p` (0: none, or unreadable).
+pub fn best_score(p: &Path) -> i32 {
+    read_record(p).map_or(0, |r| r.best_score)
+}
+
+/// The record file `p` (none: an empty one). One that is there but can't be
+/// read is an error.
+fn read_record(p: &Path) -> Result<c2_core::record::Record> {
+    match std::fs::read_to_string(p) {
+        Ok(t) => Ok(c2_core::record::Record::parse(&t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(e) => Err(e).with_context(|| format!("reading {}", p.display())),
+    }
+}
+
+/// Adds a finished hunt's lines to the record file `p`. A record that is
+/// there but can't be read is left as it is.
+pub fn add_to_record(p: &Path, lines: &c2_core::game::HuntRecord) -> Result<()> {
+    let mut r = read_record(p)?;
+    lines.clone().apply(&mut r);
+    write_whole(p, r.write().as_bytes())
 }
 
 /// The first line of `MENU/TXT/AREAn.TXT` (the menus' name of map `n`).
@@ -210,12 +269,66 @@ pub fn area_title(game_dir: &Path, n: i32) -> String {
 
 pub fn delete(reg: i32) -> Result<()> {
     let p = slot_path(reg);
+    pending::lock(pending::queue()).forget(&p);
     std::fs::remove_file(&p).with_context(|| format!("deleting {}", p.display()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::instance_key;
+    use super::{add_to_record, instance_key, new_player, store_at};
+
+    /// An empty folder of this test's own.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("c2-save-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        dir
+    }
+
+    fn lines() -> c2_core::game::HuntRecord {
+        c2_core::game::HuntRecord {
+            wave: 3,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_is_not_written_over() {
+        let dir = scratch("unreadable");
+        let p = dir.join("trophy00.rec");
+        std::fs::write(&p, [b'k', 0xff, 0xfe]).expect("a damaged record");
+        assert!(add_to_record(&p, &lines()).is_err());
+        assert_eq!(std::fs::read(&p).expect("kept"), [b'k', 0xff, 0xfe]);
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn a_record_is_written_before_there_is_a_save_folder() {
+        let dir = scratch("folder");
+        let p = dir.join("none/yet/trophy00.rec");
+        add_to_record(&p, &lines()).expect("written");
+        let text = std::fs::read_to_string(&p).expect("a record");
+        assert_eq!(c2_core::record::Record::parse(&text).best_wave, 3);
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn a_save_that_fails_keeps_the_old_one() {
+        let dir = scratch("atomic");
+        let p = dir.join("trophy00.sav");
+        store_at(&p, &new_player("kept", 0, 5)).expect("first save");
+        let old = std::fs::read(&p).expect("saved");
+        // The file beside it can't be made: the write fails before the save.
+        std::fs::create_dir(dir.join("trophy00.sav.tmp")).expect("in the way");
+        assert!(store_at(&p, &new_player("new", 0, 99)).is_err());
+        assert_eq!(std::fs::read(&p).expect("still there"), old);
+        std::fs::remove_dir(dir.join("trophy00.sav.tmp")).expect("cleared");
+        store_at(&p, &new_player("new", 0, 99)).expect("saves again");
+        assert_ne!(std::fs::read(&p).expect("saved"), old);
+        let left: Vec<_> = std::fs::read_dir(&dir).expect("folder").collect();
+        assert_eq!(left.len(), 1, "nothing left beside it");
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
 
     #[test]
     fn instance_ids_preserve_identity_without_path_components() {

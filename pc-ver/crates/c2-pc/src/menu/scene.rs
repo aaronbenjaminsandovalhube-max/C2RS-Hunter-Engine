@@ -8,7 +8,16 @@ impl Scene for Menu {
     }
 
     fn wants_text(&self) -> bool {
-        matches!(self.screen, Screen::Register)
+        // A pad player in the DHC OS look types on its own keyboard.
+        let pad = self.terminal_style() && self.pad_used;
+        let search = self.screen == Screen::Terminal
+            && self.term.as_ref().is_some_and(|v| {
+                v.term.screen == c2_core::dhc::terminal::Screen::Specimens
+                    && v.term.index_searching()
+            });
+        // Nor the system's keyboard over ours.
+        let ours = self.terminal_style() && self.ui.keyboard.is_some();
+        (matches!(self.screen, Screen::Register) || search) && !pad && !ours
     }
 
     fn before_update(&mut self, input: &mut Input) {
@@ -17,13 +26,26 @@ impl Scene for Menu {
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
-        if input.pad.active() {
+        self.refresh_metrics();
+        if input.pad.active() || input.from_pad {
             self.pad_used = true;
-        } else if input.last_pressed.is_some() || input.clicked {
+        } else if input.last_pressed.is_some() || input.clicked || !input.taps.is_empty() {
             self.pad_used = false;
         }
         let (s, ox, oy) = self.canvas();
-        self.cursor = input.cursor.map(|(x, y)| ((x - ox) / s, (y - oy) / s));
+        let cursor = input.cursor.map(|(x, y)| ((x - ox) / s, (y - oy) / s));
+        self.ui.moved = cursor != self.cursor;
+        self.cursor = cursor;
+        if input.touching() {
+            self.ui.finger = true;
+        } else if input.last_pressed.is_some() || input.clicked {
+            self.ui.finger = false;
+        }
+        if self.terminal_style() {
+            self.gesture_frame(input, dt);
+        } else {
+            self.ui.gesture = Default::default();
+        }
         let p = self.cursor;
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
@@ -89,7 +111,66 @@ impl Scene for Menu {
 
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
         self.screen_size = screen;
+        self.refresh_metrics();
         self.crt_frame.set(false);
+        let out = self.compose();
+        self.hud.draw(gpu, pass, screen, &out);
+        // The field manual's 3D specimen, in its panel under the CRT layers.
+        if let Some(r) = self.viewer_rect() {
+            if let Some(w) = &mut self.viewer {
+                w.draw(gpu, pass, r, screen);
+            }
+        }
+        // The Advanced DHC OS UI's 3D previews, the carousel's items.
+        for (tab, item, r, clip, light) in self.prep_view_rects() {
+            if let Some(w) = self
+                .term
+                .as_mut()
+                .and_then(|v| v.previews.viewer(tab, item))
+            {
+                w.draw_clipped(gpu, pass, r, clip, light, screen);
+            }
+        }
+        if self.crt_frame.get() && self.pc.dhc_crt != 0 {
+            let scale = self.canvas().0;
+            let layers = self.pc.dhc_crt_layers;
+            let crt = self.crt.get_or_insert_with(|| terminal::crt::Crt::new(gpu));
+            crt.draw(gpu, pass, screen, scale, layers);
+        }
+    }
+
+    /// The app is suspended or closing: the options, the terminal's and the
+    /// original screen's, are saved as they stand (they are otherwise saved
+    /// on leaving).
+    fn suspend(&mut self) {
+        if self.screen == Screen::Options {
+            self.store_me();
+            self.pc.store();
+        }
+    }
+
+    fn handles_escape(&self) -> bool {
+        true
+    }
+
+    fn wants_exit(&self) -> bool {
+        self.quit
+    }
+
+    fn next(&mut self) -> Option<MakeScene> {
+        if !self.shown_loading {
+            return None;
+        }
+        let setup = self.launch.take()?;
+        Some(Box::new(move |gpu| {
+            Ok(Box::new(HuntView::load(gpu, setup)?) as Box<dyn Scene>)
+        }))
+    }
+}
+
+impl Menu {
+    /// This frame's sprites: the shown screen's, with the question over it.
+    pub(super) fn compose(&mut self) -> Vec<Sprite> {
         let mut out = Vec::new();
         let p = self.cursor;
         match self.screen {
@@ -130,46 +211,6 @@ impl Scene for Menu {
         if self.tranq_ask && matches!(self.screen, Screen::Setup | Screen::Terminal) {
             self.draw_tranq_ask(&mut out);
         }
-        self.hud.draw(gpu, pass, screen, &out);
-        // The field manual's 3D specimen, in its panel under the CRT layers.
-        if let Some(r) = self.viewer_rect() {
-            if let Some(w) = &mut self.viewer {
-                w.draw(gpu, pass, r, screen);
-            }
-        }
-        // The Advanced DHC OS UI's 3D previews, the carousel's items.
-        for (tab, item, r, clip, light) in self.prep_view_rects() {
-            if let Some(w) = self
-                .term
-                .as_mut()
-                .and_then(|v| v.previews.viewer(tab, item))
-            {
-                w.draw_clipped(gpu, pass, r, clip, light, screen);
-            }
-        }
-        if self.crt_frame.get() && self.pc.dhc_crt != 0 {
-            let scale = self.canvas().0;
-            let layers = self.pc.dhc_crt_layers;
-            let crt = self.crt.get_or_insert_with(|| terminal::crt::Crt::new(gpu));
-            crt.draw(gpu, pass, screen, scale, layers);
-        }
-    }
-
-    fn handles_escape(&self) -> bool {
-        true
-    }
-
-    fn wants_exit(&self) -> bool {
-        self.quit
-    }
-
-    fn next(&mut self) -> Option<MakeScene> {
-        if !self.shown_loading {
-            return None;
-        }
-        let setup = self.launch.take()?;
-        Some(Box::new(move |gpu| {
-            Ok(Box::new(HuntView::load(gpu, setup)?) as Box<dyn Scene>)
-        }))
+        out
     }
 }

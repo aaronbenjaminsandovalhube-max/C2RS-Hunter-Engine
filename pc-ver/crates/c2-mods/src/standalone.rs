@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 
 use c2_formats::menu_txt::MenuData;
 use c2_formats::res_txt::{c_atoi, Block, Entry, ResTxt, Section, Sub};
-use c2_vfs::{key, MemBackend, Vfs};
+use c2_vfs::{key, MemBackend};
 
 use crate::loose::MapBackend;
 use crate::{io, ModError};
@@ -94,11 +94,13 @@ mod conditions;
 mod dialect;
 mod game;
 pub mod leave_out;
+mod output;
 mod skip;
 
 pub(crate) use conditions::bound_conditions;
 use conditions::{header, sorted, Conditions};
 pub use dialect::{spawn_layer, to_dialect, SPAWN_LAYER};
+use output::write_out;
 pub use skip::{base_parts, parts, parts_in, Parts, Skip};
 
 fn read_res(p: &Path) -> Result<ResTxt> {
@@ -115,21 +117,6 @@ fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
             p.file_name()
                 .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
         })
-}
-
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    v.sort();
-    for p in v {
-        if p.is_dir() {
-            walk(&p, out);
-        } else {
-            out.push(p);
-        }
-    }
 }
 
 fn section_mut<'a>(res: &'a mut ResTxt, name: &str) -> &'a mut Section {
@@ -883,35 +870,6 @@ fn unique_name(name: &str, taken: &mut HashSet<String>) -> String {
 
 /// What the combined game's folder holds besides the game: the report.
 pub const REPORT_FILE: &str = "COMBINED.md";
-
-fn write_out(vfs: &Vfs, out: &Path, report: &str) -> Result<()> {
-    if out.exists() {
-        let empty = std::fs::read_dir(out).map_err(io(out))?.next().is_none();
-        if !empty && !out.join(crate::pack::PACK_MARKER).exists() {
-            return Err(ModError::NotAPack(out.to_path_buf()));
-        }
-        std::fs::remove_dir_all(out).map_err(io(out))?;
-    }
-    std::fs::create_dir_all(out).map_err(io(out))?;
-    for (_, r) in vfs.files() {
-        let dst = out.join(&r.path);
-        if let Some(p) = dst.parent() {
-            std::fs::create_dir_all(p).map_err(io(p))?;
-        }
-        match vfs.disk_path(&r.path) {
-            Some(src) => {
-                let src = std::fs::canonicalize(&src).map_err(io(&src))?;
-                if std::fs::hard_link(&src, &dst).is_err() {
-                    std::fs::copy(&src, &dst).map_err(io(&dst))?;
-                }
-            }
-            None => std::fs::write(&dst, vfs.read(&r.path)?).map_err(io(&dst))?,
-        }
-    }
-    std::fs::write(out.join(REPORT_FILE), report).map_err(io(out))?;
-    std::fs::write(out.join(crate::pack::PACK_MARKER), "built by c2rs\n").map_err(io(out))?;
-    Ok(())
-}
 
 #[cfg(test)]
 mod filename_tests {

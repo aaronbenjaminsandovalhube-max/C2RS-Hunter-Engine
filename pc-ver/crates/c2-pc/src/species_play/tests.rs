@@ -163,3 +163,60 @@ fn species_toml_keeps_its_schema_and_the_base_comes_from_res_txt() {
         .all(|c| c.base.is_none()));
     let _ = std::fs::remove_dir_all(&none);
 }
+
+/// The fixture with its single-skin roamer filed as ambient wildlife, in a
+/// fresh game folder.
+fn guide_game(name: &str) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let dir = std::env::temp_dir().join(format!("c2rs-guide-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let h = dir.join("HUNTDAT");
+    std::fs::create_dir_all(&h).expect("dir");
+    let mut p = packed();
+    let sp = p
+        .sources
+        .iter_mut()
+        .flat_map(|s| &mut s.species)
+        .find(|sp| sp.animal.as_deref() == Some("Utahraptor (F)"))
+        .expect("roamer");
+    sp.wild = Some(c2_mods::species::Wild::Ambient);
+    let id = sp.id.0.clone();
+    std::fs::write(h.join("SPECIES.TOML"), p.to_toml().expect("toml")).expect("write");
+    (dir, h, id)
+}
+
+#[test]
+fn the_guide_file_classes_its_species_for_the_guide() {
+    use c2_formats::guide_class::{to_text, GuideClass};
+    let (dir, h, id) = guide_game("read");
+    let p = active_registry(&h).expect("registry");
+    // No file: the game's own classes, nothing to say.
+    assert_eq!(read_guide_classes(&h, &p), Ok(Vec::new()));
+    std::fs::write(h.join("_GUIDE.TXT"), to_text(&[(id, GuideClass::Aquatic)])).expect("write");
+    let got = guide_classes(&h, &p);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (got[0].animal.as_str(), got[0].class, &got[0].characters[..]),
+        ("Utahraptor (F)", GuideClass::Aquatic, &[4][..])
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_unreadable_guide_file_is_reported_and_leaves_the_registry_working() {
+    let (dir, h, _) = guide_game("bad");
+    let plain = cooked_registry(&h, &active_registry(&h).expect("registry"));
+    let check = |what: &str| {
+        let p = active_registry(&h).expect(what);
+        let why = read_guide_classes(&h, &p).expect_err(what);
+        assert!(why.contains("_GUIDE.TXT"), "{why}");
+        assert!(guide_classes(&h, &p).is_empty(), "{what}");
+        assert_eq!(cooked_registry(&h, &p), plain, "{what}");
+    };
+    std::fs::write(h.join("_GUIDE.TXT"), "nonsense").expect("write");
+    check("not the format");
+    // A file that cannot be read at all.
+    std::fs::remove_file(h.join("_GUIDE.TXT")).expect("remove");
+    std::fs::create_dir(h.join("_GUIDE.TXT")).expect("folder");
+    check("not readable");
+    let _ = std::fs::remove_dir_all(&dir);
+}

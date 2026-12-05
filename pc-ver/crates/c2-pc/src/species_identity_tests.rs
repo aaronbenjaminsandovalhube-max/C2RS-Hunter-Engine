@@ -14,7 +14,7 @@ use crate::mods_cli::{build_recipe, SpeciesMode};
 
 /// Genesis-like: Stegosaurus's two sexes on slot 0, and a Troodon whose
 /// `callNo` is that slot, spawned by its own night rule on map 1.
-const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\n\
+pub(crate) const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n power = 1\r\n}\r\n}\r\n\
 spawntable {\r\n spawngroup {\r\n  spawnmin = 1\r\n  spawnmax = 2\r\n }\r\n}\r\n\
 characters {\r\n{\r\n name = 'Hunter'\r\n ai = 0\r\n file = 'hunter.car'\r\n}\r\n\
 {\r\n name = 'Stegosaurus (F)'\r\n file = 'stego_f.car'\r\n ai = 10\r\n callNo = 0\r\n\
@@ -24,10 +24,11 @@ characters {\r\n{\r\n name = 'Hunter'\r\n ai = 0\r\n file = 'hunter.car'\r\n}\r\
 {\r\n name = 'Troodon'\r\n file = 'troodon.car'\r\n ai = 13\r\n callNo = 0\r\n\
  overwrite area1 time2 {\r\n  spawninfo {\r\n   spawngroup = 0\r\n   spawnratio = 1\r\n  }\r\n }\r\n}\r\n}\r\n\
 prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n}\r\n.\r\n";
-const MENU: &str = "characters {\r\n{\r\n name = 'Stegosaurus'\r\n ai = 10\r\n}\r\n}\r\n\
+pub(crate) const MENU: &str =
+    "characters {\r\n{\r\n name = 'Stegosaurus'\r\n ai = 10\r\n}\r\n}\r\n\
 prices {\r\n start = 100\r\n area = 0\r\n area = 0\r\n dino = 0\r\n}\r\n.\r\n";
 
-fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+pub(crate) fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let dir = std::env::temp_dir().join(format!("c2rs-species-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let h = dir.join("game/HUNTDAT");
@@ -42,7 +43,12 @@ fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     (dir.clone(), recipe, dir.join("game"))
 }
 
-fn build(recipe: &Path, game: &Path, out: &Path, mode: SpeciesMode) -> BTreeMap<String, Vec<u8>> {
+pub(crate) fn build(
+    recipe: &Path,
+    game: &Path,
+    out: &Path,
+    mode: SpeciesMode,
+) -> BTreeMap<String, Vec<u8>> {
     build_recipe(
         recipe,
         &[game.to_path_buf()],
@@ -50,6 +56,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, mode: SpeciesMode) -> BTreeMap<
         None,
         out,
         true,
+        &[],
         false,
         Some(mode),
     )
@@ -156,7 +163,7 @@ fn build_with(
     std::fs::write(game.join("HUNTDAT/MODELS/stego_df.car"), b"model").expect("car");
     std::fs::write(&path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
     let out = dir.join("out");
-    build_recipe(&path, &[game], &[], None, &out, true, classic, mode)
+    build_recipe(&path, &[game], &[], None, &out, true, &[], classic, mode)
         .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
     (dir, out.join("HUNTDAT"))
 }
@@ -464,6 +471,7 @@ fn custom_rarity_redraws_every_spawn_by_map_and_wrong_totals_refuse_the_build() 
         None,
         &dir.join("out"),
         true,
+        &[],
         false,
         None,
     )
@@ -529,6 +537,7 @@ fn a_cross_mod_link_draws_every_linked_skin_from_the_owners_spawns() {
         None,
         &dir.join("out"),
         true,
+        &[],
         false,
         None
     )
@@ -667,6 +676,118 @@ fn a_secret_skin_reaches_the_field_guide_and_changes_nothing_else() {
     let _ = std::fs::remove_dir_all(&base_dir);
 }
 
+/// The fixture with a swimmer and a land ambient.
+fn wild_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let (dir, path, game) = fixture(name);
+    let wild = "{\r\n name = 'Fish'\r\n file = 'fish.car'\r\n ai = 31\r\n}\r\n\
+{\r\n name = 'Moschops'\r\n file = 'mosh.car'\r\n ai = 1\r\n}\r\n}\r\nprices {";
+    let res = RES.replacen("}\r\nprices {", wild, 1);
+    std::fs::write(game.join("HUNTDAT/_RES.TXT"), res).expect("res");
+    for m in ["fish.car", "mosh.car"] {
+        std::fs::write(game.join("HUNTDAT").join(m), b"model").expect("car");
+    }
+    (dir, path, game)
+}
+
+/// Builds `recipe` (TOML after `[recipe]`) from `game` into `dir`'s `out`.
+fn build_in(dir: &Path, path: &Path, game: &Path, recipe: &str, classic: bool) -> PathBuf {
+    std::fs::write(path, format!("[recipe]\nid = \"genesis-like\"\n{recipe}")).expect("recipe");
+    let out = dir.join("out");
+    build_recipe(
+        path,
+        &[game.to_path_buf()],
+        &[],
+        None,
+        &out,
+        true,
+        &[],
+        classic,
+        None,
+    )
+    .unwrap_or_else(|e| panic!("building {}: {e:#}", out.display()));
+    out.join("HUNTDAT")
+}
+
+fn class_answers(answers: &[(&str, &str)]) -> String {
+    answers
+        .iter()
+        .map(|(s, g)| format!("[[settings.species.class]]\nspecies = \"{s}\"\nguide = \"{g}\"\n"))
+        .collect()
+}
+
+#[test]
+fn a_field_guide_class_is_written_beside_the_game_and_changes_nothing_else() {
+    use c2_formats::guide_class::GuideClass;
+    // One answer applies; a stale one and one on a huntable do nothing.
+    let answers = class_answers(&[
+        ("base:aquatic:fish.car", "ambient"),
+        ("base:menu:stegosaurus", "aquatic"),
+        ("gone:ambient:x.car", "aquatic"),
+    ]);
+    let text = |h: &Path, f: &str| std::fs::read_to_string(h.join(f)).expect(f);
+    let (base_dir, path, game) = wild_fixture("class-base");
+    let base = build_in(&base_dir, &path, &game, "", false);
+    assert!(!base.join("_GUIDE.TXT").exists());
+    // Play and Play Vanilla alike.
+    for (name, classic) in [("class", false), ("class-classic", true)] {
+        let (dir, path, game) = wild_fixture(name);
+        let huntdat = build_in(&dir, &path, &game, &answers, classic);
+        for f in ["_RES.TXT", "_MENU.TXT", "SPECIES.TOML"] {
+            assert_eq!(text(&huntdat, f), text(&base, f), "{f}");
+        }
+        assert_eq!(
+            c2_formats::guide_class::parse(&text(&huntdat, "_GUIDE.TXT")),
+            Ok(vec![(
+                "base:aquatic:fish.car".to_string(),
+                GuideClass::Ambient
+            )])
+        );
+        let p = crate::species_play::active_registry(&huntdat).expect("registry");
+        let classes = crate::species_play::guide_classes(&huntdat, &p);
+        let got: Vec<(&str, GuideClass)> = classes
+            .iter()
+            .map(|c| (c.animal.as_str(), c.class))
+            .collect();
+        assert_eq!(got, [("Fish", GuideClass::Ambient)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+#[test]
+fn a_rebuild_without_an_answer_leaves_no_guide_file() {
+    let (dir, path, game) = wild_fixture("class-stale");
+    let answers = class_answers(&[("base:aquatic:fish.car", "aquatic")]);
+    let off = "[settings.species]\nregistry = \"off\"\n";
+    // Into the same folder each time: answers cleared, no longer applying,
+    // or the registry off.
+    for without in [
+        String::new(),
+        class_answers(&[("gone:ambient:x.car", "aquatic")]),
+        format!("{off}{answers}"),
+    ] {
+        let huntdat = build_in(&dir, &path, &game, &answers, false);
+        assert!(huntdat.join("_GUIDE.TXT").exists());
+        // The same inputs again keep the folder, and the file.
+        build_in(&dir, &path, &game, &answers, false);
+        assert!(huntdat.join("_GUIDE.TXT").exists());
+        build_in(&dir, &path, &game, &without, false);
+        assert!(!huntdat.join("_GUIDE.TXT").exists(), "{without}");
+    }
+    // Nor does a source's own file reach a build with no answer.
+    std::fs::write(
+        game.join("HUNTDAT/_GUIDE.TXT"),
+        "version\t1\nclass\taquatic\tbase:aquatic:fish.car\n",
+    )
+    .expect("source file");
+    for _ in 0..2 {
+        let huntdat = build_in(&dir, &path, &game, "", false);
+        assert!(!huntdat.join("_GUIDE.TXT").exists());
+        assert!(game.join("HUNTDAT/_GUIDE.TXT").exists(), "the source's own");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     // D54: the same recipe previewed and built.
@@ -677,8 +798,15 @@ fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     let recipe = dir.join("genesis.toml");
     let game = dir.join("game");
     let out = dir.join("preview");
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     let (status, review) = c2_mods::species::preview::read(&out).expect("read");
     assert!(status.complete, "{status:?}");
     assert!(review.is_some());
@@ -707,7 +835,7 @@ fn the_preview_is_the_registry_a_build_makes_and_writes_no_game() {
     )
     .expect("recipe");
     let out2 = dir.join("preview-missing");
-    assert!(crate::preview_cli::run(&missing, &missing, &[game], &[], &out2).is_err());
+    assert!(crate::preview_cli::run(&missing, &missing, &[game], &[], &[], &out2).is_err());
     let (status, review) = c2_mods::species::preview::read(&out2).expect("read");
     assert!(!status.complete);
     assert!(
@@ -773,8 +901,15 @@ fn an_identity_answer_against_the_sources_binding_shows_in_the_preview_and_the_m
         all
     };
     let (recipe_before, game_before) = (std::fs::read(&recipe).expect("recipe"), snapshot(&game));
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     // The preview changes neither the recipe nor the source files.
     assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
     assert_eq!(snapshot(&game), game_before);
@@ -870,8 +1005,15 @@ fn a_category_override_warns_for_that_animal_only() {
         std::fs::read(&recipe).expect("recipe"),
         std::fs::read(h.join("_RES.TXT")).expect("res"),
     );
-    crate::preview_cli::run(&recipe, &recipe, std::slice::from_ref(&game), &[], &out)
-        .expect("preview");
+    crate::preview_cli::run(
+        &recipe,
+        &recipe,
+        std::slice::from_ref(&game),
+        &[],
+        &[],
+        &out,
+    )
+    .expect("preview");
     assert_eq!(std::fs::read(&recipe).expect("recipe"), recipe_before);
     assert_eq!(std::fs::read(h.join("_RES.TXT")).expect("res"), res_before);
 

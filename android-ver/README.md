@@ -38,7 +38,8 @@ balance are all fine), then **Build** > **Android**. Put `c2rs.apk` (from
 when running the launcher from this tree.
 
 - **Build Android package** writes `<output>/<instance>/`: `c2rs.apk` and `files/`
-  (`game/`, plus `balance.toml` if the instance has a balance). Install the APK,
+  (`game/`, plus `balance.toml` if the instance has a balance and `offer-survival` if its
+  Survival mode is on). Install the APK,
   start it once, then copy the contents of `files/` to
   `Android/data/io.github.c2rs/files/`.
 - **Name on the phone** (optional, per instance): empty, the package is the shared
@@ -52,17 +53,23 @@ when running the launcher from this tree.
   the app as `@mipmap/ic_launcher`; the engine APK from `build-apk.sh` has none.
   Without the SDK, an unnamed instance uses `c2rs.apk` as it is. Renaming an instance
   later makes another app; uninstall the old one by hand.
-- **Build and install over adb** does that on the connected device (USB debugging
-  on; adb from the tools folder, `PATH` or `$ANDROID_HOME/platform-tools`). The game
-  is pushed as `game.new` and swapped in for `game/` only when complete. Saves
-  (`c2rs/`), `addons/` and any other folders are left alone. Close the game first:
-  installing the APK stops it.
+- **Updates need the same key.** Android installs an app over an earlier one only when both are signed with
+  the same key. Keep `debug.keystore`, and copy it to any other computer you build on. With another key the
+  install is refused until the app is uninstalled, which deletes its folder under `Android/data/`: copy the
+  saves (`c2rs/`) off the phone first.
+- **Install over adb** installs the package last built on the connected device, after
+  asking. It does not build: use **Build Android package** first, and again after
+  changing the instance. It needs USB debugging on, and adb from the tools folder,
+  `PATH` or `$ANDROID_HOME/platform-tools`. The game is pushed as `game.new` and
+  swapped in for `game/` only when complete. Saves (`c2rs/`), `addons/` and any other
+  folders are left alone. Close the game first: installing the APK stops it.
 
 ### By hand
 
-1. Build the base game from your APK on the PC, using the launcher (**Build from my
-   APK…**) or `c2-pc mobile-base YOUR.apk --out game`. The folder has a `HUNTDAT/`
-   and a `from-apk.txt`.
+1. On the PC, take your PC Carnivores 2 folder, or build the base game from your
+   APK using the launcher (**Build from my APK...**) or
+   `c2-pc mobile-base YOUR.apk --out game`. Either folder has a `HUNTDAT/`; one built
+   from an APK also has a `from-apk.txt`.
 2. Install the app and start it once, so Android makes its folder.
 3. Copy the files into the app's folder:
 
@@ -74,30 +81,33 @@ adb push addons  /sdcard/Android/data/io.github.c2rs/files/addons   # optional
 
 | In `files/` | |
 |---|---|
-| `game/` | the game built from your mobile APK, or that game with standalones combined beside it (required) |
+| `game/` | your PC Carnivores 2 game or the game built from your mobile APK, alone or with standalones combined beside it (required) |
 | `addons/` | add-on folders, combined over the game in name order (optional; prefix numbers to set the order) |
 | `balance.toml` | prices and scores, as the launcher's balance editor writes them (optional) |
+| `offer-survival` | empty file written when the instance's Survival mode is on: the menus offer survival (optional; a game built from a mobile APK always does) |
 | `c2rs/` | saves, settings and combined games, made by the app |
+| `c2rs-recovery/` | [recovery copies](../docs/PLAYING.md#recovery-copies) of a hunt that couldn't be saved |
 | `c2rs.log` | the log, started fresh at each launch |
 
-With no `game/` (or one not built from an APK), the app says so on screen; tap to close.
+With no `game/`, the app says so on screen; tap to close.
 
-### A standalone game beside the mobile base
+### A standalone game beside the base
 
 Standalones are combined on the PC, not on the phone (combining copies the whole
-game, too slow at every start). Combine them beside the APK-built base, then copy
-the result as `game/`:
+game, too slow at every start). Combine them beside your base (the PC install or the
+APK-built game), then copy the result as `game/`:
 
 ```sh
 c2-pc combine STANDALONE_DIR... --base game --out game-combined
 adb push game-combined /sdcard/Android/data/io.github.c2rs/files/game
 ```
 
-The combined game keeps the base's `from-apk.txt`, so the app takes it, and its
-menus stay the phone's. The standalone's maps, animals and weapons come after the
-base's. Where they have no hexagon picture of the mobile game's kind, the hexagon
-shows their own menu picture (`AREAn`/`DINOn`/`WEAPONn.TGA`), cut to its shape. First checked with Carnivores Anachronous beside Dinosaur Hunter
-(12 areas, 28 animals, 15 weapons).
+The standalone's maps, animals and weapons come after the base's. Beside an
+APK-built base, the combined game keeps its `from-apk.txt`, so the menus stay the
+phone's: where the standalone's items have no hexagon picture of the mobile game's
+kind, the hexagon shows their own menu picture (`AREAn`/`DINOn`/`WEAPONn.TGA`), cut
+to its shape. First checked with Carnivores Anachronous beside Dinosaur Hunter (12
+areas, 28 animals, 15 weapons).
 
 ### Full artwork cards
 
@@ -127,8 +137,9 @@ it also keeps its full lethal ammo supply in Half Tranq mode. Other carried
 weapons still use their selected ammo. `allow_trophy = false` awards normal kill
 points but creates no trophy and sends no collection ship. The finishing shot's
 weapon decides, including projectiles that arrive after switching guns.
-Unknown or ambiguous weapon names fail the recipe build instead of silently
-ignoring a restriction. Rebuild both the recipe data and engine APK.
+A name that matches no weapon fails the recipe build instead of silently
+ignoring a restriction. A plain name is the first weapon of that name; add ` #2`
+for the second. Rebuild both the recipe data and engine APK.
 
 Genesis Redux's Compound Bow is named `Turok-Bow` in its resource table, and
 its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
@@ -136,8 +147,9 @@ its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
 
 ## Limits on Android (for now)
 
-- **Base game:** built from a mobile APK only. Modded games are that base plus
-  add-ons, and standalones combined beside it on the PC (above).
+- **Base game:** your PC Carnivores 2 install (locked into the DHC OS menu) or a
+  game built from a mobile APK. Modded games are that base plus add-ons, and
+  standalones combined beside it on the PC.
 - **At most 8 animals and 8 weapons** per hunt (`--max-picks 8`). More gets too
   hectic on a phone. A full list ignores further taps; unpicking always works.
 - **Touch:** in the menus the first finger acts as the mouse. A hunt has the
@@ -177,9 +189,9 @@ see `docs/DECISIONS.md` (Android rendering performance) for what was measured.
 
 ## Testing
 
-- Host: `cargo test` (launch rules: needs an APK-built game, the 8-pick limit, add-ons
-  without standalones).
-- Phone, each base (Dinosaur Hunter, Ice Age): vanilla (`game/` only) and
+- Host: `cargo test` (launch rules: needs a game, the menu for each kind of base, the
+  8-pick limit, add-ons without standalones).
+- Phone, each base (Dinosaur Hunter, Ice Age, PC Carnivores 2): vanilla (`game/` only) and
   modded (`game/` plus `addons/`). Check the menus, hunt setup picks (the 9th
   animal or weapon is refused), a hunt, sound, pausing and resuming (Home, then
   back to the app), and that saves survive a restart.

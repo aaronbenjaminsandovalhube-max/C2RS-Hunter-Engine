@@ -242,10 +242,13 @@ pub fn resident_ranges(
 }
 
 /// A model vertex's fourth attribute (`vCutout` in `terrain.frag`): 1 lets
-/// the texture's key cut the face, 0 draws every texel of it. Per face, since
-/// solid faces share the keyed texture with cutout ones.
+/// the texture's key cut the face, 0 draws every texel of it, 2 cuts it and
+/// blends what is left (`sfTransparent`; the weapon's holo sights). Per face,
+/// since solid faces share the keyed texture with cutout ones.
 pub fn cutout_attr(face: &c2_core::model::PreparedFace) -> f32 {
-    if face.is_cutout() {
+    if face.is_transparent() {
+        2.0
+    } else if face.is_cutout() {
         1.0
     } else {
         0.0
@@ -763,5 +766,22 @@ impl ResidentScenery {
         self.anchor = Some(cell);
         written.push(DrawRange { first: 0, count: n });
         Some(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c2_formats::model::face_flags;
+
+    fn face(flags: u16) -> c2_core::model::PreparedFace {
+        c2_core::model::PreparedFace { v: [0, 1, 2], uv: [[0.0; 2]; 3], flags }
+    }
+
+    #[test]
+    fn transparent_faces_are_blended_cutout_ones_keyed() {
+        assert_eq!(cutout_attr(&face(face_flags::TRANSPARENT)), 2.0);
+        assert_eq!(cutout_attr(&face(face_flags::OPACITY)), 1.0);
+        assert_eq!(cutout_attr(&face(0)), 0.0);
     }
 }

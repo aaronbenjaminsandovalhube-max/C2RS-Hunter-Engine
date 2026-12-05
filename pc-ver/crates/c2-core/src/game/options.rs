@@ -2,6 +2,7 @@
 
 use crate::player::Controls;
 use c2_formats::bits::Bits;
+use c2_formats::rules::{Lock, Rules};
 
 /// Hunt options (from the menu / save file).
 #[derive(Debug, Clone, Copy)]
@@ -9,7 +10,7 @@ pub struct HuntOptions {
     /// Bit `ai` set for each species chosen as a target (`TargetDino`).
     pub targets: Bits,
     pub radar: bool,
-    /// "Secret dinos on radar" (`game::radar`): on by default.
+    /// "Show secret dinosaurs on radar" (`game::radar`): off by default.
     pub secret_radar: bool,
     pub opt_agres: i32,
     pub opt_sens: i32,
@@ -89,6 +90,9 @@ pub struct HuntOptions {
     /// ([`crate::fog::SCUBA_VIEW_K`]), drowning at half the rate; kills
     /// score [`crate::game::SCUBA_SCORE`].
     pub scuba: bool,
+    /// The aim sways (the original's; false: the phone game's, which has
+    /// none). Holding the breath steadies it.
+    pub rifle_sway: bool,
 }
 
 impl Default for HuntOptions {
@@ -96,7 +100,7 @@ impl Default for HuntOptions {
         Self {
             targets: Bits::NONE,
             radar: false,
-            secret_radar: true,
+            secret_radar: false,
             opt_agres: 128,
             opt_sens: 128,
             view_r: 74,
@@ -123,6 +127,7 @@ impl Default for HuntOptions {
             night_vision_active: false,
             advanced_binoculars: false,
             scuba: false,
+            rifle_sway: true,
             teleport: false,
         }
     }
@@ -142,6 +147,42 @@ impl HuntOptions {
         }
         self
     }
+
+    /// Applies the instance's locks on what the hunt shows
+    /// ([`Lock::CONTENT`]: blood and the death animation) over these
+    /// options, whatever the front end's settings and mode made of them.
+    pub fn apply_content_locks(&mut self, rules: &Rules) {
+        for l in Lock::CONTENT {
+            let Some(on) = rules.lock(l).map(|v| v != 0) else {
+                continue;
+            };
+            match l {
+                Lock::Blood => self.blood = on,
+                Lock::DeathAnimation => self.death_anim = on,
+                _ => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_locks_fix_blood_and_the_death_animation_only() {
+        let off = Rules::parse(b"lock blood 0\nlock death_animation 0\nlock teleport 1\n");
+        let mut o = HuntOptions::default();
+        o.apply_content_locks(&off);
+        assert!(!o.blood && !o.death_anim && !o.teleport);
+        let on = Rules::parse(b"lock blood 1\nlock death_animation 1\n");
+        o.apply_content_locks(&on);
+        assert!(o.blood && o.death_anim);
+        // Unlocked: the player's own stays.
+        o.blood = false;
+        o.apply_content_locks(&Rules::default());
+        assert!(!o.blood && o.death_anim);
+    }
 }
 
 /// Call ids are `10 + menu slot` (the original's AI number); one past the
@@ -158,6 +199,8 @@ pub struct HuntInput {
     pub toggle_weapon: bool,
     /// Weapon number key pressed (0-based).
     pub select_weapon: Option<usize>,
+    /// Hold-breath button held ([`super::breath`]).
+    pub hold_breath: bool,
     /// Binoculars key pressed.
     pub toggle_binoculars: bool,
     /// Binocular zoom keys held.

@@ -106,7 +106,7 @@ impl FieldGuide {
         let area_price = |k: usize| n.rules.menu.areas.get(k.wrapping_sub(1)).map_or(0, |a| a.price);
         let cat = Catalog {
             areas: n.areas.iter().map(|a| Item { stem: a.file.clone(), ..Item::new(&a.name, area_price(a.number)) }).collect(),
-            animals: n.animals.iter().take(shown).map(|a| Item::new(&a.name, a.price)).collect(),
+            animals: n.animals.iter().take(shown).map(|a| Item { key: a.key.clone(), ..Item::new(&a.name, a.price) }).collect(),
             weapons: items(&mut n.weapons.iter().map(String::as_str)),
             equipment: items(&mut EQUIPMENT_NAMES.into_iter()),
         };
@@ -392,7 +392,7 @@ impl FieldGuide {
                 // An empty frame (Triassic's 10th menu picture) is no picture.
                 let own = pictures.iter().find_map(|p| {
                     let d = n.vfs.read(p).ok()?;
-                    let t = c2_formats::tga::parse(&d).ok()?;
+                    let t = c2_formats::tga::parse_console(&d).ok()?;
                     (!c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height)).then(|| Image::from_tga(&d)).flatten()
                 });
                 let drawn = || n.vfs.read(&format!("HUNTDAT/{file}")).ok().and_then(|d| Image::portrait(&d, PORTRAIT_BACK));

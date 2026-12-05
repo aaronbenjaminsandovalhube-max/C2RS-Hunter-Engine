@@ -88,4 +88,34 @@ pub struct HuntKill {
     pub scale: f32,
     /// Asleep, not dead (the tranquilizer or a dart).
     pub tranq: bool,
+    /// Scored as an animal that was not a target (the original halves it).
+    pub off_target: bool,
+    /// What became of its trophy.
+    pub trophy: TrophyFate,
+}
+
+/// What became of a kill's trophy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrophyFate {
+    /// None is kept: tranquilized, a weapon that keeps none, or a survival.
+    #[default]
+    Unkept,
+    /// Put on this stand (0-based), which was free.
+    Stand(u8),
+    /// Put on this stand in place of another trophy: the room is full.
+    Replaced(u8),
+    /// The room had no stand for it.
+    NoStand,
+    /// A later kill of the same hunt took its stand (summaries only).
+    Overwritten,
+}
+
+impl TrophyFate {
+    /// The stand it was put on.
+    pub fn stand(self) -> Option<u8> {
+        match self {
+            TrophyFate::Stand(t) | TrophyFate::Replaced(t) => Some(t),
+            _ => None,
+        }
+    }
 }

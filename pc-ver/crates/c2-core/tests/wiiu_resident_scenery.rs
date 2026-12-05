@@ -673,7 +673,8 @@ fn only_flagged_faces_are_cut_out() {
     };
     assert_eq!(written as usize, flags.len() * 3);
     let cutout: Vec<f32> = attrs.chunks(4).map(|a| a[3]).collect();
-    let expected: Vec<f32> = [0.0, 0.0, 1.0, 1.0, 1.0]
+    // Opacity-keyed faces are 1.0; transparent faces are 2.0 (blended, not keyed alone).
+    let expected: Vec<f32> = [0.0, 0.0, 1.0, 2.0, 1.0]
         .iter()
         .flat_map(|&w| [w; 3])
         .collect();

@@ -8,12 +8,13 @@
 //! use nothing new (docs/SPECIES-VARIANTS.md D4). The
 //! author's `[recipe] version` is free text and is never compared.
 //! Unknown keys load (an older build reading a newer recipe's additions)
-//! and are reported as warnings.
+//! and are reported as warnings. A recipe naming a path outside its own
+//! folder is refused too ([`Recipe::check_paths`]).
 
 use super::Recipe;
 
 /// The newest recipe format this build reads.
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 /// The format a recipe is written as unless it needs a newer one.
 pub const FIRST: u32 = 1;
@@ -27,12 +28,16 @@ fn invalid(msg: String) -> toml::de::Error {
 }
 
 impl Recipe {
-    /// The oldest schema that holds what this recipe uses: 2 for the
-    /// species registry's score scaling (P6), custom rarity (P7),
-    /// cross-mod links (P9) and skin placements and merges (D53), else 1.
-    /// Those change gameplay, so an older build refuses the recipe instead
-    /// of ignoring them.
+    /// The oldest schema that holds what this recipe uses: 3 for a lock on
+    /// blood or the death animation, 2 for the species registry's score
+    /// scaling (P6), custom rarity (P7), cross-mod links (P9) and skin
+    /// placements and merges (D53), else 1. An older build refuses such a
+    /// recipe instead of ignoring them: those change gameplay, and an older
+    /// launcher saving a locked recipe would drop the lock.
     pub fn needed_schema(&self) -> u32 {
+        if !self.settings.rules.locks.content().list().is_empty() {
+            return 3;
+        }
         let s = &self.settings.species;
         if s.score.is_empty() && s.rarity.is_empty() && s.link.is_empty() && !s.changes_gameplay() {
             FIRST
@@ -42,8 +47,8 @@ impl Recipe {
     }
 
     /// Parses a recipe, with a warning for each key this build ignores
-    /// (unknown or reserved). Errors on bad TOML and on a `schema` this build
-    /// can't read.
+    /// (unknown or reserved). Errors on bad TOML, on a `schema` this build
+    /// can't read and on a path [`Recipe::check_paths`] refuses.
     pub fn parse_checked(text: &str) -> Result<(Self, Vec<String>), toml::de::Error> {
         let de = toml::Deserializer::parse(text)?;
         let mut ignored = Vec::new();
@@ -64,6 +69,8 @@ impl Recipe {
             }
             _ => {}
         }
+        r.check_paths().map_err(invalid)?;
+        r.check_entries().map_err(invalid)?;
         let warnings = ignored
             .into_iter()
             .map(|p| {
@@ -109,14 +116,44 @@ mod tests {
 
     #[test]
     fn a_newer_schema_is_refused_naming_both() {
-        let e = Recipe::parse(&format!("{MIN}schema = 3\n"))
+        let e = Recipe::parse(&format!("{MIN}schema = 4\n"))
             .err()
             .map(|e| e.to_string());
         let e = e.unwrap_or_default();
-        assert!(e.contains("schema = 3") && e.contains("schema 2"), "{e}");
+        assert!(e.contains("schema = 4") && e.contains("schema 3"), "{e}");
         assert!(Recipe::parse(&format!("{MIN}schema = 0\n")).is_err());
         assert!(Recipe::parse(&format!("{MIN}schema = 1\n")).is_ok());
         assert!(Recipe::parse(&format!("{MIN}schema = 2\n")).is_ok());
+        assert!(Recipe::parse(&format!("{MIN}schema = 3\n")).is_ok());
+    }
+
+    #[test]
+    fn a_blood_or_death_animation_lock_needs_schema_3() {
+        for lock in ["blood", "death_animation"] {
+            for v in [false, true] {
+                let text = format!("{MIN}[settings.rules.locks]\n{lock} = {v}\n");
+                let r = Recipe::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+                assert_eq!(r.needed_schema(), 3, "{lock} = {v}");
+                let written = r.to_toml();
+                assert!(written.contains("schema = 3"), "{written}");
+                // Written over the player's file too, which an older build
+                // then refuses to open.
+                let kept = r.to_toml_over(&text);
+                assert!(kept.contains("schema = 3"), "{kept}");
+            }
+        }
+        // Raised over a file with comments and an older schema line: the
+        // comments stay.
+        let text = format!("# mine\n{MIN}schema = 1\n");
+        let mut r = Recipe::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        r.settings.rules.locks.blood = Some(false);
+        let kept = r.to_toml_over(&text);
+        assert!(kept.starts_with("# mine"), "{kept}");
+        assert!(kept.contains("schema = 3"), "{kept}");
+        // Other locks need nothing new.
+        let text = format!("{MIN}schema = 3\n[settings.rules.locks]\nteleport = true\n");
+        let r = Recipe::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(r.needed_schema(), 1);
     }
 
     #[test]
@@ -152,7 +189,8 @@ mod tests {
     fn unknown_keys_load_with_a_warning_each() {
         let text = format!(
             "{MIN}colour = \"red\"\n[settings]\nmenu = \"mod\"\nfuture = 3\n\
-             [[mods]]\nid = \"m\"\ncredit = \"c\"\nurl = \"u\"\nextra = true\n"
+             [[mods]]\nid = \"m\"\ncredit = \"c\"\nurl = \"u\"\nextra = true\n\
+             [mods.files]\n\"HUNTDAT/A.CAR\" = \"sha256:00\"\n"
         );
         let (r, w) = Recipe::parse_checked(&text).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(r.settings.menu, "mod");

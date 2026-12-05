@@ -25,7 +25,9 @@ use crate::animals::{Animals, Posed};
 use crate::gpu::{Buffer, Cleanup, Gpu, Image};
 use crate::objects::Objects;
 use crate::scene::{self, Eye, Frame, Scene};
+use crate::shader_data::{self, floats, Globals};
 use crate::sky::Sky;
+use crate::terrain_chunks::{self, CHUNK_ATTRIBUTES, CHUNK_BINDINGS, CHUNK_VERTICES};
 use crate::xr::DEPTH;
 
 /// World units per metre: the hunter's standing eyes (220) at
@@ -44,18 +46,6 @@ const COMMON: &str = include_str!("../../c2-pc/src/shaders/common.wgsl");
 const TERRAIN: &str = include_str!("../../c2-pc/src/shaders/terrain.wgsl");
 const TERRAIN_VR: &str = include_str!("../shaders/terrain_vr.wgsl");
 
-/// `GlobalsData` in `c2-pc/src/render.rs` (`Globals` in `common.wgsl`).
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Globals {
-    view_proj: [f32; 16],
-    proj: [f32; 16],
-    cam_pos: [f32; 4],
-    fog_color: [f32; 4],
-    fog: [f32; 4],
-    misc: [f32; 4],
-}
-
 /// `Params` in `terrain.wgsl`.
 #[derive(Clone, Copy, Default)]
 struct Params {
@@ -71,26 +61,6 @@ struct Params {
 
 /// Bytes of [`Params`] (with the shader's padding).
 const PARAMS_SIZE: u64 = 48;
-
-fn floats(v: &[f32]) -> Vec<u8> {
-    v.iter().flat_map(|f| f.to_ne_bytes()).collect()
-}
-
-impl Globals {
-    fn bytes(&self) -> Vec<u8> {
-        let mut v = floats(&self.view_proj);
-        for a in [
-            &self.proj[..],
-            &self.cam_pos,
-            &self.fog_color,
-            &self.fog,
-            &self.misc,
-        ] {
-            v.extend(floats(a));
-        }
-        v
-    }
-}
 
 impl Params {
     fn bytes(&self) -> Vec<u8> {
@@ -208,6 +178,8 @@ pub struct TerrainScene {
     terrain_sets: Vec<vk::DescriptorSet>,
     globals: Vec<[Buffer; 2]>,
     params: Vec<Buffer>,
+    /// Per frame in flight: the window's chunks (`terrain_chunks`).
+    chunks: Vec<Buffer>,
     storage: Vec<Buffer>,
     textures: Image,
     textures_view: vk::ImageView,
@@ -242,20 +214,7 @@ impl TerrainScene {
         area: Area,
         sun: Option<c2_core::model::PreparedModel>,
     ) -> Result<Self> {
-        let m = &area.map;
-        let light = area.light_map();
-        let cells: Vec<u8> = (0..m.height.len())
-            .flat_map(|i| {
-                let size = c2_formats::map::MAP_SIZE;
-                let phase = area.water_phase(i % size, i / size);
-                let a = u32::from(m.height[i])
-                    | u32::from(light[i]) << 8
-                    | u32::from(m.water[i]) << 16
-                    | u32::from(phase) << 24;
-                let b = u32::from(m.texture1[i]) | u32::from(m.flags[i]) << 16;
-                [a.to_ne_bytes(), b.to_ne_bytes()].concat()
-            })
-            .collect();
+        let cells = shader_data::terrain_cells(&area);
         let mut waters: Vec<f32> = area
             .rsc
             .waters
@@ -264,7 +223,9 @@ impl TerrainScene {
                 [
                     w.level as f32 * H_SCALE,
                     w.texture_index as f32,
-                    w.transp.clamp(0.0, 1.0),
+                    // A depth coefficient (c2-pc terrain.wgsl: water_alpha),
+                    // not a final alpha: as the PC uploads it.
+                    w.transp.max(0.0),
                     0.0,
                 ]
             })
@@ -363,6 +324,9 @@ impl TerrainScene {
             let uniform = vk::BufferUsageFlags::UNIFORM_BUFFER;
             let mut globals = Vec::new();
             let mut params = Vec::new();
+            let mut chunks = Vec::new();
+            let chunk_bytes =
+                u64::from(terrain_chunks::count(RADIUS * 2) * terrain_chunks::CHUNK_BYTES);
             let mut globals_sets = Vec::new();
             let mut terrain_sets = Vec::new();
             for _ in 0..DEPTH {
@@ -371,6 +335,8 @@ impl TerrainScene {
                     made.buffer(gpu.buffer(globals_size, uniform)?),
                 ];
                 let p = made.buffer(gpu.buffer(PARAMS_SIZE, uniform)?);
+                let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
+                chunks.push(made.buffer(gpu.buffer(chunk_bytes, vertex)?));
                 let s0 = dev.allocate_descriptor_sets(
                     &vk::DescriptorSetAllocateInfo::default()
                         .descriptor_pool(pool)
@@ -445,8 +411,8 @@ impl TerrainScene {
                 render_pass,
                 depth: Some(depth_write),
                 blend,
-                bindings: &[],
-                attributes: &[],
+                bindings: &CHUNK_BINDINGS,
+                attributes: &CHUNK_ATTRIBUTES,
             };
             let ground = made.add(scene::pipeline(
                 gpu,
@@ -485,6 +451,7 @@ impl TerrainScene {
                 terrain_sets,
                 globals,
                 params,
+                chunks,
                 storage,
                 textures,
                 textures_view,
@@ -592,20 +559,8 @@ impl TerrainScene {
         let rot = Quat::from_rotation_y(self.yaw) * eye.rot;
         let view = Mat4::from_rotation_translation(rot, pos).inverse();
         let proj = projection(eye.tan, NEAR, far * 1.5);
-        let f = self.fog_rgb;
-        let g = Globals {
-            view_proj: (proj * view).to_cols_array(),
-            proj: proj.to_cols_array(),
-            cam_pos: pos.extend(1.0).to_array(),
-            fog_color: [f[0], f[1], f[2], 1.0],
-            fog: [far * 0.6, far, 0.0, 0.0],
-            misc: [
-                f32::from(u8::from(self.area.time.night_vision())),
-                self.start.elapsed().as_secs_f32(),
-                1.0,
-                0.0,
-            ],
-        };
+        let time_s = self.start.elapsed().as_secs_f32();
+        let g = Globals::new(&self.area, view, proj, pos, self.fog_rgb, far, time_s);
         (g, view)
     }
 }
@@ -699,6 +654,9 @@ impl TerrainScene {
             eye: [center.0, center.1],
         };
         self.params[f.slot].write(0, &params.bytes());
+        let chunks = &self.chunks[f.slot];
+        chunks.write(0, &terrain_chunks::instances(params.origin, width));
+        let chunk_count = terrain_chunks::count(width);
         // Sprites turn to the head's heading (`FlyCam` yaw: 0 looks to -z).
         let look = Quat::from_rotation_y(self.yaw) * f.eyes[0].rot * Vec3::NEG_Z;
         let yaw = f32::atan2(-look.x, -look.z);
@@ -737,15 +695,18 @@ impl TerrainScene {
                 let gfx = vk::PipelineBindPoint::GRAPHICS;
                 self.sky.draw(gpu, f.cmd, f.slot, i, sets[0]);
                 dev.cmd_bind_descriptor_sets(f.cmd, gfx, self.layout, 0, &sets, &[]);
+                dev.cmd_bind_vertex_buffers(f.cmd, 0, &[chunks.buffer], &[0]);
                 dev.cmd_bind_pipeline(f.cmd, gfx, self.ground);
-                dev.cmd_draw(f.cmd, width * width * 6, 1, 0, 0);
+                dev.cmd_draw(f.cmd, CHUNK_VERTICES, chunk_count, 0, 0);
                 self.objects.draw(gpu, f.cmd, f.slot, sets[0]);
                 if let Some(a) = &self.animals {
                     a.draw(gpu, f.cmd, f.slot, sets[0]);
                 }
                 dev.cmd_bind_descriptor_sets(f.cmd, gfx, self.layout, 0, &sets, &[]);
+                // The objects and animals bound their own vertex buffers.
+                dev.cmd_bind_vertex_buffers(f.cmd, 0, &[chunks.buffer], &[0]);
                 dev.cmd_bind_pipeline(f.cmd, gfx, self.water);
-                dev.cmd_draw(f.cmd, width * width * 6, 1, 0, 0);
+                dev.cmd_draw(f.cmd, CHUNK_VERTICES, chunk_count, 0, 0);
                 if let Some(o) = overlay.as_mut() {
                     o(gpu, f.cmd, i, Mat4::from_cols_array(&g.view_proj));
                 }
@@ -753,6 +714,28 @@ impl TerrainScene {
             }
         }
         Ok(())
+    }
+
+    /// Both eyes black, nothing drawn.
+    pub fn draw_black(&self, gpu: &Gpu, f: &Frame) {
+        let clear = [
+            vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: [0.0, 0.0, 0.0, 1.0],
+                },
+            },
+            vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            },
+        ];
+        for fb in f.framebuffers {
+            scene::begin(gpu, f.cmd, self.render_pass, fb, f.extent, &clear);
+            // SAFETY: `f.cmd` is recording the pass just begun.
+            unsafe { gpu.device.cmd_end_render_pass(f.cmd) };
+        }
     }
 
     fn destroy_all(&mut self, gpu: &Gpu) {
@@ -773,6 +756,7 @@ impl TerrainScene {
                 .iter()
                 .flatten()
                 .chain(&self.params)
+                .chain(&self.chunks)
                 .chain(&self.storage)
             {
                 gpu.destroy_buffer(b);
@@ -815,8 +799,7 @@ mod tests {
     }
 
     #[test]
-    fn uniforms_match_the_shaders() {
-        assert_eq!(Globals::default().bytes().len(), 192);
+    fn params_match_the_shader() {
         assert_eq!(Params::default().bytes().len() as u64, PARAMS_SIZE);
         // The size the shader declares, so a field added there fails here.
         let src = format!("{COMMON}\n{TERRAIN}\n{TERRAIN_VR}");

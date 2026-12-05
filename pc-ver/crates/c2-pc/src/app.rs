@@ -21,6 +21,12 @@ pub fn set_android_app(app: android_activity::AndroidApp) {
     let _ = ANDROID_APP.set(app);
 }
 
+/// The screen's density in dots per inch, as Android reports it.
+#[cfg(target_os = "android")]
+pub(crate) fn screen_dpi() -> Option<u32> {
+    ANDROID_APP.get()?.config().density()
+}
+
 /// Android: its own loop on the activity (`app_android`), not winit's.
 #[cfg(target_os = "android")]
 pub fn run(make: MakeScene) -> Result<()> {

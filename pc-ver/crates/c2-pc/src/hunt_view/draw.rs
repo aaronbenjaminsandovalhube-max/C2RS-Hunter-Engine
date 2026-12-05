@@ -70,9 +70,14 @@ impl HuntView {
         self.draw_breath(screen, scale, &mut sprites);
         self.draw_optics(screen, &mut sprites);
         let ammo_start = sprites.len();
-        sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
+        // A survival's ammunition never runs out: nothing to show.
+        if !self.ammo_as_count() && self.hunt.survival.is_none() {
+            sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
+        }
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
-        self.draw_kill_notice(screen, scale, &mut sprites);
+        if !self.dialog_open() {
+            self.draw_kill_notice(screen, scale, &mut sprites);
+        }
         self.draw_survival(&mut sprites, ammo_end, screen, scale);
         self.draw_teleport_countdown(screen, scale, &mut sprites);
         self.draw_hardcore(screen, scale, &mut sprites);
@@ -89,6 +94,7 @@ impl HuntView {
         self.draw_prompts(screen, scale, &mut sprites);
         self.draw_touch(&mut sprites);
         self.draw_lights(&mut sprites, scale);
+        self.draw_dialog(screen, &mut sprites);
         self.hud.draw(gpu, pass, screen, &sprites);
     }
 
@@ -303,7 +309,7 @@ impl HuntView {
         };
         let far = self.view.radius as f32 * c2_core::CELL;
         let view = self.view.cam.view();
-        let vp = crate::camera::projection(aspect, far * 1.5, self.hunt.zoom()) * view;
+        let vp = crate::camera::projection(aspect, far * 1.5, self.hunt.view_zoom()) * view;
         let c = vp * glam::Vec4::new(p[0], p[1], p[2], 1.0);
         if c.w > 0.0 {
             let sx = (c.x / c.w + 1.0) * 0.5 * screen.0 as f32;
@@ -347,11 +353,17 @@ impl HuntView {
             return;
         };
         let h = &self.hunt;
-        let quiet = h.paused || h.show_exit() || h.map_mode || self.picker.is_some();
+        let quiet =
+            h.paused || h.show_exit() || h.map_mode || self.picker.is_some() || self.dialog_open();
         if h.death.is_none() && !h.opts.trophy && !quiet {
             let st = Buttons {
-                ammo: h.weapons.pose().map(|_| self.kit_ammo()),
+                ammo: h
+                    .weapons
+                    .pose()
+                    .filter(|_| self.ammo_as_count())
+                    .map(|_| self.kit_ammo()),
                 heading: h.player.alpha,
+                menu_tab: self.touch.on,
             };
             k.buttons(&self.hud, screen, st, out);
         }
@@ -382,6 +394,12 @@ impl HuntView {
         }
     }
 
+    /// The ammunition shows as a count (6/6) instead of bullet pictures: an
+    /// APK base with the player's switch on. Either way it is top left.
+    fn ammo_as_count(&self) -> bool {
+        ammo_is_count(self.kit.is_some(), &self.setup.pc)
+    }
+
     /// The kit's ammo count for the weapon in hand.
     fn kit_ammo(&self) -> String {
         let w = &self.hunt.weapons;
@@ -402,5 +420,29 @@ impl HuntView {
     }
 }
 
+/// Whether a game with (`kit`) or without the phone's kit counts its rounds
+/// in numbers; only the phone's game offers the choice.
+fn ammo_is_count(kit: bool, s: &crate::settings::PcSettings) -> bool {
+    kit && s.ammo_count != 0
+}
+
 /// The breath bar starts to fade out below this share of full health.
 const BREATH_FADE_BELOW: f32 = 0.25;
+
+#[cfg(test)]
+mod ammo_tests {
+    use super::ammo_is_count;
+    use crate::settings::PcSettings;
+
+    #[test]
+    fn the_count_replaces_the_bullets_only_in_an_apk_base_with_the_switch_on() {
+        let off = PcSettings::default();
+        let on = PcSettings {
+            ammo_count: 1,
+            ..off
+        };
+        assert!(!ammo_is_count(true, &off));
+        assert!(ammo_is_count(true, &on));
+        assert!(!ammo_is_count(false, &on));
+    }
+}

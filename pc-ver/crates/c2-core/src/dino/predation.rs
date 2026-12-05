@@ -40,6 +40,7 @@ mod scan;
 pub mod step;
 #[cfg(test)]
 pub(crate) mod tests;
+pub mod water;
 
 pub use run::{Goal, Track};
 

@@ -57,6 +57,8 @@ impl Menu {
         let kit = (art == dir && find_file(&dir, "MENUM.TGA").is_none())
             .then(|| kit::Kit::load(&huntdat, &mut hud, gpu))
             .flatten();
+        // The options offer rifle sway only to an APK-based game.
+        crate::instance_rules::set_apk_base(kit.is_some());
         let mut kit_loading = None;
         let mut more_board = Board::default();
         let survive = true;
@@ -318,32 +320,37 @@ impl Menu {
             texts: etexts.clone(),
             texts_us: etexts,
         });
-        for (name, price, help) in [
+        for (name, price, help, pic) in [
             (
                 "Night vision",
                 150,
                 "Costs 150 points. N toggles night vision. Using it cancels the 20% night score bonus.",
+                // Some games (the mobile ones) ship its picture.
+                Some("EQUIP_NV.TGA"),
             ),
             (
                 "Flashlight",
                 15,
                 "Costs 15 points. L toggles the flashlight. Night kills keep the 20% bonus. B switches between the wide beam and a narrow one that reaches farther.",
+                None,
             ),
             (
                 "Advanced binoculars",
                 ADVANCED_BINOCULARS_PRICE,
                 "Costs 40 points. Through the binoculars, animals show a green outline, red once they are after you. Kills score 40% less.",
+                None,
             ),
             (
                 "Scuba gear",
                 SCUBA_PRICE,
                 "Costs 30 points. Dive and swim faster, see twice as far under water, and the oxygen tank makes drowning take twice as long. Kills score 15% less.",
+                None,
             ),
         ] {
             let gear = &mut cols[3];
             gear.names.push(name.into());
             gear.prices.push(price);
-            gear.pics.push(None);
+            gear.pics.push(pic.and_then(|f| view(f.to_string())));
             gear.texts.push(vec![name.into(), help.into()]);
             gear.texts_us.push(vec![name.into(), help.into()]);
         }
@@ -517,6 +524,7 @@ impl Menu {
             record: Default::default(),
             clear_armed: false,
             tranq_ask: false,
+            ui: Default::default(),
             term: None,
             specimens,
             viewer: None,
@@ -632,5 +640,6 @@ impl Menu {
                 self.choice.dinos.clear(i);
             }
         }
+        self.fit_scroll();
     }
 }

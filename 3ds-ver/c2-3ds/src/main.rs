@@ -8,8 +8,12 @@
 
 mod bench;
 mod budget;
+mod classic_end;
+mod damaged_screen;
+mod debrief;
 mod dhc_look;
 mod draw2d;
+mod draw_log;
 mod gpu;
 mod hunt;
 mod instance_rules;
@@ -17,6 +21,7 @@ mod menu;
 mod pack_info;
 mod rules;
 mod save;
+mod save_notice;
 mod script;
 mod settings;
 mod shot;
@@ -28,7 +33,8 @@ mod world;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use c2_core::game::{GameEvent, Outcome};
+use c2_core::dhc::hunt_end::console::Step;
+use c2_core::game::GameEvent;
 use c2_vfs::{PackBackend, Vfs};
 use ctru::console::Console;
 use ctru::prelude::*;
@@ -225,15 +231,19 @@ fn wait_for_start(apt: &Apt, hid: &mut Hid, gfx: &Gfx) {
 #[no_mangle]
 static mut __ctru_linear_heap_size: u32 = 24 << 20;
 
-/// Out of memory: say so and wait, instead of the default abort (which the
-/// system shows as a crash and restarts the console).
-fn out_of_memory(layout: std::alloc::Layout) {
-    // Nothing here may allocate. The bottom screen may be the GPU's: put
-    // the text console back on it.
+/// The text console back on the bottom screen, which may be the GPU's.
+fn text_console() {
     unsafe {
         ctru_sys::gfxSetDoubleBuffering(ctru_sys::GFX_BOTTOM, false);
         ctru_sys::consoleInit(ctru_sys::GFX_BOTTOM, std::ptr::null_mut());
     }
+}
+
+/// Out of memory: say so and wait, instead of the default abort (which the
+/// system shows as a crash and restarts the console).
+fn out_of_memory(layout: std::alloc::Layout) {
+    // Nothing here may allocate.
+    text_console();
     println!(
         "\n\nOut of memory ({} bytes wanted).\nPick fewer animals or weapons,\n\
          or cook the pack with --target o3ds.\n\nPress START to quit.",
@@ -465,7 +475,11 @@ fn menu(
     // L was used for L+SELECT (a screenshot) while held: its release is
     // not the terminal's Back.
     let mut l_combo = false;
+    let mut last = ticks();
     while io.apt.main_loop() {
+        let now = ticks();
+        save::tick(((now - last) as f64 / TICKS_PER_SEC * 1000.0) as u32);
+        last = now;
         let (held, down) = io.keys();
         let (_, mut tap) = read_pad(io.hid, held, down, &mut io.touch);
         if let Some(t) = io.script_tap() {
@@ -545,6 +559,7 @@ fn menu(
         m.sync_pics(vfs);
         gpu.begin([0, 0, 0]);
         m.draw(gpu);
+        m.draw_save_notice(gpu);
         gpu.end();
         if let Some(msg) = io.screenshot(held, down) {
             m.set_message(msg);
@@ -615,8 +630,7 @@ fn loading_screen(vfs: &Vfs, gpu: &mut Gpu, what: &str) {
 }
 
 /// One hunt, until the hunter leaves (saved) or dies (not saved). Returns a
-/// line for the menu.
-/// One hunt; `None` when the player asked for a restart.
+/// line for the menu, or `None` when the player asked for a restart.
 fn hunt(
     vfs: &Vfs,
     info: &PackInfo,
@@ -650,6 +664,13 @@ fn hunt(
         low_memory_notice(vfs, gpu, io);
     }
     let mut ui = Ui::new(vfs, &game);
+    // DHC OS: its screens take the pause, the prompt and the hunt's end.
+    let mut debrief = game
+        .setup
+        .dhc_terminal
+        .then(|| debrief::Debrief::new(vfs, &game));
+    // The test script's `cam` pauses to pose a picture: no menu over it.
+    let mut posed = false;
     let (mut sound, sound_err) = match sound::Sound::new(vfs, &game) {
         Ok(s) => (Some(s), None),
         Err(e) => (None, Some(e)),
@@ -699,10 +720,36 @@ fn hunt(
             p.beta = b;
             game.hunt.paused = true;
             game.prev_cam = game.hunt.camera().0;
+            posed = true;
         }
+        posed &= game.hunt.paused;
         let (mut pad, mut tap) = read_pad(io.hid, held, down, &mut io.touch);
         if let Some(t) = io.script_tap() {
             tap = Some(t);
+        }
+        let now = ticks();
+        let dt = ((now - last) as f64 / TICKS_PER_SEC) as f32;
+        last = now;
+        save::tick((dt * 1000.0) as u32);
+        if let Some(d) = debrief.as_mut() {
+            let finger = held.contains(KeyPad::TOUCH).then(|| {
+                let (x, y) = io.hid.touch_position();
+                (f32::from(x), f32::from(y))
+            });
+            let frame = debrief::Frame {
+                held,
+                down,
+                circle: io.hid.circlepad_position(),
+                touch: finger.or_else(|| io.script_tap()),
+                tapped: tap.is_some(),
+                dt: dt.min(0.1),
+            };
+            if let Some(step) = d.frame(&mut game, &frame) {
+                return Ok(after(step, d, &game));
+            }
+            if d.blocks_hunt() {
+                (pad, tap) = (Pad::default(), None);
+            }
         }
         match tap.and_then(|(x, y)| ui.tap(&game, x, y)) {
             Some(Tap::MapPoint(x, z)) => ui.teleport_pick = Some((x, z)),
@@ -723,6 +770,9 @@ fn hunt(
             Some(Tap::Binoculars) => pad.binoculars = true,
             Some(Tap::Pause) => pad.pause = true,
             Some(Tap::Resupply) => pad.resupply = true,
+            Some(Tap::LeaveRoom) => pad.escape = true,
+            // Over a dead hunter, as B.
+            Some(Tap::MainMenu) => pad.cancel = true,
             Some(Tap::ModeSwitch) => pad.switch_mode = true,
             Some(Tap::AmmoSwitch) => {
                 if let Some(m) = game.hunt.swap_ammo() {
@@ -747,9 +797,6 @@ fn hunt(
             }
             None => {}
         }
-        let now = ticks();
-        let dt = ((now - last) as f64 / TICKS_PER_SEC) as f32;
-        last = now;
         let frame_ms = dt * 1000.0;
         if dt > 0.0 {
             fps = fps * 0.9 + (1.0 / dt) * 0.1;
@@ -758,7 +805,11 @@ fn hunt(
         if let Some(m) = game.trophy_buttons(&mut pad) {
             message = Some((m, frame + 120));
         }
-        game.update(&pad, dt.min(0.1));
+        if debrief.as_ref().is_some_and(|d| d.blocks_hunt()) {
+            game.idle(dt.min(0.1));
+        } else {
+            game.update(&pad, dt.min(0.1));
+        }
         if let Some(s) = sound.as_mut() {
             s.update(&game.events, &game.hunt, dt.min(0.1));
         }
@@ -781,34 +832,15 @@ fn hunt(
                 _ => {}
             }
         }
-        // A restart drops this hunt unsaved, like dying.
-        if pad.restart && game.hunt.show_exit() && !game.hunt.opts.trophy {
-            // The record still counts the hunt deployed (not a death).
-            let _ = game.record_kills(vfs, false);
-            return Ok(None);
-        }
-        match game.hunt.outcome() {
-            Some(Outcome::Exited) => {
-                let _ = game.record_kills(vfs, true);
-                return Ok(Some(match save::store(&game.hunt.room) {
-                    Ok(()) => format!("Saved. Score {}", game.hunt.room.score),
-                    Err(e) => format!("save failed: {e}"),
-                }));
+        if let Some(d) = debrief.as_mut() {
+            if let Some(step) = d.after_ticks(&mut game) {
+                return Ok(after(step, d, &game));
             }
-            // A survival ends this way: its kills and wave are recorded.
-            Some(Outcome::Died) if game.hunt.survival.is_some() => {
-                let (wave, kills) = (game.hunt.wave(), game.hunt.kills.len());
-                let _ = game.record_kills(vfs, false);
-                return Ok(Some(format!("Survived to wave {wave}, {kills} kills")));
-            }
-            // Dying discards this hunt's trophies (the save isn't written);
-            // the record keeps the hunt, its kills and its rounds, as on
-            // the PC.
-            Some(Outcome::Died) => {
-                let _ = game.record_kills(vfs, false);
-                return Ok(Some("You died. Nothing was saved.".into()));
-            }
-            None => {}
+        } else if let Some(end) = classic_end::end(&game.hunt, pad.restart) {
+            // Written now, or kept and tried again (`save::hunt_end`).
+            let books = game.books(vfs);
+            let kept = classic_end::keep(&mut game.hunt, end, &books);
+            return Ok(kept.write(save::hunt_end));
         }
 
         // Interpolated camera.
@@ -857,8 +889,15 @@ fn hunt(
             .filter(|k| k.2 > frame)
             .map(|k| (k.0.as_str(), k.1));
         let scope = world.aim_point.filter(|_| !black).map(|p| (p, fovy));
+        let show = !(posed && game.hunt.paused);
+        ui.screen = debrief
+            .as_ref()
+            .filter(|_| show)
+            .and_then(|d| d.scene(&game));
+        ui.banner = debrief.as_ref().and_then(|d| d.banner(&game));
         ui.draw_top(gpu, &game, &game.hunt, &debug, shown, scope);
         ui.draw_bottom(gpu, &game, msg.as_deref());
+        ui.draw_save_notice(gpu);
         gpu.end();
         let m_ui = ms_of(t_ui);
         // Frozen while paused, so the pause screen shows them running.
@@ -878,6 +917,14 @@ fn hunt(
         io.frame += 1;
     }
     Ok(Some(String::new()))
+}
+
+/// What a DHC OS screen's answer makes of [`hunt`]'s result.
+fn after(step: Step, d: &debrief::Debrief, game: &Game) -> Option<String> {
+    match step {
+        Step::Restart => None,
+        Step::Menu => Some(d.note(game)),
+    }
 }
 
 fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
@@ -907,6 +954,12 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
         touch: Touch::default(),
         shot_n: 0,
     };
+    // A save that cannot be read is never written over: delete it, or leave.
+    if let Some(path) = save::damaged(settings::Settings::load().hunter) {
+        if !damaged_screen::ask(&vfs, &mut gpu, &mut io, &path) {
+            return Ok(());
+        }
+    }
     loop {
         let Some(setup) = menu(&vfs, &info, &mut gpu, &mut io, note.take())? else {
             return Ok(());
@@ -933,7 +986,7 @@ fn main() {
     let (Some(apt), Some(mut hid), Some(gfx)) = (apt, hid, gfx) else {
         return;
     };
-    let console = Console::new(gfx.bottom_screen.borrow_mut());
+    let _console = Console::new(gfx.bottom_screen.borrow_mut());
     std::alloc::set_alloc_error_hook(out_of_memory);
     unsafe {
         // 804 MHz and the extra cache on New 3DS (no effect on Old 3DS).
@@ -968,9 +1021,18 @@ fn main() {
     };
     save::use_pack(&pack);
     println!("pack: {}", pack.display());
-    if let Err(e) = run(&pack, &apt, &mut hid, &gfx) {
-        console.select();
-        println!("\nerror: {e:#}");
+    let ran = run(&pack, &apt, &mut hid, &gfx);
+    // What couldn't be saved is copied elsewhere before it is dropped.
+    let unsaved = save::close();
+    if ran.is_err() || !unsaved.is_empty() {
+        text_console();
+        if let Err(e) = ran {
+            println!("\nerror: {e:#}");
+        }
+        for line in &unsaved {
+            println!("\n{line}");
+        }
+        // Closed from the HOME menu, this returns at once.
         wait_for_start(&apt, &mut hid, &gfx);
     }
     unsafe { ctru_sys::irrstExit() };

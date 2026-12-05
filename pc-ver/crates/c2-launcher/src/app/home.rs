@@ -3,7 +3,9 @@
 //! Delete. Names and confirmations are asked in the window itself (no file
 //! dialogs: they are awkward on a Steam Deck in game mode).
 use super::*;
-use crate::instances::{Ask, Destination};
+use crate::instances::{copy_recipe, Ask, CopyMode, Destination};
+
+mod fix_report;
 
 /// A question on top of the home screen.
 pub(super) enum Dialog {
@@ -40,7 +42,14 @@ impl Launcher {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),
             Ask::PlayVr(p) => self.start(p, Destination::PlayVr),
-            Ask::WeaponHands(p) => self.start(p, Destination::WeaponHands),
+            Ask::WeaponHands(p) => {
+                // The editor opens inside the instance's own pages.
+                self.edit_recipe(&p);
+                if let Some(e) = &mut self.ui.recipe_edit {
+                    e.open_hands();
+                    self.ui.tab = Tab::Hands;
+                }
+            }
             Ask::PlayVanilla(p) => self.start(p, Destination::PlayVanilla),
             Ask::Build(p) => {
                 // One platform: straight to it.
@@ -95,7 +104,7 @@ impl Launcher {
         ui.label(RichText::new("What platform are you building this for?").size(18.0));
         ui.add_space(10.0);
         let mut pick = None;
-        // Android takes only a game built from a mobile APK.
+        // Android needs a base game: a PC game or one built from an APK.
         let android_problem = self
             .cfg
             .remembered(&path)
@@ -105,7 +114,7 @@ impl Launcher {
             for &(d, label) in Destination::builds(self.ui.mode) {
                 let warn = d == Destination::Android && android_problem.is_some();
                 let text = if warn {
-                    format!("{label}\n(needs an APK base)")
+                    format!("{label}\n(needs a base game)")
                 } else {
                     label.to_string()
                 };
@@ -174,7 +183,7 @@ impl Launcher {
             return;
         }
         let missing: Vec<String> = p.missing().iter().map(|r| r.entry.id.clone()).collect();
-        let base_ok = !p.base_differs();
+        let base = p.base_problems();
         let mut u = p.to_use();
         u.on = false;
         if let Some(cur) = self.cfg.remembered(&u.path) {
@@ -189,23 +198,7 @@ impl Launcher {
         self.ui.instances.refresh(&self.cfg);
         self.ui.fixing = None;
         self.ui.recipe_page = None;
-        self.ui.note = Some(match (missing.is_empty(), base_ok) {
-            (true, true) => ("Fix missing: everything was found.".into(), theme::text()),
-            (true, false) => (
-                "Fix missing: the downloads were found, but the base game isn't the one the \
-                 instance expects: Edit it."
-                    .into(),
-                theme::red(),
-            ),
-            (false, _) => (
-                format!(
-                    "Fix missing: still missing {}. Put them in a search folder (Settings) or \
-                     give their folders with Edit.",
-                    missing.join(", ")
-                ),
-                theme::red(),
-            ),
-        });
+        self.ui.note = Some(fix_report::report(&missing, &base));
     }
 
     /// The name and confirmation dialogs.
@@ -233,7 +226,11 @@ impl Launcher {
                 Dialog::Dhc(p) => {
                     if let Some(on) = Self::dhc_hint_ui(ui, "Turn on and play", "Play as it is") {
                         let p = p.clone();
-                        self.dhc_hint_answer(&p, on);
+                        // A failed settings write keeps its message: the
+                        // game is not started over it.
+                        if !self.dhc_hint_answer(&p, on) {
+                            d = Dialog::Review(p);
+                        }
                         done = true;
                     }
                 }
@@ -318,27 +315,6 @@ impl Launcher {
         }
     }
 
-    /// A new, empty instance, opened to edit.
-    fn new_instance(&mut self, name: &str) {
-        let id = crate::instances::id_from(name);
-        let to = crate::config::recipes_dir().join(format!("{id}.toml"));
-        let mut r = Recipe::default();
-        r.recipe.id = id;
-        r.recipe.name = name.trim().to_string();
-        r.recipe.version = "1".into();
-        // Made now: nothing from an earlier version to review.
-        r.settings.species.mark_reviewed();
-        let made = std::fs::create_dir_all(crate::config::recipes_dir())
-            .and_then(|()| std::fs::write(&to, r.to_toml()));
-        match made {
-            Ok(()) => {
-                self.ui.instances.refresh(&self.cfg);
-                self.edit_recipe(&to);
-            }
-            Err(e) => self.ui.note = Some((format!("Not created: {e}"), theme::red())),
-        }
-    }
-
     /// Import recipe: a shared recipe copied into the recipes folder (under
     /// a free name), with its patches and base game hash list.
     fn import_recipe(&mut self) {
@@ -359,9 +335,11 @@ impl Launcher {
             })
             .find(|p| !p.exists())
             .unwrap_or_else(|| dir.join("imported.toml"));
-        self.ui.note = Some(match crate::instances::copy_recipe(&from, &to) {
+        self.ui.note = Some(match copy_recipe(&from, &to, CopyMode::New) {
             Ok(()) => {
                 self.ui.instances.refresh(&self.cfg);
+                // A weapon hands file shared with it: previewed.
+                self.offer_hands(&from, &to);
                 // Advanced rules in it: shown, to keep or take out.
                 if Recipe::load(&to)
                     .is_ok_and(|r| !c2_mods::classic::advanced_summary(&r).is_empty())
@@ -393,20 +371,26 @@ impl Launcher {
         if to == from {
             return;
         }
-        self.ui.note = Some(match crate::instances::copy_recipe(from, &to) {
+        self.ui.note = Some(match copy_recipe(from, &to, CopyMode::Replace) {
             Ok(()) => (format!("Exported to {}", to.display()), theme::text()),
             Err(e) => (format!("Not exported: {e}"), theme::red()),
         });
     }
 
-    /// The recipe file deleted, and what the launcher kept for it.
+    /// The instance deleted, and the player told.
     fn delete_instance(&mut self, path: &Path) {
-        if let Err(e) = std::fs::remove_file(path) {
-            self.ui.note = Some((format!("Not deleted: {e}"), theme::red()));
-            return;
-        }
+        self.ui.note = Some(match self.remove_instance(path) {
+            Ok(()) => (format!("Deleted {}", path.display()), theme::text()),
+            Err(e) => (format!("Not deleted: {e}"), theme::red()),
+        });
+    }
+
+    /// The recipe file deleted, and what the launcher kept for it.
+    pub(super) fn remove_instance(&mut self, path: &Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)?;
         self.cfg.remembered.retain(|u| u.path != path);
         self.cfg.accepted_bases.remove(path);
+        self.cfg.accepted_overlays.remove(path);
         self.cfg.instance_builds.remove(path);
         self.cfg.playtime.remove(path);
         if self.cfg.recipe.as_ref().is_some_and(|u| u.path == path) {
@@ -414,7 +398,7 @@ impl Launcher {
         }
         self.save();
         self.ui.instances.refresh(&self.cfg);
-        self.ui.note = Some((format!("Deleted {}", path.display()), theme::text()));
+        Ok(())
     }
 }
 

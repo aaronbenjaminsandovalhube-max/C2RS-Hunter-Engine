@@ -14,17 +14,24 @@ mod dhc;
 mod ecosystem;
 mod map_groups;
 pub use base_tab::BaseAsk;
+pub use reuse::{Key as ReuseKey, Other, Verdict as ReuseVerdict};
 mod behavior;
 mod creature;
 mod entries;
 mod flee;
 mod hands;
+pub(crate) mod hands_import;
+mod hands_read;
+mod hands_session;
+mod hands_view;
 mod hunt;
 mod instance;
 mod mission_map;
 mod missions;
 mod pick;
 mod predation;
+mod reuse;
+mod reuse_ui;
 mod rules;
 mod weapons;
 mod world;
@@ -87,6 +94,9 @@ pub struct Editor {
     pub path: PathBuf,
     pub recipe: Recipe,
     saved: Recipe,
+    /// The file + New or Clone made, until it is first saved: Cancel
+    /// removes it while it still holds these bytes.
+    pub unsaved_file: Option<Vec<u8>>,
     pub draft: Draft,
     saved_draft: Draft,
     /// Base profile ids found beside the recipe (`bases/*.toml`).
@@ -100,6 +110,12 @@ pub struct Editor {
     queue: Vec<(Kind, PathBuf)>,
     note: Option<(String, Color32)>,
     extras: instance::Extras,
+    /// The player's other instances, for Choose from list.
+    others: Vec<reuse::Other>,
+    reuse: Option<reuse_ui::Reuse>,
+    checks: reuse_ui::Checks,
+    /// Entries being pinned again after Choose from list, by folder.
+    pin_meta: BTreeMap<PathBuf, RecipeMod>,
 }
 
 /// The ids of the base profiles in the first `bases/` folder beside or
@@ -121,7 +137,8 @@ fn base_ids(recipe_path: &Path) -> Vec<String> {
             let t = std::fs::read_to_string(e.path()).ok()?;
             Some(toml::from_str::<recipe::Base>(&t).ok()?.base.id)
         })
-        .filter(|id| !id.is_empty())
+        // A recipe naming any other id would not load.
+        .filter(|id| recipe::is_base_id(id))
         .collect();
     ids.sort();
     ids.dedup();
@@ -210,6 +227,7 @@ impl Editor {
             extras: instance::Extras::new(&r),
             path: path.to_path_buf(),
             saved: r.clone(),
+            unsaved_file: None,
             recipe: r,
             saved_draft: draft.clone(),
             draft,
@@ -219,6 +237,10 @@ impl Editor {
             adding: false,
             queue: Vec::new(),
             note: None,
+            others: Vec::new(),
+            reuse: None,
+            checks: Default::default(),
+            pin_meta: BTreeMap::new(),
         })
     }
 
@@ -263,6 +285,10 @@ impl Editor {
         self.extras.values_read(values);
     }
 
+    pub(crate) fn hands_weapons_read(&mut self, list: Vec<c2_mods::hands_list::HandsWeapon>) {
+        self.extras.hands.arrived(list);
+    }
+
     pub(crate) fn catalog_read(&mut self, catalog: c2_mods::variants::Catalog) {
         self.extras.catalog_read(catalog);
     }
@@ -284,8 +310,9 @@ impl Editor {
         self.base_match = BaseMatch::Done(game, id);
     }
 
-    pub(crate) fn pinned(&mut self, kind: Kind, entry: RecipeMod, dir: PathBuf) {
+    pub(crate) fn pinned(&mut self, kind: Kind, mut entry: RecipeMod, dir: PathBuf) {
         self.adding = false;
+        reuse_ui::pin_meta_apply(&mut self.pin_meta, &dir, &mut entry);
         let id = entry.id.clone();
         self.note = Some(match add_entry(&mut self.recipe, kind, entry) {
             Ok(()) => {
@@ -331,10 +358,8 @@ impl Editor {
             self.add_from(kind, dir, self.draft.game_dirs(), handle);
             return;
         }
-        if self.base_match == BaseMatch::Unchecked {
-            let Some(game) = self.draft.game.clone() else {
-                return;
-            };
+        let game = self.draft.game.clone();
+        if let (BaseMatch::Unchecked, Some(game)) = (&self.base_match, game) {
             let recipe = self.path.clone();
             let g = game.clone();
             match handle.start_task("Reading the base game", move |_| {
@@ -345,6 +370,13 @@ impl Editor {
                     self.note = Some((e, theme::red()));
                     self.base_match = BaseMatch::Done(game, None);
                 }
+            }
+            return;
+        }
+        if let Some((key, entry)) = self.checks.next() {
+            let task = move |_: &crate::jobs::Job| crate::jobs::recipe_edit::verify(key, entry);
+            if let Err(e) = handle.start_task("Checking a mod folder", task) {
+                self.note = Some((e, theme::red()));
             }
         }
     }
@@ -388,6 +420,7 @@ impl Editor {
         self.base_match = BaseMatch::Unchecked;
         self.take_base = false;
         self.queue.clear();
+        self.pin_meta.clear();
         self.note = Some(("Changes discarded.".into(), theme::text()));
     }
 
@@ -401,6 +434,7 @@ impl Editor {
             .collect();
         self.draft.folders.retain(|id, _| ids.contains(id));
         self.recipe.save(&self.path).map_err(|e| e.to_string())?;
+        self.unsaved_file = None;
         self.saved = self.recipe.clone();
         self.saved_draft = self.draft.clone();
         self.note = Some(("Saved.".into(), theme::text()));
@@ -430,6 +464,7 @@ impl Editor {
         ui: &mut egui::Ui,
         handle: &mut crate::jobs::Handle,
         tools: Option<&std::path::Path>,
+        accept: &[String],
     ) {
         let game = self.draft.game_dirs();
         self.extras.species_ui(
@@ -438,6 +473,7 @@ impl Editor {
             &self.path,
             &game,
             &self.draft.folders,
+            accept,
             handle,
             tools,
         )
@@ -478,7 +514,7 @@ impl Editor {
         ui.add_space(6.0);
         panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
-        panel(ui, |ui| hands::hands_ui(ui, r, &game));
+        panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
@@ -495,6 +531,50 @@ impl Editor {
         panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
+    }
+
+    /// Whether the weapon hands editor was asked for (from the Advanced
+    /// page or an instance's Options): the launcher shows its page.
+    pub fn hands_requested(&self) -> bool {
+        self.extras.hands_wanted.is_some()
+    }
+
+    /// Asks for the weapon hands editor, at the first gun.
+    pub fn open_hands(&mut self) {
+        self.extras.hands_wanted = Some(None);
+    }
+
+    /// The weapon hands editor's page; true when it was closed.
+    pub fn hands_page(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) -> bool {
+        let game = self.draft.game_dirs();
+        self.extras
+            .hands_page(ui, &mut self.recipe, &game, &self.draft.folders, handle)
+    }
+
+    /// A rules file dropped on the editor: its preview opens (an error
+    /// text when it can't be read, or the editor has changes not saved).
+    pub fn hands_import_file(&mut self, path: PathBuf) -> Result<(), String> {
+        if self.hands_unused() {
+            return Err("Save the changed guns first, then import.".into());
+        }
+        let ids = self.extras.hands.cached_ids();
+        self.extras.start_import(
+            hands::Source::File(path),
+            &self.recipe.settings.hands,
+            ids.as_ref(),
+        );
+        match self.extras.hands_note.take() {
+            Some(e) if self.extras.hands_import.is_none() => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the editor holds guns changed and not saved.
+    pub fn hands_unused(&self) -> bool {
+        self.extras
+            .hands_editor
+            .as_ref()
+            .is_some_and(|e| !e.session.unused().is_empty())
     }
 
     /// Reads the instance's areas, animals and weapons again (after its

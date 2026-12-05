@@ -296,17 +296,19 @@ impl HuntKit {
         true
     }
 
-    /// Compact map compass and ammunition count for keyboard/controller play.
+    /// Compact compass and, when `st.ammo` is set, the ammunition count, both
+    /// top left, for keyboard/controller play.
     pub fn buttons(&self, hud: &Hud, screen: (u32, u32), st: Buttons, out: &mut Vec<Sprite>) {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
         if let (Some(f), Some(n)) = (&self.kit.body, &st.ammo) {
             let px = (sh * 0.035).round();
-            Self::outlined(f, out, (sw - f.width(px, n) - 12.0, 12.0), px, LIGHT, n);
+            Self::outlined(f, out, (12.0, 12.0), px, LIGHT, n);
         }
         // The compass: its face seen from above the hunter, the needle
         // where he looks.
         let (rw, rh) = (sh * 0.16, sh * 0.095);
-        let (cx, cy) = (12.0 + rw / 2.0, 12.0 + sh * 0.03 + rh / 2.0);
+        // Below the ammunition, whether the bullet pictures or the count.
+        let (cx, cy) = (12.0 + rw / 2.0, 12.0 + sh * 0.09 + rh / 2.0);
         if let Some((id, _, _)) = Self::size(hud, self.compass) {
             out.push(Sprite {
                 uv: [0.0, 0.0, 1.0, 0.86],
@@ -324,11 +326,9 @@ impl HuntKit {
                 }
             }
         }
-        if let Some(f) = &self.kit.heading {
-            let px = (sh * 0.025).round();
-            let t = "AREA MAP";
-            Self::outlined(f, out, (cx - f.width(px, t) / 2.0, 12.0), px, YELLOW, t);
-            // The menu tab (Esc).
+        // The menu tab (Esc): a touch button, so hidden while keys or a pad
+        // play (the heading face is its lettering).
+        if let (true, Some(f)) = (st.menu_tab, &self.kit.heading) {
             let (tw, th) = (sh * 0.15, sh * 0.046);
             out.extend(hud.rect((sw - tw) / 2.0, 0.0, tw, th, [0.12, 0.14, 0.17, 0.6]));
             let t = "menu";
@@ -439,13 +439,16 @@ impl HuntKit {
     }
 
     /// The hunt menu's `n` hexagons (x, y, w, h), in the phone's places:
-    /// three along the top, the way out between and under them.
+    /// three along the top, the way out between and under them. A lone one
+    /// takes the middle place.
     pub fn menu_places(screen: (u32, u32), n: usize) -> Vec<(f32, f32, f32, f32)> {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
         let (w, h) = (sh * 0.2, sh * 0.174);
         let places = [(-0.174, 0.056), (0.17, 0.056), (0.0, 0.168), (0.514, 0.056)];
+        let first = if n == 1 { 2 } else { 0 };
         places
             .iter()
+            .skip(first)
             .take(n)
             .map(|&(dx, y)| (sw / 2.0 + dx * sh - w / 2.0, y * sh - h / 2.0, w, h))
             .collect()
@@ -735,10 +738,13 @@ impl HuntKit {
 /// Desktop hunt status.
 #[derive(Clone)]
 pub struct Buttons {
-    /// Rounds left (the APK has no bullet pictures).
+    /// Rounds left as a count, drawn top left; `None` when the player chose
+    /// the bullet pictures (`PcSettings::ammo_count`).
     pub ammo: Option<String>,
     /// Where the hunter looks (radians, 0 north), for the compass.
     pub heading: f32,
+    /// The touch buttons show (the last input a touch): the menu tab too.
+    pub menu_tab: bool,
 }
 
 /// The light buttons' disc picture's side.

@@ -94,6 +94,29 @@ fn place_collision(area: &Area, v: &mut [f32; 3], aquatic: bool) -> bool {
     near_big_object(area, v[0], v[2], ccx, ccz)
 }
 
+/// A direct survival wave's spot test (true: refused): inside the
+/// map, ground within 200 of the spot's at 164 units round it, and clear
+/// of big objects. The cells' water and no-way flags are not looked at.
+pub(crate) fn check_place_collision_survival(area: &Area, v: &mut [f32; 3]) -> bool {
+    let (ccx, ccz) = (cell_of(v[0]), cell_of(v[2]));
+    if !(4..=1020).contains(&ccx) || !(4..=1020).contains(&ccz) {
+        return true;
+    }
+    let h = area.land_height(v[0], v[2]);
+    v[1] = h;
+    for (dx, dz) in [
+        (-164.0, 164.0),
+        (164.0, 164.0),
+        (-164.0, -164.0),
+        (164.0, -164.0),
+    ] {
+        if (area.land_height(v[0] + dx, v[2] + dz) - h).abs() > 200.0 {
+            return true;
+        }
+    }
+    near_big_object(area, v[0], v[2], ccx, ccz)
+}
+
 /// Is (x, z) strictly inside region `r` (cells)?
 pub(crate) fn in_region(r: &Region, x: f32, z: f32) -> bool {
     x > r.xmin as f32 * 256.0

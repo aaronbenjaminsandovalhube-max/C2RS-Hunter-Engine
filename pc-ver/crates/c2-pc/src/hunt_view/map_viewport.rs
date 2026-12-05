@@ -24,6 +24,18 @@ impl MapViewport {
     pub fn map_point(&self) -> [f32; 2] {
         core::array::from_fn(|i| self.origin[i] + self.pointer[i] * self.span)
     }
+    /// The map point (0..1 each way) under a screen position, if it is on
+    /// the map.
+    pub fn point_at(&self, (px, py): (f32, f32)) -> Option<[f32; 2]> {
+        let (x, y, side) = self.rect?;
+        if side <= 0.0 || px < x || py < y || px > x + side || py > y + side {
+            return None;
+        }
+        Some([
+            self.origin[0] + (px - x) / side * self.span,
+            self.origin[1] + (py - y) / side * self.span,
+        ])
+    }
     fn clamp(&mut self) {
         for v in &mut self.origin {
             *v = v.clamp(0.0, 1.0 - self.span);
@@ -198,6 +210,20 @@ mod tests {
         assert_eq!(v.map_point(), [0.6, 0.4]);
         v.update(&input, 0.0, true);
         assert_eq!(v.span, 0.25);
+    }
+
+    #[test]
+    fn a_screen_point_maps_through_the_zoom() {
+        let mut v = MapViewport {
+            rect: Some((100.0, 50.0, 400.0)),
+            ..Default::default()
+        };
+        assert_eq!(v.point_at((300.0, 250.0)), Some([0.5, 0.5]));
+        assert_eq!(v.point_at((50.0, 250.0)), None);
+        v.span = 0.5;
+        v.origin = [0.25, 0.0];
+        assert_eq!(v.point_at((100.0, 50.0)), Some([0.25, 0.0]));
+        assert_eq!(v.point_at((500.0, 450.0)), Some([0.75, 0.5]));
     }
 
     #[test]

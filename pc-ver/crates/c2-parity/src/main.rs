@@ -656,7 +656,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
     let opts = HuntOptions {
         targets: c2_formats::bits::Bits::bit(ai::STEGO as usize),
         radar: false,
-        secret_radar: true,
+        secret_radar: false,
         opt_agres: 128,
         opt_sens: 128,
         view_r: 42,
@@ -684,6 +684,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
         night_vision_active: false,
         advanced_binoculars: false,
         scuba: false,
+        rifle_sway: true,
     };
     // The first weapon, drawn and aimed at the animal: real hits (blood
     // trail, hit reactions) rather than a scripted kill.

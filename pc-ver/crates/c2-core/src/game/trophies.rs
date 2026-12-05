@@ -6,8 +6,9 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::{GameEvent, Hunt, HuntKill};
+use super::{GameEvent, Hunt, HuntKill, TrophyFate};
 use crate::area::Area;
+use crate::dino::mee::mee_ai;
 use crate::ship::ShipEvent;
 use c2_formats::sav::TrophyItem;
 
@@ -39,6 +40,31 @@ impl Hunt {
         }
     }
 
+    /// Whether killing `c` is a hunting success (score, ship, trophy): the
+    /// original's `AI >= 10`. The dialect numbers its water animals, waders
+    /// and wary flyer from 30 on, and its engine counts one of those only
+    /// with a score or a trophy spot (`registerDamage`): without either it
+    /// is wildlife.
+    pub(super) fn counts_as_trophy(&self, c: &crate::dino::Character) -> bool {
+        if c.ai < 10 {
+            return false;
+        }
+        let Some(own) = self.herd.species.get(c.ctype) else {
+            return true;
+        };
+        if own.mee.as_ref().is_none_or(|m| m.ai < mee_ai::BRACH) {
+            return true;
+        }
+        // A recipe card member goes by its menu animal's rules and spot.
+        let identity = own.variant.as_ref().map_or(c.ctype, |v| v.owner);
+        scoring_species(&self.herd.species, c.ctype).is_some_and(|s| s.info.base_score != 0.0)
+            || self
+                .herd
+                .species
+                .get(identity)
+                .is_some_and(|s| s.tuning.trophy_spot)
+    }
+
     /// `AddShipTask`: call the ship for a trophy and record it.
     pub(super) fn add_ship_task(&mut self, area: &Area, index: usize, out: &mut Vec<GameEvent>) {
         let Some(c) = self.herd.chars.get(index) else {
@@ -62,6 +88,8 @@ impl Hunt {
                 weapon,
                 scale: c.scale,
                 tranq,
+                off_target: false,
+                trophy: TrophyFate::Unkept,
             });
             return;
         }
@@ -81,14 +109,7 @@ impl Hunt {
             .and_then(|s| s.variant.as_ref())
             .map_or(c.ctype, |v| v.owner);
         let t = if spots.is_empty() {
-            Some(
-                self.room
-                    .bodies
-                    .iter()
-                    .take(23)
-                    .position(|b| b.ctype == 0)
-                    .unwrap_or(23),
-            )
+            plain_stand(&self.room.bodies)
         } else {
             // A spot made for it; else a plain stand past the spots (the
             // room's other landing cells, `Herd::place_trophies`), so a
@@ -113,7 +134,8 @@ impl Hunt {
         // The original halves a kill that isn't a target; the Modder's
         // Edition doesn't (`SubmitDinoScore`: the line is commented out).
         let dialect = rules.is_some_and(|s| s.tuning.mee_ai.is_some());
-        if !dialect && !self.is_target(c) {
+        let off_target = !dialect && !self.is_target(c);
+        if off_target {
             score /= 2.0;
         }
         let no_call = self
@@ -156,6 +178,13 @@ impl Hunt {
             tranq,
             night_bonus,
         });
+        let kept = !tranq && allow_trophy;
+        let trophy = match t {
+            _ if !kept => TrophyFate::Unkept,
+            None => TrophyFate::NoStand,
+            Some(t) if self.room.bodies[t].ctype != 0 => TrophyFate::Replaced(t as u8),
+            Some(t) => TrophyFate::Stand(t as u8),
+        };
         self.kills.push(HuntKill {
             ctype: c.ctype,
             score: score as i32,
@@ -163,8 +192,10 @@ impl Hunt {
             weapon,
             scale: c.scale,
             tranq,
+            off_target,
+            trophy,
         });
-        if let (false, Some(t)) = (tranq || !allow_trophy, t) {
+        if let (true, Some(t)) = (kept, t) {
             let (y, mo, d, h, mi) = self.clock;
             self.room.bodies[t] = TrophyItem {
                 ctype: c.ctype as i32,
@@ -203,8 +234,8 @@ impl Hunt {
             return;
         }
         c.health = 0;
-        let trophy = c.ai >= 10;
         let ct = c.ctype;
+        let trophy = self.counts_as_trophy(&self.herd.chars[index]);
         out.push(GameEvent::Killed { index, trophy });
         if trophy {
             self.successes += 1;
@@ -307,6 +338,18 @@ impl Hunt {
         self.trophy_body = Some(to);
         true
     }
+}
+
+/// The stand a kill takes in a room without a spot table: the first free of
+/// the first 23, else the 24th (`AddShipTask`), which it overwrites. A locked
+/// trophy is never overwritten (locks are not the original's): the last stand
+/// that is free or unlocked, or none.
+fn plain_stand(bodies: &[TrophyItem]) -> Option<usize> {
+    bodies
+        .iter()
+        .take(23)
+        .position(|b| b.ctype == 0)
+        .or_else(|| bodies.iter().rposition(|b| b.ctype == 0 || !b.locked()))
 }
 
 /// The species whose scoring rules a kill uses: a recipe card member's

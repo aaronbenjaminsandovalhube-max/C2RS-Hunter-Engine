@@ -247,7 +247,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "c2-android"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "anyhow",
  "c2-mods",
@@ -259,10 +259,9 @@ dependencies = [
 
 [[package]]
 name = "c2-core"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "c2-formats",
- "c2-platform",
  "c2-vfs",
  "libm",
  "thiserror 2.0.21",
@@ -271,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "c2-formats"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -279,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "c2-mods"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "c2-formats",
  "c2-vfs",
@@ -290,18 +289,19 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "toml_edit",
+ "tracing",
 ]
 
 [[package]]
 name = "c2-pad"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "gilrs",
 ]
 
 [[package]]
 name = "c2-pc"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "android-activity",
  "anyhow",
@@ -310,7 +310,6 @@ dependencies = [
  "c2-formats",
  "c2-mods",
  "c2-pad",
- "c2-platform",
  "c2-regress",
  "c2-vfs",
  "font8x8",
@@ -329,12 +328,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "c2-platform"
-version = "0.8.4"
-
-[[package]]
 name = "c2-regress"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -352,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "c2-vfs"
-version = "0.8.4"
+version = "0.8.6"
 dependencies = [
  "c2-formats",
  "thiserror 2.0.21",

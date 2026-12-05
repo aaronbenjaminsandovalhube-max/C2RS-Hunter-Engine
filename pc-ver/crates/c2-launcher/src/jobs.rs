@@ -21,6 +21,8 @@ pub(crate) enum Completion {
     Imported(PathBuf),
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
+    /// The hands editor's weapons (`balance::read_hands_weapons`).
+    HandsWeapons(Vec<c2_mods::hands_list::HandsWeapon>),
     /// The recipe editor's variant choices (`variants::catalog`).
     VariantCatalog(Box<c2_mods::variants::Catalog>),
     /// The map editor's picture of an area: its name and RGBA8 pixels
@@ -34,6 +36,13 @@ pub(crate) enum Completion {
         )>,
     ),
     Recipe(Vec<crate::recipe_page::Msg>),
+    /// A folder from another instance checked against its entry's files.
+    ReuseChecked(
+        Box<(
+            crate::recipe_edit::ReuseKey,
+            crate::recipe_edit::ReuseVerdict,
+        )>,
+    ),
     /// The editor's game folder and the base profile it matches.
     BaseMatch(Box<(PathBuf, Option<String>)>),
     Addons(Vec<PathBuf>),

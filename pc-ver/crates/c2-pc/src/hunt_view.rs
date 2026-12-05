@@ -10,8 +10,7 @@ use anyhow::Result;
 use c2_core::area::TimeOfDay;
 use c2_core::dino::{Herd, PlaceOptions};
 use c2_core::game::{
-    GameEvent, Hunt, HuntInput, HuntOptions, Outcome, SurvivalKind, SurvivalOptions, WeaponInfo,
-    Weapons,
+    GameEvent, Hunt, HuntInput, HuntOptions, SurvivalKind, SurvivalOptions, WeaponInfo, Weapons,
 };
 use c2_core::player::{Controls, Player};
 use c2_core::rng::MsRand;
@@ -35,26 +34,33 @@ use crate::weapons::{load_weapons, WeaponAssets};
 use c2_core::ship::ship_sound;
 use c2_core::sound::SoundCmd;
 
+mod breath;
 mod debug;
 mod draw;
 mod extras;
+mod flow;
 mod gauges;
 mod hardcore;
 mod lights;
 pub(crate) use lights::bought as lights_bought;
 mod load;
 mod map;
+mod map_touch;
 mod map_viewport;
 mod new_hunt;
 mod picker;
 mod prompts;
 mod regress;
+mod screens;
 mod survival_hud;
 mod touch;
 mod trophy;
 mod update;
 pub(crate) mod variants;
+#[cfg(test)]
+mod view_tests;
 
+use map_touch::{map_tap, MapTap};
 use picker::{Pick, HOLD_TO_PICK};
 use trophy::Ask;
 
@@ -102,6 +108,10 @@ pub struct HuntSetup {
     pub observer: bool,
     /// A survival instead of a hunt (README M13).
     pub survival: Option<SurvivalKind>,
+    /// Survival's starting points: the instance's (the launcher's), else
+    /// the menu's `survival_start`; 0 is automatic. Set as the hunt loads
+    /// ([`crate::survival_setup::budget`]).
+    pub survival_budget: u32,
     /// The instance's hardcore hunt ruleset (`hunt` lines of `_RULES.TXT`)
     /// applies. Off: a regular hunt, whatever the rules file holds.
     pub hardcore: bool,
@@ -149,10 +159,12 @@ pub struct HuntView {
     map_cursor: Option<(f32, f32)>,
     /// The window's size at the last draw (taps on the light buttons).
     screen: (u32, u32),
-    /// The terminal-look exit prompt: the focused button (leave, restart,
-    /// resume) and the pointer last frame (hovering focuses on motion).
-    exit_focus: usize,
-    exit_cursor: Option<(f32, f32)>,
+    /// The DHC OS screens' mouse and touch presses.
+    pointer: screens::input::Pointer,
+    /// A screen has just closed: fire and jump wait to be let go.
+    release_wait: bool,
+    /// The last input was a touch (the screens' hints and menu tab).
+    touch_last: bool,
     map_viewport: map_viewport::MapViewport,
     teleport_pick: Option<(f32, f32)>,
     call_imgs: Vec<Option<usize>>,
@@ -174,6 +186,8 @@ pub struct HuntView {
     empty_reload: Option<usize>,
     /// Crouching from the gamepad (D-pad up toggles it).
     pad_crouch: bool,
+    /// How long the pad's right-stick click has been down (`breath`).
+    r3_down: Option<f32>,
     /// The phone's on-screen buttons (`touch`).
     touch: touch::Touch,
     /// The pad was used more lately than the keys and mouse (which hints
@@ -202,8 +216,8 @@ pub struct HuntView {
     /// Seconds left of the new weapon's hexagon (the phone's look).
     weapon_flash: f32,
     seed: u32,
-    /// The hunt is over (saved if left alive).
-    done: bool,
+    /// Finishing, saving and what follows the hunt.
+    flow: flow::Flow,
     audio: Audio,
     effects: EffectsView,
     sounds: SoundBank,
@@ -292,8 +306,10 @@ impl Scene for HuntView {
         true
     }
 
+    // A DHC OS screen, or the original prompt over a dead hunter, takes the
+    // pointer, unless a pad is working it.
     fn free_cursor(&self) -> bool {
-        self.term_exit_prompt()
+        (self.dialog_open() || self.dead_prompt()) && !self.pad_last
     }
 
     fn handles_escape(&self) -> bool {
@@ -301,11 +317,11 @@ impl Scene for HuntView {
     }
 
     fn wants_exit(&self) -> bool {
-        self.done && !self.setup.from_menu
+        self.flow.done && !self.setup.from_menu
     }
 
     fn next(&mut self) -> Option<crate::scene::MakeScene> {
-        if !(self.done && self.setup.from_menu) {
+        if !(self.flow.done && self.setup.from_menu) {
             return None;
         }
         let (game_dir, reg) = (self.setup.game_dir.clone(), self.setup.reg);

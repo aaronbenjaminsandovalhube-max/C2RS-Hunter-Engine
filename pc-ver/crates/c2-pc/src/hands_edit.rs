@@ -28,15 +28,10 @@ pub(crate) fn user_path() -> PathBuf {
 }
 
 /// The player's rules (none: no file, or unreadable).
-fn read_user() -> Hands {
+pub(crate) fn read_user() -> Hands {
     std::fs::read(user_path())
         .map(|b| Hands::parse(&b))
         .unwrap_or_default()
-}
-
-/// A game's `_HANDS.TXT` rules under the player's own.
-pub(crate) fn with_user(game: &Hands) -> Hands {
-    game.with_user(&read_user())
 }
 
 /// The `_HANDS.TXT` beside `path` (a game folder, its `HUNTDAT`, a folder or
@@ -116,7 +111,8 @@ impl Loaded {
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default();
         let user = read_user();
-        let own = user.names(&id);
+        // An entry the instance's build marked outranks the player's file.
+        let own = user.names(&id) && !game.from_instance(&id);
         let source = if own { &user } else { game };
         let rules: Vec<Rule> = source.rules_for(&id).copied().collect();
         let base = PreparedModel::from_mesh(&car.mesh);
@@ -442,6 +438,7 @@ impl HandsEdit {
             models: vec![Model {
                 id: l.id.clone(),
                 note: l.note.clone(),
+                instance: false,
                 rules: l.rules.clone(),
             }],
         };

@@ -15,7 +15,20 @@ use alloc::{
     vec::Vec,
 };
 
-use super::{delta_func, Character, Ctx, Species};
+use super::{delta_func, Character, Ctx, Species, SINK_AFTER_MS};
+
+impl Character {
+    /// A direct survival wave animal's body: [`SINK_AFTER_MS`] after it
+    /// died it is marked sunk, and the shared sinking step
+    /// ([`super::predation::water::sink`]) takes it down into the ground.
+    /// The survival removes it at [`super::SUNK_MS`].
+    pub fn count_dead_time(&mut self, dt: i32) {
+        self.dead_ms = self.dead_ms.saturating_add(dt.max(0));
+        if self.dead_ms > SINK_AFTER_MS {
+            self.predation.sunk = true;
+        }
+    }
+}
 
 /// `slp = None`: the species can't be tranquilized.
 pub fn animate(

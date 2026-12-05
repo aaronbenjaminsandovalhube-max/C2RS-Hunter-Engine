@@ -9,7 +9,7 @@ use c2_core::dhc::terminal::Terminal;
 use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
-use super::geom::Geom;
+use super::geom::{Geom, PRIMARY, TOUCH};
 use super::palette::*;
 use super::prep::PrepHit;
 use super::previews::State;
@@ -57,6 +57,8 @@ pub(super) fn points_colour(score: i32, remaining: i32) -> [f32; 4] {
 /// Where the map stage's panels go.
 #[derive(Clone, Copy)]
 pub(super) struct PrepGeom {
+    /// The compact sizes are in use: bigger chevrons.
+    compact: bool,
     pub record: Rect,
     pub carousel: Rect,
     pub info: Rect,
@@ -67,6 +69,7 @@ impl PrepGeom {
     pub(super) fn new(g: Geom) -> Self {
         let mid_w = g.w - RECORD_W - INFO_W - 2.0 * GAP;
         PrepGeom {
+            compact: g.compact,
             record: (g.l, TOP, RECORD_W, PANEL_H),
             carousel: (g.l + RECORD_W + GAP, TOP, mid_w, PANEL_H),
             info: (g.right() - INFO_W, TOP, INFO_W, PANEL_H),
@@ -134,43 +137,54 @@ impl PrepGeom {
         ((1.0 - d.abs()) / 0.3).clamp(0.0, 1.0)
     }
 
+    /// The chevron's size: compact, as wide and tall as a finger needs.
+    fn chevron(self) -> (f32, f32) {
+        if self.compact {
+            (TOUCH, PRIMARY)
+        } else {
+            (26.0, 52.0)
+        }
+    }
+
     pub(super) fn prev(self) -> Rect {
-        let c = self.carousel;
-        (c.0 + 2.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
+        let (c, (w, h)) = (self.carousel, self.chevron());
+        (c.0 + 2.0, c.1 + c.3 / 2.0 - h / 2.0 - 14.0, w, h)
     }
 
     pub(super) fn next(self) -> Rect {
-        let c = self.carousel;
-        (c.0 + c.2 - 28.0, c.1 + c.3 / 2.0 - 40.0, 26.0, 52.0)
+        let (c, (w, h)) = (self.carousel, self.chevron());
+        (c.0 + c.2 - w - 2.0, c.1 + c.3 / 2.0 - h / 2.0 - 14.0, w, h)
     }
 
     /// The main button, at the right of the bottom bar (USE THIS MAP; ADD
-    /// TO HUNT or ADD TO LOADOUT, left of NEXT; BEGIN HUNT, left of the
-    /// probe). Tall enough for a finger.
+    /// TO HUNT or ADD TO LOADOUT, left of NEXT; BEGIN HUNT, at the far
+    /// right). Tall enough for a finger.
     pub(super) fn button(self, stage: Stage) -> Rect {
         let b = self.bottom;
         let (w, right) = match stage {
             Stage::World | Stage::Map => (BUTTON_W, 0.0),
             Stage::Dinos | Stage::Guns => (BUTTON_W, NEXT_W + 8.0),
-            Stage::Gear => (HUNT_W, PROBE_W + 8.0),
+            Stage::Gear => (HUNT_W, 0.0),
         };
         (b.0 + b.2 - 10.0 - right - w, b.1 + 10.0, w, b.3 - 20.0)
     }
 
-    /// The button right of the main one: NEXT, or the observation probe.
+    /// The other button: NEXT, right of the main one, or the observation
+    /// probe, left of it.
     pub(super) fn side_button(self, stage: Stage) -> Option<Rect> {
         let b = self.bottom;
-        let w = match stage {
+        let (w, right) = match stage {
             Stage::World | Stage::Map => return None,
-            Stage::Dinos | Stage::Guns => NEXT_W,
-            Stage::Gear => PROBE_W,
+            Stage::Dinos | Stage::Guns => (NEXT_W, 0.0),
+            Stage::Gear => (PROBE_W, HUNT_W + 8.0),
         };
-        Some((b.0 + b.2 - 10.0 - w, b.1 + 10.0, w, b.3 - 20.0))
+        Some((b.0 + b.2 - 10.0 - right - w, b.1 + 10.0, w, b.3 - 20.0))
     }
 
     /// The x where the bar's buttons begin.
     pub(super) fn buttons_left(self, stage: Stage) -> f32 {
-        self.button(stage).0
+        let main = self.button(stage).0;
+        self.side_button(stage).map_or(main, |s| main.min(s.0))
     }
 }
 
@@ -187,12 +201,13 @@ impl Menu {
         };
         let (pg, t, stage) = (self.prep_geom(), &v.term, v.prep.stage);
         let mut out = vec![
-            (self.geom().back(), PrepHit::Back),
+            (self.back_rect(), PrepHit::Back),
             (pg.button(stage), PrepHit::Use),
             (pg.prev(), PrepHit::Prev),
             (pg.next(), PrepHit::Next),
         ];
         out.extend(self.record_hits(v, pg.record));
+        out.extend(self.trail_hits(v, self.geom()));
         if let Some(r) = pg.side_button(stage) {
             out.push((
                 r,
@@ -378,7 +393,7 @@ impl Menu {
             (false, Stage::Map, false) => {
                 "[ESC] BACK   LEFT/RIGHT or wheel BROWSE   ENTER USE THIS MAP"
             }
-            (false, Stage::Gear, true) => "[B] BACK  [A] PICK  [Y] TIME  [START] HUNT  [X] OBSERVE",
+            (false, Stage::Gear, true) => "[B] BACK  [A] PICK  [X] TIME  [START] HUNT  [Y] OBSERVE",
             (false, Stage::Gear, false) => {
                 "[ESC] BACK  UP/DOWN  ENTER PICK  T TIME  Q TRANQ  F HUNT  O OBSERVE"
             }
@@ -388,12 +403,19 @@ impl Menu {
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
     }
 
-    /// The stages along the top beside the corporation's name, the one
-    /// shown lit; the account at the right in yellow.
-    fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
+    /// Where each stage's name sits in the trail along the top, beside the
+    /// corporation's name: the stage, its label, and its x and width.
+    pub(super) fn trail(
+        &self,
+        t: &Terminal,
+        prep: &Prep,
+        g: Geom,
+    ) -> Vec<(Stage, &'static str, f32, f32)> {
         let corp = "DINOHUNT CORP // DHC-OS";
-        let mut x = g.l + self.text_width(PX, corp) + 24.0;
+        // Compact: past the Back button at the top left (`term_frame`).
+        let mut x = g.l + self.sized(self.text_width(PX, corp) + 24.0, 144.0);
         let worlds = !prep.groups(t).is_empty();
+        let mut out = Vec::new();
         for s in Stage::ALL {
             if s == Stage::World && !worlds {
                 continue;
@@ -405,12 +427,51 @@ impl Menu {
                 Stage::Guns => "GUNS",
                 Stage::Gear => "EQUIPMENT",
             };
-            let c = if s == prep.stage { HI } else { FAINT };
-            self.text(out, x, 14.0, SMALL, c, label);
-            x += self.text_width(SMALL, label) + 8.0;
+            let w = self.text_width(SMALL, label);
+            out.push((s, label, x, w));
+            x += w + 8.0;
             if s.next().is_some() {
-                self.text(out, x, 14.0, SMALL, FAINT, ">");
                 x += self.text_width(SMALL, ">") + 8.0;
+            }
+        }
+        out
+    }
+
+    /// The trail's pointer targets: each stage's name goes to that stage,
+    /// the corporation's name to the main menu (compact, the Back button
+    /// stands where the name is). Tall enough for a finger when compact.
+    pub(super) fn trail_hits(&self, v: &TermView, g: Geom) -> Vec<(Rect, PrepHit)> {
+        let (y, h) = if g.compact { (0.0, TOUCH) } else { (6.0, 26.0) };
+        let mut out: Vec<(Rect, PrepHit)> = self
+            .trail(&v.term, &v.prep, g)
+            .into_iter()
+            .map(|(s, _, x, w)| ((x - 4.0, y, w + 8.0, h), PrepHit::Stage(s)))
+            .collect();
+        if !g.compact {
+            let w = self.text_width(PX, "DINOHUNT CORP // DHC-OS");
+            out.push(((g.l - 4.0, y, w + 8.0, h), PrepHit::Home));
+        }
+        out
+    }
+
+    /// The stages along the top beside the corporation's name, the one
+    /// shown lit and the one under the pointer brighter; the account at
+    /// the right in yellow.
+    fn prep_title(&self, out: &mut Vec<Sprite>, t: &Terminal, prep: &Prep, g: Geom) {
+        let trail = self.trail(t, prep, g);
+        for (i, &(s, label, x, w)) in trail.iter().enumerate() {
+            let hover = inside(self.cursor, (x - 4.0, 6.0, w + 8.0, 26.0));
+            let c = if s == prep.stage {
+                HI
+            } else if hover {
+                MD
+            } else {
+                FAINT
+            };
+            self.text(out, x, 14.0, SMALL, c, label);
+            if i + 1 < trail.len() {
+                let ax = x + w + 8.0;
+                self.text(out, ax, 14.0, SMALL, FAINT, ">");
             }
         }
         let total = format!("TOTAL POINTS: {}", t.score);
@@ -536,7 +597,7 @@ impl Menu {
             self.text(
                 out,
                 r.0 + (r.2 - self.text_width(PX, label)) / 2.0,
-                r.1 + 18.0,
+                r.1 + (r.3 - 16.0) / 2.0,
                 PX,
                 c,
                 label,
@@ -584,7 +645,12 @@ impl Menu {
         self.fill(out, r, BG);
         self.term_panel(out, r);
         let (x, w) = (r.0 + 10.0, r.2 - 20.0);
-        self.text(out, x, r.1 + 8.0, SMALL, LO, "LOADOUT RECORD");
+        let head = if self.ui.finger {
+            "HOLD x: REMOVE"
+        } else {
+            "LOADOUT RECORD"
+        };
+        self.text(out, x, r.1 + 8.0, SMALL, LO, head);
         let world = record_world(v);
         for line in record_lines(t, r, world.as_ref()) {
             match line.kind {
@@ -761,11 +827,11 @@ fn record_lines(t: &Terminal, r: Rect, world: Option<&(String, [f32; 4])>) -> Ve
 }
 
 impl Menu {
-    /// Whether weapon `k` of list `tab` is a scoped one: it has no model
-    /// of its own to show (the scope is a picture over the screen), so
-    /// its menu picture stands in.
+    /// Whether weapon `k` of list `tab` shows its menu picture instead
+    /// of its model: a scoped one (the scope is a picture over the
+    /// screen), or one the hands rules ask for (`menu art`).
     pub(super) fn flat_weapon(&self, tab: Tab, k: usize) -> bool {
-        tab == Tab::Arms && self.specimens.arms.get(k).is_some_and(|a| a.scope)
+        tab == Tab::Arms && self.specimens.menu_art(k)
     }
 }
 
@@ -781,6 +847,25 @@ impl TermView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The compact chevrons are finger sized and stay on the carousel,
+    /// apart from each other and from the bottom bar.
+    #[test]
+    fn compact_chevrons_are_finger_sized_and_on_the_carousel() {
+        for win in [800.0, 1330.0] {
+            let pg = PrepGeom::new(Geom::for_width(win).sized(true));
+            let (c, p, n) = (pg.carousel, pg.prev(), pg.next());
+            for r in [p, n] {
+                assert!(r.2 >= TOUCH && r.3 >= TOUCH, "{r:?}");
+                assert!(r.0 >= c.0 && r.0 + r.2 <= c.0 + c.2, "{r:?}");
+                assert!(r.1 >= c.1 && r.1 + r.3 <= c.1 + c.3, "{r:?}");
+            }
+            assert!(p.0 + p.2 <= n.0);
+            // Plain sizes are as before.
+            let plain = PrepGeom::new(Geom::for_width(win));
+            assert_eq!((plain.prev().2, plain.prev().3), (26.0, 52.0));
+        }
+    }
 
     #[test]
     fn points_go_from_orange_to_red_by_the_share_spent() {
@@ -814,6 +899,22 @@ mod tests {
             );
             assert!(btn.0 + btn.2 < next.0 && next.0 + next.2 <= b.0 + b.2);
             let _ = i;
+        }
+    }
+
+    /// The gear stage's bar: BEGIN HUNT at the far right, observer mode
+    /// left of it, and the bar's text stopping before both.
+    #[test]
+    fn begin_hunt_is_the_gear_stages_rightmost_button() {
+        for win in [800.0, 1600.0] {
+            let pg = PrepGeom::new(Geom::for_width(win));
+            let b = pg.bottom;
+            let hunt = pg.button(Stage::Gear);
+            let probe = pg.side_button(Stage::Gear).unwrap_or_default();
+            assert_eq!(hunt.0 + hunt.2, b.0 + b.2 - 10.0);
+            assert!(b.0 < probe.0 && probe.0 + probe.2 < hunt.0);
+            assert_eq!(pg.buttons_left(Stage::Gear), probe.0);
+            assert_eq!((hunt.2, probe.2), (HUNT_W, PROBE_W));
         }
     }
 

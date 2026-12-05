@@ -108,43 +108,6 @@ impl Launcher {
         }
     }
 
-    /// The survival switch: whether the games' menus (the original menus
-    /// and the DHC OS terminal) offer survival. True when it changed.
-    pub(super) fn survival_ui(&mut self, ui: &mut egui::Ui) -> bool {
-        ui.label(RichText::new("Game modes").color(theme::section()));
-        let phone = self.has_phone_base();
-        let changed = if phone {
-            let mut on = true;
-            ui.add_enabled(false, egui::Checkbox::new(&mut on, "Survival mode"));
-            ui.label(
-                RichText::new("Always on for a game built from your APK.").color(theme::sand()),
-            );
-            false
-        } else {
-            ui.checkbox(&mut self.cfg.survival, "Survival mode")
-                .changed()
-        };
-        help(
-            ui,
-            "Off by default; each instance has its own. On, the game's menus offer survival (the main menu and the DHC OS \
-             terminal) on PC, Windows packages, the 3DS and the Wii U. Rebuild console packs \
-             after changing it. A standalone game without Mount Ravan or the shotgun holds its \
-             survival on its last area with its third weapon. A game built from your APK always \
-             offers it.",
-        );
-        changed
-    }
-
-    /// `--offer-survival` when survival is offered (the switch, or a game
-    /// built from the APK): `c2-pc play`, Windows packages and `c2-cook`.
-    pub(super) fn survival_args(&self) -> Vec<String> {
-        if self.cfg.survival || self.has_phone_base() {
-            vec!["--offer-survival".into()]
-        } else {
-            Vec::new()
-        }
-    }
-
     /// Where instances' downloads are looked for.
     pub(super) fn search_dirs_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
@@ -153,11 +116,14 @@ impl Launcher {
             help(
                 ui,
                 "Where Play, the builds and Fix missing look for an instance's base game and \
-                 downloads (each folder and the folders and .zips in it, up to 4 folders down). \
-                 Add your mods folder and your add-ons folder here, then drop new downloads in \
-                 them. With none added: source, source/mods, addons and mods beside the \
-                 recipes folder.",
+                 downloads (each folder in it, up to 4 folders down). Unpack each download \
+                 (.zip, .rar, .7z) into its own folder inside one mods folder, add that folder \
+                 here, and keep a clean copy of your game there or add its folder too. With \
+                 none added: source, source/mods, addons and mods beside the recipes folder.",
             );
+            if self.cfg.search_dirs().is_empty() {
+                ui.label(RichText::new("No folders yet.").color(theme::dim()));
+            }
             let mut remove = None;
             for (i, d) in self.cfg.search_dirs().iter().enumerate() {
                 ui.horizontal(|ui| {
@@ -174,11 +140,7 @@ impl Launcher {
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        if self.cfg.mod_dirs.is_empty() {
-                            self.cfg.mod_dirs = self.cfg.search_dirs();
-                        }
-                        self.cfg.mod_dirs.push(p);
-                        changed = true;
+                        changed = self.cfg.add_search_dir(p);
                     }
                 }
                 if !self.cfg.mod_dirs.is_empty() && ui.button("Reset").clicked() {

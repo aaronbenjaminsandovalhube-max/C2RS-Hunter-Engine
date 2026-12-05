@@ -36,10 +36,17 @@ pub struct Input {
     /// The last input was a touch: the phone's on-screen buttons show. A key,
     /// a pad or the mouse wheel hides them again.
     pub touch_mode: bool,
+    /// The scene reads the pad itself this frame: no pointer arrow and no
+    /// synthetic keys. Set by the scene's `before_update` each frame; the pad
+    /// reader consumes it.
+    pub pad_direct: bool,
     /// The scene takes the pad as keys (D-pad arrows, A Enter, B Escape,
     /// shoulders Tab) and wants no pointer arrow. Set by the scene's
     /// `before_update` each frame; the pad reader consumes it.
     pub pad_nav: bool,
+    /// This frame's key presses or click came from the gamepad (the menus'
+    /// pad keys and pointer, `pad_cursor`).
+    pub from_pad: bool,
     /// Android: the finger standing in for the mouse, and where it last was.
     #[cfg(target_os = "android")]
     touch: Option<(u64, (f32, f32))>,
@@ -121,6 +128,11 @@ impl Input {
         self.held.contains(&k)
     }
 
+    /// Whether any key is down.
+    pub fn any_key_held(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     /// True only on the frame the key went down.
     pub fn pressed(&self, k: KeyCode) -> bool {
         self.pressed.contains(&k)
@@ -154,6 +166,13 @@ impl Input {
         }
         self.typed.clear();
         self.last_pressed = None;
+        self.from_pad = false;
+    }
+
+    /// A finger is on the screen, or touched or left it this frame (a click
+    /// on such a frame is the finger's, not the mouse's).
+    pub fn touching(&self) -> bool {
+        !self.taps.is_empty() || !self.fingers.is_empty() || !self.lifted.is_empty()
     }
 
     /// Forget held keys (after switching scenes).

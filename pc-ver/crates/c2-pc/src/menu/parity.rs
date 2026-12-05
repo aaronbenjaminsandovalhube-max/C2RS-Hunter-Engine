@@ -357,7 +357,9 @@ impl Menu {
         for (stage, list) in &picks {
             self.parity_browse(gpu);
             for &item in list {
-                let Some(row) = self.term_row(stage.tab(), item) else {
+                // An item the carousel leaves out (an island list's) can't
+                // be picked there: an `Add` would pick the highlighted one.
+                let Some(row) = self.ring_row(*stage, item) else {
                     continue;
                 };
                 self.prep_act(gpu, PrepAction::Highlight(row));
@@ -404,10 +406,12 @@ impl Menu {
         (self.launch.take().map(|h| Started::of(&h, equip)), built)
     }
 
-    /// The terminal row of column item `item` in list `tab`.
-    fn term_row(&self, tab: Tab, item: usize) -> Option<usize> {
+    /// The terminal row of column item `item` when `stage`'s carousel
+    /// shows it.
+    fn ring_row(&self, stage: Stage, item: usize) -> Option<usize> {
         let v = self.term.as_ref()?;
-        v.map[tab.index()].iter().position(|&x| x == item)
+        let row = v.map[stage.tab().index()].iter().position(|&x| x == item)?;
+        v.prep.ring(&v.term, stage).contains(&row).then_some(row)
     }
 
     /// One frame of the preparation with action `a`: the action, the

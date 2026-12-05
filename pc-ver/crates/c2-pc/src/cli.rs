@@ -9,7 +9,7 @@ use c2_core::area::TimeOfDay;
 use c2_core::game::SurvivalKind;
 
 const USAGE: &str = "usage:
-  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival]
+  c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival] [--survival-waves FILE]
               [--screen main|stats|hunt|options|credits|register|quit|loading|terminal|terminal-hunt|terminal-prep|terminal-prep-hints|terminal-login|terminal-waiver|terminal-delete|terminal-options|terminal-quit|terminal-manual|terminal-manual-3d]
               [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png]
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
@@ -26,9 +26,9 @@ const USAGE: &str = "usage:
   c2-pc mod species [ID=]<GAME_DIR>... [--combined BUILT_GAME_DIR]   (the species registry report; shadow mode)
   c2-pc mod species --base <GAME_DIR> [--overlay DIR]... --mod <ADDON_DIR>...   (the base and its add-ons as sources)
   c2-pc mod estimate <BUILT_GAME_DIR> [--hunts N]   (simulated encounter estimates for the launcher)
-  c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base]
-  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--classic] [--species-registry | --species-registry-active | --no-species-registry]
-  c2-pc recipe preview <RECIPE.toml> [--recipe-path <PATH>] --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR>   (the species registry a build would make; no game written)
+  c2-pc recipe verify <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... [--accept-base] [--accept-overlay ID]...
+  c2-pc recipe build  <RECIPE.toml> --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]
+  c2-pc recipe preview <RECIPE.toml> [--recipe-path <PATH>] --base <GAME_DIR> [--overlay DIR]... --mods <DIR>... --out <DIR> [--accept-overlay ID]...   (the species registry a build would make; no game written)
   c2-pc recipe new    <MOD_DIR>... --base <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... --id ID [--name NAME] [--base-id ID] [--out RECIPE.toml]
   c2-pc recipe base   --base <GAME_DIR> [--id c2-vanilla|ice-age] [--out recipes/bases/c2-vanilla.toml]
   c2-pc area-layers <BASE.MAP> --layer <LAYER.MAP>... --out <DIR>
@@ -53,7 +53,10 @@ play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus 
        game (the original's, a mod's, Ice Age's); --mobile-menu the experimental
        mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
        (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
-       --offer-survival shows survival in the menus (always shown for a game built from an APK)
+       --offer-survival shows survival in the menus (always shown for a game built from an APK);
+       --survival-waves FILE the instance's waves file, for scripted Modded and Hardcore survival;
+       --accept-overlay ID uses the folder given as --mods ID=FOLDER for the recipe's pinned overlay
+       ID although its files differ (also recipe verify, build and preview)
 mod:   detect prints (or --write saves) an inferred mod.toml; build writes a combined game folder
 hunt:  click to capture mouse; keys follow the player's bindings (default WASD move, mouse look,
        LMB fire, E show/hide weapon, 1-6 choose weapon, Shift toggles run, X crouch, Space jump/swim,
@@ -101,6 +104,7 @@ const VALUE_FLAGS: &[&str] = &[
     "menu-art",
     "save-instance",
     "survival",
+    "survival-waves",
     "max-picks",
     // c2-pc mod species --combined BUILT_GAME_DIR.
     "combined",
@@ -115,6 +119,7 @@ const VALUE_FLAGS: &[&str] = &[
     "limit",
     "hunts",
     "recipe-path",
+    "accept-overlay",
     // Older launchers' survival choices (read and ignored: survival is
     // always Classic / Modded now).
     "survival-modes",
@@ -173,6 +178,15 @@ impl Opts {
                 .map_err(|_| anyhow::anyhow!("--{f}: invalid value {v:?}")),
         }
     }
+}
+
+/// `--accept-overlay ID` (repeatable): the pinned overlays used although
+/// they differ.
+fn accepted_overlays(o: &Opts) -> Vec<String> {
+    o.values("accept-overlay")
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `--ambients tied|random`: where standalones' ambient animals live.
@@ -271,6 +285,7 @@ fn game_dir(o: &Opts, path: PathBuf) -> Result<PathBuf> {
             balance,
             &out,
             o.has("accept-base"),
+            &accepted_overlays(o),
             classic,
             mods_cli::species_mode(
                 o.has("species-registry"),
@@ -527,9 +542,16 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
         let r = c2_mods::recipe::Recipe::parse(&std::fs::read_to_string(&text)?)?;
         let mods: Vec<PathBuf> = o.values("mods").into_iter().map(PathBuf::from).collect();
         let dirs = mods_cli::mods_dirs(&r, &mods)?;
-        return crate::preview_cli::run(&text, &recipe_path, &bases, &dirs, &out);
+        let accept = accepted_overlays(&o);
+        return crate::preview_cli::run(&text, &recipe_path, &bases, &dirs, &accept, &out);
     }
     if cmd == "recipe" {
+        if o.value("balance").is_some() {
+            bail!(
+                "`recipe` does not apply a balance file; use `c2-pc play --balance FILE` \
+                 or `c2-cook --balance FILE`"
+            );
+        }
         let a = mods_cli::RecipeArgs {
             bases: mods_cli::bases(o.value("base"), &o.values("overlay"))?,
             mods: o.values("mods").into_iter().map(PathBuf::from).collect(),
@@ -543,6 +565,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 .map(PathBuf::from)
                 .collect(),
             accept_base: o.has("accept-base"),
+            accept_overlays: accepted_overlays(&o),
             classic: o.has("classic"),
             species: mods_cli::species_mode(
                 o.has("species-registry"),
@@ -700,6 +723,8 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     Some("hardcore") => Some(SurvivalKind::Hardcore),
                     Some(v) => bail!("--survival classic|modded|hardcore, not {v:?}"),
                 },
+                // Set from the instance and the menu as the hunt loads.
+                survival_budget: 0,
                 // --hardcore: the instance's hardcore hunt ruleset, if it has one.
                 hardcore: o.has("hardcore"),
                 reg: o.num("player", 0i32)?,
@@ -786,6 +811,10 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             // --offer-survival: survival in the menus (the launcher's switch).
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
+            }
+            // --survival-waves FILE: the instance's scripted waves.
+            if let Some(f) = o.value("survival-waves") {
+                let _ = crate::survival_setup::WAVES_FILE.set(PathBuf::from(f));
             }
             // --dhc-only: locked into the DHC OS menu (Android on a PC base).
             if o.has("dhc-only") {

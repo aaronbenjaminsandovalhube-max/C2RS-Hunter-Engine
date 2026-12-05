@@ -1,5 +1,72 @@
 # Decisions and deviations
 
+## 2026-12-04 — Survival: direct waves, Classic's hunter and script, an immediate end with a score
+
+Wave animals walked round trees and rocks along ways found for them, inside a fence, and could still
+hang on the ravine's walls. Survival's waves now come straight on; the fenced waves are removed, not
+optional (`game/survival/tuning.rs`).
+
+- **Direct waves, every kind:** wave animals come hunting, alert for 10,000 s, keep the hunter as their
+  target every step and never give up however far. They skip collision checks: `Character::direct_wave`
+  makes `look_for_a_way*` and `move_character*` find every way free, so they go straight through trees,
+  rocks and steep ground (no fence, no `Flow` ways, no lure). No blood trails. A body lies 4 s, then
+  sinks through the shared `predation::water::sink` (its speed; a direct wave's goes below the ground,
+  not onto a bed) and is removed at 12 s (`dead_ms`). Spots: 33 random tries in the box for ground within
+  200 of the spot's at 164 units round it and clear of big objects, water and no-way flags not looked at;
+  the last spot when none is good. `navigation.rs` keeps only what fitting an arena to a map uses.
+- **Water animals** (fish, Mosasaurus, Ichthyosaur) are never in a survival roster.
+- **Classic** has its own hunter and script (`classic_hunter`, `WaveList::Scripted`): the ravine's spot
+  with a set view (yaw -14.8°, 6.6° down), the weapon in hand, no jumping, a field of view 0.72 of the
+  usual angle (`Hunt::view_zoom`; the PC frontend uses it, the 3DS and Wii U renderers still take
+  `zoom`). Shots spend no shells, spread a quarter as much, do three times the damage, do not sway and
+  are stopped only by animals (`trace_shot_world`); a wave animal's health is its own up to 18 instead
+  of 3. The script is 20 waves of Chasmosaurus, Allosaurus, Velociraptor, Spinosaurus and Ceratosaurus
+  (2 to 8 animals), then the last for ever; the five are found by name in Classic's roster, which holds
+  only stock identities (see "Launcher survival setup" below). Modded and Hardcore keep their own hunter,
+  shotgun and health cap (3).
+- **Ending a survival** is immediate: confirming the exit sets a 1 ms wait, not the 4 s evacuation. The
+  recap shows `FINAL SCORE` and `HIGHEST SCORE` (or `NEW HIGH SCORE`). The score is the sum of the kills'
+  points as a hunt scores them (`Hunt::survival_score`); the record keeps the best in `best_score`
+  (written only once above 0). Consoles pass 0 as the earlier best until their stores read it.
+- **No shell row** on the PC HUD in a survival: its ammunition never runs out; the wave box moves up.
+- **Launcher survival setup.** The launcher owns survival setup per instance, beside its Survival mode
+  switch (Base game > Game modes), through the existing recipe -> `_RULES.TXT` -> game path:
+  - Recipe `[settings.rules.survival]` `waves` (`budget` default, `scripted`), `animals` (`both`
+    default, `vanilla`, `modded`), `hardcore`; the budget stays `[settings.rules.locks] survival_budget`
+    (`Lock::SurvivalBudget`; 0 in the launcher writes no lock). `_RULES.TXT` gets `survival_waves`,
+    `survival_animals` and `survival_hardcore` lines; a file or recipe without them is today's game
+    (budget waves from every eligible animal, no Hardcore).
+  - Animals: Vanilla is `classic_identity`, Modded its complement, Both today's roster; water animals
+    never. Classic ignores the setting and the file.
+  - Scripted waves read a waves file (`c2_formats::survival_waves`): one wave per line, names
+    case-insensitive, `name xN` (at most 64), `;` comments, blank lines ignored; unknown names are
+    skipped with a warning, a wave that resolves empty is dropped, the last repeats. Names resolve within
+    the survival's roster (eligible, priced animals of the chosen scope); the first match wins. Its
+    default is Classic's 20 waves, and Classic resolves that same text within its stock-only roster, so
+    `fixed_cast` and the numbered table are gone. One behaviour change: a Classic wave whose five animals
+    are all missing is now skipped instead of stalling.
+  - The file is `survival-waves.txt` in the instance's saves folder (`c2-pc` `saves_dir`, the id
+    hex-encoded), written with the default by **Edit waves** and passed as `--survival-waves FILE` to
+    `c2-pc play` and Windows packages (copied in like `--balance`). Android, the 3DS and the Wii U get no
+    file: the built-in list. `c2-cook` gets no new option; consoles ignore the new rules lines and keep
+    budget waves from every animal, honouring only the budget lock as before.
+  - The core keeps `SurvivalOptions::pick(hunt, kind, max_wave)` (the default setup) for the console
+    callers, which cannot be built here; the PC calls `pick_with(.., &WaveSetup)`.
+  - The budget is no longer an options row (original, mobile and DHC OS menus) nor a `c2rs.cfg` key: the
+    hunt takes the lock, else the pack's `survival_start`, else automatic (the floor still applies).
+    The recipe editor's Advanced page drops its budget row: the Base game page owns it.
+  - **Hardcore mapping.** The instance offers Hardcore (`survival_hardcore`, not a lock: a lock fixes
+    and hides). The in-game "Hardcore survival" switch (Game options and the DHC OS options) shows only
+    then and is `PcSettings::hardcore_survival`, now default on and stored as
+    `hardcore_survival_enabled`; the earlier opt-in key `hardcore_survival` is not read, because old
+    files store `0` for every player and would hide what the instance offers. Like every PC setting it
+    is shared by all games.
+  - Play Vanilla keeps the wave source, animals and budget (survival setup, like the switch) and drops
+    Hardcore. `survival_fixed_waves` is removed.
+- **Open:** consoles need a play test (direct waves reach them through the shared core). The friend's
+  rule for a score (species score x5, x3 very long shot, x2 point blank, plus accuracy x waves) is not
+  used.
+
 ## 2026-11-28 — Dev capture (RT-D12)
 
 Approved; not implemented. A developer build collects screenshots and frame metrics on PC (Windows and
@@ -464,6 +531,16 @@ agrees. This restores the source's behaviour and matches builds without add-ons.
 - **PROFILE** is the existing hunter record page (`Id::Record`): the Wii U keeps one hunter, so there
   is no profiles list. In the terminal title it is the last button, as on the 3DS.
 - Supersedes the "Wii U: not changed" line of the 2026-11-16 launcher entry once slice 1 ships.
+
+## 2026-12-03 — Wii U DHC OS setup pages: GamePad lists, TV file
+
+- With the terminal look, the area, animal and weapon pages draw per surface (`Surface`). The GamePad keeps
+  the lists and every touch target (rows 48 logical units tall, a 36-unit scroll strip). The TV has no touch
+  targets: it shows the focused row's picture and file text large beside a read-only echo of the picks that
+  follows the focus (`menu_setup_tv.rs`), and the summary with the earnings factor. The Wii U setup has no
+  prices, so there is no budget line. Either screen alone completes the setup on buttons.
+- The two layouts share one dirty-rectangle set; a focus or scroll change on these pages redraws the whole
+  content band so both surfaces stay in step.
 
 ## 2026-11-19 — A one-time launcher notice for recipes made before 0.8.0
 
@@ -7299,7 +7376,8 @@ reads the size from the shader. Before this change it left the level count
 at 0, and it still draws without the per-chunk instance buffer the shader
 has read since the Android ground levels, so its ground is probably not
 drawn. That was found while reading, not checked in a headset, and is left
-for a separate change.
+for a separate change (made on 2026-11-29: "PC VR: feed the terrain its
+chunks").
 
 ## 2026-11-14 — Modern graphics: animated waves (`modern_waves`)
 
@@ -9178,3 +9256,1192 @@ Nothing has run on a console or emulator.
   fails with the previous shader. Scenery shares the pipelines and pass spans
   but has no render test of its own. Not checked in a headset; the Vulkan
   validation layer was not installed.
+
+## Dialect wildlife counts as a trophy only with a score or a spot (2026-11-29)
+
+- **Defect.** A kill counted as a hunting success for `AI >= 10`
+  (`combat.rs`, `trophies.rs`). The Modder's Edition numbers its water
+  animals, waders and wary flyer 30–36, so every one of them took a trophy
+  stand, called the ship and raised the success count.
+- **Source.** The engine's `registerDamage` counts any kill only for an animal
+  with a `basescore` or a trophy spot (`tropgroup`, `tropinfo`).
+- **Rule.** A ported dialect species with AI 30 or more counts only with one of
+  the two (`Hunt::counts_as_trophy`, `Tuning::trophy_spot`). Without both it is
+  wildlife: no score or stand, met by the Field Guide where it lists it. A recipe
+  card member takes its menu animal's score and spot.
+- **Data.** In the local mods' scripts about half of the distinct AI 30–36
+  animals have neither; the others keep counting, as their authors set them up.
+- **Not changed.** Huntables (AI 10–29) count with or without a score or spot,
+  and ambients below 10 never count; the source goes by the score and spot for
+  both. The original engine's games are unaffected.
+
+## 2026-11-29 — Recipe paths are checked at load; import and export stay inside their folder (RV-S1)
+
+- **Finding, reproduced with synthetic data on Linux.** The launcher's recipe copy (Import and Export)
+  joined `[[patches]] patch` to both folders unchecked, so `..` created files outside the destination. The
+  base hash list was named from the list's own `id`, which could write a `.toml` anywhere. Links were
+  followed, in the shared folder (copying an outside file in) and in the destination. Export onto the same
+  file under another spelling truncated it, and a failed copy left a listed, partial recipe.
+- **Load.** `base` must be one safe file name and each `patch` a safe relative path to a file
+  (`c2-mods/src/recipe/paths.rs`, over `c2_vfs::is_safe_relative_path`). `prepare` uses the same rule.
+  The launcher no longer offers a local base list whose `id` breaks it.
+- **Copy** (`c2-launcher/src/instances/copy.rs`). A patch must resolve inside the shared folder. Patches and
+  the base list are only created (`create_new`), each folder on the way checked to be inside the
+  destination. The recipe is written last: Import creates it, Export replaces it whole, as the settings
+  files are (RV-S7), so exporting onto itself keeps its content. A failure removes what the copy made.
+- **Behaviour changes.** A recipe with an unsafe path no longer loads, and so is not listed. An existing
+  patch with other content fails the copy instead of being silently used. A linked patch leading out of the
+  source folder, a link in a patch's place and a linked destination folder leading outside fail it, also on
+  Export. The base list is named by `recipe.base`. `a\b.patch` means `a/b.patch` on Linux too.
+- **Residual.** A local program could swap a folder for a link between its check and the file's creation.
+  Closing that needs per-component `openat` without link following; not done for a copy the player starts.
+  The path rules limit where a patch goes, not its name: inside the destination a recipe can still add any
+  new file.
+
+## Instance locks on blood and the death animation (2026-11-29)
+
+- **Need.** An instance has to be able to keep blood and the death animation
+  off permanently, for example in a game a child plays.
+- **Format.** Two switches in the existing lock mechanism: `blood` and
+  `death_animation` under `[settings.rules.locks]`, `lock blood 0` and
+  `lock death_animation 0` in `_RULES.TXT`. True, false or unlocked, as the
+  other switches. No recipe schema change.
+- **Play Vanilla** keeps these two and drops every other lock
+  (`Lock::CONTENT`): a classic session must not bypass them. Neither marks a
+  recipe as enhanced.
+- **Application.** As every lock, in memory over the player's settings, with
+  the row hidden. The PC and 3DS also apply the two to each hunt's options
+  from the game's rules (`HuntOptions::apply_content_locks`), so a start that
+  skips the menu (`c2-pc hunt`) or a mode with its own options obeys them. The
+  Wii U applies them to the choice in every mode, not only regular hunts.
+- **Death animation** means the hunter's death camera, which shows the kill
+  animation. Dinosaurs' kills and meals among themselves are not affected.
+- **VR** reads these two locks only, from the `--recipe` it is started with
+  and from a built game's `_RULES.TXT` (the recipe's value wins); it builds no
+  pack. An unreadable recipe stops the start rather than playing without a
+  lock. VR has no death prompt, so with the animation locked off the view goes
+  black and the main menu comes up at once.
+- **Limits.** Not tamper protection. Builds without the keys ignore them; an
+  older launcher loads such a recipe with "unknown key" warnings and drops the
+  keys on any save (verified against the previous recipe code). A schema bump
+  would make older builds refuse the recipe instead; it was not made.
+
+## Field Guide classes set by hand (2026-11-29)
+
+- **Problem.** The guide reads an animal's class from its AI and score (D52), so a
+  wading Brachiosaurus (AI 30 or 34) with a score is filed as aquatic and a
+  swimmer worth no points as ambient wildlife. The data is read correctly.
+- **Decision.** The recipe may set the class per species,
+  `[[settings.species.class]]`: `aquatic`, `water_ambient` or `ambient`
+  (`SPECIES-VARIANTS.md` D63, §8.32). The automatic rule is unchanged. It affects
+  the guide's heading, filter, unlock and map count only; the trophy rule
+  (`Hunt::counts_as_trophy`), AI, spawns, score, records and species IDs do not
+  read it.
+- **A file of its own.** An active build writes the answers to
+  `HUNTDAT/_GUIDE.TXT`. A field in `SPECIES.TOML` was rejected: its readers
+  refuse unknown fields (`deny_unknown_fields`), so an older PC or Android app
+  would play such a game without the registry, recording kills under other
+  names, and an older cooker or launcher would report the file unreadable. A
+  cosmetic setting must not do that. `SPECIES.TOML` is byte-identical with or
+  without an answer.
+- **One answer for every platform.** The PC game and `c2-cook` set the file's
+  classes on the cooked registry; `_SPECIES.TXT` carries each as a trailing
+  `guide=` field on the species' `char` lines, past the eight fields the parser
+  of `cb6d763` reads, so older console apps ignore it.
+- **No stale file.** A recipe build removes an earlier `_GUIDE.TXT` (also one a
+  source game brought) before writing its own, and notes the answers in the
+  build report, which is part of the pack key, so a build without them replaces
+  the folder.
+- **Compatibility.** Without an answer, recipes and builds are unchanged. Older
+  apps show the automatic classes. An older launcher drops the recipe table on
+  save, after warning of an unknown key on load. A missing file is silent; an
+  unreadable one is a warning. The recipe stays schema 1, as for secret marks:
+  it changes no gameplay.
+- **Play Vanilla** keeps it, as it keeps `[settings.species]` (D40).
+- **Names.** A classed species is one entry under its record name, covering all
+  its characters, so one kept under a find can always be found. A species named
+  by the map rules as a secret animal stays secret.
+
+## Locked recipes are schema 3 (2026-11-29)
+
+- **Why.** A launcher from before the blood and death animation locks loads a
+  locked recipe with warnings and drops both keys on its next save. For a lock
+  a parent relies on, refusing the recipe is the safer failure.
+- **Rule.** A recipe with either lock, on or off, needs schema 3
+  (`Recipe::needed_schema`). Older builds refuse it, naming both numbers. This
+  replaces "No recipe schema change" in the locks entry above.
+- **Save fix.** `to_toml_over` compared the merged text with the recipe's
+  schema as loaded, so a raised schema was dropped from a file with no
+  `schema` line, and the comments of a file with an older line were lost. It
+  now compares with the schema the recipe needs.
+- **Limit.** A hand-edited recipe left at an older schema is still opened and
+  stripped by an older launcher; `RECIPE-SETTINGS.md` says to set 3.
+
+
+## 2026-11-29 — PC VR: upload what the PC's shaders declare
+
+`c2-vr` compiles the PC's shaders, but its copies of the data they read had
+fallen behind. Found by code reading and fixed:
+
+- `Globals` was 192 bytes against 288 in `common.wgsl`, so the shaders read
+  past the buffer. Ambient light (`misc.w`) was also written 0, which draws
+  every `texel` black.
+- `model.wgsl`'s ground light and `terrain.wgsl`'s cells held one time of day
+  in the older, smaller layouts. Both now carry the PC's records: one word per
+  cell with dawn, day and night light, and four words per terrain cell.
+- `VIn.dither` and `SunIn.layer`/`alpha` had no vertex attributes.
+
+`Globals` takes the values a PC hunt writes with its optional effects off:
+the hunt's time as `daylight`, brightness and ambient 1, no stars,
+flashlight, night looks, water tint, sky glow or reflections. The Rust sides
+sit in `c2-vr/src/shader_data.rs` (instance layouts beside their pipelines);
+tests compare them with the shaders as naga parses them, and an ignored GPU
+test draws the sky and a ground-lit object off screen at each time of day.
+
+The ground was not fed its chunk instances by this change (see "PC VR: feed
+the terrain its chunks" below).
+Nothing here has been seen in a headset.
+
+## 2026-11-29 — PC survival picks among the menu's weapons (D4 follow-up)
+
+- **Defect.** The PC chose the survival weapon among every `_RES.TXT` definition
+  (`hunt_view/load.rs`), the 3DS and Wii U among menu entries. With no shotgun found earlier, the
+  fallback (third, else last) could be a definition past `_MENU.TXT`'s list, and so could an
+  unlisted weapon with the shotgun's model or name.
+- **Rule.** The candidates are the menu's entries that have a definition: the k-th is definition k,
+  so the chosen number is the one ammunition, models, HUD pictures and the hunt already use (PC and
+  Android; VR has no weapons). `survival_weapon` is unchanged.
+- **Names.** An entry goes by its menu name, as on the consoles; an empty one by the definition's
+  name. A game whose menu calls definition k something else is therefore matched by the menu.
+- **No weapon list.** A menu with no weapons to read leaves every definition, as before. A game
+  without `_MENU.TXT` lists every `_RES.TXT` weapon (`menu_data`).
+- **Remaining difference.** The PC still looks for `shotgun.car` among the listed weapons before any
+  name. The consoles pass no model file, so where the menu renames the shotgun (Anachronous'
+  "Sighted Shotgun") they take the third listed weapon and the PC takes the shotgun. The 3DS also
+  counts menu entries that have no definition. Neither console path is changed here.
+- **Tests.** `c2-pc` `survival_weapon_tests` (7, synthetic); three fail on the previous choice.
+
+## Predation: a swimming carnivore does not feed (2026-11-29)
+
+- **Problem.** A carnivore that killed while swimming started its eating clip
+  (`feed`), which replaces the AI: it stood in the water at the height it
+  happened to have, without gravity, for the whole 12 s meal. Scavenging did
+  the same.
+- **Original.** The carnivores never eat on water: `AnimateRaptor`,
+  `AnimateVelo`, `AnimateSpin` and `AnimateCera` set the eating phase only
+  without `csONWATER` and play nothing in water. `AnimateTRex` sets `REX_EAT`
+  (`Tx_kill`) either way and keeps the swim height. The Modder's Edition Engine
+  (`AnimateHuntable`, `AnimateTRex`) plays no kill type on water.
+- **Decision** (`dino/predation/water.rs`). Swimming (flagged on water, or in
+  water deeper than the AI swims in), a carnivore has no meal. It plays one
+  bite clip at its swimming height, in place of the AI, then swims; a shot, a
+  noise or noticing the hunter ends it. Without such a clip it just goes on.
+  The hunting rest is unchanged.
+- **Bite clips**, read from the model: names containing `bite` or `chomp`,
+  else `attack`, `att` or `atk` (not horn, tail, claw, arm or kick), whose
+  lowest point never rises by more than half the first frame's height. Higher
+  ones are leaps; the matching clips in the models checked rise by at most
+  0.4 or by at least 1.0. The stock `Rap_jmp5`, `Vel_jmp5` and `So_jump` are
+  leaps and not named attacks. The T-Rex also uses its kill clip: stock, clip 9
+  when named a kill (as the original does on water); dialect, a listed
+  `Tx_kill`, the same clip, although that engine plays none on water. A dialect
+  species plays only clips its entry lists. Other hunter-staged `kill` clips
+  and ground `eat` clips are not bites.
+- **Bodies.** One a swimming carnivore kills over water sinks at about 2 m/s
+  (the death animations would put it on the bed at once) and is not scavenged;
+  respawn is unchanged. Herbivores' charges, shot animals and land kills are
+  as before. No random numbers are drawn.
+- **Accepted for now.** The stock Allosaurus, Velociraptor, Spinosaurus and
+  Ceratosaurus have no such clip and show no bite; showing one is a later task.
+
+## 2026-11-29 — PC VR: feed the terrain its chunks
+
+- **Defect, confirmed.** Since the Android ground levels (2026-11-06, in
+  releases from v0.5.0), `vs_ground` and `vs_water` read the chunk to draw
+  from an instance attribute (`@location(0)`). `c2-vr` declared no vertex
+  input, which Vulkan does not allow for such a shader, and drew the whole
+  window as one instance. Drawn off screen on a desktop GPU, neither ground
+  nor water appeared.
+- **Fix** (`c2-vr/src/terrain_chunks.rs`). One level (`levels` 1): the 100
+  chunks of 16x16 cells that cover the 148-cell window, one instance each,
+  written per frame in flight. They are bound before the ground and again
+  before the water, since objects and animals bind vertex buffers of their
+  own.
+- **No culling.** The shader drops cells outside the window or the map, and
+  water vertices where there is no water. The PC's chunk window and frustum
+  culling are private to `c2-pc`; VR does not use its levels, and sharing
+  the culling is not part of this fix.
+- **Tests.** Without a GPU: both entry points' inputs against VR's instance
+  attribute, the chunk shape against `lod_cell`'s divisors, and the window
+  covered once per cell. `the_ground_and_water_reach_both_eyes` (ignored,
+  needs a Vulkan GPU) draws `TerrainScene` off screen into both eyes; it
+  failed before the fix.
+- **Open.** Not seen in a headset, and no validation layer run. VR still
+  clamps a water's `transp` to 0..1, which the PC and `Hunt2.cpp` do not
+  (2026-11-12 entry), so water with a larger value would draw clearer than
+  on PC; left for a separate change.
+
+## 2026-11-29 — The base hash list is checked against the game alone (BASE-HASH)
+
+- **Defect.** `c2-pc recipe verify`, `recipe build` and `play --recipe` checked the recipe's base list
+  against the game with its `--overlay` folders copied over it. The Modder's Edition 1.1.1 replaces four
+  files the `c2-vanilla` list holds (`HUNTDAT/AREAS/TROPHY.MAP`, `HUNTDAT/AREAS/TROPHY.RSC`,
+  `HUNTDAT/WEAPONS/BULLET2.TGA` and `HUNTDAT/_RES.TXT`), so an unmodified game was refused. The mismatch
+  was only a warning until launch protection (2026-11-07) made it stop. The launcher's recipe page checked
+  the game folder alone and passed, then `c2-pc` refused the overlays the launcher gave it.
+- **Rule.** A base list describes the base game's folder. All three callers of `check_base` compare it
+  with that folder alone; every `--overlay` folder must still hold game data. The same game is now refused
+  when it differs even if an overlay holds the listed files. A game with the overlay copied into its own
+  folder still differs.
+- **Overlays.** An overlay is hash-checked only when the recipe pins it in `[[overlays]]`. One given on
+  the command line, or taken from the launcher's settings, is not checked. Before this change such an
+  overlay failed the base check if it changed a listed file, whichever release it was.
+- **`recipe base`** refuses `--overlay`: a list holding an overlay's files would never match.
+- **Not changed.** The hash lists, the list format and `--accept-base`. `c2-cook` checked no base here; see "The console
+  cooker checks a recipe's base game" below.
+- **Tests.** `c2-pc` `mods_cli` (4 new) and the launcher's `the_base_is_checked_without_its_overlays`,
+  synthetic.
+
+## 2026-11-29 — Ceilings on buffers sized by file headers and text (RV-S2)
+
+- **Finding, reproduced with synthetic data.** Where a header or a text value set a buffer's size, a few
+  bytes could ask for gigabytes and abort the program, and products of two header fields wrapped a 32-bit
+  `usize` (3DS, Wii U; release builds do not check overflow). Confirmed at: the phone TGA reader's pixel
+  buffer; a picture resampled to a 256-column model texture (a 1 x 65535 picture asks for 8 GB), for
+  characters and for area objects; an area atlas's tile count; sprite rectangles; and the cooker's
+  resampled sound (a rate of 1 Hz makes each sample 22050).
+- **`wav.rs` is not an allocation site.** The parser only reports the sample rate, and its PCM is bounded by
+  the file; the buffer sized from the rate is the cooker's. The parser does keep any rate. Its chunk walk
+  had a different fault: on a 32-bit target a chunk length near 4 GiB wrapped to no advance, so a release
+  build looped for ever. Fixed.
+- **Also found and fixed:** the plain TGA reader's run-length pixels (up to 65535 x 65535 from the input's
+  length) and its 32-bit byte count; the CRT byte count on 32 bits; the object, ambient and random-sound
+  lists of an area; the same sprite cut in the PC phone menus, the scope mask and the home-menu art, and the
+  logo scaled there.
+- **Rule** (`c2-formats/src/limits.rs`). Multiply with `bounded` and a named ceiling, and reserve no more
+  than the input can supply. Counts the input already bounds (`Reader::count_of`) need no ceiling.
+
+| Ceiling | Value | Why this value | Largest seen locally |
+| --- | --- | --- | --- |
+| Picture pixels (TGA, CRT, PNG) | 8192 x 8192 | One constant with the PNG reader's | 2048 x 2048 |
+| The same, for a 3DS or Wii U | 4096 x 4096 | Half on each side: less memory | 2048 x 2048 |
+| Model texture rows (phone import) | 4096 | A 1:16 picture | 256 |
+| Area atlas tiles | 1024 | `Hunt.h: Textures[1024]` | 256 |
+| Area objects, ambients, random sounds | 256 each | `Hunt.h: MObjects`, `Ambient`, `RandSound` | 40 |
+| One converted sound | 64 MiB | 25 minutes at 22050 Hz mono | 7.6 MiB |
+
+  The local data: loose and zipped game and add-on files, the TGA, PNG and WAV members of the RAR archives,
+  both phone packages and the games built from them. No TGA or PNG in it, game file or not, is over 4096 on
+  a side.
+- **3DS and Wii U.** `CONSOLE_MAX_IMAGE_PIXELS`, counted in pixels as the default is. Console code asks for
+  it by name (`tga::parse_console`, `mobile::decode_png_console`, `skin_pictures::layer_console`); neither
+  the build target nor the pointer width selects it, so every other platform keeps the default. A target
+  `cfg` would miss the PC tools that prepare console data, and a Cargo feature would lower the PC's ceiling
+  under `--all-features`. `clippy.toml` in `3ds-ver` and `wiiu-ver/perf-probe` forbids the default readers
+  there.
+- **Where the console ceiling applies.** The Wii U app's pictures; `c2-cook`, every target (menu pictures,
+  Field Guide skin pictures, the scope mask's PNG); the 3DS and Wii U home-menu art made by the launcher and
+  the console builders (TGA and phone PNG). The 3DS app decodes no picture files: its cooked textures are at
+  most 1024 a side.
+- **Where it does not.** `c2-cook --target wiiu` copies game files undecoded, so a larger picture reaches
+  the card and the app leaves it out. The phone-package import builds one game folder for every platform and
+  keeps the default; the cooker and the Wii U app then apply theirs to what they read. A larger picture is
+  treated as an unreadable one: left blank or out, and reported only for skin pictures.
+- **Behaviour.** A file past a ceiling is an error, as other bad counts are; the cooker leaves such a sound
+  out and says so. A sprite wider or taller than its atlas, or past its right edge, is not drawn (before, it
+  could read into the next row); rows past the bottom still repeat the last one. A home-menu logo taller
+  than the picture is left out.
+- **Residual.** A ceiling stops absurd requests, not every large one: a console can still run out of memory
+  on a file within it, and totals over many files are not capped. Release overflow checks and fuzzing of
+  `c2-formats`, also proposed by the review, are not enabled.
+
+## 2026-11-29 — The console cooker checks a recipe's base game
+
+- **Gap.** `c2-cook --recipe` cooked any game over a recipe that names a base; only the launcher's recipe
+  page, earlier in the day or the week, stood between a wrong or since-edited folder and a console pack.
+- **Rule.** `c2-cook --recipe` checks `--game` alone, before any overlay, and refuses a different game, a
+  missing or broken hash list, and a game not built from the recipe's APK. `--accept-base` lets a differing
+  (non-APK) game through, as for `c2-pc`. This replaces the 2026-11-07 note that the cooker takes the game as
+  given.
+- **One verdict.** `c2_mods::recipe::check_game`, `GameCheck::refusal` and `unreadable_base` serve `c2-pc`,
+  the cooker and the launcher's recipe page, which each had their own copy or none.
+- **Launcher.** A 3DS or Wii U build that hands the recipe to the cooker adds `--accept-base` when the
+  instance's game was accepted. An older cooker rejects the flag, so the tools go together.
+- **Not covered.** `--game` without `--recipe`, which names no base, including a combined game (checked when
+  `c2-pc recipe build` made it). Only listed files are hashed (RV-S5).
+- **Tests.** `c2-cook` `base_check` (5, synthetic) and the launcher's console input test.
+
+
+## 2026-11-30 — A pinned overlay that differs can be accepted (OVERLAY-ACCEPT)
+
+- **Gap.** A pinned overlay (`[[overlays]]`) with missing or different files was always refused, while a
+  differing base game could be accepted. Another release of an overlay, or an edited copy, had no way
+  through. Needed before tracked recipes pin overlays; none does yet.
+- **Flag.** `--accept-overlay ID`, repeatable: `c2-pc recipe verify`, `build` and `preview`, `play` and
+  `hands` with `--recipe`, and `c2-cook --recipe`. It is separate from `--accept-base`, and neither covers
+  the other. Add-ons and standalone games stay strictly checked.
+- **Per overlay.** One flag per entry `id`, so accepting one overlay never passes another that changes
+  later. A single flag for every overlay was the alternative.
+- **What may be accepted.** Only the folder given for that entry (`--mods ID=FOLDER`, which the launcher
+  always passes), holding at least one listed file and `HUNTDAT/_RES.TXT`. A folder found by searching
+  `--mods DOWNLOADS` is not accepted: the search settles on whichever folder holds the most listed files,
+  which can be the base game or another mod. A folder that was not found or holds no game is never
+  accepted. Unless a folder matches, the one named for the entry is judged before any search find.
+- **Effect.** The whole folder is copied over the game, as a matching one is. A listed file it lacks stays
+  as the base has it, or is absent. Only listed files are compared (RV-S5).
+- **One verdict.** `c2_mods::recipe::Located::overlay_check` and `overlay_roots` serve `c2-pc`, the cooker
+  and the launcher's recipe page; the first two list the files that differ or are missing.
+- **Launcher.** The recipe page lists those files above **Use this folder anyway**. The choice is saved as
+  the accepted base is, apart from the recipe (`Config::accepted_overlays`: instance -> overlay id ->
+  folder). Another folder is checked afresh; using the instance with a matching folder, or deleting it,
+  clears the choice. A downloads search, **Fix missing** included, does not replace an accepted folder.
+  The flag goes to Play, Play Vanilla, the weapon hands editor, the species preview and the Android,
+  Windows, 3DS and Wii U steps. The Windows step did not pass `--accept-base` then; it does since
+  2026-11-30.
+- **VR.** `c2-vr` loads only `--overlay` folders, never a recipe's pinned overlays; it passes over the flag.
+  Unchanged here; see "PC VR loads a recipe's pinned overlays" below.
+- **Tools go together.** An older `c2-pc` ignores the flag and refuses the overlay; an older `c2-cook`
+  rejects the argument.
+- **Tests.** Synthetic: `c2-mods` `tests/overlay_accept.rs`, `c2-pc` `overlay_accept_tests`, `c2-cook`
+  `tests/overlay_accept.rs`, the launcher's `recipe_page` and `operation_tests` overlay modules, and its
+  console, preview and VR argument tests.
+
+## 2026-11-30 — PC VR: the water's depth coefficient is not clamped
+
+- **Defect.** `c2-vr` uploaded the RSC water `transp` clamped to 0..1, the rule the PC dropped on
+  2026-11-12. The headset draws water with the PC's own `terrain.wgsl: water_alpha`, so a value above 1
+  was cut to 1 and that water drew clearer than on PC.
+- **Reference.** `Resources.cpp` reads the water records as stored and `Hunt2.cpp`
+  (`PreCashGroundModel`) multiplies `(wlevel - HMap) * 2 + 4` by `transp` with no limit on the value;
+  only the resulting alpha is held to 0..255.
+- **Rule.** VR uploads `transp.max(0.0)`, as the PC does. The shaders needed no change. A negative value,
+  which the original would use as it is, still counts as 0 in both.
+- **Affected data.** Values above 1 are common. In Carnivores 2 itself it is 2, on water 5 of `AREA2`,
+  water 3 of `AREA4` and water 3 of `AREA5`; mods go up to 512. No map checked has a negative value. Only
+  the surface seen from above was affected: from below it does not use the value.
+- **3DS (open).** `c2-3ds` still draws each water type with one alpha, `transp` clamped to 0..1 and held
+  in a byte, whatever the depth, distance and view angle: below 1 that is a fixed see-through water
+  (0.001 cannot be seen), and from 1 up it is opaque where PC leaves shallows near the camera clear.
+  Removing the clamp changes nothing, as the byte saturates. A fix has to work out those terms per water
+  vertex, in the water's vertex shader, and keep the alpha apart from the fog amount that the vertex
+  colour's alpha carries now. The pack already holds the RSC value, so its format would not change.
+- **Test.** `c2-vr` `terrain_draw_tests::a_water_coefficient_above_one_is_not_clamped` (needs a Vulkan
+  GPU): shallow water at 8 hides its bed, at 1 shows it. Not checked in a headset.
+
+## 2026-11-30 — PC VR loads a recipe's pinned overlays (VR-OVERLAYS)
+
+- **Defect, reproduced with synthetic data.** `c2-vr play` took overlays from `--overlay` only. The launcher
+  gives it PC Play's arguments, which leave out `--overlay` for a recipe that pins its overlays, so such a
+  recipe would run in VR with no overlay. No tracked recipe pins one yet.
+- **Rule.** `c2-vr play --recipe` reads the folders `c2-pc play` builds from: the game, then, for a recipe
+  pinning overlays, those in the recipe's order in place of any `--overlay` folder, found by `--mods`,
+  checked by hash and accepted with `--accept-overlay`, with the same refusals. It stops before looking for a
+  VR runtime. Without pinned overlays the `--overlay` folders are loaded as before, and `--mods` is not
+  required whatever else the recipe lists. With `--standalone`, `c2-pc` combines without reading the recipe,
+  so VR leaves the recipe's overlays aside too.
+- **Shared.** `c2_mods::recipe::recipe_folders` (the layering), `Located::report` (the lines printed about an
+  entry) and `MODS_REQUIRED`. `c2-pc` uses all three, with no change in what it accepts or prints. The cooker
+  still layers its own folders, by the same `overlay_roots` verdict.
+- **Arguments.** `c2-vr` took every option it did not know to have a value, so flags such as `--accept-base`,
+  `--classic` and `--offer-survival` swallowed the next argument. As in `c2-pc`, only listed options take one
+  now. `c2_vr::play` holds the list of `c2-pc play`'s: a new option with a value must be added there.
+- **Not in VR.** No base check: the recipe's base list is never read, any game folder loads and
+  `--accept-base` does nothing. Add-ons (`--mod`, `[[mods]]`) and standalone games (`--standalone`,
+  `[[standalones]]`) are not loaded. No pack is built and none of `c2_mods::vanilla`'s compatibility layers
+  applied: the folders are read as they are. The game and `--overlay` folders must hold `HUNTDAT` directly,
+  where `c2-pc` also takes a folder with one such folder in it.
+- **Tests.** Synthetic: `c2-vr` `play_tests`, `c2-mods` `tests/overlay_accept.rs` (2 new) and the launcher's
+  `operation_tests/overlay.rs` (Play in VR's arguments). Not run in a headset.
+
+## 2026-11-30 — `Name #2` counts in the game's menu order in every menu
+
+- **Meaning.** `Name #2` is the second entry of that name in the game's menu order: the menu's own entries
+  (`_MENU.TXT`, else `_RES.TXT`), then the entries added after them (roaming add-ons, in `_RES.TXT` order).
+  The balance file, recipe weapon rules and the PC original menu already count this way (`item_keys`,
+  2026-11-23).
+- **Fault.** The key was counted over whatever list a menu passed in. The PC terminal and Advanced DHC OS UI
+  catalog and the 3DS and Wii U animal lists are sorted by price, and the terminal and Field Guide lists leave
+  entries out, so an island list, a World's exclusive or a dimmed item could name another entry there.
+- **One mechanism.** A key is made from the whole menu-order list before it is sorted, filtered or truncated,
+  and the entry carries it: `c2_core::dhc::Item::key`, set by `Item::of_menu` and read through `Catalog::key`
+  by every rule query (`Rules`, the field manual's areas, surveys and armoury). An item without a key takes it
+  from its place, for lists already in menu order. The Wii U's own lists carry the same key
+  (`install::Animal::key`).
+- **Roaming add-ons.** The 3DS and Wii U judged a roamer's `hide` rule by its name alone. They now count it
+  after the menu's animals and every earlier roamer, listed or not, as the PC does, and its island key counts
+  the same way. This changes only a listed roamer with an earlier namesake: one whose name differs in letter
+  case or spacing, or one whose earlier namesake is a roamer that console does not offer. `Raptor` no longer
+  names it; `Raptor #2` does.
+- **Unchanged.** Display order, prices, saved picks, survival choices, hunt rules and the file formats. Games
+  without same-named entries behave as before. Secret animals (`_RULES.TXT`) and `_WORLD.TXT` names still count
+  over every `_RES.TXT` character, the same on every platform; the PC menus still list only the first animal of
+  a name.
+- **Tests.** Synthetic: `c2-core` `dhc::tests::keys` (price order unlike menu order, an unlisted entry ahead of
+  a duplicate), `tests/wiiu_menu_hidden/same_name.rs`, and `c2-pc` `menu::terminal::catalog`. The 3DS menu has
+  no host tests; it uses the shared constructor and was build-checked.
+
+## 2026-11-30 — A menu entry the recipe empties leaves the hunt menu (D53)
+
+- **Defect, reproduced with real and synthetic data.** Moving a dinosaur's only skin to another species gave
+  its character the new menu slot but left the old entry listed, although the Variant manager says the entry
+  leaves the hunt menu. Picking it alone still applied its slot conditions to an animal that now counts as
+  another pick. Only entries whose skins were all left out (`entry = "unused"`) were hidden.
+- **Rule.** After the recipe's species answers (placements, identity corrections and left-out skins), a menu
+  slot that had an animal one of them took away, and that now picks none, is hidden by its entry's key
+  (`Name #2` for the second of that name). An animal moved in keeps the entry. A slot the registry empties by
+  its own rules is left as it was. `identity::Resolution::emptied_menu_names` replaces the left-out-only rule.
+- **One change for left-out skins.** An entry whose own species is left out now stays listed if another
+  animal was moved into it.
+- **Not changed.** The entry stays in `_MENU.TXT`, so menu slot numbers and saves are unaffected; spawn
+  conditions naming the hidden slot remain and can no longer be picked. Mod files are not touched.
+- **Tests.** Synthetic: `c2-mods` `species::placement::tests` and `c2-pc` `species_menu_tests`. Not checked in
+  a menu.
+
+## 2026-11-30 — Launcher first-run fixes
+
+- **No game is not another game.** **Use this game anyway** is offered, and an earlier acceptance applies,
+  only to a game that was compared with the recipe's base and differs. No game folder, a folder without
+  `HUNTDAT` (neither in it nor in a single folder inside it), a missing or broken hash list and a check
+  that failed are never accepted. A recipe with no base needs `HUNTDAT` too. A game built from an APK is
+  still recognised by its marker. `c2-pc` and `c2-cook` are unchanged.
+- **Fix missing** reports missing downloads, no game, a base that can't be checked and a differing base,
+  together where several apply. It reports success only when all were found and checked; an accepted game
+  counts.
+- **First start.** Every current upgrade notice counts as seen when the data folder holds no
+  `launcher.toml` or `balance.toml` (or a set-aside copy) and no `trophy0N.sav` (the shared saves, the Ice
+  Age profile's or an instance's). Saves made by `c2-pc` alone count as an earlier player, because the
+  saves notice is about them; the game's `c2rs.cfg` alone does not. The marks are written with the
+  launcher's next save, so a first start that saves nothing is judged again at the next one.
+- **Cancel after + New or Clone** removes the file and what the launcher kept for it, only while the
+  instance has never been saved and its file still holds what was written. **Save** and **Save and exit**
+  keep it; **Discard changes** and a failed save leave it never saved. Closing the window is not **Cancel**:
+  the file stays. Neither action writes over an existing file.
+- **Game settings file.** The DHC OS terminal switch writes `c2rs.cfg` only after reading it, or when there
+  is none. A file that can't be read is left as it is and the launcher says so.
+- **DHC OS terminal checkbox.** Behaviour and defaults unchanged (2026-11-13, "One switch, two places"); its
+  text now says that it applies at once, for every instance.
+- **Android texts** state what the build accepts since 2026-11-18 (a PC base or one built from an APK). The
+  check is unchanged.
+- **Broken strings.** `c2-launcher` `source_strings` fails on a string literal with five or more spaces
+  inside a line, the mark of a line break without `\`. Raw strings are not scanned; columns laid out on
+  purpose use fewer spaces.
+- **Tests.** Synthetic and headless: `c2-launcher` `operation_tests/first_run`, `recipe_page` and
+  `source_strings`, and `c2-android`'s notice. Not checked by hand in a window or on a device.
+
+## 2026-11-30 — A death cancels the evacuation
+
+- **Defect, reproduced.** A hunter killed during the 4 s evacuation countdown kept counting down, so the hunt
+  ended when the countdown did and cut the death short. The original's `AddDeadBody` clears `ExitTime`
+  ("Transportation cancelled.").
+- **Rule.** The death cancels the countdown, then runs as any other: the prompt after 6 s, the hunt ending at
+  12 s. Shared simulation, so it applies on every platform and look. The original's message is not shown.
+- **Tests.** Synthetic: `c2-core` `game::tests::session::death_cancels_the_evacuation`.
+
+## 2026-11-30 — A full trophy room keeps locked stands
+
+- **Defect, reproduced.** In a room without a spot table and no free stand among the first 23, a kill
+  overwrote the 24th stand even when it was locked. Locks are an addition; the original always overwrites
+  the 24th.
+- **Rule.** The first free stand among the 23 is taken as before. A full room overwrites the last unlocked
+  stand, which is the 24th unless it is locked. With all 24 locked the kill scores and keeps no trophy. A room
+  with nothing locked behaves as the original. Shared simulation, so every platform has it.
+- **Tests.** Synthetic: `c2-core` `game::tests::trophies::a_full_room_overwrites_the_last_unlocked_stand`.
+
+## 2026-11-30 — A hunt is finished once, and a PC restart records it
+
+- **PC restart.** Restart, alive or dead, now records the hunt given up (deployment, shots, kills and scans; a
+  death if the hunter was dead), as the 3DS and Wii U do. It saves no points or trophies: only a hunt the
+  player escapes from keeps those. Before, PC and Android recorded nothing, so a restart erased a death. In
+  every look.
+- **Once.** The core takes a hunt's record once (`Hunt::take_record`). What cannot be written stays queued and
+  is tried again at the next save and when the hunt closes; nothing written is written again.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`, which also pins the classic death and leave
+  flow (the prompt at 6 s, the menu at 12 s, the keys, what is saved).
+
+## 2026-11-30 — DHC OS hunt screens: field menu and end-of-hunt recap
+
+PC and Android, with the DHC OS look on (APK-built games too). With it off, the pause, the leave prompt, death
+and the end of a hunt are the original's, with its timing.
+
+- **Defects in the terminal's exit panel, reproduced.** **Resume** could not close it after a death; the pad's
+  D-pad did not move its focus; the pad's **A** on **Resume** also answered "leave", so a dead hunter went
+  straight to the menu; a tap was ignored where the hunt owns the pointer (Android); a desktop click captured
+  the pointer again before the panel read it. Its first row read "Leave and save" over a death. The panel is
+  gone.
+- **Departures from the original.** The death recap waits for an answer: the menu no longer arrives by itself at
+  12 s. A hunt left alive shows a recap before the menu. Both are presentation: what is saved and when the hunt
+  ends are unchanged, and the countdown, shown here, is the original's (`1 + ExitTime / 1000`).
+- **Pause.** The field menu is the pause. Opened by Escape or Select the hunt runs on under it, as under the
+  prompt; opened by Pause or Start it is frozen. While it is open the hunter takes no input. A death closes it.
+- **Questions.** Restart and a hardcore forfeit ask, with **Keep hunting** focused. Leave does not: the menu is
+  the question and the countdown follows.
+- **Recaps.** "Hunt Successful!" (also with no kills, which it says), "You Died!", "Hunt Forfeited" and
+  "Survival Ended"; none for an observer or the trophy room. Death keeps no points or trophies, as before. The
+  hunt is finished and saved before the recap shows, so **Try again** is a restart after a save: it keeps
+  everything and changes no rule, price or random number. Kills carry the tags TRANQ and NOT TARGET; a skin is
+  named only when its ID is a name, never a path.
+- **Failed save.** Shown with the file and the system's reason: **Save again**, or leave (restart) without
+  saving, asked twice. Nothing written is written twice. With DHC OS off a failed save is logged, as before,
+  and tried once more when the hunt closes.
+- **Input.** A screen takes answers 600 ms after it opens and once every button and finger is up. A tap or click
+  acts on release over the button it began on. With touch, a game without the phone's buttons shows a MENU tab.
+- **Death line.** "connection failed, vitals offline" blinks once a second between full and half brightness,
+  whatever the CRT effects setting; the title says the same without it.
+- **Not paused on suspend.** A hunt in progress is not saved when the app is suspended: that would change when
+  points are banked.
+- **Core.** The state, words and timing are `c2_core::dhc::hunt_end` and the summary `Hunt::finish`, for the
+  consoles to draw later; their screens are unchanged.
+- **Tests.** Synthetic, headless: `c2-core` `game::tests::{summary, hunt_screens}`, `c2-pc`
+  `hunt_view::{flow::tests, screens::tests}`. Not checked by hand with a pad, a touch screen or a window.
+
+## 2026-11-30 — The original leave prompt answers taps
+
+- **Defect.** An APK-built game has hexagon buttons; any other game on a touch screen had the leave prompt
+  (Android's Back opens it) with no way to answer it.
+- **Change.** A tap on the "Leave", "Restart" or "Resume" entry of the hint bar under the prompt, or just below
+  it, answers as the key does. Nothing is drawn differently, and keys and pads are unchanged.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`. Not checked on a touch screen.
+
+## 2026-11-30 — Advanced DHC OS UI: BEGIN HUNT at the far right
+
+On the equipment stage the two bottom-bar buttons change places on PC and Android: **BEGIN HUNT** is at the far
+right and the observer button left of it. Sizes, keys and pad buttons are unchanged.
+
+## 2026-11-30 — The deploy log files permits instead of debiting the account
+
+The DHC OS deploy sequence printed "ACCOUNT DEBITED: N PTS", but nothing is taken: prices only limit what may be
+picked, and the score is only ever added to. With **Try again** repeating hunts, the line now reads
+"PERMITS FILED: N PTS".
+
+## 2026-11-30 — DHC OS menus: controller, touch and small screens (PC, Android)
+
+The terminal is not in the original, so nothing here departs from the original's behaviour. The Wii U
+settings screen is the controller model (every row focusable, left and right change a value, a help line,
+B saves); the 3DS and Wii U menus are unchanged.
+
+- **One focus.** A pad gets no pointer in the terminal, so every control has a key route. A focused row
+  or button is filled, framed and marked `>`: never told by colour alone. The pointer moves the same
+  focus.
+- **Act on release.** One recogniser follows the first finger or the left mouse button. A press acts when
+  it lifts inside what it came down on, having moved at most 12 canvas units; further, it is a drag, which
+  scrolls lists. A press does not outlive its page or popup. Screens that any press skips (boot log,
+  deploy, file retrieval) still act as it goes down, as do the original menus.
+- **Sliders** react on their track only (as tall as the row). A pad or the keys step a twentieth of the
+  range; the secret animal count steps by 1 up to 20 and coarser above (its default of 10 stays
+  reachable), the survival budget in twentieths of its 2550 points.
+- **Safe answers.** Delete, log off and trophy removal focus the answer that changes nothing; the waiver
+  keeps Accept. Enter or A on the log off prompt therefore stays, where it quit before.
+- **Key binding.** A finger or a controller button is never the key bound. This is shared code: in the
+  original and phone-style options a controller's pointer press no longer binds the left mouse button,
+  and a new touch cancels the waiting binding. The mouse still binds there as before.
+- **Controls tab.** A pad player sees the fixed pad layout; key bindings need a keyboard.
+- **Names.** Controller input opens an on-screen keyboard for a hunter's name and the Field Guide search
+  (also a finger on the name field of a PC touch screen). Android keeps its system keyboard for touch,
+  and hides it while ours shows.
+- **Compact sizes**: rows and tabs 56 canvas units, main buttons 72, text at least 18, a 140 by 56 BACK
+  button. Android uses them when the canvas is under 700 dp tall (phones and 7-inch class handhelds; not
+  most tablets), judged by the reported density, an unknown density counting as a phone. The PC has
+  **DHC OS large menu text** (`dhc_large_menu`, default off; older settings files load unchanged). GAME
+  splits into HUNT and GAME and tabs show eight rows. Rows are still below 48 dp on the smallest phones
+  (56 units of 600 is about 34 dp where the screen is 360 dp tall): the 800 by 600 canvas limits them.
+- **Advanced UI.** Its stages keep their sizes; compact adds the large BACK button at the top left and
+  drops the title and hunter name behind it. A finger removes a loadout row by holding it for half a
+  second, as its 16-unit rows are too close together for a tap; the mouse still clicks.
+- **Suspend.** The terminal's options are also saved when the app is paused or closed on that screen. The
+  original options screen still saves on leaving only.
+- **Not covered:** the hunt's prompts and end screens, the trophy room's keyboard-only actions, screen
+  cutouts, and on-device legibility.
+- **Tests.** `c2-pc` `menu::settings_tests` drive a real menu with pad buttons, fingers and keys over a
+  synthetic game (ignored: they need a GPU adapter); layout, focus steps, the recogniser and the on-screen
+  keyboard have unit tests. Not checked on a device or with a physical controller.
+
+## 2026-11-30 — The original pause hint says what Escape does
+
+PC and Android, with DHC OS off. The hint under the pause read "Esc Exit menu" (pad: "Select Exit menu"), but
+Escape, Select and Android's Back only resume a paused hunt, as in the original; only the trophy room is left
+from its pause. The hint now says so: "P / Esc Resume" ("Pause / Esc" when P is bound), "Start / Select Resume",
+the old two entries in the trophy room, and after a touch "Tap Resume" (the phone's buttons) or "Back Resume"
+(Android without them). Keys and behaviour are unchanged. Tests: `c2-pc` `hunt_view::prompts` and
+`hunt_view::flow::tests`.
+
+## 2026-11-30 — The original death prompt's "no" leaves for the menu
+
+PC and Android, with DHC OS off.
+
+- **Defect.** Over a dead hunter the leave prompt's **Resume** (**N**, the pad's **B**, a tap) closed nothing:
+  the prompt stayed until the menu came 12 s after the death. The original does the same (`Hunt2.cpp` raises the
+  prompt again every frame after 6 s and quits at 12 s), so this is a departure from it.
+- **Where the words are.** `EXIT.TGA` is the game's art ("Exit area? Press Y/N, R to restart" in the original
+  game's) and is not touched. The engine draws the hint bar under it and, in an APK-built game without that
+  picture, the labels on the phone's hexagons; those are what name Resume.
+- **Change.** Over a dead hunter that answer ends the hunt at once, as the end at 12 s would: the death recorded
+  once, no points or trophies. It reads **Main menu** (hexagon **MENU**); in a hunt started without a menu,
+  where a death starts a new hunt, **New hunt** (**AGAIN**). By **N**, the pad's **B**, a tap or a mouse click:
+  the pointer is now shown over this prompt (not while a pad is in use) and clicks answer it as taps do. Beside
+  `EXIT.TGA` in an APK-built game the hint bar answers taps too. Escape and Select still only show or hide the
+  prompt, and the return at 12 s stays. Alive, the prompt looks and behaves as before.
+- **The art.** The original picture still says "Press Y/N": **N** leaves for the menu as **Y** does there.
+- **Tests.** Synthetic, headless: `c2-pc` `hunt_view::flow::tests`; through the view on a real game:
+  `hunt_view::view_tests` (ignored). Not checked by hand.
+
+## 2026-11-30 — A failed save outside DHC OS: kept for the run, with a corner notice
+
+PC and Android.
+
+- **Before.** With DHC OS off a failed save was only logged; since this release it was also tried once more as
+  the hunt closed, after which it was dropped.
+- **Kept.** A finished hunt's writes now wait in a queue that lasts the whole run (`c2-pc` `save::pending`),
+  not in the hunt: they are tried again at the next save, every 5 s, when the app is suspended and when it
+  closes. Until written, the hunter's save and record read as if they were, so the menu and a new hunt show and
+  build on what was earned and no older save is written over it. A change a menu saves replaces the waiting save;
+  deleting the hunter forgets it. A file that fails holds back later writes to it, so lines stay in order.
+- **Notice.** "Save failed - still trying" in the bottom left corner, drawn by the app over whatever is shown:
+  the hunt, or the menu after the hunt has closed to it. It takes no input, holds nothing up and goes when the
+  write succeeds. A hunt started from the command line that closes the game has no screen left: it is in the
+  terminal and the log.
+- **Detail.** Each new failure is printed to stderr (the launcher keeps lines that say "error") and logged, with
+  the path and the system's reason, as is a later success; if the last try as the game closes fails, both say the
+  game is closing with the hunt not saved.
+- **Limit.** The queue is in memory: a game killed, or closed while the write still fails, loses what is waiting.
+  It is said, not prevented.
+- **DHC OS** keeps its failed-save screen; its hunt's writes are the screen's to retry or give up, and show no
+  corner notice. A save left waiting by the original screens still shows the notice if DHC OS is turned on.
+- **Tests.** Synthetic, headless: `c2-pc` `save::pending` and `hunt_view::flow::tests`; over the real menu:
+  `hunt_view::view_tests` (ignored). Not checked by hand or on Android.
+
+## 2026-11-30 — Console DHC OS hunt screens: shared pieces and the 3DS
+
+The 3DS has the field menu, countdown and recaps of "DHC OS hunt screens" while DHC OS is on (the default).
+With it off, the pause, leave prompt, death timing and end of a hunt are as before.
+
+- **Shared.** `c2_core::dhc::hunt_end::console` runs a console hunt's screens: input, finishing once, the
+  save written before the record, a failed write shown and held, and what follows. Its rules are the PC's
+  (`c2-pc` `hunt_view::flow`), which PC and Android keep using; neither of their behaviours changed.
+- **Controls.** As the PC pad: D-Pad or Circle Pad moves, A chooses, B goes back, Y retries on the recap only
+  (it turns the hunter in the field). START is the live menu's button and closes it; SELECT pauses and resumes.
+  A held button or touch is not the hunt's until released. The live menu always offers **Pause**: the console
+  always has a touch screen, so the rows never move under a finger.
+- **Touch.** A tap acts on release over the button it began on; the recap's list drags. Touch opens the paused
+  menu with the **Pause** button; the trophy room has a **Leave** button.
+- **Death.** The recap comes after the death camera's 6 s, at once with the death animation off, or on A,
+  START or a tap. A dead hunter's camera cannot be paused.
+- **A and B on the death prompt.** Confirmed: the 3DS read them only while `exit_prompt` was set, and the
+  prompt a death raises by itself does not set it. Y and X restarted; otherwise the hunt returned to the menu
+  at 12 s. DHC OS replaces that prompt. With DHC OS off it is unchanged, and now pinned by a test.
+- **Safe writes, in every look.** The saves and records were rewritten in place. The new bytes now go to
+  `.new` beside the file, the old file is renamed to `.old`, the new one takes its name, and `.old` is removed
+  (`c2_core::save_file`; the SD card's rename does not replace a file). A write cut short between the renames
+  is finished at the next start or read. A save that is there but does not parse, or a record that can't be
+  read, is not overwritten: the write fails and says so. Formats and names are unchanged.
+- **Test script.** `cam` pauses without showing the field menu. A script that left a hunt with START then A
+  now resumes it under DHC OS; set DHC OS off, or choose **Leave hunt**.
+- **Tests.** Synthetic, host: `c2-core` `game::tests::console_end` and `save_file`, `c2-cook`
+  `tests/hunt_end_3ds.rs` (the layout of every screen, and the original prompt's rules). The app's wiring,
+  drawing calls and SD writes are build-checked only. Not run on a console or an emulator.
+
+## 2026-11-30 — Console DHC OS hunt screens: the Wii U
+
+The Wii U has the same screens while DHC OS is on, through the shared console pieces above. With it off, the
+exit prompt, the death page after 12 s, restart and leaving are as before.
+
+- **Drawing.** `debrief.rs` draws one panel into the hunt overlay's 1024x1024 texture, which both displays
+  show; while it is open the GamePad shows the world instead of its map, as during death playback. The
+  blinking line is drawn twice, bright and dim, and blinking only changes which strip is shown. The countdown
+  takes the prompt's place, moved to the top.
+- **Controls.** As the 3DS, with + for START and D-pad Right, today's pause, for SELECT. In the field menu
+  D-pad Right does not move the focus. The GamePad map gains a **MENU** button (DHC OS only) so the menu opens
+  by touch; in the trophy room it opens the frozen menu, as + there leaves at once.
+- **Rust and C.** Under DHC OS `c2_hunt_dead` and `c2_hunt_outcome` answer 0, so main.c's death page and
+  leave path don't run; `c2_hunt_screens` runs the screens after the ticks and says when to restart or leave.
+  Rust finishes and saves the hunt.
+- **Survival.** A survival left alive writes the record and no save, as the Wii U did before.
+- **Saves, in every look.** The save and record are read and written from Rust through
+  `c2_core::save_file`, with four SD primitives in main.c (`FSRename` and `FSRemove` are new there), and each
+  write is flushed. A file that couldn't be read at start is not written over. The 256 KB limit on what was
+  written is gone. With DHC OS off a failed write is logged, as before.
+- **Tests.** Synthetic, host: `c2-core` `tests/wiiu_debrief.rs` (screens, layout, files, and the look off) and
+  `tests/hunt_screen_test.c` (the MENU button). `main.c`, `hunt_end_ffi.rs`, `sd_disk.rs` and `lib.rs`'s
+  gating are not host-tested; the Rust is checked and linted, and `main.c` was not compiled. Not run on a
+  console or an emulator.
+
+## 2026-11-30 — Consoles with DHC OS off: failed saves and the dead hunter's prompt
+
+3DS and Wii U. PC and Android behave as before.
+
+- **Failed save, before.** The 3DS ignored a record that couldn't be written and said "save failed" once on the
+  title; the Wii U logged it and its title still said the hunt was saved.
+- **Shared queue.** PC and Android's queue moved to `c2_core::save_queue` (`c2-pc` `save::pending` is its files
+  and reporting; its tests are unchanged). The 3DS holds it for the run (`save_queue::console`): hunts' ends and
+  the menu's changes that fail wait in order, read as written (a waiting hunter keeps its slot), and are tried
+  again every 5 s. DHC OS hunts keep their failed-save screen; their writes go after anything still waiting for the
+  same file, so an older save never lands on a newer one.
+- **Wii U.** Its menu already holds the whole save and record, so what failed stays there
+  (`menu::profile`): marked, tried again from the frame calls main.c already makes, and written whole, which
+  carries it along with any later save.
+- **Notice.** "Save failed - still trying": 3DS top screen bottom left, above the hint bar; Wii U bottom left
+  over the hunt (a fourteenth overlay region; at most thirteen show, so `menu.h`'s buffers are unchanged) and top
+  right on the menus, where the buttons are along the bottom. The title says "not saved yet" until the write
+  succeeds. The file and reason go to the 3DS's `save.log` and debug output, and to OSReport on the Wii U.
+- **3DS death prompt, departure from the original.** The app read A and B only for a prompt asked for with START.
+  Over a dead hunter both now confirm, ending the hunt at once as the end at 12 s would (the death recorded once,
+  nothing banked): **A = yes**, **B = main menu**. A bottom-screen **MAIN MENU** button over the map does the
+  same, shown only then; the 3DS prompt had no touch answer. The prompt alive, the prompt's timing, Y / X and the
+  return at 12 s are unchanged.
+- **Wii U death.** No change: it raises no prompt over a dead hunter, and its death screen already offers
+  **Restart hunt** and **Main menu** by buttons and touch. B does nothing there, as before.
+- **Pause hints.** Checked on both consoles: each names what its buttons do, so nothing changed.
+- **Tests.** Synthetic, host: `c2-core` `save_queue` and `tests/wiiu_debrief.rs` (`saves`), `c2-cook`
+  `tests/hunt_end_3ds.rs`. The 3DS wiring and drawing and the Wii U's `lib.rs` and `hunt_end_ffi.rs` calls are
+  build-checked only; `main.c` is unchanged. Not run on a console or an emulator.
+
+## 2026-11-30 — Wii U survival recap wording
+
+The Wii U writes a survival's kills and wave to the record and no save (as before DHC OS's screens), but the
+shared recap ended in **SAVED**. A console's `Store` now says whether it writes a survival's save
+(`keeps_survival`); where it doesn't, the last line reads **RECORD ONLY: NO SAVE**, which also holds for a survival
+that left nothing to record. PC, Android and the 3DS write the save and still say **SAVED**. What is saved is
+unchanged. Tests: `c2-core` `tests/wiiu_debrief.rs` (`saves`) and `game::tests::console_end`.
+
+## 2026-11-30 — Recovery copies of a hunt that can't be saved
+
+All platforms, both looks. Nothing here is in the original.
+
+- **Before.** A hunt whose last write failed as the game closed was dropped.
+- **When.** As the PC and Android game closes; on Android also at suspend, since the system may end a suspended app
+  without a further word; as the 3DS app closes; and on the Wii U before every release of the SD card, since the
+  app may close from there. Only what is still unwritten after one more try is copied, and the same data once.
+- **Where, in order.** A folder that doesn't share the saves' folder, then a last resort.
+  PC: the per-user state folder (`$XDG_STATE_HOME`, `%LOCALAPPDATA%`, the home folder on macOS), reachable and
+  kept across restarts; then `c2rs-recovery-USER` in the temporary folder, often another file system but possibly
+  emptied. A folder there must be this user's own and not a link, and files are only created new. A run with its
+  own data folder (`menu-parity`, `regress`) keeps copies inside it.
+  Android: `files/c2rs-recovery`, beside the saves' folder but reachable over USB; then the app's private storage,
+  another mount, whose copies the next start moves to the first folder, as a player can't reach them otherwise.
+  Consoles: `c2rs-recovery/APP/` at the card's root, which rebuilding or damaging the app's folder doesn't touch;
+  then `recovery/` in the app's folder. Both are on the same card and can fail together.
+- **Files.** `NNNN-trophy0N.sav` and `.rec` as they would have been (the record read from where it is, with the
+  waiting lines added), `NNNN.txt` naming the hunter, score, record counts and where each belongs, and
+  `index.txt`. A record that can't be read yields only the waiting lines, named `.rec.lines-only`, without a zero
+  `best_wave` line so they can be added by hand. A save that can't be read is noted in the text.
+- **Never over another file.** A number is used only when nothing has any of its names; each file goes through
+  `save_file::replace`. Each folder keeps the 10 newest complete copies by its index; only a complete new copy
+  removes the oldest, never the newest. Without a readable index nothing is removed.
+- **Honesty.** A copy is reported only when all its files were written; otherwise the next folder is tried, and the
+  reasons are reported (a partial copy's files are left where they are).
+- **No automatic restore**: an older copy must never replace newer progress. The manual steps are in
+  `docs/PLAYING.md`.
+- **"Leave without saving"** keeps its meaning: the player was told twice, so the hunt is discarded and not copied.
+  Closing the game while the failed-save screen is still open is not that choice and is copied. A copy Android
+  made at a suspend before the choice stays, unused unless the player restores it. A deleted hunter's waiting
+  writes are dropped without a copy.
+- **Not covered:** a crash, a forced close, power loss and the 3DS out-of-memory exit, which may not allocate. A
+  menu change that fails on PC or Android with no hunt waiting is only logged, as before.
+- **Memory.** Nothing is held for it beyond what already waits; writing a copy reads the record once and builds
+  each file in memory, as a save does.
+- **Tests.** Synthetic, host: `c2-core` `save_queue::recovery` and `tests/wiiu_debrief.rs` (`saves`), `c2-pc`
+  `save::pending` and `save::recovery`, `c2-android`. The 3DS wiring is build-checked only. On the Wii U,
+  `main.c`'s `card:` paths, folder creation (`c2_sd_mkdir`), app folder name, log routing and the call before an
+  SD release without a hunt were not compiled. Not run on a console, an emulator or a device.
+
+## 2026-11-30 — The death prompt without a menu has one entry
+
+PC and Android, DHC OS off, a hunt started without a menu (`c2-pc hunt`). Over a dead hunter **Y** (leave), **R**
+(restart) and **N** all start a new hunt, recording the death once, yet the bar read **Leave**, **Restart** and
+**New hunt**. It now has the one entry "Y / R / N New hunt" ("A / Y / B" with a pad; Enter also answers, as
+before); an APK-built game's phone menu shows one **AGAIN** hexagon in the middle place with the same keys, and a
+tap or click on the entry answers it. No key does anything new. `EXIT.TGA` is the game's art and is unchanged.
+The prompt alive, and over a death with a menu to go to, is as before. Tests: `c2-pc` `hunt_view::flow::tests`;
+through the view on a real game: `hunt_view::view_tests` (ignored).
+
+PC and Android, a game built from the player's APK. The hunt's top-middle "menu" tab was drawn with the compact
+keyboard/pad HUD (compass, ammo count), so it showed on PC and under a controller. It is a touch button: it now
+draws only while `Touch::on` (the last input a touch, nothing over the hunt), the state the other touch buttons
+(stick, fire, call, weapon, lights) already use, so a key, the mouse wheel or a pad hides it and a touch brings it
+back. Its hit area was already gated the same way. No new state; the compass and ammo count stay. Check:
+`testing-needed.md` "APK menu tab hides" (the drawing needs a GPU and the player's APK, so there is no headless test).
+
+## 2026-12-03 — Rifle sway option and hold breath
+
+The original PC game sways the rifle (`wpnDAlpha`, `wpnDBeta`); the Android game has none. A game built from the
+Android APK (the phone's `HUNTDAT/MOBILE` kit) therefore has the aim steady by default, and its options offer a
+**Rifle sway** switch (`PcSettings::rifle_sway`, off by default, stored in `c2rs.cfg` like the other PC settings).
+The row is hidden in every other game, which keeps the original's sway: `instance_rules::apk_base` (set when the menus
+load the kit) drives the hiding the way the locks and DHC-only rows are hidden, so it is absent from the original
+menus, the DHC OS tabs and the phone layout alike. A hunt applies `instance_rules::sways(kit, settings)` to
+`HuntOptions::rifle_sway` (default true in `c2-core`, so the consoles and the parity tools are unchanged). Off, both
+the view model and the shot direction are steady, as crouching already made them.
+
+**Hold breath** is new (not in either original): `c2_core::game::breath`, a 3 s reserve that drains while the
+button is held and refills at half speed (6 s from empty). Running dry leaves the hunter winded: no holding until
+1.5 s has refilled, so it cannot be held for ever. While held, sway is zero for the view and the shot. It does nothing
+(and drains nothing) while sway is off. Left Ctrl holds it on PC, except while Ctrl is the Strafe binding and a turn
+key is down (that is a side-step; the save file's key map is the original's format and gets no new binding). On the
+pad, a click of the right stick holds it. That click already cycled the purchased lights, so while the aim sways a
+tap (under 0.3 s) still cycles them, on release, and a longer press is the breath; with sway off the click cycles on
+press as before. The hint bar shows the entry (and "R stick tap: Lights") only while the aim sways. No touch button:
+sway is off by default in the APK game and the touch layout has no free place for a held button.
+
+## 2026-12-03 — APK hunt HUD: ammo as pictures or a count, top left
+
+In a game built from the Android APK the hunt HUD drew the bullet pictures and the compass's "AREA MAP" caption
+over each other, and a numeric count at the upper right. The caption is removed from the HUD (the map screen keeps
+its title). The ammunition is now one choice, `PcSettings::ammo_count` (`ammo_count` in `c2rs.cfg`, off by
+default, options row "Ammo as count (6/6)", shown only in an APK base like Rifle sway): bullet pictures or the
+count, both at the top left, with the compass moved below them. Other games are unchanged. The right mouse button
+now also draws or holsters the weapon in the hunt (as E does) unless Mouse2 is bound to an action or the map is open.
+
+## 2026-12-03 — First-run leftovers
+
+- **Unreadable `c2rs.cfg`.** A settings file that exists but cannot be read as text (not found is a normal first
+  run) is copied to `c2rs.cfg.unreadable` before the next save writes over it. If the copy fails, the save is
+  skipped and logged, so the file is never destroyed. An earlier `.unreadable` copy is not replaced.
+- **DHC OS hint.** A failed write of the terminal switch no longer marks the instance as asked (it is asked at the
+  next Play) and the game is not started over the error message.
+- **Closing the window removes a never-saved instance**, as Cancel does (same checks: only when the file is still
+  as written). Decided by the maintainer.
+- **Android survival.** The Android app takes no arguments, so the Survival switch travels as an empty
+  `files/offer-survival` marker written by the launcher's package and pushed by Install over adb; `c2-android`
+  turns it into `--offer-survival`. A game built from an APK already offers survival.
+- **Greyed build buttons** (Windows, Android) say why underneath: a task running, no saved instance in use, or no
+  output folder. The Android page shows nothing else for a missing instance.
+
+## 2026-12-03 — Hyaenodon drew black: stale import, loud failure
+
+- **Cause.** The Ice Age APK names the Hyaenodon's texture after the model's internal name
+  (`hyaenodon_model.tga`), not the file stem (`hyaenodon.3dn`). Before the internal-name fallback in
+  `c2_formats::mobile::car_from_in`, the converter found no texture and wrote a `.CAR` with an empty one, which
+  draws black. The current converter reads the APK correctly (the 32-bit, bottom-left-origin TGA decodes upright
+  and the model renders textured); the black model came from `.CAR`s converted earlier and kept in a recipe's
+  `ice-age` add-on files (pinned by hash), so every game built from that add-on showed it.
+- **Guard.** `car_from_in` now fails for a character with no texture under either name instead of writing a
+  black model. Weapons and misc models are unchanged (some have no texture of their own).
+- **Repair.** A stale add-on is not patched; it is rebuilt from the APK (`c2-pc mobile`) and its recipe hashes
+  updated.
+
+## 2026-12-03 — Radar dots set in the Variant manager
+
+- **Problem.** An alternate skin whose own `_RES.TXT` entry carries `radar = TRUE` and a colour (Anachronous: purple)
+  shows that dot on the map and radar, and nothing in the recipe could change it.
+- **Answer.** `[[settings.species.radar]]` (`id` = a skin's variant ID or a species ID; `dot` = `"none"` or
+  `"#rrggbb"`, absent: the game's own; `always` = true) is set in the Variant manager: a "Radar dot" picker (Same as
+  the game's, Custom colour, No dot) on every skin row, and an "Always show on radar" box per dinosaur. An active
+  build writes the answers into the built `_RES.TXT` as `radarDotR/G/B`, `radarHide = TRUE` and
+  `radarAlways = TRUE` (`c2_mods::species::radar`); the original engine ignores them. The authored `radar` mark is
+  never rewritten, because on a roaming animal it also names a hunt-menu category.
+- **Rules** (`c2_core::game::radar::classify`). No dot beats every other rule, a tracker's included, whatever the
+  radar or "Secret dinos on radar" settings say. A dot colour replaces the colour of any dot except a tracker's.
+  Always adds a dot (the authored colour, else the secret blue) where no rule gives one, and the map draws it without
+  the radar equipment; a dead animal never shows. Always on a species marks all its skins; a skin set to No dot stays
+  hidden. No dot over a tracker is intended: the original game had hidden dinosaurs that never appear on the radar,
+  and this option returns that to players.
+- **Limits.** Only skins with an entry of their own in the built game can differ from their dinosaur; a model-only
+  skin spawns as its dinosaur's entry and shares its dot. The Add window does not ask: a skin is set on its row after
+  it is added. Only the PC map reads the new keys so far; the 3DS and Wii U maps do not draw radar dots yet.
+
+## 2026-12-03 — Repository identity, community files and deferred hardening (RV-REPO-META, RV-COMMUNITY, RV-S2)
+
+**Repository identity (RV-REPO-META).**
+- The repository is to be named `C2RS-Hunter-Engine`; the short name is **C2RS** ("Carnivores 2, Rust"). A bare
+  `c2rs` is taken by unrelated projects, so the long form carries the identity and the short form stays the
+  name of the code: `c2-` crates, `c2rs` config folder, `io.github.c2rs` package ID. Neither name was in use on
+  GitHub or crates.io when checked. The repository name and the Rust package names need not match.
+- The README subtitle reads "Carnivores 2, rebuilt in Rust", and a sentence maps the names. The README states the
+  Claude and ChatGPT contribution plainly; the name does not hide it.
+- The banner uses a relative path. The license file is plain MIT, so GitHub detects it; the scope statement (the
+  license covers only this repository's code; the game and mods belong to their owners) sits in the README Legal
+  section.
+- The repository description, the `reverse-enginnering` topic typo and the topic set are GitHub settings, changed
+  by the maintainer.
+
+**Community files (RV-COMMUNITY).**
+- A Feature Request form and `ISSUE_TEMPLATE/config.yml` (blank issues off; Discussions and private security
+  reports linked). The form sends bugs back to the Bug Report form.
+- `SECURITY.md` names `cargo deny`, which is what CI runs. The Code of Conduct states a 7-day acknowledgement.
+- `CODEOWNERS` is removed: there is one maintainer, and the file only matters with a `main` ruleset and a second
+  reviewer. Add it back with the second reviewer. The wiki stays off: `docs/` is the one source of documentation.
+
+**Deferred (RV-S2 follow-ups). Reopen only with the evidence named.**
+- Release `overflow-checks` stays off. PC measurement: about 3% more CPU time, binary +1.4%. The consoles are
+  CPU-bound and were not measured. Needs: an arithmetic audit, hardware play, and a recheck of the Wii U
+  `c2-formats` `opt-level = 1` workaround.
+- A CI fuzz job for `c2-formats` is not added: it needs a new crate, `libfuzzer-sys` and a nightly toolchain with
+  `cargo-fuzz` in CI. The next step is cheaper: seeded random-input tests on stable (fixed seeds, malformed input,
+  a regression test for every failure found). They do not replace coverage-guided fuzzing; revisit it once they
+  stop finding failures.
+- Done: the 3DS cooker prints a line for a menu picture it cannot use (over the console ceiling, unsupported
+  TGA type). Not done: a warning from `c2-cook --target wiiu`, which copies files undecoded, and any change to the
+  4096 x 4096 ceiling. Whether a console can hold that size is unmeasured; needs hardware memory figures.
+
+## 2026-12-03 — A damaged save blocks writing until the player decides
+
+Context: `save_file::store_save` never replaces a file that is not a readable save, so a damaged
+`trophy0N.sav` made every later write fail and wait in the save queue, with only the "Save failed - still
+trying" notice, while the menu showed a fresh "Hunter".
+
+Decision: a damaged save may block saving, but never silently. Before the menu opens, the 3DS shows a
+warning (`c2_core::save_file::damaged`, host-tested): A starts a delete, a second A confirms it (B keeps the
+file), B exits the app with the file untouched so it can be copied off the card. Deleting also removes
+the `.new` and `.old` leftovers beside it; the hunter's `.rec` is kept. Nothing writes over the file in any
+path. START counts as B. The check covers the hunter in `settings.hunter` at start; other slots that
+cannot be read are not listed, and their slot counts as taken. Test scripts that press START and A only meet
+the screen with a damaged save.
+
+Wii U: the menu keeps the hunter's whole files in memory and copies an unreadable save into
+`recovery/` instead of writing over it (`an_unreadable_save_is_copied_with_a_warning`). The shared
+`Prompt` is available there; wiring a screen is left to the Wii U menu work so as not to collide with it.
+Touch buttons on the 3DS screen are not added (A and B only).
+
+## 2026-12-03 — Recipe format reference and the defects found writing it
+
+`docs/RECIPES.md` is the reference for the recipe file format: keys, which tool applies which setting, names
+and IDs, errors and a complete example. `MODDING.md` keeps each feature's behaviour and links to it. A test
+(`c2-mods/tests/docs_recipes.rs`) loads every recipe example in it and fails on a parse error or an unknown key.
+
+Corrections applied from the review: `verify` checks the base game and hashes only; overlays and standalones
+are used whole; the launcher, not `c2-pc` or `c2-cook`, applies `[settings.balance]`, `menu`, `offer_survival`,
+`pictures` and `tuning`; `c2-cook --recipe` dropped weapon restrictions and species answers (fixed in the next entry); a weapon name that
+matches more than one weapon picks the first (`#2` names the second) and only an unknown name stops the build;
+blood and death animation locks need schema 3 (older builds refuse the recipe); secret dinos per map is locked
+on the 3DS; flee limits are read on every platform that has the option; hand rules do not reach consoles.
+
+Code changes: the validator no longer warns that `priority = "custom"` falls back to hunter, and no longer
+warns that Wii U and VR ignore flee limits (both read them when the player turns bounded fleeing on).
+`c2-pc recipe ... --balance` is refused instead of ignored.
+
+Open when this entry was written and settled in the next entry: `recipe verify` passed recipes that `build` refuses;
+the launcher hid a recipe that failed to load; `c2-cook --recipe` ignored restrictions and species answers; silent
+no-op entries (empty `files`, duplicate ids, map groups without `enabled`) passed.
+
+## 2026-12-03 — Recipe defects settled: verify, the launcher list, c2-cook, silent no-ops
+
+The four defects left open by the entry above are decided and fixed.
+
+- **`recipe verify` refuses what `build` refuses.** After the base, hash and overlay checks it calls the same
+  `prepare_build` the build does, in memory (standalones are combined into a scratch folder that is removed),
+  and the same `refuse_wrong_answers` check of rarity and links. An unknown `load_order` id, a missing patch
+  file, a weapon restriction naming no weapon and a failing combine now stop `verify` with the build's own
+  message. It also prints the load warnings (unknown keys). Cost: `verify` takes as long as the merge.
+- **The launcher still hides a recipe that fails to load, and now says so.** The home screen lists each one in
+  red above the grid: its path under the recipes folder and the load error.
+- **`c2-cook --recipe` applies weapon restrictions and species answers**, for recipes without standalones
+  (those still go through `c2-pc recipe build`). The species build steps (registries, add-on sources, identity,
+  score, radar, skin and link answers, the registry file) moved from `c2-pc` to `c2_mods::species::pipeline`
+  so both tools run one implementation; `c2-pc`'s `species_cli` re-exports it. The cooker writes the registry
+  as a layer over the merged game (`registry_layer`) for its existing cooked-registry step, honouring the
+  recipe's `[settings.species] registry` (active by default) and refusing the same wrong rarity and links.
+  Cooking from a base game that cannot be read as a registry source warns and leaves the answers out, as
+  `c2-pc` does. `c2_mods` gained a `tracing` dependency for the moved code.
+- **Silent no-ops are not silent.** An entry (add-on, overlay or standalone) with no `id`, with an `id` used by
+  another entry (case ignored, across the three kinds) or with an empty `files` map makes the recipe fail to
+  load (`Recipe::check_entries`); the entry did nothing before, so a recipe that loaded was hiding a mistake.
+  `[[settings.dhc.map_groups]]` without `[settings.dhc] enabled = true` is a warning from `validate`
+  (`settings.dhc.enabled`). Bundled recipes were checked: none has an empty entry or a repeated id.
+- **Mod-folder advice, and Choose from list (2026-12-03).** Fix missing's message, the Settings panel and the
+  recipe check page now say the same thing: unpack each download into its own folder inside one mods folder
+  and add that folder under Settings (Mod and add-on folders). The check page's missing panel has **Add a mod
+  folder...** (appends to the same list through `Config::add_search_dir`, saves, and searches at once) and
+  lists the folders searched. The Settings panel says "No folders yet." when the list is empty. Each entry list
+  in the editor has **Choose from list...**: every entry of every other instance that has a remembered folder
+  that still exists, grouped by content (hash set with common wrapper folders removed, kind and `loose`), so
+  the same download under two ids is one row. A row is addable only after its folder has been hashed against
+  the entry's files in this session (one worker job per distinct folder and file list, shown progressively;
+  nothing stored on disk; **Check again** clears the results). Adding copies `id`, `files`, `loose`, folder
+  hint, author and link (the most common non-empty value) and the folder, which goes only into the launcher's
+  remembered folders; `skip`, load order choices, resolutions, variants and settings are not copied. Add-ons
+  from an instance with another base or other overlays, or with no base, are pinned again against this
+  instance's game (open question 2: pin again), keeping `id`, author and link. Rows already here (same content
+  under any id), under an id with other files, or using a folder another entry here uses are greyed with the
+  reason. Not done: re-hashing at **Add** time (Play and Build keep their own hash checks), the author or link
+  conflict choice on the row (the hover says the instances disagree), the "listed against <base>" label, and
+  phase C. Android and Windows control names: the texts were already corrected (Reading B); the Android error
+  label is guarded by the first-run operation test.
+
+## 2026-12-03 — DHC OS menus: what is left after the controller and touch work
+
+PC and Android. Follows the 2026-11-30 entry on controller, touch and small screens.
+
+- **Trophy room actions** are reachable without a keyboard. The hint line is now a row of buttons, each
+  at least 11% of the screen's height tall: move left and right, remove, lock, and Yes and No while a
+  question is up. Taps and (with the pointer free) clicks press them. The pad uses the D-pad to move, X to
+  remove, Y to lock, and A and B to answer; Select and Escape still leave as before. The keys are unchanged.
+  The labels name the keys, or the pad's buttons after a pad was used.
+- **Compact list rows grow on a narrow phone.** The setup, index and hunter lists use rows up to 72 canvas
+  units tall (never under 56) where 56 units would be under 48 dp, judged by the reported density (an
+  unknown density keeps 56). Fewer rows then show; the lists scroll as before. The options keep 56, since
+  their tabs are laid out for eight rows. The canvas stays 600 units tall, so a phone under about 360 dp
+  tall still cannot reach 48 dp on every control (tabs, chips and buttons stay 56 or 72 units).
+- **Advanced UI, compact.** Beside the large BACK button, the carousel's chevrons are 56 by 72 units
+  (26 by 52 otherwise), and the stage trail's targets are 56 units tall. Its other sizes are unchanged.
+- **Text overlaps.** In the plain setup at the 4:3 size the earnings figure ran into the tranquilizer
+  label, and the observer label into DEPLOY (measured with the font's widths; a test now guards it). The
+  earnings now follow the budget meter, which is shorter, and the time, tranquilizer and observer boxes
+  are re-spaced to hold their labels and stop short of DEPLOY. The Advanced title was measured: the stage
+  trail never overlaps the hunter's name, which is hidden when the trail reaches it (a 4:3 window with
+  the World stage always hides it).
+- **Compact threshold stays 700 dp.** Phones and 7-inch handhelds (a canvas under 700 dp tall) get the compact
+  sizes; 10-inch tablets, about 800 dp, do not. The existing "DHC OS large menu text" option is now also
+  shown on Android and forces the compact sizes there (default off, the screen decides). There is no launcher
+  override: the option is the override.
+- **Suspend.** The original options screen is also saved when the app is suspended or closed on it, as the
+  terminal's already were. A hunt in progress is still not saved (2026-11-30, open question 17).
+- **Not covered:** display cutouts (the content has a 16-unit margin and no inset handling), CRT legibility
+  and the compact skin box need a device.
+
+## 2026-12-03 — All skins of a dinosaur in one radar colour
+
+Follows "Radar dots set in the Variant manager" above.
+
+- **Answer.** `[[settings.species.radar]]` takes `same_color = true` on a species ID (absent or false: off, so
+  recipes written before load and play unchanged). It is set by the Variant manager's "All skins have same radar
+  colour" box on each dinosaur, beside "Always show on radar"; a gendered pair writes it on both species. Like the
+  other radar answers it is presentation only and keeps schema 1: an older build warns about the unknown key and
+  its launcher drops it on save. On a skin's variant ID it does nothing and the build notes it.
+- **Build.** An active build writes `radarColorOf = N` into every other skin's `_RES.TXT` entry, `N` being the
+  built game's character index of the species' default skin (`c2_mods::species::radar`). Character indices are
+  already what the registry file (`SPECIES.TOML`, the cooked `_SPECIES.TXT`) relies on, and nothing after the
+  species answers reorders characters. The original engine ignores the key.
+- **Runtime** (`c2_core::game::radar::in_species_colour`, through `Hunt::radar_dot`, so the PC, Android, 3DS and
+  Wii U maps share it). The skin's own data still decides whether it shows and its "?"; the colour and kind come
+  from classifying the same animal with the default skin's resolved tuning, so the default's authored colour, its
+  own recipe dot colour, or its kind's colour (green picked, blue secret) is drawn. Resolving at hunt load, not at
+  build, keeps per-map, per-time and per-pick colours (`overwrite` blocks) correct. A tracker hit keeps its colour,
+  "No dot" on a skin still hides it, and where the default would show no dot the skin drops its own colour for its
+  kind's. A per-skin custom colour on another skin is overridden (the build notes it; the launcher greys that
+  picker); a custom colour on the default skin becomes the whole dinosaur's.
+- **Chosen without a decision needed.** Only the colour is shared, as asked; visibility and the "?" stay per skin,
+  since they change what the player can find, not how it looks. Revisit if the "?" should follow too.
+- **Limits.** As with the other radar keys, only games read through the Modder's Edition dialect (`mee::tune`)
+  read it; skins of the original dialect carry no radar colours. Model-only skins given an entry are copies of the
+  default entry, so they already share its authored colour, but not a recipe dot colour set on the default (the
+  copies are made before the radar answers; unchanged by this entry).
+- **Tests.** `game::radar::tests` (`in_species_colour`: visibility, "?", picked, default colour, hidden, tracker,
+  own dot overridden), `game::tests::wildlife` (through `Hunt::radar_dot`, self and missing references ignored),
+  `tests/radar_authored.rs` (the key reaches `Tuning`), `c2-mods` `species::radar::tests` (key written on the other
+  skins only, once on a rebuild, note for a skin ID and for an overridden skin colour, settings and recipe round
+  trip, schema 1, older entries default off), the launcher's radar picker test, and `docs_recipes.rs` over the new
+  example in `docs/RECIPES.md`.
+
+## 2026-12-04 — "Show secret dinosaurs on radar": default off
+
+- **What existed.** D61's "Secret dinos on radar" (`secret_radar`; `RadarPolicy`, `HuntOptions::secret_radar`, the lock `Lock::SecretRadar`, rows on PC, 3DS and Wii U) already hid exactly the blue dots when off, default on. It is reused; nothing was added beside it.
+- **Change.** The player-facing label is "Show secret dinosaurs on radar" (3DS keeps the short "Secret dinos radar" row; the `secret_radar` key and `Lock::SecretRadar` keep their names). The default is **off** everywhere: `HuntOptions`, `RadarPolicy::default()`, `PcSettings` (so Android), the 3DS settings and the Wii U `HuntChoice`. A settings file written by an earlier build stores `secret_radar = 1` explicitly and keeps it; files without the key, and new installs, are off. A recipe lock still fixes either value, and the launcher's lock starts at off as before.
+- **What a blue dot is.** Blue is the default colour of `RadarKind::Secret`: a huntable animal that is not picked and that nothing marks, plus a picked animal marked `radar = FALSE` (drawn blue so it reads apart from targets). Only that kind is suppressed when the setting is off. Green (picked), tracker colours, authored `radar = TRUE` (with its colour and "?"), the water setting, a species' `radarAlways` dot and a recipe dot colour are decided by their own rules and show in both modes. A dot colour only recolours a dot that exists, so it does not bring back a suppressed blue dot.
+- **All skins in one colour.** The skin shows per its own rules; its colour comes from the default skin's dot (`in_species_colour`). With the setting off, a default skin that would be blue has no dot, so a marked skin keeps its own visibility and "?" but draws the kind's default colour instead of the blue it would have borrowed; a skin nothing marks is hidden like its default.
+- **Tests.** `radar::tests::the_setting_defaults_off_and_blue_dots_follow_it`, `game::tests::wildlife` (default off, blue only when on, picked and tracked unaffected; the existing radar tests set it on explicitly), `c2-pc` `instance_rules` (default off, older file, round trip both values, lock). 3DS and Wii U compile against the same core.
+- **Follow-up.** The Wii U C menu and 3DS rows keep their wording; their on-device text and default need a hardware check.
+
+## 2026-12-04 — Weapon hands: the instance's rules outrank the player's file
+
+Replaces the order of 2026-11-21 (mods < recipe < player's `hands.txt`) with **mods' rules < the player's
+global `hands.txt` < the instance's rules** (`[[settings.hands]]`). The hands editor moves into the launcher
+(LAUNCHER-HANDS) and writes the instance's choices to the recipe, so what the instance's author set must win
+on every machine; the global file stays the player's default for models no instance names.
+
+- **The build marks the instance's entries.** `c2_mods::hands::push` writes them into the built `_HANDS.TXT`
+  with a `scope instance` line under the `model` line (`c2_formats::hands::Model::instance`,
+  `Hands::with_instance`). Older readers skip the unknown line. `Hands::with_user` leaves a marked entry as it
+  is and replaces only the unmarked (mods') ones, so the readers needed no new logic: `c2-pc` (`menu/specimens`
+  `hands_under`), `c2-vr` (`guns::overrides`) and the launcher's `hands::bake` (Android and Windows packages)
+  all go through it. A package therefore keeps the instance's entries and still gains the player's for other
+  models. Tests: `c2_formats::hands` (`the_instances_entry_is_marked_and_outranks_the_players`), `c2-mods`
+  `hands`, one test in each reader.
+- **The editor's own state.** The editor shows the game's mod rules, the global file and the instance's
+  entries separately (see the weapon list in `c2_mods::hands_list`); `hands.txt` is never changed by it. The
+  `c2-pc hands` command still edits `hands.txt`; for a model the instance names it says so and its edit has
+  no effect in that instance.
+- **Weapon matching.** The weapon list (`c2_mods::hands_list`) takes each menu weapon's `_RES.TXT` definition
+  through `MenuData::weapon_defs`, the code `c2-pc`'s specimens now call as well, so a gun in the editor is
+  the gun `c2-pc` shows and its model hash is the one the rules are looked up by.
+
+### The editor in the launcher (LAUNCHER-HANDS)
+
+- **One page, no second window.** The launcher's **Open editor...** / **Edit** / Options > Weapon hands...
+  open `recipe_edit/hands_view.rs` over `hands_session.rs` (state, tested without a window). The 3D view is
+  `c2_formats::portrait::render_view`, software, at most 900 pixels a side and redrawn only when the camera,
+  the rules or the hovered piece change; its per-pixel face id is the pick, so no second picking path. Speed is
+  unmeasured on large models. `c2-pc hands` stays, and edits `hands.txt`; the launcher's old Destination that
+  started it is gone.
+- **Writing.** **Use this one** writes the gun's whole rule set to the recipe draft, or removes the entry when
+  it equals the game's own rules (the mods'); nothing is written for an untouched gun with no entry. Guns are
+  keyed by the model file's hash, so guns sharing a file change together. Closing with changes not used asks;
+  Save and exit with such changes says they were left out. Importing while changes are unused is refused.
+- **Import.** `hands_import` plans an import (added, replaced, same, not in this instance) and applies it on
+  Apply; with the game's weapons not yet read nothing is left out, and the Advanced list marks entries the game
+  lacks once they are. A companion `<recipe stem>.hands.txt` is offered on **Import recipe...**. Files are read
+  to `hands::MAX_BYTES` / `MAX_RULES`, which every reader of `_HANDS.TXT` now applies.
+
+### Menu art instead of the model in DHC (`menu art`)
+
+- **Where the engine decides.** The DHC OS armoury shows a scoped gun (`optic` in `_RES.TXT`: a scope overlay
+  picture over the screen) by its menu picture, not its model (`Specimens::arms[k].scope`, read by
+  `prep_previews` and `flat_weapon`). The new rule reuses that path: `Specimens::menu_art(k)` is true for a
+  scoped gun or one whose rules say `menu art`, and both callers use it. The OPTICS fact still follows `optic`.
+- **A rule, not a setting.** `menu art` is a `Rule::MenuArt` line in `_HANDS.TXT` (`menu_art = true` in
+  `[[settings.hands]]`), so it takes the same road as the hand rules: the same precedence (mods < global
+  `hands.txt` < instance), the `scope instance` mark, `Hands::write`, Undo, Reset, Use this one, the gun's
+  status, import and export. It hides no face (`HandMask` ignores it). "Leave the engine default" is the
+  rule's absence: the box can force the picture on, not force a scoped gun's model on. A selection equal to
+  the mod rules writes no entry, as before.
+- **Readers.** `c2-pc` looks the rule up by the model file's hash when it reads the game
+  (`wants_menu_art`). `c2-vr` holds guns and has no menu picture, so it reads and ignores the rule; the
+  launcher's package bake carries it through the generic file write. Tests: `c2_formats::hands`
+  (`menu_art_is_a_rule_that_hides_nothing`), `c2-pc` `menu_art_follows_the_rules_by_the_files_hash`, the
+  launcher session's `menu_art_is_a_rule_with_undo_reset_and_use`.
+
+### Weapon hands editor: one Save; menu art in the armoury file (supersedes the Use this one / Next gun / Done flow)
+
+- **Save replaces the button flow.** Moving between guns is done by the list and keys, so the **Use this one** /
+  **Next gun** / **Done** button and Enter-moves-on are gone. One **Save** at the bottom right writes every
+  changed gun to the recipe draft (`Session::save_all`); it is the primary button only while `Session::dirty`,
+  dim otherwise, and Enter presses it only then. Entries equal to the game's own rules are removed, as before.
+  Status reads "changed, not saved"; Close and Save-and-exit warn about unsaved guns.
+- **Menu art, root cause.** The rule was written and read correctly (recipe, built `_HANDS.TXT`, hash lookup),
+  but only the armoury carousel honoured it. Opening a weapon's file (`update_file_view`) built the 3D
+  schematic from `Specimens::arm_model` regardless, so the model still showed. `arm_model` now returns none for
+  a gun the rules give menu art, and the file shows the picture. Scoped guns keep opening their schematic as
+  before. Tests: `c2-pc` `a_menu_art_entry_in_the_recipe_turns_the_armoury_file_to_the_picture`, the session's
+  `menu_art_reaches_the_built_hands_file_and_what_c2_pc_reads`. The list tags such guns `[menu art]`.
+
+
+### Wii U: menu Quit uses the HOME exit path; weapon sfTransparent faces are blended
+
+- **Quit.** The menu's Quit called `SYSLaunchMenu()` mid-session. The session then shut WHB graphics down (which
+  never unregisters its ProcUI release callback) and polled the console, so the system's RELEASE_FOREGROUND could
+  run `GX2DrawDone` after `GX2Shutdown`. That mechanism is a hypothesis: hardware logs after the change show Quit
+  from the title still needs a forced shutdown, so it was at most one contributor. Quit now calls
+  `lifecycle_request_exit()` (sets `lifecycle_exiting`, `lifecycle_self_exit`), resources are freed, and `main`
+  ends with `lifecycle_final_exit()` (below). Host test and a source guard keep `SYSLaunchMenu(` out of `main.c`.
+- **Final exit (supersedes the tail of the entry above; unverified on hardware).** Exit has not been verified on
+  any path. The persisted logs end before the tail (FS client removal, SD unmount, `ProcUIClearCallbacks`,
+  `ProcUIShutdown`, `WHBProcShutdown`, return from `main`), so the hang is somewhere there. libwhb only relaunches
+  HBL when the title id is HBL or Mii Maker (`sFromHBL`); under any other title (a .wuhb launched from the Wii U
+  menu may be one) the home menu is enabled and ProcUI expects the app to be told to exit. `lifecycle_final_exit()`
+  recomputes that decision (`lifecycle_from_hbl`), and for a menu Quit that was not preceded by EXITING and is not
+  from HBL it clears the callbacks, calls `SYSLaunchMenu()`, polls `ProcUIProcessMessages(TRUE)` (acknowledging
+  RELEASE_FOREGROUND) until EXITING, bounded to 10 s, then `ProcUIShutdown()`. HOME/EXITING and HBL paths are
+  unchanged. SD release on the way out is deferred to this function (`session_sd_release`) so `exit.log`, written on
+  its own FS client, can record each stage; the last persisted line is "before SD unmount", and later steps go to
+  OSReport only. `exit.log` is truncated by the first session of a run and holds the title id and `from_hbl`.
+- **Holo sights.** The original draws `sfTransparent` faces blended; the Wii U treated them as cutout only, so
+  holo-sight glass was opaque. Model faces now carry `vCutout` 2 (keyed and blended); `terrain.frag` outputs alpha
+  0x70/255 for it, as the PC and the 3DS do. The weapon's vertices are ordered with the solid and keyed faces first;
+  `c2_weapon_transparent_start()` marks where the blended ones begin, and `main.c` draws them second with source-alpha
+  blending and depth writes off. World objects ignore the alpha (blending stays off for them).
+
+## 2026-12-05 — Wii U: the scope frame model covers the screen
+
+- **Finding.** On hardware (vanilla and Fallen Kings sniper, no `SCOPE.RGBA`)
+  the frame model drew as a rounded rectangle of about 84% of the screen with
+  the world unmasked around it. The frame is modelled for the original's 4:3
+  camera (`RenderNearModel` with `CameraW` = 1.25 `VideoCX`, tan 0.8 across and
+  0.6 down, x3 in optic mode), where it fills the whole screen. The Wii U drew
+  it with the world's own camera (0.75 / 1.333 per depth, tan 1.333 / 0.75, a
+  wider view), which shrinks the frame to 0.6 across (0.8 with the 16:9
+  widening) and 0.8 down. The PC's view-matrix path has a different vertical
+  field, so its `widen` did not carry over.
+- **Fix.** `hunt_setup::gun_ndc_scale`: in optic mode the view model is
+  projected with the original's camera, stretched to the whole screen
+  (x 1.25 and y 1/0.6, per zoom), and the `widen` is dropped. The zoom is at
+  least the original's 3, so a dialect gun with a smaller zoom still covers
+  the view. Plain guns keep the world camera. Unit tests check the extent
+  against the original's projection. No black overlay fallback was added.

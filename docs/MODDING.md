@@ -131,6 +131,8 @@ know when answering:
   forbidden: it can be what a modpack wants. A species that already uses the
   skin's model cannot take it again (the model paths are compared with
   repeated slashes collapsed); Apply is disabled and the reason shown.
+- **An emptied dinosaur leaves the hunt menu.** When your answers move its only skin elsewhere, leave all its
+  skins out or stop it being picked, the build hides its menu entry. An animal moved into it keeps it listed.
 - **Saved answers are never rewritten.** "Answers to check" lists saved
   placements that mix sources or animals or repeat a model, and an identity
   answer that picks an animal otherwise than its own mod declares is listed
@@ -156,6 +158,49 @@ know when answering:
   or trophy groups.
 - **Answers for a mod you removed are kept.** The preview says once per mod
   "N answers kept for <mod>, not in this recipe".
+- **Field Guide class.** An ambient or aquatic species has a "Field Guide
+  class" picker, for the animals the guide files wrongly. By default ("From
+  the game") land ambients (AI 1 to 9) and water animals worth no points are
+  listed from the start, and water animals and waders (AI 30 to 34) worth
+  points are aquatic dinosaurs: found first, and counted on their maps. So a
+  wading Brachiosaurus can show as aquatic and a scoreless swimmer as
+  ambient wildlife. The recipe keeps your choice:
+  ```toml
+  [[settings.species.class]]
+  species = "genesis:aquatic:models/fish/fish.car"   # the species ID
+  guide = "aquatic"                                  # or "water_ambient", "ambient"
+  ```
+  | `guide` | Heading | Listed | Filter | Map's aquatic count |
+  |---|---|---|---|---|
+  | `aquatic` | AQUATIC | once found | aquatic | yes |
+  | `water_ambient` | AMBIENT WILDLIFE | from the start | aquatic | no |
+  | `ambient` | AMBIENT WILDLIFE | from the start | ambient | no |
+
+  Only the Field Guide changes: AI, spawns, score, trophies and your record
+  do not, and animals found before stay found. It needs the species registry
+  active and a new build (consoles: build and copy the game again; for now a
+  recipe with add-ons only gets no species answers on consoles). An answer
+  on a huntable animal, or for a species no longer in the recipe, does
+  nothing; the preview notes say so and the recipe keeps it. The built game
+  keeps the answers in `HUNTDAT/_GUIDE.TXT`: an older app ignores it and shows
+  the game's own classes, with everything else as before. An older launcher
+  drops the answer when it saves the recipe.
+- **Radar dots.** Each skin row has a "Radar dot" picker (the game's own, a
+  colour of your choice, or no dot), and each dinosaur has "Always show on
+  radar" and "All skins have same radar colour". With the last ticked, every
+  skin's dot takes the colour of the dinosaur's default skin (the game's, or
+  the one you set on that skin) instead of its own, such as an albino's
+  purple; whether a skin shows, and its "?", stay its own, and a tracker hit
+  keeps the tracker's colour. The other skins' colour pickers are then
+  greyed. The recipe keeps it on the species:
+  ```toml
+  [[settings.species.radar]]
+  id = "anachronous:menu:aerosteon"   # the species ID
+  same_color = true
+  ```
+  It needs the species registry active and a new build. It acts in games
+  that use the Modder's Edition `_RES.TXT` dialect, where skins carry radar
+  colours, on the PC, Android, 3DS and Wii U maps alike.
 - The `dhc-os*` recipes in `recipes/` are experimental; their species
   answers are not verified references.
 
@@ -220,7 +265,7 @@ writes one; add-on weapons are often too cheap next to the others):
 start = 500                 # a new hunter's points
 
 [[animals]]
-name = "Manospondylus"      # as the menu lists it; a second "Raptor" is "Raptor #2"
+name = "Manospondylus"      # the menu's name; the second "Raptor" is "Raptor #2"
 price = 400                 # roaming add-ons have no price of their own
 score = 45                  # basescore
 
@@ -295,9 +340,55 @@ features = []                   # reserved for exe-patch features
 ```
 
 ## Recipes
-A recipe (`recipes/*.toml`, format in `recipes/example.toml`) names each mod
-with its credit, URL and the SHA-256 of every file it uses, plus the load
-order, explicit conflict winners and optional text patches of our own.
+A recipe (`recipes/*.toml`) names each mod with its credit, URL and the
+SHA-256 of every file it uses, plus the load order, explicit conflict winners
+and optional text patches of our own.
+
+The complete format, every key, which tool applies what and troubleshooting are in
+[RECIPES.md](RECIPES.md); this section summarises.
+
+The format, with made-up mods and hashes (`recipe new`, below, writes a real
+one):
+```toml
+[recipe]
+id = "example"
+name = "Example pack"
+version = "0.1"              # your pack's version: free text, never compared
+schema = 1                   # the recipe file format; missing means 1
+base = "c2-vanilla"          # checked against bases/c2-vanilla.toml
+
+[[mods]]
+id = "example-raptors"
+credit = "Original Author"
+url = "https://example.com/mod-page"
+# folder = "Raptor Pack v2"  # optional: the folder name under --mods
+files = { "HUNTDAT/VELO2.CAR" = "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+[[mods]]
+id = "example-textures"
+credit = "Other Author"
+url = "https://example.com/textures"
+files = { "HUNTDAT/MENU/MENUM.TGA" = "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+[load_order]
+order = ["example-textures", "example-raptors"]
+
+# Both mods could provide the same file; this one picks the winner.
+[[resolve]]
+path = "HUNTDAT/MENU/MENUM.TGA"
+winner = "example-textures"
+
+# A _RES.TXT entry changed by two mods: keep one mod's version.
+# [[resolve]]
+# entry = "characters:Velociraptor"
+# winner = "example-raptors"
+
+# Our own small edit, applied after merging (a unified diff, path relative to
+# this file).
+# [[patches]]
+# target = "_RES.TXT"
+# patch = "patches/example/res-balance.patch"
+```
 
 ```
 # You: make a recipe from mods you have (pins every file they use)
@@ -306,21 +397,32 @@ cargo run --release -p c2-pc -- recipe new MOD_DIR... --base ../source/c2-origin
 cargo run --release -p c2-pc -- recipe verify ../recipes/my-pack.toml --base ../source/c2-original --mods DOWNLOADS
 cargo run --release -p c2-pc -- play ../source/c2-original --recipe ../recipes/my-pack.toml --mods DOWNLOADS
 ```
-`verify` finds each mod by its `folder` hint, a folder named like its id, or
-the folder whose files match the hashes, and lists every missing or different
-file with the URL to get it. Only the listed files are used, so a recipe
-builds the same game everywhere.
+`verify` finds each entry by its `folder` hint, a folder named like its id, or
+the folder whose files match the most hashes, and lists every missing or
+different file with the URL to get it. It checks the base game and file hashes
+only: a recipe that passes can still fail to build (an id in `load_order` that
+no mod has, a missing patch file, a weapon restriction naming no weapon), and
+`verify` does not report unknown keys. Run `recipe build` to check the rest.
 
-`[recipe] schema` is the recipe file format, an integer (missing means 1). A
-recipe with a newer schema than the build supports is refused with both
-numbers named; update the game to load it. `[recipe] version` is your own
-version of the pack, free text that is never compared. Keys the build does not
-read are ignored with a warning (in the log, and in `c2-cook`'s output), so an
-older build can still load a recipe written for a newer one; a mistyped key
-(`max_distnace` under `[settings.flee]`) shows up the same way. A top-level
-`[missions]` table is reserved: it is accepted, reported as not implemented,
-and ignored. Missions are written as
+An add-on is installed from its listed files only. An overlay or standalone game
+is used as a whole folder; the listed files are the ones checked.
+
+`[recipe] schema` is the recipe file format, an integer (missing means 1). Set
+3 for a lock on blood or the death animation; 2 for species scores, rarity,
+cross-mod links, merges, or a skin placed in another mod's species, left unused,
+or given its own entry from a template; otherwise 1. The launcher writes it for
+you. A recipe with a newer schema than the build supports is refused with both
+numbers named. `[recipe] version` is your own version of the pack, free text
+that is never compared. `recipe build`, `recipe preview`, `play --recipe` and
+`c2-cook --recipe` warn about each key they do not read (a mistyped
+`max_distnace` shows up this way); `[[variants]]` refuses unknown keys. A
+top-level `[missions]` table is reserved: accepted, reported as not
+implemented, and ignored. Missions are written as
 [`[[settings.world.missions]]`](#missions).
+
+The launcher lists only recipes that load. If an instance disappears after a
+hand edit, drop the file on the launcher window to see the error. The complete
+format is in [RECIPES.md](RECIPES.md).
 
 The launcher saves a recipe by editing the file in place: comments, key order
 and blank lines stay as written, a changed value keeps the comment beside it,
@@ -330,8 +432,8 @@ does not read are not kept when it saves.
 Building a recipe also checks its settings and warns, without changing the
 build, about values outside their range (they are clamped), names the built
 game does not have (areas, animals, weapons; those entries are skipped) and
-features the target platform lacks (variants on 3DS and Wii U, custom flee
-limits on Wii U and VR). Each warning names its key, for example
+features the target platform lacks (for example variant cards on the 3DS and
+Wii U). Each warning names its key, for example
 `settings.balance.animals[1].name`.
 
 A recipe can also hold the choices made for its game, so the launcher's
@@ -347,7 +449,21 @@ scope = "mobile"
 [settings.tuning]            # auto: the phone's only on an APK base alone
 shotgun = "pc"
 ```
-Unset values keep the launcher's choice. The launcher lists every recipe
+An unset `menu`, `three_ds_target` or `ice_age_title` keeps the launcher's
+current choice. Unset `offer_survival`, `advanced_dhc_ui`, `pictures`, `tuning`
+and balance mean off, automatic or no changes.
+
+These choices (and `[settings.balance]`) are applied by the launcher. `c2-pc`
+and `c2-cook` do not read them from a recipe: pass `--balance FILE` and
+`--offer-survival` to `c2-pc play` or `c2-cook`, and `--target` to `c2-cook`.
+`recipe build` does not apply a balance file.
+
+`c2-cook --recipe` also leaves out weapon restrictions and species answers. This
+includes a 3DS or Wii U build, made in the launcher, of a recipe without
+standalone games. To keep them, build the game with `c2-pc recipe build` and
+cook the built folder with `--game`.
+
+The launcher lists every recipe
 under `recipes/`, any folder deep. `recipes/instances/testing/` is ignored
 by git, for your own.
 
@@ -401,6 +517,13 @@ prefers_hunter = true        # with priority = "custom": goes for you before oth
   eating, resting or chasing something else scares it only within 4 cells.
 - A predator eating a kill stops when it is shot, hears a shot or notices
   the hunter.
+- A carnivore swimming when it kills does not eat. It bites once, if its model
+  has a bite clip that works in water, and swims on; the body sinks and is not
+  scavenged. A swimming scavenger bites once at a body it reaches and leaves.
+  A bite clip is one named `bite`, `chomp` or `attack` (`att`, `atk`) that is
+  not a leap, or the T-Rex's kill clip (`Tx_kill`). The original's other
+  carnivores have none. A Modder's Edition animal needs the clip listed
+  in its `_RES.TXT` entry (`jumpAnim`, a kill type's `eatAnim`, any other).
 - A body left by a predator is not a trophy and scores nothing. After a
   minute, once you can't see it, it comes back as a new animal of its kind
   somewhere out of sight, so the map's population stays the same. Animals
@@ -564,8 +687,12 @@ hunter = { eligible = true, time = 300 }   # quiet company makes it trusted, the
 
 Also on the recipe editor's Advanced tab (Settings > "Show the Advanced tab
 in the instance editor"), with the base game's parts (`[recipe.skip]`).
-Nothing set: the game plays as it was.
+Nothing set: the game plays as it was. The `blood` and `death_animation` locks
+need `schema = 3` in `[recipe]`.
 ```toml
+[recipe]
+schema = 3                       # needed for blood and death_animation
+
 [settings.rules]
 times = ["day", "night"]         # times of day the hunt menu offers; empty: all three
 hidden = ["T-Rex"]               # in the game, but not in the hunt menu
@@ -579,8 +706,15 @@ mobile_radar = true
 teleport = false
 all_huntable = false
 secret_dinos = 4                 # unpicked huntables per map (0: none)
-survival_budget = 500            # starting survival points (0: from menu prices)
-secret_radar = false             # "Secret dinos on radar": false is the original's radar visibility
+survival_budget = 500            # starting survival points (unset: from menu prices); set on the launcher's Base game page
+secret_radar = false             # "Show secret dinosaurs on radar": false (the default) is the original's radar visibility
+blood = false                    # no blood sprays or trails; kept in Play Vanilla
+death_animation = false          # black screen and the prompt at once; kept in Play Vanilla
+
+[settings.rules.survival]        # Modded and Hardcore survival (the launcher's Base game > Game modes)
+waves = "scripted"               # "budget" (default): bought from the budget; "scripted": the waves file
+animals = "vanilla"              # "both" (default), "vanilla" (stock) or "modded" (installed, not stock)
+hardcore = true                  # offer Hardcore survival (players can turn it off in game)
 
 [[settings.rules.areas]]
 area = "Vengar Peninsula"        # the area's name, as the balance editor lists it
@@ -601,15 +735,24 @@ areas = ["Vengar Peninsula"]     # empty: every area
   cells from the hunter, after the game's own secret dinos are counted, so
   they always come. The area caps count the picked animals only.
 - Areas and animals are named, not numbered, so the rules survive add-ons
-  being reordered. `Raptor #2` is the second animal named Raptor. Names the
-  built game doesn't have are skipped.
+  being reordered. `Raptor #2` is the second animal named Raptor. In `hidden`
+  it counts in the [game's menu order](#same-named-entries); in `secrets`,
+  among all the characters of `_RES.TXT`, which gives another number only if
+  an earlier character off the menu has the name too, or `_MENU.TXT` orders
+  the menu differently. Names the built game doesn't have are skipped.
 - The built game gets `HUNTDAT/_RULES.TXT` (areas by map name, `AREA3`).
-  PC, Android, 3DS and Wii U read it. The 3DS and Wii U lock only the
-  settings they have: mobile map, teleport, all dinos, multi ammo, advanced
-  observer and a survival budget above 0, plus dynamic time on the Wii U.
-  Secret dinos per map is PC and Android only. On the 3DS each secret animal is loaded
+  PC, Android, 3DS and Wii U read it (VR only its blood and death animation
+  locks). The 3DS and Wii U lock only the settings they have: blood, death
+  animation, mobile map, teleport, all dinos, multi ammo, advanced observer,
+  secret dinos on radar and a survival budget above 0, plus secret dinos per
+  map on the 3DS and dynamic time on the Wii U. On the 3DS each secret animal is loaded
   like a pick and takes memory; on the Wii U it takes a model slot, if one
   is free.
+- `blood` and `death_animation` hold in every mode and in Play Vanilla. A recipe
+  with either needs `[recipe] schema = 3`, which older launchers and tools refuse
+  to open. Left at a lower schema, an older launcher drops the locks on its next
+  save. They are settings, not tamper protection
+  ([RECIPE-SETTINGS.md](RECIPE-SETTINGS.md#locking-blood-and-the-death-animation)).
 - Ammo per weapon is on the Balance tab (`shots` in `[settings.balance]`).
 
 ### Standalone games
@@ -647,7 +790,7 @@ animal or weapon and let an add-on or a standalone game stand in for it.
 It works whatever the base is (Carnivores 2, the Modder's Edition, an APK
 build or a standalone game on its own), with add-ons and with standalone
 games combined beside it; it applies on PC, the 3DS and the Wii U. In the
-launcher: the instance editor's Base game page, "The base game's parts".
+launcher: the instance editor's Advanced page, "The base game's parts".
 ```toml
 [recipe]
 id = "my-instance"
@@ -694,11 +837,48 @@ combined game to a folder instead of playing it.
   mod's change to the `_RES.TXT` entry applies.
 - `[[patches]] target = "_RES.TXT"`, `patch = "patches/x.patch"`: a unified
   diff (`diff -u`, `git diff`) applied after merging; line endings don't
-  matter and hunks may have moved. Patches must sit inside the recipe folder.
+  matter and hunks may have moved. Patches must sit inside the recipe's
+  folder: a relative path to a file, with no `..`, drive, absolute path or
+  reserved name (`\` is read as `/`). A recipe naming any other path does
+  not load.
+- `base` names a file in `bases/` (`bases/<base>.toml`), without folders; a
+  recipe whose `base` is a path does not load.
+- The launcher's Import and Export copy a recipe with its patches and base
+  hash list. They stop, copying nothing, if a patch is already there with
+  other content, or if a link leads out of either folder.
 
 `base = "c2-vanilla"` is checked against `recipes/bases/c2-vanilla.toml`
-(hashes of every vanilla `HUNTDAT` file, from `recipe base`). A different
-game release only produces a warning.
+(hashes of every vanilla `HUNTDAT` file, from `recipe base`). The check reads
+the game alone (`--base`, or `play`'s game folder), before any `--overlay`:
+an overlay such as the Modder's Edition changes some of those files, so keep
+it in its own folder rather than copying it into the game. `c2-pc recipe
+verify`, `recipe build` and `play --recipe` stop at a different game unless
+`--accept-base` is given. An overlay is checked only when the recipe lists it
+in `[[overlays]]`, against the hashes pinned there. `recipe base` takes no
+`--overlay`. `c2-cook --recipe` makes the same check of `--game` and takes
+`--accept-base` too.
+
+A pinned overlay with missing or different files is refused unless
+`--accept-overlay ID` (the entry's `id`; repeatable) is given, for another
+release or your own edit of it. It covers only the folder named for that
+entry with `--mods ID=FOLDER`, which must hold at least one of the listed
+files and `HUNTDAT/_RES.TXT`; a folder found by searching a downloads folder
+is not accepted. `recipe verify` lists what differs:
+
+```
+cargo run --release -p c2-pc -- recipe verify my-pack.toml --base ../source/c2-original --mods DOWNLOADS --mods ID=FOLDER
+cargo run --release -p c2-pc -- recipe build my-pack.toml --base ../source/c2-original --mods DOWNLOADS --mods ID=FOLDER --accept-overlay ID --out DIR
+```
+
+The whole folder is then copied over the game, as a matching one is, so a
+file it lacks stays as the base game has it, or is absent. `recipe verify`,
+`recipe build`, `recipe preview`, `play --recipe` (`c2-pc` and `c2-vr`) and
+`c2-cook --recipe` take the flag. Accepting the base never accepts an overlay,
+nor the reverse, and add-ons and standalone games must always match.
+`c2-vr play` reads only the recipe's pinned overlays and its blood and death
+animation locks: it makes no base check and loads no add-on or standalone
+game.
+
 A recipe for Carnivores: Ice Age as the base game says `base = "ice-age"`
 (`recipe new ... --base-id ice-age`; `recipes/bases/ice-age.toml`, made with
 `recipe base --base ICE_AGE --id ice-age`).
@@ -747,7 +927,8 @@ max_distance = 40        # unset keys inherit the global value, then the default
   areas; a flight ends at the distance or duration cap unless the hunter is
   still closing in, and then by at most `chase_extension`.
 - Names are `_RES.TXT` names, case ignored. The built game gets
-  `HUNTDAT/_FLEE.TXT`, which the PC and 3DS engines read.
+  `HUNTDAT/_FLEE.TXT`, which PC, Android, 3DS, Wii U (with Bounded fleeing on in
+  Settings) and VR (`--bounded-flee`) read.
 - The launcher shows what the original does for each animal (no distance or
   duration limit; fear timers re-armed by closeness and noise) beside each
   field, whether or not custom limits are on.
@@ -970,6 +1151,9 @@ kills = [
   (none offered at the start); with `min_extraction_gap`, no exit far enough
   from an entry; missions with `[settings.world]` off.
 - Play Vanilla leaves the section out.
+- `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
+  `fixed_exit = true`) records where hunts on a course-style map should begin
+  and end. It is saved and built into `_WORLD.TXT`; no hunt reads it yet.
 
 **The mission editor.** Recipe editor, Advanced page, **Missions**: add a
 mission (it starts on the area the map editor shows, with every start and
@@ -984,9 +1168,11 @@ instance's missions would then be hidden.
 `[[settings.weapon_restrictions]]` fixes, per weapon, whether it may fire
 tranquilizer darts and whether its kills count as trophies. Unset, a weapon is
 as the game has it (both allowed). The build writes `c2rs_allow_tranq` and
-`c2rs_allow_trophy` into the weapon's `_RES.TXT` entry; a name that matches no
-weapon, or more than one, stops the build. Kept by Play Vanilla. The recipe
-editor's Advanced page has a row per weapon (**Weapon restrictions**).
+`c2rs_allow_trophy` into the weapon's `_RES.TXT` entry. A plain name is the first
+weapon of that name; `Pistol #2` is the second. A name that matches no weapon
+stops the build. Kept by Play Vanilla. `c2-cook --recipe` does not apply them
+(see [Recipes](#recipes)). The recipe editor's Advanced page has a row per
+weapon (**Weapon restrictions**).
 
 ```toml
 [[settings.weapon_restrictions]]
@@ -1017,6 +1203,7 @@ drop owner 1-23 26        ; hide faces whose vertices are all on these bones
 drop piece 4 7            ; hide these mesh pieces
 keep owner 5              ; show these bones' faces after all
 keep piece 2              ; show these pieces, whatever else says
+menu art                  ; the DHC armoury shows the menu picture, not the model
 ```
 
 A piece is a connected part of the mesh: faces that share a vertex, or
@@ -1025,32 +1212,52 @@ face. `c2-pc` logs each weapon's digest, what decided its mask and how many
 faces were hidden when its armoury file opens. Two mods that both ship
 `_HANDS.TXT` don't merge: the later one's file wins, as with any file.
 
-**The hands editor** picks pieces by clicking them. In the launcher it is an
-instance's **Options > Weapon hands...** (that instance's game, mods' weapons
-included); from a terminal:
+**The hands editor** picks pieces by clicking them. In the launcher it fills the
+instance editor's page: open it from the Advanced page (**Open editor...**, or **Edit**
+on an entry) or from an instance's **Options > Weapon hands...**. The guns of the
+instance's game (mods' weapons included) are listed in the game's order, each marked
+*in recipe*, *changed, not used* or *nothing recognised*. Hidden parts are tinted red;
+click a piece to hide or show it, drag to turn the model, right-drag to move it, wheel
+to zoom. **Undo**, **Reset** (the game's own rules for the model) and **Gun only**
+(the gun as the armoury draws it), and **Use gun menu art instead in DHC** (the armoury
+shows the gun's menu picture instead of its model, as it already does for scoped guns;
+kept as `menu art` / `menu_art = true`, with the same precedence as the hand rules) are above the view. Left and Right change gun, `1`-`9`
+and `0` pick guns 1-10 and `Shift`+digit guns 11-20 (not while a text field has focus).
+**Save** (bottom right, bright only while there are changes; Enter does it too) writes
+every changed gun to the instance (the recipe draft; the instance's own Save keeps it).
+Guns with the menu picture chosen are marked `[menu art]` in the list. Closing asks
+about guns changed and not saved. A choice equal
+to the game's own rules writes no entry, and guns that share one model file change
+together. The player's global `hands.txt` is never changed here; a gun with no entry in
+the instance starts from it.
+
+From a terminal the separate window is still there, and it edits the global file:
 
 ```
 c2-pc hands <GAME_DIR|HUNTDAT|WEAPONS dir|file.car>
 ```
 
-Hidden parts are tinted red. Click a piece to hide or show it; `H` shows the
+In it, click a piece to hide or show it; `H` shows the
 gun alone as the armoury draws it; `R` goes back to the game's rules for that
 model; `[` `]` change file; `N`/`P` and `Space` choose and play animations;
 drag to orbit, wheel to zoom. The window title names the piece under the
 cursor and its bones. Each change is saved at once to the player's own
 `hands.txt` in the data folder (`~/.local/share/c2rs` on Linux, `%APPDATA%\c2rs`
-on Windows), whose entry for a model replaces the game's `_HANDS.TXT` rules
-for it. Android and Windows packages built by the launcher carry these
-choices in their game's `_HANDS.TXT` (rebuild the package after editing).
-The editor also prints the model's lines; paste them into your mod's
-`HUNTDAT/_HANDS.TXT` to ship them.
+on Windows), whose entry for a model replaces the mods' `_HANDS.TXT` rules
+for it (an instance's own entries still win over it). Android and Windows
+packages built by the launcher carry these choices in their game's
+`_HANDS.TXT` (rebuild the package after editing). The editor also prints the
+model's lines; paste them into your mod's `HUNTDAT/_HANDS.TXT` to ship them.
 
-**In a recipe.** To share your choices with an instance, open its recipe
-editor's Advanced page, **Weapon hands**, and press **Add my weapon hands**:
-it copies your rules for the weapon models this instance uses (its add-ons'
-and its base game's) into the recipe, where each entry can be removed again.
-Everyone who builds or imports the recipe gets them on every platform, and
-**Export...** shares them. By hand:
+**In a recipe.** What you **Use** in the editor is kept in the recipe, where each
+entry can be edited or removed on the Advanced page. Everyone who builds or imports the
+recipe on PC or Android gets them, and **Export...** shares them. The 3DS and Wii U have
+no gun-only view and do not use them. **Import hands.txt...** adds the rules of a rules
+file (a mod's `_HANDS.TXT`; or drop a `.txt` on the editor) after a preview of what is
+added, replaced and left out as not in this instance; **From my global file** does the
+same with your `hands.txt`. A file is read to 4 MiB and 100,000 rules. **Import
+recipe...** offers a `<recipe name>.hands.txt` found beside the recipe (never a plain
+`hands.txt`). By hand:
 
 ```toml
 [[settings.hands]]
@@ -1059,13 +1266,16 @@ note = "HUNTDAT/WEAPONS/LEVER.CAR"          # for readers only
 keep_all = false                            # ignore what was recognised
 drop_pieces = [3, 4]
 keep_pieces = [1]
+menu_art = false                            # true: the armoury shows the menu picture
 drop_owners = []                            # bones, as `drop owner`
 keep_owners = []
 ```
 
-The build writes these into the game's `_HANDS.TXT`. For a model it names,
-the recipe's rules replace the mods' own; a player's `hands.txt` still goes
-over both. They change no hunt, so Play Vanilla keeps them.
+The build writes these into the game's `_HANDS.TXT`, each entry marked
+`scope instance`. The order, lowest first: the mods' own rules, the player's
+`hands.txt`, the recipe's. For a model the recipe names, its rules replace the
+others; the player's `hands.txt` replaces only the mods' rules, never the
+recipe's. They change no hunt, so Play Vanilla keeps them.
 
 ### DHC OS terminal rules
 
@@ -1111,8 +1321,18 @@ times = ["dawn", "day"]      # empty: every time the instance offers
   Android, 3DS (`c2-cook` packs it) and Wii U apply the island rules in the
   original menus too: a barred item is dimmed and can't be picked, changing
   the area drops what the new one doesn't issue, and a hunt with a barred
-  pick or time is refused. Wii U and VR have no terminal; VR ignores the
-  rules, and the build warns for both.
+  pick or time is refused. A [World](#worlds-map-groups)'s exclusives are the
+  exception: off their maps they are not listed at all. Wii U and VR have no
+  terminal; VR ignores the rules, and the build warns for both.
+
+#### Same-named entries
+
+Where animals or weapons share a name, `Rifle` is the first in the game's
+menu order and `Rifle #2` the second, as the balance editor lists them;
+roaming add-ons count after the menu's own animals. Every menu that applies
+island lists, World exclusives and `hidden` animals reads them that way,
+however it sorts its list and whichever entries it leaves out. The PC and
+Android menus list only the first animal of a name.
 
 #### Worlds (map groups)
 
@@ -1124,6 +1344,10 @@ listed under an automatic last World, **Other maps**. Set Worlds up in the
 recipe editor's Advanced page (**Worlds**, under the DHC OS terminal rules)
 or by hand:
 ```toml
+[settings.dhc]
+enabled = true                # without it nothing below applies
+other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
+
 [[settings.dhc.map_groups]]
 name = "Anachronous"          # the World's name in the menus
 color = "#46d9ff"             # its hologram's colour (unset: green)
@@ -1133,9 +1357,6 @@ maps = ["Vengar Peninsula"]   # more maps: area names or map names (AREA2)
 animals = ["Velociraptor"]    # only on this World's maps
 weapons = ["Crossbow"]        # only on this World's maps
 game_animals = true           # with game: all its hunt-menu animals too
-
-[settings.dhc]
-other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
 ```
 - A map belongs to one World. A map listed in two stays in the first, an
   animal or weapon claimed by two is the first's, and a World without maps
@@ -1147,5 +1368,10 @@ other_maps_color = "#5cff9d"  # the "Other maps" World's hologram (unset: green)
   the Worlds: a carousel of the same holographic globe in each World's
   colour, its maps and exclusives beside it. Choosing one limits the map
   carousel to its maps, and the dinosaur and gun carousels leave out what
-  the chosen map hides. The original menus, the plain terminal and the
-  3DS and Wii U still list hidden items as restricted.
+  the chosen map hides.
+- The other menus leave out what the picked map hides too: the plain DHC OS
+  terminal's tabs, the PC and Android original menus, and the 3DS and Wii U
+  menus. The rows, pages and scrolling cover only what is listed, and picks
+  the new map hides are dropped, and not paid for, when the map changes. A
+  survival, which brings its own map and animals, hides nothing. What a
+  map's island lists merely do not issue stays listed as restricted.

@@ -16,8 +16,10 @@ mod android;
 mod builds;
 mod dhc_hint;
 mod edit;
+mod hands_offer;
 mod home;
 mod menu;
+mod new_instance;
 mod play;
 mod recipes;
 mod screen;
@@ -25,6 +27,7 @@ mod settings;
 mod setup;
 pub(crate) mod standalones;
 mod storage;
+mod survival;
 mod three_ds;
 mod tuning;
 mod update_notice;
@@ -43,6 +46,9 @@ enum Tab {
     Balance,
     /// Experimental options, shown when enabled in Settings.
     Advanced,
+    /// The weapon hands editor, filling the page (opened from Advanced or
+    /// an instance's Options).
+    Hands,
     /// Building an instance: the platform, then its page.
     Build,
     Windows,
@@ -55,7 +61,7 @@ impl Tab {
     fn editing(self) -> bool {
         matches!(
             self,
-            Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced
+            Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced | Tab::Hands
         )
     }
 
@@ -88,6 +94,8 @@ struct View {
     /// Fix missing, while it runs.
     fixing: Option<home::Fixing>,
     dialog: Option<home::Dialog>,
+    /// A weapon hands file that came with an imported recipe, to preview.
+    hands_offer: Option<hands_offer::Offer>,
     /// The Install over adb confirmation is showing.
     adb_confirm: bool,
     /// The engine APK is older than its source: the source tree to rebuild it
@@ -251,16 +259,27 @@ fn game_blocker(game: Option<&Path>, instance: bool) -> Option<String> {
 
 impl Launcher {
     pub fn new(cc: &eframe::CreationContext<'_>, mode: Mode) -> Self {
-        let cfg = Config::load();
+        // Asked first: loading can set a broken file aside.
+        let new_player = update_notice::new_player(&crate::config::data_dir());
+        let (mut cfg, unread) = Config::load();
+        if new_player {
+            update_notice::mark_all_seen(&mut cfg.notices_seen);
+        }
         theme::set_look(cfg.look);
         style(&cc.egui_ctx);
         let pending = crate::publish::pending(&crate::config::data_dir());
-        let mut balance = crate::balance::Editor::load();
+        let unfinished = (!pending.is_empty()).then(|| format!("Unfinished install transactions: {}. Inspect data (new output) and previous (backup); close other launchers before recovery.", pending.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")));
+        let (mut balance, unread_balance) = crate::balance::Editor::load();
+        let notes: Vec<String> = unread
+            .into_iter()
+            .chain(unread_balance)
+            .chain(unfinished)
+            .collect();
         balance.mobile = cfg_mobile(&cfg);
         let ui = View {
             mode,
             tab: Tab::Instances,
-            note: (!pending.is_empty()).then(|| (format!("Unfinished install transactions: {}. Inspect data (new output) and previous (backup); close other launchers before recovery.", pending.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")), theme::red())),
+            note: (!notes.is_empty()).then(|| (notes.join("\n"), theme::red())),
             balance,
             recipe_page: None,
             recipe_edit: None,
@@ -268,6 +287,7 @@ impl Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             storage: Default::default(),
@@ -294,6 +314,11 @@ impl Launcher {
                         editor.values_read(*values);
                     }
                 }
+                Ok(crate::jobs::Completion::HandsWeapons(list)) => {
+                    if let Some(editor) = &mut self.ui.recipe_edit {
+                        editor.hands_weapons_read(list);
+                    }
+                }
                 Ok(crate::jobs::Completion::VariantCatalog(catalog)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.catalog_read(*catalog);
@@ -312,6 +337,12 @@ impl Launcher {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         let (kind, entry, dir) = *pinned;
                         editor.pinned(kind, entry, dir);
+                    }
+                }
+                Ok(crate::jobs::Completion::ReuseChecked(checked)) => {
+                    if let Some(editor) = &mut self.ui.recipe_edit {
+                        let (key, verdict) = *checked;
+                        editor.reuse_checked(key, verdict);
                     }
                 }
                 Ok(crate::jobs::Completion::Recipe(messages)) => {
@@ -358,8 +389,15 @@ impl Launcher {
 
     fn save(&mut self) {
         self.cfg.remember_builds();
-        if let Err(e) = self.cfg.store() {
-            self.ui.note = Some((format!("Settings not saved: {e}"), theme::red()));
+        let told = self.cfg.store();
+        self.report_save("Settings", told);
+    }
+
+    /// Shows what a settings save has to say, if anything.
+    fn report_save(&mut self, what: &str, saved: Result<Option<String>, String>) {
+        let told = saved.unwrap_or_else(|e| Some(format!("{what} not saved: {e}")));
+        if let Some(m) = told {
+            self.ui.note = Some((m, theme::red()));
         }
     }
 
@@ -383,6 +421,20 @@ impl Launcher {
         if let Some(r) = self.active_recipe() {
             ui.label(RichText::new(format!("Instance: {}", r.id())).color(theme::section()));
             help(ui, "Rebuilds from the saved recipe using the current tools and app. Output choices are remembered for this instance.");
+        }
+    }
+
+    /// Why a package build button is greyed out, in a sentence under it:
+    /// a task running, no saved instance in use, or no output folder.
+    fn build_blocker(&self, output_set: bool) -> Option<&'static str> {
+        if self.busy() {
+            Some("Waiting for the running task to finish.")
+        } else if self.active_recipe().is_none() {
+            Some("Choose a saved instance first (Home page).")
+        } else if !output_set {
+            Some("Choose an output folder first.")
+        } else {
+            None
         }
     }
 
@@ -440,6 +492,17 @@ impl Launcher {
             return;
         }
         let first = files[0].clone();
+        // A weapon hands file on the editor or the Advanced page: previewed.
+        if matches!(self.ui.tab, Tab::Hands | Tab::Advanced)
+            && first
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("txt"))
+        {
+            if let Err(msg) = e.hands_import_file(first) {
+                self.ui.note = Some((msg, theme::red()));
+            }
+            return;
+        }
         if first
             .extension()
             .is_some_and(|x| x.eq_ignore_ascii_case("apk"))
@@ -501,6 +564,9 @@ impl eframe::App for Launcher {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.close_window();
+        }
         self.poll_job();
         self.dropped(dropped);
         self.fix_step();
@@ -522,14 +588,10 @@ impl eframe::App for Launcher {
             if destination == crate::instances::Destination::PlayVanilla {
                 self.play_vanilla();
             }
-            if destination == crate::instances::Destination::WeaponHands {
-                self.weapon_hands();
-            }
             self.ui.tab = match destination {
                 crate::instances::Destination::Play
                 | crate::instances::Destination::PlayVr
-                | crate::instances::Destination::PlayVanilla
-                | crate::instances::Destination::WeaponHands => Tab::Instances,
+                | crate::instances::Destination::PlayVanilla => Tab::Instances,
                 crate::instances::Destination::Windows => Tab::Windows,
                 crate::instances::Destination::Android => Tab::Android,
                 crate::instances::Destination::ThreeDs => Tab::ThreeDs,
@@ -590,6 +652,11 @@ impl eframe::App for Launcher {
             .is_some_and(|e| e.reading() || e.working());
         let enabled = !self.busy() || editor_job;
         egui::CentralPanel::default().show(ui, |ui| {
+            // The hands editor fills the page and scrolls its own lists.
+            if self.ui.tab == Tab::Hands {
+                ui.add_enabled_ui(enabled, |ui| self.page(ui));
+                return;
+            }
             egui::ScrollArea::vertical()
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .auto_shrink(false)
@@ -598,6 +665,7 @@ impl eframe::App for Launcher {
                 });
         });
         self.dialogs(&ctx);
+        self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
     }
 }
@@ -609,6 +677,7 @@ impl Launcher {
             Tab::Instances => self.instances_tab(ui),
             Tab::Settings => self.settings_tab(ui),
             Tab::BaseGame | Tab::AddOns | Tab::Balance | Tab::Advanced => self.edit_tab(ui),
+            Tab::Hands => self.hands_tab(ui),
             Tab::Build => self.build_pick_tab(ui),
             Tab::Windows => self.windows_tab(ui),
             Tab::Android => self.android_tab(ui),

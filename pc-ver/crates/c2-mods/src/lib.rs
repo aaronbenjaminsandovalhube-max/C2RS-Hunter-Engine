@@ -4,12 +4,14 @@
 
 pub mod balance;
 pub mod behavior;
+mod char_range;
 pub mod classic;
 pub mod detect;
 pub mod dhc;
 pub mod ecosystem;
 pub mod flee;
 pub mod hands;
+pub mod hands_list;
 pub mod hunt;
 pub mod hunter;
 pub mod ice_age;
@@ -41,6 +43,7 @@ pub mod table_merge;
 mod triassic;
 pub mod validate;
 pub mod variants;
+mod walk;
 mod weapon_merge;
 pub mod weapon_rules;
 pub mod world;

@@ -11,10 +11,19 @@
 //! ```toml
 //! [settings.rules]
 //! times = ["day"]                 # empty: dawn, day and night
+//! hidden = ["Tyrannosaurus Rex"]  # not in the hunt menu; still a secret
+//! scuba_gear = true               # the gear page offers scuba gear
+//! advanced_dhc_ui = true          # the launcher's "Advanced DHC OS UI: Always On"
 //!
 //! [settings.rules.locks]          # fixed, and hidden from the in-game menus
 //! dynamic_time = false
 //! secret_dinos = 4
+//! survival_budget = 500           # survival's starting points (the launcher's)
+//!
+//! [settings.rules.survival]       # the launcher's survival setup
+//! waves = "scripted"              # Modded and Hardcore: "budget" (default) or "scripted"
+//! animals = "vanilla"             # their animals: "both" (default), "vanilla" or "modded"
+//! hardcore = true                 # Hardcore survival offered
 //!
 //! [[settings.rules.areas]]
 //! area = "Vengar Peninsula"
@@ -24,11 +33,6 @@
 //! animal = "Tyrannosaurus Rex"
 //! count = 2
 //! areas = ["Vengar Peninsula"]    # empty: every area
-//!
-//! [settings.rules]
-//! hidden = ["Tyrannosaurus Rex"]  # not in the hunt menu; still a secret
-//! scuba_gear = true               # the gear page offers scuba gear
-//! advanced_dhc_ui = true          # the launcher's "Advanced DHC OS UI: Always On"
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -62,7 +66,78 @@ pub struct Rules {
     /// Presentation only: it is not a lock and turns on no rule.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub advanced_dhc_ui: bool,
+    /// Survival's setup (the launcher's Game modes > Survival mode); the
+    /// starting budget is `locks.survival_budget`.
+    #[serde(skip_serializing_if = "Survival::is_default")]
+    pub survival: Survival,
 }
+
+/// `[settings.rules.survival]`: how Modded and Hardcore survival are set up
+/// (Classic is always the same). Missing keys: the game as it was.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Survival {
+    /// `budget` (random from a starting budget) or `scripted` (the
+    /// instance's waves file).
+    #[serde(with = "waves_key", skip_serializing_if = "is_default")]
+    pub waves: fmt::SurvivalWaves,
+    /// `both`, `vanilla` (stock animals) or `modded` (installed non-stock).
+    #[serde(with = "animals_key", skip_serializing_if = "is_default")]
+    pub animals: fmt::SurvivalAnimals,
+    /// Hardcore survival offered (the player can turn it off in game).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hardcore: bool,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+impl Survival {
+    pub fn is_default(&self) -> bool {
+        *self == Survival::default()
+    }
+
+    /// The file's form.
+    pub fn to_format(self) -> fmt::SurvivalSetup {
+        fmt::SurvivalSetup {
+            waves: self.waves,
+            animals: self.animals,
+            hardcore: self.hardcore,
+        }
+    }
+}
+
+/// A value kept by its key (`SurvivalWaves::key`, `SurvivalAnimals::key`).
+macro_rules! key_serde {
+    ($module:ident, $ty:ty, $what:literal) => {
+        mod $module {
+            use serde::{de::Error, Deserialize, Deserializer, Serializer};
+
+            pub fn serialize<S: Serializer>(v: &$ty, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(v.key())
+            }
+
+            pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<$ty, D::Error> {
+                let k = String::deserialize(d)?;
+                <$ty>::from_key(&k).ok_or_else(|| {
+                    let all: Vec<&str> = <$ty>::ALL.iter().map(|v| v.key()).collect();
+                    D::Error::custom(format!("{} {k:?}: one of {}", $what, all.join(", ")))
+                })
+            }
+        }
+    };
+}
+key_serde!(
+    waves_key,
+    c2_formats::rules::SurvivalWaves,
+    "survival waves"
+);
+key_serde!(
+    animals_key,
+    c2_formats::rules::SurvivalAnimals,
+    "survival animals"
+);
 
 /// Settings fixed by the instance; `None`: the player's own.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +161,12 @@ pub struct Locks {
     pub survival_budget: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secret_radar: Option<bool>,
+    /// Blood sprays and trails. Kept in Play Vanilla ([`Lock::CONTENT`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blood: Option<bool>,
+    /// The death camera. Kept in Play Vanilla ([`Lock::CONTENT`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death_animation: Option<bool>,
 }
 
 /// One locked setting's value, as the file keeps it.
@@ -111,6 +192,17 @@ impl Locks {
             Lock::SecretDinos => LockValue::Number(&mut self.secret_dinos),
             Lock::SurvivalBudget => LockValue::Number(&mut self.survival_budget),
             Lock::SecretRadar => LockValue::Switch(&mut self.secret_radar),
+            Lock::Blood => LockValue::Switch(&mut self.blood),
+            Lock::DeathAnimation => LockValue::Switch(&mut self.death_animation),
+        }
+    }
+
+    /// Only the locks Play Vanilla keeps ([`Lock::CONTENT`]).
+    pub fn content(&self) -> Locks {
+        Locks {
+            blood: self.blood,
+            death_animation: self.death_animation,
+            ..Locks::default()
         }
     }
 
@@ -195,6 +287,7 @@ impl Rules {
                 .collect(),
             hunt: Default::default(),
             survival: false,
+            survival_setup: self.survival.to_format(),
             scuba: self.scuba_gear,
             advanced_dhc_ui: self.advanced_dhc_ui,
         }
@@ -313,6 +406,50 @@ mod tests {
         assert!(!r.is_empty(), "the file is written");
     }
 
+    /// The launcher's survival setup reaches the rules file; a recipe
+    /// without it is the game as it was and writes nothing.
+    #[test]
+    fn the_survival_setup_round_trips_and_reaches_the_rules_file() {
+        let r: Rules = toml::from_str(
+            "[locks]\nsurvival_budget = 400\n\
+             [survival]\nwaves = \"scripted\"\nanimals = \"modded\"\nhardcore = true\n",
+        )
+        .expect("recipe");
+        let want = Survival {
+            waves: fmt::SurvivalWaves::Scripted,
+            animals: fmt::SurvivalAnimals::Modded,
+            hardcore: true,
+        };
+        assert_eq!(r.survival, want);
+        let f = r.to_format(&[]);
+        assert_eq!(f.survival_setup, want.to_format());
+        assert_eq!(f.locks, [(Lock::SurvivalBudget, 400)]);
+        assert_eq!(fmt::Rules::parse(f.to_text().as_bytes()), f);
+        let text = toml::to_string(&r).expect("toml");
+        assert!(text.contains("[survival]") && text.contains("waves = \"scripted\""));
+        assert_eq!(toml::from_str::<Rules>(&text).expect("again"), r);
+        // Each value alone.
+        for animals in fmt::SurvivalAnimals::ALL {
+            let one = Rules {
+                survival: Survival {
+                    animals,
+                    ..Survival::default()
+                },
+                ..Rules::default()
+            };
+            let text = toml::to_string(&one).expect("toml");
+            assert_eq!(toml::from_str::<Rules>(&text).expect("again"), one);
+        }
+        // A recipe from before: defaults, no `[survival]` written, no file.
+        let old: Rules = toml::from_str("[locks]\nteleport = true\n").expect("recipe");
+        assert!(old.survival.is_default());
+        assert!(!toml::to_string(&old).expect("toml").contains("survival"));
+        assert!(Rules::default().is_empty());
+        // A bad value is reported, naming the choices.
+        let bad = toml::from_str::<Rules>("[survival]\nwaves = \"never\"\n");
+        assert!(bad.is_err_and(|e| e.to_string().contains("budget, scripted")));
+    }
+
     #[test]
     fn area_titles_become_map_names_in_the_built_game() {
         let mut m = MemBackend::new();
@@ -362,5 +499,32 @@ mod tests {
         assert_eq!(old.locks.secret_radar, None);
         assert!(!old.to_format(&[]).is_locked(Lock::SecretRadar));
         assert!(Rules::default().is_empty());
+    }
+
+    #[test]
+    fn the_blood_and_death_animation_locks_reach_the_rules_file() {
+        let r: Rules =
+            toml::from_str("[locks]\nblood = false\ndeath_animation = false\nteleport = true\n")
+                .expect("recipe");
+        let f = r.to_format(&[]);
+        assert_eq!(
+            f.locks,
+            [
+                (Lock::Teleport, 1),
+                (Lock::Blood, 0),
+                (Lock::DeathAnimation, 0)
+            ]
+        );
+        assert_eq!(fmt::Rules::parse(f.to_text().as_bytes()).locks, f.locks);
+        let text = toml::to_string(&r).expect("toml");
+        assert_eq!(toml::from_str::<Rules>(&text).expect("again"), r);
+        assert_eq!(
+            r.locks.content().list(),
+            [(Lock::Blood, 0), (Lock::DeathAnimation, 0)]
+        );
+        // Alone, they write the file; unlocked, nothing.
+        let on: Rules = toml::from_str("[locks]\nblood = true\n").expect("recipe");
+        assert!(!on.is_empty());
+        assert_eq!(on.to_format(&[]).locks, [(Lock::Blood, 1)]);
     }
 }

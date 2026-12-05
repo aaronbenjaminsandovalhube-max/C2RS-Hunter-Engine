@@ -44,6 +44,7 @@ impl Character {
         self.afraid_time = 0;
         self.blood_ttime = 0;
         self.blood_time = 0;
+        self.dead_ms = 0;
         self.lookx = self.alpha.cos();
         self.lookz = self.alpha.sin();
         if let Some(m) = &species.mee {
@@ -226,7 +227,8 @@ impl Character {
         let mut dalpha = 15.0f32;
         let mut afound = alpha;
         let mut maxp = 16;
-        if path(self) == 0 {
+        // A direct survival wave's: every way is free.
+        if self.direct_wave || path(self) == 0 {
             self.no_way_cnt = 0;
             return;
         }
@@ -291,6 +293,12 @@ impl Character {
         wc: bool,
         avoid: &[Region],
     ) {
+        // A direct survival wave's: through trees, rocks and slopes.
+        if self.direct_wave {
+            self.pos[0] += dx;
+            self.pos[2] += dz;
+            return;
+        }
         let collides = |p: &mut [f32; 3]| check_place_collision2_avoid(area, p, wc, avoid);
         let mut p = self.pos;
         if collides(&mut p) {

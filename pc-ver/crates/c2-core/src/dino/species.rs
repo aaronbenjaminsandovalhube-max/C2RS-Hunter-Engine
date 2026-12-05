@@ -95,6 +95,20 @@ pub struct Tuning {
     pub radar_rgb: Option<[u8; 3]>,
     /// `Mystery = TRUE`: drawn as a "?" on the radar.
     pub mystery: bool,
+    /// `radarDotR/G/B` (this rewrite's, written by the species registry's
+    /// radar choices): the colour of whatever dot the animal gets, in place
+    /// of the data's or the kind's own. Not a tracker's.
+    pub radar_dot_rgb: Option<[u8; 3]>,
+    /// `radarHide = TRUE`: never on the radar, whatever the settings, the
+    /// tracker or the picks say.
+    pub radar_hide: bool,
+    /// `radarAlways = TRUE`: on the radar (when alive) even without the
+    /// radar equipment.
+    pub radar_always: bool,
+    /// `radarColorOf = N` (this rewrite's, written for a species whose
+    /// skins all share one radar colour): the character index of the
+    /// species' default skin, whose colour this skin's dot takes.
+    pub radar_color_of: Option<usize>,
     /// The dialect's own AI number (`info.ai` holds the family it runs as).
     pub mee_ai: Option<i32>,
     /// The AI number the animal's own game gives it, where its rules were
@@ -104,6 +118,9 @@ pub struct Tuning {
     pub source_ai: Option<i32>,
     /// Fish / mosasaur depth limits (`mindepth`, `maxdepth`).
     pub depth: Option<(i32, i32)>,
+    /// The dialect's tables bind a trophy spot to it (`tropgroup`,
+    /// `tropinfo`: the engine's `DinoInfo.trophy`).
+    pub trophy_spot: bool,
 }
 
 impl Tuning {
@@ -191,6 +208,8 @@ pub struct Species {
     /// The model's reach from its origin, in world units (vertices `* 2`):
     /// how far the death camera stands back from a big killer.
     pub size: f32,
+    /// The model's clips a swimming kill can be shown with.
+    pub bites: super::predation::water::BiteClips,
 }
 
 impl Species {
@@ -223,6 +242,7 @@ impl Species {
             anifx,
             stock_ai,
             size,
+            bites: super::predation::water::BiteClips::read(car),
         }
     }
 

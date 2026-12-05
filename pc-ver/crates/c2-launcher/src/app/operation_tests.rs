@@ -1,7 +1,11 @@
 //! The launcher's screens and entry points, without game data.
 use super::*;
 
-fn launcher() -> Launcher {
+mod accepted_base;
+mod first_run;
+mod overlay;
+
+pub(super) fn launcher() -> Launcher {
     Launcher {
         cfg: Config::default(),
         ui: View {
@@ -15,6 +19,7 @@ fn launcher() -> Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             storage: Default::default(),
@@ -35,7 +40,6 @@ fn all_entry_points_keep_the_current_job_and_pending_result() {
     app.add_addons(vec!["input.zip".into()]);
     app.play();
     app.play_vr();
-    app.weapon_hands();
     app.build_3ds();
     app.build_wiiu();
     app.build_windows();
@@ -66,6 +70,7 @@ fn all_tabs_render_without_game_data() {
         Tab::AddOns,
         Tab::Balance,
         Tab::Advanced,
+        Tab::Hands,
         Tab::Build,
         Tab::Windows,
         Tab::Android,
@@ -209,7 +214,11 @@ fn a_standalone_instance_never_takes_the_game_tabs_overlays() {
     assert_eq!(app.recipe_game_with_overlays(&u), [triassic, own]);
     // A Carnivores 2 instance combining standalones still takes them.
     app.cfg.base = Some(c2.clone());
-    let combo = recipe("combo", "c2-vanilla", "[[standalones]]\nid = 'tri'\n");
+    let combo = recipe(
+        "combo",
+        "c2-vanilla",
+        "[[standalones]]\nid = 'tri'\n[standalones.files]\n'HUNTDAT/X.CAR' = 'sha256:00'\n",
+    );
     let u = used(combo, &c2, None);
     assert_eq!(app.recipe_game_with_overlays(&u), [c2, mee]);
 }
@@ -262,6 +271,22 @@ fn android_warns_about_a_base_game_with_no_game_data() {
     assert!(app.android_base_problem(&used(Some(pc))).is_none());
     assert!(app.android_base_problem(&used(None)).is_some());
     assert!(app.android_base_problem(&used(Some(apk))).is_none());
+}
+
+#[test]
+fn a_greyed_build_button_says_why() {
+    let mut app = launcher();
+    app.cfg.recipe = None;
+    assert!(app.build_blocker(true).unwrap().contains("instance"));
+    app.cfg.recipe = Some(RecipeUse {
+        path: PathBuf::from("r.toml"),
+        game: None,
+        overlays: None,
+        folders: Default::default(),
+        on: true,
+    });
+    assert!(app.build_blocker(false).unwrap().contains("output folder"));
+    assert!(app.build_blocker(true).is_none());
 }
 
 /// Play Vanilla, Remove and Restore defaults are separate operations: only

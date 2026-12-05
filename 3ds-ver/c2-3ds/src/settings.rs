@@ -42,7 +42,7 @@ pub struct Settings {
     /// too, which their makers left out of it to be come across on their
     /// own maps; off, they only roam there.
     pub all_huntable: bool,
-    /// "Secret dinos on radar": on by default; off is the original's radar.
+    /// "Show secret dinosaurs on radar": off by default (the original's radar); on adds blue dots.
     pub secret_radar: bool,
     /// Testing: hunts never run short of points (the save's score is kept
     /// as it is; owner, 2026-11-01).
@@ -160,7 +160,7 @@ impl Default for Settings {
             teleport: false,
             hints: false,
             all_huntable: false,
-            secret_radar: true,
+            secret_radar: false,
             test_points: false,
             tree_sprites: false,
             bounded_flee: false,

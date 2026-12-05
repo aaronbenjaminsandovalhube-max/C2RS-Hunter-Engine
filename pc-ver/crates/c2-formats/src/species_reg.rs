@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! version 1
-//! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty> [<base name> <base ai or empty>]
+//! char    <index> <token> <aliases: a,b or -> <animal> <skin or empty> [<base name> <base ai or empty> [guide=<class>]]
 //! group   <skins|rarity|link|unused> <owner index> <label> <animal>
 //! member  <index> <token> <flags: o s i, or -> <skin>
 //! weights <index>:<weight> ...
@@ -18,7 +18,11 @@
 //! skin    <id> <aliases: a|b or -> <model file> <name> [secret] [menu=<slot>]
 //! ```
 //!
-//! `char` names a character for the hunter's record and its trophies.
+//! `char` names a character for the hunter's record and its trophies;
+//! `guide=<aquatic|water_ambient|ambient>` is the Field Guide class the
+//! recipe set for its species ([`GuideClass`]; empty base fields come before
+//! it when the base is unknown). Readers before it read the line's first
+//! eight fields only and ignore it.
 //! `group` starts a skin group: each spawn of the owner draws one of the
 //! members by the weights (a map's own, else the group's) from the herd's
 //! skin stream. Member flags: `o` it also spawns by its own rules, `s` it
@@ -38,6 +42,8 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
+
+pub use crate::guide_class::GuideClass;
 
 pub const PATH: &str = "HUNTDAT/_SPECIES.TXT";
 pub const VERSION: u32 = 1;
@@ -98,6 +104,10 @@ pub struct Character {
     /// The block's own name and AI with no area, time or pick applied (the
     /// P4 record guard's base). `None`: unknown, so the guard is skipped.
     pub base: Option<Base>,
+    /// The Field Guide class the recipe set for its species
+    /// (`_GUIDE.TXT`, [`crate::guide_class`]). `None`: the guide's own
+    /// rule.
+    pub guide: Option<GuideClass>,
 }
 
 impl Registry {
@@ -218,13 +228,19 @@ impl Registry {
                     .collect::<Vec<_>>()
                     .join(",")
             };
-            let base = c.base.as_ref().map_or(String::new(), |b| {
+            let mut base = c.base.as_ref().map_or(String::new(), |b| {
                 format!(
                     "\t{}\t{}",
                     clean(&b.name),
                     b.ai.map_or(String::new(), |a| a.to_string())
                 )
             });
+            if let Some(class) = c.guide {
+                if base.is_empty() {
+                    base.push_str("\t\t");
+                }
+                base.push_str(&format!("\tguide={}", class.word()));
+            }
             out.push_str(&format!(
                 "char\t{}\t{}\t{aliases}\t{}\t{}{base}\n",
                 c.index,
@@ -333,7 +349,15 @@ impl Registry {
                             .map(|t| t.parse::<u64>().map_err(|_| bad()))
                             .collect::<Result<_, _>>()?,
                     };
+                    let guide = f
+                        .get(8..)
+                        .unwrap_or_default()
+                        .iter()
+                        .find_map(|t| t.strip_prefix("guide="))
+                        .map(|w| GuideClass::from_word(w).ok_or_else(bad))
+                        .transpose()?;
                     out.characters.push(Character {
+                        guide,
                         index: num(1)?,
                         token: token(2)?,
                         aliases,
@@ -474,6 +498,77 @@ mod tests {
     }
 
     #[test]
+    fn a_guide_class_reads_back_with_or_without_a_base() {
+        let with = |base: Option<Base>, guide| Character {
+            index: 1,
+            animal: "Fish".into(),
+            base,
+            guide,
+            ..Default::default()
+        };
+        let base = Base {
+            name: "Fish".into(),
+            ai: None,
+        };
+        let r = Registry {
+            characters: vec![
+                with(None, Some(GuideClass::Aquatic)),
+                with(Some(base.clone()), Some(GuideClass::WaterAmbient)),
+                with(Some(base.clone()), Some(GuideClass::Ambient)),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(Registry::parse(&r.to_text()), Ok(r));
+        // Without a class the line is as before.
+        let plain = Registry {
+            characters: vec![with(None, None), with(Some(base), None)],
+            ..Default::default()
+        };
+        let text = plain.to_text();
+        assert!(text.contains("char\t1\t0\t-\tFish\t\n"), "{text}");
+        assert!(text.contains("char\t1\t0\t-\tFish\t\tFish\t\n"), "{text}");
+        assert!(Registry::parse("version\t1\nchar\t1\t5\t-\tX\t\t\t\tguide=fish\n").is_err());
+    }
+
+    /// Console apps from before the field read a `char` line's fields by
+    /// place, the first eight at most: with a class those are what they were,
+    /// absent base fields being empty.
+    #[test]
+    fn a_guide_class_leaves_the_fields_older_readers_take() {
+        let base = Some(Base {
+            name: "Fish".into(),
+            ai: Some(31),
+        });
+        for base in [None, base] {
+            let mut r = Registry {
+                characters: vec![Character {
+                    index: 3,
+                    token: 7,
+                    aliases: vec![8],
+                    animal: "Fish".into(),
+                    skin: "base:fish.car".into(),
+                    base,
+                    guide: None,
+                }],
+                ..Default::default()
+            };
+            let fields = |r: &Registry| -> Vec<String> {
+                let text = r.to_text();
+                let line = text.lines().find(|l| l.starts_with("char")).unwrap_or("");
+                let mut f: Vec<String> = line.split('\t').map(str::to_string).collect();
+                f.resize(f.len().max(8), String::new());
+                f
+            };
+            let before = fields(&r);
+            r.characters[0].guide = Some(GuideClass::Aquatic);
+            let after = fields(&r);
+            assert_eq!(before.len(), 8);
+            assert_eq!(after[..8], before[..]);
+            assert_eq!(after[8..], ["guide=aquatic".to_string()]);
+        }
+    }
+
+    #[test]
     fn the_text_form_round_trips() {
         let r = Registry {
             characters: vec![Character {
@@ -486,6 +581,7 @@ mod tests {
                     name: "Stegosaurus (F)".into(),
                     ai: Some(10),
                 }),
+                guide: None,
             }],
             groups: vec![
                 Group {

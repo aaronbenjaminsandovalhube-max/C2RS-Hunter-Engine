@@ -23,9 +23,10 @@ fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
     std::fs::write(h.join("X.CAR"), b"model").expect("car");
     let plain = "[recipe]\nid = \"sa\"\n\n\
                  [[settings.weapon_restrictions]]\nname = \"Pistol\"\nallow_trophy = false\n\n\
-                 [settings.rules]\ntimes = [\"day\", \"night\"]\nhidden = [\"Velociraptor\"]\n";
+                 [settings.rules]\ntimes = [\"day\", \"night\"]\nhidden = [\"Velociraptor\"]\n\n\
+                 [settings.rules.locks]\nblood = false\ndeath_animation = false\n";
     let advanced = format!(
-        "{plain}\n[settings.rules.locks]\nteleport = true\nsecret_dinos = 3\n\n\
+        "{plain}teleport = true\nsecret_dinos = 3\n\n\
          [settings.predation]\nenabled = true\n\n[settings.flee]\nenabled = true\n\n\
          [settings.behavior.awareness]\nenabled = true\n"
     );
@@ -45,6 +46,7 @@ fn build(recipe: &Path, game: &Path, out: &Path, classic: bool) {
         None,
         out,
         true,
+        &[],
         classic,
         None,
     )
@@ -91,12 +93,16 @@ fn the_classic_pack_leaves_out_the_enhanced_rules_only() {
         assert!(e.contains_key(p), "the enhanced pack has {p}");
         assert!(!c.contains_key(p), "the classic pack has {p}");
     }
-    // The rules file: the times of day and hidden animals, no locks.
+    // The rules file: the times of day, hidden animals, and the locks on
+    // blood and the death animation; no other lock.
     let rules =
         |t| c2_formats::rules::Rules::parse(&file(t, c2_formats::rules::PATH).unwrap_or_default());
     let (er, cr) = (rules(&e), rules(&c));
-    assert!(!er.locks.is_empty());
-    assert!(cr.locks.is_empty(), "{cr:?}");
+    use c2_formats::rules::Lock;
+    let content = [(Lock::Blood, 0), (Lock::DeathAnimation, 0)];
+    assert!(er.locks.len() > content.len(), "{er:?}");
+    assert!(er.locks.ends_with(&content), "{er:?}");
+    assert_eq!(cr.locks, content, "{cr:?}");
     assert!(cr.huntable.is_empty() && cr.secrets.is_empty());
     assert_eq!((cr.times, &cr.hidden), (er.times, &er.hidden));
     assert_eq!(cr.hidden, ["Velociraptor"]);

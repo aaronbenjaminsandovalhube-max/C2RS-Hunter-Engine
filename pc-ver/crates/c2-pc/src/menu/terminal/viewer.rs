@@ -12,7 +12,7 @@ use glam::Vec3;
 
 use crate::camera::{projection, OrbitCam};
 use crate::gpu::Gpu;
-use crate::input::Input;
+use crate::input::{Finger, Input};
 use crate::render::{FrameParams, Globals, GpuModel, Instance, ModelRenderer};
 
 /// Radians a second the turntable turns, and how long it waits after a
@@ -48,6 +48,22 @@ pub(in crate::menu) struct Viewer {
     idle: f32,
     /// Whether the pose on the card is the animation's current frame.
     posed: bool,
+    /// How far apart two fingers pinching it were, last frame.
+    pinch: Option<f32>,
+}
+
+/// How far apart the first two fingers are (none: fewer than two).
+fn spread(fingers: &[Finger]) -> Option<f32> {
+    match fingers {
+        [a, b, ..] => Some((a.at.0 - b.at.0).hypot(a.at.1 - b.at.1).max(1.0)),
+        _ => None,
+    }
+}
+
+/// The distance after the fingers' spread went from `before` to `now`:
+/// spreading comes closer, within the zoom's limits around `home`.
+fn pinched(dist: f32, home: f32, before: f32, now: f32) -> f32 {
+    (dist * before / now).clamp(home * 0.4, home * 2.5)
 }
 
 impl Viewer {
@@ -104,13 +120,21 @@ impl Viewer {
             time_ms: 0.0,
             idle: REST_S,
             posed: false,
+            pinch: None,
         }
     }
 
     /// Turns, zooms and animates it; `over`: the pointer is on its panel.
     pub(in crate::menu) fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input, over: bool) {
         let stick = input.pad.look[0];
-        if over && (input.dragging || input.scroll != 0.0) {
+        let now = spread(&input.fingers).filter(|_| over);
+        if let Some(now) = now {
+            // Two fingers zoom, and do not turn it.
+            if let Some(before) = self.pinch {
+                self.cam.dist = pinched(self.cam.dist, self.home, before, now);
+            }
+            self.idle = 0.0;
+        } else if over && (input.dragging || input.scroll != 0.0) {
             self.cam.update(input);
             self.cam.dist = self.cam.dist.clamp(self.home * 0.4, self.home * 2.5);
             self.idle = 0.0;
@@ -123,6 +147,7 @@ impl Viewer {
                 self.cam.yaw += TURN * dt;
             }
         }
+        self.pinch = now;
         self.animate(gpu, dt);
     }
 
@@ -235,5 +260,25 @@ impl Viewer {
             .draw(gpu, pass, &self.globals, &[(&self.gpu_model, &inst)]);
         pass.set_viewport(0.0, 0.0, sw, sh, 0.0, 1.0);
         pass.set_scissor_rect(0, 0, screen.0, screen.1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spreading_two_fingers_comes_closer_within_the_zooms_limits() {
+        let finger = |id, x| Finger {
+            id,
+            at: (x, 0.0),
+            start: (x, 0.0),
+            new: false,
+        };
+        assert_eq!(spread(&[finger(1, 0.0)]), None);
+        assert_eq!(spread(&[finger(1, 0.0), finger(2, 200.0)]), Some(200.0));
+        assert_eq!(pinched(1000.0, 1000.0, 100.0, 200.0), 500.0);
+        assert_eq!(pinched(1000.0, 1000.0, 200.0, 100.0), 2000.0);
+        assert_eq!(pinched(1000.0, 1000.0, 100.0, 1000.0), 400.0);
     }
 }

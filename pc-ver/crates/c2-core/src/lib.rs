@@ -43,6 +43,10 @@ pub mod profile;
 pub mod record;
 pub mod rng;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
+pub mod save_file;
+#[cfg(any(feature = "std", feature = "portable-hunt"))]
+pub mod save_queue;
+#[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod scenario;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod ship;

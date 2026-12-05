@@ -12,15 +12,21 @@ use sha2::{Digest, Sha256};
 use c2_vfs::{key, Backend, DirBackend, Vfs};
 
 use crate::detect::{is_data, read_res, RES_TXT};
+use crate::loose::MapBackend;
 use crate::manifest::{slug, Manifest};
-use crate::pack::{load_loose, mod_root, open_root, BuildOptions, ModSource};
+use crate::pack::{find_path, load_loose, mod_root, open_root, BuildOptions, ModSource};
 use crate::res_merge::diff;
 use crate::ModError;
 
 mod base;
 mod keep_comments;
+mod overlay;
+mod paths;
+mod report;
 mod schema;
 pub use base::*;
+pub use overlay::*;
+pub use paths::*;
 pub use schema::{FIRST as FIRST_SCHEMA, RESERVED, SCHEMA};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -402,6 +408,11 @@ pub struct Located {
     pub missing: Vec<String>,
     /// `(path, expected, found)`.
     pub mismatched: Vec<(String, String, String)>,
+    /// The folder is one given for this entry (`ID=FOLDER`, or the one
+    /// [`check_folder`] checks), not one found by searching. Set by
+    /// [`check_folder`] and, for a folder that differs, [`locate_games`]:
+    /// only such a pinned overlay may be accepted ([`OverlayCheck`]).
+    pub given: bool,
 }
 
 impl Located {
@@ -573,6 +584,11 @@ fn mod_cands(d: &Path, cands: &mut Vec<Cand>) {
     }
 }
 
+/// The refusal when a recipe lists something to find and no `--mods` says
+/// where.
+pub const MODS_REQUIRED: &str =
+    "--mods DIR is required (repeatable: downloads folders, or a mod's own folder)";
+
 /// A `--mods` value: a folder of downloads (or a mod's own folder), or
 /// `ID=FOLDER`, the folder given for the entry `ID` (the launcher's).
 pub fn mods_arg(p: &Path) -> (Option<String>, PathBuf) {
@@ -624,7 +640,8 @@ fn cands_from(
 
 /// Finds each of `games` (standalones or overlays) in `dirs` or up to
 /// [`SEARCH_DEPTH`] folders down (see [`mods_arg`]), as [`locate`] does mods, its game folder
-/// possibly a few folders down.
+/// possibly a few folders down. Unless one matches, the folder given for an
+/// entry comes before any found by searching.
 pub fn locate_games(games: &[RecipeMod], dirs: &[PathBuf]) -> Vec<Located> {
     locate_games_as(games, dirs, Match::Hash)
 }
@@ -636,7 +653,23 @@ pub fn locate_games_as(games: &[RecipeMod], dirs: &[PathBuf], how: Match) -> Vec
             game_cands(d, c);
         }
     };
-    locate_among(games, &cands_from(games, dirs, false, add), how)
+    let mut found = locate_among(games, &cands_from(games, dirs, false, add), how);
+    for (m, l) in games.iter().zip(&mut found) {
+        if l.complete() {
+            continue;
+        }
+        let own = dirs
+            .iter()
+            .filter_map(|d| match mods_arg(d) {
+                (Some(id), dir) if id == m.id => Some(check_folder_as(m, &dir, true, how)),
+                _ => None,
+            })
+            .find(|own| own.root.is_some());
+        if let Some(own) = own {
+            *l = own;
+        }
+    }
+    found
 }
 
 /// Finds each recipe mod in `dirs` (downloads folders, mod folders, or
@@ -654,6 +687,11 @@ pub fn locate_as(r: &Recipe, dirs: &[PathBuf], how: Match) -> Vec<Located> {
 /// One recipe entry checked against the one folder the player gave for it
 /// (the launcher's recipe page): `game` for an overlay or standalone.
 pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
+    check_folder_as(m, dir, game, Match::Hash)
+}
+
+/// [`check_folder`], comparing files as `how` says.
+fn check_folder_as(m: &RecipeMod, dir: &Path, game: bool, how: Match) -> Located {
     let mut cands = Vec::new();
     if game {
         game_cands(dir, &mut cands);
@@ -661,9 +699,10 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
         mod_cands(dir, &mut cands);
     }
     above_view(m, dir, &mut cands);
-    let l = locate_among(std::slice::from_ref(m), &cands, Match::Hash)
+    let mut l = locate_among(std::slice::from_ref(m), &cands, how)
         .pop()
         .unwrap_or_default();
+    l.given = l.root.is_some();
     if l.root.is_none() {
         // Nothing of it there: no root, so the folder isn't taken.
         return Located {
@@ -676,11 +715,17 @@ pub fn check_folder(m: &RecipeMod, dir: &Path, game: bool) -> Located {
     l
 }
 
+/// How many folders above the one given for an entry a recipe's paths may
+/// start from: as far down a download as [`crate::pack::find_game_root`]
+/// finds its game.
+const WRAPPER_DEPTH: usize = 5;
+
 /// When paths of `m` start with the last folder names of `dir` (a recipe
 /// pinned from the unpacked download, `dir` the game folder in it, as the
 /// launcher remembers it; a download can hold more than one game), `dir`
-/// seen from the folder above those, so those paths are found. Its root
-/// stays `dir`'s, as found.
+/// seen from the folder above those, so those paths are found. Only the
+/// entry's own files are looked up there: the folder above is not read
+/// through. Its root stays `dir`'s, as found.
 fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
     let names: Vec<String> = dir
         .components()
@@ -694,7 +739,7 @@ fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
         .keys()
         .filter_map(|p| {
             let parts: Vec<&str> = p.split('/').collect();
-            (1..parts.len().min(names.len() + 1))
+            (1..parts.len().min(names.len() + 1).min(WRAPPER_DEPTH + 1))
                 .rev()
                 .find(|&k| (0..k).all(|i| names[k - 1 - i].eq_ignore_ascii_case(parts[i])))
         })
@@ -706,9 +751,20 @@ fn above_view(m: &RecipeMod, dir: &Path, cands: &mut Vec<Cand>) {
         .iter()
         .find(|c| c.3 == m.loose)
         .map_or_else(|| dir.to_path_buf(), |c| c.1.clone());
-    if let Ok(b) = DirBackend::new(above) {
-        cands.push((dir_name(dir), root, Box::new(b), m.loose));
-    }
+    let map = m
+        .files
+        .keys()
+        .filter(|p| c2_vfs::is_safe_relative_path(p))
+        .filter_map(|p| {
+            let file = find_path(above, p).filter(|f| f.is_file())?;
+            // The folder's own spelling.
+            let spelt = file.strip_prefix(above).ok()?.components();
+            let spelt: Vec<_> = spelt.map(|c| c.as_os_str().to_string_lossy()).collect();
+            Some((spelt.join("/"), file))
+        })
+        .collect();
+    let listed = MapBackend { map };
+    cands.push((dir_name(dir), root, Box::new(listed), m.loose));
 }
 
 /// Every entry of a recipe, its kind and whether it is a whole game
@@ -824,17 +880,14 @@ pub fn new_recipe(
     Ok(r)
 }
 
-/// A patch path inside the recipe's folder (no absolute paths or `..`).
+/// A patch's file inside the recipe's folder ([`recipe_file_path`]). A
+/// loaded recipe passed this already; one built in memory has not.
 fn patch_path(recipe_path: &Path, p: &str) -> Result<PathBuf, ModError> {
-    let rel = Path::new(p);
-    if rel
-        .components()
-        .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
-    {
-        return Err(ModError::Recipe(format!(
+    let rel = recipe_file_path(p).ok_or_else(|| {
+        ModError::Recipe(format!(
             "patch path {p:?} must stay inside the recipe folder"
-        )));
-    }
+        ))
+    })?;
     Ok(recipe_path.parent().unwrap_or(Path::new(".")).join(rel))
 }
 
@@ -1063,6 +1116,54 @@ mod tests {
         assert_eq!(g.root.as_deref(), Some(game.as_path()));
     }
 
+    /// The view from above a game folder opens the recipe's files only, not
+    /// everything beside them.
+    #[test]
+    fn the_view_from_above_holds_only_the_listed_files() {
+        let dir = std::env::temp_dir().join(format!("c2rs-above-listed-{}", std::process::id()));
+        let game = dir.join("Downloads/game");
+        std::fs::create_dir_all(game.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"x").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.join("private.txt"), b"p").unwrap_or_else(|e| panic!("{e}"));
+        let m = RecipeMod {
+            id: "game".into(),
+            files: [
+                ("downloads/GAME/HUNTDAT/X.CAR".to_string(), sha256(b"x")),
+                ("downloads/GAME/missing.car".to_string(), sha256(b"x")),
+                ("downloads/GAME/../../private.txt".to_string(), sha256(b"p")),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let mut cands = Vec::new();
+        above_view(&m, &game, &mut cands);
+        let seen: Vec<Vec<String>> = cands.iter().map(|c| c.2.files()).collect();
+        let found = check_folder(&m, &game, false);
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(seen, [["Downloads/game/HUNTDAT/X.CAR"]]);
+        assert_eq!(found.ok.len(), 1, "{found:?}");
+    }
+
+    /// A download wraps its game a few folders down; paths naming more
+    /// folders than that do not reach further up.
+    #[test]
+    fn the_view_from_above_does_not_climb_past_a_downloads_wrappers() {
+        let dir = std::env::temp_dir().join(format!("c2rs-above-deep-{}", std::process::id()));
+        let game = dir.join("a/b/c/d/e/f/g");
+        std::fs::create_dir_all(&game).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(game.join("x.car"), b"x").unwrap_or_else(|e| panic!("{e}"));
+        let entry = |path: &str| RecipeMod {
+            id: "g".into(),
+            files: [(path.to_string(), sha256(b"x"))].into(),
+            ..Default::default()
+        };
+        let near = check_folder(&entry("c/d/e/f/g/x.car"), &game, false);
+        let far = check_folder(&entry("a/b/c/d/e/f/g/x.car"), &game, false);
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        assert!(near.complete(), "{near:?}");
+        assert!(!far.complete(), "{far:?}");
+    }
+
     #[test]
     fn downloads_looked_through_four_folders_down() {
         let dir = std::env::temp_dir().join(format!("c2rs-dir-and-subs-{}", std::process::id()));
@@ -1117,6 +1218,8 @@ patch = "patches/ultimate-c2/res-balance.patch"
             sha256(b"abc"),
             "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert!(patch_path(Path::new("r/x.toml"), "../evil.patch").is_err());
+        for p in ["../evil.patch", r"..\evil.patch"] {
+            assert!(patch_path(Path::new("r/x.toml"), p).is_err(), "{p}");
+        }
     }
 }

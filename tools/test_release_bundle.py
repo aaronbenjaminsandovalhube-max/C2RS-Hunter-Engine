@@ -11,6 +11,8 @@ spec = importlib.util.spec_from_file_location('release_bundle', Path(__file__).w
 bundle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bundle)
 
+NOTES = 'docs/releases/v1.2.3.md'
+
 
 class BundleTests(unittest.TestCase):
     def setUp(self):
@@ -18,10 +20,14 @@ class BundleTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        for name in (*bundle.DOCS, 'recipes/bases/c2-vanilla.toml', 'recipes/example.toml'):
+        for name in (*bundle.DOCS, NOTES, 'recipes/bases/c2-vanilla.toml'):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('synthetic fixture')
+        (self.root / 'pc-ver').mkdir()
+        (self.root / 'pc-ver/Cargo.toml').write_text(
+            '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nedition = "2021"\n'
+            'version = "1.2.3"\n\n[workspace.dependencies]\nother = { version = "9.9.9" }\n')
         subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=Test', '-c',
                         'user.email=test@example.invalid', 'commit', '-qm', 'fixture'], check=True)
@@ -35,9 +41,13 @@ class BundleTests(unittest.TestCase):
             for suffix in ('', '.exe'):
                 (self.pc / (name + suffix)).write_bytes(b'synthetic binary')
 
+    def pack(self, platform):
+        return bundle.package(self.root, self.pc, self.pc, platform, self.root / 'out',
+                              b'synthetic notices')
+
     def test_archives_exclude_private_content_and_preserve_executables(self):
         for platform in ('linux', 'windows'):
-            archive = bundle.package(self.root, self.pc, self.pc, platform, self.root / 'out')
+            archive = self.pack(platform)
             if platform == 'windows':
                 with zipfile.ZipFile(archive) as packed:
                     names = packed.namelist()
@@ -50,11 +60,19 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(set(manifest['sha256']), set(names) - {'manifest.json'})
             self.assertFalse(any('private' in name or 'source/' in name for name in names))
             self.assertIn('recipes/bases/c2-vanilla.toml', names)
+            for name in ('README.md', 'LICENSE', 'docs/PLAYING.md', 'docs/RECIPES.md', NOTES,
+                         'THIRD-PARTY-NOTICES.txt'):
+                self.assertIn(name, names)
+
+    def test_missing_release_notes_fail(self):
+        (self.root / NOTES).unlink()
+        with self.assertRaisesRegex(ValueError, 'v1.2.3'):
+            self.pack('linux')
 
     def test_missing_required_tool_fails(self):
         (self.pc / 'c2-cook').unlink()
         with self.assertRaisesRegex(ValueError, 'c2-cook'):
-            bundle.package(self.root, self.pc, self.pc, 'linux', self.root / 'out')
+            self.pack('linux')
 
     def test_symlinked_input_fails(self):
         path = self.pc / 'c2-pc'

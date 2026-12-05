@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install-steamdeck.sh — Carnivores Rust rewrite: Steam Deck installer
 #
-# Repo: https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts
+# Repo: https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine
 #
 # What it does (every step is idempotent — safe to re-run, e.g. after a SteamOS update):
 #   1. Installs Rust via rustup into $HOME (survives SteamOS updates) if missing
@@ -13,7 +13,7 @@
 #      with --overwrite limited to the exact conflicting paths). SteamOS
 #      updates wipe these packages — just re-run the script.
 #   3. Clones / updates the repo at ~/Games/c2rs/clone
-#   4. Builds c2-launcher + c2-pc (cargo build --release -p c2-launcher -p c2-pc);
+#   4. Builds c2-launcher + c2-pc (cargo build --release --locked -p c2-launcher -p c2-pc);
 #      skipped when the binaries exist and sources haven't changed
 #   5. Prepares ~/Games/c2rs/source/ (drop your Carnivores 2 / Ice Age files here)
 #      and ~/Games/c2rs/mods/ (add-ons)
@@ -22,12 +22,12 @@
 #   7. Adds a Desktop Mode application entry and offers to add it to Steam
 #
 # Run it in Desktop Mode (Konsole):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash
 # or download it first and run:  bash installscript.sh
 #
 # Update an existing install later (pull + rebuild only — the toolchain/deps
 # checks above it stay silent when everything is already present):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh | bash -s -- --update
+#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash -s -- --update
 #
 # Environment overrides:
 #   INSTALL_ROOT=/some/path   install somewhere else (default ~/Games/c2rs — no spaces!)
@@ -35,8 +35,8 @@
 #
 set -Eeuo pipefail
 
-REPO_URL="https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git"
-SCRIPT_URL="https://raw.githubusercontent.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/main/steamdeck/installscript.sh"
+REPO_URL="https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git"
+SCRIPT_URL="https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh"
 INSTALL_ROOT="${INSTALL_ROOT:-$HOME/Games/c2rs}"
 CLONE_DIR="$INSTALL_ROOT/clone"
 RELEASE_DIR="$CLONE_DIR/pc-ver/target/release"
@@ -62,6 +62,25 @@ ask() {  # ask <question> [default y|n] -> prints the answer
 }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 trap 'die "command failed at line $LINENO: $BASH_COMMAND"' ERR
+
+# ---------- read-only root ----------
+# SteamOS's root is unlocked only around a pacman step. The EXIT trap locks it
+# again however the script ends there: an error, Ctrl-C or a closed terminal.
+ROOT_UNLOCKED=0
+unlock_root() {
+  command -v steamos-readonly >/dev/null || return 0
+  ROOT_UNLOCKED=1   # set first: an interrupted "disable" may have taken effect
+  sudo steamos-readonly disable
+}
+lock_root() {
+  [ "$ROOT_UNLOCKED" = 1 ] || return 0
+  if sudo steamos-readonly enable; then
+    ROOT_UNLOCKED=0
+  else
+    echo "WARN: the read-only root is still disabled. Run: sudo steamos-readonly enable" >&2
+  fi
+}
+trap lock_root EXIT
 
 # ---------- pacman helpers (lock + conflict auto-recovery; sections 2 / 2a) ----------
 PACMAN_DB_LCK="/var/lib/pacman/db.lck"
@@ -175,14 +194,14 @@ command -v cc >/dev/null || command -v gcc >/dev/null || need_pkgs+=(base-devel)
 if [ "${#need_pkgs[@]}" -gt 0 ]; then
   echo "Missing build tools: ${need_pkgs[*]}"
   if [ "$(ask 'Install them via pacman? (SteamOS: this disables the read-only root, then re-enables it.)' y)" = y ]; then
-    if command -v steamos-readonly >/dev/null; then sudo steamos-readonly disable; fi
+    unlock_root
     if ! pacman_install "${need_pkgs[@]}"; then
-      if command -v steamos-readonly >/dev/null; then sudo steamos-readonly enable || true; fi
+      lock_root
       echo >&2 "pacman failed. If it complains about keys/signatures, try:"
       echo >&2 "    sudo pacman-key --init && sudo pacman-key --populate"
       die "could not install: ${need_pkgs[*]} — install them manually and re-run"
     fi
-    if command -v steamos-readonly >/dev/null; then sudo steamos-readonly enable || true; fi
+    lock_root
     if [ ! -f /usr/include/alsa/asoundlib.h ] || [ ! -f /usr/include/libudev.h ]; then
       echo "WARN: expected headers are still missing after pacman — attempting the SteamOS database repair below." >&2
     fi
@@ -218,17 +237,17 @@ if ! dep_libs_ok; then
   echo " while pacman's database kept saying 'installed' — so 'reinstalling' reports"
   echo " 'up to date -- skipping' forever.) Forcing a real reinstall of: ${repair_list[*]}"
   pacman_lock_ok || die "pacman database is locked by another process — wait a minute and re-run."
-  if command -v steamos-readonly >/dev/null; then sudo steamos-readonly disable; fi
+  unlock_root
   for p in "${repair_list[@]}"; do
     sudo pacman -Rdd --dbonly --noconfirm "$p" >/dev/null 2>&1 || true   # stale DB entry only, no files touched
   done
   if ! pacman_install "${repair_list[@]}"; then
-    if command -v steamos-readonly >/dev/null; then sudo steamos-readonly enable || true; fi
+    lock_root
     die "reinstall of ${repair_list[*]} failed — run it manually to see why:
     sudo pacman -Sy --needed ${repair_list[*]}
 If it reports 'exists in filesystem', retry with --overwrite '/usr/lib/lib*'."
   fi
-  if command -v steamos-readonly >/dev/null; then sudo steamos-readonly enable || true; fi
+  lock_root
   dep_libs_ok || die "alsa/libudev are STILL not findable. Run these and report the output:
     pkg-config --modversion alsa libudev
     ls -l /usr/lib/pkgconfig/alsa.pc /usr/lib/pkgconfig/libudev.pc
@@ -254,7 +273,7 @@ case "${1:-}" in
   --update)
     [ -d "$CLONE_DIR/.git" ] || die "Nothing installed at $CLONE_DIR yet — run the installer once without --update first."
     git -C "$CLONE_DIR" pull --ff-only || die "git pull failed — fix the local tree, or delete $CLONE_DIR and re-run the installer."
-    if ! ( cd "$CLONE_DIR/pc-ver" && cargo build --release -p c2-launcher -p c2-pc ); then
+    if ! ( cd "$CLONE_DIR/pc-ver" && cargo build --release --locked -p c2-launcher -p c2-pc ); then
       die "cargo build failed — if the errors mention alsa / libudev / pkg-config, run the full installer once (it detects and repairs the SteamOS package state), then retry --update."
     fi
     [ -x "$LAUNCHER" ] || die "build did not produce $LAUNCHER"
@@ -297,7 +316,7 @@ fi
 
 if [ "$need_build" = 1 ]; then
   echo "Building launcher + game (release). On a Deck this takes a while — 15-30+ minutes is normal ..."
-  if ! ( cd "$CLONE_DIR/pc-ver" && cargo build --release -p c2-launcher -p c2-pc ); then
+  if ! ( cd "$CLONE_DIR/pc-ver" && cargo build --release --locked -p c2-launcher -p c2-pc ); then
     die "cargo build failed — see the errors above. If they mention 'alsa', 'libudev' or 'pkg-config', just re-run this script: it verifies the system libraries are genuinely installed and repairs the SteamOS stale-package state automatically."
   fi
 else

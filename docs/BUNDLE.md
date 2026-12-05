@@ -2,8 +2,8 @@
 
 Extract the entire archive into a writable folder. Keep the executables and
 `recipes/` together. Start `c2-launcher.exe` on Windows, or `./c2-launcher` on
-Linux. Create a **New instance**, choose your own game folder containing
-`HUNTDAT`, save, and press **Play**. No game or mod data is included.
+Linux. Press **+ New**, name the instance, choose your own game folder containing
+`HUNTDAT` on its **Base game** page, save, and press **Play**. No game or mod data is included.
 Saves and settings use the normal per-user c2rs data directory.
 
 The host tools include the launcher, PC engine, experimental VR engine, cooker,
@@ -29,6 +29,11 @@ Recipes contain credits, download links and hashes; download their content from
 the authors and select your own base game. The archive contains no `source/`,
 personal instances, game data or mod data.
 
-Both v0.5.3 release builds passed, and the downloaded archives were verified against the
-v0.5.3 tagged commit, including file hashes and Windows runtime dependencies. Gameplay and
-clean-machine testing remain pending; Windows remains experimental.
+`THIRD-PARTY-NOTICES.txt` lists the Rust crates inside the executables with their
+license texts. `README.md`, the [playing guide](PLAYING.md), the
+[recipe format reference](RECIPES.md) and this version's
+release notes (`docs/releases/`) are included; links in them to files that are not
+in the archive refer to the repository.
+
+What was checked for a release, and what is still pending, is listed under
+**Validation** in its release notes. Windows remains experimental.

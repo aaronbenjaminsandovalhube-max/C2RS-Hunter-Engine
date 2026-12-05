@@ -195,6 +195,11 @@ impl Frame {
         self.pressed[a as usize]
     }
 
+    /// Any button down (the sticks aside).
+    pub fn any_held(&self) -> bool {
+        self.held.iter().any(|&h| h)
+    }
+
     /// Anything pushed or pressed (to tell a pad is in use).
     pub fn active(&self) -> bool {
         self.held.iter().any(|&h| h)

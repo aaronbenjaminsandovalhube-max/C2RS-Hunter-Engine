@@ -4,8 +4,8 @@
 //! as the mouse (`Input::cursor`, `clicked`), so every screen takes it as it
 //! is. Moving the mouse or touching hides the arrow; the pad resumes there.
 //! The right stick and D-pad up / down scroll lists, as the mouse wheel.
-//! Off while the cursor is captured (the hunt reads the pad itself). While
-//! it shows, "A Select  B Back" sits in the bottom right.
+//! Off while the cursor is captured or the scene reads the pad itself (the
+//! hunt and its screens). While it shows, "A Select  B Back" sits in the bottom right.
 
 use winit::keyboard::KeyCode;
 
@@ -95,7 +95,7 @@ impl PadCursor {
     /// Before the scene's update: the pad as the mouse, `size` the window.
     pub fn apply(&mut self, input: &mut Input, size: (u32, u32), dt: f32) {
         use c2_pad::Action as Pad;
-        if input.grabbed {
+        if std::mem::take(&mut input.pad_direct) || input.grabbed {
             self.shown = false;
             if self.holding {
                 input.mouse_down = false;
@@ -145,6 +145,7 @@ impl PadCursor {
         if pad.pressed(Pad::Jump) {
             input.clicked = true;
             input.mouse_down = true;
+            input.from_pad = true;
             self.holding = true;
         } else if self.holding && !pad.held(Pad::Jump) {
             input.mouse_down = false;
@@ -155,16 +156,16 @@ impl PadCursor {
             (Pad::Pause, KeyCode::Enter),
         ] {
             if pad.pressed(a) {
-                input.key(k, true);
-                self.keys.push(k);
+                self.tap(input, &[k]);
             }
         }
     }
 
     /// The pad as a handheld's menu keys: the D-pad (or the left stick)
     /// as the arrows, repeating while held; A Enter, B Escape, Start F5
-    /// (deploy), the shoulders Tab / Shift+Tab, Y T, X O, Select Q (the
-    /// terminal's time, observer and tranquilizer).
+    /// (deploy), the shoulders Tab / Shift+Tab, the triggers Page Up / Page
+    /// Down, X T, Y O, Select Q (the terminal's time, observer and
+    /// tranquilizer; X and Y as PC and Android pads label them).
     fn navigate(&mut self, input: &mut Input, dt: f32) {
         use c2_pad::Action as Pad;
         let pad = input.pad;
@@ -208,6 +209,8 @@ impl PadCursor {
             (Pad::Call, &[KeyCode::KeyT]),
             (Pad::NextWeapon, &[KeyCode::KeyO]),
             (Pad::Exit, &[KeyCode::KeyQ]),
+            (Pad::Draw, &[KeyCode::PageUp]),
+            (Pad::Fire, &[KeyCode::PageDown]),
         ] {
             if pad.pressed(a) {
                 self.tap(input, keys);
@@ -219,6 +222,7 @@ impl PadCursor {
 
     /// `keys` down this frame (up again after it).
     fn tap(&mut self, input: &mut Input, keys: &[KeyCode]) {
+        input.from_pad = true;
         for &k in keys {
             input.key(k, true);
             self.keys.push(k);

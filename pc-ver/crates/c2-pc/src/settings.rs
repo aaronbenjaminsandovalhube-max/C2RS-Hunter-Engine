@@ -2,7 +2,7 @@
 //! `c2rs.cfg` in the data folder: the render distance, fog, blood and the
 //! death camera.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The last loaded or stored resolution slider, for the frame loop.
@@ -61,6 +61,14 @@ pub struct PcSettings {
     pub hints: i32,
     /// A fresh fire press requests a reload for an empty MEE weapon.
     pub fire_reloads_empty: i32,
+    /// Rifle sway in a game built from the Android APK, whose original has
+    /// none (1 = on; off by default). Other games always sway; the row is
+    /// shown only in an APK-based game (`instance_rules::apk_base`).
+    pub rifle_sway: i32,
+    /// Ammunition in a game built from the Android APK: 0 = bullet pictures,
+    /// 1 = a count such as 6/6; either is drawn top left. The row is shown
+    /// only in an APK-based game (`instance_rules::apk_base`).
+    pub ammo_count: i32,
     /// Freeze gameplay while the weapon or call picker is open.
     pub pause_pickers: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
@@ -90,10 +98,11 @@ pub struct PcSettings {
     /// Huntable animals nothing marks show on the radar, blue (1 = on, the
     /// default); off: the original's radar visibility (`game::radar`).
     pub secret_radar: i32,
-    /// Starting survival points; zero derives the budget from menu prices.
-    pub survival_budget: i32,
-    /// Hardcore survival offered beside Classic and Modded (1 = on; off by
-    /// default, not in the original): endless night, flashlight, radar.
+    /// Hardcore survival kept beside Classic and Modded when the instance
+    /// offers it (the launcher's setting; `survival_setup`): 1, the default,
+    /// keeps it; 0 is the player turning it off. Stored as
+    /// `hardcore_survival_enabled`: the earlier `hardcore_survival` key (the
+    /// opt-in from before the launcher offered it) is not read.
     pub hardcore_survival: i32,
     /// "Map puts the gun away" (1 = on, the default; not in the original,
     /// which opens the map only with the weapon put away).
@@ -137,6 +146,9 @@ pub struct PcSettings {
     /// default, not in the original). Only while the terminal is on; an
     /// instance's "Always On" (`_RULES.TXT` `advanced_dhc_ui`) fixes it on.
     pub dhc_advanced: i32,
+    /// The terminal's large sizes for small screens (1 = on; off by
+    /// default). Android chooses by the screen's density instead.
+    pub dhc_large_menu: i32,
     /// The hunt setup starts from the last hunt's picks (1 = on; off by
     /// default, not in the original).
     pub remember_hunt: i32,
@@ -197,6 +209,8 @@ impl Default for PcSettings {
             teleport: 0,
             hints: 0,
             fire_reloads_empty: i32::from(cfg!(target_os = "android")),
+            rifle_sway: 0,
+            ammo_count: 0,
             pause_pickers: 1,
             all_huntable: 0,
             secret_dinos: 10,
@@ -206,9 +220,8 @@ impl Default for PcSettings {
             half_tranq: 1,
             advanced_observer: 0,
             radar_water: 0,
-            secret_radar: 1,
-            survival_budget: 0,
-            hardcore_survival: 0,
+            secret_radar: 0,
+            hardcore_survival: 1,
             map_holsters: 1,
             high_end_view: 0,
             pretty_underwater: 1,
@@ -221,6 +234,7 @@ impl Default for PcSettings {
             dhc_beeps: 1,
             dhc_models: 0,
             dhc_advanced: 0,
+            dhc_large_menu: 0,
             remember_hunt: 0,
             modern_waves: 0,
             modern_water_tint: 0,
@@ -237,6 +251,40 @@ impl Default for PcSettings {
 
 fn path() -> PathBuf {
     crate::save::data_dir().join("c2rs.cfg")
+}
+
+/// Whether the settings file at `file` may be overwritten. A file that
+/// exists but cannot be read as text (damaged, or not ours) is copied to
+/// `<name>.unreadable` first so a save never destroys it; when that copy
+/// fails the file is left alone and the save is skipped (`false`).
+fn keep_unreadable(file: &Path) -> bool {
+    match std::fs::read_to_string(file) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => {
+            let mut name = file.as_os_str().to_owned();
+            name.push(".unreadable");
+            let backup = PathBuf::from(name);
+            if backup.exists() {
+                return true; // an earlier unreadable copy is already kept
+            }
+            match std::fs::copy(file, &backup) {
+                Ok(_) => {
+                    tracing::warn!(
+                        "settings file unreadable ({e}); kept a copy as {}",
+                        backup.display()
+                    );
+                    true
+                }
+                Err(c) => {
+                    tracing::warn!(
+                        "settings file unreadable ({e}) and could not be copied ({c}); not overwriting it"
+                    );
+                    false
+                }
+            }
+        }
+    }
 }
 
 impl PcSettings {
@@ -294,6 +342,8 @@ impl PcSettings {
                 "map_zoom" => s.map_zoom = i32::from(v != 0),
                 "teleport" => s.teleport = i32::from(v != 0),
                 "fire_reloads_empty" => s.fire_reloads_empty = i32::from(v != 0),
+                "rifle_sway" => s.rifle_sway = i32::from(v != 0),
+                "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
@@ -303,8 +353,7 @@ impl PcSettings {
                 "radar_water" => s.radar_water = i32::from(v != 0),
                 "secret_radar" => s.secret_radar = i32::from(v != 0),
                 "dynamic_time" => s.dynamic_time = i32::from(v != 0),
-                "survival_budget" => s.survival_budget = v.max(0),
-                "hardcore_survival" => s.hardcore_survival = i32::from(v != 0),
+                "hardcore_survival_enabled" => s.hardcore_survival = i32::from(v != 0),
                 "map_holsters" => s.map_holsters = i32::from(v != 0),
                 "pretty_underwater" => s.pretty_underwater = i32::from(v != 0),
                 "classic_filter" => s.classic_filter = i32::from(v != 0),
@@ -318,6 +367,7 @@ impl PcSettings {
                 "dhc_beeps" => s.dhc_beeps = i32::from(v != 0),
                 "dhc_models" => s.dhc_models = i32::from(v != 0),
                 "dhc_advanced" => s.dhc_advanced = i32::from(v != 0),
+                "dhc_large_menu" => s.dhc_large_menu = i32::from(v != 0),
                 "dhc_crt_layers" => s.dhc_crt_layers = v.clamp(0, crate::menu::CRT_ALL_LAYERS),
                 "remember_hunt" => s.remember_hunt = i32::from(v != 0),
                 "modern_waves" => s.modern_waves = i32::from(v != 0),
@@ -366,8 +416,17 @@ impl PcSettings {
         if let Some(dir) = path().parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = std::fs::write(path(), text) {
-            tracing::warn!("saving settings: {e}");
+        // A newer write supersedes one still waiting.
+        let mut pending = crate::save::pending::lock(crate::save::pending::queue());
+        if !keep_unreadable(&path()) {
+            return;
+        }
+        match std::fs::write(path(), &text) {
+            Ok(()) => pending.settings_written(),
+            Err(e) => {
+                tracing::warn!("saving settings: {e}");
+                pending.keep_settings(path().to_path_buf(), text);
+            }
         }
     }
 
@@ -376,7 +435,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nsurvival_budget = {}\nhardcore_survival = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -394,12 +453,13 @@ impl PcSettings {
             s.multi_ammo,
             s.half_tranq,
             s.advanced_observer,
-            s.survival_budget,
             s.hardcore_survival,
             s.map_holsters,
             s.high_end_view,
             s.render_scale,
             s.fire_reloads_empty,
+            s.rifle_sway,
+            s.ammo_count,
             s.pause_pickers,
             s.radar_water,
             s.secret_radar,
@@ -421,7 +481,8 @@ impl PcSettings {
             s.pitch_black_night,
             s.original_underwater_fog,
             s.modern_underwater,
-            s.remember_hunt
+            s.remember_hunt,
+            s.dhc_large_menu
         )
     }
 
@@ -455,6 +516,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_unreadable_settings_file_is_kept_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("c2rs-cfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("c2rs.cfg");
+        // Missing and readable files may be written over.
+        assert!(keep_unreadable(&file));
+        std::fs::write(&file, "fog = 1\n").unwrap();
+        assert!(keep_unreadable(&file));
+        assert!(!dir.join("c2rs.cfg.unreadable").exists());
+        // Invalid UTF-8 cannot be read as text: a copy is kept.
+        std::fs::write(&file, [0xff, 0xfe, 0x00, 0x80]).unwrap();
+        assert!(keep_unreadable(&file));
+        assert_eq!(
+            std::fs::read(dir.join("c2rs.cfg.unreadable")).unwrap(),
+            [0xff, 0xfe, 0x00, 0x80]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn controller_settings_default_and_parse_explicit_preferences() {
         let defaults = PcSettings::parse("");
         assert_eq!(
@@ -469,26 +550,42 @@ mod tests {
     }
 
     #[test]
-    fn survival_budget_defaults_to_auto_and_accepts_point_overrides() {
-        assert_eq!(PcSettings::parse("").survival_budget, 0);
-        assert_eq!(
-            PcSettings::parse("survival_budget = -20").survival_budget,
-            0
-        );
-        assert_eq!(
-            PcSettings::parse("survival_budget = 5000").survival_budget,
-            5000
-        );
+    fn ammo_count_defaults_to_bullets_and_round_trips() {
+        assert_eq!(PcSettings::parse("").ammo_count, 0);
+        assert_eq!(PcSettings::parse("ammo_count = 1\n").ammo_count, 1);
+        let on = PcSettings {
+            ammo_count: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
     #[test]
-    fn hardcore_survival_is_opt_in() {
-        assert_eq!(PcSettings::default().hardcore_survival, 0);
-        assert_eq!(PcSettings::parse("blood = 0\n").hardcore_survival, 0);
-        assert_eq!(
-            PcSettings::parse("hardcore_survival = 1\n").hardcore_survival,
-            1
+    fn rifle_sway_defaults_off_and_round_trips() {
+        assert_eq!(PcSettings::parse("").rifle_sway, 0);
+        assert_eq!(PcSettings::parse("rifle_sway = 1\n").rifle_sway, 1);
+        let on = PcSettings {
+            rifle_sway: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
+    }
+
+    /// The survival setup is the launcher's now: the in-game budget and
+    /// the fixed-waves stopgap are gone, and the old opt-in to Hardcore no
+    /// longer reads (the instance offers it; the player may turn it off).
+    #[test]
+    fn survival_keys_from_before_the_launcher_setup_are_not_read() {
+        let old = PcSettings::parse(
+            "survival_budget = 5000\nsurvival_fixed_waves = 1\nhardcore_survival = 0\n",
         );
+        assert_eq!(old, PcSettings::default());
+        let text = PcSettings::default().to_text();
+        assert!(!text.contains("survival_budget") && !text.contains("survival_fixed_waves"));
+        assert!(text.contains("hardcore_survival_enabled = 1\n"));
+        let off = PcSettings::parse("hardcore_survival_enabled = 0\n");
+        assert_eq!(off.hardcore_survival, 0);
+        assert_eq!(PcSettings::parse(&off.to_text()), off);
     }
 
     #[test]
@@ -626,6 +723,14 @@ mod tests {
             assert_ne!(on, d, "{key}");
             assert_eq!(PcSettings::parse(&on.to_text()), on, "{key}");
         }
+    }
+
+    #[test]
+    fn large_menu_text_is_opt_in_for_existing_settings() {
+        assert_eq!(PcSettings::parse("dhc_terminal = 1\n").dhc_large_menu, 0);
+        let on = PcSettings::parse("dhc_large_menu = 1\n");
+        assert_eq!(on.dhc_large_menu, 1);
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
     }
 
     #[test]

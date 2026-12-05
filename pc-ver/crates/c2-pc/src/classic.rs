@@ -26,32 +26,30 @@ pub fn on() -> bool {
 /// The `c2rs.cfg` keys a classic session reads at their defaults, in
 /// [`off_fields`] order (the tests check them against the stored form).
 #[cfg(test)]
-const OFF_KEYS: [&str; 9] = [
+const OFF_KEYS: [&str; 8] = [
     "teleport",
     "advanced_observer",
     "multi_ammo",
     "bounded_flee",
     "all_huntable",
     "radar_water",
-    "hardcore_survival",
     "dynamic_time",
     "map_zoom",
 ];
 
 /// The options rows of those settings (hidden in a classic session).
-const OFF_LABELS: [&str; 9] = [
+const OFF_LABELS: [&str; 8] = [
     "Teleport (map)",
     "Advanced observer mode",
     "Multi ammo",
     "Bounded fleeing",
     "All dinos huntable",
     "Water animals on radar",
-    "Enable hardcore survival mode",
     "Dynamic time",
     "Map zoom / pan",
 ];
 
-fn off_fields(s: &mut PcSettings) -> [&mut i32; 9] {
+fn off_fields(s: &mut PcSettings) -> [&mut i32; 8] {
     [
         &mut s.teleport,
         &mut s.advanced_observer,
@@ -59,7 +57,6 @@ fn off_fields(s: &mut PcSettings) -> [&mut i32; 9] {
         &mut s.bounded_flee,
         &mut s.all_huntable,
         &mut s.radar_water,
-        &mut s.hardcore_survival,
         &mut s.dynamic_time,
         &mut s.map_zoom,
     ]

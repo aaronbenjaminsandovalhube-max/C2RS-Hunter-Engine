@@ -22,6 +22,8 @@ pub struct HuntEnd<'a> {
     pub area: &'a str,
     /// The name of the hunt's weapon `i`.
     pub weapon: &'a dyn Fn(usize) -> String,
+    /// The record's best survival score before this hunt (0: none).
+    pub best_score: i32,
 }
 
 /// A finished hunt's lines for the record ([`Hunt::take_record`]).
@@ -36,6 +38,8 @@ pub struct HuntRecord {
     pub scans: Vec<Scan>,
     /// The survival wave reached (0: none).
     pub wave: u32,
+    /// The survival score ([`Hunt::survival_score`]; 0: none).
+    pub score: i32,
 }
 
 impl HuntRecord {
@@ -47,6 +51,7 @@ impl HuntRecord {
         r.shots.extend(self.shots);
         r.scans.extend(self.scans);
         r.best_wave = r.best_wave.max(self.wave);
+        r.best_score = r.best_score.max(self.score);
     }
 }
 
@@ -93,11 +98,21 @@ impl Hunt {
         }
     }
 
+    /// Whether the record has taken this hunt.
+    pub fn finished(&self) -> bool {
+        self.recorded
+    }
+
     /// Takes this hunt's kills and tallies as the record adds them (none:
-    /// nothing to add). Counted as deployed: a regular or hardcore hunt,
+    /// nothing to add, or the hunt is taken already: a hunt is taken once,
+    /// however often a platform finishes it). Counted as deployed: a regular or hardcore hunt,
     /// left alive or not; not survival, an observer's hunt or the trophy
     /// room. Died: the death camera ran (giving up is not a death).
     pub fn take_record(&mut self, end: &HuntEnd) -> Option<HuntRecord> {
+        if core::mem::replace(&mut self.recorded, true) {
+            return None;
+        }
+        let score = self.survival_score();
         let kills = core::mem::take(&mut self.kills);
         let tally = core::mem::take(&mut self.tally);
         let wave = self.wave();
@@ -120,6 +135,7 @@ impl Hunt {
         let died = !end.completed && self.death.is_some();
         let mut out = HuntRecord {
             wave,
+            score,
             hunt: (end.completed && deployed).then(|| HuntDone {
                 map: map.clone(),
                 date,

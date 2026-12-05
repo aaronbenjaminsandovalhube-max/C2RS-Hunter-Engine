@@ -4,16 +4,26 @@
 //! pass that file on (`--balance`); only values that differ from the game's
 //! are kept in it, by name, so it survives add-ons being reordered.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use c2_mods::balance::{Balance, Item};
 use eframe::egui::{self, RichText};
 
 use crate::app::{help, panel};
+use crate::safe_file::{self, Kind};
 use crate::theme;
 
 pub fn path() -> PathBuf {
     crate::config::data_dir().join("balance.toml")
+}
+
+const KIND: Kind = Kind {
+    name: "Balance",
+    without: "no balance changes are in use",
+};
+
+fn parse(text: &str) -> Result<Balance, String> {
+    Balance::from_toml(text).map_err(|e| e.to_string())
 }
 
 #[derive(Default)]
@@ -91,15 +101,15 @@ enum List {
 }
 
 impl Editor {
-    pub fn load() -> Self {
-        let edits = std::fs::read_to_string(path())
-            .ok()
-            .and_then(|t| Balance::from_toml(&t).ok())
-            .unwrap_or_default();
-        Self {
-            edits,
-            ..Default::default()
-        }
+    /// The saved changes, and what to tell the player when there is a file
+    /// that couldn't be used.
+    pub fn load() -> (Self, Option<String>) {
+        Self::load_from(&path())
+    }
+
+    fn load_from(file: &Path) -> (Self, Option<String>) {
+        let (edits, told) = safe_file::load(file, &KIND, parse);
+        (Self::over(edits.unwrap_or_default()), told)
     }
 
     /// An editor over `edits` (an instance's own), not tied to the file.
@@ -116,16 +126,16 @@ impl Editor {
         (!self.edits.is_empty() && p.exists()).then_some(p)
     }
 
-    pub fn store(&self) -> Result<(), String> {
-        let p = path();
-        if self.edits.is_empty() {
-            if p.exists() {
-                std::fs::remove_file(&p).map_err(|e| e.to_string())?;
-            }
-            return Ok(());
-        }
-        std::fs::create_dir_all(crate::config::data_dir()).map_err(|e| e.to_string())?;
-        std::fs::write(&p, self.edits.to_toml()).map_err(|e| e.to_string())
+    /// Saves, removing the file when nothing is changed; the message is for
+    /// a file set aside to make room.
+    pub fn store(&self) -> Result<Option<String>, String> {
+        self.store_to(&path())
+    }
+
+    fn store_to(&self, file: &Path) -> Result<Option<String>, String> {
+        let text = (!self.edits.is_empty()).then(|| self.edits.to_toml());
+        let bytes = text.as_ref().map(String::as_bytes);
+        safe_file::save(file, &KIND, bytes, parse)
     }
 
     fn edits_mut(&mut self, list: List) -> &mut Vec<Item> {
@@ -516,6 +526,32 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::safe_file::tests::Temp;
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_balance_that_does_not_parse_is_kept_through_later_saves() {
+        let t = Temp::new("balance");
+        // A hand edit with a mistake in it.
+        let mine = "[[animals]]\nname = 'Rex'\nprice = lots\n";
+        std::fs::write(t.file(), mine).expect("write");
+        let (mut editor, told) = Editor::load_from(&t.file());
+        assert!(editor.edits.is_empty());
+        assert!(told.is_some_and(|m| m.starts_with("Balance not loaded")));
+        // Saving nothing, then something, leaves the kept file alone.
+        assert_eq!(editor.store_to(&t.file()), Ok(None));
+        editor.edits.start = Some(500);
+        assert_eq!(editor.store_to(&t.file()), Ok(None));
+        let (back, told) = Editor::load_from(&t.file());
+        assert!(back.edits == editor.edits && told.is_none());
+        assert_eq!(t.names(), ["settings.toml", "settings.toml.broken"]);
+        let kept = std::fs::read_to_string(t.0.join("settings.toml.broken"));
+        assert_eq!(kept.expect("kept"), mine);
+        // Clearing every change removes the file, as before.
+        editor.edits.start = None;
+        assert_eq!(editor.store_to(&t.file()), Ok(None));
+        assert_eq!(t.names(), ["settings.toml.broken"]);
+    }
 
     #[test]
     fn mobile_values_are_offered_and_chosen_per_entry() {

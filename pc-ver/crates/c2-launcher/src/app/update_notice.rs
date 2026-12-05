@@ -3,8 +3,11 @@
 //! docs/SPECIES-VARIANTS.md; trophy saves and backups in 0.8.4). Each notice has
 //! an ID; once dismissed it is kept in the launcher's settings (`notices_seen`)
 //! and never shown again. Notices are shown one at a time, in `NOTICES` order.
+//! Someone starting for the first time upgrades nothing ([`new_player`]), so
+//! every notice there is counts as seen.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use eframe::egui::{self, RichText};
 
@@ -76,6 +79,39 @@ pub(crate) fn pending(seen: &BTreeSet<String>, id: &str) -> bool {
 /// The first notice that still has to be shown.
 fn next(seen: &BTreeSet<String>) -> Option<&'static Notice> {
     NOTICES.iter().find(|n| pending(seen, n.id))
+}
+
+/// Whether nothing in the data folder `data` was made by an earlier use:
+/// no launcher settings (or set-aside ones) and no saved hunter, which
+/// `c2-pc` alone makes too. Ask before the settings are loaded.
+pub(super) fn new_player(data: &Path) -> bool {
+    let settings = names(data).any(|n| {
+        ["launcher.toml", "balance.toml"]
+            .iter()
+            .any(|f| n.starts_with(f))
+    });
+    // `c2-pc/src/save.rs`: the shared saves, the Ice Age profile's, and a
+    // folder per instance.
+    let instances = data.join("instances");
+    let saved = [data.to_path_buf(), data.join("ice-age")]
+        .into_iter()
+        .chain(names(&instances).map(|n| instances.join(n)))
+        .any(|d| names(&d).any(|n| n.starts_with("trophy0") && n.ends_with(".sav")));
+    !settings && !saved
+}
+
+/// The names in `dir`, in lower case; none if it can't be listed.
+fn names(dir: &Path) -> impl Iterator<Item = String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+}
+
+/// Every notice there is, taken as seen.
+pub(super) fn mark_all_seen(seen: &mut BTreeSet<String>) {
+    seen.extend(NOTICES.iter().map(|n| n.id.to_string()));
 }
 
 impl super::Launcher {

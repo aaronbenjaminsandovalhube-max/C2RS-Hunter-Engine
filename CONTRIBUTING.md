@@ -16,7 +16,7 @@ Install stable Rust (1.95 or newer). On Linux, install the ALSA and udev
 development headers listed in the [build guide](docs/PLAYING.md#build-from-source).
 
 ```sh
-git clone https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git c2rs
+git clone https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git c2rs
 cd c2rs/pc-ver
 cargo build --locked --release
 cargo run --locked --release -p c2-launcher --bin c2-launcher
@@ -35,6 +35,11 @@ Dependencies are checked for licences, yanked versions and security advisories
 with cargo-deny; the policy is in `pc-ver/deny.toml`. To run it locally, install
 cargo-deny 0.20.2 (`cargo install cargo-deny --version 0.20.2 --locked`) and run
 `cargo deny --locked check advisories licenses bans sources` from `pc-ver/`.
+CI checks the other workspaces' lockfiles the same way; the comment at the top of
+`pc-ver/deny.toml` shows the options to add.
+
+Links between the Markdown files are checked by `python3 tools/test_doc_links.py`;
+a new guide under `docs/` also goes into the [documentation index](docs/README.md).
 
 ## Releases
 

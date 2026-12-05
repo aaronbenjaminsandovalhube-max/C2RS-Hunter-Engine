@@ -32,6 +32,8 @@ pub(super) struct Inputs {
     pub game: Vec<PathBuf>,
     /// Each recipe entry's folder.
     pub folders: Vec<(String, PathBuf)>,
+    /// `--accept-overlay` arguments (`Config::accept_overlay_args`).
+    pub accept: Vec<String>,
     pub tool: Option<PathBuf>,
 }
 
@@ -78,6 +80,7 @@ pub(super) fn args(i: &Inputs, text: &Path, out: &Path) -> Vec<String> {
     for (id, dir) in &i.folders {
         a.extend(["--mods".into(), format!("{id}={}", dir.display())]);
     }
+    a.extend(i.accept.iter().cloned());
     a
 }
 
@@ -198,6 +201,7 @@ mod tests {
             recipe_path: PathBuf::from("/r/genesis.toml"),
             game: vec![PathBuf::from("/g"), PathBuf::from("/me")],
             folders: vec![("anach".into(), PathBuf::from("/m/anach"))],
+            accept: vec!["--accept-overlay".into(), "me".into()],
             tool: None,
         };
         let a = args(&i, Path::new("/c/recipe.toml"), Path::new("/c/out"));
@@ -216,7 +220,9 @@ mod tests {
                 "--overlay",
                 "/me",
                 "--mods",
-                "anach=/m/anach"
+                "anach=/m/anach",
+                "--accept-overlay",
+                "me"
             ]
         );
         // No tool: said so, nothing run.

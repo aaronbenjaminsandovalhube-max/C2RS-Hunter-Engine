@@ -89,7 +89,8 @@ pub enum Action {
     Confirm,
     Back,
     Tab(Tab),
-    /// Focus row `i` of the current list (main menu or tab), e.g. hover.
+    /// Focus row `i` of the main menu, or item `i` of the setup tab's list
+    /// (an item the map hides is ignored), e.g. hover.
     Focus(usize),
     /// Focus and confirm row `i`, e.g. a click.
     Pick(usize),
@@ -235,7 +236,8 @@ pub struct Terminal {
     pub screen: Screen,
     pub tab: Tab,
     pub main_row: usize,
-    /// The focused row of each tab.
+    /// The focused item of each tab (a catalog index). One the map hides
+    /// is not listed: [`Terminal::focused`] says what the setup shows.
     pub rows: [usize; 4],
     pub area: usize,
     /// Picks of targets, arms and gear, by catalog index.
@@ -495,23 +497,64 @@ impl Terminal {
         }
     }
 
+    /// The items of `tab` the setup lists on the chosen area, in order:
+    /// all but those the map hides ([`Rules::listed`]).
+    pub fn listed(&self, tab: Tab) -> Vec<usize> {
+        self.rules.listed(&self.cat, self.area, tab)
+    }
+
+    /// Whether the setup lists item `i` of `tab` on the chosen area.
+    fn lists(&self, tab: Tab, i: usize) -> bool {
+        i < self.cat.list(tab).len() && !self.rules.hides(&self.cat, self.area, tab, i)
+    }
+
+    /// The setup's focused item of `tab`: [`Terminal::rows`]' while it is
+    /// listed, else the list's first (none: nothing is listed).
+    pub fn focused(&self, tab: Tab) -> Option<usize> {
+        let i = self.rows[tab.index()];
+        if self.lists(tab, i) {
+            Some(i)
+        } else {
+            self.listed(tab).first().copied()
+        }
+    }
+
+    /// Moves the focus a row down the tab's list (`down` false: up),
+    /// stopping at its ends.
+    fn step_row(&mut self, down: bool) {
+        let list = self.listed(self.tab);
+        let Some(at) = self
+            .focused(self.tab)
+            .and_then(|i| list.iter().position(|&j| j == i))
+        else {
+            return;
+        };
+        let to = if down {
+            (at + 1).min(list.len() - 1)
+        } else {
+            at.saturating_sub(1)
+        };
+        self.rows[self.tab.index()] = list[to];
+    }
+
     fn act_setup(&mut self, a: Action) {
-        let len = self.cat.list(self.tab).len();
-        let row = &mut self.rows[self.tab.index()];
+        let tab = self.tab;
         match a {
-            Action::Up => *row = row.saturating_sub(1),
-            Action::Down => *row = (*row + 1).min(len.saturating_sub(1)),
+            Action::Up => self.step_row(false),
+            Action::Down => self.step_row(true),
             Action::Left => self.tab = Tab::ALL[(self.tab.index() + 3) % 4],
             Action::Right => self.tab = Tab::ALL[(self.tab.index() + 1) % 4],
             Action::Tab(t) => self.tab = t,
-            Action::Focus(i) if i < len => *row = i,
-            Action::Pick(i) if i < len => {
-                *row = i;
-                self.toggle(self.tab, i);
+            Action::Focus(i) if self.lists(tab, i) => self.rows[tab.index()] = i,
+            Action::Pick(i) if self.lists(tab, i) => {
+                self.rows[tab.index()] = i;
+                self.toggle(tab, i);
             }
             Action::Confirm => {
-                let i = *row;
-                self.toggle(self.tab, i);
+                if let Some(i) = self.focused(tab) {
+                    self.rows[tab.index()] = i;
+                    self.toggle(tab, i);
+                }
             }
             Action::Back => {
                 self.go(Screen::Main);
@@ -520,9 +563,11 @@ impl Terminal {
             Action::ToggleTranq => self.outcome = Some(Outcome::ToggleTranq),
             Action::ToggleObserver => self.toggle_observer(),
             Action::SetTime(t) if self.rules.allows_time(&self.cat, self.area, t) => self.time = t,
-            Action::Inspect if self.specimen_db && self.tab != Tab::Gear && *row < len => {
-                let (tab, i) = (self.tab, *row);
-                self.open_file(tab, i, Screen::Setup);
+            Action::Inspect if self.specimen_db && tab != Tab::Gear => {
+                if let Some(i) = self.focused(tab) {
+                    self.rows[tab.index()] = i;
+                    self.open_file(tab, i, Screen::Setup);
+                }
             }
             Action::Deploy => match self.deploy_problem() {
                 None => self.go(Screen::Deploy),
@@ -585,12 +630,27 @@ impl Terminal {
         if self.observer || self.picked(tab, i) || price <= 0 {
             return true;
         }
+        // Another map gives back the one chosen, and the picks it hides,
+        // which are dropped on arrival.
         let swap = if tab == Tab::Area {
-            self.cat.areas.get(self.area).map_or(0, |a| a.price)
+            self.cat.areas.get(self.area).map_or(0, |a| a.price) + self.hidden_cost(i)
         } else {
             0
         };
         self.remaining() + swap - price >= 0
+    }
+
+    /// What the picked targets and arms area `area` hides cost.
+    fn hidden_cost(&self, area: usize) -> i32 {
+        [Tab::Targets, Tab::Arms]
+            .into_iter()
+            .flat_map(|t| {
+                self.picked_list(t)
+                    .into_iter()
+                    .filter(move |&i| self.rules.hides(&self.cat, area, t, i))
+                    .map(move |i| self.cat.list(t)[i].price)
+            })
+            .sum()
     }
 
     /// The kill-score multiplier the gear and tranquilizer give.
@@ -752,7 +812,7 @@ impl Terminal {
             format!("> FLIGHT PLAN FILED: {area} / {time}"),
             format!("> PERMITS ISSUED: {}", l.animals.len()),
             format!("> ARMS CRATED: {}", l.weapons.len()),
-            format!("> ACCOUNT DEBITED: {} PTS", self.spent()),
+            format!("> PERMITS FILED: {} PTS", self.spent()),
             "> DROPSHIP DEPARTING...".into(),
         ];
         if self.hardcore {

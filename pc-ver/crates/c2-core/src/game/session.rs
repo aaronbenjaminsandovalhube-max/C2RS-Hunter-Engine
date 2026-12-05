@@ -49,8 +49,35 @@ impl Hunt {
     /// alive this way forfeits the hunt.
     pub fn confirm_exit(&mut self) {
         if self.show_exit() && self.exit_time == 0 {
-            self.exit_time = if self.health > 0 { 4000 } else { 1 };
+            // A survival ends at once; a hunt is evacuated in 4 s.
+            let wait = if self.survival.is_some() { 1 } else { 4000 };
+            self.exit_time = if self.health > 0 { wait } else { 1 };
             self.exit_prompt = false;
+        }
+    }
+
+    /// Whole seconds left of a pending evacuation, as the original counts
+    /// them (`1 + ExitTime / 1000`).
+    pub fn evacuation_seconds(&self) -> Option<i32> {
+        (self.exit_time > 0 && self.health > 0 && self.outcome.is_none())
+            .then(|| 1 + self.exit_time / 1000)
+    }
+
+    /// Closes the prompt and the pause.
+    pub fn resume(&mut self) {
+        self.paused = false;
+        self.exit_prompt = false;
+    }
+
+    /// Leaves from a menu that is itself the question: the trophy room at
+    /// once, a hunt as a confirmed prompt does.
+    pub fn leave_now(&mut self) {
+        self.paused = false;
+        if self.opts.trophy {
+            self.press_escape();
+        } else if self.exit_time == 0 {
+            self.exit_prompt = true;
+            self.confirm_exit();
         }
     }
 

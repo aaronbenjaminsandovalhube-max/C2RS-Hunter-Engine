@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 pub use c2_formats::predation::Diet;
 
 use super::guide::Skin;
-use super::{island_allows_at, Catalog, Rules, Tab};
+use super::{Catalog, Rules, Tab};
 use crate::record::{Kill, Mode, Record, SkinFigures};
 use c2_formats::behavior::Level;
 
@@ -59,6 +59,8 @@ pub struct Specimen {
     /// Android; `Behavior::herd_of`). Names the hunter has not identified
     /// are masked before the file is shown ([`Herding::masked`]).
     pub herding: Option<Herding>,
+    /// Its sight, scent and hearing (`_RES.TXT`), for the sense bars.
+    pub senses: Option<super::senses::Senses>,
 }
 
 /// The herd a species keeps, as its file shows it.
@@ -170,7 +172,7 @@ pub fn areas_allowing(
     homes: Option<&[usize]>,
 ) -> Option<Vec<usize>> {
     let v: Vec<usize> = (0..cat.areas.len())
-        .filter(|&a| island_allows_at(rules.island(cat, a), tab, cat.list(tab), i))
+        .filter(|&a| rules.issues(cat, a, tab, i))
         .filter(|a| homes.is_none_or(|h| h.contains(a)))
         .collect();
     (v.len() != cat.areas.len()).then_some(v)

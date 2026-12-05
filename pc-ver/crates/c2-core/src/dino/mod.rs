@@ -72,7 +72,7 @@ pub use collide::{
 pub(crate) use collide::{
     check_place_collision2_avoid, check_place_collision_avoid, check_place_collision_brahi,
     check_place_collision_brahi_p, check_place_collision_fish, check_place_collision_fish_p,
-    check_place_collision_land_brahi, in_region,
+    check_place_collision_land_brahi, check_place_collision_survival, in_region,
 };
 pub use herbivore::HerbivoreParams;
 pub use herd::{Herd, Pack};
@@ -108,6 +108,12 @@ pub mod ai {
 
 /// `csONWATER` bit in `State`.
 pub const CS_ON_WATER: i32 = 0x0001_0000;
+
+/// A direct wave animal's body starts sinking this long after it
+/// died (ms), at the shared sinking speed, ...
+pub const SINK_AFTER_MS: i32 = 4000;
+/// ... and is gone this long after (ms; the survival removes it).
+pub const SUNK_MS: i32 = 12_000;
 
 /// `TCharacter`.
 #[derive(Debug, Clone, Default)]
@@ -181,9 +187,13 @@ pub struct Character {
     /// Survival: where its AI is told the hunter is while it is far off (a
     /// point on a walkable way to him; ours).
     pub lure: Option<(f32, f32)>,
-    /// Survival with a fence: its last place on the fenced ground, where it
-    /// is put back when it strays onto a wall.
-    pub fenced_at: Option<(f32, f32)>,
+    /// A survival wave animal, which comes straight for the hunter:
+    /// nothing on the ground holds it up (its ways and moves are never
+    /// blocked), it leaves no blood trail, and its body sinks once dead.
+    pub direct_wave: bool,
+    /// Such a wave animal's time dead (ms): its body sinks from
+    /// [`SINK_AFTER_MS`] and is gone at [`SUNK_MS`].
+    pub dead_ms: i32,
     pub kill_type: usize,
     pub death_type: usize,
     /// The idle group being played (`currentIdleGroup`).

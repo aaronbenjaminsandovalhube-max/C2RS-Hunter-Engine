@@ -230,6 +230,7 @@ mod tests {
                 animal: "Raptor".into(),
                 skin: String::new(),
                 base: None,
+                guide: None,
             }],
             skin_sets: Vec::new(),
             groups: vec![Group {

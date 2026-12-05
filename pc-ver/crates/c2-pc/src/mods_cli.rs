@@ -208,15 +208,22 @@ pub fn run(args: &[String], bases: Vec<PathBuf>, out: Option<&str>, write: bool)
 /// `accept_base`: the player chose to use a game whose files differ from
 /// the recipe's base (another version of it); a missing or broken hash
 /// list and a game not built from the recipe's APK are never accepted.
+/// `accept_overlays`: the ids of the pinned overlays the player chose to
+/// use although they differ ([`c2_mods::recipe::OverlayCheck`]).
 fn verify(
     recipe_path: &Path,
     r: &c2_mods::recipe::Recipe,
     bases: &[PathBuf],
     mods_dirs: &[PathBuf],
     accept_base: bool,
+    accept_overlays: &[String],
 ) -> Result<Verified> {
-    use c2_mods::recipe::{check_apk, check_base, locate, read_base};
-    let v = c2_mods::pack::vanilla_files(bases)?;
+    use c2_mods::recipe::{check_game, locate, read_base, unreadable_base, GameCheck};
+    // Every folder given must hold game data, but the hash list describes
+    // the base game: it is checked without the overlays, which change
+    // listed files (the Modder's Edition).
+    c2_mods::pack::vanilla_files(bases)?;
+    let game = bases.first().context("which game?")?;
     println!(
         "recipe {} — {} {}",
         r.recipe.id, r.recipe.name, r.recipe.version
@@ -225,54 +232,36 @@ fn verify(
     let base_problem = match read_base(recipe_path, r) {
         Err(e) => {
             println!("  base '{name}': {e}");
-            Some(format!(
-                "Recipe '{}': {e}. Restore the hash list, or remove `base` from the recipe to allow any game.",
-                r.recipe.id
-            ))
+            Some(unreadable_base(&r.recipe.id, &e))
         }
         Ok(None) => None,
-        Ok(Some(b)) => match bases.first().and_then(|g| check_apk(&b, g)) {
-            Some(true) => {
-                println!("  base '{name}': ok (built from that APK)");
-                None
-            }
-            Some(false) => {
-                println!(
+        Ok(Some(b)) => {
+            let found = check_game(&b, game)?;
+            match &found {
+                GameCheck::Apk => println!("  base '{name}': ok (built from that APK)"),
+                GameCheck::Matches(n) => println!("  base '{name}': ok ({n} files)"),
+                GameCheck::WrongApk => println!(
                     "  base '{name}': not built from that APK (c2-pc mobile-base APK --out DIR; another version differs)"
-                );
-                Some(format!(
-                    "Recipe '{}' needs its own converted APK base. Select or build that APK on the recipe page; the current game is not the APK recorded by this recipe.",
-                    r.recipe.id
-                ))
-            }
-            None => {
-                let (missing, bad) = check_base(&b, &v);
-                if missing.is_empty() && bad.is_empty() {
-                    println!("  base '{name}': ok ({} files)", b.files.len());
-                    None
-                } else {
+                ),
+                GameCheck::Differs {
+                    missing,
+                    mismatched,
+                } => {
                     println!(
                         "  base '{name}': {} missing, {} different (a different game version or edited files)",
                         missing.len(),
-                        bad.len()
+                        mismatched.len()
                     );
-                    for p in missing.iter().chain(&bad).take(10) {
+                    for p in missing.iter().chain(mismatched).take(10) {
                         println!("    {p}");
                     }
                     if accept_base {
                         println!("    used anyway (--accept-base)");
-                        None
-                    } else {
-                        Some(format!(
-                            "The game isn't recipe '{}''s base '{name}' ({} missing, {} different). Choose the right game, or pass --accept-base if it is another version of the same game.",
-                            r.recipe.id,
-                            missing.len(),
-                            bad.len()
-                        ))
                     }
                 }
             }
-        },
+            found.refusal(&r.recipe.id, name, accept_base)
+        }
     };
     let found = locate(r, mods_dirs);
     let overlays = c2_mods::recipe::locate_games(&r.overlays, mods_dirs);
@@ -283,24 +272,8 @@ fn verify(
         .chain(games.iter().map(|l| ("standalone", l)))
         .chain(found.iter().map(|l| ("mod", l)));
     for (kind, l) in kinds {
-        let status = if l.complete() {
-            "ok"
-        } else {
-            "NEEDS ATTENTION"
-        };
-        let at = l
-            .root
-            .as_ref()
-            .map_or_else(|| "not found".to_string(), |p| p.display().to_string());
-        println!("  {kind} {}: {status} ({at})", l.id);
-        for p in &l.missing {
-            println!("    missing {p}");
-        }
-        for (p, _, _) in &l.mismatched {
-            println!("    different {p}");
-        }
-        if !l.complete() && !l.url.is_empty() {
-            println!("    get it from {}", l.url);
+        for line in l.report(kind, accept_overlays) {
+            println!("{line}");
         }
     }
     Ok(Verified {
@@ -308,6 +281,7 @@ fn verify(
         overlays,
         games,
         base_problem,
+        accepted_overlays: accept_overlays.to_vec(),
     })
 }
 
@@ -318,15 +292,21 @@ pub struct Verified {
     pub games: Vec<c2_mods::recipe::Located>,
     /// Why the game can't be used as the recipe's base, if it can't.
     pub base_problem: Option<String>,
+    /// The ids of the pinned overlays used although they differ.
+    pub accepted_overlays: Vec<String>,
 }
 
 impl Verified {
+    /// Every add-on and standalone as pinned (overlays:
+    /// [`Self::overlay_roots`]).
     fn complete(&self) -> bool {
-        self.mods
-            .iter()
-            .chain(&self.overlays)
-            .chain(&self.games)
-            .all(|l| l.complete())
+        self.mods.iter().chain(&self.games).all(|l| l.complete())
+    }
+
+    /// The folders of the pinned overlays, or why one can't be used.
+    pub fn overlay_roots(&self) -> Result<Vec<PathBuf>> {
+        c2_mods::recipe::overlay_roots(&self.overlays, &self.accepted_overlays)
+            .map_err(anyhow::Error::msg)
     }
 
     /// The game folders of `list`, or an error naming one to download.
@@ -361,6 +341,52 @@ pub fn species_mode(shadow: bool, active: bool, off: bool) -> Option<SpeciesMode
     }
 }
 
+/// What refuses a build before any file is read: custom rarity that does not
+/// total 100 (R13) and cross-mod links that cannot hold. `recipe verify`
+/// makes the same check, with the rest of what `build` refuses
+/// ([`refuse_what_build_refuses`]).
+fn refuse_wrong_answers(recipe_path: &Path, r: &c2_mods::recipe::Recipe) -> Result<()> {
+    let mut wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
+    wrong.extend(c2_mods::species::links::check(&r.settings.species.link));
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        bail!("{}: {}", recipe_path.display(), wrong.join("; "))
+    }
+}
+
+/// Everything else a build refuses, found by making the game in memory the
+/// way `build` does ([`prepare_build`]) and writing nothing but the
+/// combined standalones, in a folder removed afterwards: an id in
+/// `load_order` that no add-on has, a missing patch file, a weapon
+/// restriction naming no weapon, a combine that fails, and so on. Call it
+/// when [`verify`] found every file in place.
+fn refuse_what_build_refuses(
+    recipe_path: &Path,
+    r: &c2_mods::recipe::Recipe,
+    found: &Verified,
+    bases: &[PathBuf],
+    species: SpeciesMode,
+    before: Option<&c2_mods::species::packed::Packed>,
+) -> Result<()> {
+    refuse_wrong_answers(recipe_path, r)?;
+    let scratch = crate::save::data_dir().join(format!("verify-{}", std::process::id()));
+    let made = prepare_build(
+        recipe_path,
+        r.clone(),
+        found,
+        bases,
+        None,
+        &scratch,
+        species,
+        before,
+    );
+    // Only the combined standalones were written; a leftover is not an error.
+    let _ = std::fs::remove_dir_all(&scratch);
+    made.map(|_| ())
+        .map_err(|e| anyhow::anyhow!("`recipe build` would refuse this recipe: {e:#}"))
+}
+
 /// Verifies and builds a recipe into `out`. `classic`: Play Vanilla's
 /// build, without the recipe's enhanced rules ([`c2_mods::classic`]).
 /// `species`: the command line's registry gate, which wins when given;
@@ -374,6 +400,7 @@ pub fn build_recipe(
     balance_file: Option<&Path>,
     out: &Path,
     accept_base: bool,
+    accept_overlays: &[String],
     classic: bool,
     species: Option<SpeciesMode>,
 ) -> Result<()> {
@@ -392,12 +419,7 @@ pub fn build_recipe(
         r
     };
     let species = species.unwrap_or(r.settings.species.registry);
-    // Custom rarity that does not total 100 refuses the build (R13).
-    let mut wrong = c2_mods::species::rarity::check(&r.settings.species.rarity);
-    wrong.extend(c2_mods::species::links::check(&r.settings.species.link));
-    if !wrong.is_empty() {
-        bail!("{}: {}", recipe_path.display(), wrong.join("; "));
-    }
+    refuse_wrong_answers(recipe_path, &r)?;
     let s = &r.settings.species;
     if species != SpeciesMode::Active && !(s.rarity.is_empty() && s.link.is_empty()) {
         tracing::warn!(
@@ -405,7 +427,22 @@ pub fn build_recipe(
             recipe_path.display()
         );
     }
-    let found = verify(recipe_path, &r, bases, mods_dirs, accept_base)?;
+    // Shadow builds report this from the registry's own notes.
+    if species == SpeciesMode::Off && !s.class.is_empty() {
+        tracing::warn!(
+            "{}: Field Guide classes ([[settings.species.class]]) need the species registry \
+             active; not applied",
+            recipe_path.display()
+        );
+    }
+    let found = verify(
+        recipe_path,
+        &r,
+        bases,
+        mods_dirs,
+        accept_base,
+        accept_overlays,
+    )?;
     if let Some(e) = &found.base_problem {
         bail!("{e}");
     }
@@ -439,6 +476,10 @@ pub fn build_recipe(
         ..
     } = p;
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+    // An earlier build's Field Guide classes, or a source's, never stay: the
+    // registry below writes this build's.
+    c2_mods::species::guide_class::write(&out.join("HUNTDAT"), &[])
+        .with_context(|| format!("removing {}", c2_mods::species::guide_class::PATH))?;
     if species != SpeciesMode::Off {
         match crate::species_cli::write_packed(
             out,
@@ -511,15 +552,10 @@ pub fn prepare_build(
     before: Option<&c2_mods::species::packed::Packed>,
 ) -> Result<Prepared> {
     let mut unread = Vec::new();
-    let mut unresolved = Vec::new();
     // The recipe's own overlays, when it lists them, over the given game.
-    let bases: Vec<PathBuf> = if r.overlays.is_empty() {
-        bases.to_vec()
-    } else {
-        std::iter::once(bases.first().context("which game?")?.clone())
-            .chain(Verified::roots(&found.overlays)?)
-            .collect()
-    };
+    let bases =
+        c2_mods::recipe::recipe_folders(&r, bases, &found.overlays, &found.accepted_overlays)
+            .map_err(anyhow::Error::msg)?;
     let bases = &bases[..];
     // The species registry, read from each source's own files, and the
     // previous build's, read before it is replaced (warnings only, never
@@ -663,109 +699,26 @@ pub fn prepare_build(
         crate::species_cli::lost_ids(before, &all, &r.settings.species)
     };
     crate::species_cli::print_rebinds(&lost);
-    let mut generated = Vec::new();
-    let mut changed = Vec::new();
-    let mut overridden = Vec::new();
-    if species == SpeciesMode::Active {
-        let menu = names
-            .as_ref()
-            .map(|n| n.animals.clone())
-            .unwrap_or_default();
-        let ids = crate::species_cli::apply_identity(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &menu,
-            &r.settings.rules.hidden,
-            &r.settings.species,
-        )
-        .context("species registry: resolving menu identities")?;
-        for line in ids.report().lines() {
-            tracing::info!("species registry: {line}");
-        }
-        unresolved = ids
-            .entries
-            .iter()
-            .filter(|e| {
-                matches!(
-                    e.identity,
-                    c2_mods::species::identity::Identity::Unresolved(_)
-                )
-            })
-            .map(|e| e.name.clone())
-            .collect();
-        changed = ids
-            .entries
-            .iter()
-            .filter(|e| e.write.is_some() && !e.by_user)
-            .filter_map(|e| Some((e.variant.as_ref()?.0.clone(), e.today?)))
-            .collect();
-        overridden = ids.overrides();
-        crate::species_cli::apply_scores(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species.score,
-        )
-        .context("species registry: species scores")?;
-        generated = crate::species_cli::apply_skins(
-            &mut pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species,
-        )
-        .context("species registry: skin entries")?;
-        // Cross-mod links' members leave the hunt menu (P9), and so do menu
-        // species the recipe leaves out entirely (D53).
-        let mut hide = crate::species_cli::link_hidden(
-            &pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species.link,
-            &menu,
-        )
-        .context("species registry: cross-mod links")?;
-        if !hide.is_empty() {
-            tracing::info!(
-                "species registry: linked, off the hunt menu: {}",
-                hide.join(", ")
-            );
-        }
-        let unused = crate::species_cli::unused_hidden(
-            &pack,
-            &registries,
-            &addons,
-            &merged,
-            &r.settings.species,
-            &menu,
-        )
-        .context("species registry: skins left out")?;
-        if !unused.is_empty() {
-            tracing::info!(
-                "species registry: left out, off the hunt menu: {}",
-                unused.join(", ")
-            );
-        }
-        for n in unused {
-            if !hide.contains(&n) {
-                hide.push(n);
-            }
-        }
-        if !hide.is_empty() {
-            let mut s = r.settings.clone();
-            s.rules.hidden.extend(hide);
-            s.push_rules(&mut pack.vfs)?;
-        }
-    } else if !r.settings.species.score.is_empty() {
-        tracing::warn!(
-            "{}: species scores ([[settings.species.score]]) need the species registry active; \
-             not applied",
-            recipe_path.display()
-        );
+    let c2_mods::species::pipeline::Answered {
+        generated,
+        changed,
+        overridden,
+        unresolved,
+    } = crate::species_cli::apply_answers(
+        &mut pack,
+        &r,
+        species == SpeciesMode::Active,
+        &registries,
+        &addons,
+        &merged,
+        names.as_ref().map(|n| &n.animals[..]).unwrap_or_default(),
+    )
+    .with_context(|| format!("{}", recipe_path.display()))?;
+    // Named in the build report, so a build without them, an older c2-pc's
+    // too, replaces this build's folder and its `_GUIDE.TXT` with it.
+    if species == SpeciesMode::Active && !r.settings.species.class.is_empty() {
+        pack.notes
+            .push("Field Guide classes set by the recipe".into());
     }
     // The Field Guide pictures modders supply for their models (D56).
     let pictures = c2_mods::skin_pictures::layer(&pack.vfs);
@@ -849,6 +802,9 @@ pub struct RecipeArgs<'a> {
     /// `--accept-base`: use a game whose files differ from the recipe's
     /// base (another version of it).
     pub accept_base: bool,
+    /// `--accept-overlay ID` (repeatable): use that pinned overlay's folder
+    /// although it differs from the recipe.
+    pub accept_overlays: Vec<String>,
     /// `recipe build --classic`: Play Vanilla's build (no enhanced rules).
     pub classic: bool,
     /// `recipe build --species-registry[-active]`, `--no-species-registry`.
@@ -865,11 +821,16 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
     match sub.as_str() {
         "verify" => {
             let p = first()?;
-            let r = c2_mods::recipe::Recipe::load(&p)?;
-            let found = verify(&p, &r, bases, &mods_dirs(&r, &a.mods)?, a.accept_base)?;
+            let (r, warnings) = c2_mods::recipe::Recipe::load_checked(&p)?;
+            for w in warnings {
+                println!("  warning: {w}");
+            }
+            let dirs = mods_dirs(&r, &a.mods)?;
+            let found = verify(&p, &r, bases, &dirs, a.accept_base, &a.accept_overlays)?;
             // A previous build's species IDs this one no longer has.
             let pack_dir = recipe_pack_dir(&p, false);
-            if let Some(before) = crate::species_cli::previous(&pack_dir) {
+            let before = crate::species_cli::previous(&pack_dir);
+            if let Some(before) = &before {
                 if let Ok(games) = Verified::roots(&found.games) {
                     let ids = r.standalones.iter().map(|m| m.id.clone());
                     let games: Vec<(String, PathBuf)> = ids.zip(games).collect();
@@ -880,24 +841,27 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                             .iter()
                             .take(1)
                             .cloned()
-                            .chain(Verified::roots(&found.overlays).unwrap_or_default())
+                            .chain(found.overlay_roots().unwrap_or_default())
                             .collect()
                     };
                     let (regs, _) = species_registries(&bases, &games);
                     let regs: Vec<&c2_mods::species::Registry> = regs.iter().collect();
                     let lost =
-                        crate::species_cli::lost_ids(Some(&before), &regs, &r.settings.species);
+                        crate::species_cli::lost_ids(Some(before), &regs, &r.settings.species);
                     crate::species_cli::print_rebinds(&lost);
                 }
             }
             if let Some(e) = &found.base_problem {
                 bail!("{e}")
-            } else if found.complete() {
-                println!("everything matches; `recipe build` will work");
-                Ok(())
-            } else {
+            }
+            found.overlay_roots()?;
+            if !found.complete() {
                 bail!("some mods are missing or different")
             }
+            let species = a.species.unwrap_or(r.settings.species.registry);
+            refuse_what_build_refuses(&p, &r, &found, bases, species, before.as_ref())?;
+            println!("everything matches; `recipe build` will work");
+            Ok(())
         }
         "build" => {
             let p = first()?;
@@ -910,6 +874,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
                 None,
                 &out,
                 a.accept_base,
+                &a.accept_overlays,
                 a.classic,
                 a.species,
             )
@@ -943,6 +908,11 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
             write_new(a.out, &r.to_toml())
         }
         "base" => {
+            if bases.len() > 1 {
+                bail!(
+                    "a hash list describes the base game alone: leave out --overlay (a recipe pins its overlays in [[overlays]])"
+                );
+            }
             // The files as they are on disk: a hash list must not record the
             // engine's compatibility layers (`pack::vanilla`), which
             // `check_base` (over `vanilla_files`) would then never match.
@@ -962,7 +932,7 @@ pub fn run_recipe(args: &[String], a: &RecipeArgs<'_>) -> Result<()> {
 /// The `--mods` folders, which a recipe listing anything to find needs.
 pub fn mods_dirs(r: &c2_mods::recipe::Recipe, mods: &[PathBuf]) -> Result<Vec<PathBuf>> {
     if mods.is_empty() && c2_mods::recipe::entries(r).next().is_some() {
-        bail!("--mods DIR is required (repeatable: downloads folders, or a mod's own folder)");
+        bail!(c2_mods::recipe::MODS_REQUIRED);
     }
     Ok(mods.to_vec())
 }
@@ -1015,7 +985,7 @@ mod tests {
 
     fn problem(recipe: &Path, game: &Path, accept: bool) -> Option<String> {
         let r = c2_mods::recipe::Recipe::load(recipe).expect("load");
-        verify(recipe, &r, &[game.to_path_buf()], &[], accept)
+        verify(recipe, &r, &[game.to_path_buf()], &[], accept, &[])
             .expect("verify")
             .base_problem
     }
@@ -1036,5 +1006,78 @@ mod tests {
         let refused = problem(&recipe, &game, true);
         std::fs::remove_dir_all(&dir).expect("clean");
         assert!(refused.is_some_and(|e| e.contains("not found")));
+    }
+
+    /// An overlay folder beside the fixture's game, its `X.CAR` holding `data`.
+    fn overlay(dir: &Path, data: &[u8]) -> PathBuf {
+        let h = dir.join("overlay/HUNTDAT");
+        std::fs::create_dir_all(&h).expect("overlay");
+        std::fs::write(h.join("X.CAR"), data).expect("file");
+        dir.join("overlay")
+    }
+
+    fn check(recipe: &Path, bases: &[PathBuf]) -> Result<Option<String>> {
+        let r = c2_mods::recipe::Recipe::load(recipe)?;
+        Ok(verify(recipe, &r, bases, &[], false, &[])?.base_problem)
+    }
+
+    #[test]
+    fn an_overlay_changing_base_files_is_not_a_base_mismatch() {
+        let (dir, recipe, game) = fixture("overlay-over-base", true);
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"sa").expect("file");
+        let over = overlay(&dir, b"changed by the overlay");
+        let found = check(&recipe, &[game, over]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert_eq!(found.expect("verify"), None);
+    }
+
+    #[test]
+    fn an_overlay_does_not_hide_a_different_game() {
+        let (dir, recipe, game) = fixture("overlay-hides", true);
+        // The game differs; the overlay holds the listed file.
+        let over = overlay(&dir, b"sa");
+        let found = check(&recipe, &[game, over]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(found
+            .expect("verify")
+            .is_some_and(|e| e.contains("1 different")));
+    }
+
+    #[test]
+    fn an_overlay_without_game_data_is_still_an_error() {
+        let (dir, recipe, game) = fixture("overlay-empty", true);
+        std::fs::write(game.join("HUNTDAT/X.CAR"), b"sa").expect("file");
+        let found = check(&recipe, &[game, dir.join("nothing")]);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(found.is_err());
+    }
+
+    #[test]
+    fn a_hash_list_is_not_made_from_a_game_with_overlays() {
+        let (dir, _, game) = fixture("base-overlay", false);
+        let over = overlay(&dir, b"changed by the overlay");
+        let out = dir.join("list.toml");
+        let mut args = RecipeArgs {
+            bases: vec![game, over],
+            mods: Vec::new(),
+            out: out.to_str(),
+            id: None,
+            name: None,
+            base_id: None,
+            standalones: Vec::new(),
+            accept_base: false,
+            accept_overlays: Vec::new(),
+            classic: false,
+            species: None,
+        };
+        let refused = run_recipe(&["base".into()], &args);
+        let wrote_refused = out.exists();
+        args.bases.truncate(1);
+        let alone = run_recipe(&["base".into()], &args);
+        let wrote_alone = out.exists();
+        std::fs::remove_dir_all(&dir).expect("clean");
+        assert!(refused.is_err_and(|e| e.to_string().contains("--overlay")));
+        assert!(!wrote_refused);
+        assert!(alone.is_ok() && wrote_alone);
     }
 }

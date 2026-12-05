@@ -43,14 +43,19 @@ impl Launcher {
     }
 
     /// The recommendation made for `path`; `on`: the terminal turned on.
-    pub(super) fn dhc_hint_answer(&mut self, path: &Path, on: bool) {
-        self.cfg.dhc_recommended.insert(path.to_path_buf());
-        self.save();
+    /// Returns whether it was handled: when the settings file cannot be
+    /// written the error is shown, the instance stays unasked (it is asked
+    /// again at the next Play) and the result is `false`.
+    pub(super) fn dhc_hint_answer(&mut self, path: &Path, on: bool) -> bool {
         if on {
             if let Err(e) = set_flag(DHC_TERMINAL, true) {
                 self.ui.note = Some((format!("Saving the game's settings: {e}"), theme::red()));
+                return false;
             }
         }
+        self.cfg.dhc_recommended.insert(path.to_path_buf());
+        self.save();
+        true
     }
 
     /// The recommendation's text and its two answers (`yes`, `no` labels):

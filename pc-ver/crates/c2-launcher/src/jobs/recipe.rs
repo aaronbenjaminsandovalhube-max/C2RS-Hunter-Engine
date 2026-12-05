@@ -1,5 +1,5 @@
 //! Recipe verification requests executed as one launcher job.
-use crate::recipe_page::{Msg, Status};
+use crate::recipe_page::{holds_game, no_data, Msg, Status};
 use c2_mods::recipe::{self, Base, Recipe, RecipeMod};
 use std::path::{Path, PathBuf};
 
@@ -82,42 +82,48 @@ impl Check {
                 let Some(first) = first else {
                     return vec![match found() {
                         Some(g) => Msg::Found(g, ok()),
-                        None => Msg::Base(Status::Bad(
+                        None => Msg::Base(Status::NoGame(
                             "no game folder: its base game wasn't found in the mod and add-on \
                              folders; pick it with Edit, Base game"
                                 .into(),
                         )),
                     }];
                 };
-                let s = match recipe::check_apk(&base, &first) {
-                    Some(true) => ok(),
-                    Some(false) => {
+                // A folder with no game is not another game (the recipe's
+                // APK base is known by its marker alone).
+                if recipe::check_apk(&base, &first) != Some(true) && !holds_game(&first) {
+                    return vec![match found() {
+                        Some(g) => Msg::Found(g, ok()),
+                        None => Msg::Base(no_data()),
+                    }];
+                }
+                // The game alone: any folders after it are overlays.
+                let s = match recipe::check_game(&base, &first) {
+                    Err(e) => Status::Bad(e.to_string()),
+                    Ok(recipe::GameCheck::Apk | recipe::GameCheck::Matches(_)) => ok(),
+                    Ok(recipe::GameCheck::WrongApk) => {
                         if let Some(g) = found() {
                             return vec![Msg::Found(g, ok())];
                         }
-                        Status::Bad(
+                        Status::Differs(
                             "Select or build this recipe's APK base; the current game is different"
                                 .into(),
                         )
                     }
-                    None => match c2_mods::pack::vanilla_files(&dirs) {
-                        Err(e) => Status::Bad(e.to_string()),
-                        Ok(v) => {
-                            let (missing, bad) = recipe::check_base(&base, &v);
-                            if missing.is_empty() && bad.is_empty() {
-                                ok()
-                            } else if let Some(g) = found() {
-                                return vec![Msg::Found(g, ok())];
-                            } else {
-                                // Play waits for "Use this game anyway".
-                                Status::Bad(format!(
-                                    "{} missing, {} different (another version?)",
-                                    missing.len(),
-                                    bad.len()
-                                ))
-                            }
+                    Ok(recipe::GameCheck::Differs {
+                        missing,
+                        mismatched,
+                    }) => {
+                        if let Some(g) = found() {
+                            return vec![Msg::Found(g, ok())];
                         }
-                    },
+                        // Play waits for "Use this game anyway".
+                        Status::Differs(format!(
+                            "{} missing, {} different (another version?)",
+                            missing.len(),
+                            mismatched.len()
+                        ))
+                    }
                 };
                 vec![Msg::Base(s)]
             }

@@ -6,9 +6,9 @@ Please **do not** open a public GitHub issue for security reports.
 
 Use GitHub's private vulnerability reporting instead — the **Report a
 vulnerability** button on the
-[Security tab](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security),
+[Security tab](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security),
 or open a
-[private security advisory](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security/advisories/new)
+[private security advisory](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security/advisories/new)
 directly.
 
 Reports go straight to the maintainer and are not visible publicly until
@@ -48,7 +48,7 @@ fixes. Earlier releases are not patched separately.
 | Version | Supported |
 |---|---|
 | `main` (HEAD) | Yes |
-| Latest release tag ([releases](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/releases)) | Yes |
+| Latest release tag ([releases](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases)) | Yes |
 | Earlier release tags | No |
 
 ## Scope
@@ -80,7 +80,7 @@ fixes. Earlier releases are not patched separately.
   platform SDKs, or third-party runtimes (Wine, Monado). Report those
   upstream.
 - Vulnerabilities in dependencies. Those belong in the upstream crate's
-  advisory database and are picked up by `cargo audit`. Open an issue
+  advisory database and are picked up by `cargo deny` (the `audit` CI workflow). Open an issue
   here only if our lockfile pins a known-vulnerable version we have not
   yet updated.
 - Behaviour parity deviations from the original engine. Those are bugs,

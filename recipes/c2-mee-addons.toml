@@ -8,9 +8,9 @@
 #   c2-pc recipe verify ../recipes/c2-mee-addons.toml --base ../source/c2-original --overlay "$ME" --mods DOWNLOADS
 #   c2-pc play ../source/c2-original --overlay "$ME" --recipe ../recipes/c2-mee-addons.toml --mods DOWNLOADS
 #
-# Each mod's files are listed by their path inside its download. With the
-# Modder's Edition overlay, the c2-vanilla base check reports the files the
-# overlay changes; that is expected.
+# Each mod's files are listed by their path inside its download. The
+# c2-vanilla base check reads the game alone: keep the Modder's Edition in its
+# own folder and give it as the overlay, not copied into the game.
 
 [recipe]
 id = "c2-mee-addons"

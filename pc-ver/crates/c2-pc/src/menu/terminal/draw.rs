@@ -4,43 +4,30 @@
 use c2_core::dhc::terminal::{MainItem, Screen as TScreen, Terminal};
 use c2_core::dhc::Tab;
 
+use super::geom::Geom;
 pub(super) use super::palette::*;
 use super::*;
 
 pub(super) const PX: f32 = 14.0;
 pub(super) const SMALL: f32 = 12.0;
 
-/// Hunt setup list rows (the panels' geometry is in `geom.rs`).
-const TAB_Y: f32 = 44.0;
-const ROW: f32 = 20.0;
-const LIST_H: f32 = 392.0;
-
-pub(super) fn visible_rows() -> usize {
-    ((LIST_H - 16.0) / ROW) as usize
+/// Hunt setup list's item `i` with `first` the first shown (none: scrolled
+/// out of view).
+fn list_rect(g: Geom, first: usize, i: usize) -> Option<Rect> {
+    (i >= first && i < first + g.list_rows()).then(|| g.list_row(i - first))
 }
 
-fn list_rect(list: Rect, first: usize, i: usize) -> Option<Rect> {
-    (i >= first && i < first + visible_rows()).then(|| {
-        (
-            list.0 + 4.0,
-            list.1 + 8.0 + (i - first) as f32 * ROW,
-            list.2 - 8.0,
-            ROW,
-        )
-    })
-}
-
-const TIMES: [&str; 3] = ["DAWN", "DAY", "NIGHT"];
+pub(super) const TIMES: [&str; 3] = ["DAWN", "DAY", "NIGHT"];
 
 impl Menu {
     /// The terminal's pointer targets on this screen.
-    pub(super) fn terminal_hits(&self) -> Vec<(Rect, Hit)> {
+    pub(in crate::menu) fn terminal_hits(&self) -> Vec<(Rect, Hit)> {
         let Some(v) = &self.term else {
             return Vec::new();
         };
         let t = &v.term;
         let g = self.geom();
-        let mut out = vec![(g.back(), Hit::Back)];
+        let mut out = vec![(self.back_rect(), Hit::Back)];
         match t.screen {
             TScreen::Main => {
                 out.extend((0..t.main_items().len()).map(|i| (g.main_row(i), Hit::Row(i))));
@@ -55,10 +42,11 @@ impl Menu {
                         .enumerate()
                         .map(|(i, &tab)| (g.tab(i), Hit::Tab(tab))),
                 );
-                let n = t.cat.list(t.tab).len();
-                out.extend((0..n).filter_map(|i| {
-                    Some((list_rect(g.list(), v.first[t.tab.index()], i)?, Hit::Row(i)))
-                }));
+                let first = v.first[t.tab.index()];
+                let rows = t.listed(t.tab).into_iter().enumerate();
+                out.extend(
+                    rows.filter_map(|(row, i)| Some((list_rect(g, first, row)?, Hit::Row(i)))),
+                );
                 out.push((g.time(), Hit::Time));
                 out.push((g.tranq(), Hit::Tranq));
                 out.push((g.observer(), Hit::Observer));
@@ -90,6 +78,14 @@ impl Menu {
         self.fill(out, r, PANEL);
     }
 
+    /// Marks a focused row already filled: a frame and a `>` at its left,
+    /// so the focus is not told by colour alone.
+    pub(super) fn term_mark(&self, out: &mut Vec<Sprite>, r: Rect, y: f32, px: f32) {
+        let inner = (r.0 + 1.0, r.1 + 1.0, r.2 - 2.0, r.3 - 2.0);
+        self.term_box(out, inner, [0.0; 4], INV);
+        self.text(out, r.0 + 4.0, y, px, INV, ">");
+    }
+
     /// Text clipped to `w` canvas units.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn term_text(
@@ -103,7 +99,11 @@ impl Menu {
         w: f32,
     ) {
         let mut s = t.to_string();
-        while self.text_width(px, &s) > w && s.pop().is_some() {}
+        if self.text_width(px, &s) > w {
+            // Cut, with an ellipsis so a long name reads as cut.
+            while self.text_width(px, &format!("{s}...")) > w && s.pop().is_some() {}
+            s = format!("{}...", s.trim_end());
+        }
         self.text(out, x, y, px, c, &s);
     }
 
@@ -155,8 +155,11 @@ impl Menu {
             (TScreen::Specimens, false) => {
                 "[ESC] BACK  L/R 1-3 LISTS  / SEARCH  K KIND  S STATUS  M MAP  X CLEAR  ENTER OPEN"
             }
+            (TScreen::Specimens, true) if self.ui.bar.is_some() => {
+                "[B] / DOWN: LIST  D-PAD LEFT/RIGHT MOVE  [A] USE"
+            }
             (TScreen::Specimens, true) => {
-                "[B] BACK  [L]/[R] LISTS  D-PAD MOVE  [A] OPEN FILE  POINTER: FILTERS"
+                "[B] BACK  [L]/[R] LISTS  [A] OPEN  [LT]/[RT] PAGE  UP AT TOP: FILTERS"
             }
             (TScreen::Specimen, _) if t.retrieving() => "ANY KEY: SKIP",
             (TScreen::Specimen, false) if t.skin_picker().is_some() => {
@@ -191,37 +194,110 @@ impl Menu {
             (TScreen::Deploy, true) => "ANY KEY: SKIP   [B] ABORT",
         };
         self.term_status(out, hints, &format!("CREDITS {}", t.score));
+        let kb = self.ui.keyboard.as_ref();
+        if let Some(kb) = kb.filter(|_| t.screen == TScreen::Specimens) {
+            self.draw_keyboard(out, kb, &t.index_filter().query);
+        }
     }
 
     /// The background and the top bar: the corporation, the hunter.
     pub(super) fn term_frame(&self, out: &mut Vec<Sprite>) {
         let g = self.geom();
         self.fill(out, self.cover(), BG);
+        // Over the Advanced UI's stages the compact Back button is at the
+        // top left, and the stages' names take the rest of the line.
+        if g.compact && self.prep_shown() {
+            self.fill(out, g.rule(34.0), LINE);
+            return;
+        }
         self.text(out, g.l, 12.0, PX, HI, "DINOHUNT CORP // DHC-OS");
         let who = self
             .me()
             .map(|p| format!("HUNTER: {}", p.player_name().to_uppercase()))
             .unwrap_or_else(|| "NOT LOGGED IN".into());
         let w = self.text_width(SMALL, &who);
-        self.text(out, g.right() - w, 14.0, SMALL, LO, &who);
+        // The Advanced UI's trail of stages may reach this far on a narrow
+        // window: it keeps the room, the hunter's name gives way.
+        let trail_end = self
+            .term
+            .as_ref()
+            .filter(|_| self.prep_shown())
+            .and_then(|v| {
+                let (_, _, x, w) = *self.trail(&v.term, &v.prep, g).last()?;
+                Some(x + w)
+            });
+        if trail_end.is_none_or(|e| e + 16.0 < g.right() - w) {
+            self.text(out, g.right() - w, 14.0, SMALL, LO, &who);
+        }
         self.fill(out, g.rule(34.0), LINE);
     }
 
     /// The status bar (key hints left, `right` at the right), then the
-    /// CRT layer over everything.
+    /// CRT layer over everything. Compact: a taller bar with the Back
+    /// button.
     pub(super) fn term_status(&self, out: &mut Vec<Sprite>, hints: &str, right: &str) {
         let g = self.geom();
-        self.fill(out, g.rule(568.0), LINE);
+        let back = g.compact && self.back_shown();
+        // The Advanced UI's stages reach down to the normal bar.
+        let bar = g.compact && !self.prep_shown();
+        let y = if bar { g.status_y() } else { 568.0 };
+        self.fill(out, g.rule(y), LINE);
         let w = self.text_width(SMALL, right);
-        let hc = if inside(self.cursor, g.back()) {
+        let hc = if !g.compact && inside(self.cursor, g.back()) {
             HI
         } else {
             LO
         };
-        self.term_text(out, g.l, 576.0, SMALL, hc, hints, g.w - w - 16.0);
-        self.text(out, g.right() - w, 576.0, SMALL, MD, right);
+        let (x, ty) = if bar {
+            (g.l + if back { 148.0 } else { 0.0 }, 561.0)
+        } else {
+            (g.l, 576.0)
+        };
+        let room = g.right() - x - w - 16.0;
+        if !bar {
+            self.term_text(out, x, ty, SMALL, hc, hints, room);
+        } else if !self.ui.finger {
+            // A finger needs no key hints; others keep those that fit.
+            let fit = self.whole_hints(hints, room);
+            self.text(out, x, ty, SMALL, hc, &fit);
+        }
+        self.text(out, g.right() - w, ty, SMALL, MD, right);
+        if back {
+            self.term_choice(out, self.back_rect(), "BACK", false, false);
+        }
         // The CRT layers go over everything, after the sprites (`crt.rs`).
         self.crt_frame.set(true);
+    }
+
+    /// The leading hints of `hints` (told apart by two spaces) that fit
+    /// `room`.
+    fn whole_hints(&self, hints: &str, room: f32) -> String {
+        let mut fit = String::new();
+        for hint in hints.split("  ").map(str::trim).filter(|h| !h.is_empty()) {
+            let next = if fit.is_empty() {
+                hint.to_string()
+            } else {
+                format!("{fit}  {hint}")
+            };
+            if self.text_width(SMALL, &next) > room {
+                break;
+            }
+            fit = next;
+        }
+        fit
+    }
+
+    /// Whether the screen shown has somewhere to go back to.
+    fn back_shown(&self) -> bool {
+        match self.screen {
+            Screen::Register => self.player.is_some() && self.ui.keyboard.is_none(),
+            Screen::Loading => false,
+            Screen::Terminal => self
+                .term
+                .as_ref()
+                .is_some_and(|v| v.term.screen != TScreen::Boot),
+            _ => true,
+        }
     }
 
     pub(super) fn draw_term_boot(&self, out: &mut Vec<Sprite>, t: &Terminal) {
@@ -239,16 +315,20 @@ impl Menu {
     fn draw_term_main(&self, out: &mut Vec<Sprite>, t: &Terminal) {
         let g = self.geom();
         let main_x = g.main_x();
-        self.text(out, main_x, 76.0, PX, LO, "MAIN MENU");
+        if !g.compact {
+            self.text(out, main_x, 76.0, PX, LO, "MAIN MENU");
+        }
         let items = t.main_items();
         for (i, item) in items.iter().enumerate() {
             let r = g.main_row(i);
             let label = format!("[{}] {}", i + 1, t.main_label(*item));
+            let y = self.row_text_y(r, PX, 8.0);
             if i == t.main_row {
                 self.fill(out, r, MD);
-                self.text(out, main_x, r.1 + 8.0, PX, INV, &label);
+                self.term_mark(out, r, y, PX);
+                self.text(out, main_x, y, PX, INV, &label);
             } else {
-                self.text(out, main_x, r.1 + 8.0, PX, MD, &label);
+                self.text(out, main_x, y, PX, MD, &label);
             }
         }
         // The hunter's file and the corporate rules in force.
@@ -274,15 +354,10 @@ impl Menu {
             }
             None => lines.push(("RULES    STANDARD".into(), MD)),
         }
+        let pitch = self.sized(22.0, 28.0);
         for (i, (l, c)) in lines.iter().enumerate() {
-            self.text(
-                out,
-                panel.0 + 12.0,
-                panel.1 + 14.0 + i as f32 * 22.0,
-                PX,
-                *c,
-                l,
-            );
+            let y = panel.1 + 14.0 + i as f32 * pitch;
+            self.text(out, panel.0 + 12.0, y, PX, *c, l);
         }
         let about = match items[t.main_row.min(items.len() - 1)] {
             MainItem::Hunt => "Plan a hunt: area, targets, arms and gear.",
@@ -298,26 +373,32 @@ impl Menu {
             MainItem::Classic => "The original menu, until the game restarts.",
             MainItem::Quit => "Leave the game.",
         };
-        for (i, l) in wrap(&self.hud, SMALL, panel.2, &[about.to_string()])
+        let below = panel.1 + panel.3 + 12.0;
+        let (px, pitch) = (self.text_size(SMALL), self.sized(16.0, 24.0));
+        for (i, l) in wrap(&self.hud, px, panel.2, &[about.to_string()])
             .iter()
             .enumerate()
         {
-            self.text(out, panel.0, 364.0 + i as f32 * 16.0, SMALL, LO, l);
+            self.text(out, panel.0, below + i as f32 * pitch, SMALL, LO, l);
         }
     }
 
     /// The survival modes: one row each, as the main menu's.
     fn draw_term_survival(&self, out: &mut Vec<Sprite>, t: &Terminal) {
         let g = self.geom();
-        self.text(out, g.main_x(), 76.0, PX, LO, "SURVIVAL");
+        if !g.compact {
+            self.text(out, g.main_x(), 76.0, PX, LO, "SURVIVAL");
+        }
         for (i, label) in t.survival.iter().enumerate() {
             let r = g.main_row(i);
             let text = format!("[{}] {label}", i + 1);
+            let y = self.row_text_y(r, PX, 8.0);
             if i == t.survival_row() {
                 self.fill(out, r, MD);
-                self.text(out, g.main_x(), r.1 + 8.0, PX, INV, &text);
+                self.term_mark(out, r, y, PX);
+                self.text(out, g.main_x(), y, PX, INV, &text);
             } else {
-                self.text(out, g.main_x(), r.1 + 8.0, PX, MD, &text);
+                self.text(out, g.main_x(), y, PX, MD, &text);
             }
         }
     }
@@ -374,19 +455,23 @@ impl Menu {
                 if hover { HI } else { LINE },
             );
             let x = r.0 + (r.2 - self.text_width(PX, &label)) / 2.0;
-            self.text(out, x, r.1 + 6.0, PX, if on { INV } else { MD }, &label);
+            let y = self.row_text_y(r, PX, 6.0);
+            self.text(out, x, y, PX, if on { INV } else { MD }, &label);
         }
-        if t.hardcore {
-            self.text(out, g.l + 544.0, TAB_Y + 6.0, PX, AMBER, "HARDCORE HUNT");
+        if t.hardcore && !g.compact {
+            self.text(out, g.l + 544.0, 50.0, PX, AMBER, "HARDCORE HUNT");
         }
         // The list: [x] name ... price, or why it can't be picked.
         self.term_box(out, list_r, PANEL, LINE);
         let list = t.cat.list(t.tab);
-        let focus = t.rows[t.tab.index()];
-        for (i, it) in list.iter().enumerate() {
-            let Some(r) = list_rect(list_r, v.first[t.tab.index()], i) else {
+        // What the area hides takes no row.
+        let shown = t.listed(t.tab);
+        let focus = t.focused(t.tab);
+        for (row, &i) in shown.iter().enumerate() {
+            let Some(r) = list_rect(g, v.first[t.tab.index()], row) else {
                 continue;
             };
+            let it = &list[i];
             let picked = t.picked(t.tab, i);
             let allowed = t.allowed(t.tab, i);
             let afford = t.affordable(t.tab, i);
@@ -405,25 +490,29 @@ impl Menu {
             } else {
                 (MD, it.price.to_string())
             };
-            let (text_c, right_c) = if i == focus {
+            let (text_c, right_c) = if Some(i) == focus {
                 self.fill(out, r, LO);
                 (INV, INV)
             } else {
                 (text_c, if allowed && !afford { RED } else { text_c })
             };
             let rw = self.text_width(SMALL, &right);
+            let y = self.row_text_y(r, SMALL, 4.0);
+            if Some(i) == focus {
+                self.term_mark(out, r, y, SMALL);
+            }
             self.term_text(
                 out,
-                r.0 + 6.0,
-                r.1 + 4.0,
+                r.0 + 16.0,
+                y,
                 SMALL,
                 text_c,
                 &format!("{mark} {}", it.name),
-                r.2 - rw - 24.0,
+                r.2 - rw - 34.0,
             );
-            self.text(out, r.0 + r.2 - rw - 6.0, r.1 + 4.0, SMALL, right_c, &right);
+            self.text(out, r.0 + r.2 - rw - 6.0, y, SMALL, right_c, &right);
         }
-        if list.is_empty() {
+        if shown.is_empty() {
             self.text(
                 out,
                 list_r.0 + 12.0,
@@ -433,17 +522,21 @@ impl Menu {
                 "NOTHING ON FILE",
             );
         }
-        self.draw_term_detail(out, v, focus);
-        self.draw_term_budget(out, t);
+        if g.compact {
+            self.draw_compact_side(out, v, focus);
+        } else {
+            self.draw_term_detail(out, v, focus);
+            self.draw_term_budget(out, t);
+        }
     }
 
     /// The focused item's picture and description, from the menu's files.
-    fn draw_term_detail(&self, out: &mut Vec<Sprite>, v: &TermView, focus: usize) {
+    fn draw_term_detail(&self, out: &mut Vec<Sprite>, v: &TermView, focus: Option<usize>) {
         let t = &v.term;
         let detail = self.geom().detail();
         self.term_box(out, detail, PANEL, LINE);
         let ti = t.tab.index();
-        let Some(&ci) = v.map[ti].get(focus) else {
+        let Some((focus, &ci)) = focus.and_then(|f| Some((f, v.map[ti].get(f)?))) else {
             return;
         };
         let col = &self.columns[ti];
@@ -452,15 +545,7 @@ impl Menu {
         let pic = col.pics.get(ci).copied().flatten();
         y += self.term_picture(out, pic, (x, y, w, 190.0)) + 10.0;
         let it = &t.cat.list(t.tab)[focus];
-        let status = if !t.allowed(t.tab, focus) {
-            ("RESTRICTED ON THIS ISLAND", AMBER)
-        } else if t.picked(t.tab, focus) {
-            ("ISSUED", HI)
-        } else if !t.affordable(t.tab, focus) {
-            ("INSUFFICIENT FUNDS", RED)
-        } else {
-            ("AVAILABLE", MD)
-        };
+        let status = item_status(t, focus);
         self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
         let price = format!("{} PTS", it.price);
         let pw = self.text_width(SMALL, &price);
@@ -487,14 +572,8 @@ impl Menu {
         self.term_box(out, budget, PANEL, LINE);
         let (score, spent, left) = (t.score, t.spent(), t.remaining());
         let line = format!("ACCOUNT {score}   PERMITS -{spent}   BALANCE {left}");
-        self.text(
-            out,
-            g.l + 12.0,
-            486.0,
-            PX,
-            if left < 0 { RED } else { MD },
-            &line,
-        );
+        let c = if left < 0 { RED } else { MD };
+        self.term_text(out, g.l + 12.0, 486.0, PX, c, &line, g.w - 24.0);
         // The budget meter: the share of the account spent.
         self.term_box(out, meter, [0.0, 0.0, 0.0, 0.4], LINE);
         let share = if score > 0 {
@@ -521,23 +600,17 @@ impl Menu {
             ),
             c,
         );
-        let time = format!("TIME: {}  [T]", TIMES[t.time.min(2)]);
-        let tc = if inside(self.cursor, time_r) { HI } else { MD };
-        self.text(out, time_r.0 + 4.0, time_r.1 + 3.0, SMALL, tc, &time);
         let k = t.earnings();
         let earn = if (k - 1.0).abs() < 1e-4 {
             "EARNINGS x1.00".to_string()
         } else {
             format!("EARNINGS x{k:.2}")
         };
-        self.text(
-            out,
-            g.earnings_x(),
-            527.0,
-            SMALL,
-            if k < 1.0 { AMBER } else { MD },
-            &earn,
-        );
+        let ec = if k < 1.0 { AMBER } else { MD };
+        self.text(out, meter.0 + meter.2 + 12.0, meter.1, SMALL, ec, &earn);
+        let time = format!("TIME: {}  [T]", TIMES[t.time.min(2)]);
+        let tc = if inside(self.cursor, time_r) { HI } else { MD };
+        self.text(out, time_r.0 + 4.0, time_r.1 + 3.0, SMALL, tc, &time);
         for (r, label, on) in [
             (tranq_r, "TRANQ", t.tranq),
             (observer_r, "OBSERVER", t.observer),
@@ -578,5 +651,18 @@ impl Menu {
         let label = "[F] DEPLOY";
         let x = deploy_r.0 + (deploy_r.2 - self.text_width(PX, label)) / 2.0;
         self.text(out, x, deploy_r.1 + 20.0, PX, tc, label);
+    }
+}
+
+/// What the detail panel says of the focused item of the setup's tab.
+pub(super) fn item_status(t: &Terminal, focus: usize) -> (&'static str, [f32; 4]) {
+    if !t.allowed(t.tab, focus) {
+        ("RESTRICTED ON THIS ISLAND", AMBER)
+    } else if t.picked(t.tab, focus) {
+        ("ISSUED", HI)
+    } else if !t.affordable(t.tab, focus) {
+        ("INSUFFICIENT FUNDS", RED)
+    } else {
+        ("AVAILABLE", MD)
     }
 }

@@ -18,6 +18,7 @@
 //!   faces and `OCount` bones.
 
 use crate::error::{FormatError, FormatErrorKind};
+use crate::limits::{bounded, texture_rows, too_large, MAX_AREA_ITEMS, MAX_AREA_TILES};
 use crate::map::{Map, CELLS, HALF_CELLS};
 use crate::mobile::{decode_texture, decode_wav, read_mesh, Assets, Rgba};
 use crate::model::{Bone, StaticModel, TEXTURE_WIDTH};
@@ -397,7 +398,9 @@ fn tiles(rst: &Rst, assets: &dyn Assets) -> Result<Vec<Vec<u16>>, FormatError> {
     let cols = t.int("atlas_tiles_in_row").unwrap_or(8).max(1) as usize;
     let rows = t.int("atlas_tiles_in_column").unwrap_or(8).max(1) as usize;
     let (tw, th) = ((img.width / cols).max(1), (img.height / rows).max(1));
-    let mut out = Vec::with_capacity(cols * rows);
+    let count = bounded(cols, rows, MAX_AREA_TILES)
+        .ok_or_else(|| too_large("rst.tiles", cols.saturating_mul(rows)))?;
+    let mut out = Vec::with_capacity(count);
     for ty in 0..rows {
         for tx in 0..cols {
             let t = crop_scaled(&img, tx * tw, ty * th, tw, th, TERRAIN_TEX_SIZE);
@@ -496,7 +499,7 @@ fn object(o: &RstBlock, assets: &dyn Assets, atlas: Option<&Rgba>) -> Result<Obj
         // The mobile games blend by alpha; the PC keys only faces flagged.
         crate::mobile::mark_see_through(&mut model.mesh, &img);
         // 256 wide, as many rows as keep the texels square.
-        let rows = img.height * TEXTURE_WIDTH / img.width.max(1);
+        let rows = texture_rows(img.width, img.height)?;
         let mut t = Vec::with_capacity(rows * TEXTURE_WIDTH);
         for y in 0..rows {
             for x in 0..TEXTURE_WIDTH {
@@ -535,6 +538,12 @@ const TIMES: [&str; 3] = ["dawn", "day", "night"];
 
 /// An area's `.rst` and its pieces from the APK as a PC `.RSC`.
 pub fn rsc_from(rst: &Rst, assets: &dyn Assets) -> Result<Rsc, FormatError> {
+    for kind in ["objects", "ambients", "sounds"] {
+        let n = rst.items(kind).len();
+        if n > MAX_AREA_ITEMS {
+            return Err(too_large(&format!("rst.{kind}"), n));
+        }
+    }
     let sky = rst.section("sky").cloned().unwrap_or_default();
     let colour = |t: &str, k: &str| sky.rgb(&format!("{t}_{k}")).unwrap_or([128, 128, 128]);
     let fade_rgb = TIMES.map(|t| colour(t, "sky_color"));

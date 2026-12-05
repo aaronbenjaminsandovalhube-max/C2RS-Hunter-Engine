@@ -17,6 +17,8 @@ impl Launcher {
         match crate::recipe_page::Page::open(&path, self.cfg.remembered(&path), dirs, candidates) {
             Ok(mut p) => {
                 p.set_accepted(self.cfg.accepted_bases.get(&path).cloned());
+                let overlays = self.cfg.accepted_overlays.get(&path).cloned();
+                p.set_accepted_overlays(overlays.unwrap_or_default());
                 p.scan(self.cfg.search_dirs());
                 p.dispatch(&mut self.job);
                 self.ui.recipe_page = Some(p);
@@ -51,6 +53,9 @@ impl Launcher {
                 self.cfg.accepted_bases.remove(&u.path);
             }
         }
+        // "Use this folder anyway", likewise.
+        self.cfg
+            .keep_accepted_overlays(&u.path, p.accepted_overlays());
         self.take_settings(&p.recipe.settings, &u.path, &p.recipe.recipe.id);
         self.cfg.remember(&u);
         self.ui.note = Some((
@@ -127,7 +132,8 @@ impl Launcher {
     }
 
     /// Clone: the recipe saved beside it under `name` (with the folders
-    /// given for it), then opened to edit.
+    /// given for it), then opened to edit (`new_instance`: Cancel removes
+    /// the copy while it has never been saved).
     pub(super) fn clone_recipe(&mut self, from: &Path, name: &str) {
         if !self.can_start_operation() {
             return;
@@ -147,13 +153,15 @@ impl Launcher {
                 let mut c = crate::recipe_edit::renamed_for(&r, &to);
                 c.recipe.name = name.trim().to_string();
                 let old = std::fs::read_to_string(from).unwrap_or_default();
-                std::fs::write(&to, c.to_toml_over(&old)).map_err(|e| e.to_string())
+                let text = c.to_toml_over(&old);
+                new_instance::create(&to, &text).map_err(|e| e.to_string())?;
+                Ok(text)
             });
         match made {
-            Ok(()) => {
+            Ok(text) => {
                 self.recipe_saved(from, &to);
                 self.ui.note = Some((format!("Cloned to {}", to.display()), theme::text()));
-                self.edit_recipe(&to);
+                self.edit_new(&to, text);
             }
             Err(e) => self.ui.note = Some((format!("Not cloned: {e}"), theme::red())),
         }
@@ -189,6 +197,7 @@ impl Launcher {
     pub(super) fn recipe_ui(&mut self, ui: &mut egui::Ui) {
         let dirs = self.game_folders().0;
         let busy = self.busy();
+        let searched = self.cfg.search_dirs();
         let Some(p) = &mut self.ui.recipe_page else {
             return;
         };
@@ -199,6 +208,7 @@ impl Launcher {
                 ui.label("Fix missing: looking for the base game and downloads...");
             });
         }
+        p.searched = searched;
         let mut ask = crate::recipe_page::Ask::Nothing;
         let play = self.ui.mode == Mode::Full;
         panel(ui, |ui| {
@@ -219,6 +229,16 @@ impl Launcher {
             crate::recipe_page::Ask::Use => self.use_recipe(false),
             crate::recipe_page::Ask::Play => self.use_recipe(true),
             crate::recipe_page::Ask::Close => self.go_home(),
+            crate::recipe_page::Ask::AddSearchDir(dir) => {
+                if self.cfg.add_search_dir(dir) {
+                    self.save();
+                }
+                let dirs = self.cfg.search_dirs();
+                if let Some(p) = &mut self.ui.recipe_page {
+                    p.scan(dirs);
+                    p.dispatch(&mut self.job);
+                }
+            }
             crate::recipe_page::Ask::ChooseApk => {
                 if let Some(apk) = rfd::FileDialog::new()
                     .add_filter("Android app", &["apk"])

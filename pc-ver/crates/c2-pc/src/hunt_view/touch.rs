@@ -172,6 +172,25 @@ impl HuntView {
     pub(super) fn touch_input(&mut self, input: &mut Input) {
         let live = self.kit.is_some() && input.touch_mode;
         self.touch.hexes = self.kit.is_some() && (live || cfg!(target_os = "android"));
+        // The DHC OS screens read touches themselves.
+        if self.dhc() && self.dhc_touch(input) {
+            self.touch.on = false;
+            self.touch.release();
+            self.touch.picking = None;
+            return;
+        }
+        // Over a dead hunter the original prompt takes the pointer: no pad
+        // pointer, and a click answers as a tap does.
+        if self.dead_prompt() {
+            input.pad_direct = true;
+            self.click_prompt(input);
+        }
+        // The original prompt's hint bar: its entries are buttons, without
+        // the phone's hexagons or, over a dead hunter, beside `EXIT.TGA`.
+        let bar = self.kit.is_none() || (self.exit_img.is_some() && self.dead_prompt());
+        if !self.dhc() && bar && self.hunt.show_exit() {
+            self.touch_prompt(input);
+        }
         if !live {
             self.touch.on = false;
             self.touch.release();
@@ -292,6 +311,33 @@ impl HuntView {
         input.pad.merge(&pad);
     }
 
+    /// A tap on the original leave prompt answers it.
+    fn touch_prompt(&mut self, input: &mut Input) {
+        let hit = input.taps.iter().find_map(|&at| self.prompt_answer_at(at));
+        if let Some(answer) = hit {
+            self.answer_prompt(input, answer);
+        }
+    }
+
+    /// A mouse click on the prompt over a dead hunter.
+    fn click_prompt(&mut self, input: &mut Input) {
+        if !input.clicked || input.grabbed || input.touching() {
+            return;
+        }
+        if let Some(answer) = input.cursor.and_then(|at| self.prompt_answer_at(at)) {
+            self.answer_prompt(input, answer);
+        }
+    }
+
+    fn answer_prompt(&mut self, input: &mut Input, answer: flow::Answer) {
+        // Not a shot.
+        input.clicked = false;
+        input.mouse_down = false;
+        if flow::answer(&mut self.hunt, answer) {
+            self.restart_hunt();
+        }
+    }
+
     /// The picker open: the finger holding it slides over its hexagons, or
     /// (opened by a key) a tap picks one.
     fn touch_picking(&mut self, input: &mut Input) {
@@ -334,12 +380,11 @@ impl HuntView {
         };
         input.clicked = false;
         if self.hunt.show_exit() {
-            let places = HuntKit::menu_places(self.screen, 3);
-            match places.iter().position(|&r| inside(tap, r)) {
-                Some(0) => self.restart(),
-                Some(1) => self.hunt.exit_prompt = false,
-                Some(2) => self.hunt.confirm_exit(),
-                _ => {}
+            let entries = self.hex_entries();
+            let places = HuntKit::menu_places(self.screen, entries.len());
+            let hit = places.iter().position(|&r| inside(tap, r));
+            if hit.is_some_and(|i| flow::answer(&mut self.hunt, entries[i].2)) {
+                self.restart_hunt();
             }
         } else if self.hunt.paused {
             self.hunt.toggle_pause();

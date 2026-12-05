@@ -14,11 +14,19 @@ pub mod guns;
 pub mod hunt;
 pub mod menus;
 pub mod objects;
+#[cfg(test)]
+mod offscreen_tests;
 pub mod panel;
+pub mod play;
+pub mod rules;
 pub mod runtime;
 pub mod scene;
+mod shader_data;
 pub mod sky;
 pub mod terrain;
+mod terrain_chunks;
+#[cfg(test)]
+mod terrain_draw_tests;
 pub mod test_scene;
 pub mod xr;
 

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.8.4"
+version = "0.8.6"
 edition = "2021"
 license = "MIT"
 rust-version = "1.95"
@@ -13,7 +13,6 @@ c2-formats = { path = "crates/c2-formats" }
 c2-vfs = { path = "crates/c2-vfs" }
 c2-mods = { path = "crates/c2-mods" }
 c2-core = { path = "crates/c2-core" }
-c2-platform = { path = "crates/c2-platform" }
 thiserror = "2"
 anyhow = "1"
 tracing = "0.1"

@@ -1,4 +1,4 @@
-//! Reachable terrain, spawn-box fencing and routes toward the hunter.
+//! Reachable terrain, for fitting a survival arena to a map.
 
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
@@ -25,9 +25,6 @@ pub(super) struct Fence {
     z0: i32,
     w: i32,
     ok: Vec<bool>,
-    /// Cells an object (tree, rock) stands on; empty until
-    /// [`Fence::with_objects`].
-    solid: Vec<bool>,
 }
 
 impl Fence {
@@ -75,43 +72,7 @@ impl Fence {
             z0,
             w,
             ok: top.iter().map(|&t| t <= limit).collect(),
-            solid: Vec::new(),
         }
-    }
-
-    /// This fence also marking the cells objects stand on, which a [`Flow`]
-    /// then routes round (a heavy animal stuck among trees on a straight
-    /// way). Done once per survival: it asks the collision of every cell
-    /// of the ground.
-    pub(super) fn with_objects(mut self, area: &Area) -> Self {
-        let h = self.ok.len() as i32 / self.w;
-        self.solid = vec![false; self.ok.len()];
-        for z in 0..h {
-            for x in 0..self.w {
-                let i = (z * self.w + x) as usize;
-                if !self.ok[i] {
-                    continue;
-                }
-                let (wx, wz) = (
-                    (self.x0 + x) as f32 * 256.0 + 128.0,
-                    (self.z0 + z) as f32 * 256.0 + 128.0,
-                );
-                let mut p = [wx, area.land_height(wx, wz), wz];
-                self.solid[i] = crate::dino::check_place_collision_p(area, &mut p);
-            }
-        }
-        self
-    }
-
-    fn blocked(&self, x: i32, z: i32) -> bool {
-        let (i, j) = (x - self.x0, z - self.z0);
-        (0..self.w).contains(&i)
-            && j >= 0
-            && self
-                .solid
-                .get((j * self.w + i) as usize)
-                .copied()
-                .unwrap_or(false)
     }
 
     /// Whether cell (`x`, `z`) is in.
@@ -125,26 +86,10 @@ impl Fence {
                 .copied()
                 .unwrap_or(false)
     }
-
-    pub(super) fn allows_pos(&self, x: f32, z: f32) -> bool {
-        self.allows((x / 256.0) as i32, (z / 256.0) as i32)
-    }
 }
 
 /// Cells of the window a [`Flow`] covers (a side).
 const FLOW_W: i32 = 192;
-/// Closer than this (cells), wave animals go straight for the hunter.
-/// Farther, they do too when the straight line is a way (no ridge or
-/// ravine wall across it); else along the way.
-const LURE_NEAR: u16 = 3;
-/// How far along the way a lure is (cells).
-const LURE_AHEAD: usize = 8;
-/// A lure is never nearer the hunter than this (cells): the AIs measure
-/// their kill distance to it.
-const LURE_GAP: u16 = 3;
-/// How far (cells) an animal that stands where there is no way (a slope
-/// too steep, up a mountain side) looks for ground that has one.
-const LURE_RESCUE: i32 = 10;
 /// The slopes a way takes: this share of the steepest an animal can climb
 /// (`slope_too_steep`), so the way keeps off ground it barely holds on
 /// (owner, 2026-11-01: waves climbed the ravine's sides and stuck).
@@ -166,15 +111,12 @@ const AROUND: [(i32, i32); 8] = [
 /// between a wave and the hunter would hold it up for good.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Flow {
-    /// The window's first cell, and the hunter's cell it was made for.
+    /// The window's first cell.
     x0: i32,
     z0: i32,
-    pub(super) from: (i32, i32),
     w: i32,
     h: i32,
     dist: Vec<u16>,
-    /// Local terrain height; NaN marks ground rejected by the movement slope probes.
-    heights: Vec<f32>,
 }
 
 impl Flow {
@@ -197,7 +139,7 @@ impl Flow {
                 let wet = area.map.flags[crate::area::idx(x as usize, z as usize)]
                     & crate::area::cell_flags::WATER
                     != 0;
-                if !wet && fence.is_none_or(|f| f.allows(x, z) && !f.blocked(x, z)) {
+                if !wet && fence.is_none_or(|f| f.allows(x, z)) {
                     let (wx, wz) = (x as f32 * 256.0 + 128.0, z as f32 * 256.0 + 128.0);
                     let y = area.land_height(wx, wz);
                     // Match movement's local slope probes. An average across
@@ -241,18 +183,10 @@ impl Flow {
         Self {
             x0,
             z0,
-            from: (hx, hz),
             w,
             h: height,
             dist,
-            heights: h,
         }
-    }
-
-    /// Whether cell (`x`, `z`) is in the window (else [`Flow::get`] knows
-    /// nothing of it).
-    fn covers(&self, x: i32, z: i32) -> bool {
-        (0..self.w).contains(&(x - self.x0)) && (0..self.h).contains(&(z - self.z0))
     }
 
     pub(super) fn get(&self, x: i32, z: i32) -> u16 {
@@ -263,106 +197,15 @@ impl Flow {
             u16::MAX
         }
     }
-
-    /// Whether the straight line from cell (`x`, `z`) to the hunter is a
-    /// way: every cell on it has one, none farther than where it starts
-    /// (a cell across a ridge or a ravine wall is, or has none).
-    fn straight(&self, x: i32, z: i32) -> bool {
-        self.segment((x, z), self.from)
-    }
-
-    /// Only skip waypoints when the whole segment is traversable. Merely
-    /// knowing both endpoints reach the hunter can cut through a cliff.
-    fn segment(&self, (x, z): (i32, i32), (tx, tz): (i32, i32)) -> bool {
-        let height = |x, z| {
-            if self.covers(x, z) {
-                self.heights[((z - self.z0) * self.w + x - self.x0) as usize]
-            } else {
-                f32::NAN
-            }
-        };
-        let n = (tx - x).abs().max((tz - z).abs());
-        let mut prev = (x, z);
-        for k in 1..=n {
-            let f = k as f32 / n as f32;
-            let next = (
-                x + ((tx - x) as f32 * f).round() as i32,
-                z + ((tz - z) as f32 * f).round() as i32,
-            );
-            if self.get(next.0, next.1) == u16::MAX {
-                return false;
-            }
-            let diagonal = next.0 != prev.0 && next.1 != prev.1;
-            let rise = (height(next.0, next.1) - height(prev.0, prev.1)).abs();
-            let run = if diagonal { 362.0 } else { 256.0 };
-            if !rise.is_finite()
-                || rise > run * 100.0 / 64.0 * FLOW_SLOPE
-                || (diagonal
-                    && (height(prev.0, next.1).is_nan() || height(next.0, prev.1).is_nan()))
-            {
-                return false;
-            }
-            prev = next;
-        }
-        true
-    }
-
-    /// Where an animal at cell (`x`, `z`) should head: [`LURE_AHEAD`] cells
-    /// along the way; off any way (on a slope too steep, outside the
-    /// fence), the nearest ground with one; `None` (near, a straight way,
-    /// or nothing known: straight on).
-    pub(super) fn lure(&self, mut x: i32, mut z: i32) -> Option<(f32, f32)> {
-        let centre = |x: i32, z: i32| (x as f32 * 256.0 + 128.0, z as f32 * 256.0 + 128.0);
-        let d = self.get(x, z);
-        if d == u16::MAX {
-            if !self.covers(x, z) {
-                return None;
-            }
-            // Down to the nearest cell with a way (the closest to the
-            // hunter's of those as near).
-            let near = (1..=LURE_RESCUE).find_map(|r| {
-                (-r..=r)
-                    .flat_map(|i| {
-                        [
-                            (x + i, z - r),
-                            (x + i, z + r),
-                            (x - r, z + i),
-                            (x + r, z + i),
-                        ]
-                    })
-                    .filter(|&(cx, cz)| self.get(cx, cz) != u16::MAX)
-                    .min_by_key(|&(cx, cz)| self.get(cx, cz))
-            })?;
-            return Some(centre(near.0, near.1));
-        }
-        if d <= LURE_NEAR || self.straight(x, z) {
-            return None;
-        }
-        let start = (x, z);
-        for _ in 0..LURE_AHEAD {
-            let here = self.get(x, z);
-            let next = AROUND
-                .into_iter()
-                .map(|(dx, dz)| (x + dx, z + dz))
-                .filter(|&next| self.segment((x, z), next))
-                .min_by_key(|&(nx, nz)| self.get(nx, nz))?;
-            let nd = self.get(next.0, next.1);
-            if nd >= here || nd < LURE_GAP || !self.segment(start, next) {
-                break;
-            }
-            (x, z) = next;
-        }
-        Some(centre(x, z))
-    }
 }
 
 #[cfg(test)]
 mod flow_tests {
-    use super::{Fence, Flow, FLOW_W};
+    use super::Flow;
     use crate::area::Area;
 
     /// A flat area with a wall (cells x 500..=504, z below 560) between
-    /// the hunter (480, 500) and the animals east of it.
+    /// the hunter (480, 500) and the cells east of it.
     fn walled() -> Area {
         let mut a = Area::flat(10);
         for z in 0..560 {
@@ -373,68 +216,21 @@ mod flow_tests {
         a
     }
 
-    /// Cells no animal may stand on (an object's: the movement's collision
-    /// check refuses them) form a wall the way goes round.
     #[test]
-    fn a_flow_with_objects_routes_round_them() {
-        let mut a = Area::flat(10);
-        for z in 485..=515 {
-            a.map.flags[crate::area::idx(500, z)] |= crate::area::cell_flags::NO_WAY;
-        }
-        let spawn = [530.0 * 256.0, 500.0 * 256.0, 2048.0, 2048.0];
-        let plain = Fence::new(&a, (480, 500), spawn);
-        let solid = plain.clone().with_objects(&a);
-        let hunter = (480, 500);
-        let before = Flow::new(&a, hunter, Some(&plain));
-        let after = Flow::new(&a, hunter, Some(&solid));
-        assert_eq!(before.lure(530, 500), None, "the wall is not seen");
-        assert!(
-            after.lure(530, 500).is_some(),
-            "the way goes round the wall"
-        );
-    }
-
-    #[test]
-    fn open_ground_is_straight_on() {
-        let f = Flow::new(&Area::flat(10), (480, 500), None);
-        assert_eq!(f.lure(530, 500), None);
-    }
-
-    #[test]
-    fn waypoints_near_a_ridge_do_not_cut_across_it() {
+    fn open_ground_is_reached_and_a_wall_is_walked_round() {
+        let open = Flow::new(&Area::flat(10), (480, 500), None);
+        assert_ne!(open.get(530, 500), u16::MAX);
         let f = Flow::new(&walled(), (480, 500), None);
-        for x in 505..514 {
-            for z in 552..564 {
-                if f.get(x, z) == u16::MAX {
-                    continue;
-                }
-                if let Some((wx, wz)) = f.lure(x, z) {
-                    assert!(f.segment((x, z), ((wx / 256.0) as i32, (wz / 256.0) as i32)));
-                } else {
-                    assert!(f.straight(x, z));
-                }
-            }
-        }
+        // The wall itself has no way; the ground beyond it has, round its end.
+        assert_eq!(f.get(502, 500), u16::MAX);
+        assert!(f.get(530, 500) > open.get(530, 500));
     }
 
     #[test]
-    fn a_steep_triangle_is_not_hidden_by_cell_average_height() {
+    fn a_steep_triangle_has_no_way() {
         let mut area = Area::flat(10);
         area.map.height[crate::area::idx(510, 510)] = 30;
         let f = Flow::new(&area, (500, 500), None);
-        assert!(f.heights[((510 - f.z0) * FLOW_W + 510 - f.x0) as usize].is_nan());
-    }
-
-    #[test]
-    fn a_wall_is_walked_round() {
-        let f = Flow::new(&walled(), (480, 500), None);
-        let (lx, lz) = f.lure(530, 500).expect("a way round the wall");
-        // Towards the wall's end (z 560), not into it.
-        assert!(lz > 500.0 * 256.0, "{lx} {lz}");
-        // The wall itself has no way: an animal stuck on it comes down.
-        assert_eq!(f.get(502, 500), u16::MAX);
-        let (dx, _) = f.lure(502, 500).expect("down off the wall");
-        let cell = (dx / 256.0) as i32;
-        assert!(!(500..=504).contains(&cell), "{cell}");
+        assert_eq!(f.get(510, 510), u16::MAX);
     }
 }

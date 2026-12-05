@@ -37,12 +37,36 @@ impl Launcher {
                 return;
             }
         };
+        e.set_others(self.other_instances(path));
         self.take_settings(&e.recipe.settings, path, &e.recipe.recipe.id);
         self.cfg.recipe = Some(e.to_use(true));
         e.settle_settings(self.cfg.settings(&e.recipe.settings));
         self.ui.recipe_edit = Some(e);
         self.ui.recipe_page = None;
         self.ui.tab = Tab::BaseGame;
+    }
+
+    /// The other instances and the folders kept for them (Choose from list).
+    fn other_instances(&self, path: &Path) -> Vec<crate::recipe_edit::Other> {
+        self.ui
+            .instances
+            .items
+            .iter()
+            .filter(|i| i.path != path)
+            .map(|i| crate::recipe_edit::Other {
+                name: if i.recipe.recipe.name.is_empty() {
+                    i.shown.clone()
+                } else {
+                    i.recipe.recipe.name.clone()
+                },
+                recipe: i.recipe.clone(),
+                folders: self
+                    .cfg
+                    .remembered(&i.path)
+                    .map(|u| u.folders.clone())
+                    .unwrap_or_default(),
+            })
+            .collect()
     }
 
     /// A recipe's choices taken in by the launcher, its build outputs and
@@ -62,9 +86,8 @@ impl Launcher {
             return;
         }
         self.ui.balance.edits = edits;
-        if let Err(e) = self.ui.balance.store() {
-            self.ui.note = Some((format!("Balance not saved: {e}"), theme::red()));
-        }
+        let told = self.ui.balance.store();
+        self.report_save("Balance", told);
     }
 
     /// Keeps the launcher and the editor in step each frame: the instance
@@ -95,6 +118,7 @@ impl Launcher {
             self.go_home();
             return;
         };
+        e.reuse_modal(ui.ctx());
         if e.working() || e.reading() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
@@ -135,6 +159,9 @@ impl Launcher {
                 );
                 if let Some(e) = &mut self.ui.recipe_edit {
                     e.advanced_ui(ui, &mut self.job);
+                    if e.hands_requested() {
+                        self.ui.tab = Tab::Hands;
+                    }
                 }
             }
             Tab::AddOns => {
@@ -145,7 +172,10 @@ impl Launcher {
                 ui.add_space(6.0);
                 if let Some(e) = &mut self.ui.recipe_edit {
                     let tools = self.cfg.tools.clone();
-                    panel(ui, |ui| e.species_ui(ui, &mut self.job, tools.as_deref()));
+                    let accept = self.cfg.accept_overlay_args(&e.to_use(true));
+                    panel(ui, |ui| {
+                        e.species_ui(ui, &mut self.job, tools.as_deref(), &accept)
+                    });
                 }
             }
             _ => {
@@ -158,6 +188,23 @@ impl Launcher {
                     panel(ui, |ui| e.balance_ui(ui, &mut self.job));
                 }
             }
+        }
+    }
+
+    /// The weapon hands editor, filling the page (`recipe_edit::hands_view`).
+    pub(super) fn hands_tab(&mut self, ui: &mut egui::Ui) {
+        self.sync_edit();
+        let leave = if self.cfg.show_advanced {
+            Tab::Advanced
+        } else {
+            Tab::BaseGame
+        };
+        let Some(e) = &mut self.ui.recipe_edit else {
+            self.go_home();
+            return;
+        };
+        if e.hands_page(ui, &mut self.job) {
+            self.ui.tab = leave;
         }
     }
 
@@ -211,8 +258,16 @@ impl Launcher {
             return;
         };
         let (changed, working) = (e.changed(), e.working());
+        let hands_unused = e.hands_unused();
+        let leave = if e.unsaved_file.is_some() {
+            "Leave without saving: this new instance is removed. Your game and mod folders are \
+             not touched."
+        } else {
+            "Leave without saving: changes since the last save are lost."
+        };
         let mut save = false;
         let mut exit = false;
+        let mut cancel = false;
         let mut discard = false;
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -243,27 +298,35 @@ impl Launcher {
             {
                 discard = true;
             }
-            if ui
-                .button("Cancel")
-                .on_hover_text("Leave without saving: changes since the last save are lost.")
-                .clicked()
-            {
+            if ui.button("Cancel").on_hover_text(leave).clicked() {
                 discard = changed;
                 exit = true;
+                cancel = true;
             }
             e.note_ui(ui);
         });
         if save && !self.save_edit() {
             return;
         }
+        if (save || exit && !cancel) && hands_unused {
+            self.ui.note = Some((
+                "Weapon hands changed in the editor and not saved were left out: press Save in \
+                 the editor to keep them."
+                    .into(),
+                theme::gold(),
+            ));
+        }
         if discard {
             self.discard_edit();
         }
         if exit {
-            self.ui.recipe_edit = None;
+            let closed = self.ui.recipe_edit.take().filter(|_| cancel);
             self.save();
             self.ui.instances.refresh(&self.cfg);
             self.go_home();
+            if let Some((path, written)) = closed.and_then(|e| Some((e.path, e.unsaved_file?))) {
+                self.remove_unsaved(&path, &written);
+            }
         }
     }
 

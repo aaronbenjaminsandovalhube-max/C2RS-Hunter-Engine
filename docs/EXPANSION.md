@@ -152,7 +152,7 @@ maps = [{ source = "base", area = "area1" }]
 On `base:area1` the members are 75% and 25%; elsewhere only `classic` is
 eligible, at 100%. Every distribution here totals 100.
 
-Editor (launcher, Balance page, Variant manager):
+Editor (launcher, Add-ons page, Variant manager):
 
 - A card is one menu dinosaur. Its dropdown lists the dinosaurs and sources
   (for example "Stegosaurus — Base game" or "Stegosaurus — Skin pack"). The

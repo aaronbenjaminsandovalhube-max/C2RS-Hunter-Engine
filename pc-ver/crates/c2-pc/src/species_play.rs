@@ -76,6 +76,33 @@ pub fn guide_skins(p: &Packed) -> Vec<SkinSet> {
     c2_core::dhc::guide::skin_sets(&reg)
 }
 
+/// The Field Guide classes the recipe set
+/// (`c2_core::dhc::wild_class::classes`), as the consoles get them too:
+/// from the game's `_GUIDE.TXT`, over its registry `p`. None without the
+/// file; a file that can't be read is logged and ignored.
+pub fn guide_classes(huntdat: &Path, p: &Packed) -> Vec<c2_core::dhc::wild_class::Classed> {
+    read_guide_classes(huntdat, p).unwrap_or_else(|e| {
+        tracing::warn!("{e}; the Field Guide uses the game's own classes");
+        Vec::new()
+    })
+}
+
+/// [`guide_classes`], with why a file there is was not read.
+fn read_guide_classes(
+    huntdat: &Path,
+    p: &Packed,
+) -> Result<Vec<c2_core::dhc::wild_class::Classed>, String> {
+    use c2_mods::species::guide_class;
+    let name = guide_class::PATH.trim_start_matches("HUNTDAT/");
+    let Some(path) = crate::area_view::find_file(huntdat, name) else {
+        return Ok(Vec::new());
+    };
+    let file = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut reg = c2_mods::species::cooked::cook(p);
+    guide_class::cook_in(&mut reg, p, &file)?;
+    Ok(c2_core::dhc::wild_class::classes(&reg))
+}
+
 /// The combined character index of the default variant of the species the
 /// record and the Field Guide call `animal` (§3.6), for its model and
 /// facts instead of a name lookup (F1, F4).

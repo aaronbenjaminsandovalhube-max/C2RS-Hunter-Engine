@@ -1,6 +1,8 @@
 //! The recipe page's checks, on synthetic games and recipes.
 use super::*;
 
+mod overlay;
+
 fn settle(p: &mut Page) {
     let mut handle = crate::jobs::Handle::default();
     for _ in 0..500 {
@@ -51,11 +53,22 @@ fn apk_recipe_finds_its_own_base_and_rejects_a_wrong_selected_game() {
     p.game = Some(wrong.clone());
     p.check_base(vec![wrong.clone()]);
     settle(&mut p);
-    assert_eq!(p.game, Some(wrong));
+    assert_eq!(p.game, Some(wrong.clone()));
     assert!(
         !p.ready(),
         "an explicit wrong selection must not silently switch"
     );
+    assert_eq!(
+        p.base_problems(),
+        [BaseProblem::NoGame(Some(wrong.clone()))]
+    );
+    // A game built from something else is another game, never accepted.
+    std::fs::create_dir_all(wrong.join("HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
+    p.check_base(Vec::new());
+    settle(&mut p);
+    p.accept_base = true;
+    assert_eq!(p.base_problems(), [BaseProblem::Differs]);
+    assert!(!p.ready());
     std::fs::remove_dir_all(dir).unwrap_or_else(|e| panic!("{e}"));
 }
 
@@ -192,6 +205,47 @@ fn an_accepted_game_stays_accepted_and_a_missing_list_blocks() {
     assert!(matches!(gone_status, Status::Bad(_)), "{gone_status:?}");
 }
 
+/// The hash list describes the base game: an overlay copied over it (the
+/// first folder is the game) neither fails the check nor passes it.
+#[test]
+fn the_base_is_checked_without_its_overlays() {
+    let dir = std::env::temp_dir().join(format!("c2rs-recipe-overlay-{}", std::process::id()));
+    let game = |name: &str, data: &[u8]| {
+        let h = dir.join(name).join("HUNTDAT");
+        std::fs::create_dir_all(&h).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(h.join("X.CAR"), data).unwrap_or_else(|e| panic!("{e}"));
+        dir.join(name)
+    };
+    let (base, other, changes) = (
+        game("base", b"sa"),
+        game("other", b"zz"),
+        game("changes", b"changed"),
+    );
+    let repairs = game("repairs", b"sa");
+    std::fs::create_dir_all(dir.join("bases")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        dir.join("bases/sa.toml"),
+        format!(
+            "[base]\nid = \"sa\"\n\n[files]\n\"HUNTDAT/X.CAR\" = \"{}\"\n",
+            recipe::sha256(b"sa")
+        ),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let path = dir.join("sa.toml");
+    std::fs::write(&path, "[recipe]\nid = \"sa\"\nbase = \"sa\"\n")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let status = |dirs: Vec<PathBuf>| {
+        let mut p = Page::open(&path, None, dirs, Vec::new()).unwrap_or_else(|e| panic!("{e}"));
+        settle(&mut p);
+        p.base_status.clone()
+    };
+    let right = status(vec![base, changes]);
+    let wrong = status(vec![other, repairs]);
+    std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(right, Status::Ok(_)), "{right:?}");
+    assert!(matches!(wrong, Status::Differs(_)), "{wrong:?}");
+}
+
 #[test]
 fn entries_found_in_a_downloads_folder() {
     let dir = std::env::temp_dir().join(format!("c2rs-recipe-page-{}", std::process::id()));
@@ -205,6 +259,7 @@ fn entries_found_in_a_downloads_folder() {
     );
     let path = dir.join("t.toml");
     std::fs::write(&path, r).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(dir.join("game/HUNTDAT")).unwrap_or_else(|e| panic!("{e}"));
     let mut p = Page::open(&path, None, vec![dir.join("game")], Vec::new())
         .unwrap_or_else(|e| panic!("{e}"));
     settle(&mut p);
@@ -227,7 +282,7 @@ fn a_search_hit_replaces_a_remembered_folder_still_being_checked() {
     let hit = dir.join("downloads").join("Some Mod");
     std::fs::create_dir_all(&stale).unwrap_or_else(|e| panic!("{e}"));
     std::fs::create_dir_all(&hit).unwrap_or_else(|e| panic!("{e}"));
-    let r = "[recipe]\nid = \"t\"\nname = \"T\"\n\n[[mods]]\nid = \"some-mod\"\n";
+    let r = "[recipe]\nid = \"t\"\nname = \"T\"\n\n[[mods]]\nid = \"some-mod\"\n[mods.files]\n\"HUNTDAT/X.CAR\" = \"sha256:00\"\n";
     let path = dir.join("t.toml");
     std::fs::write(&path, r).unwrap_or_else(|e| panic!("{e}"));
     let mut p = Page::open(&path, None, Vec::new(), Vec::new()).unwrap_or_else(|e| panic!("{e}"));
@@ -261,6 +316,32 @@ fn a_search_hit_replaces_a_remembered_folder_still_being_checked() {
 mod job_tests {
     use super::*;
 
+    /// A check that never finished says nothing about the game, so it
+    /// can't be accepted as another version of it.
+    #[test]
+    fn a_failed_check_is_not_another_game() {
+        let temp = crate::publish::tests::Temp::new();
+        let game = temp.0.join("game");
+        std::fs::create_dir_all(game.join("HUNTDAT")).unwrap();
+        std::fs::create_dir_all(temp.0.join("bases")).unwrap();
+        std::fs::write(
+            temp.0.join("bases/sa.toml"),
+            "[base]\nid = 'sa'\n\n[files]\n'HUNTDAT/X.CAR' = 'sha256:0'\n",
+        )
+        .unwrap();
+        let path = temp.0.join("recipe.toml");
+        std::fs::write(&path, "[recipe]\nid = 'test'\nbase = 'sa'\n").unwrap();
+        let mut p = Page::open(&path, None, vec![game], vec![]).unwrap();
+        assert!(p.working());
+        p.failed("worker stopped");
+        p.accept_base = true;
+        assert!(!p.base_differs() && !p.ready());
+        assert_eq!(
+            p.base_problems(),
+            [BaseProblem::Unchecked("worker stopped".into())]
+        );
+    }
+
     #[test]
     fn recipe_checks_share_the_handle_and_failure_can_be_retried() {
         let temp = crate::publish::tests::Temp::new();
@@ -279,6 +360,8 @@ mod job_tests {
             folder: None,
             status: Status::Unset,
             remembered: false,
+            differs: None,
+            accept: false,
         });
         p.check_row(0, temp.0.join("missing"));
         let mut handle = crate::jobs::Handle::default();

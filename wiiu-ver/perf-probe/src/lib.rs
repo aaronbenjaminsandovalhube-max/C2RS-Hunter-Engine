@@ -1,4 +1,6 @@
 #![no_std]
+// `clippy.toml`: pictures are read with the consoles' ceiling.
+#![deny(clippy::disallowed_methods)]
 extern crate alloc;
 mod dhc_look;
 mod hunt_setup;
@@ -7,6 +9,9 @@ mod static_scene;
 mod ui;
 mod menu;
 mod overlay;
+mod debrief;
+mod hunt_end_ffi;
+mod sd_disk;
 use static_scene::{TerrainCache, SceneryCandidates, visible_sphere};
 use alloc::{boxed::Box, vec::Vec};
 use c2_core::{
@@ -91,6 +96,7 @@ unsafe impl GlobalAlloc for Allocator {
         c2_move_free(ptr)
     }
 }
+#[cfg(not(test))]
 #[global_allocator]
 static ALLOCATOR: Allocator = Allocator;
 struct Simulation {
@@ -156,6 +162,9 @@ struct Simulation {
     aim: core::cell::Cell<Option<[f32; 2]>>,
     /// The install has the phone's scope mask (`overlay::SCOPE_FILE`).
     scope_mask: bool,
+    /// The DHC OS screens (`None`: the look is off, and the hunt has the
+    /// exit prompt, the death page and its own ending).
+    debrief: Option<debrief::Debrief>,
 }
 
 /// Input bits beyond the movement ones (main.c): the exit prompt (PLUS) and
@@ -190,6 +199,19 @@ const KIND_WEAPON: u32 = 4;
 const KIND_CHAR: u32 = KIND_WEAPON + install::MAX_WEAPONS as u32;
 /// Tapped call (index + 1) in `c2_move_tick`'s flags.
 const CALL_SHIFT: u32 = 26;
+// ABI contract with `ffi_layout.h` (tests/ffi_layout_test.c asserts the same
+// table), checked by any build, including a host `cargo check`.
+macro_rules! ffi_offsets {
+    ($t:ident, $size:expr, $($f:ident = $o:expr),*) => {
+        const _: () = assert!(core::mem::size_of::<$t>() == $size);
+        $(const _: () = assert!(core::mem::offset_of!($t, $f) == $o);)*
+    };
+}
+ffi_offsets!(Snapshot, 28, x = 0, y = 4, z = 8, yaw_milli = 12, speed_milli = 16, sprint = 20,
+    crouch = 24);
+ffi_offsets!(HudState, 40, ammo = 0, weapon_ready = 4, call = 8, weapon = 12, kills = 16,
+    prompt = 20, lethal = 24, tranq = 28, darts = 32, mode = 36);
+ffi_offsets!(RadarBlip, 12, x = 0, z = 4, rgba = 8);
 #[repr(C)]
 pub struct Snapshot {
     x: i32,
@@ -239,7 +261,8 @@ pub extern "C" fn c2_hunt_dead(ptr: *mut core::ffi::c_void, shots: *mut u32, kil
     let sim = unsafe { &*ptr.cast::<Simulation>() };
     let k = if sim.hunt.survival.is_some() { sim.hunt.kills.len() as u32 } else { sim.hunt.successes };
     unsafe { *shots = sim.hunt.shots_made; *kills = k; }
-    hunt_setup::death_menu_ready(&sim.hunt, sim.death_ms) as u32
+    // The DHC OS screens have their own recap (`c2_hunt_screens`).
+    (sim.debrief.is_none() && hunt_setup::death_menu_ready(&sim.hunt, sim.death_ms)) as u32
 }
 
 /// The view's magnification: the scope's (3x, or a dialect weapon's) or
@@ -275,6 +298,7 @@ pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32
     sim.death_ms = 0;
     sim.events.clear(); sim.sprint = false; sim.crouch = false; sim.first_tick_done = false;
     sim.notice = overlay::Notice::default(); sim.ask = None; sim.restart = false;
+    if let Some(screens) = &mut sim.debrief { screens.next_hunt(); }
     0
 }
 
@@ -283,7 +307,9 @@ pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32
 #[no_mangle]
 pub extern "C" fn c2_hunt_outcome(ptr: *mut core::ffi::c_void) -> u32 {
     let sim = unsafe { &*ptr.cast::<Simulation>() };
-    if sim.restart {
+    if sim.debrief.is_some() {
+        0
+    } else if sim.restart {
         2
     } else {
         matches!(sim.hunt.outcome(), Some(c2_core::game::Outcome::Exited)) as u32
@@ -297,37 +323,17 @@ pub extern "C" fn c2_set_clock(ptr: *mut core::ffi::c_void, year: i32, month: i3
     sim.hunt.clock = (year, month, day, hour, minute);
 }
 
-/// A hunt is over (`left`: the hunter left; otherwise died or restarted):
-/// it goes into the hunter's record as on the PC (`Hunt::take_record`:
-/// kills, the deploy, rounds and binocular scans), and on leaving its
-/// trophies and score into the save. C then writes both files. A survival
-/// keeps no trophies; the trophy room keeps its moves and removals.
+/// A hunt is over (`left`: the hunter left; otherwise died or restarted)
+/// with the original screens: it goes into the hunter's record and, on
+/// leaving, its trophies and score into the save (`Menu::keep_hunt`). C then
+/// writes both files (`c2_profile_save`).
 #[no_mangle]
 pub extern "C" fn c2_hunt_finish(ptr: *mut core::ffi::c_void, ui: *mut core::ffi::c_void, left: u32) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     let m = menu_ref(ui);
-    let h = &mut sim.hunt;
-    let kills = h.kills.len();
-    let wave = h.wave();
-    let area = alloc::string::String::from(m.area_numbered(h.area_no));
-    let map = alloc::format!("AREA{}", h.area_no);
-    let ids = &sim.weapon_ids;
-    let weapon = |k: usize| alloc::string::String::from(ids.get(k).map_or("", |&w| m.weapon_name(w)));
-    let end = c2_core::game::HuntEnd { completed: left != 0, map: &map, area: &area, weapon: &weapon };
-    if let Some(lines) = h.take_record(&end) {
-        lines.apply(&mut m.record);
-    }
-    m.set_wave(wave);
-    if left != 0 && h.survival.is_none() {
-        m.room = h.room.clone();
-        sim.saved_room = h.room.clone();
-        m.notice = Some(if h.opts.trophy {
-            alloc::string::String::from("Trophy room saved")
-        } else {
-            alloc::format!("Hunt saved: {kills} kill{}, score {}", if kills == 1 { "" } else { "s" }, h.room.score)
-        });
-    } else if left != 0 {
-        m.notice = Some(alloc::format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
+    m.keep_hunt(&mut sim.hunt, &sim.weapon_ids, left != 0);
+    if left != 0 && sim.hunt.survival.is_none() {
+        sim.saved_room = sim.hunt.room.clone();
     }
 }
 
@@ -383,7 +389,9 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
         let m = &area.map.light[i];
         m.iter().map(|v| *v as u64).sum::<u64>() as f32 / m.len().max(1) as f32
     });
+    let debrief = debrief::Debrief::for_hunt(m, &l.hunt, &l.weapon_ids);
     let sim = Simulation {
+        debrief,
         cycle,
         daylight_mean,
         night_vision: false,
@@ -495,7 +503,11 @@ pub extern "C" fn c2_move_tick(
 ) {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
     let dead = sim.hunt.health <= 0;
-    let (lx, ly, rx, ry, flags) = if dead { (0.0, 0.0, 0.0, 0.0, 0) } else { (lx, ly, rx, ry, flags) };
+    // Under a DHC OS screen the controls are the screen's, and a finished
+    // hunt with no death camera stands still.
+    let blocked = sim.debrief.as_ref().is_some_and(|d| d.blocks_hunt());
+    let still = sim.debrief.as_ref().is_some_and(|d| d.still(&sim.hunt));
+    let (lx, ly, rx, ry, flags) = if dead || blocked { (0.0, 0.0, 0.0, 0.0, 0) } else { (lx, ly, rx, ry, flags) };
     if sim.cycle.is_some() && !dead && !sim.hunt.paused && !sim.hunt.exit_prompt && sim.choice.observer == 0 {
         if flags & 1024 != 0 && sim.choice.night_vision != 0 { sim.night_vision = !sim.night_vision; sim.notice.message(alloc::format!("Night vision {}", if sim.night_vision { "On" } else { "Off" }), 2000); }
         if flags & 2048 != 0 && sim.choice.flashlight != 0 { sim.flashlight = !sim.flashlight; sim.notice.message(alloc::format!("Flashlight {}", if sim.flashlight { "On" } else { "Off" }), 2000); }
@@ -541,6 +553,10 @@ pub extern "C" fn c2_move_tick(
         ..Controls::default()
     };
     sim.events.clear();
+    if still {
+        unsafe { *out = snapshot(sim); }
+        return;
+    }
     if !sim.first_tick_done {
         unsafe { HUNT_STAGE = 0; c2_hunt_stage(0); }
         sim.hunt.prof.clock = Some(first_tick_clock);
@@ -689,17 +705,18 @@ pub extern "C" fn c2_move_tick(
         sim.hunt.prof.diagnostic_state = None;
         sim.first_tick_done = true;
     }
+    unsafe { *out = snapshot(sim); }
+}
+fn snapshot(sim: &Simulation) -> Snapshot {
     let p = &sim.hunt.player;
-    unsafe {
-        *out = Snapshot {
-            x: p.x as i32,
-            y: p.y as i32,
-            z: p.z as i32,
-            yaw_milli: (p.alpha * 1000.0) as i32,
-            speed_milli: (p.vspeed * 1000.0) as i32,
-            sprint: sim.sprint as u32,
-            crouch: sim.crouch as u32,
-        };
+    Snapshot {
+        x: p.x as i32,
+        y: p.y as i32,
+        z: p.z as i32,
+        yaw_milli: (p.alpha * 1000.0) as i32,
+        speed_milli: (p.vspeed * 1000.0) as i32,
+        sprint: sim.sprint as u32,
+        crouch: sim.crouch as u32,
     }
 }
 #[no_mangle]
@@ -871,6 +888,37 @@ pub extern "C" fn c2_sound_clip(ptr: *mut core::ffi::c_void, kind: u32, slot: u3
     0
 }
 
+/// Which faces of a model `emit_model` writes: all of them, or only the
+/// ones that are (or are not) blended.
+type FacePass = Option<bool>;
+
+/// Appends a model's faces to the vertex streams, at most up to `limit`
+/// vertices; `pass` picks the blended faces or the rest (None: all).
+#[allow(clippy::too_many_arguments)]
+fn emit_model(positions: *mut f32, attrs: *mut f32, n: &mut usize, limit: usize, model: &PreparedModel, posed: &[[f32; 3]], id: usize,
+              transform: &dyn Fn([f32; 3]) -> [f32; 4], pass: FacePass) {
+    let wanted = |f: &&c2_core::model::PreparedFace| pass.is_none_or(|t| f.is_transparent() == t);
+    if *n + model.faces.iter().filter(wanted).count() * 3 > limit { return; }
+    for face in model.faces.iter().filter(wanted) {
+        for k in 0..3 {
+            let p = transform(posed[face.v[k] as usize]);
+            let uv = [((id % 8 * 256) as f32 + (face.uv[k][0] * 256.0).clamp(0.0, 255.0) + 0.5) / 2048.0,
+                      ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, static_scene::cutout_attr(face)];
+            unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), positions.add(*n * 4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(*n * 4), 4); }
+            *n += 1;
+        }
+    }
+}
+
+/// Where the blended faces begin in the weapon's vertices (the last
+/// `c2_actor_vertices` mode 1 call): the opaque and keyed ones come first.
+static WEAPON_TRANSPARENT_START: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+#[no_mangle]
+pub extern "C" fn c2_weapon_transparent_start() -> u32 {
+    WEAPON_TRANSPARENT_START.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 // mode 0 emits world-space animated animals; mode 1 emits the near pistol.
 #[no_mangle]
 pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut f32, attrs: *mut f32, capacity: u32, mode: u32) -> u32 {
@@ -879,18 +927,9 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
     let cap = capacity as usize;
     let mut emit = |model: &PreparedModel, posed: &[[f32; 3]], id: usize, transform: &dyn Fn([f32; 3]) -> [f32; 4]| {
         let limit = if mode == 0 { cap.saturating_sub(8192) } else { cap };
-        if n + model.faces.len()*3 > limit { return; }
-        for face in &model.faces {
-            for k in 0..3 {
-                let p = transform(posed[face.v[k] as usize]);
-                let uv = [((id % 8 * 256) as f32 + (face.uv[k][0] * 256.0).clamp(0.0, 255.0) + 0.5) / 2048.0,
-                          ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, static_scene::cutout_attr(face)];
-                unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), positions.add(n * 4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(n * 4), 4); }
-                n += 1;
-            }
-        }
+        emit_model(positions, attrs, &mut n, limit, model, posed, id, transform, None);
     };
-    if mode != 0 { sim.aim.set(None); }
+    if mode != 0 { sim.aim.set(None); WEAPON_TRANSPARENT_START.store(0, core::sync::atomic::Ordering::Relaxed); }
     if mode != 0 && sim.hunt.health <= 0 { return 0; }
     if mode == 0 {
         let (eye, yaw, pitch) = sim.hunt.camera();
@@ -918,28 +957,32 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
                 let (da, db) = sim.hunt.weapon_sway();
                 let (sa, ca, sb, cb) = (libm::sinf(-da), libm::cosf(-da), libm::sinf(-db), libm::cosf(-db));
                 // Through a scope the view model zooms with the world (the
-                // original's `CameraW` x3); its frame, made for 4:3, is
-                // widened to the 16:9 screen as on the PC.
-                let zoom = sim.hunt.zoom();
-                let widen = if sim.hunt.weapons.optic_mode { (16.0 / 9.0) / (4.0 / 3.0) } else { 1.0 };
+                // original's `CameraW` x3); its frame is projected with the
+                // original's own 4:3 camera stretched to the whole screen
+                // (`hunt_setup::gun_ndc_scale`), not the world's wider one.
+                let (kx, ky) = hunt_setup::gun_ndc_scale(sim.hunt.weapons.optic_mode, sim.hunt.zoom());
                 let project = |v: [f32; 3]| {
-                    let vx = v[0] * widen;
-                    let x = vx*ca + v[2]*sa; let vz = v[2]*ca - vx*sa;
+                    let x = v[0]*ca + v[2]*sa; let vz = v[2]*ca - v[0]*sa;
                     let y = v[1]*cb - vz*sb; let depth = -(vz*cb + v[1]*sb);
-                    [x*0.75*zoom, y*1.333*zoom, hunt_setup::gun_clip_z(depth), depth]
+                    [x*kx, y*ky, hunt_setup::gun_clip_z(depth), depth]
                 };
                 // The muzzle flash (`MUZZ4.CAR` at the fire animation's time,
                 // turned by its roll), where the weapon is, as on the PC.
+                let mut muzzle_posed: Option<(&PreparedModel, alloc::vec::Vec<[f32; 3]>, usize)> = None;
                 if let (Some((mc, mid)), Some(gamma), false) = (&sim.muzzle, sim.hunt.weapons.muzzle, sim.hunt.player.underwater) {
                     if let (Some(mm), Some(a)) = (sim.actor_models.get(*mid), mc.animations.first()) {
                         if let Some(fp) = c2_core::model::pose_car(a, mc.mesh.vertices.len(), ftime.max(0) as u32) {
                             let (sg, cg) = (libm::sinf(gamma), libm::cosf(gamma));
                             let rolled: alloc::vec::Vec<[f32; 3]> = fp.iter().map(|p| [cg * p[0] - sg * p[1], cg * p[1] + sg * p[0], p[2]]).collect();
-                            emit(mm, &rolled, *mid, &project);
+                            emit_model(positions, attrs, &mut n, cap, mm, &rolled, *mid, &project, Some(false));
+                            muzzle_posed = Some((mm, rolled, *mid));
                         }
                     }
                 }
-                emit(model, &posed, model_slot, &project);
+                emit_model(positions, attrs, &mut n, cap, model, &posed, model_slot, &project, Some(false));
+                WEAPON_TRANSPARENT_START.store(n as u32, core::sync::atomic::Ordering::Relaxed);
+                if let Some((mm, rolled, mid)) = &muzzle_posed { emit_model(positions, attrs, &mut n, cap, mm, rolled, *mid, &project, Some(true)); }
+                emit_model(positions, attrs, &mut n, cap, model, &posed, model_slot, &project, Some(true));
                 if let Some(&last) = posed.last() {
                     let p = project(last);
                     if p[3] > 0.0 { sim.aim.set(Some([p[0] / p[3], p[1] / p[3]])); }
@@ -1422,23 +1465,6 @@ pub extern "C" fn c2_menu_action(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(
 pub extern "C" fn c2_menu_choice(ptr: *mut core::ffi::c_void, out: *mut hunt_setup::HuntChoice) {
     unsafe { *out = menu_ref(ptr).choice; }
 }
-/// The hunter's save (`which` 0, `trophy00.sav`) or record (1,
-/// `trophy00.rec`) as read from the SD card.
-#[no_mangle]
-pub extern "C" fn c2_menu_load_profile(ptr: *mut core::ffi::c_void, which: u32, data: *const u8, len: u32) {
-    if data.is_null() { return; }
-    menu_ref(ptr).load_profile(which, unsafe { core::slice::from_raw_parts(data, len as usize) });
-}
-/// The hunter's save or record to write in `out`; its length, or 0 if it
-/// does not fit.
-#[no_mangle]
-pub extern "C" fn c2_menu_profile(ptr: *mut core::ffi::c_void, which: u32, out: *mut u8, capacity: u32) -> u32 {
-    let bytes = menu_ref(ptr).profile_bytes(which);
-    if bytes.len() > capacity as usize { return 0; }
-    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()); }
-    bytes.len() as u32
-}
-
 /// The hunt overlay (overlay.rs): redraws its changed regions into the
 /// 1024x512 RGBA8 texture (`pitch` in pixels) and writes the visible quads
 /// (6 vertices each, 4 floats) into `pos` and `uv` (room for 5). Returns
@@ -1464,7 +1490,12 @@ pub extern "C" fn c2_overlay_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ff
         cross: if sim.hunt.scope_cross() { sim.aim.get() } else { None },
         masked: masked(sim),
     };
-    let (quads, changed) = sim.overlay.draw(m, &view, &mut overlay::canvas(px, pitch as usize), pos, uv);
+    let canvas = &mut overlay::canvas(px, pitch as usize);
+    let screen = sim.debrief.as_ref().and_then(|d| d.view(&sim.hunt));
+    let (quads, changed) = match screen {
+        Some(screen) => debrief::draw(&mut sim.overlay, m, &screen, canvas, pos, uv),
+        None => sim.overlay.draw(m, &view, canvas, pos, uv),
+    };
     quads as u32 | if changed { 256 } else { 0 }
 }
 
@@ -1473,7 +1504,7 @@ pub extern "C" fn c2_overlay_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ff
 #[no_mangle]
 pub extern "C" fn c2_teleport(ptr: *mut core::ffi::c_void, x: f32, z: f32) -> u32 {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
-    if !sim.hunt.can_teleport() { return 0; }
+    if !sim.hunt.can_teleport() || sim.debrief.as_ref().is_some_and(|d| d.blocks_hunt()) { return 0; }
     match sim.hunt.request_teleport(&sim.area, x, z) {
         Ok(()) => 1,
         Err(e) => { sim.notice.message(e, 2000); 0 }
@@ -1484,9 +1515,14 @@ pub extern "C" fn c2_teleport(ptr: *mut core::ffi::c_void, x: f32, z: f32) -> u3
 /// changes from here.
 #[no_mangle]
 pub extern "C" fn c2_menu_drawn(ptr: *mut core::ffi::c_void) { menu_ref(ptr).drawn(); }
-/// One menu frame (the DHC OS boot log's clock); 1 if the screen changed.
+/// One menu frame (the DHC OS boot log's clock, and a sixtieth of a second
+/// for a save that waits); 1 if the screen changed.
 #[no_mangle]
-pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).tick() as u32 }
+pub extern "C" fn c2_menu_tick(ptr: *mut core::ffi::c_void) -> u32 {
+    let m = menu_ref(ptr);
+    let saved = hunt_end_ffi::retry_saves(m, 16);
+    (m.tick() || saved) as u32
+}
 /// Draw the menu into an RGBA8 surface (`pitch` in pixels): only what changed
 /// since `c2_menu_drawn`, so the surface must keep its previous contents.
 /// `surface`: 0 the TV, 1 the GamePad (the Field Guide differs between them).
@@ -1499,6 +1535,7 @@ pub extern "C" fn c2_menu_draw(ptr: *mut core::ffi::c_void, pixels: *mut u8, pit
 
 // The panic's place and message as a C string for the SD log and the error
 // screen (truncated to fit; no allocation).
+#[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
     struct Line { buf: [u8; 256], len: usize }
@@ -1536,4 +1573,37 @@ pub extern "C" fn c2_daylight(ptr: *mut core::ffi::c_void, out: *mut f32, flashl
     let ambient = if sim.night_vision { 1.0 } else { 1.0 - 0.88 * w[2] };
     unsafe { core::ptr::copy_nonoverlapping([w[0], if sim.night_vision { 1.0 } else { 0.0 }, gain * ambient, ambient].as_ptr(), out, 4); }
     (sim.hunt.real_time.max(0) as u32 / 1000) + 1
+}
+
+#[cfg(test)]
+mod weapon_order_tests {
+    use super::*;
+    use c2_formats::model::face_flags;
+
+    fn face(flags: u16) -> c2_core::model::PreparedFace {
+        c2_core::model::PreparedFace { v: [0, 1, 2], uv: [[0.0; 2]; 3], flags }
+    }
+
+    #[test]
+    fn blended_faces_follow_the_solid_and_keyed_ones() {
+        // A holo sight's glass sits between the body and a keyed decal.
+        let model = PreparedModel {
+            positions: Vec::new(),
+            faces: alloc::vec![face(0), face(face_flags::TRANSPARENT), face(face_flags::OPACITY), face(face_flags::TRANSPARENT), face(0)],
+            texture_rgba: Vec::new(),
+        };
+        let posed = [[0.0f32; 3]; 3];
+        let mut positions = alloc::vec![0.0f32; 64 * 4];
+        let mut attrs = alloc::vec![0.0f32; 64 * 4];
+        let mut n = 0usize;
+        let place = |v: [f32; 3]| [v[0], v[1], v[2], 1.0];
+        emit_model(positions.as_mut_ptr(), attrs.as_mut_ptr(), &mut n, 64, &model, &posed, 0, &place, Some(false));
+        let start = n;
+        emit_model(positions.as_mut_ptr(), attrs.as_mut_ptr(), &mut n, 64, &model, &posed, 0, &place, Some(true));
+        assert_eq!((start, n), (9, 15));
+        let cutout: Vec<f32> = (0..n).map(|i| attrs[i * 4 + 3]).collect();
+        assert!(cutout[..start].iter().all(|&c| c < 1.5), "solid and keyed first");
+        assert!(cutout[..3].iter().all(|&c| c == 0.0) && cutout[3..6].iter().all(|&c| c == 1.0));
+        assert!(cutout[start..].iter().all(|&c| c == 2.0), "blended last");
+    }
 }

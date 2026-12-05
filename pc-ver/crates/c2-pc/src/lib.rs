@@ -30,6 +30,8 @@ mod mips;
 mod model_view;
 mod mods_cli;
 mod notice;
+#[cfg(test)]
+mod overlay_accept_tests;
 mod pad_cursor;
 mod png;
 pub mod portable;
@@ -37,6 +39,7 @@ mod preview_cli;
 mod regress;
 mod render;
 mod save;
+mod save_notice;
 mod scene;
 mod scene_review;
 mod settings;
@@ -47,16 +50,22 @@ mod species_estimate;
 mod species_guard_tests;
 #[cfg(test)]
 mod species_identity_tests;
+#[cfg(test)]
+mod species_menu_tests;
 mod species_play;
+mod survival_setup;
 mod texture_review;
 #[cfg(test)]
 mod texture_review_tests;
+#[cfg(test)]
+mod verify_refusals_tests;
 mod water_tint;
 mod weapons;
 
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
 pub use notice::show as notice;
+pub use save::recovery::use_places as use_recovery_places;
 
 /// Logs to stderr, `RUST_LOG` or the default filter.
 pub fn init_logging() {

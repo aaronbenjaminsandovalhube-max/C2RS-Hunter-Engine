@@ -103,18 +103,20 @@ impl Menu {
     fn comb_paged(&self) -> bool {
         self.kit.is_some()
             && (self.card_layout() || self.mobile_page == 1)
-            && self.columns[self.mobile_col()].order.len() > self.comb_page_size()
+            && self.comb_len() > self.comb_page_size()
+    }
+
+    /// How many items the page lists.
+    fn comb_len(&self) -> usize {
+        self.listed(self.mobile_col()).len()
     }
 
     /// The items the page's honeycomb shows, in order.
-    pub(super) fn comb_items(&self) -> &[usize] {
-        let order = &self.columns[self.mobile_col()].order;
+    pub(super) fn comb_items(&self) -> Vec<usize> {
+        let order = self.listed(self.mobile_col());
         if self.comb_paged() {
-            page_of(
-                order,
-                self.comb_page[self.mobile_col()],
-                self.comb_page_size(),
-            )
+            let at = self.comb_page[self.mobile_col()];
+            page_of(&order, at, self.comb_page_size()).to_vec()
         } else {
             order
         }
@@ -126,10 +128,7 @@ impl Menu {
         if !self.comb_paged() {
             return None;
         }
-        let last = pages(
-            self.columns[self.mobile_col()].order.len(),
-            self.comb_page_size(),
-        ) - 1;
+        let last = pages(self.comb_len(), self.comb_page_size()) - 1;
         let at = self.comb_page[self.mobile_col()].min(last);
         Some([(ARROWS[0], at > 0), (ARROWS[1], at < last)])
     }
@@ -140,12 +139,8 @@ impl Menu {
         let Some([(back, can_back), (on, can_on)]) = self.comb_arrows() else {
             return false;
         };
-        let at = self.comb_page[self.mobile_col()].min(
-            pages(
-                self.columns[self.mobile_col()].order.len(),
-                self.comb_page_size(),
-            ) - 1,
-        );
+        let at = self.comb_page[self.mobile_col()]
+            .min(pages(self.comb_len(), self.comb_page_size()) - 1);
         let click = |r: Rect| input.clicked && inside(self.cursor, r);
         if can_back && (click(back) || input.pressed(KeyCode::PageUp)) {
             self.comb_page[self.mobile_col()] = at - 1;
@@ -179,10 +174,7 @@ impl Menu {
             let at = (r.0 + r.2 / 2.0, r.1 + (r.3 - px) / 2.0);
             self.kit_line(out, Face::Title, at, px, color, word, 0.5);
         }
-        let n = pages(
-            self.columns[self.mobile_col()].order.len(),
-            self.comb_page_size(),
-        );
+        let n = pages(self.comb_len(), self.comb_page_size());
         let t = format!("{} / {n}", self.comb_page[self.mobile_col()].min(n - 1) + 1);
         self.kit_line(out, Face::Body, (CW / 2.0, 545.0), 16.0, PALE, &t, 0.5);
     }

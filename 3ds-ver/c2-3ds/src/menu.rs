@@ -31,6 +31,8 @@ mod dhc_screens;
 mod guide;
 mod guide_draw;
 mod guide_layout;
+mod item_grid;
+mod listing;
 mod plan;
 mod settings_ui;
 mod terminal;
@@ -40,6 +42,7 @@ mod tranq;
 
 use crate::settings::Settings;
 use crate::ui::load;
+use item_grid::{by_item, gear_items, Cell, OFF_PAGE};
 use plan::{MemKey, Memory, O_SECRET};
 pub use terminal::Keys;
 use title_layout::TitleButton;
@@ -237,6 +240,9 @@ struct Item {
     pic_path: String,
     /// Loading it was tried (the pack may have none).
     pic_tried: bool,
+    /// An animal's place in the game's menu order (the menu's own, then
+    /// the roaming add-ons): `dinos` is listed in another.
+    place: usize,
 }
 
 impl Item {
@@ -247,7 +253,14 @@ impl Item {
             pic: None,
             pic_path,
             pic_tried: false,
+            place: 0,
         }
+    }
+
+    /// The item at `place` in the game's menu order.
+    fn at(mut self, place: usize) -> Self {
+        self.place = place;
+        self
     }
 
     /// Its picture loaded (`on`) or let go.
@@ -272,9 +285,6 @@ enum Pick {
     /// renders from its model.
     Roamer(Roam),
 }
-
-/// One cell of a hexagon grid: centre and radius.
-type Cell = (f32, f32, f32);
 
 /// `n` flat-topped hexagons in rows of `cols`, centred across the bottom
 /// screen, the first row's centres at `top + h/2`.
@@ -307,10 +317,6 @@ fn unstick(mut save: Save, menu: &c2_formats::menu_txt::MenuData) -> Save {
 
 /// Settings > "Test points": what the picks are paid from.
 const TEST_POINTS: i32 = 1_000_000;
-
-/// Where `paged` puts the items not on the page shown (radius 0: not
-/// drawn, never hit).
-const OFF_PAGE: Cell = (-1000.0, -1000.0, 0.0);
 
 /// A grid of hexagons in pages: the cells by item, how many pages, the
 /// page shown.
@@ -477,7 +483,7 @@ impl Menu {
                     d.price,
                     format!("C2RS/MENU/DINO{}.TX", k + 1),
                 );
-                (Pick::Slot(k), item)
+                (Pick::Slot(k), item.at(k))
             })
             .collect();
         let first = info.areas.first().cloned().unwrap_or_default();
@@ -485,13 +491,25 @@ impl Menu {
         // Survival needs every cooked candidate even when normal hunting hides
         // roaming add-ons. Hidden entries stay at the end of the menu vector.
         let roams = Rules::roams(&neutral);
-        for r in roams {
-            let name = neutral
+        let roam_name = |r: &Roam| {
+            neutral
                 .res
                 .characters
                 .get(r.char)
                 .map(|d| DinoInfo::from_def(d).name)
-                .unwrap_or_default();
+                .unwrap_or_default()
+        };
+        // The game's animals in menu order, which numbers same-named ones
+        // (`Raptor #2`): the menu's own, then every roaming add-on, listed
+        // or not.
+        let names: Vec<String> = menu
+            .huntables
+            .iter()
+            .map(|d| d.name.clone())
+            .chain(roams.iter().map(roam_name))
+            .collect();
+        for (n, &r) in roams.iter().enumerate() {
+            let name = roam_name(&r);
             let key = &neutral.keys[r.char];
             let cooked = info.costs.contains_key(&format!("m:{key}"));
             if cooked && !dinos.iter().any(|d| d.1.name == name) {
@@ -501,18 +519,14 @@ impl Menu {
                     .and_then(|k| menu.huntables.get(k))
                     .map_or(0, |d| d.price);
                 let item = Item::new(name, price, format!("C2RS/MENU/R/{key}.TX"));
-                dinos.push((Pick::Roamer(r), item));
+                dinos.push((Pick::Roamer(r), item.at(menu.huntables.len() + n)));
             }
         }
         dinos.truncate(Bits::LEN);
         // Cheapest first, left to right and top to bottom (equal prices
         // keep their order: the game's, then add-ons).
         // Animals the instance keeps off the menu go last, hidden (`hide`).
-        let names: Vec<String> = menu.huntables.iter().map(|d| d.name.clone()).collect();
-        let hide = |d: &(Pick, Item)| match &d.0 {
-            Pick::Slot(k) => inst.hides(&names, *k),
-            Pick::Roamer(_) => inst.hides(std::slice::from_ref(&d.1.name), 0),
-        };
+        let hide = |d: &(Pick, Item)| inst.hides(&names, d.1.place);
         dinos.sort_by_key(|d| {
             (
                 hide(d),
@@ -677,7 +691,7 @@ impl Menu {
         if m.remaining() < 0 {
             m.picked_equip = Bits::NONE;
         }
-        m.term = terminal::Term::new(vfs, &m, m.settings.dhc_terminal);
+        m.term = terminal::Term::new(vfs, &m, &names, m.settings.dhc_terminal);
         Ok(m)
     }
 
@@ -803,7 +817,7 @@ impl Menu {
             max_ambient: 0,
             dino_run_k: 1.0,
             secret_max: 0,
-            secret_radar: true,
+            secret_radar: false,
             bounded_flee: false,
             blood: true,
             death_anim: true,
@@ -978,10 +992,9 @@ impl Menu {
         if self.save.options == self.on_disk.1 {
             return;
         }
-        match crate::save::store(&self.save) {
-            Ok(()) => self.on_disk.1 = self.save.options,
-            Err(e) => self.message = Some(format!("save failed: {e}")),
-        }
+        // What can't be written waits (`save`), and the notice says so.
+        crate::save::store(&self.save);
+        self.on_disk.1 = self.save.options;
     }
 
     fn roamer_picked(&self) -> bool {
@@ -1091,21 +1104,25 @@ impl Menu {
             let (cols, r) = band(bands, n);
             paged(n, cols, r, bottom, page, picked)
         };
+        // A grid over the items listed, its cells by item index.
+        let over = |shown: &[usize], items: usize, bands: &Bands, bottom: f32| {
+            let g = lay(shown.len(), bands, bottom);
+            Paged {
+                cells: by_item(shown, &g.cells, items),
+                ..g
+            }
+        };
         match step {
             Step::Area => lay(self.areas.len(), AREA_BANDS, 162.0),
             Step::Animals => {
-                let n = self
-                    .dinos
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, d)| {
-                        !self.hidden_dinos.has(*i)
-                            && (self.settings.all_huntable || !matches!(d.0, Pick::Roamer(_)))
-                    })
-                    .count();
-                lay(n, ANIMAL_BANDS, 210.0)
+                let shown = self.listed_animals();
+                over(&shown, self.dinos.len(), ANIMAL_BANDS, 210.0)
             }
-            Step::Gear => lay(self.weapons.len() + self.equip.len() + 1, GEAR_BANDS, 162.0),
+            Step::Gear => {
+                let (nw, ne) = (self.weapons.len(), self.equip.len());
+                let shown = gear_items(&self.listed_weapons(), nw, ne);
+                over(&shown, nw + ne + 1, GEAR_BANDS, 162.0)
+            }
             _ => paged(0, 1, 1.0, 1.0, None, 0),
         }
     }
@@ -1225,11 +1242,7 @@ impl Menu {
                 }
             }
             Step::Title => match title_layout::hit(&self.title_layout(), x, y) {
-                Some(TitleButton::Play) => {
-                    self.survival = None;
-                    self.extra_dinos = Bits::NONE;
-                    self.step = Step::Area;
-                }
+                Some(TitleButton::Play) => self.open_setup(),
                 Some(TitleButton::Survival) => self.survival_pick = true,
                 Some(TitleButton::Trophies) if self.trophy_room => {
                     return Some(self.trophy_setup());
@@ -1400,10 +1413,8 @@ impl Menu {
         }
         // The game options live in the save, as on PC.
         if self.step == Step::Settings && self.save.options != self.on_disk.1 {
-            match crate::save::store(&self.save) {
-                Ok(()) => self.on_disk.1 = self.save.options,
-                Err(e) => self.message = Some(format!("save failed: {e}")),
-            }
+            crate::save::store(&self.save);
+            self.on_disk.1 = self.save.options;
         }
         self.step = match self.step {
             Step::Title | Step::Settings | Step::Area | Step::Hunters => Step::Title,
@@ -1431,7 +1442,11 @@ impl Menu {
     /// A / the Next (or Hunt) button.
     pub fn next(&mut self) -> Option<Setup> {
         match self.step {
-            Step::Title => self.step = Step::Area,
+            Step::Title => {
+                self.drop_hidden();
+                self.term_fit();
+                self.step = Step::Area;
+            }
             Step::Settings | Step::Hunters | Step::Guide => self.back(),
             Step::Area if !self.trophy() => self.step = Step::Animals,
             Step::Animals => self.step = Step::Gear,
@@ -1502,6 +1517,13 @@ impl Menu {
 
     pub fn set_message(&mut self, m: String) {
         self.message = Some(m);
+    }
+
+    /// The save notice, over both screens' drawing: call after [`draw`].
+    ///
+    /// [`draw`]: Self::draw
+    pub fn draw_save_notice(&mut self, gpu: &mut Gpu) {
+        crate::save_notice::draw(&mut self.c, gpu, crate::gpu::TOP_H as f32);
     }
 
     /// Both screens for this frame (call between `Gpu::begin` and `end`).

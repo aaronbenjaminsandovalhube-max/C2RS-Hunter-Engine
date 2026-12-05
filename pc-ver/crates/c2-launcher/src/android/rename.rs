@@ -206,6 +206,8 @@ fn copy_lib(apk: &Path, dest: &Path) -> Result<(), String> {
 /// JDK's `keytool` if there is none yet; the same key signs every app, so
 /// updates install over each other.
 fn debug_key() -> Result<PathBuf, String> {
+    // `HOME` first, as `android-ver/build-apk.sh` signs with the key there;
+    // Windows normally sets only `USERPROFILE`.
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)

@@ -53,6 +53,7 @@ impl Editor {
         let mut shift: Option<(String, isize)> = None;
         let mut browse: Option<String> = None;
         let mut add = false;
+        let mut choose = false;
         let order = add_on_order(&self.recipe);
         let can_add = kind != Kind::AddOn || self.draft.game.is_some();
         let r = &mut self.recipe;
@@ -67,6 +68,16 @@ impl Editor {
                     .clicked()
                 {
                     add = true;
+                }
+                if ui
+                    .add_enabled(can_add, egui::Button::new("Choose from list..."))
+                    .on_hover_text(
+                        "Reuse a download another of your instances already has: its folder is \
+                         checked against that instance's file list first.",
+                    )
+                    .clicked()
+                {
+                    choose = true;
                 }
             });
             if kind == Kind::Standalone {
@@ -158,6 +169,9 @@ impl Editor {
             if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                 self.draft.folders.insert(id, dir);
             }
+        }
+        if choose {
+            self.open_reuse(kind);
         }
         if add {
             if let Some(dirs) = rfd::FileDialog::new().pick_folders() {

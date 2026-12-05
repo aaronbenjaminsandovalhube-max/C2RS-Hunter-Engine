@@ -1,6 +1,8 @@
 //! The 2D parts: the bottom screen during a hunt (weapon picker | map |
 //! call picker, all touch, with status lines and buttons under the map) and
 //! the top-screen overlays (pause, the leave prompt, binocular read-out).
+//! With DHC OS on, its screens (`debrief`) take the place of the pause and
+//! the prompt.
 //!
 //! ```text
 //! 0      72                      248     320
@@ -19,10 +21,13 @@ use c2_core::game::Hunt;
 use c2_core::CELL;
 use c2_vfs::Vfs;
 
+use crate::classic_end;
+use crate::debrief::scene;
 use crate::draw2d::{inside, Canvas, Rgba, WHITE};
 use crate::gpu::{Gpu, Texture, BOTTOM_H, TOP_H, TOP_W};
 use crate::hunt::Game;
 
+mod debrief;
 mod extras;
 
 const LEFT_W: f32 = 72.0;
@@ -87,6 +92,10 @@ pub enum Tap {
     /// Advanced observer: fly or walk; stop or start time.
     Fly,
     TimeStop,
+    /// DHC OS: the trophy room's leave button.
+    LeaveRoom,
+    /// DHC OS off: the death prompt's way to the main menu.
+    MainMenu,
 }
 
 pub struct Ui {
@@ -108,6 +117,11 @@ pub struct Ui {
     /// The phone's scope mask (`C2RS/SCOPE.TX`, the cook's
     /// `--phone-pictures scope`): its left half, drawn mirrored.
     scope: Option<Texture>,
+    /// This frame's DHC OS screen, and its countdown to leaving.
+    pub screen: Option<scene::Scene>,
+    pub banner: Option<Vec<scene::Item>>,
+    /// The save notice's lower edge: above the hint bar when it shows.
+    notice_bottom: f32,
 }
 
 /// Whether the phone's scope mask covers the view (the weapon model hidden
@@ -167,11 +181,20 @@ impl Ui {
             teleport_pick: None,
             trophy_names,
             scope: load(vfs, "C2RS/SCOPE.TX"),
+            screen: None,
+            banner: None,
+            notice_bottom: TOP_H as f32,
         }
     }
 
     /// What a tap at bottom-screen pixel (x, y) means.
     pub fn tap(&self, game: &Game, x: f32, y: f32) -> Option<Tap> {
+        if game.setup.dhc_terminal && game.hunt.opts.trophy && scene::leave_room(x, y) {
+            return Some(Tap::LeaveRoom);
+        }
+        if !game.setup.dhc_terminal && classic_end::menu_tap(&game.hunt, x, y) {
+            return Some(Tap::MainMenu);
+        }
         if let Some(t) = extras::tap(&game.hunt, x, y) {
             return Some(t);
         }
@@ -212,6 +235,11 @@ impl Ui {
         WPN_SLOT.min(BOTTOM_H as f32 / self.weapons.len().max(1) as f32)
     }
 
+    /// The save notice, over both screens' drawing: call last.
+    pub fn draw_save_notice(&mut self, gpu: &mut Gpu) {
+        crate::save_notice::draw(&mut self.c, gpu, self.notice_bottom);
+    }
+
     /// Call once per frame before drawing.
     pub fn new_frame(&mut self) {
         self.c.new_frame();
@@ -221,6 +249,11 @@ impl Ui {
     pub fn draw_bottom(&mut self, gpu: &mut Gpu, game: &Game, message: Option<&str>) {
         let h = &game.hunt;
         gpu.begin_2d(Some([0, 0, 0]));
+        if let Some(s) = self.screen.take() {
+            self.draw_items(gpu, &s.bottom);
+            self.screen = Some(s);
+            return;
+        }
         if h.opts.trophy {
             self.draw_trophy(gpu, game, message);
             return;
@@ -365,8 +398,9 @@ impl Ui {
 
         // Status under the map.
         let cx = MAP[0] + MAP[2] / 2.0;
-        let state = if h.exit_prompt {
-            "Leave? A yes, B no, Y restart".to_string()
+        let prompt = classic_end::status(h).filter(|_| !game.setup.dhc_terminal);
+        let state = if let Some(prompt) = prompt {
+            prompt.to_string()
         } else if h.death.is_some() {
             "You are dead...".to_string()
         } else if h.player.underwater {
@@ -516,6 +550,10 @@ impl Ui {
             let m: String = m.chars().take(38).collect();
             c.text_c(gpu, 160.0, 192.0, 1.0, GREEN, &m);
         }
+        if game.setup.dhc_terminal {
+            self.draw_leave_room(gpu);
+            return;
+        }
         let leave = if h.exit_prompt {
             "Leave? A yes, B no"
         } else {
@@ -534,10 +572,14 @@ impl Ui {
         scope: Option<([f32; 3], f32)>,
     ) {
         gpu.begin_2d(None);
+        self.notice_bottom = TOP_H as f32;
+        // A DHC OS screen leaves out the notices under it.
+        let open = self.screen.is_some();
+        let kill = kill.filter(|_| !open);
         let c = &mut self.c;
         let cx = TOP_W as f32 / 2.0;
         // A teleport under way: its countdown.
-        if let Some((_, ms)) = hunt.teleport.pending {
+        if let Some((_, ms)) = hunt.teleport.pending.filter(|_| !open) {
             let t = format!("Teleporting in {}", (ms + 999) / 1000);
             c.text_c(gpu, cx, 40.0, 2.0, YELLOW, &t);
         }
@@ -588,52 +630,25 @@ impl Ui {
             );
         }
         if hunt.paused {
-            c.text_c(gpu, cx, 104.0, 2.0, WHITE, "PAUSED");
-            c.text_c(gpu, cx, 128.0, 1.0, WHITE, "SELECT to resume");
+            if !open {
+                c.text_c(gpu, cx, 104.0, 2.0, WHITE, "PAUSED");
+                c.text_c(gpu, cx, 128.0, 1.0, WHITE, "SELECT to resume");
+            }
             for (i, l) in debug.lines().enumerate() {
                 c.text(gpu, 4.0, 4.0 + 10.0 * i as f32, 1.0, WHITE, l);
             }
         }
-        if hunt.show_exit() && game.setup.dhc_terminal {
-            // The DHC OS terminal's look: a field-link panel, same keys.
-            use crate::dhc_look::{frame, BG, HI, LINE, LO, MD};
-            let r = [52.0, 74.0, 296.0, 94.0];
-            frame(c, r, BG, LINE);
-            c.rect([r[0] + 6.0, r[1] + 17.0, r[2] - 12.0, 1.0], LINE);
-            c.flush(gpu);
-            c.text(
-                gpu,
-                r[0] + 10.0,
-                r[1] + 6.0,
-                1.0,
-                LO,
-                "DHC-OS // FIELD LINK",
-            );
-            c.text(gpu, r[0] + 10.0, r[1] + 24.0, 2.0, HI, "LEAVE THE HUNT?");
-            let mut rows = vec!["A  LEAVE AND SAVE"];
-            if !hunt.opts.trophy {
-                rows.push("Y  RESTART (NOT SAVED)");
-            }
-            rows.push("B  RESUME");
-            for (i, l) in rows.iter().enumerate() {
-                c.text(gpu, r[0] + 10.0, r[1] + 48.0 + i as f32 * 12.0, 1.0, MD, l);
-            }
-        } else if hunt.show_exit() {
-            c.text_c(gpu, cx, 104.0, 2.0, WHITE, "Leave the hunt?");
-            c.text_c(gpu, cx, 128.0, 1.0, WHITE, "A = yes   B = no");
-            c.text_c(
-                gpu,
-                cx,
-                142.0,
-                1.0,
-                WHITE,
-                "Y = restart (this hunt isn't saved)",
-            );
+        if hunt.show_exit() && !game.setup.dhc_terminal {
+            let [title, answers, restart] = classic_end::prompt_lines(hunt);
+            c.text_c(gpu, cx, 104.0, 2.0, WHITE, title);
+            c.text_c(gpu, cx, 128.0, 1.0, WHITE, answers);
+            c.text_c(gpu, cx, 142.0, 1.0, WHITE, restart);
         }
         // The controls (the PC's hint bar), over the bottom of the view;
         // none over a notice, a question or the binoculars' readout.
-        let life = hunt.life_info(&game.area);
+        let life = hunt.life_info(&game.area).filter(|_| !open);
         if game.setup.hints
+            && !open
             && kill.is_none()
             && life.is_none()
             && hunt.health > 0
@@ -642,6 +657,7 @@ impl Ui {
         {
             let lines = hints(game, hunt);
             let top = 240.0 - 6.0 - 12.0 * lines.len() as f32;
+            self.notice_bottom = top - 4.0;
             c.rect(
                 [0.0, top - 4.0, TOP_W as f32, 240.0 - top + 4.0],
                 [0, 0, 0, 160],
@@ -674,6 +690,14 @@ impl Ui {
             for (i, l) in lines.iter().enumerate() {
                 c.text(gpu, x, 160.0 + 10.0 * i as f32, 1.0, GREEN, l);
             }
+        }
+        c.flush(gpu);
+        if let Some(banner) = self.banner.take() {
+            self.draw_items(gpu, &banner);
+        }
+        if let Some(s) = self.screen.take() {
+            self.draw_items(gpu, &s.top);
+            self.screen = Some(s);
         }
     }
 }

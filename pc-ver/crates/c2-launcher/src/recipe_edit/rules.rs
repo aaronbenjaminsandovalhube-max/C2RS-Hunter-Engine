@@ -19,7 +19,9 @@ use crate::theme;
 
 /// Each lockable setting's name in the launcher, its hint, and the value
 /// it starts at when locked.
-const LOCKS: [(Lock, &str, &str, u32); 9] = [
+/// The survival budget is set with the rest of survival's setup (the Base
+/// game page's Game modes), not here.
+const LOCKS: [(Lock, &str, &str, u32); 10] = [
     (
         Lock::DynamicTime,
         "Dynamic time",
@@ -63,15 +65,21 @@ const LOCKS: [(Lock, &str, &str, u32); 9] = [
         10,
     ),
     (
-        Lock::SurvivalBudget,
-        "Survival starting budget",
-        "Starting survival points (0: from the menu's prices; never below twice the cheapest attacker).",
+        Lock::SecretRadar,
+        "Show secret dinosaurs on radar",
+        "On: unmarked huntable animals, and picked ones the mod hides, show blue. Off: the original's radar. The player's own default is off; locking starts at off.",
         0,
     ),
     (
-        Lock::SecretRadar,
-        "Secret dinos on radar",
-        "On: unmarked huntable animals, and picked ones the mod hides, show blue. Off: the original's radar. The player's own default is on; locking starts at off.",
+        Lock::Blood,
+        "Blood",
+        "Off: no blood sprays or wounded animals' trails. Applies in Play Vanilla and VR too.",
+        0,
+    ),
+    (
+        Lock::DeathAnimation,
+        "Death animation",
+        "Off: when the hunter dies, a black screen and the prompt at once. Applies in Play Vanilla and VR too.",
         0,
     ),
 ];
@@ -121,7 +129,10 @@ pub(super) fn locks_ui(ui: &mut egui::Ui, r: &mut Rules) {
         ui,
         "A locked setting is fixed at the value here and removed from the in-game settings, \
          so the instance plays as you meant it. Unlocked, players choose. The 3DS and Wii U \
-         lock the ones they have.",
+         lock the ones they have. A lock is a setting, not tamper protection: an app or \
+         launcher older than the lock ignores it (consoles need a rebuilt game), and anyone \
+         who can edit the instance or the built game, or install another build, can remove \
+         it.",
     );
     egui::Grid::new("rules-locks")
         .striped(true)
@@ -397,6 +408,18 @@ mod tests {
                 ("Spino".into(), false)
             ]
         );
+    }
+
+    #[test]
+    fn every_lock_has_a_row_and_blood_and_death_start_off() {
+        for l in Lock::ALL {
+            // The survival budget is on the Base game page's Game modes.
+            let want = usize::from(l != Lock::SurvivalBudget);
+            assert_eq!(LOCKS.iter().filter(|r| r.0 == l).count(), want, "{l:?}");
+        }
+        for (l, _, _, start) in LOCKS {
+            assert!(!l.is_content() || start == 0, "{l:?}");
+        }
     }
 
     #[test]

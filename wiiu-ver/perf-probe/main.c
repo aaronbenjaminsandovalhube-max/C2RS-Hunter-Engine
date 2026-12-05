@@ -1,3 +1,4 @@
+#include "ffi_layout.h"
 #include <coreinit/debug.h>
 #include <coreinit/cache.h>
 #include <coreinit/screen.h>
@@ -22,6 +23,7 @@
 #include <coreinit/filesystem.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
+#include <coreinit/title.h>
 #include <coreinit/memory.h>
 #include <sysapp/launch.h>
 #include <malloc.h>
@@ -71,16 +73,14 @@ extern uint32_t c2_actor_vertices(void *, float *, float *, uint32_t, uint32_t);
 extern int32_t c2_sound_clip(void *, uint32_t, uint32_t, const uint8_t **, uint32_t *);
 extern uint32_t c2_sound_kinds(void *);
 extern uint32_t c2_weapon_count(void *);
+extern uint32_t c2_weapon_transparent_start(void);
 extern int32_t c2_weapon_label(void *, uint32_t, char *, uint32_t);
 extern uint32_t c2_call_count(void *);
 extern uint32_t c2_call_page(void *);
 extern int32_t c2_call_at(void *, uint32_t, uint32_t);
 extern int32_t c2_call_label(void *, uint32_t, char *, uint32_t);
-typedef struct { float x, z; uint32_t rgba; } RadarBlip;
 extern void c2_set_radar(void *, uint32_t);
 extern uint32_t c2_radar_blips(void *, RadarBlip *, uint32_t);
-typedef struct { int32_t ammo; uint32_t weapon_ready; int32_t call; int32_t weapon; uint32_t kills; uint32_t prompt;
-                 int32_t lethal, tranq; uint32_t darts; uint32_t mode; } HudState;
 extern void c2_hud_state(void *, HudState *);
 extern uint32_t c2_hunt_dead(void *, uint32_t *, uint32_t *);
 extern int32_t c2_restart_hunt(void *, uint32_t);
@@ -89,7 +89,6 @@ extern void c2_scenery_camera(void *, float *);
 extern void c2_static_view_key(void *, float *);
 extern int32_t c2_terrain_atlas(void *, uint8_t *, uint32_t);
 extern uint32_t c2_terrain_vertices(void *, float *, float *);
-typedef struct { int32_t x, y, z, yaw_milli, speed_milli; uint32_t sprint, crouch; } Snapshot;
 extern void c2_move_tick(void *, float, float, float, float, uint32_t, Snapshot *);
 extern void c2_move_destroy(void *);
 void *c2_move_alloc(size_t n, size_t a) {
@@ -288,8 +287,24 @@ static int zoom_hit(int x, int y) { return x >= 610 && x < 670 && y < 58; }
 /* The teleport button under a picked spot: HUD texels 256..448 x 64..128,
  * shown at 346..508 x 420..474. */
 static int confirm_hit(int x, int y) { return x >= 340 && x < 514 && y >= 412 && y < 480; }
-static void hud_update(GX2Texture *tex, const HudState *hud, const char *weapon, const char *unarmed, int zoomed) {
+static void hud_update(GX2Texture *tex, const HudState *hud, const char *weapon, const char *unarmed, int zoomed, int menu_button) {
     memset(tex->surface.image, 0, tex->surface.imageSize);
+    /* DHC OS: the MENU button (menu_button_hit), "MENU" in a frame. */
+    if (menu_button) {
+        for (int y = 64; y < 128; ++y) for (int x = 0; x < 128; ++x) {
+            int edge = x < 4 || x >= 124 || y < 68 || y >= 124;
+            uint8_t *p = (uint8_t *)tex->surface.image + (y * tex->surface.pitch + x) * 4;
+            p[0] = edge ? 242 : 0; p[1] = edge ? 217 : 0; p[2] = edge ? 51 : 0; p[3] = 255;
+        }
+        for (int c = 0; c < 4; ++c) {
+            int g = (int)(strchr(glyph_chars, "MENU"[c]) - glyph_chars);
+            for (int y = 0; y < 7; ++y) for (int x = 0; x < 5; ++x) if (glyph_rows[g][y] & (1 << (4-x)))
+                for (int yy = 0; yy < 4; ++yy) for (int xx = 0; xx < 4; ++xx) {
+                    uint8_t *p = (uint8_t *)tex->surface.image + ((82 + y*4 + yy) * tex->surface.pitch + 18 + c*24 + x*4 + xx) * 4;
+                    p[0] = 242; p[1] = 217; p[2] = 51; p[3] = 255;
+                }
+        }
+    }
     for (int y = 64; y < 128; ++y) for (int x = 448; x < 512; ++x) {
         int edge = x < 452 || x >= 508 || y < 68 || y >= 124;
         uint8_t *p = (uint8_t *)tex->surface.image + (y * tex->surface.pitch + x) * 4;
@@ -341,6 +356,8 @@ static FSClient client;
  * SD card), else carnivores-probe. */
 static char app_folder[64] = "carnivores-probe";
 static int app_path(char *out, size_t n, const char *name) {
+    /* "card:PATH" (recovery copies, menu_profile.rs) is from the card's root. */
+    if (!strncmp(name, "card:", 5)) return snprintf(out, n, "%s/%s", WHBGetSdCardMountPath(), name + 5) < (int)n;
     return snprintf(out, n, "%s/wiiu/apps/%s/%s", WHBGetSdCardMountPath(), app_folder, name) < (int)n;
 }
 static void app_folder_init(void) {
@@ -377,6 +394,36 @@ int64_t c2_sd_size(const char *path, size_t len) {
     if (FSGetStat(&client, &cmd, full, &stat, FS_ERROR_FLAG_ALL) != FS_STATUS_OK) return -1;
     return (int64_t)stat.size;
 }
+/* 0: the file is there; 1: it is not; else the system's error. */
+int32_t c2_sd_stat(const char *path, size_t len) {
+    char full[256]; FSCmdBlock cmd; FSStat stat;
+    if (!sd_relative(full, sizeof(full), path, len)) return -1002;
+    FSInitCmdBlock(&cmd);
+    FSStatus s = FSGetStat(&client, &cmd, full, &stat, FS_ERROR_FLAG_ALL);
+    return s == FS_STATUS_OK ? 0 : s == FS_STATUS_NOT_FOUND ? 1 : (int32_t)s;
+}
+/* `to` must not exist (sd_disk.rs renames onto free names only). */
+int32_t c2_sd_rename(const char *from, size_t from_len, const char *to, size_t to_len) {
+    char a[256], b[256]; FSCmdBlock cmd;
+    if (!sd_relative(a, sizeof(a), from, from_len) || !sd_relative(b, sizeof(b), to, to_len)) return -1002;
+    FSInitCmdBlock(&cmd);
+    return (int32_t)FSRename(&client, &cmd, a, b, FS_ERROR_FLAG_ALL);
+}
+const char *c2_app_folder(void) { return app_folder; }
+/* 0: the folder was made, or its name is taken (sd_disk.rs makes parents first). */
+int32_t c2_sd_mkdir(const char *path, size_t len) {
+    char full[256]; FSCmdBlock cmd;
+    if (!sd_relative(full, sizeof(full), path, len)) return -1002;
+    FSInitCmdBlock(&cmd);
+    FSStatus s = FSMakeDir(&client, &cmd, full, FS_ERROR_FLAG_ALL);
+    return s == FS_STATUS_OK || s == FS_STATUS_EXISTS ? 0 : (int32_t)s;
+}
+int32_t c2_sd_remove(const char *path, size_t len) {
+    char full[256]; FSCmdBlock cmd;
+    if (!sd_relative(full, sizeof(full), path, len)) return -1002;
+    FSInitCmdBlock(&cmd);
+    return (int32_t)FSRemove(&client, &cmd, full, FS_ERROR_FLAG_ALL);
+}
 int32_t c2_sd_load(const char *path, size_t len, uint8_t *out, uint32_t size) {
     static uint8_t bounce[128 * 1024] __attribute__((aligned(64)));
     char full[256]; FSCmdBlock cmd; FSFileHandle file;
@@ -398,12 +445,15 @@ int32_t c2_sd_load(const char *path, size_t len, uint8_t *out, uint32_t size) {
 }
 #include "performance.h"
 static void startup_checkpoint(const char *message);
-/* Rust's progress (lib.rs) into the startup log. */
+static void lifecycle_checkpoint(const char *message);
+static int startup_log_open(void);
+/* Rust's progress (lib.rs) and save reports (hunt_end_ffi.rs) into the
+ * startup log, or once that is closed the lifecycle log. */
 void c2_checkpoint(const char *message, size_t len) {
     char line[160];
     if (len >= sizeof(line)) len = sizeof(line) - 1;
     memcpy(line, message, len); line[len] = 0;
-    startup_checkpoint(line);
+    if (startup_log_open()) startup_checkpoint(line); else lifecycle_checkpoint(line);
 }
 #include "lifecycle.h"
 /* A Rust panic: keep the capture's last rows and the message on the SD card,
@@ -420,6 +470,7 @@ void c2_move_panic(const char *message) {
 static FSCmdBlock startup_cmd;
 static FSFileHandle startup_file;
 static int startup_open, startup_console;
+static int startup_log_open(void) { return startup_open; }
 static void startup_checkpoint(const char *message) {
     OSReport("C2 startup: %s\n", message);
     if (startup_console) { WHBLogPrint(message); WHBLogConsoleDraw(); }
@@ -556,6 +607,47 @@ static void menu_texture(GX2Texture *t, uint32_t width, uint32_t height) {
     t->compMap = GX2_COMP_MAP(GX2_SQ_SEL_R, GX2_SQ_SEL_G, GX2_SQ_SEL_B, GX2_SQ_SEL_A);
     GX2InitTextureRegs(t);
 }
+/* Either controller's newly pressed buttons (or the left stick's pushes) as
+ * c2_menu_input and c2_hunt_screens take them. */
+static uint32_t vpad_menu_buttons(uint32_t t) {
+    uint32_t buttons = 0;
+    if (t & (VPAD_BUTTON_UP | VPAD_STICK_L_EMULATION_UP)) buttons |= MENU_UP;
+    if (t & (VPAD_BUTTON_DOWN | VPAD_STICK_L_EMULATION_DOWN)) buttons |= MENU_DOWN;
+    if (t & (VPAD_BUTTON_LEFT | VPAD_STICK_L_EMULATION_LEFT)) buttons |= MENU_LEFT;
+    if (t & (VPAD_BUTTON_RIGHT | VPAD_STICK_L_EMULATION_RIGHT)) buttons |= MENU_RIGHT;
+    if (t & VPAD_BUTTON_A) buttons |= MENU_A;
+    if (t & VPAD_BUTTON_B) buttons |= MENU_B;
+    if (t & VPAD_BUTTON_PLUS) buttons |= MENU_PLUS;
+    if (t & VPAD_BUTTON_L) buttons |= MENU_L;
+    if (t & VPAD_BUTTON_R) buttons |= MENU_R;
+    if (t & VPAD_BUTTON_X) buttons |= MENU_X;
+    if (t & VPAD_BUTTON_Y) buttons |= MENU_Y;
+    return buttons;
+}
+static uint32_t pro_menu_buttons(uint32_t t) {
+    uint32_t buttons = 0;
+    if (t & (WPAD_PRO_BUTTON_UP | WPAD_PRO_STICK_L_EMULATION_UP)) buttons |= MENU_UP;
+    if (t & (WPAD_PRO_BUTTON_DOWN | WPAD_PRO_STICK_L_EMULATION_DOWN)) buttons |= MENU_DOWN;
+    if (t & (WPAD_PRO_BUTTON_LEFT | WPAD_PRO_STICK_L_EMULATION_LEFT)) buttons |= MENU_LEFT;
+    if (t & (WPAD_PRO_BUTTON_RIGHT | WPAD_PRO_STICK_L_EMULATION_RIGHT)) buttons |= MENU_RIGHT;
+    if (t & WPAD_PRO_BUTTON_A) buttons |= MENU_A;
+    if (t & WPAD_PRO_BUTTON_B) buttons |= MENU_B;
+    if (t & WPAD_PRO_BUTTON_PLUS) buttons |= MENU_PLUS;
+    if (t & WPAD_PRO_TRIGGER_L) buttons |= MENU_L;
+    if (t & WPAD_PRO_TRIGGER_R) buttons |= MENU_R;
+    if (t & WPAD_PRO_BUTTON_X) buttons |= MENU_X;
+    if (t & WPAD_PRO_BUTTON_Y) buttons |= MENU_Y;
+    return buttons;
+}
+/* Buttons (not the sticks) that, while down, keep a DHC OS screen from
+ * taking an answer. */
+#define VPAD_SCREEN_HELD (VPAD_BUTTON_A | VPAD_BUTTON_B | VPAD_BUTTON_X | VPAD_BUTTON_Y | VPAD_BUTTON_UP | VPAD_BUTTON_DOWN | \
+    VPAD_BUTTON_LEFT | VPAD_BUTTON_RIGHT | VPAD_BUTTON_L | VPAD_BUTTON_R | VPAD_BUTTON_ZL | VPAD_BUTTON_ZR | \
+    VPAD_BUTTON_PLUS | VPAD_BUTTON_MINUS | VPAD_BUTTON_STICK_L | VPAD_BUTTON_STICK_R)
+#define PRO_SCREEN_HELD (WPAD_PRO_BUTTON_A | WPAD_PRO_BUTTON_B | WPAD_PRO_BUTTON_X | WPAD_PRO_BUTTON_Y | WPAD_PRO_BUTTON_UP | \
+    WPAD_PRO_BUTTON_DOWN | WPAD_PRO_BUTTON_LEFT | WPAD_PRO_BUTTON_RIGHT | WPAD_PRO_TRIGGER_L | WPAD_PRO_TRIGGER_R | \
+    WPAD_PRO_BUTTON_ZL | WPAD_PRO_BUTTON_ZR | WPAD_PRO_BUTTON_PLUS | WPAD_PRO_BUTTON_MINUS | \
+    WPAD_PRO_BUTTON_STICK_L | WPAD_PRO_BUTTON_STICK_R)
 /* The title and hunt setup (death = 0, returns 1 to hunt) or the death
  * screen (returns HUNT_RESTART or HUNT_MAIN_MENU). Drawn by Rust into a
  * 1920x1080 TV texture and an 854x480 GamePad texture, redrawn on change. */
@@ -600,18 +692,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
         VPADStatus v = {0}; VPADReadError verr = VPAD_READ_NO_SAMPLES;
         int input = OSGetTime() >= input_ready && !final_frame;
         if (VPADRead(VPAD_CHAN_0, &v, 1, &verr) > 0) {
-            uint32_t t = v.trigger;
-            if (t & (VPAD_BUTTON_UP | VPAD_STICK_L_EMULATION_UP)) buttons |= MENU_UP;
-            if (t & (VPAD_BUTTON_DOWN | VPAD_STICK_L_EMULATION_DOWN)) buttons |= MENU_DOWN;
-            if (t & (VPAD_BUTTON_LEFT | VPAD_STICK_L_EMULATION_LEFT)) buttons |= MENU_LEFT;
-            if (t & (VPAD_BUTTON_RIGHT | VPAD_STICK_L_EMULATION_RIGHT)) buttons |= MENU_RIGHT;
-            if (t & VPAD_BUTTON_A) buttons |= MENU_A;
-            if (t & VPAD_BUTTON_B) buttons |= MENU_B;
-            if (t & VPAD_BUTTON_PLUS) buttons |= MENU_PLUS;
-            if (t & VPAD_BUTTON_L) buttons |= MENU_L;
-            if (t & VPAD_BUTTON_R) buttons |= MENU_R;
-            if (t & VPAD_BUTTON_X) buttons |= MENU_X;
-            if (t & VPAD_BUTTON_Y) buttons |= MENU_Y;
+            buttons |= vpad_menu_buttons(v.trigger);
             VPADTouchData touch = {0}; VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &touch, &v.tpNormal);
             int touched = touch.touched && touch.validity == VPAD_VALID;
             if (input && touched && !menu_touch && c2_menu_touch(ui, touch.x, touch.y)) dirty = 1;
@@ -620,18 +701,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
         for (int channel = 0; channel < 4; ++channel) {
             KPADStatus p = {0}; KPADError err = KPAD_ERROR_NO_SAMPLES;
             if (KPADReadEx((KPADChan)channel, &p, 1, &err) && p.extensionType == WPAD_EXT_PRO_CONTROLLER) {
-                uint32_t t = p.pro.trigger;
-                if (t & (WPAD_PRO_BUTTON_UP | WPAD_PRO_STICK_L_EMULATION_UP)) buttons |= MENU_UP;
-                if (t & (WPAD_PRO_BUTTON_DOWN | WPAD_PRO_STICK_L_EMULATION_DOWN)) buttons |= MENU_DOWN;
-                if (t & (WPAD_PRO_BUTTON_LEFT | WPAD_PRO_STICK_L_EMULATION_LEFT)) buttons |= MENU_LEFT;
-                if (t & (WPAD_PRO_BUTTON_RIGHT | WPAD_PRO_STICK_L_EMULATION_RIGHT)) buttons |= MENU_RIGHT;
-                if (t & WPAD_PRO_BUTTON_A) buttons |= MENU_A;
-                if (t & WPAD_PRO_BUTTON_B) buttons |= MENU_B;
-                if (t & WPAD_PRO_BUTTON_PLUS) buttons |= MENU_PLUS;
-                if (t & WPAD_PRO_TRIGGER_L) buttons |= MENU_L;
-                if (t & WPAD_PRO_TRIGGER_R) buttons |= MENU_R;
-                if (t & WPAD_PRO_BUTTON_X) buttons |= MENU_X;
-                if (t & WPAD_PRO_BUTTON_Y) buttons |= MENU_Y;
+                buttons |= pro_menu_buttons(p.pro.trigger);
             }
         }
         if (input && buttons && c2_menu_input(ui, buttons)) dirty = 1;
@@ -703,33 +773,42 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
     if (lifecycle_exiting) lifecycle_checkpoint("menu: resources freed");
     OSReport("C2 menu: exit action %u\n", action);
     if (death) return action == MENU_RESTART ? HUNT_RESTART : HUNT_MAIN_MENU;
-    if (action == MENU_EXIT) SYSLaunchMenu();
+    /* Quit takes the HOME path: ProcUI's own EXITING cleanup. SYSLaunchMenu
+     * here ran RELEASE_FOREGROUND against torn-down graphics and hung. */
+    if (action == MENU_EXIT) lifecycle_request_exit();
     return action == MENU_HUNT;
 }
 static int32_t save_file(const char *name, const void *data, uint32_t len) {
     char path[256]; FSCmdBlock cmd; FSFileHandle file;
     if (!app_path(path, sizeof(path), name)) return -1002;
-    uint8_t *buffer = memalign(64, (len + 63u) & ~63u);
+    uint8_t *buffer = memalign(64, len ? (len + 63u) & ~63u : 64u);
     if (!buffer) return -1003;
     memcpy(buffer, data, len);
     FSInitCmdBlock(&cmd);
     FSStatus s = FSOpenFile(&client, &cmd, path, "w", &file, FS_ERROR_FLAG_ALL);
     if (s == FS_STATUS_OK) {
         FSStatus wrote = FSWriteFile(&client, &cmd, buffer, 1, len, file, 0, FS_ERROR_FLAG_ALL);
+        FSStatus flushed = FSFlushFile(&client, &cmd, file, FS_ERROR_FLAG_ALL);
         FSStatus closed = FSCloseFile(&client, &cmd, file, FS_ERROR_FLAG_ALL);
-        s = wrote != (FSStatus)len ? -1001 : closed;
+        s = wrote != (FSStatus)len ? -1001 : flushed != FS_STATUS_OK ? flushed : closed;
     }
     free(buffer);
     return s;
 }
-/* The hunter's save and record, as the menu holds them, to the SD card. */
+/* For Rust (sd_disk.rs): a whole file by its name in the app's folder. */
+int32_t c2_sd_write(const char *path, size_t len, const uint8_t *data, uint32_t size) {
+    char name[192];
+    if (len >= sizeof(name)) return -1002;
+    memcpy(name, path, len); name[len] = 0;
+    return save_file(name, data, size);
+}
+/* The hunter's save and record, as the menu holds them, to the SD card:
+ * each written beside the file and renamed into place (menu_profile.rs). */
 static void save_profile(void *ui) {
-    static uint8_t buffer[256 * 1024];
+    uint32_t failed = c2_profile_save(ui);
     for (uint32_t which = 0; which < 2; ++which) {
-        uint32_t len = c2_menu_profile(ui, which, buffer, sizeof(buffer));
         char checkpoint[96];
-        int32_t status = len ? save_file(profile_files[which], buffer, len) : -1004;
-        snprintf(checkpoint, sizeof(checkpoint), "%s: save %s (%d)", profile_files[which], status ? "FAIL" : "PASS", (int)status);
+        snprintf(checkpoint, sizeof(checkpoint), "%s: save %s", profile_files[which], failed & (1u << which) ? "FAIL" : "PASS");
         lifecycle_checkpoint(checkpoint);
     }
 }
@@ -761,6 +840,7 @@ static int run_session(void *ui) {
     app_folder_init();
     startup_trace_open();
     lifecycle_trace_open();
+    exit_log_open();
     int32_t status = 0;
     /* The game (its rules, lists, menu pictures and descriptions), once per
      * app run, from this .wuhb's folder. */
@@ -781,10 +861,15 @@ static int run_session(void *ui) {
         free(data);
     }
     static int profile_loaded;
-    for (uint32_t which = 0; which < 2 && !profile_loaded; ++which) {
-        uint8_t *data = NULL; uint32_t len = 0;
-        if (!load_file(profile_files[which], &data, &len)) c2_menu_load_profile(ui, which, data, len);
-        free(data);
+    if (!profile_loaded) {
+        startup_checkpoint("Reading the hunter's save and record...");
+        uint32_t unreadable = c2_profile_load(ui);
+        for (uint32_t which = 0; which < 2; ++which) {
+            char checkpoint[96];
+            snprintf(checkpoint, sizeof(checkpoint), "%s: read %s", profile_files[which],
+                     unreadable & (1u << which) ? "FAIL; it will not be written over" : "done");
+            startup_checkpoint(checkpoint);
+        }
     }
     profile_loaded = 1;
     startup_checkpoint("Menu files loaded; switching from console to GX2...");
@@ -812,12 +897,17 @@ static int run_session(void *ui) {
     WHBLogPrint("Hunt and audio: READY"); WHBLogConsoleDraw();
 end_load:
     startup_checkpoint(sim ? "Hunt loading complete; releasing SD client" : "Session loading/menu ended without a hunt; releasing SD client");
+    /* The card goes with this session (a hunt's goes after it, through
+     * c2_hunt_screens_close): a save still waiting is written or copied. */
+    if (!sim && added) c2_profile_close(ui);
     lifecycle_checkpoint("end_load: closing startup trace");
     startup_trace_close();
     lifecycle_checkpoint("end_load: startup trace closed");
-    if (!sim) lifecycle_trace_close();
-    if (!sim && added && FSDelClient(&client, FS_ERROR_FLAG_ALL) != FS_STATUS_OK) WHBLogPrint("FS client removal: FAIL");
-    if (!sim && mounted && !WHBUnmountSdCard()) WHBLogPrint("SD unmount: FAIL");
+    if (!sim) {
+        lifecycle_trace_close();
+        /* Leaving the process: the SD client stays for the exit log. */
+        session_sd_release(mounted, added, !(load_failed && !lifecycle_exiting));
+    }
     if (sim) {
         WHBLogPrint("L stick move, R stick look");
         WHBLogPrint("A jump; B sprint; D-pad up crouch");
@@ -834,6 +924,8 @@ end_load:
         lifecycle_checkpoint("end_load: hunt load failed; back to the title");
         return HUNT_MAIN_MENU;
     }
+    /* Quit or HOME: same exit, no console loop on torn-down graphics. */
+    if (!sim && lifecycle_exiting) { if (graphics_ready) WHBGfxShutdown(); WHBLogConsoleFree(); return HUNT_EXIT; }
     if (!sim) { if (graphics_ready) { WHBGfxShutdown(); if (!lifecycle_exiting) WHBLogConsoleInit(); } while (app_running()) { WHBLogConsoleDraw(); OSSleepTicks(OSMillisecondsToTicks(16)); } WHBLogConsoleFree(); return HUNT_EXIT; }
     lifecycle_checkpoint("hunt init: console free");
     WHBLogConsoleFree();
@@ -1026,6 +1118,11 @@ end_load:
     if (!icons_tex.surface.image) OSFatal("HUD: icon texture allocation failed");
     memset(icons_tex.surface.image, 0, icons_tex.surface.imageSize);
     HudState hud = {0}; c2_hud_state(sim, &hud);
+    /* DHC OS (hunt_screen.h): the screen over the hunt as of the last frame,
+     * and the finger on the GamePad for it. */
+    const int screens_on = (int)c2_hunt_screens_on(sim);
+    uint32_t screen = SCREEN_NONE;
+    int screen_touched = 0; float screen_x = 0, screen_y = 0;
     if (c2_icon_atlas(sim, icons_tex.surface.image, icons_tex.surface.pitch, call_page, hud.weapon)) OSFatal("HUD: invalid icon images");
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, icons_tex.surface.image, icons_tex.surface.imageSize);
     GX2InitTextureRegs(&icons_tex);
@@ -1056,6 +1153,9 @@ end_load:
     const float cv[24] = {-0.1897f,-0.75f,0,1, 0.1897f,-0.75f,0,1, 0.1897f,-0.975f,0,1, -0.1897f,-0.75f,0,1, 0.1897f,-0.975f,0,1, -0.1897f,-0.975f,0,1};
     const float ca[24] = {.5f,.5f,1,1, .875f,.5f,1,1, .875f,1,1,1, .5f,.5f,1,1, .875f,1,1,1, .5f,1,1,1};
     init_quad(&confirm_pos, &confirm_attr, &map_pos, cv, ca);
+    /* DHC OS: the button that opens the field menu. */
+    GX2RBuffer field_menu_pos = {0}, field_menu_attr = {0};
+    init_quad(&field_menu_pos, &field_menu_attr, &map_pos, menu_button_verts, menu_button_uvs);
     init_weapon_grid(&gun_icon_pos, &gun_icon_attr, &map_pos); init_quad(&call_icon_pos, &call_icon_attr, &map_pos, civ, cia);
     HudState prev_hud = {-1, 2, -1, -1, UINT32_MAX};
     /* The overlay (kill notice, trophy plaque, messages, questions): Rust
@@ -1132,12 +1232,15 @@ end_load:
             uint64_t overlay_ticks = OSGetTime() - overlay_start;
             Perf before = perf;
             VPADStatus sample = {0}; VPADReadError error = VPAD_READ_NO_SAMPLES;
-            uint32_t flags = 0;
+            uint32_t flags = 0, screen_buttons = 0;
             int32_t n = VPADRead(VPAD_CHAN_0, &sample, 1, &error);
             if (n > 0) {
                 gamepad_connected = 1;
                 gamepad = sample;
                 if (!reported_gamepad) { reported_gamepad = 1; }
+                screen_buttons |= vpad_menu_buttons(sample.trigger);
+                /* A DHC OS screen takes the buttons and the touch. */
+                if (screen != SCREEN_NONE) sample.trigger = 0;
                 uint32_t t = sample.trigger, edges = 0;
                 if (t & VPAD_BUTTON_A) edges |= BTN_A;
                 if (t & VPAD_BUTTON_B) edges |= BTN_B;
@@ -1164,9 +1267,13 @@ end_load:
                 VPADTouchData touch = {0};
                 VPADGetTPCalibratedPointEx(VPAD_CHAN_0, VPAD_TP_854X480, &touch, &sample.tpNormal);
                 int down = touch.touched && touch.validity == VPAD_VALID;
-                if (down && !touch_down && !gamepad_game) {
+                screen_touched = down;
+                if (down) { screen_x = touch.x; screen_y = touch.y; }
+                if (down && !touch_down && !gamepad_game && screen == SCREEN_NONE) {
                     float tx, tz;
                     if (zoom_hit(touch.x, touch.y)) { drc_zoom = !drc_zoom; hud_dirty = 1; }
+                    /* The trophy room's opens the frozen menu: + there leaves at once. */
+                    else if (screens_on && menu_button_hit(touch.x, touch.y)) flags |= trophy_room ? IN_PAUSE : IN_ESCAPE;
                     else if (tele_pick && confirm_hit(touch.x, touch.y)) { c2_teleport(sim, tele_x, tele_z); tele_pick = 0; }
                     else if (menu.teleport && map_view_touch(drc_uv, touch.x, touch.y, &tx, &tz)) { tele_pick = 1; tele_x = tx * 256.0f; tele_z = tz * 256.0f; }
                     else if (touch.x < 187 && touch.y < 32 && hud.mode && !hud.prompt) flags |= IN_MODE_SWITCH; /* the weapon strip */
@@ -1186,7 +1293,7 @@ end_load:
                 }
                 touch_down = down;
             } else if (error == VPAD_READ_INVALID_CONTROLLER || error == VPAD_READ_UNINITIALIZED) {
-                memset(&gamepad, 0, sizeof(gamepad)); gamepad_connected = 0; touch_down = 0;
+                memset(&gamepad, 0, sizeof(gamepad)); gamepad_connected = 0; touch_down = 0; screen_touched = 0;
             }
             float lx = gamepad.leftStick.x, ly = gamepad.leftStick.y;
             float rx = gamepad.rightStick.x, ry = gamepad.rightStick.y;
@@ -1200,6 +1307,8 @@ end_load:
                     if (pro_valid[channel]) {
                         pro[channel] = sample_pro;
                         if (!reported_pro) { reported_pro = 1; }
+                        screen_buttons |= pro_menu_buttons(sample_pro.pro.trigger);
+                        if (screen != SCREEN_NONE) sample_pro.pro.trigger = 0;
                         uint32_t t = sample_pro.pro.trigger, edges = 0;
                         if (t & WPAD_PRO_BUTTON_A) edges |= BTN_A;
                         if (t & WPAD_PRO_BUTTON_B) edges |= BTN_B;
@@ -1258,6 +1367,23 @@ end_load:
                 if (c2_hunt_dead(sim, &death.shots, &death.kills) || c2_hunt_outcome(sim)) break;
             }
             perf.simulation += OSGetTime() - mark;
+            /* DHC OS: after the ticks the screens take the input, and finish
+             * and save the hunt themselves; SCREEN_NONE with the look off. */
+            uint32_t screen_held = gamepad.hold & VPAD_SCREEN_HELD;
+            for (int channel = 0; channel < 4; ++channel) if (pro_valid[channel]) screen_held |= pro[channel].pro.hold & PRO_SCREEN_HELD;
+            uint32_t was = screen;
+            screen = c2_hunt_screens(sim, ui, screen_buttons, screen_held != 0, (uint32_t)screen_touched, screen_x, screen_y,
+                                     (uint32_t)OSTicksToMilliseconds(elapsed));
+            /* A press that opened or answered a screen is not the hunt's. */
+            if (screen != SCREEN_NONE || was != SCREEN_NONE) pending_toggles = 0;
+            if (screen != SCREEN_NONE) tele_pick = 0;
+            if (screen == SCREEN_STILL && was != SCREEN_STILL) audio_silence(1);
+            if (screen == SCREEN_MAIN_MENU) {
+                GX2DrawDone();
+                audio_silence(1);
+                session_result = HUNT_MAIN_MENU;
+                break;
+            }
             /* Left (the exit confirmed): the trophies, score and kills are
              * saved, back to the title. Y at the exit prompt starts over
              * unsaved; dying keeps only the kills in the record. */
@@ -1271,10 +1397,14 @@ end_load:
                 break;
             }
             int dead = c2_hunt_dead(sim, &death.shots, &death.kills);
-            if (outcome == 2 || dead) {
+            if (outcome == 2 || dead || screen == SCREEN_RESTART) {
                 int action = HUNT_RESTART;
-                c2_hunt_finish(sim, ui, 0);
-                save_profile(ui);
+                if (screen == SCREEN_RESTART) {
+                    audio_silence(0);
+                } else {
+                    c2_hunt_finish(sim, ui, 0);
+                    save_profile(ui);
+                }
                 if (dead) {
                     audio_silence(1);
                     GX2DrawDone();
@@ -1289,6 +1419,7 @@ end_load:
                     memset(&gamepad, 0, sizeof(gamepad)); memset(pro, 0, sizeof(pro)); memset(pro_valid, 0, sizeof(pro_valid));
                     memset(&perf, 0, sizeof(perf)); touch_down = 0; tv_map = 0; tele_pick = 0;
                     prev_hud = (HudState){-1, 2, -1, -1, UINT32_MAX};
+                    screen = SCREEN_NONE; screen_touched = 0;
                     continue;
                 }
                 session_result = action;
@@ -1322,7 +1453,7 @@ end_load:
                 prev_call_page = call_page;
                 GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, icons_tex.surface.image, icons_tex.surface.imageSize);
             }
-            if (hud.call != prev_hud.call || hud.weapon != prev_hud.weapon || hud.ammo != prev_hud.ammo || hud.weapon_ready != prev_hud.weapon_ready || hud.kills != prev_hud.kills || hud.lethal != prev_hud.lethal || hud.tranq != prev_hud.tranq || hud.darts != prev_hud.darts || hud.mode != prev_hud.mode || hud_dirty) { char weapon[24]; hud_update(&hud_tex, &hud, c2_weapon_label(sim, (uint32_t)hud.weapon, weapon, sizeof(weapon)) ? NULL : weapon, menu.mode == MODE_TROPHY ? "TROPHY ROOM" : "OBSERVER", drc_zoom); prev_hud = hud; hud_dirty = 0; }
+            if (hud.call != prev_hud.call || hud.weapon != prev_hud.weapon || hud.ammo != prev_hud.ammo || hud.weapon_ready != prev_hud.weapon_ready || hud.kills != prev_hud.kills || hud.lethal != prev_hud.lethal || hud.tranq != prev_hud.tranq || hud.darts != prev_hud.darts || hud.mode != prev_hud.mode || hud_dirty) { char weapon[24]; hud_update(&hud_tex, &hud, c2_weapon_label(sim, (uint32_t)hud.weapon, weapon, sizeof(weapon)) ? NULL : weapon, menu.mode == MODE_TROPHY ? "TROPHY ROOM" : "OBSERVER", drc_zoom, screens_on); prev_hud = hud; hud_dirty = 0; }
             {
                 float *op = GX2RLockBufferEx(&overlay_pos, 0), *ou = GX2RLockBufferEx(&overlay_uv, 0);
                 if (!op || !ou) OSFatal("Overlay: buffer lock failed");
@@ -1340,8 +1471,11 @@ end_load:
             int death_active = c2_death_active(sim);
             world_zoom = c2_hunt_zoom(sim);
             world_water_t = c2_water_time(sim);
-            int show_map[2] = {map_view_visible(death_active, 0, gamepad_game, 0),
-                              map_view_visible(death_active, 0, gamepad_game, 1)};
+            /* A DHC OS screen shows over the world on both displays, as the
+             * death playback does. */
+            int world_only = death_active || screen != SCREEN_NONE;
+            int show_map[2] = {map_view_visible(world_only, 0, gamepad_game, 0),
+                              map_view_visible(world_only, 0, gamepad_game, 1)};
             int world_visible = !show_map[0] || !show_map[1];
             uint32_t count = 0, object_count = 0, actor_count = 0, weapon_count = 0, water_count = 0, sky_count = 0;
             int static_reused = 0;
@@ -1574,6 +1708,10 @@ end_load:
                         GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
                         GX2RSetAttributeBuffer(&zoom_pos, 0, zoom_pos.elemSize, 0); GX2RSetAttributeBuffer(&zoom_attr, 1, zoom_attr.elemSize, 0);
                         GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
+                        if (screens_on) {
+                            GX2RSetAttributeBuffer(&field_menu_pos, 0, field_menu_pos.elemSize, 0); GX2RSetAttributeBuffer(&field_menu_attr, 1, field_menu_attr.elemSize, 0);
+                            GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
+                        }
                         if (tele_pick) {
                             GX2RSetAttributeBuffer(&confirm_pos, 0, confirm_pos.elemSize, 0); GX2RSetAttributeBuffer(&confirm_attr, 1, confirm_attr.elemSize, 0);
                             GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
@@ -1639,7 +1777,17 @@ end_load:
                     GX2SetPixelTexture(actor_tex, world.sampler); GX2SetPixelSampler(&sampler, world.sampler);
                     GX2RSetAttributeBuffer(&weapon_positions, 0, weapon_positions.elemSize, 0);
                     GX2RSetAttributeBuffer(&weapon_attrs, 1, weapon_attrs.elemSize, 0);
-                    GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_count, 0, 1);
+                    const uint32_t weapon_solid = c2_weapon_transparent_start() < weapon_count ? c2_weapon_transparent_start() : weapon_count;
+                    if (weapon_solid) GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_solid, 0, 1);
+                    if (weapon_solid < weapon_count) {
+                        /* Holo-sight glass: blended over the gun, no depth write. */
+                        GX2SetDepthOnlyControl(TRUE, FALSE, GX2_COMPARE_FUNC_LESS);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 1, FALSE, TRUE);
+                        GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD,
+                                           TRUE, GX2_BLEND_MODE_ZERO, GX2_BLEND_MODE_ONE, GX2_BLEND_COMBINE_MODE_ADD);
+                        GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_count - weapon_solid, weapon_solid, 1);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
+                    }
                     GX2SetViewport(0.0f, 0.0f, target_w, target_h, 0.02f, 1.0f);
                 }
                 GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
@@ -1724,6 +1872,7 @@ end_load:
     GX2RDestroyBufferEx(&panel_kills_pos, 0); GX2RDestroyBufferEx(&panel_kills_attr, 0);
     GX2RDestroyBufferEx(&zoom_pos, 0); GX2RDestroyBufferEx(&zoom_attr, 0);
     GX2RDestroyBufferEx(&confirm_pos, 0); GX2RDestroyBufferEx(&confirm_attr, 0);
+    GX2RDestroyBufferEx(&field_menu_pos, 0); GX2RDestroyBufferEx(&field_menu_attr, 0);
     GX2RDestroyBufferEx(&gun_icon_pos, 0); GX2RDestroyBufferEx(&gun_icon_attr, 0); GX2RDestroyBufferEx(&call_icon_pos, 0); GX2RDestroyBufferEx(&call_icon_attr, 0); free(icons_tex.surface.image);
     GX2RDestroyBufferEx(&map_pos, 0); GX2RDestroyBufferEx(&map_attr[0], 0); GX2RDestroyBufferEx(&map_attr[1], 0); free(map_tex.surface.image);
     free(tiled_atlas.surface.image); free(tiled_object_atlas.surface.image); free(tiled_actor_atlas.surface.image);
@@ -1734,12 +1883,13 @@ end_load:
     WHBGfxShutdown();
     lifecycle_checkpoint("cleanup: graphics shutdown complete; controllers/simulation free begin");
     if (sim) KPADShutdown();
+    /* A save still waiting is tried once more, else kept in a recovery copy. */
+    if (sim) c2_hunt_screens_close(sim, ui);
     c2_move_destroy(sim);
     lifecycle_checkpoint("cleanup: simulation freed; closing trace and releasing SD next");
     lifecycle_trace_close();
-    if (added) FSDelClient(&client, FS_ERROR_FLAG_NONE);
-    if (mounted) WHBUnmountSdCard();
-    lifecycle_checkpoint("cleanup: SD released; session complete");
+    session_sd_release(mounted, added, session_result != HUNT_MAIN_MENU);
+    lifecycle_checkpoint("cleanup: SD released (or deferred to exit); session complete");
     return session_result;
 }
 
@@ -1774,12 +1924,10 @@ int main(int argc, char **argv) {
     while (app_running()) {
         if (run_session(ui) != HUNT_MAIN_MENU) break;
     }
-    lifecycle_checkpoint("main: resource cleanup complete; ProcUI shutdown begin");
-    // Graphics/audio have already been dismantled. Do not leave callbacks that
-    // can touch their released resources during final ProcUI shutdown.
-    ProcUIClearCallbacks();
-    ProcUIShutdown();
-    OSReport("C2 lifecycle: ProcUI shutdown complete; returning from main\n");
+    lifecycle_checkpoint("main: resource cleanup complete; final exit begins");
+    // Graphics/audio have already been dismantled; the final exit clears the
+    // callbacks, then shuts ProcUI down (after SYSLaunchMenu when needed).
+    lifecycle_final_exit();
     WHBProcShutdown();
     return 0;
 }

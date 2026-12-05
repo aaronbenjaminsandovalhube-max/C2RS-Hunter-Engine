@@ -95,6 +95,18 @@ fn font_metrics() -> Vec<(u8, u8)> {
         .collect()
 }
 
+/// The width of `text` at `px`, as `Hud::label_width` measures it, for
+/// layout tests that have no GPU.
+#[cfg(test)]
+pub(crate) fn measure(px: f32, text: &str) -> f32 {
+    let metrics = font_metrics();
+    text.chars()
+        .map(|c| f32::from(metrics[((c as u32).clamp(32, 127) - 32) as usize].1))
+        .sum::<f32>()
+        * px
+        / 8.0
+}
+
 fn font_atlas() -> Vec<u8> {
     use font8x8::{UnicodeFonts, BASIC_FONTS};
     let (w, h) = (FONT_COLS * 8, FONT_ROWS * 8);
@@ -399,6 +411,17 @@ impl Hud {
             color,
             ..Sprite::new(white, x, y, 1.0)
         })
+    }
+
+    /// The character a [`Hud::label`] glyph sprite shows (none: not text).
+    #[cfg(test)]
+    pub fn glyph_char(&self, s: &Sprite) -> Option<char> {
+        if Some(s.image) != self.font && Some(s.image) != self.font_smooth {
+            return None;
+        }
+        let col = (s.uv[0] * FONT_COLS as f32 + 1e-3) as u32;
+        let row = (s.uv[1] * FONT_ROWS as f32 + 1e-3) as u32;
+        char::from_u32(32 + row * FONT_COLS + col)
     }
 
     pub fn image(&self, id: usize) -> Option<&Image> {

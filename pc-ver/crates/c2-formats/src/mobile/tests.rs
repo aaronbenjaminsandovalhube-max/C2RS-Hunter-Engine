@@ -146,6 +146,51 @@ fn texture_fidelity_uses_internal_model_name_when_file_stem_differs() {
     assert_eq!(car.mesh.texture, vec![0x7c00; 256 * 256]);
 }
 
+/// The Ice Age APK's Hyaenodon: model `hyaenodon.3dn` (internal name
+/// `rex` here), texture `<internal name>.tga`, 32-bit, bottom-left origin.
+#[test]
+fn bottom_origin_tga_under_the_internal_name_is_not_black() {
+    struct Tga;
+    impl Assets for Tga {
+        fn get(&self, path: &str) -> Option<Vec<u8>> {
+            match path {
+                "assets/models/characters/renamed.3dn" => Some(model()),
+                "assets/textures/characters/rex.tga" => {
+                    let mut data = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 32, 8];
+                    // Stored bottom row first: blue on the bottom, red above.
+                    data.extend([255, 0, 0, 255].repeat(256 * 128)); // BGRA: blue
+                    data.extend([0, 0, 255, 255].repeat(256 * 128)); // red
+                    Some(data)
+                }
+                _ => None,
+            }
+        }
+    }
+    let cat = Cat {
+        model: "renamed.3dn".into(),
+        ..Default::default()
+    };
+    let car = car_from(&cat, &Tga).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(car.mesh.texture.len(), 256 * 256);
+    assert_eq!(car.mesh.texture[0], 0x7c00, "top row is the red one");
+    assert_eq!(car.mesh.texture[256 * 255], 0x001f, "bottom row is blue");
+}
+
+#[test]
+fn a_character_with_no_texture_fails_instead_of_importing_black() {
+    struct Bare;
+    impl Assets for Bare {
+        fn get(&self, path: &str) -> Option<Vec<u8>> {
+            (path == "assets/models/characters/bare.3dn").then(model)
+        }
+    }
+    let cat = Cat {
+        model: "bare.3dn".into(),
+        ..Default::default()
+    };
+    assert!(car_from(&cat, &Bare).is_err());
+}
+
 #[test]
 fn animation_needs_the_models_vertex_count() {
     let mut d = Vec::new();

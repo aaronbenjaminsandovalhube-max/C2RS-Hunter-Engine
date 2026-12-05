@@ -14,6 +14,11 @@ on:
         default: false
 permissions:
   contents: read
+env:
+  # The Rust release builds use, kept equal in ci.yml, windows.yml and
+  # release-bundles.yml (tools/test_release_toolchain.py). parity.yml
+  # watches newer stable Rust.
+  RELEASE_RUST: "1.100.1"
 jobs:
   bundle:
     strategy:
@@ -36,12 +41,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
+        with:
+          toolchain: ${{ env.RELEASE_RUST }}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: python -m unittest discover -s tools -p test_release_bundle.py
+      - run: python -m unittest discover -s tools -p test_third_party_notices.py
       - run: cargo build --locked --release --manifest-path pc-ver/Cargo.toml --target ${{ matrix.target }} -p c2-pc -p c2-launcher -p c2-vr
-      - run: cargo +stable build --locked --release --manifest-path 3ds-ver/Cargo.toml --target ${{ matrix.target }} -p c2-cook
+      - run: cargo +${{ env.RELEASE_RUST }} build --locked --release --manifest-path 3ds-ver/Cargo.toml --target ${{ matrix.target }} -p c2-cook
       - run: python tools/release_bundle.py --platform ${{ matrix.platform }} --pc pc-ver/target/${{ matrix.target }}/release --cooker 3ds-ver/target/${{ matrix.target }}/release --output out/bundles
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -5,6 +5,7 @@
 //! taken from a folder. Once used, play and the 3DS and Wii U builds go by
 //! the recipe (`config::RecipeUse`).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use c2_mods::recipe::{self, Base, Located, Recipe, RecipeMod};
@@ -14,12 +15,23 @@ use crate::app::{help, panel};
 use crate::config::RecipeUse;
 use crate::theme;
 
+mod base;
+mod overlay;
+pub use base::BaseProblem;
+pub(crate) use base::{holds_game, no_data};
+pub use overlay::Differs;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
     Unset,
     Checking,
     Ok(String),
+    /// Missing, different, or not checkable.
     Bad(String),
+    /// The base game only: no folder, or no game in it.
+    NoGame(String),
+    /// The base game only: compared with the base, and another game.
+    Differs(String),
 }
 
 impl Status {
@@ -28,7 +40,9 @@ impl Status {
             Status::Unset => ui.label(RichText::new("no folder").color(theme::dim())),
             Status::Checking => ui.spinner(),
             Status::Ok(s) => ui.label(RichText::new(s).color(theme::text())),
-            Status::Bad(s) => ui.label(RichText::new(s).color(theme::red())),
+            Status::Bad(s) | Status::NoGame(s) | Status::Differs(s) => {
+                ui.label(RichText::new(s).color(theme::red()))
+            }
         };
     }
 }
@@ -44,6 +58,10 @@ pub struct Row {
     /// The folder came from the last session and its check is still running:
     /// a search hit may replace it. A folder the player picked is not replaced.
     pub remembered: bool,
+    /// A pinned overlay's folder that differs and may be used anyway.
+    pub differs: Option<Differs>,
+    /// The player chose to use that folder although it differs.
+    pub accept: bool,
 }
 
 pub(crate) enum Msg {
@@ -66,6 +84,8 @@ pub enum Ask {
     Close,
     /// Build the game from the player's APK, for this recipe.
     ChooseApk,
+    /// Add a folder to the mod and add-on search folders, and search it.
+    AddSearchDir(PathBuf),
 }
 
 pub struct Page {
@@ -82,6 +102,8 @@ pub struct Page {
     base_status: Status,
     /// Downloads folders being looked through.
     scanning: usize,
+    /// The launcher's search folders, shown beside the missing downloads.
+    pub searched: Vec<PathBuf>,
     note: Option<String>,
     /// Continue to Play or a console builder once the downloads are ready.
     pub next: Option<crate::instances::Destination>,
@@ -100,6 +122,8 @@ pub struct Page {
     /// The game folder the player accepted before (kept by the launcher):
     /// the box starts ticked for that folder only.
     accepted_for: Option<PathBuf>,
+    /// The folder accepted before for each pinned overlay, by id.
+    overlays_accepted_for: BTreeMap<String, PathBuf>,
     requests: Vec<crate::jobs::recipe::Check>,
 }
 
@@ -143,6 +167,8 @@ impl Page {
                 folder: used.and_then(|u| u.folders.get(&m.id).cloned()),
                 status: Status::Unset,
                 remembered: false,
+                differs: None,
+                accept: false,
             })
             .collect();
         let mut p = Page {
@@ -154,12 +180,14 @@ impl Page {
             rows,
             base_status: Status::Unset,
             scanning: 0,
+            searched: Vec::new(),
             note: None,
             next: None,
             candidates,
             fallback: None,
             accept_base: false,
             accepted_for: None,
+            overlays_accepted_for: BTreeMap::new(),
             requests: Vec::new(),
         };
         for i in 0..p.rows.len() {
@@ -184,36 +212,12 @@ impl Page {
     }
 
     /// Every entry has its folder, matching, and the game is the recipe's
-    /// base (its hash list), or the player accepted a different version.
-    /// Launch protection: a wrong game is never played or built silently.
+    /// base (its hash list), or the player accepted a different version of
+    /// the base or of a pinned overlay. Launch protection: a wrong game is
+    /// never played or built silently.
     pub fn ready(&self) -> bool {
         (matches!(self.base_status, Status::Ok(_)) || self.base_accepted())
-            && self.rows.iter().all(|r| matches!(r.status, Status::Ok(_)))
-    }
-
-    /// The game differs from the recipe's base, and the player said to use
-    /// it anyway (never for a game built from an APK: that is another game).
-    fn base_accepted(&self) -> bool {
-        self.accept_base && !self.is_apk_base() && self.base_differs()
-    }
-
-    /// The game was checked and isn't the recipe's base (not a missing
-    /// or broken hash list: that is never accepted).
-    pub fn base_differs(&self) -> bool {
-        matches!(self.base_status, Status::Bad(_)) && self.base_error.is_none()
-    }
-
-    /// Whether the player's "Use this game anyway" applies to the game
-    /// as it will be used (kept by the launcher for that folder).
-    pub fn base_accepted_game(&self) -> Option<PathBuf> {
-        self.base_accepted().then(|| self.game()).flatten()
-    }
-
-    /// The game folder accepted earlier for this instance: ticked again
-    /// when it is still the game in use.
-    pub fn set_accepted(&mut self, game: Option<PathBuf>) {
-        self.accepted_for = game;
-        self.accept_base = self.accepted_for.is_some() && self.accepted_for == self.game();
+            && self.rows.iter().all(Row::usable)
     }
 
     /// The instance's game as it will be used: its own, else the one it was
@@ -243,59 +247,13 @@ impl Page {
         row.folder = Some(dir.clone());
         row.status = Status::Checking;
         row.remembered = false;
+        row.differs = None;
+        row.accept = row.accepted_before(&self.overlays_accepted_for);
         self.requests.push(crate::jobs::recipe::Check::Row {
             index: i,
             dir,
             entry: row.entry.clone(),
             game: row.game,
-        });
-    }
-
-    /// The base game checked against the recipe's hash list (or, for an
-    /// APK base, against the APK it was built from).
-    pub fn check_base(&mut self, game_dirs: Vec<PathBuf>) {
-        let dirs = match &self.game {
-            Some(g) => vec![g.clone()],
-            None => game_dirs,
-        };
-        self.fallback = match &self.game {
-            None => dirs.first().map(|g| crate::config::game_root(g)),
-            Some(_) => None,
-        };
-        self.accept_base = self.accepted_for.is_some() && self.accepted_for == self.game();
-        let no_game = || Status::Bad("no game folder: pick one with Edit, Base game".into());
-        if let Some(e) = &self.base_error {
-            // Launch protection fails closed: a game that can't be checked
-            // is not played.
-            self.base_status = Status::Bad(format!("can't check the game: {e}"));
-            return;
-        }
-        let Some(base) = self.base.clone() else {
-            self.base_status = if dirs.is_empty() {
-                no_game()
-            } else {
-                Status::Ok("any".into())
-            };
-            return;
-        };
-        // An instance without a game of its own looks for its base in the
-        // candidates; a folder the player chose is theirs.
-        let others = if self.game.is_none() {
-            self.candidates.clone()
-        } else {
-            Vec::new()
-        };
-        if dirs.is_empty() && others.is_empty() {
-            self.base_status = no_game();
-            return;
-        }
-        let first = dirs.first().cloned();
-        self.base_status = Status::Checking;
-        self.requests.push(crate::jobs::recipe::Check::Base {
-            base,
-            first,
-            dirs,
-            others,
         });
     }
 
@@ -305,6 +263,9 @@ impl Page {
         let open: Vec<usize> = (0..self.rows.len())
             .filter(|&i| {
                 let r = &self.rows[i];
+                if r.held() {
+                    return false;
+                }
                 match r.status {
                     Status::Ok(_) => false,
                     Status::Checking => r.remembered,
@@ -359,16 +320,13 @@ impl Page {
                             r.folder = Some(dir);
                             r.status = status_of(&l);
                             r.remembered = false;
+                            r.checked(&l);
                         }
                     }
                 }
                 Msg::Scanned(n) => {
                     self.scanning = self.scanning.saturating_sub(1);
-                    let left = self
-                        .rows
-                        .iter()
-                        .filter(|r| !matches!(r.status, Status::Ok(_)))
-                        .count();
+                    let left = self.rows.iter().filter(|r| !r.usable()).count();
                     self.note = Some(format!("{n} found there; {left} still to find."));
                 }
                 Msg::Base(s) => self.base_status = s,
@@ -417,14 +375,11 @@ impl Page {
         if self.working() {
             return Vec::new();
         }
-        self.rows
-            .iter()
-            .filter(|r| !matches!(r.status, Status::Ok(_)))
-            .collect()
+        self.rows.iter().filter(|r| !r.usable()).collect()
     }
 
     /// The downloads still to get, each with its author and download page.
-    fn missing_ui(&self, ui: &mut egui::Ui) {
+    fn missing_ui(&self, ui: &mut egui::Ui, ask: &mut Ask) {
         let missing = self.missing();
         if missing.is_empty() {
             return;
@@ -447,9 +402,30 @@ impl Page {
             });
             help(
                 ui,
-                "Download each from its page and unpack it into a mod or add-on folder \
-                 (Settings), then use Fix missing; or give its folder below.",
+                "Download each from its page and unpack it into its own folder inside your \
+                 mods folder, then add that folder here or under Settings; or give its \
+                 folder below.",
             );
+            ui.horizontal(|ui| {
+                if ui.button("Add a mod folder...").clicked() {
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        *ask = Ask::AddSearchDir(d);
+                    }
+                }
+                if self.searched.is_empty() {
+                    ui.label(RichText::new("No mod and add-on folders set.").color(theme::dim()));
+                } else {
+                    let names: Vec<String> = self
+                        .searched
+                        .iter()
+                        .map(|d| d.display().to_string())
+                        .collect();
+                    ui.label(
+                        RichText::new(format!("Searched: {}", names.join(", ")))
+                            .color(theme::dim()),
+                    );
+                }
+            });
             for r in missing {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&r.entry.id).color(theme::sand()));
@@ -509,7 +485,8 @@ impl Page {
                     }
                 }
             });
-            ui.horizontal(|ui| {
+            // Wrapped: a long path must not push the status out of sight.
+            ui.horizontal_wrapped(|ui| {
                 let shown = match self.game() {
                     Some(g) => g.display().to_string(),
                     None => "none yet".into(),
@@ -577,7 +554,7 @@ impl Page {
             }
         });
         ui.add_space(4.0);
-        self.missing_ui(ui);
+        self.missing_ui(ui, &mut ask);
         let mut browse: Option<usize> = None;
         let mut clear: Option<usize> = None;
         if self.rows.is_empty() {
@@ -639,7 +616,10 @@ impl Page {
         if let Some(r) = clear.and_then(|i| self.rows.get_mut(i)) {
             r.folder = None;
             r.status = Status::Unset;
+            r.differs = None;
+            r.accept = false;
         }
+        self.overlays_ui(ui);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let ready = self.ready() && !self.working();
@@ -653,7 +633,9 @@ impl Page {
                     )
                     .fill(theme::green()),
                 )
-                .on_disabled_hover_text("Every entry needs its folder, matching (ok).")
+                .on_disabled_hover_text(
+                    "Every entry needs its folder, matching (ok) or chosen to be used anyway.",
+                )
                 .clicked()
             {
                 ask = Ask::Use;
@@ -671,11 +653,7 @@ impl Page {
             if ui.button("Cancel").clicked() {
                 ask = Ask::Close;
             }
-            let left = self
-                .rows
-                .iter()
-                .filter(|r| !matches!(r.status, Status::Ok(_)))
-                .count();
+            let left = self.rows.iter().filter(|r| !r.usable()).count();
             if left > 0 {
                 ui.label(RichText::new(format!("{left} to go")).color(theme::dim()));
             }

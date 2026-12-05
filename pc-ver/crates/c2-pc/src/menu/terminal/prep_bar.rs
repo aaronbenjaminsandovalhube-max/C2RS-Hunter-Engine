@@ -109,7 +109,7 @@ impl Menu {
                         PROBE
                     };
                     self.term_box(out, p, fill, YELLOW);
-                    self.button_label(out, p, label, key("(O)", "(X)"), WHITE);
+                    self.button_label(out, p, label, key("(O)", "(Y)"), WHITE);
                 }
             }
         }

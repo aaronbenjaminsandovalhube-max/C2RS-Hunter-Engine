@@ -423,6 +423,36 @@ fn category_menu_entries_are_source_declared_identity_only() {
     }
 }
 
+/// The other way into a category: only a `charN` condition names the slot
+/// (no radar mark, `menuSlot` or `callNo`).
+#[test]
+fn a_condition_only_category_animal_agrees_with_the_engines_reading() {
+    let animal = |name: &str, n: usize| {
+        format!(
+            "{{\n name = '{name}'\n file = 'a/{name}.car'\n ai = 12\n\
+             overwrite char{n} {{\n health = 5\n}}\n}}\n"
+        )
+    };
+    let text = format!(
+        "{TABLES}characters {{\n{{\n name = 'Hunter'\n ai = 0\n}}\n{}{}}}\n",
+        animal("Alpha", 0),
+        animal("Beta", 1),
+    );
+    let res = parse(&text);
+    let menu = names(&["Large Carnivores", "Small Herbivores"]);
+    let r = reg("base", &res, &menu);
+    let (p, _) = pack(&[(&r, Mapping::Prefix(None))], &res);
+    let got = resolve(&p, &[&r], &[], &res, &menu, &[]);
+    let blocks = &res.section("characters").unwrap().blocks;
+    for (name, slot) in [("Alpha", 0), ("Beta", 1)] {
+        let e = by_name(&got, name);
+        assert_eq!(e.identity, Identity::Selectable { slot }, "{name}");
+        let i = e.index.unwrap();
+        let engine = c2_formats::mee::menu_slot(Some(&blocks[i]), &blocks[i]);
+        assert_eq!(engine, Some(slot), "{name}");
+    }
+}
+
 // --- Category identity across combined builds (VM-CATEGORY-MERGE) --------
 
 /// A category source for the combine tests: its own menu, and for each

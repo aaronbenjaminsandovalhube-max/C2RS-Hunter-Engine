@@ -17,7 +17,8 @@
 //!   as the launcher's Android package writes it.
 //!
 //! Saves, settings and combined games go to `files/c2rs/`, the log to
-//! `files/c2rs.log`.
+//! `files/c2rs.log`, and a recovery copy of a hunt that couldn't be saved to
+//! `files/c2rs-recovery/`.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +32,10 @@ pub const MAX_PICKS: usize = 8;
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
 pub const BALANCE_FILE: &str = "balance.toml";
+/// Empty marker file: the instance offers survival (`--offer-survival`);
+/// the launcher's Android package writes it.
+pub const SURVIVAL_FILE: &str = "offer-survival";
+pub const RECOVERY_DIR: &str = "c2rs-recovery";
 
 /// The `c2-pc` arguments for the files in `root`; an error says what is
 /// missing.
@@ -58,7 +63,32 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     if balance.is_file() {
         args.extend(["--balance".into(), path_arg(&balance)]);
     }
+    if root.join(SURVIVAL_FILE).is_file() {
+        args.push("--offer-survival".into());
+    }
     Ok(args)
+}
+
+/// Where a hunt that couldn't be saved is copied
+/// (`c2_pc::use_recovery_places`): beside the saves' folder in the app's
+/// `files`, which the player can copy from, and in the app's `private`
+/// storage, should that not be writable.
+fn recovery_places(files: &Path, private: Option<&Path>) -> (PathBuf, Option<PathBuf>) {
+    let private = private.filter(|p| *p != files);
+    (
+        files.join(RECOVERY_DIR),
+        private.map(|p| p.join(RECOVERY_DIR)),
+    )
+}
+
+/// The on-screen notice when there is nothing to play yet.
+fn cant_start(root: &Path, error: &anyhow::Error) -> String {
+    format!(
+        "c2rs can't start: {error:#}\n\nSee android-ver/README.md: take your PC Carnivores 2 \
+         install, or build a game from your own mobile APK on a PC, then copy it to the phone \
+         as {}.",
+        root.join(GAME_DIR).display()
+    )
 }
 
 /// Development arguments file in the files folder (see [`run`]).
@@ -105,9 +135,12 @@ fn start_log(root: &Path) {
     std::panic::set_hook(Box::new(|info| tracing::error!("panic: {info}")));
 }
 
-/// Runs the game from the files in `root`, with saves under `root/c2rs`.
-pub fn run(root: PathBuf) -> Result<()> {
+/// Runs the game from the files in `root`, with saves under `root/c2rs`;
+/// `private`: the app's own storage.
+pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     init_logging(&root);
+    let (reachable, private) = recovery_places(&root, private.as_deref());
+    c2_pc::use_recovery_places(reachable, private);
     // `c2-pc`'s data folder is `$XDG_DATA_HOME/c2rs`; Android sets no home.
     std::env::set_var("XDG_DATA_HOME", &root);
     std::env::set_current_dir(&root)?;
@@ -121,11 +154,7 @@ pub fn run(root: PathBuf) -> Result<()> {
         // Nothing to play yet: say so on screen, not only in the log.
         Err(e) => {
             tracing::error!("{e:#}");
-            return c2_pc::notice(format!(
-                "c2rs can't start: {e:#}\n\nSee android-ver/README.md: build the game from your \
-                 own mobile APK on a PC, then copy it to the phone as {}.",
-                root.join(GAME_DIR).display()
-            ));
+            return c2_pc::notice(cant_start(&root, &e));
         }
     };
     tracing::info!("c2rs {}: {args:?}", env!("CARGO_PKG_VERSION"));
@@ -143,8 +172,9 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         return;
     };
     let _ = std::fs::create_dir_all(&root);
+    let private = app.internal_data_path();
     c2_pc::set_android_app(app);
-    if let Err(e) = run(root) {
+    if let Err(e) = run(root, private) {
         tracing::error!("{e:#}");
     }
     // One event loop per process (winit): end it, so the next start is new.
@@ -172,6 +202,19 @@ mod tests {
     fn needs_a_game() {
         let root = temp("none");
         assert!(launch_args(&root).is_err());
+    }
+
+    #[test]
+    fn the_notice_asks_for_either_kind_of_game() -> Result<()> {
+        let root = temp("notice");
+        let Err(e) = launch_args(&root) else {
+            anyhow::bail!("there is no game");
+        };
+        let notice = cant_start(&root, &e);
+        assert!(notice.contains("PC Carnivores 2"), "{notice}");
+        assert!(notice.contains("mobile APK"), "{notice}");
+        assert!(notice.contains(GAME_DIR), "{notice}");
+        Ok(())
     }
 
     #[test]
@@ -206,5 +249,32 @@ mod tests {
         std::fs::write(root.join(BALANCE_FILE), "")?;
         assert!(launch_args(&root)?.contains(&"--balance".to_string()));
         Ok(())
+    }
+
+    #[test]
+    fn survival_is_offered_when_the_package_says_so() -> Result<()> {
+        let root = temp("survival");
+        std::fs::create_dir_all(root.join(GAME_DIR))?;
+        assert!(!launch_args(&root)?.contains(&"--offer-survival".to_string()));
+        std::fs::write(root.join(SURVIVAL_FILE), "")?;
+        assert!(launch_args(&root)?.contains(&"--offer-survival".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn recovery_copies_go_to_the_files_folder_then_the_apps_own() {
+        let (files, private) = (Path::new("/ext/files"), Path::new("/data/files"));
+        assert_eq!(
+            recovery_places(files, Some(private)),
+            (
+                files.join("c2rs-recovery"),
+                Some(private.join("c2rs-recovery"))
+            )
+        );
+        // Not the saves' folder; one place where there is no other.
+        assert!(!recovery_places(files, None)
+            .0
+            .starts_with(files.join("c2rs")));
+        assert_eq!(recovery_places(private, Some(private)).1, None);
     }
 }

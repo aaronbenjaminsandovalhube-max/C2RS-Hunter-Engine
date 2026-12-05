@@ -43,14 +43,15 @@ are not runtime installation steps. Graphics drivers remain required.
 
 ## Install the downloaded engine
 
-1. Open the [Windows workflow](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/actions/workflows/windows.yml)
+1. Open the [Windows workflow](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/actions/workflows/windows.yml)
    and choose a successful run for the desired commit. Download its
    **c2rs-windows-x64** artifact; GitHub may require sign-in.
 2. Extract the ZIP to a writable folder. Find the executables under
    `pc-ver/target/x86_64-pc-windows-msvc/release/` inside the extraction.
 3. Keep `c2-launcher.exe` and `c2-pc.exe` in the same folder. Start
-   `c2-launcher.exe`, select your game folder on **The game**, and use **PLAY**.
-   The game folder is the parent of `HUNTDAT`, not `HUNTDAT` itself.
+   `c2-launcher.exe`, press **+ New**, name the instance and press **OK**. Use
+   **Choose game folder...** on the **Base game** page, then **Save and exit** and
+   **Play**. The game folder is the parent of `HUNTDAT`, not `HUNTDAT` itself.
 4. Saves and settings use `%APPDATA%\c2rs`. Keep that directory when updating the
    executables; game-specific profiles may have their own subfolders there.
 
@@ -76,7 +77,7 @@ Select **Desktop development with C++**, including its MSVC x64 tools and Window
 SDK, in Visual Studio Installer. Open a fresh PowerShell after installation.
 
 ```powershell
-git clone https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts.git c2rs
+git clone https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine.git c2rs
 cd c2rs\pc-ver
 rustup toolchain install stable
 rustup target add --toolchain stable x86_64-pc-windows-msvc
@@ -94,17 +95,17 @@ provided by Visual Studio Build Tools.
 
 1. Put the Windows `c2-pc.exe` in the launcher's **Tools folder** (Settings), or
    beside the launcher. On Linux, also provide the Linux `c2-pc` merger.
-2. On **Instances**, choose **Build Windows…** beside your saved instance. The
-   launcher checks its sources as it does for console builds.
-3. Choose an output parent folder on the **Windows** tab and click
-   **Build Windows package**.
+2. On **Instances**, press **Build** on your saved instance, then **Windows**.
+   The launcher checks its sources as it does for console builds.
+3. On the **Windows package** page, choose an output parent folder with
+   **Choose output folder…** and press **Build Windows package**.
 4. Copy the entire generated instance folder to Windows and double-click
    `c2-pc.exe`. Keep `game/`, `c2-portable.toml` and the other files beside it.
 
 The GUI packages an existing Windows binary; it does not turn a Linux binary into
 an executable or install a cross compiler. Engine updates require an updated
 Windows binary and host merger, then another package build. Output choices are
-remembered per instance. Save a current unsaved setup as an instance first.
+remembered per instance.
 
 Every build merges the recipe again, copies real files instead of retaining source
 symlinks, and includes balance, survival and menu-style overrides. A successful
@@ -117,7 +118,7 @@ must supply those separately; use the CI build for the supported packaging route
 ## Console builds
 
 The full launcher no longer hides the 3DS and Wii U sections: **Build** on an instance asks
-for the platform (Windows, 3DS or Wii U) and shows only that builder. Saved build
+for the platform (Windows, Android, 3DS or Wii U) and shows only that builder. Saved build
 preferences are kept per instance. The dedicated console builders offer their own
 platform only.
 
@@ -163,7 +164,8 @@ These fields help separate guest input behavior from engine changes.
 
 Before sharing, redact private paths/usernames and identifiers from logs. Share
 GPU/driver names rather than an unredacted full system inventory. Put review
-files under `pc-ver/(testing)/windows-vm/` in this checkout (gitignored), or attach
+files under `pc-ver/(testing)/windows-vm/` in this checkout (gitignored: see
+[local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts)), or attach
 the redacted log to a GitHub issue. Do not include game assets or SDK files.
 To clear the diagnostic settings in that PowerShell session afterwards:
 

@@ -67,6 +67,8 @@ impl Hunt {
             let mut controls = input.controls;
             controls.run &= self.weapons.state == WeaponState::Hidden
                 || self.weapons.mee().is_some_and(|m| m.can_run);
+            // Classic survival has no jumping.
+            controls.jump &= !self.classic_hunter();
             // The hunter relationship: running is a threat near an animal.
             if let Some(t) = self.herd.trust.as_deref_mut() {
                 let moving = controls.forward
@@ -96,6 +98,9 @@ impl Hunt {
                 }
             }
             self.poison_fog(area, dt, out);
+            // Before the shot, which the held breath steadies.
+            self.breath
+                .tick(input.hold_breath && self.opts.rifle_sway, dt);
             self.weapon_input(area, cars, input, out);
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);

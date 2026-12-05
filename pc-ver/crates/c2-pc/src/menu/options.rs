@@ -17,7 +17,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 26] = [
+pub(super) const GAME_OPTS: [Opt; 27] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -34,12 +34,11 @@ pub(super) const GAME_OPTS: [Opt; 26] = [
     Opt::PcToggle("Multi ammo", |p| &mut p.multi_ammo),
     Opt::PcToggle("Advanced observer mode", |p| &mut p.advanced_observer),
     Opt::PcToggle("Water animals on radar", |p| &mut p.radar_water),
-    Opt::PcToggle("Secret dinos on radar", |p| &mut p.secret_radar),
-    Opt::PcSlider("Survival starting budget", |p| &mut p.survival_budget),
-    Opt::PcToggle("Enable hardcore survival mode", |p| {
-        &mut p.hardcore_survival
-    }),
+    Opt::PcToggle("Show secret dinosaurs on radar", |p| &mut p.secret_radar),
+    Opt::PcToggle(HARDCORE_SURVIVAL, |p| &mut p.hardcore_survival),
     Opt::PcToggle("Fire reloads when empty", |p| &mut p.fire_reloads_empty),
+    Opt::PcToggle(RIFLE_SWAY, |p| &mut p.rifle_sway),
+    Opt::PcToggle(AMMO_COUNT, |p| &mut p.ammo_count),
     Opt::PcToggle("Pause weapon / call pickers", |p| &mut p.pause_pickers),
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),
@@ -50,6 +49,17 @@ pub(super) const GAME_OPTS: [Opt; 26] = [
     Opt::ClearTrophies,
 ];
 
+/// The switch that turns off the instance's Hardcore survival: shown only
+/// when the instance offers it (the launcher's survival setup).
+pub(super) const HARDCORE_SURVIVAL: &str = crate::survival_setup::HARDCORE_SURVIVAL;
+
+/// The rifle sway switch: shown only in a game built from the Android APK,
+/// whose original has no sway (`instance_rules::apk_base`).
+pub(super) const RIFLE_SWAY: &str = crate::instance_rules::RIFLE_SWAY;
+
+/// Bullet pictures or a count: shown only in an APK-based game.
+pub(super) const AMMO_COUNT: &str = crate::instance_rules::AMMO_COUNT;
+
 /// The terminal's switch (its rows are hidden in Play Vanilla).
 pub(super) const DHC_TERMINAL: &str = "DHC OS terminal";
 
@@ -59,6 +69,12 @@ pub(super) const DHC_MODELS: &str = "DHC OS 3D specimens";
 /// The Advanced DHC OS UI's switch: shown only while the terminal is on,
 /// and hidden when the instance fixes it on (the launcher's Always On).
 pub(super) const ADVANCED_DHC_UI: &str = crate::instance_rules::ADVANCED_DHC_UI;
+
+/// The terminal's compact sizes: on the PC the only way, on Android a way
+/// to force them on a large screen (only the DHC OS tab lists the row;
+/// `option_rows::game_rows`).
+pub(super) const LARGE_MENU: Opt =
+    Opt::PcToggle("DHC OS large menu text", |p| &mut p.dhc_large_menu);
 
 /// Whether row `name` belongs to the DHC OS settings (their own tab in
 /// the terminal's look).
@@ -171,7 +187,7 @@ impl Menu {
     /// The option rows of each panel with their rectangles.
     pub(super) fn option_rows(&self) -> Vec<(Opt, Rect)> {
         if self.terminal_style() {
-            return terminal::term_layout(self.geom(), self.term_opt_tab, &self.pc).0;
+            return self.term_option_rows();
         }
         let mut out = Vec::new();
         let (game, video) = (
@@ -197,10 +213,11 @@ impl Menu {
     }
 
     /// The key-binding rows (index into `ACTIONS`) with their rectangles:
-    /// the CONTROLS tab's in the terminal's look, else the keys panel.
+    /// the CONTROLS tab's in the terminal's look (none while the pad's
+    /// layout shows there), else the keys panel.
     pub(super) fn key_rows(&self) -> Vec<(usize, Rect)> {
         if self.terminal_style() {
-            return terminal::term_layout(self.geom(), self.term_opt_tab, &self.pc).1;
+            return self.term_key_rows();
         }
         (0..ACTIONS.len())
             .map(|i| {
@@ -216,50 +233,64 @@ impl Menu {
         Some((((x - x0 - 4.0) / 120.0) * 255.0).clamp(0.0, 255.0) as i32)
     }
 
-    pub(super) fn update_options(&mut self, input: &Input, region: u8) {
-        if let Some(a) = self.binding {
-            let vk = if input.clicked && input.cursor.is_some() {
-                Some(keys::VK_LBUTTON)
-            } else if input.right_clicked {
-                Some(keys::VK_RBUTTON)
-            } else {
-                input
-                    .last_pressed
-                    .filter(|&k| k != KeyCode::Escape)
-                    .and_then(keys::vk_of)
-            };
-            if input.pressed(KeyCode::Escape) {
-                self.binding = None;
-            } else if let Some(vk) = vk {
-                if let Some(s) = self.me_mut() {
-                    *(ACTIONS[a].1)(&mut s.options.keys) = vk;
-                }
-                self.binding = None;
-            }
+    /// The key binding waiting for action `a`'s key: the next key or mouse
+    /// button, Escape keeping the old one. A finger and the pad are never
+    /// the key: on the terminal's panel a finger answers only its Cancel
+    /// button, on the original screen a new touch cancels.
+    fn update_binding(&mut self, a: usize, input: &Input) {
+        let term = self.terminal_style();
+        if input.pressed(KeyCode::Escape) || term && self.tapped(terminal::BIND_CANCEL) {
+            self.binding = None;
             return;
         }
-        if self.kit.is_some() && !self.terminal_style() {
+        // A press on Cancel is not the mouse button wanted.
+        if term && input.clicked && inside(self.cursor, terminal::BIND_CANCEL) {
+            return;
+        }
+        if !input.taps.is_empty() && !term {
+            self.binding = None;
+        }
+        if input.touching() || input.from_pad {
+            return;
+        }
+        let vk = if input.clicked && input.cursor.is_some() {
+            Some(keys::VK_LBUTTON)
+        } else if input.right_clicked {
+            Some(keys::VK_RBUTTON)
+        } else {
+            input.last_pressed.and_then(keys::vk_of)
+        };
+        if let Some(vk) = vk {
+            if let Some(s) = self.me_mut() {
+                *(ACTIONS[a].1)(&mut s.options.keys) = vk;
+            }
+            self.binding = None;
+        }
+    }
+
+    pub(super) fn update_options(&mut self, input: &Input, region: u8) {
+        if let Some(a) = self.binding {
+            self.update_binding(a, input);
+            return;
+        }
+        if self.terminal_style() {
+            self.update_term_options(input);
+            return;
+        }
+        if self.kit.is_some() {
             self.update_kit_options(input);
             return;
         }
-        if input.pressed(KeyCode::Escape)
-            || (input.clicked && region == 4)
-            || self.term_back_clicked(input)
-        {
+        if input.pressed(KeyCode::Escape) || (input.clicked && region == 4) {
             self.store_me();
             self.pc.store();
             self.go_home();
             return;
         }
-        if self.terminal_style() && self.term_options_tabs(input) {
-            return;
-        }
         if !input.mouse_down {
             self.drag = None;
         }
-        if !self.terminal_style() {
-            self.scroll_options(input, false);
-        }
+        self.scroll_options(input, false);
         let rows = self.option_rows();
         if input.clicked {
             let on_clear = rows
@@ -309,11 +340,7 @@ impl Menu {
                 _ => None,
             });
             if let Some(v) = r.and_then(|r| self.slider_value(r)) {
-                *f(&mut self.pc) = if name == "Survival starting budget" {
-                    v * 10
-                } else {
-                    v
-                };
+                *f(&mut self.pc) = v;
             }
         }
         if let Some(Opt::Slider(name, f)) = self.drag {
@@ -330,43 +357,23 @@ impl Menu {
     }
 
     pub(super) fn draw_options(&self, out: &mut Vec<Sprite>, region: u8) {
-        // The terminal's look: panels instead of the board, its colours.
-        let term = self.terminal_style();
-        let (label_c, hover_c, value_c) = if term {
-            (palette::MD, palette::HI, palette::HI)
-        } else {
-            ([0.85, 0.7, 0.5, 1.0], SAND, SAND)
-        };
-        if term {
-            self.draw_term_options_frame(out);
-        } else {
-            self.board(out, &self.options, &[region]);
+        if self.terminal_style() {
+            self.draw_term_options(out);
+            return;
         }
-        if self.kit.is_some() && !term {
+        let (label_c, hover_c, value_c) = ([0.85, 0.7, 0.5, 1.0], SAND, SAND);
+        self.board(out, &self.options, &[region]);
+        if self.kit.is_some() {
             self.draw_kit_options(out);
             return;
         }
         let Some(s) = self.me() else { return };
         let mut copy = s.clone();
-        if !term {
-            self.draw_option_scroll(out, false);
-        }
-        // The terminal's values line up with its sliders, at the right.
-        let value_x = |r: Rect| {
-            if term {
-                r.0 + r.2 - 128.0 - 8.0
-            } else {
-                r.0 + SLIDER_X
-            }
-        };
+        self.draw_option_scroll(out, false);
         let slider = |out: &mut Vec<Sprite>, x0: f32, y: f32, v: i32| {
-            if term {
-                self.term_slider(out, x0, y, v);
-            } else {
-                self.image_native(out, self.slider, x0, y);
-                let kx = x0 + 4.0 + v.clamp(0, 255) as f32 * 120.0 / 255.0 - 4.0;
-                self.image_native(out, self.knob, kx, y + 1.0);
-            }
+            self.image_native(out, self.slider, x0, y);
+            let kx = x0 + 4.0 + v.clamp(0, 255) as f32 * 120.0 / 255.0 - 4.0;
+            self.image_native(out, self.knob, kx, y + 1.0);
         };
         for (o, r) in self.option_rows() {
             let hover = inside(self.cursor, r);
@@ -380,8 +387,7 @@ impl Menu {
                     slider(out, x0, r.1 + 4.0, v);
                 }
                 Opt::PcSlider(name, f) => {
-                    let budget = name == "Survival starting budget";
-                    let secret = budget || name == "Total number of secret dinos on map";
+                    let secret = name == "Total number of secret dinos on map";
                     self.text(
                         out,
                         r.0,
@@ -393,9 +399,7 @@ impl Menu {
                     let v = *f(&mut self.pc.clone());
                     let slider_y = r.1 + if secret { 20.0 } else { 4.0 };
                     if secret {
-                        let value = if budget && v == 0 {
-                            "Automatic".into()
-                        } else if v == 0 {
+                        let value = if v == 0 {
                             "Off (selected dinos only)".into()
                         } else {
                             v.to_string()
@@ -403,18 +407,17 @@ impl Menu {
                         self.text(out, r.0, slider_y, 10.0, value_c, &value);
                     }
                     let x0 = r.0 + r.2 - 128.0 - 8.0;
-                    let v = if budget { v / 10 } else { v };
                     slider(out, x0, slider_y, v);
                 }
                 Opt::Toggle(name, labels, f) => {
                     self.text(out, r.0, r.1 + 4.0, 12.0, color, name);
                     let v = labels[usize::from(*f(&mut copy) != 0)];
-                    self.text(out, value_x(r), r.1 + 4.0, 12.0, value_c, v);
+                    self.text(out, r.0 + SLIDER_X, r.1 + 4.0, 12.0, value_c, v);
                 }
                 Opt::PcToggle(name, f) => {
                     self.text(out, r.0, r.1 + 4.0, 12.0, color, name);
                     let v = ["Off", "On"][usize::from(*f(&mut self.pc.clone()) != 0)];
-                    self.text(out, value_x(r), r.1 + 4.0, 12.0, value_c, v);
+                    self.text(out, r.0 + SLIDER_X, r.1 + 4.0, 12.0, value_c, v);
                 }
                 Opt::ClearTrophies => {
                     let n = copy

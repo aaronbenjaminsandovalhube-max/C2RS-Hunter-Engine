@@ -8,30 +8,16 @@ use c2_core::dhc::terminal::{Action, Terminal, INDEX_TABS};
 use c2_core::dhc::Tab;
 
 use super::draw::*;
+use super::geom::Geom;
 use super::*;
 
-/// Index rows.
-const ROW: f32 = 20.0;
-/// The search box and filter chips above the rows.
-const BAR: f32 = 56.0;
-/// Where a fact's value starts after its label.
-pub(super) const VALUE_X: f32 = 124.0;
+/// A fact's line in the normal sizes.
 pub(super) const LINE_H: f32 = 17.0;
 
-/// The field manual index's rows that fit.
-pub(super) fn index_rows() -> usize {
-    ((484.0 - 16.0 - BAR) / ROW) as usize
-}
-
-fn index_rect(list: Rect, first: usize, i: usize) -> Option<Rect> {
-    (i >= first && i < first + index_rows()).then(|| {
-        (
-            list.0 + 4.0,
-            list.1 + 8.0 + BAR + (i - first) as f32 * ROW,
-            list.2 - 8.0,
-            ROW,
-        )
-    })
+/// The index's row `i` with `first` the first shown (none: scrolled out of
+/// view).
+fn index_rect(g: Geom, first: usize, i: usize) -> Option<Rect> {
+    (i >= first && i < first + g.index_rows()).then(|| g.index_row(i - first))
 }
 
 /// The column's item behind item `i` of the guide's list `kind`: the
@@ -74,7 +60,7 @@ impl Menu {
             .enumerate()
             .map(|(i, &t)| (g.tab(i), Hit::Tab(t)));
         let rows = (0..v.term.index_view(tab).len())
-            .filter_map(|i| Some((index_rect(g.index_list(), first, i)?, Hit::Row(i))));
+            .filter_map(|i| Some((index_rect(g, first, i)?, Hit::Row(i))));
         let mut bar = Vec::new();
         if v.term.index_search {
             bar.push((g.index_search(), Hit::Filter(Action::Search)));
@@ -161,6 +147,11 @@ impl Menu {
         }
     }
 
+    /// Where a fact's value starts after its label.
+    pub(super) fn value_x(&self) -> f32 {
+        self.sized(124.0, 176.0)
+    }
+
     pub(super) fn draw_term_index(&self, out: &mut Vec<Sprite>, v: &TermView) {
         let t = &v.term;
         let g = self.geom();
@@ -172,12 +163,21 @@ impl Menu {
             let line = if inside(self.cursor, r) { HI } else { LINE };
             self.term_box(out, r, if on { MD } else { PANEL }, line);
             let x = r.0 + (r.2 - self.text_width(PX, &label)) / 2.0;
-            self.text(out, x, r.1 + 6.0, PX, if on { INV } else { MD }, &label);
+            let y = self.row_text_y(r, PX, 6.0);
+            self.text(out, x, y, PX, if on { INV } else { MD }, &label);
         }
         let list = g.index_list();
         self.term_box(out, list, PANEL, LINE);
         let focus = t.index_row();
         self.draw_index_bar(out, v);
+        if let Some(a) = self.bar_focus() {
+            let r = self.bar_rect(a);
+            self.term_box(out, r, [0.0; 4], HI);
+            let inner = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - 4.0);
+            self.term_box(out, inner, [0.0; 4], HI);
+            let y = self.row_text_y(r, SMALL, 5.0);
+            self.text(out, r.0 - 3.0, y, SMALL, AMBER, ">");
+        }
         // The rows are the filtered view's: `at` is the row, `i` the guide
         // item behind it.
         let view = t.index_view(kind);
@@ -187,7 +187,7 @@ impl Menu {
             .collect();
         for (at, (i, it)) in items.iter().enumerate() {
             let i = *i;
-            let Some(r) = index_rect(list, v.index_first[kind.index()], at) else {
+            let Some(r) = index_rect(g, v.index_first[kind.index()], at) else {
                 continue;
             };
             let right = match self.tally(t, kind, i) {
@@ -213,8 +213,12 @@ impl Menu {
             } else {
                 format!("{:>2}  {}", i + 1, it.name.to_uppercase())
             };
-            self.term_text(out, r.0 + 6.0, r.1 + 4.0, SMALL, c, &label, r.2 - rw - 24.0);
-            self.text(out, r.0 + r.2 - rw - 6.0, r.1 + 4.0, SMALL, rc, &right);
+            let y = self.row_text_y(r, SMALL, 4.0);
+            if at == focus && self.ui.bar.is_none() {
+                self.term_mark(out, r, y, SMALL);
+            }
+            self.term_text(out, r.0 + 16.0, y, SMALL, c, &label, r.2 - rw - 34.0);
+            self.text(out, r.0 + r.2 - rw - 6.0, y, SMALL, rc, &right);
         }
         if items.is_empty() {
             let s = if t.index_filter().active() {
@@ -222,7 +226,8 @@ impl Menu {
             } else {
                 "NOTHING ON FILE"
             };
-            self.text(out, list.0 + 12.0, list.1 + 12.0 + BAR, SMALL, LO, s);
+            let y = g.index_row(0).1 + 4.0;
+            self.text(out, list.0 + 12.0, y, SMALL, LO, s);
             return;
         }
         // The focused item: its picture and the file's headline.
@@ -234,7 +239,8 @@ impl Menu {
         let (x, w) = (d.0 + 10.0, d.2 - 20.0);
         let mut y = d.1 + 10.0;
         let pic = self.pic_of(v, kind, focus);
-        y += self.term_picture(out, pic, (x, y, w, 220.0)) + 14.0;
+        let max_pic = self.sized(220.0, 160.0);
+        y += self.term_picture(out, pic, (x, y, w, max_pic)) + self.sized(14.0, 8.0);
         self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
         y += 26.0;
         let price = if kind == Tab::Arms { "PRICE" } else { "PERMIT" };
@@ -256,11 +262,13 @@ impl Menu {
         lines.push((what, n.to_string()));
         for (label, value) in lines {
             self.text(out, x, y, SMALL, LO, label);
-            self.text(out, x + VALUE_X, y, SMALL, MD, &value);
-            y += LINE_H;
+            self.text(out, x + self.value_x(), y, SMALL, MD, &value);
+            y += self.sized(LINE_H, 22.0);
         }
         let open = if self.pad_used {
             "[A] OPEN FILE"
+        } else if g.compact {
+            "TAP A ROW: OPEN FILE"
         } else {
             "[ENTER] OPEN FILE"
         };
@@ -283,14 +291,17 @@ impl Menu {
                 ""
             };
             let (text, c) = match (f.query.is_empty(), typing) {
+                (true, false) if self.pad_used => ("SEARCH".to_string(), FAINT),
                 (true, false) => ("SEARCH  [/]".to_string(), FAINT),
                 _ => (format!("> {}{cursor}", f.query.to_uppercase()), HI),
             };
-            self.term_text(out, r.0 + 6.0, r.1 + 5.0, SMALL, c, &text, r.2 - 12.0);
+            let y = self.row_text_y(r, SMALL, 5.0);
+            self.term_text(out, r.0 + 6.0, y, SMALL, c, &text, r.2 - 12.0);
             let x = g.index_clear();
             self.term_box(out, x, PANEL, hot(x));
             let c = if f.active() { MD } else { FAINT };
-            self.text(out, x.0 + 10.0, x.1 + 5.0, SMALL, c, "X");
+            let (tx, ty) = (x.0 + self.sized(10.0, 20.0), self.row_text_y(x, SMALL, 5.0));
+            self.text(out, tx, ty, SMALL, c, "X");
         }
         if t.index_tab() != Tab::Targets {
             return;
@@ -313,7 +324,8 @@ impl Menu {
                 format!("{label}: {value}")
             };
             let c = if *on { INV } else { MD };
-            self.term_text(out, r.0 + 6.0, r.1 + 5.0, SMALL, c, &s, r.2 - 12.0);
+            let y = self.row_text_y(r, SMALL, 5.0);
+            self.term_text(out, r.0 + 6.0, y, SMALL, c, &s, r.2 - 12.0);
         }
     }
 

@@ -47,7 +47,9 @@ The actual Genesis scene also exposes a water/terrain discrepancy at the
 horizon (native water versus a dark Rust strip); it must not be scored as fog
 parity. Flat-terrain controls remove that confounder.
 
-Private report: `pc-ver/(testing)/genesis-vibrance/controlled/report/index.html`.
+Private report: `pc-ver/(testing)/genesis-vibrance/controlled/report/index.html`
+(`pc-ver/(testing)/` holds [local investigation artifacts](DEVELOPMENT.md#local-investigation-artifacts)
+that are not in the repository).
 It links native/Rust/difference images and the directional-light ablation;
 `measurements.json` records numerical results. Recipes, native state buffers,
 hashes, the analysis script and temporary assets stay under `controlled/`.

@@ -6,6 +6,14 @@ use super::*;
 impl HuntView {
     /// The pause and exit prompts and the one hint bar that fits.
     pub(super) fn draw_prompts(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        if self.dhc() {
+            // Its screens take the place of the pause and exit prompts.
+            self.draw_dhc_overlay(screen, out);
+            if !self.hunt.paused && !self.hunt.show_exit() && !self.dialog_open() {
+                self.draw_bars(screen, scale, out);
+            }
+            return;
+        }
         let pause_below = self.draw_pause(screen, scale, out);
         if self.hunt.show_exit() {
             self.draw_exit(screen, scale, out);
@@ -17,13 +25,23 @@ impl HuntView {
                         (screen.1 as f32 + im.h as f32 * scale) / 2.0
                     })
             });
-            let hint: &[(&str, &str)] = if self.pad_last {
-                &[("Start", "Resume"), ("Select", "Exit menu")]
-            } else {
-                &[("P", "Resume"), ("Esc", "Exit menu")]
-            };
-            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, hint);
-        } else if self.hunt.map_mode {
+            let hint = pause_hints(PauseInput {
+                pad: self.pad_last,
+                // A tap ends the pause with the phone's buttons only.
+                tap: self.touch_last && self.kit.is_some(),
+                back: self.touch_last && cfg!(target_os = "android"),
+                trophy: self.hunt.opts.trophy,
+                p_free: !self.key_bound(80),
+            });
+            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
+        } else {
+            self.draw_bars(screen, scale, out);
+        }
+    }
+
+    /// The open map's hint bar, or the controls'.
+    fn draw_bars(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        if self.hunt.map_mode {
             let y = screen.1 as f32 - 28.0 * scale;
             self.hint_bar(out, screen, scale, y, true, self.map_hints());
         } else if self.setup.pc.hints != 0
@@ -56,109 +74,8 @@ impl HuntView {
             .map(|k| k.popup(&self.hud, screen, "Paused", out))
     }
 
-    /// Asking to leave in the DHC OS terminal's look (its option on): a
-    /// panel with the same keys as `EXIT.TGA`'s prompt.
-    fn draw_term_exit(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        use crate::menu::palette::{BG, HI, LINE, LO, MD};
-        let ((x, y, w, h), rows) = term_exit_rects(screen, scale);
-        out.extend(
-            self.hud
-                .rect(x - scale, y - scale, w + 2.0 * scale, h + 2.0 * scale, LINE),
-        );
-        out.extend(self.hud.rect(x, y, w, h, [BG[0], BG[1], BG[2], 0.94]));
-        let px = 14.0 * scale;
-        let small = 12.0 * scale;
-        let line = |out: &mut Vec<Sprite>, row: f32, size: f32, c: [f32; 4], t: &str| {
-            out.extend(
-                self.hud
-                    .label(x + 20.0 * scale, y + row * scale, size, c, t),
-            );
-        };
-        line(out, 16.0, small, LO, "DHC-OS // FIELD LINK");
-        out.extend(self.hud.rect(
-            x + 12.0 * scale,
-            y + 36.0 * scale,
-            w - 24.0 * scale,
-            scale,
-            LINE,
-        ));
-        line(out, 48.0, px, HI, "LEAVE THE HUNT?");
-        let keys = if self.pad_last {
-            ["A", "Y", "B"]
-        } else {
-            ["Y", "R", "N"]
-        };
-        let labels = [
-            format!("[{}] LEAVE AND SAVE", keys[0]),
-            format!("[{}] RESTART (THIS HUNT IS NOT SAVED)", keys[1]),
-            format!("[{}] RESUME", keys[2]),
-        ];
-        for (i, r) in labels.iter().enumerate() {
-            let on = i == self.exit_focus;
-            if on {
-                let (rx, ry, rw, rh) = rows[i];
-                out.extend(
-                    self.hud
-                        .rect(rx, ry, rw, rh, [LINE[0], LINE[1], LINE[2], 0.45]),
-                );
-            }
-            line(out, 82.0 + i as f32 * 26.0, px, if on { HI } else { MD }, r);
-        }
-    }
-
-    /// Whether the exit prompt is the terminal-look panel (clickable).
-    pub(super) fn term_exit_prompt(&self) -> bool {
-        self.hunt.show_exit() && self.kit.is_none() && crate::menu::terminal_look(&self.setup.pc)
-    }
-
-    /// Runs button `i` of the exit prompt: leave, restart, resume.
-    pub(super) fn exit_button(&mut self, i: usize) {
-        match i {
-            0 => self.hunt.confirm_exit(),
-            1 if !self.hunt.opts.trophy => self.restart(),
-            2 => self.hunt.exit_prompt = false,
-            _ => {}
-        }
-    }
-
-    /// The terminal-look prompt's buttons by keys (up/down, Enter) and
-    /// the pointer (hover focuses, a click runs).
-    pub(super) fn term_exit_input(&mut self, input: &Input) {
-        let moved = input.cursor != self.exit_cursor;
-        self.exit_cursor = input.cursor;
-        if input.pressed(KeyCode::ArrowDown) || input.pressed(KeyCode::Tab) {
-            self.exit_focus = (self.exit_focus + 1) % 3;
-        }
-        if input.pressed(KeyCode::ArrowUp) {
-            self.exit_focus = (self.exit_focus + 2) % 3;
-        }
-        let (_, rows) =
-            term_exit_rects(self.screen, (self.screen.1 as f32 / 480.0).floor().max(1.0));
-        let hit = rows.iter().position(|&(x, y, w, h)| {
-            input
-                .cursor
-                .is_some_and(|(px, py)| px >= x && py >= y && px < x + w && py < y + h)
-        });
-        if let Some(i) = hit {
-            if moved {
-                self.exit_focus = i;
-            }
-            if input.clicked && !input.grabbed {
-                self.exit_button(i);
-                return;
-            }
-        }
-        if input.pressed(KeyCode::Enter) || input.pressed(KeyCode::NumpadEnter) {
-            self.exit_button(self.exit_focus);
-        }
-    }
-
     /// Asking to leave: `EXIT.TGA` and its hints, or the kit's menu.
     fn draw_exit(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        if self.kit.is_none() && crate::menu::terminal_look(&self.setup.pc) {
-            self.draw_term_exit(screen, scale, out);
-            return;
-        }
         let mut below = screen.1 as f32 / 2.0;
         if let Some((id, w, h)) = self
             .exit_img
@@ -171,27 +88,81 @@ impl HuntView {
         } else if let Some(k) = &self.kit {
             // The phone's menu: hexagons along the top, each with its
             // key.
-            let keys = if self.pad_last {
-                ["Y", "B", "A"]
-            } else {
-                ["R", "N", "Y"]
-            };
-            let items = [
-                ("RESTART", keys[0]),
-                ("RESUME", keys[1]),
-                ("ESCAPE!", keys[2]),
-            ];
+            let items: Vec<_> = self
+                .hex_entries()
+                .into_iter()
+                .map(|(label, key, _)| (label, key))
+                .collect();
             k.menu(&self.hud, screen, &items, out);
             below = f32::NAN;
         }
-        let hint: &[(&str, &str)] = if self.pad_last {
-            &[("A", "Leave"), ("Y", "Restart"), ("B", "Resume")]
-        } else {
-            &[("Y", "Leave"), ("R", "Restart"), ("N", "Resume")]
-        };
         if !below.is_nan() {
-            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, hint);
+            let hint: Vec<_> = self
+                .bar_entries()
+                .into_iter()
+                .map(|(button, action, _)| (button, action))
+                .collect();
+            self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
         }
+    }
+
+    /// The leave prompt's hints: leave, restart, resume (after a death,
+    /// where resume leads; without a menu, the one new hunt).
+    fn bar_entries(&self) -> Vec<(&'static str, &'static str, flow::Answer)> {
+        flow::bar_entries(
+            self.pad_last,
+            self.hunt.death.is_some(),
+            self.setup.from_menu,
+        )
+    }
+
+    pub(super) fn hex_entries(&self) -> Vec<(&'static str, &'static str, flow::Answer)> {
+        flow::hex_entries(
+            self.pad_last,
+            self.hunt.death.is_some(),
+            self.setup.from_menu,
+        )
+    }
+
+    /// The original prompt is up over a dead hunter: the pointer is shown to
+    /// click it.
+    pub(super) fn dead_prompt(&self) -> bool {
+        !self.dhc() && self.hunt.death.is_some() && self.hunt.show_exit() && !self.flow.done
+    }
+
+    /// The answer under `at` on the original prompt as drawn: the phone's
+    /// hexagons, or (a game with `EXIT.TGA`, or no phone buttons) the hint
+    /// bar.
+    pub(super) fn prompt_answer_at(&self, at: (f32, f32)) -> Option<flow::Answer> {
+        if self.kit.is_some() && self.exit_img.is_none() {
+            let order: Vec<_> = self.hex_entries().iter().map(|e| e.2).collect();
+            let places = HuntKit::menu_places(self.screen, order.len());
+            flow::answer_at(&places, &order, at)
+        } else {
+            let order: Vec<_> = self.bar_entries().iter().map(|e| e.2).collect();
+            flow::answer_at(&self.exit_targets(self.screen), &order, at)
+        }
+    }
+
+    /// Where the hint bar's entries are, left to right.
+    fn exit_targets(&self, screen: (u32, u32)) -> Vec<flow::Target> {
+        let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
+        let below = self
+            .exit_img
+            .and_then(|i| self.hud.image(i))
+            .map_or(screen.1 as f32 / 2.0, |im| {
+                (screen.1 as f32 + im.h as f32 * scale) / 2.0
+            });
+        let px = 8.0 * scale;
+        let space = self.hud.label_width(px, " ");
+        let widths: Vec<f32> = self
+            .bar_entries()
+            .into_iter()
+            .map(|(button, action, _)| {
+                self.hud.label_width(px, button) + space + self.hud.label_width(px, action)
+            })
+            .collect();
+        flow::exit_targets(screen.0 as f32, below + 8.0 * scale, scale, &widths)
     }
 
     /// The open map's hints: pad or keys, zoomable or not, teleporting or
@@ -205,6 +176,8 @@ impl HuntView {
             } else {
                 &[("RB", "Close")]
             }
+        } else if self.touch_last && teleport {
+            &[("Tap", "Mark"), ("Relocate", "Go")]
         } else if self.pad_last {
             &[
                 ("D-pad / R-stick", "Move"),
@@ -273,6 +246,7 @@ impl HuntView {
             rows.retain(|(button, _)| !["X", "Y", "LB", "D-pad down"].contains(&button.as_str()));
         }
         rows.extend(self.light_hints(self.pad_last));
+        rows.extend(self.breath_hints(self.pad_last, k));
         rows.extend(self.extra_hints(self.pad_last));
         let rows: Vec<(&str, &str)> = rows.iter().map(|(b, a)| (b.as_str(), *a)).collect();
         let y = screen.1 as f32 - 28.0 * scale;
@@ -352,20 +326,90 @@ impl HuntView {
     }
 }
 
-/// The terminal-look exit panel and its three buttons' rows.
-type PanelRects = ((f32, f32, f32, f32), [(f32, f32, f32, f32); 3]);
+/// What the original pause's hints depend on.
+#[derive(Debug, Clone, Copy, Default)]
+struct PauseInput {
+    /// The pad was used last.
+    pad: bool,
+    /// The last input was a touch, and a tap ends the pause.
+    tap: bool,
+    /// The last input was a touch on Android, which has a Back control.
+    back: bool,
+    /// The trophy room.
+    trophy: bool,
+    /// P is bound to nothing, so it pauses too.
+    p_free: bool,
+}
 
-fn term_exit_rects(screen: (u32, u32), scale: f32) -> PanelRects {
-    let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-    let (w, h) = (460.0 * scale, 176.0 * scale);
-    let (x, y) = ((sw - w) / 2.0, (sh - h) / 2.0);
-    let row = |i: usize| {
-        (
-            x + 12.0 * scale,
-            y + (82.0 + i as f32 * 26.0 - 4.0) * scale,
-            w - 24.0 * scale,
-            24.0 * scale,
-        )
+/// What each control does while paused. Escape, Select and Android's Back
+/// only resume (`Hunt::press_escape`), except in the trophy room, which
+/// they leave.
+fn pause_hints(i: PauseInput) -> Vec<(&'static str, &'static str)> {
+    let leave = "Exit menu";
+    if i.tap || i.back {
+        let mut hints = Vec::new();
+        if i.tap {
+            hints.push(("Tap", "Resume"));
+        }
+        if i.back && i.trophy {
+            hints.push(("Back", leave));
+        } else if i.back && !i.tap {
+            hints.push(("Back", "Resume"));
+        }
+        return hints;
+    }
+    let (pause, escape, either) = match (i.pad, i.p_free) {
+        (true, _) => ("Start", "Select", "Start / Select"),
+        (false, true) => ("P", "Esc", "P / Esc"),
+        (false, false) => ("Pause", "Esc", "Pause / Esc"),
     };
-    ((x, y, w, h), [row(0), row(1), row(2)])
+    if i.trophy {
+        vec![(pause, "Resume"), (escape, leave)]
+    } else {
+        vec![(either, "Resume")]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_hint_says_escape_resumes() {
+        let keys = PauseInput {
+            p_free: true,
+            ..PauseInput::default()
+        };
+        assert_eq!(pause_hints(keys), [("P / Esc", "Resume")]);
+        let bound = PauseInput::default();
+        assert_eq!(pause_hints(bound), [("Pause / Esc", "Resume")]);
+        let pad = PauseInput { pad: true, ..keys };
+        assert_eq!(pause_hints(pad), [("Start / Select", "Resume")]);
+        // Only the trophy room is left from its pause.
+        let room = PauseInput {
+            trophy: true,
+            ..keys
+        };
+        assert_eq!(pause_hints(room), [("P", "Resume"), ("Esc", "Exit menu")]);
+        let room = PauseInput { pad: true, ..room };
+        assert_eq!(
+            pause_hints(room),
+            [("Start", "Resume"), ("Select", "Exit menu")]
+        );
+        // Touch, whatever a pad did before.
+        let tap = PauseInput { tap: true, ..pad };
+        assert_eq!(pause_hints(tap), [("Tap", "Resume")]);
+        let back = PauseInput { back: true, ..keys };
+        assert_eq!(pause_hints(back), [("Back", "Resume")]);
+        let phone = PauseInput { back: true, ..tap };
+        assert_eq!(pause_hints(phone), [("Tap", "Resume")]);
+        let room = PauseInput {
+            trophy: true,
+            ..phone
+        };
+        assert_eq!(
+            pause_hints(room),
+            [("Tap", "Resume"), ("Back", "Exit menu")]
+        );
+    }
 }

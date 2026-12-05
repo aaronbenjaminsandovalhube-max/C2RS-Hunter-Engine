@@ -474,3 +474,21 @@ fn same_named_items_are_told_apart_by_their_keys() {
     assert_eq!(on("area1"), [0, 1]);
     assert_eq!(on("area2"), [2, 3]);
 }
+
+#[test]
+fn the_trail_at_the_top_skips_to_a_stage_or_home() {
+    let (mut p, mut t) = prep(1000, Rules::default());
+    assert_eq!(p.stage, Stage::Map);
+    // Any stage, ahead or behind; the one already shown does nothing.
+    assert_eq!(p.act(&mut t, P::GoTo(Stage::Gear)), Some(Beep::Select));
+    assert_eq!((p.stage, t.tab), (Stage::Gear, Tab::Gear));
+    assert_eq!(p.act(&mut t, P::GoTo(Stage::Gear)), None);
+    assert_eq!(p.act(&mut t, P::GoTo(Stage::Dinos)), Some(Beep::Select));
+    assert_eq!((p.stage, t.tab), (Stage::Dinos, Tab::Targets));
+    // No Worlds: no World stage to go to.
+    assert_eq!(p.act(&mut t, P::GoTo(Stage::World)), None);
+    assert_eq!(p.stage, Stage::Dinos);
+    // The corporation's name leaves for the main menu from where it is.
+    p.act(&mut t, P::Home);
+    assert_eq!(t.screen, Screen::Main);
+}

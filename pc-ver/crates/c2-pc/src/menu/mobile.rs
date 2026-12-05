@@ -198,14 +198,13 @@ impl Menu {
 
     /// The page's hexagons: (item, centre x, y, width, height), cheapest
     /// first.
-    fn mobile_cells(&self) -> Vec<(usize, f32, f32, f32, f32)> {
-        let col = &self.columns[self.mobile_col()];
+    pub(super) fn mobile_cells(&self) -> Vec<(usize, f32, f32, f32, f32)> {
         if self.card_layout() {
             return self
                 .comb_items()
-                .iter()
+                .into_iter()
                 .enumerate()
-                .map(|(slot, &i)| {
+                .map(|(slot, i)| {
                     (
                         i,
                         205.0 + (slot / 3) as f32 * 390.0,
@@ -227,13 +226,14 @@ impl Menu {
                 .cells()
                 .into_iter()
                 .zip(items)
-                .map(|((x, y), &i)| (i, x + comb.w / 2.0, y + comb.h / 2.0, comb.w, comb.h))
+                .map(|((x, y), i)| (i, x + comb.w / 2.0, y + comb.h / 2.0, comb.w, comb.h))
                 .collect();
         }
-        hex_grid(col.order.len())
+        let items = self.listed(self.mobile_col());
+        hex_grid(items.len())
             .into_iter()
-            .zip(&col.order)
-            .map(|((x, y, w), &i)| (i, x, y, w, w * 0.866))
+            .zip(items)
+            .map(|((x, y, w), i)| (i, x, y, w, w * 0.866))
             .collect()
     }
 
@@ -502,9 +502,10 @@ impl Menu {
             let r = (cx - w / 2.0, cy - h / 2.0, w, h);
             let on = mask.has(i);
             // Out of reach: too dear, or barred by the area's island rules.
+            let back = if col == 0 { self.hidden_cost(i) } else { 0 };
             let afford = on
                 || self.island_allows(col, i)
-                    && (c.prices.get(i).is_some_and(|&p| p <= left) || self.choice.observer);
+                    && (c.prices.get(i).is_some_and(|&p| p <= left + back) || self.choice.observer);
             let dim = if afford {
                 [1.0; 4]
             } else {
@@ -677,9 +678,10 @@ impl Menu {
             let r = (cx - w / 2.0, cy - h / 2.0, w, h);
             let on = mask.has(i);
             // Out of reach: too dear, or barred by the area's island rules.
+            let back = if col == 0 { self.hidden_cost(i) } else { 0 };
             let afford = on
                 || self.island_allows(col, i)
-                    && (c.prices.get(i).is_some_and(|&p| p <= left) || self.choice.observer);
+                    && (c.prices.get(i).is_some_and(|&p| p <= left + back) || self.choice.observer);
             let lit = if self.choice.focus == Some((col, i)) {
                 [1.2, 1.2, 1.15, 1.0]
             } else {
@@ -936,9 +938,13 @@ impl Menu {
         let mask = self.picked_mask(col);
         for (i, cx, cy, w, h) in self.mobile_cells() {
             let selected = mask.has(i);
+            let back = if col == 0 { self.hidden_cost(i) } else { 0 };
             let affordable = selected
                 || self.island_allows(col, i)
-                    && (c.prices.get(i).is_some_and(|&p| p <= self.remaining())
+                    && (c
+                        .prices
+                        .get(i)
+                        .is_some_and(|&p| p <= self.remaining() + back)
                         || self.choice.observer);
             let focused = self.choice.focus == Some((col, i));
             let border = if selected {
@@ -1220,13 +1226,7 @@ impl Menu {
         });
         let v = r.and_then(|r| self.kit_slider_value(r));
         match (self.drag, v) {
-            (Some(Opt::PcSlider(n, f)), Some(v)) => {
-                *f(&mut self.pc) = if n == "Survival starting budget" {
-                    v * 10
-                } else {
-                    v
-                }
-            }
+            (Some(Opt::PcSlider(_, f)), Some(v)) => *f(&mut self.pc) = v,
             (Some(Opt::Slider(_, f)), Some(v)) => {
                 if let Some(s) = self.me_mut() {
                     *f(s) = v;
@@ -1360,14 +1360,7 @@ impl Menu {
                 }
                 KitRow::Opt(Opt::PcSlider(n, f)) => {
                     let v = *f(&mut pc);
-                    if n == "Survival starting budget" {
-                        let count = if v == 0 {
-                            "Automatic".into()
-                        } else {
-                            v.to_string()
-                        };
-                        label(out, &format!("{n}: {count}"));
-                    } else if n == "Total number of secret dinos on map" {
+                    if n == "Total number of secret dinos on map" {
                         let count = if v == 0 {
                             "Off (selected dinos only)".into()
                         } else {
@@ -1380,14 +1373,7 @@ impl Menu {
                     } else {
                         label(out, n);
                     }
-                    slider(
-                        out,
-                        if n == "Survival starting budget" {
-                            v / 10
-                        } else {
-                            v
-                        },
-                    );
+                    slider(out, v);
                 }
                 KitRow::Opt(Opt::Toggle(n, labels, f)) => {
                     label(out, n);

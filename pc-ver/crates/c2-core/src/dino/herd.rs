@@ -297,7 +297,8 @@ impl Herd {
                     c.set_new_target_place(ctx.area, ctx.rng, 2048.0);
                 }
             }
-            if c.health != 0 && c.blood_ttime != 0 {
+            // Direct survival waves leave no blood trails.
+            if c.health != 0 && c.blood_ttime != 0 && !c.direct_wave {
                 c.blood_ttime = (c.blood_ttime - ctx.dt).max(0);
                 let k = ((20000.0 + c.blood_ttime as f32) / 90000.0).min(1.5);
                 c.blood_time += (ctx.dt as f32 * k) as i32;
@@ -313,7 +314,7 @@ impl Herd {
                 c.aware_hunter = false;
                 c.heard_shot = false;
             }
-            if predation::step::feeding(c, sp, ctx.dt) {
+            if predation::water::biting(c, i, sp, ctx) || predation::step::feeding(c, sp, ctx.dt) {
                 continue;
             }
             ctx.flee = self.flee.as_deref().map(|t| t.limits(c.ctype));
@@ -364,12 +365,17 @@ impl Herd {
                 p => p,
             };
             let before = self.eco.as_ref().map(|e| e.before(c));
+            let height = c.pos[1];
             animate(c, i, sp, ctx, pack, leader, group, carrier);
+            if c.direct_wave && c.health == 0 {
+                c.count_dead_time(ctx.dt);
+            }
+            predation::water::sink(c, height, ctx.dt);
             if let (Some(e), Some(b)) = (self.eco.as_ref(), before) {
                 e.after_step(i, b, &mut self.chars, ctx.rng);
             }
             if let Some(p) = self.predation.as_deref() {
-                p.finish(i, &mut self.chars, &self.species, ctx.struck);
+                p.finish(i, &mut self.chars, &self.species, ctx.area, ctx.struck);
             }
         }
         ctx.target = Target::default();

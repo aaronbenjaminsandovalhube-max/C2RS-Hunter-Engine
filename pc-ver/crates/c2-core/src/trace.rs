@@ -206,9 +206,27 @@ pub fn trace_shot(
     a: V3,
     b: V3,
 ) -> Option<(Hit, V3)> {
+    trace_shot_world(area, chars, species, cars, a, b, true)
+}
+
+/// [`trace_shot`]; with `world` false only animals stop the round, not the
+/// ground, water or objects (Classic survival).
+pub fn trace_shot_world(
+    area: &Area,
+    chars: &[Character],
+    species: &[Species],
+    cars: &[Option<&Car>],
+    a: V3,
+    b: V3,
+    world: bool,
+) -> Option<(Hit, V3)> {
     let mut ray = Ray::new(a, b);
     let mut res = None;
-    let cells: Vec<_> = ray.cells().collect();
+    let cells: Vec<_> = if world {
+        ray.cells().collect()
+    } else {
+        Vec::new()
+    };
     for (x, z) in cells {
         for t in ground_tris(area, x, z) {
             if ray.check_plane(t[0], t[1], t[2]) {

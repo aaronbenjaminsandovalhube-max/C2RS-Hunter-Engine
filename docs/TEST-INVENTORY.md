@@ -27,6 +27,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Texture reviews | `c2-pc texture-review`; `tools/texture-review-original.py` | Game data, GPU; Wine, NumPy and Pillow for the original | No | Yes |
 | Native scene review | `tools/scene-review-original.py` | A kept audit work folder, Wine | No | No |
 | Render repeat | `cargo test -p c2-pc render_passes_repeat -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
+| Hunt end | `cargo test -p c2-pc a_hunts_end_in_both_looks -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
 | Menu parity | `c2-regress menu-parity` | Game data, GPU | No | No |
 | Pack check and memory plan | `c2-cook --check PACK`, `--plan PACK` | A cooked pack | No | No |
 | Predation bench | `c2-parity predation`; `android-ver/bench-predation.sh` | Game data; adb and the NDK for Android | No | No |
@@ -85,7 +86,9 @@ does.
 | Needs | Where | Count |
 |---|---|---|
 | A GPU adapter (use `--test-threads=1`) | `c2-pc`: `render*.rs`, `effects_view.rs`, `texture_review_tests.rs` | 20 |
-| A Vulkan GPU | `c2-vr`: `animals_tests.rs`, `gpu.rs` | 2 |
+| A GPU adapter and `C2_ORIGINAL_DIR` | `c2-pc`: `hunt_view/view_tests.rs` | 1 |
+| A GPU adapter; synthetic game (`C2_MENU_SHOTS=DIR` writes screens as PNG) | `c2-pc`: `menu/settings_tests/`, `menu/listing_tests.rs` | 39 |
+| A Vulkan GPU | `c2-vr`: `animals_tests.rs`, `gpu.rs`, `shader_data_tests.rs`, `terrain_draw_tests.rs` | 5 |
 | `C2_ORIGINAL_HUNTDAT`; timings and data dumps | `c2-core`: `wiiu_herbivore_hunt.rs` (2), `wiiu_menu.rs` (2), `wiiu_resident_scenery.rs` (1) | 5 |
 | Android SDK and a built APK (`C2RS_APK`, `C2RS_OUT`) | `c2-launcher`: `android/rename.rs` | 1 |
 | Local games and `C2_SOURCE_DIR`, `C2_PARITY_DIR` | `3ds-ver/c2-cook/tests/real_weapon_models.rs` | 1 |
@@ -108,8 +111,8 @@ console file never runs.
 
 | Source | Included by |
 |---|---|
-| `3ds-ver/c2-3ds/src/`: `budget.rs`, `pack_info.rs`, `rules.rs`, `script.rs`, `menu/guide_layout.rs`, `menu/title_layout.rs` | `c2-cook` |
-| `wiiu-ver/perf-probe/src/`: `static_scene.rs`, `install.rs`, `hunt_setup.rs`, `ui.rs`, `menu.rs` (with `guide.rs`), `dhc_look.rs`, `overlay.rs` | `c2-core` and `c2-mods` tests |
+| `3ds-ver/c2-3ds/src/`: `budget.rs`, `classic_end.rs`, `debrief/scene.rs`, `pack_info.rs`, `rules.rs`, `script.rs`, `menu/guide_layout.rs`, `menu/title_layout.rs` | `c2-cook` |
+| `wiiu-ver/perf-probe/src/`: `static_scene.rs`, `install.rs`, `hunt_setup.rs`, `ui.rs`, `menu.rs` (with `guide.rs`, `menu_lists.rs`, `menu_profile.rs`), `dhc_look.rs`, `overlay.rs`, `debrief.rs` | `c2-core` and `c2-mods` tests |
 
 ## Gaps
 

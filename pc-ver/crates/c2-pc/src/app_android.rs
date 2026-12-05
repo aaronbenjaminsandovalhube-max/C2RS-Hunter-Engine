@@ -22,6 +22,8 @@ use winit::keyboard::KeyCode;
 use crate::gpu::{Frame, Gpu, Target};
 use crate::input::Input;
 use crate::pad_cursor::PadCursor;
+use crate::save::{pending, recovery};
+use crate::save_notice::SaveNotice;
 use crate::scene::{render_with, MakeScene, Scene};
 
 /// The activity's window, as wgpu takes a window.
@@ -53,6 +55,7 @@ struct Running {
     frame: Frame,
     scene: Box<dyn Scene>,
     pad_cursor: PadCursor,
+    save_notice: SaveNotice,
     /// The window's own size; frames are drawn at `scale` of it.
     window: (u32, u32),
     scale: f32,
@@ -73,6 +76,8 @@ struct State {
     window_changed: bool,
     window_gone: bool,
     quit: bool,
+    /// The activity was paused: the scene saves what it holds.
+    suspend: bool,
     keyboard: bool,
     /// Analog triggers past half way, as ZL / ZR (some pads send only axes).
     triggers: [bool; 2],
@@ -105,7 +110,11 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
                         st.window_changed = true;
                     }
                     MainEvent::TerminateWindow { .. } => st.window_gone = true,
-                    MainEvent::LostFocus | MainEvent::Pause => st.input.release_all(),
+                    MainEvent::LostFocus => st.input.release_all(),
+                    MainEvent::Pause => {
+                        st.input.release_all();
+                        st.suspend = true;
+                    }
                     // A keyboard asked for before the window had focus is
                     // ignored: ask again.
                     MainEvent::GainedFocus => st.keyboard = false,
@@ -114,6 +123,13 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
                 }
             }
         });
+        // Android may end a paused app without a further word.
+        if std::mem::take(&mut st.suspend) {
+            if let Some(r) = &mut running {
+                r.scene.suspend();
+            }
+            pending::lock(pending::queue()).suspended(&recovery::places());
+        }
         read_input(&app, &mut st);
         if st.window_gone {
             st.window_gone = false;
@@ -149,6 +165,7 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
                         running = Some(Running {
                             frame: Frame::new(&gpu, size),
                             pad_cursor: PadCursor::new(&gpu),
+                            save_notice: SaveNotice::new(&gpu),
                             target: Some(target),
                             gpu,
                             scene,
@@ -180,6 +197,9 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
             break;
         }
     }
+    // The scene closes first, so what it holds is queued for the last try.
+    drop(running);
+    pending::lock(pending::queue()).last_try(&recovery::places());
     Ok(())
 }
 
@@ -269,6 +289,7 @@ fn frame(
     }
     st.input.end_frame();
     r.pad_cursor.after_frame(&mut st.input);
+    r.save_notice.tick(dt);
     let Some(Target::Window { surface, config }) = &r.target else {
         return Ok(false);
     };
@@ -285,13 +306,16 @@ fn frame(
     let view = tex.texture.create_view(&Default::default());
     stats.wait += acquire.elapsed().as_secs_f32();
     let drawing = Instant::now();
-    let pointer = &mut r.pad_cursor;
+    let (notice, pointer) = (&mut r.save_notice, &mut r.pad_cursor);
     render_with(
         &r.gpu,
         r.scene.as_mut(),
         &view,
         &r.frame,
-        &mut |gpu, pass, size| pointer.draw(gpu, pass, size),
+        &mut |gpu, pass, size| {
+            notice.draw(gpu, pass, size);
+            pointer.draw(gpu, pass, size);
+        },
     );
     stats.cpu(updated + drawing.elapsed());
     let presenting = Instant::now();

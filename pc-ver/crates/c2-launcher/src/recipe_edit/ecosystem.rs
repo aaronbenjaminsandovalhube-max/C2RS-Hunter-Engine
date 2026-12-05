@@ -257,7 +257,9 @@ pub(super) fn zone_rule_ui(ui: &mut egui::Ui, w: &mut World, i: usize, animals: 
         .show(ui, |ui| {
             help(
                 ui,
-                "Lock this zone to certain animals, cap how many live in it, or stop spawning                  in it. Only animals this map allows are offered. Saved with the spawn                  ecosystem below.",
+                "Lock this zone to certain animals, cap how many live in it, or stop spawning \
+                 in it. Only animals this map allows are offered. Saved with the spawn \
+                 ecosystem below.",
             );
             zone_ui(ui, i, &mut rule, tagged, animals);
         });

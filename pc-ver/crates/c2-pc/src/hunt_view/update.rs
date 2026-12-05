@@ -71,8 +71,16 @@ impl HuntView {
         }
     }
 
+    /// A new hunt asked for: the one given up is recorded first.
+    pub(super) fn restart_hunt(&mut self) {
+        if self.flow.restart(&mut self.hunt) == flow::Step::Restart {
+            self.restart();
+        }
+    }
+
     /// A fresh hunt on the same area, reloading the saved trophy room.
-    pub(super) fn restart(&mut self) {
+    fn restart(&mut self) {
+        self.flow.next_hunt();
         self.audio.stop_all();
         self.last_jump_tap = None;
         self.fire_was_down = false;
@@ -100,11 +108,35 @@ impl HuntView {
             self.mee.as_ref(),
         );
         let muzzle = self.weapons.muzzle_ms();
+        self.hunt.opts.rifle_sway =
+            crate::instance_rules::sways(self.kit.is_some(), &self.setup.pc);
         self.hunt.ship_anim_ms = ship_ms;
         if let Some(ms) = muzzle {
             self.hunt.weapons.muzzle_ms = ms;
         }
         self.prev_cam = self.hunt.camera().0;
+        if self.dhc() {
+            self.reset_view();
+        }
+    }
+
+    /// What the last hunt left on the view, for the DHC OS screens' Retry and
+    /// Try again.
+    fn reset_view(&mut self) {
+        self.message = None;
+        self.kill = None;
+        self.pending = HuntInput::default();
+        self.events.clear();
+        self.run = false;
+        self.pad_crouch = false;
+        self.weapon_flash = 0.0;
+        self.map_cursor = None;
+        self.teleport_pick = None;
+        self.ask = None;
+        self.acc_ms = 0.0;
+        self.touch = Default::default();
+        self.pointer = Default::default();
+        self.release_wait = true;
     }
 
     /// Logs what killed the hunter (an attacker the player never saw:
@@ -208,6 +240,10 @@ impl HuntView {
     /// A frame: the picker's input while it's up; otherwise the keys and
     /// pad, the ticks they drive, then what came of them.
     pub(super) fn update_hunt(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
+        if self.dialog_open() {
+            return self.update_dialog(gpu, dt, input);
+        }
+        self.touch_last = input.touch_mode;
         if let Some(row) = self.picker {
             self.update_picker(input, row);
             if self.setup.pc.pause_pickers == 0 {
@@ -226,7 +262,7 @@ impl HuntView {
             }
             return;
         }
-        let light_tapped = self.update_lights(input);
+        let light_tapped = self.update_lights(input, dt);
         self.update_extras(input);
         // `KeyboardState[VK_CAPITAL] & 1`: Caps Lock's toggle hides them.
         if input.pressed(KeyCode::CapsLock) {
@@ -239,7 +275,10 @@ impl HuntView {
         }
         self.update_buttons(input, &k);
         let pad = &input.pad;
+        let jump = keys::held(input, k.jump) || pad.held(Pad::Jump);
         let fire = keys::held(input, k.fire) || pad.held(Pad::Fire);
+        self.release_wait &= jump || fire || input.mouse_down;
+        let fire = fire && !self.release_wait;
         let fire_pressed = fresh_fire(&mut self.fire_was_down, fire, keys::pressed(input, k.fire));
         let w = &self.hunt.weapons;
         if self.setup.pc.fire_reloads_empty != 0
@@ -256,7 +295,7 @@ impl HuntView {
         self.pending.switch_mode |= !self.hunt.show_exit() && pad.pressed(Pad::FireMode);
         let mut hin = HuntInput {
             controls: self.controls(input, dt),
-            fire: keys::held(input, k.fire) || pad.held(Pad::Fire),
+            fire,
             // The Modder's Edition's weapons (keys of their own here: the
             // dialect shares Look up, Strafe and Turn right).
             reload: self.pending.reload || input.held(KeyCode::KeyR) || pad.held(Pad::Reload),
@@ -264,8 +303,10 @@ impl HuntView {
             switch_mode: input.held(KeyCode::KeyV) || self.pending.switch_mode,
             zoom_in: input.held(KeyCode::Equal) || input.held(KeyCode::NumpadAdd),
             zoom_out: input.held(KeyCode::Minus) || input.held(KeyCode::NumpadSubtract),
+            hold_breath: self.breath_held(input, &k),
             ..self.pending
         };
+        hin.controls.jump &= !self.release_wait;
         // A virtual pointer works while the hunt owns the captured mouse.
         if light_tapped {
             hin.fire = false;
@@ -328,13 +369,9 @@ impl HuntView {
     /// The one-press keys and pad buttons: run, escape and the exit
     /// prompt, pause, crouch, the weapon, binoculars, map and calls.
     fn update_buttons(&mut self, input: &Input, k: &KeyMap) {
+        self.note_input(input);
         let pressed = |vk| keys::pressed(input, vk);
         let pad = &input.pad;
-        if pad.active() {
-            self.pad_last = true;
-        } else if input.last_pressed.is_some() || input.clicked || input.mouse_delta != (0.0, 0.0) {
-            self.pad_last = false;
-        }
         // With the exit prompt up, the pad's A is yes and B no.
         let prompt = self.hunt.show_exit();
         // The map open to teleport: the pad's D-pad and right stick move its
@@ -354,42 +391,26 @@ impl HuntView {
             }
             self.events.extend(ev);
         }
-        let term_prompt = self.term_exit_prompt();
-        if term_prompt {
-            self.term_exit_input(input);
-        } else {
-            self.exit_focus = 0;
-        }
-        if input.pressed(KeyCode::KeyY)
-            || (!term_prompt && input.pressed(KeyCode::Enter))
-            || (prompt && pad.pressed(Pad::Jump))
-        {
-            self.hunt.confirm_exit();
-        }
-        if prompt && pad.pressed(Pad::FireMode) {
-            self.hunt.exit_prompt = false;
-        }
         if pad.pressed(Pad::Crouch) && !map_pick {
             self.pad_crouch = !self.pad_crouch;
         }
-        if pad.pressed(Pad::Pause) {
-            self.hunt.toggle_pause();
-        }
-        // Pause; P too (laptops lack the key) unless P is bound to something.
-        if input.pressed(KeyCode::Pause) || (!self.key_bound(80) && input.pressed(KeyCode::KeyP)) {
-            self.hunt.toggle_pause();
-        }
-        if input.pressed(KeyCode::KeyN) {
-            self.hunt.exit_prompt = false;
-        }
+        // DHC OS asks in its own screens; the original prompt has its keys.
+        let again = if self.dhc() {
+            self.dhc_keys(input);
+            false
+        } else {
+            let p_free = !self.key_bound(80);
+            flow::prompt_keys(&mut self.hunt, input, prompt, p_free)
+        };
         if self.hunt.opts.trophy {
             self.trophy_keys(input);
-        } else if (input.pressed(KeyCode::KeyR) || pad.pressed(Pad::NextWeapon))
-            && self.hunt.show_exit()
-        {
-            self.restart();
+        } else if again {
+            self.restart_hunt();
         }
-        if pressed(k.show) || pad.pressed(Pad::Draw) {
+        // The right mouse button draws the weapon too, unless it is bound.
+        let right_draws =
+            !self.hunt.map_mode && !self.key_bound(keys::VK_RBUTTON) && pressed(keys::VK_RBUTTON);
+        if pressed(k.show) || right_draws || pad.pressed(Pad::Draw) {
             self.pending.toggle_weapon = true;
         }
         // Y: the next carried weapon (on the exit prompt: restart).
@@ -418,6 +439,16 @@ impl HuntView {
         }
     }
 
+    /// Which input was used last: the hints name its controls.
+    pub(super) fn note_input(&mut self, input: &Input) {
+        if input.pad.active() {
+            self.pad_last = true;
+        } else if input.last_pressed.is_some() || input.clicked || input.mouse_delta != (0.0, 0.0) {
+            self.pad_last = false;
+        }
+        self.touch_last = input.touch_mode;
+    }
+
     /// The open map: its gestures (they neither turn the camera nor fire),
     /// and teleporting's marker, mark and go.
     fn update_map_input(&mut self, input: &Input, dt: f32, k: &KeyMap, hin: &mut HuntInput) {
@@ -442,10 +473,26 @@ impl HuntView {
         hin.controls.jump = keys::held(input, k.jump);
         hin.controls.crouch = keys::held(input, k.crouch);
         hin.fire = false;
-        if keys::pressed(input, k.fire) || pad.pressed(Pad::Fire) {
+        let touch = self.map_touch_mode();
+        let mut go = input.pressed(KeyCode::Enter) || pad.pressed(Pad::Jump);
+        if touch {
+            // A tap chooses the spot; RELOCATE goes.
+            let rect = self.map_viewport.rect;
+            let tap = rect.and_then(|r| map_tap(&input.taps, r, |p| self.map_viewport.point_at(p)));
+            match tap {
+                Some(MapTap::Spot([u, v])) => {
+                    self.teleport_pick =
+                        Some(((u * extent).clamp(lo, hi), (v * extent).clamp(lo, hi)));
+                }
+                Some(MapTap::Relocate) if self.teleport_pick.is_none() => {
+                    self.message = Some(("Tap the map to choose a spot".into(), 2.0));
+                }
+                Some(MapTap::Relocate) => go = true,
+                None => {}
+            }
+        } else if keys::pressed(input, k.fire) || pad.pressed(Pad::Fire) {
             self.teleport_pick = Some((x, z));
         }
-        let go = input.pressed(KeyCode::Enter) || pad.pressed(Pad::Jump);
         if let (Some((px, pz)), true) = (self.teleport_pick, go && !self.hunt.show_exit()) {
             let msg = match self.hunt.request_teleport(self.view.area(), px, pz) {
                 Ok(()) => "Teleporting...".to_string(),
@@ -458,7 +505,7 @@ impl HuntView {
 
     /// The fixed ticks this frame's time owes; one-shot inputs apply to
     /// the first only.
-    fn run_ticks(&mut self, mut hin: HuntInput, dt: f32) {
+    pub(super) fn run_ticks(&mut self, mut hin: HuntInput, dt: f32) {
         self.acc_ms = (self.acc_ms + dt * 1000.0).min(250.0);
         while self.acc_ms >= TICK_MS as f32 {
             if let Some(weapon) = self.empty_reload {
@@ -486,7 +533,7 @@ impl HuntView {
     }
 
     /// The message and kill notice count down and go.
-    fn age_notices(&mut self, dt: f32) {
+    pub(super) fn age_notices(&mut self, dt: f32) {
         if let Some((_, t)) = &mut self.message {
             *t -= dt;
             if *t <= 0.0 {
@@ -505,36 +552,38 @@ impl HuntView {
         }
     }
 
-    /// The hunt left alive (saved) or died.
-    fn check_outcome(&mut self) {
-        match self.hunt.outcome() {
-            Some(Outcome::Exited) if !self.done => {
-                if let Err(e) = crate::save::store(&self.hunt.room) {
-                    tracing::error!("{e:#}");
-                }
-                self.record_kills(true);
-                self.audio.stop_all();
-                self.done = true;
-            }
-            // Dying discards this hunt's trophies (the save isn't written).
-            // From the menu, go back to it; otherwise start over. A
-            // survival ends this way: its kills and wave are recorded.
-            Some(Outcome::Died) if !self.done => {
-                self.record_kills(false);
-                if self.setup.from_menu {
-                    self.audio.stop_all();
-                    self.done = true;
-                } else {
-                    self.restart();
-                }
-            }
-            _ => {}
+    /// What came of the ticks: the hunt's ending, or in DHC OS the screens
+    /// following it.
+    pub(super) fn check_outcome(&mut self) {
+        let (dhc, from_menu) = (self.dhc(), self.setup.from_menu);
+        let unfinished = !self.hunt.finished();
+        let step = self.flow.after_ticks(&mut self.hunt, dhc, from_menu);
+        // Left alive: the field goes quiet behind the recap.
+        if unfinished && self.hunt.finished() && self.hunt.death.is_none() {
+            self.audio.stop_all();
+        }
+        if self.dialog_open() {
+            self.picker = None;
+            self.held_pick = None;
+            self.flow.screens.touch = self.touch_last;
+        } else {
+            // No press carries over to the next screen.
+            self.pointer = Default::default();
+        }
+        self.apply(step);
+    }
+
+    pub(super) fn apply(&mut self, step: Option<flow::Step>) {
+        match step {
+            Some(flow::Step::Over) => self.audio.stop_all(),
+            Some(flow::Step::Restart) => self.restart(),
+            None => {}
         }
     }
 
     /// The camera between the last two ticks, the listener and the ship's
     /// engine with it.
-    fn follow_camera(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
+    pub(super) fn follow_camera(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         self.wet.tick(self.hunt.player.underwater, dt);
         let (pos, alpha, beta) = self.hunt.camera();
         let t = self.acc_ms / TICK_MS as f32;
@@ -542,7 +591,7 @@ impl HuntView {
         // Original yaw/pitch conventions are mirrored relative to the fly cam.
         self.view.cam.yaw = -alpha;
         self.view.cam.pitch = -beta;
-        self.view.zoom = self.hunt.zoom();
+        self.view.zoom = self.hunt.view_zoom();
         self.audio.set_camera(pos, alpha);
         let ship = &self.hunt.ship;
         let engine = (ship.state != -1).then_some(ship.pos);

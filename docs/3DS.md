@@ -28,6 +28,10 @@ cargo run --release -p c2-cook -- --game ../source/c2-original --target o3ds --o
 #             (--mods repeatable; --mods ID=FOLDER for one entry; a recipe with
 #             standalones: c2-pc recipe build ... --out DIR first, then --game DIR;
 #             its add-ons go in that recipe: --mod over a built folder is refused)
+#             (with --recipe, --game must be the recipe's base game; --accept-base
+#             for another version of it)
+#             (a pinned overlay must match too; --accept-overlay ID uses the
+#             folder given as --mods ID=FOLDER although it differs)
 
 # 2. Build the app.
 export DEVKITPRO=/opt/devkitpro DEVKITARM=/opt/devkitpro/devkitARM
@@ -106,7 +110,8 @@ which pick to drop when the hunt does not fit.
 **DHC OS terminal** (Settings > **DHC**, on by default; off there for the original menus): the same three
 steps as pages of a DinoHunt Corp terminal. The bottom screen lists the
 step's items (mark, name, price, or RESTRICTED when the recipe's island
-rules leave it out); the top screen shows the focused item's picture, name,
+lists leave it out; a [World](MODDING.md#worlds-map-groups)'s exclusives are
+not listed off its maps); the top screen shows the focused item's picture, name,
 price and description, the area and time picked, the budget meter, the
 kill-score multiplier of the gear and the memory figure. D-Pad Up/Down moves,
 Left/Right pages a long list, **A** or a tap picks, **X** (or the middle
@@ -115,11 +120,12 @@ button) changes the time of day, **R** / **R NEXT** goes on, **L** / **B** /
 START returns to the title. The gear page lists weapons, gear, extra ammo,
 Tranquilizer and Observer; with Multi ammo, **A** answers Half tranq and
 **Y** Full tranq. A short boot log plays once a run (any button skips). The
-Settings take the terminal's colours too, and in a hunt START's exit prompt
-is a terminal panel (A leave, Y restart, B resume). The title, Hunter, the
+Settings take the terminal's colours too, and the hunt has the terminal's
+[field menu and recaps](#hunt-screens-with-dhc-on). The title, Hunter, the
 hunt options and Survival keep their look. With DHC off, the hexagon menu
 follows the same island rules: barred items are dimmed and can't be picked,
 a barred time of day is not shown, and a hunt with a barred pick is refused.
+Another World's exclusives take no hexagon.
 
 **Field Guide** (the DHC OS title's FIELD GUIDE): the bottom screen lists the
 animals (the hunt menu's, those found beyond it, and `???` for species reported
@@ -137,8 +143,25 @@ for its model, else one drawn from the model ([Modding](MODDING.md#field-guide-p
 Each hexagon shows its price; picks can't cost more than your score, as in
 the original. Leaving a hunt saves your score and trophies to
 `/3ds/c2rs/trophy00.sav` (the original's format; a new hunter starts with
-`_RES.TXT`'s `prices.start` points). Dying returns to the menu without
-saving.
+`_RES.TXT`'s `prices.start` points). Dying saves no trophies or points: with
+DHC off the game returns to the menu 12 s after the death.
+
+Saves and the hunter's record (`.rec`) are written beside the file and renamed
+into place, with the old file kept (`.old`) until the new one is there. A save
+that is there but can't be read is left as it is.
+
+With DHC off, a write that fails (a full or write-protected card, a damaged
+save) is kept while the app runs: **Save failed - still trying** shows in the
+top screen's bottom left corner, the game tries again every 5 s, and the menu
+and new hunts read the hunter as if it were written. The title says **Not saved
+yet** instead of **Saved**. Each failure, and the later success, goes to
+`save.log` beside the packs (if it can be written) and to the debugger's log.
+
+Whatever still can't be written when the app closes, with either look, goes
+into a [recovery copy](PLAYING.md#recovery-copies): in `/c2rs-recovery/NAME/`
+on the card, else in the app folder's `recovery/`. Quitting from the menu shows
+where on the bottom screen until START; closing from the HOME menu only logs
+it.
 
 ## Controls (hunting)
 | | |
@@ -156,11 +179,51 @@ saving.
 | ZL / ZR (New 3DS) | crouch (hold; with stealth crouch on: press to toggle) / call |
 | crouch button (Settings) | ZL (New 3DS default); Hold L, tap L jumps (Old 3DS default); D-Pad Up cycles walk, run, crouch |
 | turning the console (stealth crouch, while crouched) | aim (gyroscope) |
-| A / B at the leave prompt | yes / no |
+| A / B at the leave prompt (DHC off) | yes / no; over a dead hunter both go to the main menu |
+| Y or X at the leave prompt (DHC off) | restart; this hunt isn't saved |
 | SELECT | pause (shows fps, memory, and ms per part of a frame) |
 | X while paused | run the predation bench (see Measuring on the console) |
 | L + SELECT | screenshot to `/3ds/c2rs/shots/` |
-| START | leave the hunt (A = yes saves and returns to the menu) |
+| START | leave the hunt: DHC off, A = yes saves and returns to the menu; DHC on, the field menu |
+
+With DHC off, the prompt comes up 6 s after a death (at once with the death
+animation off). There is nothing to resume: **B**, which then reads **main
+menu**, **A**, or the bottom screen's **MAIN MENU** button end the hunt at once.
+Y or X starts it again, and left alone the game returns to the menu 12 s after
+the death.
+
+### Hunt screens (with DHC on)
+The top screen says what is happening, the bottom screen has the buttons.
+
+- **Field menu.** START opens it while the hunt goes on (the animals are still
+  active and you can't move); START or B closes it. SELECT or the **Pause**
+  button opens the same menu with the hunt frozen, with the pause's fps and
+  memory lines above it, and SELECT closes it. **Resume hunt**, **Pause** (live
+  menu), **Leave hunt** and **Restart hunt** (which asks first). A hardcore
+  hunt has **Forfeit hunt**, which asks too; a survival **End survival**.
+- **Countdown.** The seconds left before evacuation show on the top screen.
+- **Hunt Successful!** The kills with their weapon, range, trophy stand and
+  points, and your account. The hunt is saved before this screen appears, so
+  **Try again** starts the same hunt with everything you earned.
+- **You Died!** It waits for you: **Retry** or **Exit to menu**. It comes after
+  the death camera; A or a tap brings it at once. No trophies or points are
+  kept; the record keeps the hunt.
+- **Hunt not saved.** If a file can't be written, **Save again**, or leave
+  (restart) without saving, asked twice.
+- **Trophy room.** START or the **Leave** button leaves and saves.
+
+| Do | Buttons | Touch |
+|---|---|---|
+| Move the focus | D-Pad, Circle Pad, L / R | |
+| Choose | A | Tap the button |
+| Resume, or answer a question with its safe choice | B or START | Tap the button |
+| Pause or resume (field menu) | SELECT | **Pause** |
+| Retry or Try again (recap) | Y | Tap the button |
+| Exit to menu (recap) | B | Tap the button |
+| Scroll the kill list (recap) | D-Pad or Circle Pad up / down | Drag the list |
+
+A screen takes an answer a moment (0.6 s) after it opens, once every button and
+the touch screen are up, and the hunt takes no button still held from it.
 
 ### Bottom screen (touch)
 ```
@@ -246,6 +309,10 @@ animals 60 12       # ... and move them within 12 cells of the player
 prof NAME           # a line of frame times since the last command
 bench 20,40,60 30   # the herd alone, 30 s per count, predation on and off
 ```
+
+If an animal within view cannot be drawn (no model or texture, no pose, or no
+linear memory for it), `draw.txt` beside the packs says which and why, once
+per animal in each hunt. It is not drawn otherwise, and it can still attack.
 
 ## How it draws
 - The cooker converts textures to the PICA200's tiled 16-bit formats

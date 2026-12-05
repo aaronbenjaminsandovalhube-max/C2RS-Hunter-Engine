@@ -22,9 +22,11 @@ use c2_core::game::WeaponInfo;
 use c2_core::model::PreparedModel;
 use c2_core::sound::SAMPLE_RATE;
 use c2_formats::cooked::{tile, write_pack_sharing, write_texture, TexFormat};
+use c2_formats::limits::{bounded, MAX_SOUND_BYTES};
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
+mod base_check;
 /// The 3DS's memory plan, for `--plan` and its tests (the app itself only
 /// builds for the console).
 #[path = "../../c2-3ds/src/budget.rs"]
@@ -36,6 +38,11 @@ mod check;
 #[path = "../../c2-3ds/src/menu/guide_layout.rs"]
 #[allow(dead_code)]
 mod guide_layout;
+/// The 3DS setup grids' cells by item, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/item_grid.rs"]
+mod item_grid;
+mod overlay_check;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
 /// written here.
@@ -63,7 +70,9 @@ const USAGE: &str = "usage:
   c2-cook --game <GAME_DIR> [--overlay DIR]... [--mod MOD]...
           [--recipe RECIPE.toml --mods DIR...] [--balance FILE] [--areas N,N]
           [--phone-game DIR --phone-pictures weapons,animals,scope]
-          [--offer-survival] [--target n3ds|o3ds] [--force] --out <PACK.c2pk>
+          [--offer-survival] [--accept-base] [--accept-overlay ID]...
+          [--target n3ds|o3ds] [--force]
+          --out <PACK.c2pk>
 
   c2-cook --game <GAME_DIR> ... --target wiiu [--title NAME] --out <DIR>
                                 the game as the Wii U reads it: a folder of the
@@ -83,6 +92,11 @@ const USAGE: &str = "usage:
   --mod      an add-on merged over GAME_DIR and the overlays; repeatable. Not
              over a game combined from standalones: add it to the recipe that
              combines them (`c2-pc recipe build`), then cook that folder
+  --accept-base  with --recipe: cook although --game differs from the recipe's
+             base game (another version of the same game)
+  --accept-overlay  with --recipe: cook with the folder given as --mods ID=FOLDER
+             for the recipe's pinned overlay ID although its files differ
+             (another release or your own edit of it); repeatable
   --balance  prices and scores over the game (a balance file; see `c2-pc balance`)
   --menu-art the menu style: a game folder whose title art is used (Ice Age's)
   --phone-game  a game built from your APK (`c2-pc mobile-base`): with
@@ -288,6 +302,11 @@ struct Args {
     overlays: Vec<PathBuf>,
     mods: Vec<PathBuf>,
     recipe: Option<PathBuf>,
+    /// `--accept-base`: cook over a game that differs from the recipe's base.
+    accept_base: bool,
+    /// `--accept-overlay ID` (repeatable): cook with that pinned overlay's
+    /// folder although it differs from the recipe.
+    accept_overlays: Vec<String>,
     /// `--mods` (repeatable): downloads folders, or a mod's own folder.
     mods_dirs: Vec<PathBuf>,
     balance: Option<PathBuf>,
@@ -328,6 +347,8 @@ fn parse_args() -> Result<Args> {
             "--bench" => a.bench = Some(val()?),
             "--recipe" => a.recipe = Some(val()?.into()),
             "--mods" => a.mods_dirs.push(val()?.into()),
+            "--accept-base" => a.accept_base = true,
+            "--accept-overlay" => a.accept_overlays.push(val()?),
             "--balance" => a.balance = Some(val()?.into()),
             "--menu-art" => a.menu_art = Some(val()?.into()),
             // Older launchers' survival choices: survival is always
@@ -368,7 +389,7 @@ fn merged(a: &Args, game: &Path) -> Result<Vfs> {
     }
     // The Field Guide pictures modders supply (D56), when the game was not
     // built by `c2-pc` (which places them already).
-    let pictures = c2_mods::skin_pictures::layer(&vfs);
+    let pictures = c2_mods::skin_pictures::layer_console(&vfs);
     for n in &pictures.skipped {
         eprintln!("  skin picture left out: {n}");
     }
@@ -419,9 +440,28 @@ fn species_registry(vfs: &Vfs) -> Result<Option<MemBackend>> {
     {
         reg.set_bases(&res);
     }
+    if let Err(e) = guide_classes(vfs, &p, &mut reg) {
+        eprintln!("  {e}; the Field Guide uses the game's own classes");
+    }
     let mut m = MemBackend::new();
     m.insert(c2_formats::species_reg::PATH, reg.to_text().into_bytes());
     Ok(Some(m))
+}
+
+/// The recipe's Field Guide classes (`HUNTDAT/_GUIDE.TXT`, D63) set on the
+/// cooked registry. Nothing without the file; an error (the registry left as
+/// it was) when there is one that can't be read.
+fn guide_classes(
+    vfs: &Vfs,
+    p: &c2_mods::species::packed::Packed,
+    reg: &mut c2_formats::species_reg::Registry,
+) -> std::result::Result<(), String> {
+    use c2_mods::species::guide_class::{cook_in, PATH};
+    if vfs.resolve(PATH).is_none() {
+        return Ok(());
+    }
+    let file = vfs.read(PATH).map_err(|e| format!("{PATH}: {e}"))?;
+    cook_in(reg, p, &file)
 }
 
 fn offer_survival(vfs: &Vfs) -> MemBackend {
@@ -487,7 +527,7 @@ fn phone_pictures(vfs: &Vfs, dir: &Path, want: &str) -> Result<MemBackend> {
 
 /// A menu picture's middle square, as a `.TGA` (a call icon).
 fn square_middle(tga: &[u8]) -> Option<Vec<u8>> {
-    let p = c2_formats::tga::parse(tga).ok()?;
+    let p = c2_formats::tga::parse_console(tga).ok()?;
     let side = p.width.min(p.height);
     let x0 = (p.width - side) / 2;
     let pixels = (0..side)
@@ -551,19 +591,15 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         if a.mods_dirs.is_empty() && !(recipe.mods.is_empty() && recipe.overlays.is_empty()) {
             bail!("--recipe needs --mods DIR");
         }
+        base_check::check(r, &recipe, game, a.accept_base)?;
         // The recipe's own overlays, when it lists them, over the game.
         if !recipe.overlays.is_empty() {
             bases.truncate(1);
-            for l in c2_mods::recipe::locate_games(&recipe.overlays, &a.mods_dirs) {
-                match (&l.root, l.complete()) {
-                    (Some(root), true) => bases.push(root.clone()),
-                    _ => bail!(
-                        "overlay '{}' is missing or doesn't match (get it from {})",
-                        l.id,
-                        if l.url.is_empty() { "?" } else { &l.url }
-                    ),
-                }
-            }
+            bases.extend(overlay_check::folders(
+                &recipe,
+                &a.mods_dirs,
+                &a.accept_overlays,
+            )?);
         }
         let game = &bases[..];
         let vanilla = c2_mods::vanilla(game)?;
@@ -578,28 +614,30 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
             );
         }
         let (sources, opts) = c2_mods::recipe::prepare(r, &recipe, &found, &vanilla)?;
-        let mut vfs = c2_mods::build_with(game, sources, &opts)?.vfs;
+        let mut pack = c2_mods::build_with(game, sources, &opts)?;
         // The base game's own parts left out.
-        c2_mods::standalone::leave_out::push(&mut vfs, &recipe.recipe.skip)?;
+        c2_mods::standalone::leave_out::push(&mut pack.vfs, &recipe.recipe.skip)?;
         // Predation (an advanced instance setting): `_PREDATION.TXT`.
         if let Some(p) = &recipe.settings.predation {
-            p.push(&mut vfs);
+            p.push(&mut pack.vfs);
         }
         // Custom flee limits (an Advanced setting): `_FLEE.TXT`.
         if let Some(f) = &recipe.settings.flee {
-            f.push(&mut vfs);
+            f.push(&mut pack.vfs);
         }
         // The DHC OS terminal's rules (an Advanced setting): `_DHC.TXT`.
         if let Some(d) = &recipe.settings.dhc {
             // No standalones here (refused above), so no residents.
-            d.push(&mut vfs, &[])?;
+            d.push(&mut pack.vfs, &[])?;
         }
         // World zones, player starts and extraction points: `_WORLD.TXT`.
         if let Some(w) = &recipe.settings.world {
-            w.push(&mut vfs)?;
+            w.push(&mut pack.vfs)?;
         }
+        // Weapon restrictions, as `c2-pc` applies them.
+        c2_mods::weapon_rules::push(&mut pack.vfs, &recipe.settings.weapon_restrictions)?;
         // Times of day, locked settings and spawn rules: `_RULES.TXT`.
-        recipe.settings.push_rules(&mut vfs)?;
+        recipe.settings.push_rules(&mut pack.vfs)?;
         // What looks wrong in the recipe's settings (warnings only).
         use c2_mods::validate::{validate, Names, Platform};
         let platform = if a.target.as_deref() == Some("wiiu") {
@@ -607,10 +645,12 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         } else {
             Platform::ThreeDs
         };
-        for w in validate(&recipe, Names::read(&vfs).ok().as_ref(), platform) {
+        let names = Names::read(&pack.vfs).ok();
+        for w in validate(&recipe, names.as_ref(), platform) {
             eprintln!("{}: {w}", r.display());
         }
-        return Ok(vfs);
+        species_answers(&mut pack, &recipe, &bases, names.as_ref())?;
+        return Ok(pack.vfs);
     }
     let game = &bases[..];
     if a.mods.is_empty() {
@@ -623,6 +663,70 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         .map(|m| c2_mods::load_mod(&vanilla, m))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(c2_mods::build(game, mods)?.vfs)
+}
+
+/// The recipe's species answers (identities, scores, radar dots, skins,
+/// links, Field Guide classes), applied as `c2-pc recipe build` does, and
+/// the registry they make as the game's `HUNTDAT/SPECIES.TOML` for
+/// [`species_registry`]. The recipe's own registry mode decides (active by
+/// default); a registry that can't be read from the base game leaves the
+/// answers out with a warning, as `c2-pc` does.
+fn species_answers(
+    pack: &mut c2_mods::Pack,
+    recipe: &c2_mods::recipe::Recipe,
+    bases: &[PathBuf],
+    names: Option<&c2_mods::validate::Names>,
+) -> Result<()> {
+    use c2_mods::species::{self, pipeline, settings::RegistryMode};
+    let mode = recipe.settings.species.registry;
+    let s = &recipe.settings.species;
+    if mode == RegistryMode::Off {
+        if !s.class.is_empty() {
+            eprintln!("Field Guide classes need the species registry on; not applied");
+        }
+        return Ok(());
+    }
+    let wrong = [
+        species::rarity::check(&s.rarity),
+        species::links::check(&s.link),
+    ]
+    .concat();
+    if !wrong.is_empty() {
+        bail!("{}", wrong.join("; "));
+    }
+    let registries = match species::source::from_dirs(c2_mods::variants::BASE, bases, true) {
+        Ok(r) => vec![r],
+        Err(e) => {
+            eprintln!(
+                "species registry: the base game could not be read ({e}); answers not applied"
+            );
+            return Ok(());
+        }
+    };
+    let mut unread = Vec::new();
+    let others: Vec<&str> = registries.iter().map(|r| r.source.as_str()).collect();
+    let addons = pipeline::addon_sources(pack, &others, &mut unread);
+    let merged = pack.merged.res.clone();
+    let menu = names.map(|n| n.animals.clone()).unwrap_or_default();
+    let active = mode == RegistryMode::Active;
+    let done = pipeline::apply_answers(pack, recipe, active, &registries, &addons, &merged, &menu)?;
+    let layer = pipeline::registry_layer(
+        &pack.vfs,
+        &menu,
+        &registries,
+        &addons,
+        &merged,
+        s,
+        &pipeline::BuildFacts {
+            active,
+            lost: &[],
+            generated: &done.generated,
+            changed: &done.changed,
+            overridden: &done.overridden,
+        },
+    )?;
+    pack.vfs.push("species registry", Box::new(layer));
+    Ok(())
 }
 
 /// Box-filters a square-ish RGBA8 image down by an integer factor. Alpha is
@@ -709,7 +813,8 @@ fn font() -> Vec<u8> {
 }
 
 /// 16-bit mono PCM at `rate` from `pcm` in format (`rate0`, `channels`,
-/// `bits`): channels averaged, resampled linearly.
+/// `bits`): channels averaged, resampled linearly. Empty if that would pass
+/// [`MAX_SOUND_BYTES`], as a very low `rate0` makes it.
 fn to_mono16(pcm: &[u8], rate0: u32, channels: u16, bits: u16, rate: u32) -> Vec<u8> {
     let ch = usize::from(channels.max(1));
     let samples: Vec<f32> = if bits == 8 {
@@ -732,7 +837,10 @@ fn to_mono16(pcm: &[u8], rate0: u32, channels: u16, bits: u16, rate: u32) -> Vec
     }
     let step = f64::from(rate0.max(1)) / f64::from(rate.max(1));
     let n = (mono.len() as f64 / step) as usize;
-    let mut out = Vec::with_capacity(n * 2);
+    let Some(bytes) = bounded(n, 2, MAX_SOUND_BYTES) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(bytes);
     for i in 0..n {
         let t = i as f64 * step;
         let (k, f) = (t as usize, (t.fract()) as f32);
@@ -825,6 +933,13 @@ impl Cooker {
         }
         let out = to_mono16(pcm, rate, channels, bits, self.sound_rate);
         if out.is_empty() {
+            if !pcm.is_empty() {
+                println!(
+                    "  {name}: sound left out ({} bytes at {rate} Hz convert to nothing or to over {} MiB)",
+                    pcm.len(),
+                    MAX_SOUND_BYTES >> 20
+                );
+            }
             return;
         }
         self.count("sounds", out.len());
@@ -876,12 +991,18 @@ impl Cooker {
 
     /// [`Cooker::menu_picture`] from any `path`; whether it was read.
     fn picture_at(&mut self, vfs: &Vfs, path: &str, name: &str, w: usize) -> bool {
-        let Some(p) = vfs
-            .read(path)
-            .ok()
-            .and_then(|d| c2_formats::tga::parse(&d).ok())
-        else {
+        let Ok(data) = vfs.read(path) else {
             return false;
+        };
+        let p = match c2_formats::tga::parse_console(&data) {
+            Ok(p) => p,
+            Err(e) => {
+                // A file that is there but cannot be used (a picture over
+                // the console size ceiling, an unsupported TGA type) is
+                // reported, not dropped silently.
+                eprintln!("  menu picture left out: {path}: {e}");
+                return false;
+            }
         };
         let px = image_to_rgba8(&p.pixels, false);
         let h = (w * p.height / p.width.max(1)).min(w);
@@ -1423,7 +1544,7 @@ fn main() -> Result<()> {
         let blank = |n: usize| {
             vfs.read(&format!("HUNTDAT/MENU/PICS/DINO{}.TGA", n + 1))
                 .ok()
-                .and_then(|d| c2_formats::tga::parse(&d).ok())
+                .and_then(|d| c2_formats::tga::parse_console(&d).ok())
                 .is_none_or(|t| c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height))
         };
         for path in c2_core::dhc::book::picture_files(&file, menu.filter(|&n| !blank(n))) {
@@ -1446,7 +1567,7 @@ fn main() -> Result<()> {
         let pic = |f: &str| {
             vfs.read(&format!("HUNTDAT/MENU/PICS/{f}"))
                 .ok()
-                .and_then(|d| c2_formats::tga::parse(&d).ok())
+                .and_then(|d| c2_formats::tga::parse_console(&d).ok())
         };
         if let Some(p) = pic(&format!("CALL{n}.TGA")) {
             let px = image_to_rgba8(&p.pixels, false);
@@ -1517,7 +1638,7 @@ fn main() -> Result<()> {
         let blank = vfs
             .read(&format!("HUNTDAT/MENU/PICS/DINO{n}.TGA"))
             .ok()
-            .and_then(|d| c2_formats::tga::parse(&d).ok())
+            .and_then(|d| c2_formats::tga::parse_console(&d).ok())
             .is_some_and(|t| c2_formats::portrait::blank_picture(&t.pixels, t.width, t.height));
         match rules.slot_files.get(&(n - 1)) {
             Some(file) if blank => c.portrait(&vfs, &format!("HUNTDAT/{file}"), &name),
@@ -1554,7 +1675,7 @@ fn main() -> Result<()> {
     });
     if let Some(p) = style_title
         .or_else(|| vfs.read("HUNTDAT/MENU/MENUM.TGA").ok())
-        .and_then(|d| c2_formats::tga::parse(&d).ok())
+        .and_then(|d| c2_formats::tga::parse_console(&d).ok())
     {
         let px = image_to_rgba8(&p.pixels, false);
         let (y0, h) = (p.height.saturating_sub(480) / 2, p.height.min(480));
@@ -1875,6 +1996,52 @@ mod tests {
             .all(|c| c.base.is_none()));
     }
 
+    /// `_GUIDE.TXT` reaches the cooked registry's `char` lines; one that
+    /// can't be read leaves the registry as without it.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn the_cooked_registry_carries_the_games_guide_classes() {
+        use c2_formats::guide_class::GuideClass;
+        let mut p = c2_mods::species::packed::Packed::parse(include_str!(
+            "../../../pc-ver/crates/c2-pc/src/species_play/fixture_species.toml"
+        ))
+        .expect("fixture");
+        let sp = p
+            .sources
+            .iter_mut()
+            .flat_map(|s| &mut s.species)
+            .find(|sp| sp.animal.as_deref() == Some("Utahraptor (F)"))
+            .expect("roamer");
+        sp.wild = Some(c2_mods::species::Wild::Ambient);
+        let classes = [(sp.id.0.clone(), GuideClass::Aquatic)];
+        let cook = |guide: Option<String>| {
+            let mut m = MemBackend::new();
+            let toml = p.to_toml().expect("toml");
+            m.insert(c2_mods::species::packed::PATH, toml.into_bytes());
+            if let Some(g) = guide {
+                m.insert(c2_formats::guide_class::PATH, g.into_bytes());
+            }
+            let mut vfs = Vfs::new();
+            vfs.push("game", Box::new(m));
+            let mut out = Vfs::new();
+            let layer = species_registry(&vfs).expect("cooks").expect("active");
+            out.push("cooked", Box::new(layer));
+            let text = out.read(c2_formats::species_reg::PATH).expect("cooked");
+            String::from_utf8(text).expect("utf8")
+        };
+        let plain = cook(None);
+        assert!(!plain.contains("guide="));
+        let classed = cook(Some(c2_formats::guide_class::to_text(&classes)));
+        let reg = c2_formats::species_reg::Registry::parse(&classed).expect("parses");
+        let got: Vec<(usize, GuideClass)> = reg
+            .characters
+            .iter()
+            .filter_map(|c| Some((c.index, c.guide?)))
+            .collect();
+        assert_eq!(got, [(4, GuideClass::Aquatic)]);
+        assert_eq!(cook(Some("nonsense".into())), plain);
+    }
+
     #[test]
     fn offering_survival_keeps_the_instance_rules() {
         let mut m = MemBackend::new();
@@ -1892,6 +2059,32 @@ mod tests {
         bare.push("game", Box::new(MemBackend::new()));
         bare.push("survival", Box::new(offer_survival(&bare)));
         assert!(c2_core::load::rules(&bare).survival);
+    }
+
+    #[test]
+    fn a_sound_past_the_converted_ceiling_is_left_out() {
+        // At 1 Hz every sample becomes 22050: 4000 bytes would become 88 MB.
+        assert!(to_mono16(&[0; 4000], 1, 1, 16, 22050).is_empty());
+        // 100 samples of a low but usual rate still convert.
+        assert_eq!(to_mono16(&[0; 200], 8000, 1, 16, 22050).len(), 275 * 2);
+    }
+
+    /// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+    fn rle_tga(w: u16, h: u16) -> Vec<u8> {
+        let mut d = vec![0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        d.extend_from_slice(&w.to_le_bytes());
+        d.extend_from_slice(&h.to_le_bytes());
+        d.extend_from_slice(&[16, 0x20]);
+        for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+            d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+        }
+        d
+    }
+
+    #[test]
+    fn a_picture_past_the_consoles_ceiling_is_not_cooked() {
+        assert!(square_middle(&rle_tga(4097, 4096)).is_none());
+        assert!(square_middle(&rle_tga(64, 4)).is_some());
     }
 
     #[test]

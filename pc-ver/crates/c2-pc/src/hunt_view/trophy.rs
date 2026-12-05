@@ -1,5 +1,4 @@
-//! The trophy room's keys and prompts, trophy plaques, and the hunter's
-//! kill record.
+//! The trophy room's keys and prompts, and trophy plaques.
 
 use super::*;
 
@@ -10,22 +9,136 @@ pub(super) enum Ask {
     Lock,
 }
 
+/// What a key, a pad button or a tap asks of the trophy room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Act {
+    /// The next free stand, to the left or the right.
+    Move(i32),
+    Remove,
+    Lock,
+    Yes,
+    No,
+}
+
+/// The pad's answer to the trophy room: the D-pad moves the trophy, X
+/// removes, Y locks; with a question up, A is yes and B no.
+pub(super) fn pad_act(pad: &c2_pad::Frame, asking: bool) -> Option<Act> {
+    use c2_pad::Action as P;
+    if asking {
+        return if pad.pressed(P::Run) {
+            Some(Act::Yes)
+        } else if pad.pressed(P::Jump) {
+            Some(Act::No)
+        } else {
+            None
+        };
+    }
+    if pad.pressed(P::Reload) {
+        Some(Act::Move(-1))
+    } else if pad.pressed(P::Rack) {
+        Some(Act::Move(1))
+    } else if pad.pressed(P::NextWeapon) {
+        Some(Act::Remove)
+    } else if pad.pressed(P::Call) {
+        Some(Act::Lock)
+    } else {
+        None
+    }
+}
+
+/// Where the trophy room's buttons go: `(x, y, w, h, act)` in screen
+/// pixels, one row at the top, each as wide as its label needs and tall
+/// enough for a finger (about 11% of the screen's height, which is over
+/// 40 dp on a phone held sideways).
+pub(super) fn button_row(
+    screen: (u32, u32),
+    scale: f32,
+    widths: &[(Act, f32)],
+) -> Vec<(f32, f32, f32, f32, Act)> {
+    let (sw, sh) = (screen.0 as f32, screen.1 as f32);
+    let h = (20.0 * scale).max(sh * 0.11);
+    let gap = 6.0 * scale;
+    let n = widths.len().max(1) as f32;
+    let mut ws: Vec<f32> = widths
+        .iter()
+        .map(|&(_, w)| (w + 16.0 * scale).max(sh * 0.2))
+        .collect();
+    let total = ws.iter().sum::<f32>() + gap * (n - 1.0);
+    let room = sw * 0.96;
+    if total > room {
+        let k = (room - gap * (n - 1.0)) / ws.iter().sum::<f32>();
+        ws.iter_mut().for_each(|w| *w *= k);
+    }
+    let mut x = (sw - ws.iter().sum::<f32>() - gap * (n - 1.0)) / 2.0;
+    let y = 40.0 * scale;
+    widths
+        .iter()
+        .zip(ws)
+        .map(|(&(act, _), w)| {
+            let r = (x, y, w, h, act);
+            x += w + gap;
+            r
+        })
+        .collect()
+}
+
 impl HuntView {
-    /// The trophy room: `[` / `]` move the trophy shown to the next free
-    /// stand that way, R removes it, L locks or unlocks it (both asked
-    /// first: Y / N).
+    /// The trophy room: `[` / `]` or the D-pad move the trophy shown to the
+    /// next free stand that way, R (X) removes it, L (Y) locks or unlocks
+    /// it, both asked first: Y / N (A / B). The buttons at the top take
+    /// taps and clicks.
     pub(super) fn trophy_keys(&mut self, input: &Input) {
-        if let Some(a) = self.ask {
-            if input.pressed(KeyCode::KeyY) {
-                match a {
-                    Ask::Remove => self.hunt.remove_current_trophy(),
-                    Ask::Lock => {
-                        let _ = self.hunt.toggle_lock_current();
+        let asking = self.ask.is_some();
+        let key = |k| input.pressed(k);
+        let mut act = pad_act(&input.pad, asking);
+        if asking {
+            if key(KeyCode::KeyY) {
+                act = Some(Act::Yes);
+            } else if key(KeyCode::KeyN) || key(KeyCode::Escape) {
+                act = Some(Act::No);
+            }
+        } else if key(KeyCode::KeyR) {
+            act = Some(Act::Remove);
+        } else if key(KeyCode::KeyL) {
+            act = Some(Act::Lock);
+        } else if key(KeyCode::BracketLeft) {
+            act = Some(Act::Move(-1));
+        } else if key(KeyCode::BracketRight) {
+            act = Some(Act::Move(1));
+        }
+        let taps = input.taps.iter().copied();
+        let click = (input.clicked && !input.grabbed && !input.touching())
+            .then_some(input.cursor)
+            .flatten();
+        let buttons = self.trophy_buttons(self.screen);
+        for at in taps.chain(click) {
+            if let Some(&(.., a)) = buttons
+                .iter()
+                .find(|&&(x, y, w, h, _)| at.0 >= x && at.0 <= x + w && at.1 >= y && at.1 <= y + h)
+            {
+                act = Some(a);
+            }
+        }
+        if let Some(a) = act {
+            self.trophy_do(a);
+        }
+    }
+
+    /// Does what the trophy room was asked.
+    fn trophy_do(&mut self, act: Act) {
+        if let Some(ask) = self.ask {
+            match act {
+                Act::Yes => {
+                    match ask {
+                        Ask::Remove => self.hunt.remove_current_trophy(),
+                        Ask::Lock => {
+                            let _ = self.hunt.toggle_lock_current();
+                        }
                     }
+                    self.ask = None;
                 }
-                self.ask = None;
-            } else if input.pressed(KeyCode::KeyN) || input.pressed(KeyCode::Escape) {
-                self.ask = None;
+                Act::No => self.ask = None,
+                _ => {}
             }
             return;
         }
@@ -33,52 +146,64 @@ impl HuntView {
             return;
         };
         let locked = self.hunt.room.bodies.get(slot).is_some_and(|b| b.locked());
-        if input.pressed(KeyCode::KeyR) {
-            if locked {
-                self.message = Some(("Locked: L to unlock it first".into(), 3.0));
-            } else {
-                self.ask = Some(Ask::Remove);
+        match act {
+            Act::Remove if locked => {
+                self.message = Some(("Locked: unlock it first".into(), 3.0));
             }
-        }
-        if input.pressed(KeyCode::KeyL) {
-            self.ask = Some(Ask::Lock);
-        }
-        for (key, dir) in [(KeyCode::BracketLeft, -1), (KeyCode::BracketRight, 1)] {
-            if input.pressed(key) && !self.hunt.move_current_trophy(self.view.area(), dir) {
-                self.message = Some(("No free stand that way".into(), 2.0));
+            Act::Remove => self.ask = Some(Ask::Remove),
+            Act::Lock => self.ask = Some(Ask::Lock),
+            Act::Move(dir) => {
+                if !self.hunt.move_current_trophy(self.view.area(), dir) {
+                    self.message = Some(("No free stand that way".into(), 2.0));
+                }
             }
+            Act::Yes | Act::No => {}
         }
     }
 
-    /// This hunt into the hunter's record (`trophy0N.rec`;
-    /// `c2_core::game::Hunt::take_record` says what counts): its kills, the
-    /// hunt for `completed` (left alive), the deploy, rounds and hits, and
-    /// the animals identified through the binoculars.
-    pub(super) fn record_kills(&mut self, completed: bool) {
-        let area = crate::save::area_title(&self.setup.game_dir, self.hunt.area_no);
-        let map = self
-            .setup
-            .map
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let infos = &self.weapon_infos;
-        let weapon = |i: usize| infos.get(i).map_or_else(String::new, |w| w.name.clone());
-        let end = c2_core::game::HuntEnd {
-            completed,
-            map: &map,
-            area: &area,
-            weapon: &weapon,
-        };
-        let Some(lines) = self.hunt.take_record(&end) else {
-            return;
-        };
-        let reg = self.setup.reg;
-        let mut r = crate::save::load_record(reg);
-        lines.apply(&mut r);
-        if let Err(e) = crate::save::store_record(reg, &r) {
-            tracing::error!("{e:#}");
+    /// The buttons' labels name the keys, or the pad's buttons after a pad
+    /// was used.
+    fn trophy_labels(&self) -> Vec<(Act, &'static str)> {
+        if self.ask.is_some() {
+            return if self.pad_last {
+                vec![(Act::Yes, "A  Yes"), (Act::No, "B  No")]
+            } else {
+                vec![(Act::Yes, "Y  Yes"), (Act::No, "N  No")]
+            };
         }
+        if self.hunt.trophy_body.is_none() {
+            return Vec::new();
+        }
+        if self.pad_last {
+            vec![
+                (Act::Move(-1), "Left  Move"),
+                (Act::Move(1), "Right  Move"),
+                (Act::Remove, "X  Remove"),
+                (Act::Lock, "Y  Lock"),
+            ]
+        } else {
+            vec![
+                (Act::Move(-1), "[  Move"),
+                (Act::Move(1), "]  Move"),
+                (Act::Remove, "R  Remove"),
+                (Act::Lock, "L  Lock"),
+            ]
+        }
+    }
+
+    /// The buttons now shown, with their places.
+    fn trophy_buttons(&self, screen: (u32, u32)) -> Vec<(f32, f32, f32, f32, Act)> {
+        if !self.hunt.opts.trophy {
+            return Vec::new();
+        }
+        let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
+        let px = 8.0 * scale;
+        let widths: Vec<_> = self
+            .trophy_labels()
+            .into_iter()
+            .map(|(a, t)| (a, self.hud.label_width(px, t)))
+            .collect();
+        button_row(screen, scale, &widths)
     }
 
     /// A trophy's plaque: its lines of label and value.
@@ -196,40 +321,106 @@ impl HuntView {
         }
     }
 
-    /// The trophy room's question, or its hint.
+    /// The trophy room's question over its buttons.
     pub(super) fn draw_trophy_prompt(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
         if !self.hunt.opts.trophy {
             return;
         }
-        let t = match self.ask {
-            Some(Ask::Remove) => "Remove this trophy?  Y / N".to_string(),
-            Some(Ask::Lock) => {
-                let locked = self
-                    .hunt
-                    .trophy_body
-                    .and_then(|s| self.hunt.room.bodies.get(s))
-                    .is_some_and(|b| b.locked());
-                if locked {
-                    "Unlock this trophy?  Y / N".into()
-                } else {
-                    "Lock this trophy (it can't be removed)?  Y / N".into()
+        let px = 8.0 * scale;
+        let buttons = self.trophy_buttons(screen);
+        let labels = self.trophy_labels();
+        for (&(x, y, w, h, act), (_, t)) in buttons.iter().zip(&labels) {
+            let yes = act == Act::Yes;
+            let fill = if yes { 0.55 } else { 0.7 };
+            out.extend(self.hud.rect(x, y, w, h, [0.0, 0.0, 0.0, fill]));
+            let tw = self.hud.label_width(px, t);
+            let c = if self.ask.is_some() {
+                [0.95, 0.85, 0.2, 1.0]
+            } else {
+                [0.85, 0.85, 0.85, 1.0]
+            };
+            out.extend(
+                self.hud
+                    .label(x + (w - tw) / 2.0, y + (h - px) / 2.0, px, c, t),
+            );
+        }
+        let (Some(ask), Some(&(x, y, ..))) = (self.ask, buttons.first()) else {
+            return;
+        };
+        let locked = self
+            .hunt
+            .trophy_body
+            .and_then(|s| self.hunt.room.bodies.get(s))
+            .is_some_and(|b| b.locked());
+        let q = match ask {
+            Ask::Remove => "Remove this trophy?",
+            Ask::Lock if locked => "Unlock this trophy?",
+            Ask::Lock => "Lock this trophy (it can't be removed)?",
+        };
+        let tw = self.hud.label_width(px, q);
+        let at = (x + 0.0).min(screen.0 as f32 - tw - 8.0 * scale).max(0.0);
+        let h = buttons.first().map_or(0.0, |b| b.3);
+        out.extend(self.hud.rect(
+            at,
+            y + h + 4.0 * scale,
+            tw + 16.0 * scale,
+            20.0 * scale,
+            [0.0, 0.0, 0.0, 0.7],
+        ));
+        out.extend(self.hud.label(
+            at + 8.0 * scale,
+            y + h + 10.0 * scale,
+            px,
+            [0.95, 0.85, 0.2, 1.0],
+            q,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c2_pad::Action as P;
+
+    fn pressed(a: P) -> c2_pad::Frame {
+        let mut f = c2_pad::Frame::default();
+        f.press(a);
+        f
+    }
+
+    #[test]
+    fn the_pad_moves_removes_and_locks_then_answers() {
+        assert_eq!(pad_act(&pressed(P::Reload), false), Some(Act::Move(-1)));
+        assert_eq!(pad_act(&pressed(P::Rack), false), Some(Act::Move(1)));
+        assert_eq!(pad_act(&pressed(P::NextWeapon), false), Some(Act::Remove));
+        assert_eq!(pad_act(&pressed(P::Call), false), Some(Act::Lock));
+        // With a question up only A and B count: the D-pad cannot move.
+        assert_eq!(pad_act(&pressed(P::Run), true), Some(Act::Yes));
+        assert_eq!(pad_act(&pressed(P::Jump), true), Some(Act::No));
+        assert_eq!(pad_act(&pressed(P::Rack), true), None);
+        assert_eq!(pad_act(&pressed(P::Run), false), None);
+    }
+
+    #[test]
+    fn buttons_are_finger_sized_apart_and_on_screen() {
+        let labels = [
+            (Act::Move(-1), 70.0),
+            (Act::Move(1), 70.0),
+            (Act::Remove, 90.0),
+            (Act::Lock, 70.0),
+        ];
+        // A phone held sideways, and a desktop window.
+        for screen in [(1280u32, 540u32), (1920, 1080), (640, 360)] {
+            let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
+            let row = button_row(screen, scale, &labels);
+            assert_eq!(row.len(), 4);
+            for (i, &(x, _, w, h, _)) in row.iter().enumerate() {
+                assert!(x >= 0.0 && x + w <= screen.0 as f32, "{screen:?}");
+                assert!(h >= screen.1 as f32 * 0.11 - 0.01, "{screen:?}");
+                if let Some(&(nx, ..)) = row.get(i + 1) {
+                    assert!(x + w <= nx, "{screen:?} overlap");
                 }
             }
-            None if self.hunt.trophy_body.is_some() => "[ ] move   R remove   L lock".to_string(),
-            None => String::new(),
-        };
-        if t.is_empty() {
-            return;
         }
-        let px = 8.0 * scale;
-        let w = self.hud.label_width(px, &t) + 16.0 * scale;
-        let (x, y) = ((screen.0 as f32 - w) / 2.0, 40.0 * scale);
-        out.extend(self.hud.rect(x, y, w, 20.0 * scale, [0.0, 0.0, 0.0, 0.7]));
-        let c = if self.ask.is_some() {
-            [0.95, 0.85, 0.2, 1.0]
-        } else {
-            [0.8, 0.8, 0.8, 1.0]
-        };
-        out.extend(self.hud.label(x + 8.0 * scale, y + 6.0 * scale, px, c, &t));
     }
 }

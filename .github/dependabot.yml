@@ -24,3 +24,39 @@ updates:
           - "wgpu*"
           - "naga*"
           - "raw-window-handle"
+
+  # The Android app builds the PC frontend, so it takes the same group.
+  - package-ecosystem: cargo
+    directory: /android-ver
+    schedule:
+      interval: weekly
+    groups:
+      gui-graphics:
+        patterns:
+          - "eframe"
+          - "egui*"
+          - "emath"
+          - "ecolor"
+          - "epaint*"
+          - "accesskit*"
+          - "winit"
+          - "wgpu*"
+          - "naga*"
+          - "raw-window-handle"
+
+  # The other workspaces have their own lockfiles.
+  - package-ecosystem: cargo
+    directory: /3ds-ver
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: cargo
+    directory: /wiiu-ver/perf-probe
+    schedule:
+      interval: weekly
+
+  # Packages for the tool tests (tools/requirements-test.txt).
+  - package-ecosystem: pip
+    directory: /tools
+    schedule:
+      interval: weekly

@@ -62,12 +62,13 @@ Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement.
 
 Reports are handled through GitHub's private channel — open a
-[private security advisory](https://github.com/isaiahboland-dotcom/Carnivores-Rust-Rewrite-and-ConsolePorts/security/advisories/new)
+[private security advisory](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/security/advisories/new)
 and mark the title with `[CoC]` so it is routed correctly. If the report
 involves the maintainer directly, contact GitHub Trust & Safety via the
 report-abuse flow on the offending user's profile.
 
-All complaints will be reviewed and investigated promptly and fairly.
+All complaints will be reviewed and investigated promptly and fairly. This is a
+hobby project with one maintainer: expect an acknowledgement within 7 days.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
@@ -133,6 +134,6 @@ at [https://www.contributor-covenant.org/translations][translations].
 
 [homepage]: https://www.contributor-covenant.org
 [v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
-[mozilla-coc]: https://github.com/mozilla/diversity
+[mozilla-coc]: https://github.com/mozilla/inclusion
 [faq]: https://www.contributor-covenant.org/faq
 [translations]: https://www.contributor-covenant.org/translations

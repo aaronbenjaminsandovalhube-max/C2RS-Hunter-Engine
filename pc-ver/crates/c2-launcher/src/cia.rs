@@ -123,7 +123,7 @@ fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
 /// A game's TGA (any case, under its game folder) as RGBA8.
 fn tga(root: &Path, rel: &str) -> Option<(usize, usize, Vec<u8>)> {
     let p = c2_mods::pack::find_path(root, rel)?;
-    let t = c2_formats::tga::parse(&std::fs::read(p).ok()?).ok()?;
+    let t = c2_formats::tga::parse_console(&std::fs::read(p).ok()?).ok()?;
     let px = t
         .pixels
         .iter()
@@ -199,7 +199,7 @@ pub fn game_art(game: &Path) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 /// the APK base) as RGBA8.
 fn phone_png(root: &Path, name: &str) -> Option<(usize, usize, Vec<u8>)> {
     let p = c2_mods::pack::find_path(root, &format!("HUNTDAT/MOBILE/{name}"))?;
-    c2_mods::mobile::decode_png(&std::fs::read(p).ok()?)
+    c2_mods::mobile::decode_png_console(&std::fs::read(p).ok()?)
 }
 
 /// A phone game's interface sprite (`MOBILE/SPRITES.CFG`, in its atlas's
@@ -210,9 +210,8 @@ fn phone_sprite(root: &Path, name: &str) -> Option<(usize, usize, Vec<u8>)> {
     c2_formats::mobile_ui::parse(&std::fs::read_to_string(cfg).ok()?, &mut sprites);
     let s = sprites.get(name)?;
     let (aw, ah, atlas) = phone_png(root, &format!("{}.PNG", s.texture.to_ascii_uppercase()))?;
-    let (x, y) = (s.x.round() as usize, s.y.round() as usize);
-    let (w, h) = (s.w.round() as usize, s.h.round() as usize);
-    if w == 0 || h == 0 || x + w > aw || y + h > ah {
+    let (x, y, w, h) = s.rect_in(aw, ah)?;
+    if w == 0 || h == 0 || y + h > ah {
         return None;
     }
     let mut px = Vec::with_capacity(w * h * 4);
@@ -243,7 +242,13 @@ fn phone_scene(root: &Path, (tw, th): (u32, u32)) -> Option<Vec<u8>> {
     let (w, h, px) = phone_sprite(root, "menu_main_background")?;
     let bh = (w * th as usize / tw as usize).min(h);
     let mut out = scaled(&px, w, (0, (h - bh) / 3, w, bh), (tw, th));
-    if let Some((lw, lh, mut logo)) = phone_sprite(root, "menu_main_logo") {
+    let dw = (tw as usize * 11 / 20).max(1);
+    let rows = |lw: usize, lh: usize| (lh * dw / lw.max(1)).max(1);
+    // A logo is wide. One that would be taller than the picture is not
+    // drawn: scaling it takes `dw * rows` pixels.
+    let logo =
+        phone_sprite(root, "menu_main_logo").filter(|&(lw, lh, _)| rows(lw, lh) <= th as usize);
+    if let Some((lw, lh, mut logo)) = logo {
         // Premultiplied, so the scaled logo's edges don't darken.
         for p in logo.as_chunks_mut::<4>().0 {
             let a = u32::from(p[3]);
@@ -251,8 +256,7 @@ fn phone_scene(root: &Path, (tw, th): (u32, u32)) -> Option<Vec<u8>> {
                 *c = (u32::from(*c) * a / 255) as u8;
             }
         }
-        let dw = (tw as usize * 11 / 20).max(1);
-        let dh = (lh * dw / lw.max(1)).max(1);
+        let dh = rows(lw, lh);
         let small = scaled(&logo, lw, (0, 0, lw, lh), (dw as u32, dh as u32));
         let (ox, oy) = (tw as usize / 32, th as usize / 24);
         for y in 0..dh.min(th as usize - oy) {
@@ -738,5 +742,95 @@ mod tests {
         let _ = std::fs::write(&p, placeholder(ICON));
         assert_eq!(png_size(&p), Some(ICON));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A phone game's folder with one `w` x `h` atlas per `(name, w, h)`.
+    fn phone_game(tag: &str, atlases: &[(&str, u32, u32, [u8; 4])], cfg: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("c2rs-cia-{tag}-{}", std::process::id()));
+        let m = dir.join("HUNTDAT/MOBILE");
+        let _ = std::fs::create_dir_all(&m);
+        let _ = std::fs::write(dir.join("HUNTDAT/_RES.TXT"), "");
+        for &(name, w, h, c) in atlases {
+            let _ = std::fs::write(m.join(name), png(w, h, &c.repeat((w * h) as usize)));
+        }
+        let _ = std::fs::write(m.join("SPRITES.CFG"), cfg);
+        dir
+    }
+
+    fn sprite(name: &str, texture: &str, [x, y, w, h]: [&str; 4]) -> String {
+        format!(
+            "sprite {name} {{\n\ttexture = \"{texture}\"\n\ttc_x = {x}\n\ttc_y = {y}\n\t\
+             tc_width = {w}\n\ttc_height = {h}\n}}\n"
+        )
+    }
+
+    #[test]
+    fn a_sprite_outside_its_atlas_is_left_out() {
+        for rect in [["1", "0", "1e30", "1"], ["0", "1", "1", "1e30"]] {
+            let dir = phone_game(
+                "rect",
+                &[("A.PNG", 4, 4, [0, 0, 0, 255])],
+                &sprite("s", "a", rect),
+            );
+            assert!(phone_sprite(&dir, "s").is_none(), "{rect:?}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_logo_taller_than_the_picture_is_left_out() {
+        let atlases = [
+            ("MENU_01.PNG", 64, 48, [0, 200, 0, 255]),
+            ("MENU_02.PNG", 1, 64, [255, 0, 0, 255]),
+        ];
+        let background = sprite("menu_main_background", "menu_01", ["0", "0", "64", "48"]);
+        // Scaled to the logo's width, a 1 x 64 picture is 45000 rows tall.
+        let logo = sprite("menu_main_logo", "menu_02", ["0", "0", "1", "64"]);
+        let scene = |tag: &str, cfg: String| {
+            let dir = phone_game(tag, &atlases, &cfg);
+            let art = phone_scene(&dir, WIIU_TV);
+            let _ = std::fs::remove_dir_all(&dir);
+            art
+        };
+        let plain = scene("plain", background.clone());
+        assert!(plain.is_some());
+        assert!(
+            scene("tall", background + &logo) == plain,
+            "the logo was drawn"
+        );
+    }
+
+    /// A whole run-length TGA of one colour: under 400 KB for 4097 x 4096.
+    fn rle_tga(w: u16, h: u16) -> Vec<u8> {
+        let mut d = vec![0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        d.extend_from_slice(&w.to_le_bytes());
+        d.extend_from_slice(&h.to_le_bytes());
+        d.extend_from_slice(&[16, 0x20]);
+        for _ in 0..(usize::from(w) * usize::from(h)).div_ceil(128) {
+            d.extend_from_slice(&[0xff, 0x1f, 0x7c]);
+        }
+        d
+    }
+
+    #[test]
+    fn home_menu_art_reads_a_picture_only_up_to_the_consoles_ceiling() {
+        let art = |tag: &str, file: &str, data: Vec<u8>| {
+            let dir = std::env::temp_dir().join(format!("c2rs-cia-{tag}-{}", std::process::id()));
+            let path = dir.join(file);
+            let _ = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
+            let _ = std::fs::write(dir.join("HUNTDAT/_RES.TXT"), "");
+            let _ = std::fs::write(&path, data);
+            let art = (game_art(&dir), wiiu_art(&dir));
+            let _ = std::fs::remove_dir_all(&dir);
+            art
+        };
+        // The game's menu picture.
+        let menu = "HUNTDAT/MENU/MENUM.TGA";
+        let ((icon, banner), wiiu) = art("menu", menu, rle_tga(4097, 4096));
+        assert!(icon.is_none() && banner.is_none() && wiiu.is_none());
+        // A phone game's pictures, here its app icon.
+        let solid = png(4097, 4096, &vec![255; 4097 * 4096 * 4]);
+        let ((icon, _), _) = art("icon", "HUNTDAT/MOBILE/ICON.PNG", solid);
+        assert!(icon.is_none());
     }
 }

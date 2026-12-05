@@ -95,3 +95,26 @@ fn observer_hunt_masks_the_saved_accessories() {
         assert!(o.radar, "the radar stays (observer {observer})");
     }
 }
+
+/// `AddDeadBody` clears `ExitTime` ("Transportation cancelled."): a hunter
+/// killed while waiting to be evacuated dies as at any other time.
+#[test]
+fn death_cancels_the_evacuation() {
+    let (area, mut h, car) = setup(false);
+    let cars = [None, Some(&car)];
+    let mut out = Vec::new();
+    h.press_escape();
+    h.confirm_exit();
+    h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    h.kill_hunter(&area, Some(0), 0, false, &mut out);
+    // Past the countdown: the hunt goes on with the death camera.
+    for _ in 0..500 {
+        h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    }
+    assert_eq!(h.outcome(), None, "the countdown ended with the hunter");
+    assert!(!h.show_exit(), "the prompt comes 6 s after the death");
+    for _ in 0..800 {
+        h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    }
+    assert_eq!(h.outcome(), Some(crate::game::Outcome::Died));
+}

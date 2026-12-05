@@ -31,6 +31,8 @@ pub trait Scene {
     /// Rewrites this frame's input before [`Scene::update`] (the hunt's
     /// on-screen touch buttons become pad actions).
     fn before_update(&mut self, _input: &mut Input) {}
+    /// The app is being suspended or closed: keep what would be lost.
+    fn suspend(&mut self) {}
     /// The scene takes typed text now (Android shows its keyboard).
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     fn wants_text(&self) -> bool {

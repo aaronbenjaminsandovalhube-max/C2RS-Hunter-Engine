@@ -31,6 +31,23 @@ pub const GUN_FAR: f32 = 4096.0;
 pub fn gun_clip_z(depth: f32) -> f32 {
     GUN_FAR / (GUN_FAR - GUN_NEAR) * (depth - GUN_NEAR)
 }
+/// Clip-space x and y per unit of view-model x/depth and y/depth. A gun is
+/// drawn with the world's camera (0.75, 1.333). The scope or binocular
+/// frame is modelled for the original's 4:3 camera (`CameraW` = 1.25
+/// `VideoCX`, tan 0.8 across and 0.6 down, times 3 in optic mode), whose
+/// view is the whole screen: its edge texels reach the screen's edges
+/// there, so it uses those scales (1.25 and 1/0.6 per zoom) whatever the
+/// screen's shape, and never less than the original's 3x so a dialect
+/// gun's smaller zoom still covers the view. Through the world's wider
+/// camera the frame filled about 84% of the screen.
+pub fn gun_ndc_scale(optic: bool, zoom: f32) -> (f32, f32) {
+    if optic {
+        let z = zoom.max(3.0);
+        (1.25 * z, z / 0.6)
+    } else {
+        (0.75 * zoom, 1.333 * zoom)
+    }
+}
 /// Snowflakes at most (the 3DS's).
 const SNOW_MAX: usize = 300;
 
@@ -75,7 +92,7 @@ pub struct HuntChoice {
     /// Roaming add-ons listed among the animals; off, they only roam
     /// their own maps (as their makers meant).
     pub all_huntable: u32,
-    /// "Secret dinos on radar" (`c2_core::game::radar`): on by default.
+    /// "Show secret dinosaurs on radar" (`c2_core::game::radar`): off by default.
     pub secret_radar: u32,
     /// Experimental visual day/night cycle (Wii U only).
     pub dynamic_time: u32,
@@ -162,7 +179,7 @@ impl Default for HuntChoice {
             teleport: 0,
             hints: 0,
             all_huntable: 0,
-            secret_radar: 1,
+            secret_radar: 0,
             dynamic_time: 0,
             night_vision: 0,
             flashlight: 0,
@@ -248,7 +265,7 @@ fn pcm(install: &Install, path: &str) -> Vec<u8> {
 }
 
 fn picture(install: &Install, path: &str) -> Option<Picture> {
-    let p = c2_formats::tga::parse(&install.vfs.read(path).ok()?).ok()?;
+    let p = c2_formats::tga::parse_console(&install.vfs.read(path).ok()?).ok()?;
     (p.width > 0 && p.height > 0).then_some(p)
 }
 
@@ -270,6 +287,8 @@ fn lock_field(c: &mut HuntChoice, l: c2_formats::rules::Lock) -> Option<&mut u32
         Lock::DynamicTime => &mut c.dynamic_time,
         Lock::MultiAmmo => &mut c.multi_ammo,
         Lock::AdvancedObserver => &mut c.free_observer,
+        Lock::Blood => &mut c.blood,
+        Lock::DeathAnimation => &mut c.death_anim,
         Lock::SecretDinos | Lock::SurvivalBudget => return None,
     })
 }
@@ -283,6 +302,16 @@ pub fn apply_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
         }
     }
     c.time = r.allowed_time(c.time as usize) as u32;
+}
+
+/// The locks that hold in every mode, the trophy room and survival
+/// included: blood and the death animation.
+pub fn apply_content_locks(c: &mut HuntChoice, r: &c2_formats::rules::Rules) {
+    for l in c2_formats::rules::Lock::CONTENT {
+        if let (Some(v), Some(f)) = (r.lock(l), lock_field(c, l)) {
+            *f = u32::from(v != 0);
+        }
+    }
 }
 
 /// `c` with the locked settings back at the player's own (`own`), for the
@@ -330,6 +359,7 @@ pub fn load_error_text(status: i32) -> String {
 /// survival's fixed area, weapon and kit.
 fn effective(install: &Install, choice: &HuntChoice) -> Result<HuntChoice, i32> {
     let mut fixed = *choice;
+    apply_content_locks(&mut fixed, &install.inst);
     if choice.mode == MODE_HUNT {
         apply_locks(&mut fixed, &install.inst);
     }
@@ -786,4 +816,44 @@ pub fn actor_visible(pos: [f32; 3], radius: f32, eye: [f32; 3], yaw: f32, pitch:
 pub fn configure(hunt: &mut Hunt, disabled: u32) {
     hunt.opts.blood = disabled & 1 == 0;
     hunt.opts.death_anim = disabled & 2 == 0;
+}
+
+#[cfg(test)]
+mod scope_frame_tests {
+    use super::gun_ndc_scale;
+
+    /// The original's projection of a frame vertex at 4:3 (640x480):
+    /// `VideoCX - x / z * CameraW`, as a fraction of the half screen.
+    fn original(x: f32, y: f32, z: f32) -> (f32, f32) {
+        let (w, h, cx, cy) = (640.0f32, 480.0f32, 320.0f32, 240.0f32);
+        let cam_w = cx * 1.25 * 3.0;
+        let cam_h = cam_w * (h * 1.3333 / w);
+        (x / z * cam_w / cx, y / z * cam_h / cy)
+    }
+
+    #[test]
+    fn frame_matches_original_screen_extent() {
+        let (kx, ky) = gun_ndc_scale(true, 3.0);
+        for (x, y, z) in [(30.0, 20.0, 40.0), (-12.0, 9.0, 25.0), (7.0, -50.0, 60.0)] {
+            let (ox, oy) = original(x, y, z);
+            assert!((x * kx / z - ox).abs() < 1e-3 * ox.abs().max(1.0));
+            assert!((y * ky / z - oy).abs() < 1e-3 * oy.abs().max(1.0));
+        }
+    }
+
+    #[test]
+    fn frame_covers_screen_at_any_zoom() {
+        // A frame vertex the original puts on the screen edge stays on or
+        // past it, also for a dialect gun zooming less than 3x or more.
+        let (ex, ey) = original(1.0, 1.0, 1.0);
+        for zoom in [1.0f32, 1.5, 3.0, 6.0] {
+            let (kx, ky) = gun_ndc_scale(true, zoom);
+            assert!(kx >= ex * 0.999 && ky >= ey * 0.999, "zoom {zoom}");
+        }
+    }
+
+    #[test]
+    fn plain_gun_keeps_world_camera() {
+        assert_eq!(gun_ndc_scale(false, 1.0), (0.75, 1.333));
+    }
 }

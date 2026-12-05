@@ -3,6 +3,7 @@
 //! show and change the same value: the DHC OS terminal. Only the key
 //! changed is touched; every other line is kept as it is.
 
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -55,10 +56,22 @@ pub fn flag(key: &str) -> bool {
     })
 }
 
-/// Sets the switch `key` in the game's settings file.
+/// Sets the switch `key` in the game's settings file. A file that is there
+/// and can't be read is left as it is: writing the one key over it would
+/// lose every other setting.
 pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
     let p = path();
-    let text = std::fs::read_to_string(&p).unwrap_or_default();
+    let text = match std::fs::read_to_string(&p) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            return Err(format!(
+                "{} can't be read ({e}), so it was left as it is. Correct it or move it away, \
+                 then set the switch again.",
+                p.display()
+            ))
+        }
+    };
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

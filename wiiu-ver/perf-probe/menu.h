@@ -2,6 +2,7 @@
  * own resolution; C feeds them input and shows the result. */
 
 #include "hunt_choice.h"
+#include "hunt_screen.h"
 /* HuntChoice.mode (hunt_setup.rs MODE_*). */
 enum { MODE_HUNT = 0, MODE_SURVIVAL = 1, MODE_TROPHY = 2 };
 /* c2_move_tick input bits beyond movement (lib.rs): + (exit prompt), A / B /
@@ -16,8 +17,7 @@ enum { IN_CALL_SHIFT = 26, IN_NIGHT_VISION = 1024, IN_FLASHLIGHT = 2048 };
 enum { IN_AMMO_SWITCH = 1 << 16, IN_TIME_STOP = 1 << 17 };
 /* A tap on the GamePad's weapon strip: the gun's firing mode (lib.rs MODE_SWITCH). */
 enum { IN_MODE_SWITCH = 1 << 19 };
-/* The hunter's files (menu.rs PROFILE_*). */
-enum { PROFILE_SAVE = 0, PROFILE_RECORD = 1 };
+/* The hunter's files (menu.rs PROFILE_*), for the logs. */
 static const char *profile_files[2] = {"trophy00.sav", "trophy00.rec"};
 /* Button edges for c2_menu_input (menu.rs `button`). */
 enum { MENU_UP = 1, MENU_DOWN = 2, MENU_LEFT = 4, MENU_RIGHT = 8, MENU_A = 16, MENU_B = 32,
@@ -38,8 +38,20 @@ extern void c2_menu_choice(void *, HuntChoice *);
 extern void c2_menu_draw(void *, uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t);
 extern void c2_menu_drawn(void *);
 extern uint32_t c2_menu_tick(void *);
-extern void c2_menu_load_profile(void *, uint32_t, const uint8_t *, uint32_t);
-extern uint32_t c2_menu_profile(void *, uint32_t, uint8_t *, uint32_t);
+/* Read and write the hunter's files (hunt_end_ffi.rs): a bit per file that
+ * couldn't be, by PROFILE_*. */
+extern uint32_t c2_profile_load(void *);
+extern uint32_t c2_profile_save(void *);
+/* Before the SD card is released: what couldn't be written is tried once more,
+ * else kept in a recovery copy. */
+extern void c2_profile_close(void *);
+/* The DHC OS screens (hunt_screen.h): whether this hunt has them; a frame of
+ * them, after the ticks (simulation, menu, MENU_* edges, a button down, a
+ * finger down, its 854x480 place, the frame's ms); and the last try at an
+ * unsaved hunt. */
+extern uint32_t c2_hunt_screens_on(void *);
+extern uint32_t c2_hunt_screens(void *, void *, uint32_t, uint32_t, uint32_t, float, float, uint32_t);
+extern void c2_hunt_screens_close(void *, void *);
 /* The hunt overlay: 1024x1024 texture, up to 13 quads of 6 vertices; flags
  * bit 0 shows the map (R). */
 enum { OVERLAY_QUADS = 13, OVERLAY_MAP = 1 };

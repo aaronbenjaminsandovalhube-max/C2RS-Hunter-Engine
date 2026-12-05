@@ -26,13 +26,17 @@ use super::{
 const RUN: usize = 0;
 const WALK: usize = 1;
 const SCREAM: usize = 2;
-const SWIM: usize = 3;
+pub(super) const SWIM: usize = 3;
 const SEE: usize = 4;
 const SEE1: usize = 5;
 pub(super) const SMEL: usize = 6;
 const SMEL1: usize = 7;
 pub const DIE: usize = 8;
-const EAT: usize = 9;
+pub(super) const EAT: usize = 9;
+/// Swims in water deeper than this, this far under the surface (both times
+/// scale).
+pub(super) const SWIM_DEPTH: f32 = 560.0;
+pub(super) const SWIM_BELOW: f32 = 540.0;
 
 pub fn animate(c: &mut Character, index: usize, sp: &Species, ctx: &mut Ctx<'_>) {
     let dt = ctx.dt;
@@ -60,7 +64,7 @@ pub fn animate(c: &mut Character, index: usize, sp: &Species, ctx: &mut Ctx<'_>)
             continue;
         }
         if area.land_up_h(c.pos[0], c.pos[2]) - area.land_height(c.pos[0], c.pos[2])
-            > 560.0 * c.scale
+            > SWIM_DEPTH * c.scale
         {
             c.state_f |= CS_ON_WATER;
         } else {
@@ -227,7 +231,7 @@ pub fn animate(c: &mut Character, index: usize, sp: &Species, ctx: &mut Ctx<'_>)
     c.move_character(area, mx, mz, false);
 
     if c.state_f & CS_ON_WATER != 0 {
-        c.pos[1] = area.land_up_h(c.pos[0], c.pos[2]) - 540.0 * c.scale;
+        c.pos[1] = area.land_up_h(c.pos[0], c.pos[2]) - SWIM_BELOW * c.scale;
         c.beta /= 2.0;
         c.tggamma = 0.0;
     } else {

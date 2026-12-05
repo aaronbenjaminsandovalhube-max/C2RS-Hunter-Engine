@@ -135,7 +135,8 @@ impl HuntView {
 
     /// Keys, the pad and the buttons. True when a tap or click landed on a
     /// button (it doesn't fire the weapon too).
-    pub(super) fn update_lights(&mut self, input: &Input) -> bool {
+    pub(super) fn update_lights(&mut self, input: &Input, dt: f32) -> bool {
+        let clicked = self.light_cycle_clicked(input, dt);
         if !self.lights_live() {
             return false;
         }
@@ -147,7 +148,7 @@ impl HuntView {
         if owned.1 && input.pressed(KeyCode::KeyL) {
             lit = toggle(lit, Light::Torch);
         }
-        if (owned.0 || owned.1) && input.pad.pressed(c2_pad::Action::Recenter) {
+        if (owned.0 || owned.1) && clicked {
             lit = cycle(lit, owned);
         }
         // A free pointer's click, or a touch anywhere.
@@ -182,6 +183,7 @@ impl HuntView {
         let owned = self.owned();
         match (pad, owned) {
             (_, (false, false)) => Vec::new(),
+            (true, _) if self.sway_on() => vec![("R stick tap".into(), "Lights")],
             (true, _) => vec![("R stick click".into(), "Lights")],
             (false, _) => [(owned.0, "N", "Night vision"), (owned.1, "L", "Flashlight")]
                 .into_iter()

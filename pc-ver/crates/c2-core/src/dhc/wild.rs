@@ -12,6 +12,17 @@ use c2_formats::res_txt::{c_atof, c_atoi, ResTxt};
 
 use super::guide::{Find, Unlisted};
 
+/// One ambient or aquatic character of a game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Animal {
+    /// Its place in the game's `characters`.
+    pub index: usize,
+    pub name: String,
+    pub kind: Find,
+    /// The areas it may turn up on.
+    pub areas: Vec<usize>,
+}
+
 fn unquote(s: &str) -> String {
     s.trim().trim_matches('\'').trim().to_string()
 }
@@ -24,6 +35,12 @@ fn unquote(s: &str) -> String {
 /// aquatic animal is an aquatic dinosaur when it is worth points anywhere,
 /// else an aquatic ambient.
 pub fn wildlife(res: &ResTxt, areas: &[Option<u32>]) -> Vec<Unlisted> {
+    by_name(animals(res, areas))
+}
+
+/// [`wildlife`] before its names are joined: one entry per character, with
+/// its own kind and areas.
+pub fn animals(res: &ResTxt, areas: &[Option<u32>]) -> Vec<Animal> {
     let raw = res.section("characters").map_or(&[][..], |s| &s.blocks[..]);
     let dialect = c2_formats::mee::is_dialect(res);
     let tables: Vec<Vec<Tables>> = if dialect {
@@ -47,7 +64,7 @@ pub fn wildlife(res: &ResTxt, areas: &[Option<u32>]) -> Vec<Unlisted> {
     } else {
         Vec::new()
     };
-    let mut out: Vec<Unlisted> = Vec::new();
+    let mut out: Vec<Animal> = Vec::new();
     for (i, b) in raw.iter().enumerate() {
         let ai = b.get(&["ai"]).map_or(0, c_atoi);
         let name = unquote(b.get(&["name"]).unwrap_or_default());
@@ -80,22 +97,39 @@ pub fn wildlife(res: &ResTxt, areas: &[Option<u32>]) -> Vec<Unlisted> {
         let Some(kind) = Find::of_wild(ai, score) else {
             continue;
         };
-        match out.iter_mut().find(|u| u.name.eq_ignore_ascii_case(&name)) {
+        out.push(Animal {
+            index: i,
+            name,
+            kind,
+            areas: here,
+        });
+    }
+    out
+}
+
+/// `animals` as the guide lists them: each name once, in their order.
+pub fn by_name(animals: Vec<Animal>) -> Vec<Unlisted> {
+    let mut out: Vec<Unlisted> = Vec::new();
+    for a in animals {
+        match out
+            .iter_mut()
+            .find(|u| u.name.eq_ignore_ascii_case(&a.name))
+        {
             Some(u) => {
-                for a in here {
-                    if !u.areas.contains(&a) {
-                        u.areas.push(a);
+                for area in a.areas {
+                    if !u.areas.contains(&area) {
+                        u.areas.push(area);
                     }
                 }
                 // Worth points as any of its entries: an aquatic dinosaur.
-                if kind == Find::Aquatic {
+                if a.kind == Find::Aquatic {
                     u.kind = Find::Aquatic;
                 }
             }
             None => out.push(Unlisted {
-                name,
-                areas: here,
-                kind,
+                name: a.name,
+                areas: a.areas,
+                kind: a.kind,
             }),
         }
     }

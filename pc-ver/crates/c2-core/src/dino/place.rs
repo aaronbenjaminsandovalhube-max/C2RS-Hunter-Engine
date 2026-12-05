@@ -889,7 +889,11 @@ impl Herd {
                 Some(TrophyPlace::Spot(t)) => self.trophy_spots[t].clone(),
                 Some(TrophyPlace::Stand(l)) => {
                     let (lx, lz) = landings[l];
-                    let alpha = libm::atan2f(cz - f32::from(lz), cx - f32::from(lx));
+                    let alpha = if area.trophy_start.is_some() {
+                        inward_alpha(landings, l)
+                    } else {
+                        libm::atan2f(cz - f32::from(lz), cx - f32::from(lx))
+                    };
                     c2_formats::mee::TrophySpot {
                         pos: l,
                         alpha: alpha.to_degrees(),
@@ -926,7 +930,13 @@ impl Herd {
             };
             c.reset(sp, rng, 128);
             c.pos = [x, y, z];
-            c.alpha = deg(spot.alpha);
+            // A phone room's walls are the stands' own: a spot table made for
+            // another room's layout (its facings) must not turn them aside.
+            c.alpha = if area.trophy_start.is_some() {
+                inward_alpha(landings, spot.pos)
+            } else {
+                deg(spot.alpha)
+            };
             // The plaque shows 2.5 cells ahead of the nose (`process_trophy`),
             // so the look follows the facing set here, not the one `reset` saw.
             (c.lookx, c.lookz) = (c.alpha.cos(), c.alpha.sin());
@@ -948,5 +958,33 @@ impl Herd {
             }
             self.chars.push(c);
         }
+    }
+}
+
+/// The facing (radians, `(cos, sin)` over x, z) of the stand `at` in a walled
+/// room: straight in from the wall it stands against, as the original ring's
+/// rows do (`PlaceTrophy`), rather than toward the middle (a stand near a
+/// corner would look sideways along the row). The wall is the one the stand is
+/// proportionally furthest toward.
+fn inward_alpha(landings: &[(u16, u16)], at: usize) -> f32 {
+    use core::f32::consts::PI;
+    let Some(&(lx, lz)) = landings.get(at) else {
+        return 0.0;
+    };
+    let (mut x0, mut x1, mut z0, mut z1) = (u16::MAX, 0, u16::MAX, 0);
+    for &(x, z) in landings {
+        (x0, x1, z0, z1) = (x0.min(x), x1.max(x), z0.min(z), z1.max(z));
+    }
+    let (cx, cz) = (
+        (f32::from(x0) + f32::from(x1)) / 2.0,
+        (f32::from(z0) + f32::from(z1)) / 2.0,
+    );
+    let dx = (f32::from(lx) - cx) / ((f32::from(x1) - f32::from(x0)) / 2.0).max(1.0);
+    let dz = (f32::from(lz) - cz) / ((f32::from(z1) - f32::from(z0)) / 2.0).max(1.0);
+    match (dz.abs() >= dx.abs(), dx > 0.0, dz > 0.0) {
+        (true, _, true) => PI * 1.5,
+        (true, _, false) => PI / 2.0,
+        (false, true, _) => PI,
+        (false, false, _) => 0.0,
     }
 }

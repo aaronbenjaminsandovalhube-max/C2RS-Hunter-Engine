@@ -1,0 +1,49 @@
+name: Feature Request
+description: Suggest a new feature or an improvement. Crashes and wrong behaviour belong in a Bug Report.
+title: "[FEATURE]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for new features and changes. If something crashes, looks wrong or differs from
+        the original game, use the **Bug Report** form instead. Do not include private information,
+        SDK files, original game assets or mod files.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem or the gap, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behaviour
+      description: How should it work? Name the platform, mod or recipe if it applies.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - All platforms
+        - Windows (PC)
+        - Linux (PC / Steam Deck)
+        - macOS
+        - Android
+        - Nintendo 3DS / 2DS (homebrew)
+        - Wii U (homebrew)
+        - PC VR (OpenXR)
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Verification
+      options:
+        - label: I have searched existing issues and the roadmap for duplicates.
+          required: true
+        - label: This is not a bug (a bug goes in the Bug Report form).
+          required: true

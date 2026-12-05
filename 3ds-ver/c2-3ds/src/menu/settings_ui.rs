@@ -55,6 +55,8 @@ impl Tog {
             Tog::MultiAmmo => Some(Lock::MultiAmmo),
             Tog::FreeObserver => Some(Lock::AdvancedObserver),
             Tog::SecretRadar => Some(Lock::SecretRadar),
+            Tog::Blood => Some(Lock::Blood),
+            Tog::DeathAnim => Some(Lock::DeathAnimation),
             _ => None,
         }
     }
@@ -68,7 +70,7 @@ impl Tog {
             Tog::Hints => "Hints",
             Tog::Dhc => "DHC terminal",
             Tog::AllHuntable => "All dinos",
-            Tog::SecretRadar => "Secret radar",
+            Tog::SecretRadar => "Secret dinos radar",
             Tog::Test => "Test points",
             Tog::MultiAmmo => "Multi ammo",
             Tog::FreeObserver => "Adv observer",
@@ -169,9 +171,10 @@ impl Menu {
             Item::Clear => {
                 if self.clear_armed {
                     let n = c2_core::profile::clear_unlocked(&mut self.save);
-                    self.message = Some(match crate::save::store(&self.save) {
-                        Ok(()) => format!("{n} trophies removed"),
-                        Err(e) => format!("save failed: {e}"),
+                    self.message = Some(if crate::save::store(&self.save) {
+                        format!("{n} trophies removed")
+                    } else {
+                        format!("{n} trophies removed, not saved yet")
                     });
                 }
                 self.clear_armed = !self.clear_armed;

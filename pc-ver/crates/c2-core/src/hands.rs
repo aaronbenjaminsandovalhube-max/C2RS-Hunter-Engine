@@ -196,7 +196,7 @@ impl HandMask {
                 Rule::Drop(Part::Owner(o)) => owners.push(o),
                 Rule::Drop(Part::Piece(p)) => drop_pieces.push(p),
                 Rule::Keep(Part::Piece(p)) => keep_pieces.push(p),
-                Rule::Keep(Part::Owner(_)) | Rule::KeepAll => {}
+                Rule::Keep(Part::Owner(_)) | Rule::KeepAll | Rule::MenuArt => {}
             }
         }
         owners.retain(|o| !rules.contains(&Rule::Keep(Part::Owner(*o))));

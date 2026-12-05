@@ -13,6 +13,8 @@ use winit::window::{Window, WindowId};
 use crate::gpu::{Frame, Gpu, Target};
 use crate::input::Input;
 use crate::pad_cursor::PadCursor;
+use crate::save::{pending, recovery};
+use crate::save_notice::SaveNotice;
 use crate::scene::{render_with, MakeScene, Scene};
 
 struct Running {
@@ -26,6 +28,7 @@ struct Running {
     last: Instant,
     pads: c2_pad::Pads,
     pad_cursor: PadCursor,
+    save_notice: SaveNotice,
     /// The cursor was freed for a prompt (and is grabbed again after it).
     freed: bool,
 }
@@ -46,6 +49,12 @@ fn grab(window: &Window, on: bool) -> bool {
     ok
 }
 
+/// Whether a left click captures the pointer: the scene wants it captured
+/// and isn't showing something to click.
+fn captures_click(grabbed: bool, wants: bool, frees: bool) -> bool {
+    !grabbed && wants && !frees
+}
+
 struct App {
     make: Option<MakeScene>,
     running: Option<Running>,
@@ -60,7 +69,11 @@ pub fn run(make: MakeScene) -> Result<()> {
         running: None,
         error: None,
     };
-    event_loop.run_app(&mut app)?;
+    let ran = event_loop.run_app(&mut app);
+    // The scene closes first, so what it holds is queued for the last try.
+    drop(app.running.take());
+    pending::lock(pending::queue()).last_try(&recovery::places());
+    ran?;
     app.error.map_or(Ok(()), Err)
 }
 
@@ -94,6 +107,7 @@ impl App {
         let scene = make(&gpu)?;
         window.set_title(&scene.title());
         let pad_cursor = PadCursor::new(&gpu);
+        let save_notice = SaveNotice::new(&gpu);
         let mut input = Input::default();
         if scene.grab_cursor() {
             input.grabbed = grab(&window, true);
@@ -107,6 +121,7 @@ impl App {
             input,
             last: Instant::now(),
             pad_cursor,
+            save_notice,
             freed: false,
             pads: {
                 let pads = c2_pad::Pads::new();
@@ -135,8 +150,17 @@ impl ApplicationHandler for App {
     /// Android takes the window (and its surface) away while paused.
     fn suspended(&mut self, _el: &ActiveEventLoop) {
         if let Some(r) = &mut self.running {
+            r.scene.suspend();
+            pending::lock(pending::queue()).suspended(&recovery::places());
             r.target = None;
             r.input.release_all();
+        }
+    }
+
+    /// The window was closed, or the game left.
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        if let Some(r) = &mut self.running {
+            r.scene.suspend();
         }
     }
 
@@ -200,7 +224,13 @@ impl ApplicationHandler for App {
                 r.input.dragging = down;
                 r.input.mouse_down = down;
                 r.input.clicked |= down;
-                if down && !r.input.grabbed && r.scene.grab_cursor() {
+                if down
+                    && captures_click(
+                        r.input.grabbed,
+                        r.scene.grab_cursor(),
+                        r.scene.free_cursor(),
+                    )
+                {
                     r.input.grabbed = grab(&r.window, true);
                 }
             }
@@ -247,6 +277,7 @@ impl ApplicationHandler for App {
                     r.input.grabbed = grab(&r.window, r.scene.grab_cursor());
                 }
                 r.pad_cursor.after_frame(&mut r.input);
+                r.save_notice.tick(dt);
                 let Some(Target::Window { surface, config }) = &r.target else {
                     return;
                 };
@@ -260,13 +291,16 @@ impl ApplicationHandler for App {
                     _ => return,
                 };
                 let view = tex.texture.create_view(&Default::default());
-                let pointer = &mut r.pad_cursor;
+                let (notice, pointer) = (&mut r.save_notice, &mut r.pad_cursor);
                 render_with(
                     &r.gpu,
                     r.scene.as_mut(),
                     &view,
                     &r.frame,
-                    &mut |gpu, pass, size| pointer.draw(gpu, pass, size),
+                    &mut |gpu, pass, size| {
+                        notice.draw(gpu, pass, size);
+                        pointer.draw(gpu, pass, size);
+                    },
                 );
                 if r.scene.wants_exit() {
                     el.exit();
@@ -297,5 +331,18 @@ impl ApplicationHandler for App {
         if let Some(r) = &self.running {
             r.window.request_redraw();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::captures_click;
+
+    #[test]
+    fn a_click_on_a_screen_that_freed_the_pointer_does_not_take_it_back() {
+        assert!(captures_click(false, true, false), "back into the hunt");
+        assert!(!captures_click(false, true, true), "a button to click");
+        assert!(!captures_click(true, true, false));
+        assert!(!captures_click(false, false, false));
     }
 }

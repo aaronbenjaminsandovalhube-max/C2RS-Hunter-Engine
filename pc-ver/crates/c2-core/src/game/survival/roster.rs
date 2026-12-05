@@ -1,8 +1,10 @@
 //! Roster eligibility for the rewritten survival modes.
 
-use super::{Arena, SurvivalKind, SurvivalOptions};
+use super::script::{self, WaveSetup};
+use super::{Arena, SurvivalKind, SurvivalOptions, WaveList};
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
+use c2_formats::rules::{SurvivalAnimals, SurvivalWaves};
 
 use crate::{
     dino::{ai, mee, Species},
@@ -38,8 +40,15 @@ pub fn classic_identity(name: &str, file: &str) -> bool {
         .any(|(n, f)| name.trim().eq_ignore_ascii_case(n) && file.trim().eq_ignore_ascii_case(f))
 }
 
+/// A water animal (fish, Mosasaurus, Ichthyosaur): survival is on land, so
+/// none is sent.
+fn aquatic(sp: &Species) -> bool {
+    let ai_id = sp.mee.as_ref().map_or_else(|| sp.runs_as(), |m| m.ai);
+    mee::is_fish(ai_id) || ai_id == mee::mee_ai::ICTH
+}
+
 fn can_attack(sp: &Species) -> bool {
-    if sp.ani_time.is_empty() {
+    if sp.ani_time.is_empty() || aquatic(sp) {
         return false;
     }
     match &sp.mee {
@@ -105,28 +114,106 @@ impl SurvivalOptions {
     }
 
     /// Whether the initial budget can buy at least one loaded animal (with
-    /// the floor: whether the roster has one and a wave may hold it).
+    /// the floor: whether the roster has one and a wave may hold it). A
+    /// script: whether one of its waves has an animal.
     pub fn budget_ready(&self) -> bool {
-        self.max_wave > 0 && self.roster.iter().any(|(_, c)| *c <= self.initial_budget())
+        self.max_wave > 0
+            && match self.waves {
+                WaveList::Budget => self.roster.iter().any(|(_, c)| *c <= self.initial_budget()),
+                WaveList::Scripted => !self.script.is_empty(),
+            }
+    }
+
+    /// The survival `kind` for a hunt as the game was set up before the
+    /// launcher's survival setup ([`WaveSetup::default`]): the consoles'.
+    pub fn pick(hunt: &Hunt, kind: SurvivalKind, max_wave: usize) -> Self {
+        Self::pick_with(hunt, kind, max_wave, &WaveSetup::default())
     }
 
     /// The survival `kind` for a hunt: every loaded animal that can attack
-    /// and has a menu price (Classic: the stock animals only), from Mount
-    /// Ravan's ravine, with unlimited ammunition.
-    pub fn pick(hunt: &Hunt, kind: SurvivalKind, max_wave: usize) -> Self {
+    /// and has a menu price (Classic: the stock animals only; Modded and
+    /// Hardcore: those `setup` lets in), from Mount Ravan's ravine, with
+    /// unlimited ammunition. Classic follows the built-in script and has
+    /// its own hunter and shotgun; the others buy their waves with points or
+    /// follow `setup`'s script (the built-in list without one), matched by
+    /// name in their roster.
+    pub fn pick_with(hunt: &Hunt, kind: SurvivalKind, max_wave: usize, setup: &WaveSetup) -> Self {
+        let classic = kind == SurvivalKind::Classic;
+        let species = &hunt.herd.species;
+        let roster = roster(species, kind, setup.animals);
+        let waves = if classic || setup.waves == SurvivalWaves::Scripted {
+            WaveList::Scripted
+        } else {
+            WaveList::Budget
+        };
+        let script = match waves {
+            WaveList::Budget => Vec::new(),
+            WaveList::Scripted => {
+                let builtin;
+                let lines = match setup.script.as_deref().filter(|_| !classic) {
+                    Some(s) => s,
+                    None => {
+                        builtin =
+                            c2_formats::survival_waves::parse(c2_formats::survival_waves::DEFAULT);
+                        &builtin
+                    }
+                };
+                let find = |name: &str| {
+                    roster.iter().map(|&(i, _)| i).find(|&i| {
+                        species
+                            .get(i)
+                            .is_some_and(|sp| sp.info.name.trim().eq_ignore_ascii_case(name))
+                    })
+                };
+                let mut unknown = Vec::new();
+                let s = script::resolve(lines, find, &mut unknown);
+                #[cfg(feature = "std")]
+                for name in &unknown {
+                    tracing::warn!(
+                        animal = %name,
+                        "survival waves: no such animal in this survival's roster; skipped"
+                    );
+                }
+                s
+            }
+        };
         Self {
             kind,
-            roster: roster(&hunt.herd.species, kind),
+            roster,
+            script,
             max_wave,
             unlimited: true,
             arena: Arena::ravine(),
             starting_budget: 0,
+            waves,
+            classic_hunter: classic,
         }
     }
 }
 
-/// The animals survival `kind` may send (character types) with their prices.
-pub fn roster(species: &[Species], kind: SurvivalKind) -> Vec<(usize, u32)> {
+/// The model file a species' stock identity is checked by: a variant
+/// member's own file name.
+fn identity_file(sp: &Species) -> &str {
+    if sp.variant.is_some() {
+        sp.info.file.rsplit('/').next().unwrap_or(&sp.info.file)
+    } else {
+        &sp.info.file
+    }
+}
+
+/// The animals survival `kind` may send (character types) with their
+/// prices. Classic: the stock animals; Modded and Hardcore: those of
+/// `animals` (stock, installed non-stock, or both).
+pub fn roster(
+    species: &[Species],
+    kind: SurvivalKind,
+    animals: SurvivalAnimals,
+) -> Vec<(usize, u32)> {
+    let animals = if kind == SurvivalKind::Classic {
+        SurvivalAnimals::Vanilla
+    } else {
+        animals
+    };
     species
         .iter()
         .enumerate()
@@ -139,17 +226,13 @@ pub fn roster(species: &[Species], kind: SurvivalKind) -> Vec<(usize, u32)> {
                 return None;
             }
             let cost = u32::try_from(sp.hunt_price?).ok()?;
-            (can_attack(sp)
-                && (kind != SurvivalKind::Classic
-                    || classic_identity(
-                        &sp.info.name,
-                        if sp.variant.is_some() {
-                            sp.info.file.rsplit('/').next().unwrap_or(&sp.info.file)
-                        } else {
-                            &sp.info.file
-                        },
-                    )))
-            .then_some((i, cost))
+            let stock = classic_identity(&sp.info.name, identity_file(sp));
+            let wanted = match animals {
+                SurvivalAnimals::Both => true,
+                SurvivalAnimals::Vanilla => stock,
+                SurvivalAnimals::Modded => !stock,
+            };
+            (can_attack(sp) && wanted).then_some((i, cost))
         })
         .collect()
 }

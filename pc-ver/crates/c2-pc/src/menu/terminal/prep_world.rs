@@ -144,7 +144,7 @@ impl Menu {
         for (r, label) in [(pg.prev(), "<"), (pg.next(), ">")] {
             let col = if inside(self.cursor, r) { HI } else { MD };
             let lx = r.0 + (r.2 - self.text_width(PX, label)) / 2.0;
-            self.text(out, lx, r.1 + 18.0, PX, col, label);
+            self.text(out, lx, r.1 + (r.3 - 16.0) / 2.0, PX, col, label);
         }
         self.prep_motion(out, start, (d * c.2, 0.0), 1.0 - d.abs(), c);
     }

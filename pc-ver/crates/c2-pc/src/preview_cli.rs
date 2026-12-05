@@ -30,10 +30,19 @@ pub fn run(
     recipe_path: &Path,
     bases: &[PathBuf],
     mods_dirs: &[PathBuf],
+    accept_overlays: &[String],
     out: &Path,
 ) -> Result<()> {
     let mut status = Status::default();
-    let result = preview(text_path, recipe_path, bases, mods_dirs, out, &mut status);
+    let result = preview(
+        text_path,
+        recipe_path,
+        bases,
+        mods_dirs,
+        accept_overlays,
+        out,
+        &mut status,
+    );
     // The standalones' combine is the preview's own; the pack read from it
     // is gone by now.
     let _ = std::fs::remove_dir_all(out.join("games"));
@@ -53,6 +62,7 @@ fn preview(
     recipe_path: &Path,
     bases: &[PathBuf],
     mods_dirs: &[PathBuf],
+    accept_overlays: &[String],
     out: &Path,
     status: &mut Status,
 ) -> Result<()> {
@@ -78,7 +88,7 @@ fn preview(
             .problems
             .push(format!("a build is refused until this is fixed: {w}"));
     }
-    let found = locate(&r, mods_dirs)?;
+    let found = locate(&r, mods_dirs, accept_overlays)?;
     let previous = crate::species_cli::previous(&pack_dir(&r));
     let games_dir = out.join("games");
     let prepared = prepare_build(
@@ -105,7 +115,7 @@ fn preview(
     let menu = c2_mods::standalone::parts_in(&p.pack.vfs)
         .map(|parts| parts.huntables)
         .unwrap_or_default();
-    let (packed, notes) = crate::species_cli::final_packed(
+    let (packed, _, notes) = crate::species_cli::final_packed(
         &res,
         &menu,
         &p.registries,
@@ -156,18 +166,23 @@ fn preview(
     Ok(())
 }
 
-/// The recipe's mods, overlays and standalones found by file name only.
-fn locate(r: &c2_mods::recipe::Recipe, mods_dirs: &[PathBuf]) -> Result<Verified> {
+/// The recipe's mods, overlays and standalones found by file name only; an
+/// accepted overlay may be missing some.
+fn locate(
+    r: &c2_mods::recipe::Recipe,
+    mods_dirs: &[PathBuf],
+    accept_overlays: &[String],
+) -> Result<Verified> {
     let found = Verified {
         mods: c2_mods::recipe::locate_as(r, mods_dirs, Match::Presence),
         overlays: c2_mods::recipe::locate_games_as(&r.overlays, mods_dirs, Match::Presence),
         games: c2_mods::recipe::locate_games_as(&r.standalones, mods_dirs, Match::Presence),
         base_problem: None,
+        accepted_overlays: accept_overlays.to_vec(),
     };
-    let missing: Vec<String> = found
+    let mut missing: Vec<String> = found
         .mods
         .iter()
-        .chain(&found.overlays)
         .chain(&found.games)
         .filter(|l| !l.complete())
         .map(|l| match &l.root {
@@ -175,6 +190,9 @@ fn locate(r: &c2_mods::recipe::Recipe, mods_dirs: &[PathBuf]) -> Result<Verified
             Some(_) => format!("'{}' is missing {} file(s)", l.id, l.missing.len()),
         })
         .collect();
+    if let Err(why) = found.overlay_roots() {
+        missing.push(why.to_string());
+    }
     if !missing.is_empty() {
         bail!("{}", missing.join("; "));
     }

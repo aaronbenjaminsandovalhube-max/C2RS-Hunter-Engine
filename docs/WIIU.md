@@ -1,9 +1,26 @@
-# Wii U port gameplan
+# Wii U port
 
-The native Wii U frontend has run on physical hardware under Aroma. See the
+The native Wii U frontend runs on physical hardware under Aroma and in Cemu. See the
 [sanitized hardware findings](WIIU-HARDWARE-FINDINGS.md) for measured behavior
 and limitations, and the [port overview](../wiiu-ver/README.md) for current
 build entry points. Users supply their own game and mod files.
+
+## Controls and debug overlay
+
+A hunt starts with the debug overlay hidden and with v-sync on. On the GamePad or a
+Pro Controller:
+
+- **Show or hide the debug overlay** (frame times, top-left of the TV): hold **R** and
+  tap **D-pad Left**. Pressing R also switches the TV to the map, so tap R once more to
+  get the view back.
+- **Turn v-sync off or on:** tap **D-pad Left**. With v-sync off the picture may tear,
+  but frame times are no longer held to the display's refresh.
+
+Both go back to their defaults at the next hunt started from the menu. What the overlay
+shows, and the hunts where D-pad Left does something else:
+[Debug overlay and v-sync](../wiiu-ver/perf-probe/README.md#debug-overlay-and-v-sync).
+
+## Plan (original research)
 
 The architectural assessment below records the original research, rather than
 current completion status.

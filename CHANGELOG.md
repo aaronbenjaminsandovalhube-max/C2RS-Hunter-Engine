@@ -14,6 +14,7 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
   and pass through the ground and objects. Water animals are never sent.
 - Survival ends at once from the exit prompt (no 4 s evacuation), with a recap that shows the final
   score and the highest score. The shell row no longer shows in a survival on PC.
+- Wii U: the debug overlay (frame times) starts hidden; hold R and tap D-pad Left to show it.
 
 - Survival setup moved to the launcher, per instance (Base game > Game modes > Survival mode): the
   starting budget is no longer an in-game option, and Hardcore survival is offered by the instance

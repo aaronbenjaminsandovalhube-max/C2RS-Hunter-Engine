@@ -10445,3 +10445,14 @@ on every machine; the global file stays the player's default for models no insta
   least the original's 3, so a dialect gun with a smaller zoom still covers
   the view. Plain guns keep the world camera. Unit tests check the extent
   against the original's projection. No black overlay fallback was added.
+
+## 2026-12-05 — Wii U: debug overlay hidden by default, Wii U is a supported platform
+
+- **Debug overlay.** The frame-time overlay (`metrics_visible` in `wiiu-ver/perf-probe/main.c`)
+  starts hidden on each hunt and is shown with hold R and tap D-pad Left. It was shown by default
+  while the port was being measured; a player-facing build should not carry a diagnostic on the
+  TV. V-sync stays on by default. The toggle is unchanged, so the overlay can still be shown.
+- **Docs.** The Wii U is described as a supported platform, like the 3DS, not a demo. Its controls
+  and the overlay and v-sync toggles moved from the README to [WIIU.md](WIIU.md#controls-and-debug-overlay),
+  with the detail still in `wiiu-ver/perf-probe/README.md`. The README keeps a short Wii U section.
+  Earlier entries, release notes and the changelog keep the wording they had when written.

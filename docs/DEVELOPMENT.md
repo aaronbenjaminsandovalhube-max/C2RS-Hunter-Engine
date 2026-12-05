@@ -79,7 +79,7 @@ The original C++ source (made available on Assembla in 2013) is used **as a refe
 │                              #   c2-3ds backend + c2-cook, reusing pc-ver/crates/*
 ├── android-ver/               # Android app (M19, separate workspace): c2-android hosts c2-pc;
 │                              #   build-apk.sh packages it (README there)
-├── wiiu-ver/                  # Wii U port: playable demo (perf-probe), C + Rust; old probes archived locally
+├── wiiu-ver/                  # Wii U port: playable (perf-probe), C + Rust; old probes archived locally
 ├── psvr2-ver/                 # PS VR2 plan (research only)
 ├── recipes/                   # recipes: credits, links and hashes (no mod content!)
 └── source/                    # GITIGNORED: your own local copies

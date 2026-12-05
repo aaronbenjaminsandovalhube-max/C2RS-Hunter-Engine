@@ -13,6 +13,7 @@ repository.
 - [Desktop bundles](BUNDLE.md): what the release archives contain and need.
 - [Windows](WINDOWS.md): Windows builds and instance packages.
 - [Nintendo 3DS](3DS.md): building, installing, controls and the memory budget.
+- [Wii U](WIIU.md): controls, the debug overlay and v-sync.
 - [Dynamic time](DYNAMIC_TIME.md): the day and night cycle.
 - [Hardcore hunt](HARDCORE-HUNT.md): the opt-in ruleset.
 
@@ -32,7 +33,7 @@ repository.
 - [Regression scenarios](REGRESSION.md): scripted hunts, captures and comparisons.
 - [Test inventory](TEST-INVENTORY.md): every test entry point and what it needs.
 - [Input and install hardening](SECURITY-HARDENING.md): limits on untrusted files.
-- [Wii U port plan](WIIU.md) and [hardware findings](WIIU-HARDWARE-FINDINGS.md)
+- [Wii U port plan](WIIU.md#plan-original-research) and [hardware findings](WIIU-HARDWARE-FINDINGS.md)
   ([earlier review](WIIU-HARDWARE-REVIEW.md), replaced by the findings).
 
 ## Designs and investigations

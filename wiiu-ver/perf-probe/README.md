@@ -1,6 +1,6 @@
 ## Status: Wii U port
 
-Build and install: [repository instructions](#build-and-install-demo).
+Build and install: [repository instructions](#build-and-install).
 Frame times on screen and v-sync: [Debug overlay and v-sync](#debug-overlay-and-v-sync).
 The dated sections below record development experiments and their validation
 at the time; they are not a single current test report. Hardware captures
@@ -293,7 +293,7 @@ right stick, A jumps, B toggles sprint, and D-pad up toggles crouch. This death-
 has not yet been visually verified in Cemu or tested on hardware.
 
 Build with the Rust and devkitPro procedure in the
-[repository README](#build-and-install-demo).
+[repository README](#build-and-install).
 Shader and CMake changes must be rebuilt before testing.
 
 The world's shaders: `terrain.vert` with `terrain.frag` (cut-out) and with
@@ -663,7 +663,7 @@ yet validated for this candidate. The working static-scene-v1 package is retaine
 ## Debug overlay and v-sync
 
 Both work during a hunt, on the GamePad or a Pro Controller. Both return to
-their defaults (overlay shown, v-sync on) when a hunt is started from the menu;
+their defaults (overlay hidden, v-sync on) when a hunt is started from the menu;
 restarting after death keeps them.
 
 | To | Press |
@@ -713,7 +713,7 @@ flashlight.
 Each hunt also writes every frame's timings to `performance-*.csv` in the app's
 folder on the SD card (`wiiu/apps/<name>/`), up to 16 MiB.
 
-## Build and install (demo)
+## Build and install
 
 Needs Rust nightly with `rust-src`, Docker (for the `devkitpro/devkitppc` image) and the
 third-party tools fetched into `wiiu-ver/tools/`, as described in

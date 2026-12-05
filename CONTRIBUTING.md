@@ -60,7 +60,7 @@ request.
 ## Console builds
 
 Console builds need separate toolchains. Follow the [3DS guide](docs/3DS.md)
-or the [Wii U build instructions](wiiu-ver/perf-probe/README.md#build-and-install-demo)
+or the [Wii U build instructions](wiiu-ver/perf-probe/README.md#build-and-install)
 for nightly Rust and devkitPro setup. State which hardware or emulator you tested.
 
 ## Files you must not share

@@ -1010,7 +1010,8 @@ end_load:
     /* D-pad Left: a diagnostic that turns vsync off (tearing) so a capture
      * shows how fast frames really are instead of 30/60 FPS steps. */
     int vsync = 1;
-    int metrics_visible = 1;
+    /* The debug overlay (frame times) starts hidden; L+R shows it. */
+    int metrics_visible = 0;
     GX2SetSwapInterval(1);
     OSReport("C2 tiled atlases with mips available %d; R3 switches mips off\n", tiled_available);
     GX2RBuffer object_positions = {0}, object_attrs = {0};

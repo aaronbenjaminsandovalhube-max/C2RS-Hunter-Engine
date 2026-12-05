@@ -18,6 +18,24 @@ You need your own copy of Carnivores 2. This project contains **no game files an
 
 ---
 
+## Get started on PC
+
+1. Download the bundle for your system from the
+   [latest release](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest):
+   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/windows.zip)
+   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar).
+2. Extract the **whole archive** into a writable folder and keep its files together.
+3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
+4. Press **+ New**, name the instance, choose your own game folder on its **Base game** page (the one that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
+
+If a hunt cannot start, the game reports why instead of closing.
+
+The download contains no game or mod files. Installation details, the launcher, the command line, controls and PC options are in [Playing on PC](docs/PLAYING.md). Windows specifics are in [Windows builds](docs/WINDOWS.md).
+
+To build from source, install stable Rust and run `cargo run --release -p c2-launcher --bin c2-launcher` from `pc-ver/`. Linux needs the ALSA and udev development packages; see [Playing on PC](docs/PLAYING.md#build-from-source).
+
+---
+
 ## Why this exists
 
 Carnivores Classic is one of my favourite games. I grew up with it, and the tense feeling of hunting while possibly being hunted has stayed with me. This project is my way of showing how much I admire the game and the community that has kept it alive for over twenty-five years.
@@ -97,24 +115,6 @@ Mobile conversion and mixed-mod compatibility still need gameplay testing. See t
 
 ---
 
-## Get started on PC
-
-1. Download the bundle for your system from the
-   [latest release](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest):
-   [Windows (64-bit)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/windows.zip)
-   or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar).
-2. Extract the **whole archive** into a writable folder and keep its files together.
-3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
-4. Press **+ New**, name the instance, choose your own game folder on its **Base game** page (the one that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
-
-If a hunt cannot start, the game reports why instead of closing.
-
-The download contains no game or mod files. Installation details, the launcher, the command line, controls and PC options are in [Playing on PC](docs/PLAYING.md). Windows specifics are in [Windows builds](docs/WINDOWS.md).
-
-To build from source, install stable Rust and run `cargo run --release -p c2-launcher --bin c2-launcher` from `pc-ver/`. Linux needs the ALSA and udev development packages; see [Playing on PC](docs/PLAYING.md#build-from-source).
-
----
-
 ## Mods and recipes
 
 Put a mod in its own folder (or a `.zip`) and add it to an instance. A **recipe** (`recipes/*.toml`) describes a modded game without containing any of it: each mod is listed with its author's credit, its download page and the SHA-256 of every file it uses, plus the load order and any conflict choices. Anyone can rebuild the same game from their own downloads.
@@ -143,14 +143,9 @@ With both at their defaults, the hunt plays as the original does at the mobile v
 
 ### Wii U
 
-A demo in Cemu and on real hardware under Aroma. The build steps are in [`wiiu-ver/perf-probe/README.md`](wiiu-ver/perf-probe/README.md), and the plan is in [WIIU.md](docs/WIIU.md).
-
-A hunt starts with a debug overlay (frame times) in the TV's top-left corner and with v-sync on. On the GamePad or a Pro Controller:
-
-- **Hide or show the debug overlay:** hold **R** and tap **D-pad Left**. Pressing R also switches the TV to the map, so tap R once more to get the view back.
-- **Turn v-sync off or on:** tap **D-pad Left**. Off, the picture may tear, but the frame times are no longer held to the display's refresh.
-
-Both go back to their defaults at the next hunt started from the menu. What the overlay shows, and the hunts where D-pad Left does something else: [Debug overlay and v-sync](wiiu-ver/perf-probe/README.md#debug-overlay-and-v-sync).
+Runs in Cemu and on real hardware under Aroma. Build steps are in
+[`wiiu-ver/perf-probe/README.md`](wiiu-ver/perf-probe/README.md#build-and-install).
+Controls, the debug overlay and v-sync: [Wii U](docs/WIIU.md#controls-and-debug-overlay).
 
 ### Android and PC VR
 

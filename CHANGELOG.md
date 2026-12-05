@@ -32,6 +32,23 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
   by name, `Allosaurus x2`, `;` comments, the last wave repeating. It starts as Classic's 20 waves.
   Read on PC and in Windows packages (`c2-pc play --survival-waves FILE`).
 
+- Launcher weapon hands editor (Advanced > **Open editor...**, per-row **Edit**, Options > Weapon hands...):
+  a 3D view of each gun's model with the gun list, Undo, Reset, **Gun only** and one **Save** button that
+  writes the changes to the recipe. A **Use gun menu art instead in DHC** box makes the DHC armoury show
+  the gun's menu picture, in the list and in the weapon's file view, as scoped guns already do.
+  **Import hands.txt...** (or drop a file on the editor) previews what is added, replaced or not in the
+  instance; **Import recipe...** offers a `<recipe stem>.hands.txt` beside the recipe. Rules files are
+  capped at 4 MiB and 100,000 rules.
+
+### Changed (weapon hands)
+
+- Weapon hands precedence is now mod rules, then the player's global `hands.txt`, then the instance's
+  rules (`[[settings.hands]]`), so an instance can no longer be overridden by a global file. `_HANDS.TXT`
+  marks the instance's entries with `scope instance`; PC, PC VR and the Android and Windows packages
+  read it. **Add my weapon hands** is now **From my global file** in the import preview.
+- The launcher reads an instance's weapon list in the background instead of hashing every base `.CAR`
+  on the interface thread.
+
 ### Removed
 
 - The `survival_fixed_waves` stopgap in `c2rs.cfg`; the launcher's wave source replaces it.

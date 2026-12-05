@@ -8,7 +8,7 @@
 
 # C2RS-Hunter-Engine: Carnivores 2, rebuilt in Rust for PC, 3DS and beyond
 
-**C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** (demo) and **PC VR** (early).
+**C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** and **PC VR** (early).
 
 The name in short: "Carnivores Classic" is the game; **C2RS** (Carnivores 2, Rust) names the code: the `c2-` crates, the `c2rs` config folder and the `io.github.c2rs` package ID.
 
@@ -70,7 +70,7 @@ The core game is the original Carnivores 2. These optional features go beyond it
   </tr>
   <tr>
     <th width="50%">Nintendo 3DS</th>
-    <th width="50%">Wii U (demo)</th>
+    <th width="50%">Wii U</th>
   </tr>
   <tr>
     <td><img src="assets/platform-comparison/3ds.png" alt="Carnivores 2 Rust rewrite gameplay on Nintendo 3DS" width="100%"></td>
@@ -88,7 +88,7 @@ The core game is the original Carnivores 2. These optional features go beyond it
 |---|---|---|
 | **PC** (Linux; Windows experimental) | Playable, feature-rich | The full original game, plus add-ons, Modder's Edition and standalone games, Carnivores: Ice Age, mobile-game animals, survival and a balance editor. Bugs mostly appear when many mods are combined. |
 | **Nintendo 3DS** (homebrew) | Nearly complete | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; the combined-game and per-map weapon model checks for v0.8.4 are pending. |
-| **Wii U** (homebrew) | Demo, being optimized | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
+| **Wii U** (homebrew) | Nearly complete | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
 | **PC VR** (OpenXR) | Early first draft | Menus, hunt setup and walking the areas, with animals that hunt you. No weapons yet. Tested with a PS VR2 on Linux through Monado. |
 | **Android** | First build | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work. Tested on an Android device. See [`android-ver/README.md`](android-ver/README.md). |
 | **PS5 / PS VR2** | Not started | Research notes only: [`psvr2-ver/gameplan.md`](psvr2-ver/gameplan.md). |
@@ -175,7 +175,7 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 |---|---|
 | `pc-ver/` | Cargo workspace (stable Rust): shared crates, the PC game, the launchers, PC VR and the regression runner |
 | `3ds-ver/` | the 3DS app and pack cooker (nightly Rust), reusing `pc-ver/crates` |
-| `wiiu-ver/` | the Wii U probes and demo |
+| `wiiu-ver/` | the Wii U probes |
 | `android-ver/` | the Android APK build of the PC game |
 | `psvr2-ver/`, `steamdeck/` | PS VR2 research notes and the Steam Deck install script |
 | `recipes/` | mod recipes: credits, links and hashes only |

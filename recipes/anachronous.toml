@@ -11,6 +11,8 @@
 #   c2-cook --game GAME --target o3ds --out anachronous.c2pk
 #
 
+mods = []
+
 [recipe]
 id = "anachronous"
 name = "Carnivores Anachronous"
@@ -19,3 +21,185 @@ base = "anachronous"
 
 [load_order]
 order = []
+
+[settings]
+menu = "mod"
+three_ds_target = "o3ds"
+ice_age_title = false
+
+[[settings.species.skin]]
+id = "base:models/huntamb/rauisuchus2.car"
+entry = "base:roam:models/huntamb/rauisuchus.car"
+
+[[settings.species.skin]]
+id = "base:models/ambients/tupandactylusimpera.car"
+entry = "base:ambient:models/ambients/tupandactylusnavi.car"
+
+[[settings.species.skin]]
+id = "base:models/ambients/talenkauen2.car"
+entry = "own"
+
+[[settings.species.skin]]
+id = "base:models/ambients/aerotitan2.car"
+entry = "base:menu:aerosteon"
+
+[[settings.species.skin]]
+id = "base:models/ambients/allkaruen2.car"
+entry = "base:aquatic:models/ambients/allkaruen.car"
+
+[[settings.species.skin]]
+id = "base:models/mapexc/wunyelfia2.car"
+entry = "base:aquatic:models/mapexc/wunyelfia.car"
+
+[[settings.species.skin]]
+id = "base:models/ambients/trilobite2.car"
+entry = "base:aquatic:models/ambients/trilobite.car"
+
+[[settings.species.skin]]
+id = "base:models/huntables/ingentia.car"
+entry = "base:menu:ingentia"
+
+[[settings.species.radar]]
+id = "base:menu:isaberrysaura"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:herrerasaurus"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:ingentia"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:aucasaurus"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:aerosteon"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:bonapartesaurus"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:austroraptor"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:irritator"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:mapusaurus"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:menu:agustinia"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/ambients/alvarezsaurus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/huntamb/pampaphoneus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/huntamb/gualicho.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/huntamb/genyodectes.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/huntamb/provelosaurus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/mapexc/carnotaurus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/mapexc/bicentenaria.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/mapexc/andalgalornis.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:roam:models/huntamb/rauisuchus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:ambient:models/ambients/cearadactylus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:ambient:models/ambients/noasaurus.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:ambient:models/ambients/tupandactylusnavi.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:aquatic:models/ambients/allkaruen.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:aquatic:models/ambients/trilobite.car"
+same_color = true
+
+[[settings.species.radar]]
+id = "base:aquatic:models/mapexc/wunyelfia.car"
+same_color = true
+
+[[settings.hands]]
+model = "sha256:7d519b0942582aa85568fe2ae063470c094c7730a8173c908af1c1e57eb707bf"
+note = 'HUNTDAT/WEAPONS/MODELS\revolver.car'
+drop_pieces = [
+    0,
+    1,
+    2,
+    3,
+]
+
+[[settings.hands]]
+model = "sha256:e801be9a46c475ec58087fff97e95c438461ac370ce033ea5b29739092037866"
+note = 'HUNTDAT/WEAPONS/MODELS\burstfire.car'
+drop_pieces = [
+    0,
+    1,
+    2,
+    3,
+]
+
+[[settings.hands]]
+model = "sha256:4fbdfe8732ba002f0c832c3b719ca8c162dd7a50d006ec2e76778f9bce59cd9c"
+note = 'HUNTDAT/WEAPONS/MODELS\speargun.car'
+drop_pieces = [
+    0,
+    1,
+    2,
+    3,
+]
+
+[[settings.hands]]
+model = "sha256:0bf9b50c71c7311914461394136793c288cdf2ff420b4e749b4332fd2ede4014"
+note = 'HUNTDAT/WEAPONS/MODELS\leveraction.car'
+drop_pieces = [
+    12,
+    13,
+    14,
+    15,
+]
+
+[[settings.hands]]
+model = "sha256:ed2aebc4933ff59b7ca8ccfaec9325efd6370b0171ad6f4786bc451cf0fc1c52"
+note = 'HUNTDAT/WEAPONS/MODELS\sniper.car'
+menu_art = true

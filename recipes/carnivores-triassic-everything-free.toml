@@ -1,0 +1,127 @@
+# Everything free: a copy of carnivores-triassic.toml in which every menu price is 0 (areas, animals and weapons of [settings.balance]; start and the rest unchanged).
+# Carnivores Triassic: the standalone game on its own (no add-ons).
+#
+# Credits, download pages and file hashes only; no game or mod files.
+# Download: https://www.moddb.com/mods/carnivores-triassic/downloads/my-last-carnivores-update (P.Rex)
+# The game is the base: unpack it (its `Carnivores Triassic` folder) and use that folder as the game.
+#
+#   c2-pc recipe verify THIS.toml --base GAME
+#   c2-pc play GAME
+#
+# 3DS pack (Old 3DS: --target o3ds), into sdmc:/3ds/<install>/:
+#   c2-cook --game GAME --target o3ds --out carnivores-triassic.c2pk
+#
+
+[recipe]
+id = "carnivores-triassic-everything-free"
+name = "Carnivores Triassic - Everything free"
+version = "0.1"
+base = "carnivores-triassic"
+
+[load_order]
+order = []
+
+# Balance: every menu price is 0 (names from the built game's balance list).
+[[settings.balance.areas]]
+name = "Panerimos"
+price = 0
+
+[[settings.balance.areas]]
+name = "Mfuto Island"
+price = 0
+
+[[settings.balance.areas]]
+name = "Tatem Wastes"
+price = 0
+
+[[settings.balance.areas]]
+name = "Dory Oasis"
+price = 0
+
+[[settings.balance.areas]]
+name = "Vertigo Range"
+price = 0
+
+[[settings.balance.areas]]
+name = "Hell Island"
+price = 0
+
+[[settings.balance.areas]]
+name = "Greenshire"
+price = 0
+
+[[settings.balance.areas]]
+name = "-ERROR-"
+price = 0
+
+[[settings.balance.animals]]
+name = "Edaphosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Lotosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Coelophysis"
+price = 0
+
+[[settings.balance.animals]]
+name = "Placerias"
+price = 0
+
+[[settings.balance.animals]]
+name = "Herrerasaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Plateosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Postosuchus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Liliensternus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Megalosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Gojirasaurus"
+price = 0
+
+[[settings.balance.weapons]]
+name = "USP .45"
+price = 0
+
+[[settings.balance.weapons]]
+name = "R.SP-10"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Spas-15"
+price = 0
+
+[[settings.balance.weapons]]
+name = ".454 Revolver"
+price = 0
+
+[[settings.balance.weapons]]
+name = "FN FAL"
+price = 0
+
+[[settings.balance.weapons]]
+name = "LR300"
+price = 0
+
+[[settings.balance.weapons]]
+name = "M40A3"
+price = 0
+
+[[settings.balance.weapons]]
+name = "G-LAR"
+price = 0

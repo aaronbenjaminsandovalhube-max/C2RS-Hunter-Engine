@@ -1,0 +1,23 @@
+# Carnivores Fallen Kings (Beta 3.3x) as its own base game: no stock Carnivores 2
+# underneath, so no vanilla content is mixed in; its seven areas, animals, guns and
+# its own menu play as the mod ships. Credits and hashes only; no game files.
+# Get the mod from its download page and unpack it; point --base at its "-Game" folder.
+# The base is checked against recipes/bases/fallen-kings.toml.
+#   c2-pc recipe verify THIS.toml --base GAME_DIR
+#   c2-pc play GAME_DIR --recipe THIS.toml
+#
+mods = []
+
+[recipe]
+id = "fallen-kings"
+name = "Carnivores Fallen Kings"
+version = "0.1"
+base = "fallen-kings"
+
+[load_order]
+order = []
+
+[settings]
+menu = "mod"
+three_ds_target = "o3ds"
+ice_age_title = false

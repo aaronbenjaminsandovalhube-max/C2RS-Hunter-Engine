@@ -1,0 +1,411 @@
+# Carnivores Fallen Kings (Beta 3.3x) as its own base game: no stock Carnivores 2
+# underneath, so no vanilla content is mixed in; its seven areas, animals, guns and
+# its own menu play as the mod ships, with every menu price (areas, animals, guns) at 0. Credits and hashes only; no game files.
+# Get the mod from its download page and unpack it; point --base at its "-Game" folder.
+# The base is checked against recipes/bases/fallen-kings.toml.
+#   c2-pc recipe verify fallen-kings-everything-free.toml --base GAME_DIR
+#   c2-pc play GAME_DIR --recipe fallen-kings-everything-free.toml
+#
+mods = []
+
+[recipe]
+id = "fallen-kings-everything-free"
+name = "Carnivores Fallen Kings (everything free)"
+version = "0.1"
+base = "fallen-kings"
+
+[load_order]
+order = []
+
+[settings]
+menu = "mod"
+three_ds_target = "o3ds"
+ice_age_title = false
+
+[settings.balance]
+start = 40
+
+[[settings.balance.areas]]
+name = "Pristine Paradise"
+price = 0
+
+[[settings.balance.areas]]
+name = "Torvis Everglades"
+price = 0
+
+[[settings.balance.areas]]
+name = "Tarsinian Basin"
+price = 0
+
+[[settings.balance.areas]]
+name = "Cape of Erythraeus"
+price = 0
+
+[[settings.balance.areas]]
+name = "Vyktrian Badlands"
+price = 0
+
+[[settings.balance.areas]]
+name = "Erymos Crag"
+price = 0
+
+[[settings.balance.areas]]
+name = "Realm of Tartaros"
+price = 0
+
+[[settings.balance.animals]]
+name = "Small Herbivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Medium Herbivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Small Carnivores 1"
+price = 0
+
+[[settings.balance.animals]]
+name = "Small Carnivores 2"
+price = 0
+
+[[settings.balance.animals]]
+name = "Large Herbivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Giant Herbivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Medium Carnivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Large Carnivores"
+price = 0
+
+[[settings.balance.animals]]
+name = "Juravenator"
+score = 0.0
+health = 1.0
+
+[[settings.balance.animals]]
+name = "Gigantosaurus"
+score = 900.0
+health = 1000.0
+
+[[settings.balance.animals]]
+name = "Proceratosaurus"
+score = 3.0
+health = 1.0
+
+[[settings.balance.animals]]
+name = "Creosaurus"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = " ?"
+score = 3.0
+health = 1.0
+
+[[settings.balance.animals]]
+name = "?"
+score = 3.0
+health = 1.0
+
+[[settings.balance.animals]]
+name = "Cardiodon"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Ajkaceratops"
+score = 6.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Morelladon"
+score = 25.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Suchosaurus"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Freddy Fazbear"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Inostrancevia"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Tarascosaurus"
+score = 25.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Fasolasuchus"
+score = 55.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Alpha Tanycolagreus"
+score = 10.0
+health = 3.0
+
+[[settings.balance.animals]]
+name = "Acanthopholis"
+score = 8.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Foghorn"
+score = 0.0
+health = 999.0
+
+[[settings.balance.animals]]
+name = "Foghorn Monster"
+score = 150.0
+health = 90.0
+
+[[settings.balance.animals]]
+name = "Cetiosauriscus"
+score = 60.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Lisowicia"
+score = 40.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Tartaurus"
+score = 150.0
+health = 89.0
+
+[[settings.balance.animals]]
+name = "Thalassocnus"
+score = 0.0
+
+[[settings.balance.animals]]
+name = "Lusotitan"
+score = 80.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Saltriovenator"
+score = 15.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Smok"
+score = 15.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Ampelosaurus"
+score = 150.0
+health = 310.0
+
+[[settings.balance.animals]]
+name = "Pyroraptor"
+score = 50.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Callovosaurus"
+score = 5.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Gresslyosaurus"
+score = 6.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Hadrodysseus"
+score = 5.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Rhabdodon"
+score = 5.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Camptosaurus"
+score = 5.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Ohmdenosaurus"
+score = 5.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Hylaeosaurus"
+score = 4.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Miragaia"
+score = 8.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Pegomastax"
+score = 15.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Saurolophus"
+score = 12.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Diceratus"
+score = 8.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Basilophosaurus"
+score = 15.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Eustreptospondylus"
+score = 20.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Juratyrannus"
+score = 15.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Monoclonius"
+score = 40.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Dacentrurus"
+score = 45.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Iguanosaurus"
+score = 60.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "King Iguanosaurus"
+score = 150.0
+health = 150.0
+
+[[settings.balance.animals]]
+name = "coming eventually"
+score = 60.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Neovenator"
+score = 70.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Baryonyx"
+score = 75.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Concavenator"
+score = 70.0
+health = 0.0
+
+[[settings.balance.animals]]
+name = "Tanycolagreus"
+score = 3.0
+health = 1.0
+
+[[settings.balance.animals]]
+name = "Ekrixinatosaurus"
+score = 150.0
+health = 89.0
+
+[[settings.balance.animals]]
+name = "Beast of the Everglades"
+score = 150.0
+health = 75.0
+
+[[settings.balance.animals]]
+name = "Torvosaurus"
+score = 150.0
+health = 75.0
+
+[[settings.balance.animals]]
+name = "Nicrosaurus"
+score = 0.0
+health = 12.0
+
+[[settings.balance.weapons]]
+name = "Camo Pistol"
+price = 0
+power = 1.5
+prec = 0.8
+rate = 1.6
+shots = 16.0
+
+[[settings.balance.weapons]]
+name = "Flechette Gun"
+price = 0
+power = 1.0
+prec = 1.8
+rate = 1.6
+shots = 40.0
+
+[[settings.balance.weapons]]
+name = "Revolver Rifle"
+price = 0
+power = 4.0
+prec = 1.9
+rate = 1.0
+shots = 12.0
+
+[[settings.balance.weapons]]
+name = "Tactical Rifle"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Scout Rifle"
+price = 0
+power = 9.0
+prec = 1.9
+rate = 1.0
+shots = 20.0
+
+[[settings.balance.weapons]]
+name = "Tactical Shotgun"
+price = 0
+
+[[settings.balance.weapons]]
+name = "VENOM"
+price = 0
+power = 7.89
+prec = 0.5
+rate = 1.2
+shots = 10.0
+
+[[settings.balance.weapons]]
+name = "Blunderbuss"
+price = 0
+power = 20.0
+prec = 0.5
+rate = 1.2
+shots = 8.0

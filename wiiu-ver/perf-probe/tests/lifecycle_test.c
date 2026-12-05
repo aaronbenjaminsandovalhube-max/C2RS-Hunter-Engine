@@ -60,5 +60,18 @@ int main(void) {
     lifecycle_exiting = 0;
     lifecycle_home_denied(NULL);
     assert(!app_running() && polls == 5); // HBL HOME denied requests clean teardown too.
+    /* Menu Quit takes the HOME path: no further ProcUI polls, no SYSLaunchMenu. */
+    lifecycle_exiting = 0;
+    lifecycle_request_exit();
+    assert(lifecycle_exiting && !app_running() && polls == 5);
+    /* The menu's Quit must never call SYSLaunchMenu mid-session (it hung the
+     * release-foreground callback against shut-down GX2). */
+    FILE *main_c = fopen("wiiu-ver/perf-probe/main.c", "r");
+    if (!main_c) main_c = fopen("main.c", "r");
+    if (!main_c) main_c = fopen("../main.c", "r");
+    assert(main_c);
+    char text[1024];
+    while (fgets(text, sizeof(text), main_c)) assert(!strstr(text, "SYSLaunchMenu("));
+    fclose(main_c);
     return 0;
 }

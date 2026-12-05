@@ -72,6 +72,7 @@ extern uint32_t c2_actor_vertices(void *, float *, float *, uint32_t, uint32_t);
 extern int32_t c2_sound_clip(void *, uint32_t, uint32_t, const uint8_t **, uint32_t *);
 extern uint32_t c2_sound_kinds(void *);
 extern uint32_t c2_weapon_count(void *);
+extern uint32_t c2_weapon_transparent_start(void);
 extern int32_t c2_weapon_label(void *, uint32_t, char *, uint32_t);
 extern uint32_t c2_call_count(void *);
 extern uint32_t c2_call_page(void *);
@@ -771,7 +772,9 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
     if (lifecycle_exiting) lifecycle_checkpoint("menu: resources freed");
     OSReport("C2 menu: exit action %u\n", action);
     if (death) return action == MENU_RESTART ? HUNT_RESTART : HUNT_MAIN_MENU;
-    if (action == MENU_EXIT) SYSLaunchMenu();
+    /* Quit takes the HOME path: ProcUI's own EXITING cleanup. SYSLaunchMenu
+     * here ran RELEASE_FOREGROUND against torn-down graphics and hung. */
+    if (action == MENU_EXIT) lifecycle_request_exit();
     return action == MENU_HUNT;
 }
 static int32_t save_file(const char *name, const void *data, uint32_t len) {
@@ -917,6 +920,8 @@ end_load:
         lifecycle_checkpoint("end_load: hunt load failed; back to the title");
         return HUNT_MAIN_MENU;
     }
+    /* Quit or HOME: same exit, no console loop on torn-down graphics. */
+    if (!sim && lifecycle_exiting) { if (graphics_ready) WHBGfxShutdown(); WHBLogConsoleFree(); return HUNT_EXIT; }
     if (!sim) { if (graphics_ready) { WHBGfxShutdown(); if (!lifecycle_exiting) WHBLogConsoleInit(); } while (app_running()) { WHBLogConsoleDraw(); OSSleepTicks(OSMillisecondsToTicks(16)); } WHBLogConsoleFree(); return HUNT_EXIT; }
     lifecycle_checkpoint("hunt init: console free");
     WHBLogConsoleFree();
@@ -1768,7 +1773,17 @@ end_load:
                     GX2SetPixelTexture(actor_tex, world.sampler); GX2SetPixelSampler(&sampler, world.sampler);
                     GX2RSetAttributeBuffer(&weapon_positions, 0, weapon_positions.elemSize, 0);
                     GX2RSetAttributeBuffer(&weapon_attrs, 1, weapon_attrs.elemSize, 0);
-                    GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_count, 0, 1);
+                    const uint32_t weapon_solid = c2_weapon_transparent_start() < weapon_count ? c2_weapon_transparent_start() : weapon_count;
+                    if (weapon_solid) GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_solid, 0, 1);
+                    if (weapon_solid < weapon_count) {
+                        /* Holo-sight glass: blended over the gun, no depth write. */
+                        GX2SetDepthOnlyControl(TRUE, FALSE, GX2_COMPARE_FUNC_LESS);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 1, FALSE, TRUE);
+                        GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD,
+                                           TRUE, GX2_BLEND_MODE_ZERO, GX2_BLEND_MODE_ONE, GX2_BLEND_COMBINE_MODE_ADD);
+                        GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, weapon_count - weapon_solid, weapon_solid, 1);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
+                    }
                     GX2SetViewport(0.0f, 0.0f, target_w, target_h, 0.02f, 1.0f);
                 }
                 GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);

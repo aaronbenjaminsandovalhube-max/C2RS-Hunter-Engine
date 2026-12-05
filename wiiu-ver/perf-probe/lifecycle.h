@@ -32,6 +32,11 @@ static void lifecycle_trace_close(void) {
     if (lifecycle_log_open) FSCloseFile(&client, &lifecycle_cmd, lifecycle_file, FS_ERROR_FLAG_NONE);
     lifecycle_log_open = 0;
 }
+/* Leave through the HOME path (ProcUI EXITING cleanup) from menu Quit. */
+static void lifecycle_request_exit(void) {
+    lifecycle_checkpoint("exit requested from the menu; taking the HOME exit path");
+    lifecycle_exiting = 1;
+}
 static int app_running(void) {
     if (lifecycle_exiting) return 0;
     for (;;) {

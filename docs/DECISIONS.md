@@ -10402,3 +10402,18 @@ on every machine; the global file stays the player's default for models no insta
   before. Tests: `c2-pc` `a_menu_art_entry_in_the_recipe_turns_the_armoury_file_to_the_picture`, the session's
   `menu_art_reaches_the_built_hands_file_and_what_c2_pc_reads`. The list tags such guns `[menu art]`.
 
+
+### Wii U: menu Quit uses the HOME exit path; weapon sfTransparent faces are blended
+
+- **Quit.** The menu's Quit called `SYSLaunchMenu()` mid-session. The session then shut WHB graphics down (which
+  never unregisters its ProcUI release callback) and polled the console, so the system's RELEASE_FOREGROUND ran
+  `GX2DrawDone` after `GX2Shutdown` and hung. Quit now calls `lifecycle_request_exit()` (sets `lifecycle_exiting`),
+  the same path as HOME: `app_running()` returns 0, no further ProcUI calls, resources are freed, `main` clears the
+  callbacks and shuts ProcUI down. A host test drives it and a source guard fails if `SYSLaunchMenu(` returns to
+  `main.c`. `ProcUIClearCallbacks()` was not added before the in-session `WHBGfxShutdown` calls, because it would
+  also drop the HOME-denied callback the app registers.
+- **Holo sights.** The original draws `sfTransparent` faces blended; the Wii U treated them as cutout only, so
+  holo-sight glass was opaque. Model faces now carry `vCutout` 2 (keyed and blended); `terrain.frag` outputs alpha
+  0x70/255 for it, as the PC and the 3DS do. The weapon's vertices are ordered with the solid and keyed faces first;
+  `c2_weapon_transparent_start()` marks where the blended ones begin, and `main.c` draws them second with source-alpha
+  blending and depth writes off. World objects ignore the alpha (blending stays off for them).

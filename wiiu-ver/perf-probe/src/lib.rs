@@ -96,6 +96,7 @@ unsafe impl GlobalAlloc for Allocator {
         c2_move_free(ptr)
     }
 }
+#[cfg(not(test))]
 #[global_allocator]
 static ALLOCATOR: Allocator = Allocator;
 struct Simulation {
@@ -887,6 +888,37 @@ pub extern "C" fn c2_sound_clip(ptr: *mut core::ffi::c_void, kind: u32, slot: u3
     0
 }
 
+/// Which faces of a model `emit_model` writes: all of them, or only the
+/// ones that are (or are not) blended.
+type FacePass = Option<bool>;
+
+/// Appends a model's faces to the vertex streams, at most up to `limit`
+/// vertices; `pass` picks the blended faces or the rest (None: all).
+#[allow(clippy::too_many_arguments)]
+fn emit_model(positions: *mut f32, attrs: *mut f32, n: &mut usize, limit: usize, model: &PreparedModel, posed: &[[f32; 3]], id: usize,
+              transform: &dyn Fn([f32; 3]) -> [f32; 4], pass: FacePass) {
+    let wanted = |f: &&c2_core::model::PreparedFace| pass.is_none_or(|t| f.is_transparent() == t);
+    if *n + model.faces.iter().filter(wanted).count() * 3 > limit { return; }
+    for face in model.faces.iter().filter(wanted) {
+        for k in 0..3 {
+            let p = transform(posed[face.v[k] as usize]);
+            let uv = [((id % 8 * 256) as f32 + (face.uv[k][0] * 256.0).clamp(0.0, 255.0) + 0.5) / 2048.0,
+                      ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, static_scene::cutout_attr(face)];
+            unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), positions.add(*n * 4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(*n * 4), 4); }
+            *n += 1;
+        }
+    }
+}
+
+/// Where the blended faces begin in the weapon's vertices (the last
+/// `c2_actor_vertices` mode 1 call): the opaque and keyed ones come first.
+static WEAPON_TRANSPARENT_START: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+#[no_mangle]
+pub extern "C" fn c2_weapon_transparent_start() -> u32 {
+    WEAPON_TRANSPARENT_START.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 // mode 0 emits world-space animated animals; mode 1 emits the near pistol.
 #[no_mangle]
 pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut f32, attrs: *mut f32, capacity: u32, mode: u32) -> u32 {
@@ -895,18 +927,9 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
     let cap = capacity as usize;
     let mut emit = |model: &PreparedModel, posed: &[[f32; 3]], id: usize, transform: &dyn Fn([f32; 3]) -> [f32; 4]| {
         let limit = if mode == 0 { cap.saturating_sub(8192) } else { cap };
-        if n + model.faces.len()*3 > limit { return; }
-        for face in &model.faces {
-            for k in 0..3 {
-                let p = transform(posed[face.v[k] as usize]);
-                let uv = [((id % 8 * 256) as f32 + (face.uv[k][0] * 256.0).clamp(0.0, 255.0) + 0.5) / 2048.0,
-                          ((id / 8 * 256) as f32 + (face.uv[k][1] * 256.0).clamp(0.0, 255.0) + 0.5) / ACTOR_ATLAS as f32, 0.75, static_scene::cutout_attr(face)];
-                unsafe { core::ptr::copy_nonoverlapping(p.as_ptr(), positions.add(n * 4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(n * 4), 4); }
-                n += 1;
-            }
-        }
+        emit_model(positions, attrs, &mut n, limit, model, posed, id, transform, None);
     };
-    if mode != 0 { sim.aim.set(None); }
+    if mode != 0 { sim.aim.set(None); WEAPON_TRANSPARENT_START.store(0, core::sync::atomic::Ordering::Relaxed); }
     if mode != 0 && sim.hunt.health <= 0 { return 0; }
     if mode == 0 {
         let (eye, yaw, pitch) = sim.hunt.camera();
@@ -946,16 +969,21 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
                 };
                 // The muzzle flash (`MUZZ4.CAR` at the fire animation's time,
                 // turned by its roll), where the weapon is, as on the PC.
+                let mut muzzle_posed: Option<(&PreparedModel, alloc::vec::Vec<[f32; 3]>, usize)> = None;
                 if let (Some((mc, mid)), Some(gamma), false) = (&sim.muzzle, sim.hunt.weapons.muzzle, sim.hunt.player.underwater) {
                     if let (Some(mm), Some(a)) = (sim.actor_models.get(*mid), mc.animations.first()) {
                         if let Some(fp) = c2_core::model::pose_car(a, mc.mesh.vertices.len(), ftime.max(0) as u32) {
                             let (sg, cg) = (libm::sinf(gamma), libm::cosf(gamma));
                             let rolled: alloc::vec::Vec<[f32; 3]> = fp.iter().map(|p| [cg * p[0] - sg * p[1], cg * p[1] + sg * p[0], p[2]]).collect();
-                            emit(mm, &rolled, *mid, &project);
+                            emit_model(positions, attrs, &mut n, cap, mm, &rolled, *mid, &project, Some(false));
+                            muzzle_posed = Some((mm, rolled, *mid));
                         }
                     }
                 }
-                emit(model, &posed, model_slot, &project);
+                emit_model(positions, attrs, &mut n, cap, model, &posed, model_slot, &project, Some(false));
+                WEAPON_TRANSPARENT_START.store(n as u32, core::sync::atomic::Ordering::Relaxed);
+                if let Some((mm, rolled, mid)) = &muzzle_posed { emit_model(positions, attrs, &mut n, cap, mm, rolled, *mid, &project, Some(true)); }
+                emit_model(positions, attrs, &mut n, cap, model, &posed, model_slot, &project, Some(true));
                 if let Some(&last) = posed.last() {
                     let p = project(last);
                     if p[3] > 0.0 { sim.aim.set(Some([p[0] / p[3], p[1] / p[3]])); }
@@ -1508,6 +1536,7 @@ pub extern "C" fn c2_menu_draw(ptr: *mut core::ffi::c_void, pixels: *mut u8, pit
 
 // The panic's place and message as a C string for the SD log and the error
 // screen (truncated to fit; no allocation).
+#[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
     struct Line { buf: [u8; 256], len: usize }
@@ -1545,4 +1574,37 @@ pub extern "C" fn c2_daylight(ptr: *mut core::ffi::c_void, out: *mut f32, flashl
     let ambient = if sim.night_vision { 1.0 } else { 1.0 - 0.88 * w[2] };
     unsafe { core::ptr::copy_nonoverlapping([w[0], if sim.night_vision { 1.0 } else { 0.0 }, gain * ambient, ambient].as_ptr(), out, 4); }
     (sim.hunt.real_time.max(0) as u32 / 1000) + 1
+}
+
+#[cfg(test)]
+mod weapon_order_tests {
+    use super::*;
+    use c2_formats::model::face_flags;
+
+    fn face(flags: u16) -> c2_core::model::PreparedFace {
+        c2_core::model::PreparedFace { v: [0, 1, 2], uv: [[0.0; 2]; 3], flags }
+    }
+
+    #[test]
+    fn blended_faces_follow_the_solid_and_keyed_ones() {
+        // A holo sight's glass sits between the body and a keyed decal.
+        let model = PreparedModel {
+            positions: Vec::new(),
+            faces: alloc::vec![face(0), face(face_flags::TRANSPARENT), face(face_flags::OPACITY), face(face_flags::TRANSPARENT), face(0)],
+            texture_rgba: Vec::new(),
+        };
+        let posed = [[0.0f32; 3]; 3];
+        let mut positions = alloc::vec![0.0f32; 64 * 4];
+        let mut attrs = alloc::vec![0.0f32; 64 * 4];
+        let mut n = 0usize;
+        let place = |v: [f32; 3]| [v[0], v[1], v[2], 1.0];
+        emit_model(positions.as_mut_ptr(), attrs.as_mut_ptr(), &mut n, 64, &model, &posed, 0, &place, Some(false));
+        let start = n;
+        emit_model(positions.as_mut_ptr(), attrs.as_mut_ptr(), &mut n, 64, &model, &posed, 0, &place, Some(true));
+        assert_eq!((start, n), (9, 15));
+        let cutout: Vec<f32> = (0..n).map(|i| attrs[i * 4 + 3]).collect();
+        assert!(cutout[..start].iter().all(|&c| c < 1.5), "solid and keyed first");
+        assert!(cutout[..3].iter().all(|&c| c == 0.0) && cutout[3..6].iter().all(|&c| c == 1.0));
+        assert!(cutout[start..].iter().all(|&c| c == 2.0), "blended last");
+    }
 }

@@ -23,6 +23,7 @@
 #include <coreinit/filesystem.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
+#include <coreinit/title.h>
 #include <coreinit/memory.h>
 #include <sysapp/launch.h>
 #include <malloc.h>
@@ -839,6 +840,7 @@ static int run_session(void *ui) {
     app_folder_init();
     startup_trace_open();
     lifecycle_trace_open();
+    exit_log_open();
     int32_t status = 0;
     /* The game (its rules, lists, menu pictures and descriptions), once per
      * app run, from this .wuhb's folder. */
@@ -901,9 +903,11 @@ end_load:
     lifecycle_checkpoint("end_load: closing startup trace");
     startup_trace_close();
     lifecycle_checkpoint("end_load: startup trace closed");
-    if (!sim) lifecycle_trace_close();
-    if (!sim && added && FSDelClient(&client, FS_ERROR_FLAG_ALL) != FS_STATUS_OK) WHBLogPrint("FS client removal: FAIL");
-    if (!sim && mounted && !WHBUnmountSdCard()) WHBLogPrint("SD unmount: FAIL");
+    if (!sim) {
+        lifecycle_trace_close();
+        /* Leaving the process: the SD client stays for the exit log. */
+        session_sd_release(mounted, added, !(load_failed && !lifecycle_exiting));
+    }
     if (sim) {
         WHBLogPrint("L stick move, R stick look");
         WHBLogPrint("A jump; B sprint; D-pad up crouch");
@@ -1884,9 +1888,8 @@ end_load:
     c2_move_destroy(sim);
     lifecycle_checkpoint("cleanup: simulation freed; closing trace and releasing SD next");
     lifecycle_trace_close();
-    if (added) FSDelClient(&client, FS_ERROR_FLAG_NONE);
-    if (mounted) WHBUnmountSdCard();
-    lifecycle_checkpoint("cleanup: SD released; session complete");
+    session_sd_release(mounted, added, session_result != HUNT_MAIN_MENU);
+    lifecycle_checkpoint("cleanup: SD released (or deferred to exit); session complete");
     return session_result;
 }
 
@@ -1921,12 +1924,10 @@ int main(int argc, char **argv) {
     while (app_running()) {
         if (run_session(ui) != HUNT_MAIN_MENU) break;
     }
-    lifecycle_checkpoint("main: resource cleanup complete; ProcUI shutdown begin");
-    // Graphics/audio have already been dismantled. Do not leave callbacks that
-    // can touch their released resources during final ProcUI shutdown.
-    ProcUIClearCallbacks();
-    ProcUIShutdown();
-    OSReport("C2 lifecycle: ProcUI shutdown complete; returning from main\n");
+    lifecycle_checkpoint("main: resource cleanup complete; final exit begins");
+    // Graphics/audio have already been dismantled; the final exit clears the
+    // callbacks, then shuts ProcUI down (after SYSLaunchMenu when needed).
+    lifecycle_final_exit();
     WHBProcShutdown();
     return 0;
 }

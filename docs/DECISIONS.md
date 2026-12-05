@@ -10406,12 +10406,22 @@ on every machine; the global file stays the player's default for models no insta
 ### Wii U: menu Quit uses the HOME exit path; weapon sfTransparent faces are blended
 
 - **Quit.** The menu's Quit called `SYSLaunchMenu()` mid-session. The session then shut WHB graphics down (which
-  never unregisters its ProcUI release callback) and polled the console, so the system's RELEASE_FOREGROUND ran
-  `GX2DrawDone` after `GX2Shutdown` and hung. Quit now calls `lifecycle_request_exit()` (sets `lifecycle_exiting`),
-  the same path as HOME: `app_running()` returns 0, no further ProcUI calls, resources are freed, `main` clears the
-  callbacks and shuts ProcUI down. A host test drives it and a source guard fails if `SYSLaunchMenu(` returns to
-  `main.c`. `ProcUIClearCallbacks()` was not added before the in-session `WHBGfxShutdown` calls, because it would
-  also drop the HOME-denied callback the app registers.
+  never unregisters its ProcUI release callback) and polled the console, so the system's RELEASE_FOREGROUND could
+  run `GX2DrawDone` after `GX2Shutdown`. That mechanism is a hypothesis: hardware logs after the change show Quit
+  from the title still needs a forced shutdown, so it was at most one contributor. Quit now calls
+  `lifecycle_request_exit()` (sets `lifecycle_exiting`, `lifecycle_self_exit`), resources are freed, and `main`
+  ends with `lifecycle_final_exit()` (below). Host test and a source guard keep `SYSLaunchMenu(` out of `main.c`.
+- **Final exit (supersedes the tail of the entry above; unverified on hardware).** Exit has not been verified on
+  any path. The persisted logs end before the tail (FS client removal, SD unmount, `ProcUIClearCallbacks`,
+  `ProcUIShutdown`, `WHBProcShutdown`, return from `main`), so the hang is somewhere there. libwhb only relaunches
+  HBL when the title id is HBL or Mii Maker (`sFromHBL`); under any other title (a .wuhb launched from the Wii U
+  menu may be one) the home menu is enabled and ProcUI expects the app to be told to exit. `lifecycle_final_exit()`
+  recomputes that decision (`lifecycle_from_hbl`), and for a menu Quit that was not preceded by EXITING and is not
+  from HBL it clears the callbacks, calls `SYSLaunchMenu()`, polls `ProcUIProcessMessages(TRUE)` (acknowledging
+  RELEASE_FOREGROUND) until EXITING, bounded to 10 s, then `ProcUIShutdown()`. HOME/EXITING and HBL paths are
+  unchanged. SD release on the way out is deferred to this function (`session_sd_release`) so `exit.log`, written on
+  its own FS client, can record each stage; the last persisted line is "before SD unmount", and later steps go to
+  OSReport only. `exit.log` is truncated by the first session of a run and holds the title id and `from_hbl`.
 - **Holo sights.** The original draws `sfTransparent` faces blended; the Wii U treated them as cutout only, so
   holo-sight glass was opaque. Model faces now carry `vCutout` 2 (keyed and blended); `terrain.frag` outputs alpha
   0x70/255 for it, as the PC and the 3DS do. The weapon's vertices are ordered with the solid and keyed faces first;

@@ -1,0 +1,167 @@
+# Everything free: a copy of ice-age-android.toml in which every menu price is 0 (areas, animals and weapons of [settings.balance]; start and the rest unchanged).
+# Ice Age + Android: Carnivores: Ice Age with the mobile Ice Age's animals (from your APK),
+# and the mobile Dinosaur Hunter's classic survival (from that APK).
+#
+# Credits, download pages and file hashes only; no game or mod files.
+# Download each mod from its page, unpack each into its own folder under
+# one DOWNLOADS folder, and point --mods at it. See docs/MODDING.md.
+#
+#   c2-pc recipe verify THIS.toml --base ICE_AGE --mods DOWNLOADS
+#   c2-pc play ICE_AGE --recipe THIS.toml --mods DOWNLOADS
+#
+# 3DS pack (Old 3DS: --target o3ds), then copy it to sdmc:/3ds/<install>/:
+#   c2-cook --game ICE_AGE --mod DOWNLOADS/ice-age --mobile-survival DOWNLOADS/dinosaur-hunter/mobile-survival.txt --target o3ds --out <install>.c2pk
+#
+# The mobile games' animals are made from your own APK (never shared):
+#   c2-pc mobile DINOSAUR_HUNTER.apk --base C2 --overlay "$ME" --out DOWNLOADS/dinosaur-hunter
+#   c2-pc mobile ICE_AGE.apk        --base C2 --overlay "$ME" --out DOWNLOADS/ice-age
+# (for the Ice Age base game: --base ICE_AGE and no overlay). The Dinosaur
+# Hunter import also writes mobile-survival.txt: the classic survival.
+#
+
+[recipe]
+id = "ice-age-android-everything-free"
+name = "Ice Age + Android - Everything free"
+version = "0.1"
+base = "ice-age"
+
+[[mods]]
+id = "ice-age"
+credit = "Imported from your own copy of the mobile game (see above)"
+url = "none: made from your own APK"
+loose = true
+
+[mods.files]
+"Andrewsarchus/ANDREWSARCHUS.car" = "sha256:bd69ad9c5bb301f0755e83c0f696f16bceca2a4b15338e0808ae64c1bf4c7a55"
+"Andrewsarchus/Andrewsarchus _RES.txt" = "sha256:01f48f091dd152006d97cd46cc74e587cb4dc98ba67c0d9b13d0cbfd49d601a4"
+"Andrewsarchus/DINO9.TGA" = "sha256:da5a85ca8228816bab4991eb0b59b6429f4eba7d9512a46393f9252722f13cd0"
+"Doedicurus/DINO1.TGA" = "sha256:938d72327eba73904d012e06e38814c04129b1bff279cec3dc9ff1a16078e38e"
+"Doedicurus/DOEDICURUS.car" = "sha256:4f1dd4053a10b7c52f729fec2c398af8b58a65da172a01fc034d5f757cd24221"
+"Doedicurus/Doedicurus _RES.txt" = "sha256:873d0467047b41c5ce79f735b0c56f8d5d6ba252f7d62f413bff760f4747d96a"
+"Hyaenodon/DINO3.TGA" = "sha256:324bdb3d33a827fe1278ec4608b8ff8270a29636c3e437002407b78508a490ed"
+"Hyaenodon/HYAENODON.car" = "sha256:0e815bb40cffd47d01caf6d87c2193941196c4cf29bd2343e5b7637c031e5286"
+"Hyaenodon/Hyaenodon _RES.txt" = "sha256:5fd8a38601ef24dc538a8e76b9419a5623cf747b7cee6a01acda4cf23f37770d"
+"Indricothere/DINO1.TGA" = "sha256:962dee135ba854435029ea8780e9e06df85cb90c9b8a2420720fd94bf758529e"
+"Indricothere/INDRICOTHERE.car" = "sha256:d25c9ff66f6339cf662871580289df3884ecd7abcde1a29f3ff5ba08a045a099"
+"Indricothere/Indricothere _RES.txt" = "sha256:66da1643a995489fde6494a66116c48e581286590ff7f6b14b8dfccfda8c09e2"
+"Revolver/Revolver _RES.txt" = "sha256:3cce048853fab6260a9e487216fc5644747fb5b81a474c2943243ea43666a390"
+"Revolver/WEAPON1.TGA" = "sha256:b83c45b62a6a22ba85ef6965e1d398e750690e9e6871c0f87eee3d91b6abe20b"
+"Revolver/WEAPONS/REVOLVER.CAR" = "sha256:314ba62df0f0daba7b50667d37eb0a58a6568a28e2b7ce712f37ea808ddb1c39"
+"Titanis/DINO5.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
+"Titanis/TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
+"Titanis/Titanis _RES.txt" = "sha256:61c86cc282539c8f61fdafa3495bbd5279c62c1de14fea16d921cfa94d2ea9b4"
+
+[load_order]
+order = ["ice-age"]
+
+[settings]
+offer_survival = true
+
+# Balance: every menu price is 0 (names from the built game's balance list).
+[[settings.balance.areas]]
+name = "McRath Island"
+price = 0
+
+[[settings.balance.areas]]
+name = "Ravaren's Bridge"
+price = 0
+
+[[settings.balance.areas]]
+name = "Ring of Infernus"
+price = 0
+
+[[settings.balance.areas]]
+name = "Dry Nodus Lake"
+price = 0
+
+[[settings.balance.areas]]
+name = "The Giant's Boot"
+price = 0
+
+[[settings.balance.animals]]
+name = "Brontoteriy"
+price = 0
+
+[[settings.balance.animals]]
+name = "Wild boar"
+price = 0
+
+[[settings.balance.animals]]
+name = "Wolf"
+price = 0
+
+[[settings.balance.animals]]
+name = "Wooly rhinoceros"
+price = 0
+
+[[settings.balance.animals]]
+name = "Diatryma"
+price = 0
+
+[[settings.balance.animals]]
+name = "Giant deer"
+price = 0
+
+[[settings.balance.animals]]
+name = "Smilodon"
+price = 0
+
+[[settings.balance.animals]]
+name = "Mammoth"
+price = 0
+
+[[settings.balance.animals]]
+name = "Bear"
+price = 0
+
+[[settings.balance.animals]]
+name = "Yeti"
+price = 0
+
+[[settings.balance.animals]]
+name = "Andrewsarchus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Doedicurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Hyaenodon"
+price = 0
+
+[[settings.balance.animals]]
+name = "Indricothere"
+price = 0
+
+[[settings.balance.animals]]
+name = "Titanis"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Pistol"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Shotgun"
+price = 0
+
+[[settings.balance.weapons]]
+name = "DB Shotgun"
+price = 0
+
+[[settings.balance.weapons]]
+name = "X-Bow"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Rifle"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Sniper rifle"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Revolver"
+price = 0

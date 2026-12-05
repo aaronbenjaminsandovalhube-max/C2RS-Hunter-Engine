@@ -52,3 +52,6 @@ loose = true
 
 [load_order]
 order = ["ice-age"]
+
+[settings]
+offer_survival = true

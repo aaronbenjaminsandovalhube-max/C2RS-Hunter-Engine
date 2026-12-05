@@ -1,0 +1,171 @@
+# Everything free: a copy of c2-apk.toml in which every menu price is 0 (areas, animals and weapons of [settings.balance]; start and the rest unchanged).
+# Carnivores: Dinosaur Hunter (Android): the mobile game as the base game, on its own.
+#
+# Credits, download pages and file hashes only; no game or mod files.
+# No PC game needed: the game is rebuilt from your own APK (never shared), version 2.0.1.
+# The launcher: Import recipe..., then on the instance's Base game page drop the APK on the
+# window (or press "Build from my APK..."). On the command line:
+#
+#   c2-pc mobile-base Carnivores_+Dinosaur+Hunter_2.0.1.apk --out GAME
+#   c2-pc recipe verify THIS.toml --base GAME
+#   c2-pc play GAME
+#
+# 3DS pack (Old 3DS: --target o3ds), into sdmc:/3ds/<install>/:
+#   c2-cook --game GAME --mobile-survival GAME/mobile-survival.txt --target o3ds --out c2-apk.c2pk
+#
+
+[recipe]
+id = "c2-apk-everything-free"
+name = "Carnivores: Dinosaur Hunter (Android) - Everything free"
+version = "0.1"
+base = "dinosaur-hunter-apk"
+
+[[mods]]
+id = "titanis"
+credit = "Imported from your own copy of the mobile game (see above)"
+url = "none: made from your own APK"
+loose = true
+
+[mods.files]
+"DINO6.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
+"TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
+"Titanis _RES.txt" = "sha256:228388c93906ba21c9ba413ba9820eaabbd8f9326b0d56db223ace4a59bc4f0f"
+
+[load_order]
+order = []
+
+[settings]
+offer_survival = true
+
+# Balance: every menu price is 0 (names from the built game's balance list).
+[[settings.balance.areas]]
+name = "Delphaeus Hills"
+price = 0
+
+[[settings.balance.areas]]
+name = "Fort Ciskin"
+price = 0
+
+[[settings.balance.areas]]
+name = "Vengar Fjords"
+price = 0
+
+[[settings.balance.areas]]
+name = "Manya Jungle"
+price = 0
+
+[[settings.balance.areas]]
+name = "Mount Ravan"
+price = 0
+
+[[settings.balance.areas]]
+name = "Ravaren's Bridge"
+price = 0
+
+[[settings.balance.areas]]
+name = "Nibelungen Paradise"
+price = 0
+
+[[settings.balance.animals]]
+name = "Parasaurolophus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Ankylosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Stegosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Allosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Chasmosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Velociraptor"
+price = 0
+
+[[settings.balance.animals]]
+name = "Spinosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Ceratosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "T-Rex"
+price = 0
+
+[[settings.balance.animals]]
+name = "Pachycephalosaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Amargasaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Oviraptor"
+price = 0
+
+[[settings.balance.animals]]
+name = "Troodon"
+price = 0
+
+[[settings.balance.animals]]
+name = "Utahraptor"
+price = 0
+
+[[settings.balance.animals]]
+name = "Carnotaurus"
+price = 0
+
+[[settings.balance.animals]]
+name = "Gigantoraptor"
+price = 0
+
+[[settings.balance.animals]]
+name = "Coelophysis"
+price = 0
+
+[[settings.balance.animals]]
+name = "Iguanodon"
+price = 0
+
+[[settings.balance.animals]]
+name = "Titanis"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Pistol"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Shotgun"
+price = 0
+
+[[settings.balance.weapons]]
+name = "DB Shotgun"
+price = 0
+
+[[settings.balance.weapons]]
+name = "X-Bow"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Rifle"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Sniper rifle"
+price = 0
+
+[[settings.balance.weapons]]
+name = "Revolver"
+price = 0

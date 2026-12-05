@@ -2,8 +2,8 @@
 #
 # Credits, download pages and file hashes only; no game or mod files.
 # No PC game needed: the game is rebuilt from your own APK (never shared), version 2.0.1.
-# The launcher: drop this file in, then drop the APK on the base line (or the Game tab's
-# "Use my APK as the game..."). On the command line:
+# The launcher: Import recipe..., then on the instance's Base game page drop the APK on the
+# window (or press "Build from my APK..."). On the command line:
 #
 #   c2-pc mobile-base Carnivores_+Dinosaur+Hunter_2.0.1.apk --out GAME
 #   c2-pc recipe verify THIS.toml --base GAME
@@ -19,5 +19,19 @@ name = "Carnivores: Dinosaur Hunter (Android)"
 version = "0.1"
 base = "dinosaur-hunter-apk"
 
+[[mods]]
+id = "titanis"
+credit = "Imported from your own copy of the mobile game (see above)"
+url = "none: made from your own APK"
+loose = true
+
+[mods.files]
+"DINO6.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
+"TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
+"Titanis _RES.txt" = "sha256:228388c93906ba21c9ba413ba9820eaabbd8f9326b0d56db223ace4a59bc4f0f"
+
 [load_order]
 order = []
+
+[settings]
+offer_survival = true

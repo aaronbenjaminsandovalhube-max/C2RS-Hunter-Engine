@@ -28,7 +28,7 @@ base = "c2-vanilla"
 
 [[mods]]
 id = "achillobator"
-credit = "RiverSticks (ModDB uploader; the add-on credits \"I / Me / Myself\")"
+credit = 'RiverSticks (ModDB uploader; the add-on credits "I / Me / Myself")'
 url = "https://www.moddb.com/mods/mee-expanded-add-on-collection/addons/achillobator1"
 loose = true
 
@@ -194,53 +194,53 @@ url = "none: made from your own APK"
 loose = true
 
 [mods.files]
-"Amargasaurus/AMARGASAURUS.car" = "sha256:16c6feb7825ff72dc27eb286e5f7e15c263e05bfdc33de607682903911493e7c"
+"Amargasaurus/AMARGASAURUS.car" = "sha256:841fc97c7acb00d22fdd3b6644c8a07dd3cafb4cacb9dc5c993571985ab03740"
 "Amargasaurus/Amargasaurus _RES.txt" = "sha256:bfd6395a8213bd507faf07a26cfcc05655ddf26c17dac5839981a9c18a24bb3d"
 "Amargasaurus/DINO3.TGA" = "sha256:086120cf695dfdae24e3bf6fc32f29d943130689e37636c9ac9dd4680cef0749"
 "Carnotaurus/CALL8_A.WAV" = "sha256:aa8c10cdd5409d89247696dbd2b2b998d7866ed08b0306bdee34bde83d4a8501"
 "Carnotaurus/CALL8_B.WAV" = "sha256:746988ccc4fc4ba54c95f36d74d5492b193ab234ad1bb6235a17cd07acfb73a7"
 "Carnotaurus/CALL8_C.WAV" = "sha256:b7fcb8ce82cf18cee8978bfe94d181b8184280b1560e517a24da1a1ce8c2c42f"
-"Carnotaurus/CARNOTAURUS.car" = "sha256:698b02756807368ca8ed055636f4ca5999711953d0d6b136da2b1cbfbc9019ff"
+"Carnotaurus/CARNOTAURUS.car" = "sha256:6bf0d438c32d464f1f9a0b90e620cce141c34420be2251e320acf4fa67498ad4"
 "Carnotaurus/Carnotaurus _RES.txt" = "sha256:79fa0ff2ab3f4a1603218f6898ff6a953954d758dfb9a18801bbef7eaec689ca"
 "Carnotaurus/DINO8.TGA" = "sha256:f16176a115c21caefb8037c0d6613e6e44ce2515ded70a5dbe5eb1339317e9a1"
 "Coelophysis/CALL6_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Coelophysis/CALL6_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Coelophysis/CALL6_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Coelophysis/COELOPHYSIS.car" = "sha256:04406f414a4e6e8eff0db04d81f7f69c569086d46e8b96e20d88586aaf247636"
+"Coelophysis/COELOPHYSIS.car" = "sha256:3389038364f73cd727bf619b468b29e1a04a8ea490eafdc9e7d44320aa46b010"
 "Coelophysis/Coelophysis _RES.txt" = "sha256:eedd4d1b9085f3d370c579287bc9359e490abafb085b39ed60d8b022f2a18750"
 "Coelophysis/DINO6.TGA" = "sha256:25616b6d185d0045a96054cd2e23d47a2fd92acdea2259de4b4287367bb2e4b2"
 "Dilophosaurus/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Dilophosaurus/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Dilophosaurus/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Dilophosaurus/DILOPHOSAURUS.car" = "sha256:10fad8537c21b8cecf0363bd4015fb3b35e5f71c68c9c9659f55385bab7cf7b8"
+"Dilophosaurus/DILOPHOSAURUS.car" = "sha256:afe8722fe93b3eed5623e97547f8a8413e9d2b192dd753966811c2c815d4c888"
 "Dilophosaurus/DINO4.TGA" = "sha256:3bf3a98b59a622179c92563b21ca376701db303c832b69e7395103f778dec586"
 "Dilophosaurus/Dilophosaurus _RES.txt" = "sha256:960635ff70651923fcae814c482af913bd3a41d506934437fce0de0dd0743e55"
 "Gigantoraptor/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Gigantoraptor/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Gigantoraptor/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
 "Gigantoraptor/DINO4.TGA" = "sha256:770eb991c3b3f562a57dd93bb9dee17e36f8b55ea4a877877976bca77dfeabf2"
-"Gigantoraptor/GIGANTORAPTOR.car" = "sha256:dc63d582b255fc790a39388b9f4328ae90a4139004cccb07e34ef53e3f1a9950"
+"Gigantoraptor/GIGANTORAPTOR.car" = "sha256:0a689be5f3dca393df5dab883e0db7ebb0df729855cf6ae884790a1375af3e0b"
 "Gigantoraptor/Gigantoraptor _RES.txt" = "sha256:b8591ee6c2735d12fbba2b368c1a8d5e57c1197f2ef6c15bde34f1cb27df2292"
 "Iguanodon/DINO1.TGA" = "sha256:4baf7c553304c4d26029f4db6f8c90240b58d66c030bf7d2cfc7361432e86775"
-"Iguanodon/IGUANODON.car" = "sha256:f3d5b8aac4cecf2f80d045aa46804f819130958cc7194456e5c33e1b81d931dd"
+"Iguanodon/IGUANODON.car" = "sha256:2a56e4ff63964a9675e4a33b99fca96a2563d275cb6e5196f2c514927b84bee1"
 "Iguanodon/Iguanodon _RES.txt" = "sha256:1acd0259c86f5c34ccd3918b6f8d689516351d2db015309968949590e43934f1"
 "Oviraptor/CALL1_A.WAV" = "sha256:e52e1258f34659dd2d7139d2e5fd5f232183bc3517537a933a3e86a781dab5bf"
 "Oviraptor/CALL1_B.WAV" = "sha256:479df512b96edd59c2fce1f4b79ffca48aa6865662a87ab796ed7eeff7067262"
 "Oviraptor/CALL1_C.WAV" = "sha256:17446eb096d992b374fe4125d9b5600009980e776a61d9f092f0b3f3c87ad5cc"
 "Oviraptor/DINO1.TGA" = "sha256:40a0d03e0b1a29f5582603cb407c34140ef81b190593e311067776f32ea41463"
-"Oviraptor/OVIRAPTOR.car" = "sha256:65500639195bece31d3428137d1644b6b2700dd64086853bb4ef62f72d4f6130"
+"Oviraptor/OVIRAPTOR.car" = "sha256:8ccbf0c266a1d7860bb2493884e5e9ac4f04638466501d65906f66cc694fb6ac"
 "Oviraptor/Oviraptor _RES.txt" = "sha256:aeaa4a1d12631e34501e0cc06c58419b198c46115d66d121a0e21e19cb484326"
 "Pachycephalosaurus/DINO5.TGA" = "sha256:8656c25337a36f4a87adea54608adea9b1c6c4026aa423576f717fafcbb811b9"
-"Pachycephalosaurus/PACH.car" = "sha256:32e55e5542276f7b1515a75fa1c61308f0f75a6cb04cfc505f4bb0075cc1d822"
+"Pachycephalosaurus/PACH.car" = "sha256:1ab1f7cd6599355e39a91751fb652a6eb9d81aa73860c40eafa8a0acbcfb4a87"
 "Pachycephalosaurus/Pachycephalosaurus _RES.txt" = "sha256:e7199b752bde77bc957e64fcf11450c27e3dd4d78b12dde283a306743a403fc6"
 "Revolver/Revolver _RES.txt" = "sha256:0ccf8cfa0adade5b45c30ddb86fd5d2a6a982134d3b26952b22b67611ff55645"
 "Revolver/WEAPON1.TGA" = "sha256:4732833042ca86d98900da923f8565d16c36c2919e65fcf2ae3cd33d395e5132"
-"Revolver/WEAPONS/REVOLVER.CAR" = "sha256:43a2aedb4ea17dbb0ca742113f4b0945a553f7dc55f1e5879bb976bf1d1fe69f"
+"Revolver/WEAPONS/REVOLVER.CAR" = "sha256:5c9b932995bc5a8764dfe57681a4d778870e54bcc8249064f466a150d90f3200"
 "Troodon/CALL6_A.WAV" = "sha256:83db5c1f06cc4b28ff5e92cf924abd30d91545d2de6974098f2044792fdce7c7"
 "Troodon/CALL6_B.WAV" = "sha256:9166606a1ef0d658b4e02af50ce7ba7d34e60382efa5584c7d8ad1eda526f143"
 "Troodon/CALL6_C.WAV" = "sha256:5f61216ca731bde9be24eb4ab6d2affd7a0c56f1cf9e9be223bd291cbd49f653"
 "Troodon/DINO6.TGA" = "sha256:22e934a9face6a4f67996f4c32f0b95afe5c49b06087ffe097ef4d29e95af2c8"
-"Troodon/TROODON.car" = "sha256:6cf1aacf74703dfd78832c493510774a90bb3af9efd38af751cd14ebebc60b40"
+"Troodon/TROODON.car" = "sha256:347cd47bee111a3dcf5253ca574d44ff24f844d1cf56e1de6007280578937c5e"
 "Troodon/Troodon _RES.txt" = "sha256:f1f6cacfa9a93241f9388bd19afe841c525394a3422c9c8433c4a308d19726f5"
 "Utahraptor/CALL6_A.WAV" = "sha256:d4b676e05cb8621e549be03b1fa752466d8c9a899cb764671d957b14d711ed6d"
 "Utahraptor/CALL6_B.WAV" = "sha256:fe47824aa36f7e32ed23b0874ff32e0e193f65e0058742db598327dc6cbf7c8b"
@@ -257,23 +257,23 @@ loose = true
 
 [mods.files]
 "Andrewsarchus/ANDREWSARCHUS.car" = "sha256:bd69ad9c5bb301f0755e83c0f696f16bceca2a4b15338e0808ae64c1bf4c7a55"
-"Andrewsarchus/Andrewsarchus _RES.txt" = "sha256:30ec591832577003b11e0d39254a294cfa09ffcfee66ed8db434642d69f5a916"
+"Andrewsarchus/Andrewsarchus _RES.txt" = "sha256:2f66ce4be8bc2486ddecf07956fff94e99e77aa0c0783b9ae781162754d3854e"
 "Andrewsarchus/DINO4.TGA" = "sha256:da5a85ca8228816bab4991eb0b59b6429f4eba7d9512a46393f9252722f13cd0"
 "Diatryma/DIATR.car" = "sha256:54b5d4f3dbc33a7614ba07ea2fac4c448778f152a21cdcfbb86cfa429ebf4f5a"
 "Diatryma/DINO6.TGA" = "sha256:fa9553baaea2a9d3512487d575ad42714fc53e1daecbded73ed9df7dcfcfd304"
-"Diatryma/Diatryma _RES.txt" = "sha256:6675017b5327e4250ba5f81ce00601bd93bdbcab5adf6e11d838929c8d331191"
+"Diatryma/Diatryma _RES.txt" = "sha256:971c2941329f30f75ef5f857ba9ecfa366960a234bc81784e15dc083cb1921dc"
 "Doedicurus/DINO2.TGA" = "sha256:938d72327eba73904d012e06e38814c04129b1bff279cec3dc9ff1a16078e38e"
 "Doedicurus/DOEDICURUS.car" = "sha256:4f1dd4053a10b7c52f729fec2c398af8b58a65da172a01fc034d5f757cd24221"
-"Doedicurus/Doedicurus _RES.txt" = "sha256:8f1d414e154809d159b322375c0dd30409fef436276ac28354d82dd7b0459a19"
+"Doedicurus/Doedicurus _RES.txt" = "sha256:899934e4e374d0b49f3b2c38a808bbcf441bd744cc1353b82c35566e149e6538"
 "Hyaenodon/DINO6.TGA" = "sha256:324bdb3d33a827fe1278ec4608b8ff8270a29636c3e437002407b78508a490ed"
 "Hyaenodon/HYAENODON.car" = "sha256:0e815bb40cffd47d01caf6d87c2193941196c4cf29bd2343e5b7637c031e5286"
-"Hyaenodon/Hyaenodon _RES.txt" = "sha256:a32446a3e9b287fa96875397ade11ea017edd487ab85431d14ed471592ebb877"
+"Hyaenodon/Hyaenodon _RES.txt" = "sha256:267b0e49a30ac408af89530f5abdba16bda5e04887b937c21430dea9150c8a1d"
 "Indricothere/DINO3.TGA" = "sha256:962dee135ba854435029ea8780e9e06df85cb90c9b8a2420720fd94bf758529e"
 "Indricothere/INDRICOTHERE.car" = "sha256:d25c9ff66f6339cf662871580289df3884ecd7abcde1a29f3ff5ba08a045a099"
-"Indricothere/Indricothere _RES.txt" = "sha256:4520111bd0ac6347cc2dc046895819d427ffbdb7a3a41a1d77464c8b136f62f7"
+"Indricothere/Indricothere _RES.txt" = "sha256:ead77a7c919b35632deb4be39bcab7d839bd1915e5af8f92c3322390f51e1141"
 "Titanis/DINO6.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
 "Titanis/TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
-"Titanis/Titanis _RES.txt" = "sha256:0042d05b343e2daabc0db268b2c8363f39b9e799b37eef83b77966c68e949a56"
+"Titanis/Titanis _RES.txt" = "sha256:228388c93906ba21c9ba413ba9820eaabbd8f9326b0d56db223ace4a59bc4f0f"
 
 [load_order]
 order = [
@@ -293,3 +293,13 @@ order = [
     "dinosaur-hunter",
     "ice-age",
 ]
+
+[settings]
+menu = "mod"
+offer_survival = true
+three_ds_target = "o3ds"
+ice_age_title = false
+
+[settings.predation]
+enabled = true
+carnivore_fights = true

@@ -3,8 +3,8 @@
 # Credits, download pages and file hashes only; no game or mod files.
 # Download each mod and game from its page and unpack each into its own folder.
 # Two games come in one download (P.Rex's last update): give its `Carnivores Triassic`
-# and `Mandibles` folders. The launcher's Add-ons tab takes this file (drop it in) and
-# asks for each folder; on the command line, --mods is repeatable (a downloads folder,
+# and `Mandibles` folders. The launcher's Import recipe... takes this file and its
+# instance's Fix missing asks for each folder; on the command line, --mods is repeatable (a downloads folder,
 # or one mod's folder). Only the files listed here are used. See docs/MODDING.md.
 #
 # Modder's Edition 1.1.1: https://www.moddb.com/mods/carnivores-modders-edition/downloads/carnivores-modders-edition-111
@@ -25,283 +25,6 @@ id = "c2-all-in-one"
 name = "Carnivores 2: everything in one game"
 version = "0.1"
 base = "c2-vanilla"
-
-# A new hunter's points: 200 (owner, 2026-11-01; the default is 100). The launcher's
-# Instances page applies this; for c2-cook, save it as a balance file (start = 200)
-# and pass --balance FILE.
-[settings.balance]
-start = 200
-
-[[mods]]
-id = "achillobator"
-credit = "RiverSticks (ModDB uploader; the add-on credits \"I / Me / Myself\")"
-url = "https://www.moddb.com/mods/mee-expanded-add-on-collection/addons/achillobator1"
-loose = true
-
-[mods.files]
-"Achillobator/ACHILLO.car" = "sha256:cb2a360fdd8267c1f67d8e5bae7f91137c3d2b0542efb249b90f8203ed3e5d04"
-"Achillobator/ACHILLOALT.car" = "sha256:5dcc91922776ae356d15dfa4e4c5412015aab0e00e0acd0594205df62ed0455d"
-"Achillobator/Achillobator RES.txt" = "sha256:b58bda3c454479c28776723cb4a506ba47c6b30ca588fac6276f35ced61f4c54"
-
-[[mods]]
-id = "agathaumas-mee-1-1-1"
-credit = "Barger53"
-url = "https://www.moddb.com/games/carnivores-2/addons/agathaumas-for-mee-111"
-loose = true
-
-[mods.files]
-"Agathaumas MEE 1.1.1/Agathaumas Res.txt" = "sha256:b3f145bd0e5a7c5c6b559e4c407702fdd4b5420a3002318f0747f9464ce44160"
-"Agathaumas MEE 1.1.1/agatha1.car" = "sha256:ba0f7f5571debd4419c57344829e3dd4e3eb0e9b90961761bd0e059ff3ba3a3a"
-
-[[mods]]
-id = "anatotitan-addon"
-credit = "Barger53"
-url = "https://www.moddb.com/games/carnivores-2/addons/anatotitan"
-loose = true
-
-[mods.files]
-"Anatotitan Addon/Edmonto.car" = "sha256:06ac49583f0586bc72e12c4b990e21bbf0063dd371ec4d62d6bc0930ef939ef9"
-"Anatotitan Addon/_RES Entry.txt" = "sha256:41ad500709acf7288574b0d1415b9bc4de0caf3ff7f8bfa6b279c442c10c5e14"
-
-[[mods]]
-id = "burian-chasmosaurus-2"
-credit = "inspector_lupin, P.Rex, That1Cactus, LastFlareZ, Herrea"
-url = "https://www.moddb.com/games/carnivores-2/addons/burian-chasmosaurus"
-loose = true
-
-[mods.files]
-"Burian Chasmosaurus/CALL5.TGA" = "sha256:054eab096de4a678a69761e47486414fb861a07464255b2ed9d3e66543fcbb56"
-"Burian Chasmosaurus/CALL5_A.wav" = "sha256:06c9913d27acf56c162753c95b4d2e3a0bb01f52b420204bcdb3611db1a2927e"
-"Burian Chasmosaurus/CALL5_B.wav" = "sha256:dca7c6f7c6b9cc797d6152ac55111c2a8f19254b38a330b6df635c9e6979f6b1"
-"Burian Chasmosaurus/CALL5_C.wav" = "sha256:f3cf526c4ce0451a0d5595a727a375c8432add10df50dc1c8f219d61f7fa1c9b"
-"Burian Chasmosaurus/DINO5.TGA" = "sha256:faeb8eab38bc4712ea77ad4bf17b01e0c68426964f05d50dc138abea2f4ecccf"
-"Burian Chasmosaurus/MEE Version/_RES INFO.txt" = "sha256:c6a040933ea330d8dbc015b53dc81535899258c119a71bd11190b08cd1e1b28d"
-"Burian Chasmosaurus/MEE Version/chasmosa.car" = "sha256:45a56be8d19db54637b86c1c3f386e979414567a5e8b8184b55adaa9610fe185"
-"Burian Chasmosaurus/MEE Version/chasmosaALT.car" = "sha256:4fcc3966b0a6a10e83f78f1f10a669fd974d6d99c7dbc68db001c2a9ec234e32"
-
-[[mods]]
-id = "indoraptor-addon"
-credit = "StarFreak22, Raptor Claw/Jake Suton"
-url = "https://www.moddb.com/games/carnivores-2/addons/indoraptor-addon"
-loose = true
-
-[mods.files]
-"Indoraptor_Addon/INDO.CAR" = "sha256:ea1bd7c7e01d894400e1935b151ae7a6354bff110deb9f675ae9f8c8e7da85e2"
-"Indoraptor_Addon/MENU/PICS/DINO7.TGA" = "sha256:2264d27353d62b24e5ce96de2fe699e0015f507bee7a382d9b80df41d6a52bf8"
-"Indoraptor_Addon/MENU/TXT/DINO7.TXM" = "sha256:f9bd0eeacef7c16f6a56fc6a8d0d14956ec4155eb9d00aad2c3e69a7b134d54f"
-"Indoraptor_Addon/MENU/TXT/DINO7.TXU" = "sha256:17a9137761e590cd0123f6b9d85718bb24483d4b84b5f4afbc25f72ba3e3fcc9"
-"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_A.wav" = "sha256:6039942d1c87be813173aa1b2ff013078bdd4037ea83a93fceed73f8dbfe3d5b"
-"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_B.wav" = "sha256:c25053f6fc3bb22f832235224b80e64e567d5c2447d15850c9a2d09810535e83"
-"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_C.wav" = "sha256:b3fb0e84afa203b7db43f3f7375dc6022b44c87133ea49787d9078489f85b4fc"
-"Indoraptor_Addon/_RES Entry.txt" = "sha256:562e54aec4de58000fdfb51591715c15845d73a35eea10bcef9b36b526990813"
-"Indoraptor_Addon/indo_alt.car" = "sha256:6e82f11f2748a16a1d7d7c71b5d977af81f3d46c65db13e8e665f593219aa0aa"
-
-[[mods]]
-id = "majungasaurus-add-on"
-credit = "G.Carno, SekkerDraws, And LS Lead Dev Timothee"
-url = "https://www.moddb.com/games/carnivores-2/addons/majungasaurus-add-on"
-loose = true
-
-[mods.files]
-"Majungasaurus Add-on/Hunt The Majungasaurus!.txt" = "sha256:c69b4933478881f203656feb50efcef99ebbfbfc8c3cfa9d0e4874db0c13be6a"
-"Majungasaurus Add-on/MAJUNGASAURUS.car" = "sha256:6a51cf1f53c684dc886edd8d1c999ba0cb34361d8bcfedd4ceb9092fbec7d0a0"
-
-[[mods]]
-id = "manospondylus-addon-1"
-credit = "Ophious, ScrugnusGrungus, Will_Nobody, RaptorKlaw"
-url = "https://www.moddb.com/games/carnivores-2/addons/manospondylus-addon"
-loose = true
-
-[mods.files]
-"Manospondylus_Addon/Assets/MANOS.CAR" = "sha256:a6e989af1b4bcb540a48e84f3416121444963317f85923950fd564e7df923878"
-"Manospondylus_Addon/Assets/hunter_manos.car" = "sha256:7b104fc7a0e106bf62f6f00c98f615aa15f96c1e79f58a7d7e3bf1c861dc4b46"
-"Manospondylus_Addon/Manos_RES.txt" = "sha256:5962613f49706d724f6157635832fb126d52d580a71d6da23b04afd6f32baa28"
-
-[[mods]]
-id = "suchomimus-addon-2"
-credit = "ScrungusGrungus, Will_Nobody"
-url = "https://www.moddb.com/games/carnivores-2/addons/suchomimus-addon"
-loose = true
-
-[mods.files]
-"Suchomimus Addon/Assets/ZUHOMIM.car" = "sha256:615664fe5414995a77bc47383fd64ce7c00b7f207a0baf84cda23590ba7ce89e"
-"Suchomimus Addon/Assets/hunter_zuh.car" = "sha256:15d33ea59f82a2760a59bda3bc4f1877dc25cd07b2aa5883a1a3adcf6e9db2b2"
-"Suchomimus Addon/SUCHO _RES.txt" = "sha256:64c921cccdc8ea4c35b66a30b36dcaa5909195787e18594718ff2aff38cfa82a"
-
-[[mods]]
-id = "unzip-me-1"
-credit = "PhororaqueJr (texture, sounds; uploader), Jim Vance (model); HK MP5 SD add-on"
-url = "https://www.moddb.com/games/carnivores-2/addons/hk-mp-5-sd-addon"
-loose = true
-
-[mods.files]
-"Addon/files/MENU/PICS/WEAPON1.TGA" = "sha256:8d3fa0b502971b3be62fcb515fb2f9d2a374b16dc5690c8688ac02e061c0d3f1"
-"Addon/files/MENU/TXT/WEAPON1.TXT" = "sha256:c3cd9bbdfa8fefd438d63b12e985b7b8102a59b8f74df4a186882007863596a2"
-"Addon/files/WEAPONS/BULLET1.TGA" = "sha256:3a3582d4863b43e64828712868018f638fe919847ce1e4215049ec0bda945bc7"
-"Addon/files/WEAPONS/mp5.car" = "sha256:f88a43d9a09b8274e0953154085f06786ae9026726254e3341a107108048d6cd"
-"Addon/files/_RES.TXT" = "sha256:8fe26f6822c21c9e242451e2900617672f76e5d6a9acb49ef5abbdef310be96b"
-
-[[mods]]
-id = "carcharadontosaurus-2-0-4"
-credit = "g.carno151"
-url = "https://www.moddb.com/games/carnivores-2/addons/carcharadontosaurus1"
-loose = true
-
-[mods.files]
-"carcharadontosaurus/CALL8.tga" = "sha256:dbf207a8d1bc4a77da2047dca05a7854c9026e30ddf348e8705c0e23264dad2a"
-"carcharadontosaurus/CALL8_A.wav" = "sha256:7219b0a8c8962508ab04c6dc9710b6eac572841f03c103b450e74bbf11283408"
-"carcharadontosaurus/CALL8_B.wav" = "sha256:53d87bcde3539fb3f7791a0e22437125600f05f526f933b7701f72d5685639bf"
-"carcharadontosaurus/CALL8_C.wav" = "sha256:54969ca61acd10722c975e8f43b22a4e686dccce45c1f3c47595e84a0979f88e"
-"carcharadontosaurus/DINO8.TXM" = "sha256:153253836c32b07f201e8e9992240dfcc1c32d313046548cefe9021fd59ea870"
-"carcharadontosaurus/DINO8.TXU" = "sha256:26e6c0bc18021d4e27764655aa21ab576de7822763acdc835449bcdf76c50fbb"
-"carcharadontosaurus/DINO8.tga" = "sha256:01aaf3c9a8248280dc42daff80d21ab664fb8e32950d4cdaad4006478153ad9e"
-"carcharadontosaurus/_RES.txt" = "sha256:9b531a299154f484ad25aa3638bae8035de5a633fe57ae280253fc142cc7e09f"
-"carcharadontosaurus/carcharodontosaurus1.car" = "sha256:49efd0c154eebeebe94a2e68bb317e75b250ccdbf446371072f053ee3890d0c3"
-"carcharadontosaurus/hunter1_brach_mosa12.car" = "sha256:3dc9d482f5d46442983aefc87e243ad6709302f6064bddae59f09e60d5507da7"
-
-[[mods]]
-id = "dilophosaurus"
-credit = "JenDOS_Rus"
-url = "https://www.moddb.com/games/carnivores-2/addons/dilophosaurus-for-c2"
-loose = true
-
-[mods.files]
-"DINO7.TXM" = "sha256:07ce92dd272584a9b420b69c0d2d43c8c01a063e38394cb65cbb39a6bcdb24bd"
-"DINO7.TXU" = "sha256:5c349d1cf5d41031d7b6181257ea907991fe8b6218edb7e781d70ae800e0de4a"
-"DINO7.tga" = "sha256:bf30712afcbadd9497d6665e3269d86ad1b716c171f0800f2935c0fc834d7f74"
-"README.txt" = "sha256:9ff73a54ca76a3beafdbcad372a6522311c13551314a2003ded3f987eab59faf"
-"dilophosaurus.car" = "sha256:ca5d3c5989ae52ba9cbb22932b8e85826852e83d95c7e35aefcc1b78b02109de"
-
-[[mods]]
-id = "lifranyx-1"
-credit = "poharex, frontier and ScrungusGrungrus"
-url = "https://www.moddb.com/games/carnivores-2/addons/feathered-lifranyx"
-loose = true
-
-[mods.files]
-"lifranyx/lifranyx.car" = "sha256:eb39e099bff68fc6bb7721efa7096d5ddaae90f73e54fa27af905de4aa7f7556"
-"lifranyx/res.txt" = "sha256:092939ffffb7a5be7f412a02db50009e99e4e7675ee13c6bf4721c83340290f0"
-
-[[mods]]
-id = "sigilmassosaurus"
-credit = "TimmyMajungatholus"
-url = "https://www.moddb.com/games/carnivores-2/addons/sigilmassosaurus-mee-update"
-loose = true
-
-[mods.files]
-"Sigil_RES.txt" = "sha256:4451945492066920540dca97096c695d772120de3376f604a92a42d837bc2787"
-"hunter1_brach_mosa12.car" = "sha256:9194f0c381084e3d3a9a0c0d69a30e26786a79a6b721bab1dded2e9033717787"
-"sigilmasso.car" = "sha256:0f49889d7c6dfd1c55fa588d8b212664e5df39d69c64f8be3de8108382890179"
-
-[[mods]]
-id = "dinosaur-hunter"
-credit = "Imported from your own copy of the mobile game (see above)"
-url = "none: made from your own APK"
-loose = true
-
-[mods.files]
-"Amargasaurus/AMARGASAURUS.car" = "sha256:16c6feb7825ff72dc27eb286e5f7e15c263e05bfdc33de607682903911493e7c"
-"Amargasaurus/Amargasaurus _RES.txt" = "sha256:bfd6395a8213bd507faf07a26cfcc05655ddf26c17dac5839981a9c18a24bb3d"
-"Amargasaurus/DINO3.TGA" = "sha256:086120cf695dfdae24e3bf6fc32f29d943130689e37636c9ac9dd4680cef0749"
-"Carnotaurus/CALL8_A.WAV" = "sha256:aa8c10cdd5409d89247696dbd2b2b998d7866ed08b0306bdee34bde83d4a8501"
-"Carnotaurus/CALL8_B.WAV" = "sha256:746988ccc4fc4ba54c95f36d74d5492b193ab234ad1bb6235a17cd07acfb73a7"
-"Carnotaurus/CALL8_C.WAV" = "sha256:b7fcb8ce82cf18cee8978bfe94d181b8184280b1560e517a24da1a1ce8c2c42f"
-"Carnotaurus/CARNOTAURUS.car" = "sha256:698b02756807368ca8ed055636f4ca5999711953d0d6b136da2b1cbfbc9019ff"
-"Carnotaurus/Carnotaurus _RES.txt" = "sha256:79fa0ff2ab3f4a1603218f6898ff6a953954d758dfb9a18801bbef7eaec689ca"
-"Carnotaurus/DINO8.TGA" = "sha256:f16176a115c21caefb8037c0d6613e6e44ce2515ded70a5dbe5eb1339317e9a1"
-"Coelophysis/CALL6_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Coelophysis/CALL6_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Coelophysis/CALL6_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Coelophysis/COELOPHYSIS.car" = "sha256:04406f414a4e6e8eff0db04d81f7f69c569086d46e8b96e20d88586aaf247636"
-"Coelophysis/Coelophysis _RES.txt" = "sha256:eedd4d1b9085f3d370c579287bc9359e490abafb085b39ed60d8b022f2a18750"
-"Coelophysis/DINO6.TGA" = "sha256:25616b6d185d0045a96054cd2e23d47a2fd92acdea2259de4b4287367bb2e4b2"
-"Dilophosaurus/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Dilophosaurus/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Dilophosaurus/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Dilophosaurus/DILOPHOSAURUS.car" = "sha256:10fad8537c21b8cecf0363bd4015fb3b35e5f71c68c9c9659f55385bab7cf7b8"
-"Dilophosaurus/DINO4.TGA" = "sha256:3bf3a98b59a622179c92563b21ca376701db303c832b69e7395103f778dec586"
-"Dilophosaurus/Dilophosaurus _RES.txt" = "sha256:960635ff70651923fcae814c482af913bd3a41d506934437fce0de0dd0743e55"
-"Gigantoraptor/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Gigantoraptor/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Gigantoraptor/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
-"Gigantoraptor/DINO4.TGA" = "sha256:770eb991c3b3f562a57dd93bb9dee17e36f8b55ea4a877877976bca77dfeabf2"
-"Gigantoraptor/GIGANTORAPTOR.car" = "sha256:dc63d582b255fc790a39388b9f4328ae90a4139004cccb07e34ef53e3f1a9950"
-"Gigantoraptor/Gigantoraptor _RES.txt" = "sha256:b8591ee6c2735d12fbba2b368c1a8d5e57c1197f2ef6c15bde34f1cb27df2292"
-"Iguanodon/DINO1.TGA" = "sha256:4baf7c553304c4d26029f4db6f8c90240b58d66c030bf7d2cfc7361432e86775"
-"Iguanodon/IGUANODON.car" = "sha256:f3d5b8aac4cecf2f80d045aa46804f819130958cc7194456e5c33e1b81d931dd"
-"Iguanodon/Iguanodon _RES.txt" = "sha256:1acd0259c86f5c34ccd3918b6f8d689516351d2db015309968949590e43934f1"
-"Oviraptor/CALL1_A.WAV" = "sha256:e52e1258f34659dd2d7139d2e5fd5f232183bc3517537a933a3e86a781dab5bf"
-"Oviraptor/CALL1_B.WAV" = "sha256:479df512b96edd59c2fce1f4b79ffca48aa6865662a87ab796ed7eeff7067262"
-"Oviraptor/CALL1_C.WAV" = "sha256:17446eb096d992b374fe4125d9b5600009980e776a61d9f092f0b3f3c87ad5cc"
-"Oviraptor/DINO1.TGA" = "sha256:40a0d03e0b1a29f5582603cb407c34140ef81b190593e311067776f32ea41463"
-"Oviraptor/OVIRAPTOR.car" = "sha256:65500639195bece31d3428137d1644b6b2700dd64086853bb4ef62f72d4f6130"
-"Oviraptor/Oviraptor _RES.txt" = "sha256:aeaa4a1d12631e34501e0cc06c58419b198c46115d66d121a0e21e19cb484326"
-"Pachycephalosaurus/DINO5.TGA" = "sha256:8656c25337a36f4a87adea54608adea9b1c6c4026aa423576f717fafcbb811b9"
-"Pachycephalosaurus/PACH.car" = "sha256:32e55e5542276f7b1515a75fa1c61308f0f75a6cb04cfc505f4bb0075cc1d822"
-"Pachycephalosaurus/Pachycephalosaurus _RES.txt" = "sha256:e7199b752bde77bc957e64fcf11450c27e3dd4d78b12dde283a306743a403fc6"
-"Revolver/Revolver _RES.txt" = "sha256:0ccf8cfa0adade5b45c30ddb86fd5d2a6a982134d3b26952b22b67611ff55645"
-"Revolver/WEAPON1.TGA" = "sha256:4732833042ca86d98900da923f8565d16c36c2919e65fcf2ae3cd33d395e5132"
-"Revolver/WEAPONS/REVOLVER.CAR" = "sha256:43a2aedb4ea17dbb0ca742113f4b0945a553f7dc55f1e5879bb976bf1d1fe69f"
-"Troodon/CALL6_A.WAV" = "sha256:83db5c1f06cc4b28ff5e92cf924abd30d91545d2de6974098f2044792fdce7c7"
-"Troodon/CALL6_B.WAV" = "sha256:9166606a1ef0d658b4e02af50ce7ba7d34e60382efa5584c7d8ad1eda526f143"
-"Troodon/CALL6_C.WAV" = "sha256:5f61216ca731bde9be24eb4ab6d2affd7a0c56f1cf9e9be223bd291cbd49f653"
-"Troodon/DINO6.TGA" = "sha256:22e934a9face6a4f67996f4c32f0b95afe5c49b06087ffe097ef4d29e95af2c8"
-"Troodon/TROODON.car" = "sha256:6cf1aacf74703dfd78832c493510774a90bb3af9efd38af751cd14ebebc60b40"
-"Troodon/Troodon _RES.txt" = "sha256:f1f6cacfa9a93241f9388bd19afe841c525394a3422c9c8433c4a308d19726f5"
-"Utahraptor/CALL6_A.WAV" = "sha256:d4b676e05cb8621e549be03b1fa752466d8c9a899cb764671d957b14d711ed6d"
-"Utahraptor/CALL6_B.WAV" = "sha256:fe47824aa36f7e32ed23b0874ff32e0e193f65e0058742db598327dc6cbf7c8b"
-"Utahraptor/CALL6_C.WAV" = "sha256:4bb0143118acbe77f904090803dc022f1cb0fada1385d3ae6e24ec6d387ecabf"
-"Utahraptor/DINO6.TGA" = "sha256:9db0e9647d91627c00d3bae8239fe6bc8bc2029cd9425ef198629d87e2231ecd"
-"Utahraptor/UTAHRAPTOR.car" = "sha256:c9a52d351ae61056293c38412b7bfad71c44121bb2ab1c01a95d9ed0bb73fdf0"
-"Utahraptor/Utahraptor _RES.txt" = "sha256:a57072d1398b7eaeed010bcb0b4e1959a60395b85bb4c2df7a89f1875d13fbc3"
-
-[[mods]]
-id = "ice-age"
-credit = "Imported from your own copy of the mobile game (see above)"
-url = "none: made from your own APK"
-loose = true
-
-[mods.files]
-"Andrewsarchus/ANDREWSARCHUS.car" = "sha256:bd69ad9c5bb301f0755e83c0f696f16bceca2a4b15338e0808ae64c1bf4c7a55"
-"Andrewsarchus/Andrewsarchus _RES.txt" = "sha256:30ec591832577003b11e0d39254a294cfa09ffcfee66ed8db434642d69f5a916"
-"Andrewsarchus/DINO4.TGA" = "sha256:da5a85ca8228816bab4991eb0b59b6429f4eba7d9512a46393f9252722f13cd0"
-"Diatryma/DIATR.car" = "sha256:54b5d4f3dbc33a7614ba07ea2fac4c448778f152a21cdcfbb86cfa429ebf4f5a"
-"Diatryma/DINO6.TGA" = "sha256:fa9553baaea2a9d3512487d575ad42714fc53e1daecbded73ed9df7dcfcfd304"
-"Diatryma/Diatryma _RES.txt" = "sha256:6675017b5327e4250ba5f81ce00601bd93bdbcab5adf6e11d838929c8d331191"
-"Doedicurus/DINO2.TGA" = "sha256:938d72327eba73904d012e06e38814c04129b1bff279cec3dc9ff1a16078e38e"
-"Doedicurus/DOEDICURUS.car" = "sha256:4f1dd4053a10b7c52f729fec2c398af8b58a65da172a01fc034d5f757cd24221"
-"Doedicurus/Doedicurus _RES.txt" = "sha256:8f1d414e154809d159b322375c0dd30409fef436276ac28354d82dd7b0459a19"
-"Hyaenodon/DINO6.TGA" = "sha256:324bdb3d33a827fe1278ec4608b8ff8270a29636c3e437002407b78508a490ed"
-"Hyaenodon/HYAENODON.car" = "sha256:0e815bb40cffd47d01caf6d87c2193941196c4cf29bd2343e5b7637c031e5286"
-"Hyaenodon/Hyaenodon _RES.txt" = "sha256:a32446a3e9b287fa96875397ade11ea017edd487ab85431d14ed471592ebb877"
-"Indricothere/DINO3.TGA" = "sha256:962dee135ba854435029ea8780e9e06df85cb90c9b8a2420720fd94bf758529e"
-"Indricothere/INDRICOTHERE.car" = "sha256:d25c9ff66f6339cf662871580289df3884ecd7abcde1a29f3ff5ba08a045a099"
-"Indricothere/Indricothere _RES.txt" = "sha256:4520111bd0ac6347cc2dc046895819d427ffbdb7a3a41a1d77464c8b136f62f7"
-"Titanis/DINO6.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
-"Titanis/TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
-"Titanis/Titanis _RES.txt" = "sha256:0042d05b343e2daabc0db268b2c8363f39b9e799b37eef83b77966c68e949a56"
-
-[load_order]
-order = [
-    "achillobator",
-    "agathaumas-mee-1-1-1",
-    "anatotitan-addon",
-    "burian-chasmosaurus-2",
-    "indoraptor-addon",
-    "majungasaurus-add-on",
-    "manospondylus-addon-1",
-    "suchomimus-addon-2",
-    "unzip-me-1",
-    "carcharadontosaurus-2-0-4",
-    "dilophosaurus",
-    "lifranyx-1",
-    "sigilmassosaurus",
-    "dinosaur-hunter",
-    "ice-age",
-]
-
-[combine]
-ambients = "tied"
 
 [[standalones]]
 id = "anachronous"
@@ -826,7 +549,7 @@ folder = "c2-de-extinct"
 
 [[standalones]]
 id = "cclassic"
-credit = "to fill in: the game's authors"
+credit = "Poharex (original Carnivores +) and the add-on authors listed in its CREDITS.txt"
 url = "to fill in: its download page"
 folder = "cclassic"
 
@@ -3277,7 +3000,7 @@ folder = "carnivores-triassic"
 
 [[standalones]]
 id = "desperation"
-credit = "to fill in: the game's authors"
+credit = "Awesome24712 (main design), Rexhunter99 (programming), Ibuildcircuits (programming, design), Surf by Shootin (bolt rifle model)"
 url = "to fill in: its download page"
 folder = "desperation"
 
@@ -3955,3 +3678,297 @@ folder = "mandibles"
 "HUNTDAT/WEAPONS/spray0.TGA" = "sha256:09ef0f2ab805d582daf85a2b1652ced547331bdaeb9847c747146b293bd113ed"
 "HUNTDAT/WIND.CAR" = "sha256:a5a63a68e8f516a7470b256b230b2c15ac921699998518e7e9ac8dbf0ecaa3b6"
 "HUNTDAT/_RES.TXT" = "sha256:89ba0b6a918ec24746422cab63ce9a2f9cd5c93a56f9f3325262ed87d47e67ab"
+
+[combine]
+ambients = "tied"
+
+[[mods]]
+id = "achillobator"
+credit = 'RiverSticks (ModDB uploader; the add-on credits "I / Me / Myself")'
+url = "https://www.moddb.com/mods/mee-expanded-add-on-collection/addons/achillobator1"
+loose = true
+
+[mods.files]
+"Achillobator/ACHILLO.car" = "sha256:cb2a360fdd8267c1f67d8e5bae7f91137c3d2b0542efb249b90f8203ed3e5d04"
+"Achillobator/ACHILLOALT.car" = "sha256:5dcc91922776ae356d15dfa4e4c5412015aab0e00e0acd0594205df62ed0455d"
+"Achillobator/Achillobator RES.txt" = "sha256:b58bda3c454479c28776723cb4a506ba47c6b30ca588fac6276f35ced61f4c54"
+
+[[mods]]
+id = "agathaumas-mee-1-1-1"
+credit = "Barger53"
+url = "https://www.moddb.com/games/carnivores-2/addons/agathaumas-for-mee-111"
+loose = true
+
+[mods.files]
+"Agathaumas MEE 1.1.1/Agathaumas Res.txt" = "sha256:b3f145bd0e5a7c5c6b559e4c407702fdd4b5420a3002318f0747f9464ce44160"
+"Agathaumas MEE 1.1.1/agatha1.car" = "sha256:ba0f7f5571debd4419c57344829e3dd4e3eb0e9b90961761bd0e059ff3ba3a3a"
+
+[[mods]]
+id = "anatotitan-addon"
+credit = "Barger53"
+url = "https://www.moddb.com/games/carnivores-2/addons/anatotitan"
+loose = true
+
+[mods.files]
+"Anatotitan Addon/Edmonto.car" = "sha256:06ac49583f0586bc72e12c4b990e21bbf0063dd371ec4d62d6bc0930ef939ef9"
+"Anatotitan Addon/_RES Entry.txt" = "sha256:41ad500709acf7288574b0d1415b9bc4de0caf3ff7f8bfa6b279c442c10c5e14"
+
+[[mods]]
+id = "burian-chasmosaurus-2"
+credit = "inspector_lupin, P.Rex, That1Cactus, LastFlareZ, Herrea"
+url = "https://www.moddb.com/games/carnivores-2/addons/burian-chasmosaurus"
+loose = true
+
+[mods.files]
+"Burian Chasmosaurus/CALL5.TGA" = "sha256:054eab096de4a678a69761e47486414fb861a07464255b2ed9d3e66543fcbb56"
+"Burian Chasmosaurus/CALL5_A.wav" = "sha256:06c9913d27acf56c162753c95b4d2e3a0bb01f52b420204bcdb3611db1a2927e"
+"Burian Chasmosaurus/CALL5_B.wav" = "sha256:dca7c6f7c6b9cc797d6152ac55111c2a8f19254b38a330b6df635c9e6979f6b1"
+"Burian Chasmosaurus/CALL5_C.wav" = "sha256:f3cf526c4ce0451a0d5595a727a375c8432add10df50dc1c8f219d61f7fa1c9b"
+"Burian Chasmosaurus/DINO5.TGA" = "sha256:faeb8eab38bc4712ea77ad4bf17b01e0c68426964f05d50dc138abea2f4ecccf"
+"Burian Chasmosaurus/MEE Version/_RES INFO.txt" = "sha256:c6a040933ea330d8dbc015b53dc81535899258c119a71bd11190b08cd1e1b28d"
+"Burian Chasmosaurus/MEE Version/chasmosa.car" = "sha256:45a56be8d19db54637b86c1c3f386e979414567a5e8b8184b55adaa9610fe185"
+"Burian Chasmosaurus/MEE Version/chasmosaALT.car" = "sha256:4fcc3966b0a6a10e83f78f1f10a669fd974d6d99c7dbc68db001c2a9ec234e32"
+
+[[mods]]
+id = "indoraptor-addon"
+credit = "StarFreak22, Raptor Claw/Jake Suton"
+url = "https://www.moddb.com/games/carnivores-2/addons/indoraptor-addon"
+loose = true
+
+[mods.files]
+"Indoraptor_Addon/INDO.CAR" = "sha256:ea1bd7c7e01d894400e1935b151ae7a6354bff110deb9f675ae9f8c8e7da85e2"
+"Indoraptor_Addon/MENU/PICS/DINO7.TGA" = "sha256:2264d27353d62b24e5ce96de2fe699e0015f507bee7a382d9b80df41d6a52bf8"
+"Indoraptor_Addon/MENU/TXT/DINO7.TXM" = "sha256:f9bd0eeacef7c16f6a56fc6a8d0d14956ec4155eb9d00aad2c3e69a7b134d54f"
+"Indoraptor_Addon/MENU/TXT/DINO7.TXU" = "sha256:17a9137761e590cd0123f6b9d85718bb24483d4b84b5f4afbc25f72ba3e3fcc9"
+"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_A.wav" = "sha256:6039942d1c87be813173aa1b2ff013078bdd4037ea83a93fceed73f8dbfe3d5b"
+"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_B.wav" = "sha256:c25053f6fc3bb22f832235224b80e64e567d5c2447d15850c9a2d09810535e83"
+"Indoraptor_Addon/SOUNDFX/CALLS/CALL7_C.wav" = "sha256:b3fb0e84afa203b7db43f3f7375dc6022b44c87133ea49787d9078489f85b4fc"
+"Indoraptor_Addon/_RES Entry.txt" = "sha256:562e54aec4de58000fdfb51591715c15845d73a35eea10bcef9b36b526990813"
+"Indoraptor_Addon/indo_alt.car" = "sha256:6e82f11f2748a16a1d7d7c71b5d977af81f3d46c65db13e8e665f593219aa0aa"
+
+[[mods]]
+id = "majungasaurus-add-on"
+credit = "G.Carno, SekkerDraws, And LS Lead Dev Timothee"
+url = "https://www.moddb.com/games/carnivores-2/addons/majungasaurus-add-on"
+loose = true
+
+[mods.files]
+"Majungasaurus Add-on/Hunt The Majungasaurus!.txt" = "sha256:c69b4933478881f203656feb50efcef99ebbfbfc8c3cfa9d0e4874db0c13be6a"
+"Majungasaurus Add-on/MAJUNGASAURUS.car" = "sha256:6a51cf1f53c684dc886edd8d1c999ba0cb34361d8bcfedd4ceb9092fbec7d0a0"
+
+[[mods]]
+id = "manospondylus-addon-1"
+credit = "Ophious, ScrugnusGrungus, Will_Nobody, RaptorKlaw"
+url = "https://www.moddb.com/games/carnivores-2/addons/manospondylus-addon"
+loose = true
+
+[mods.files]
+"Manospondylus_Addon/Assets/MANOS.CAR" = "sha256:a6e989af1b4bcb540a48e84f3416121444963317f85923950fd564e7df923878"
+"Manospondylus_Addon/Assets/hunter_manos.car" = "sha256:7b104fc7a0e106bf62f6f00c98f615aa15f96c1e79f58a7d7e3bf1c861dc4b46"
+"Manospondylus_Addon/Manos_RES.txt" = "sha256:5962613f49706d724f6157635832fb126d52d580a71d6da23b04afd6f32baa28"
+
+[[mods]]
+id = "suchomimus-addon-2"
+credit = "ScrungusGrungus, Will_Nobody"
+url = "https://www.moddb.com/games/carnivores-2/addons/suchomimus-addon"
+loose = true
+
+[mods.files]
+"Suchomimus Addon/Assets/ZUHOMIM.car" = "sha256:615664fe5414995a77bc47383fd64ce7c00b7f207a0baf84cda23590ba7ce89e"
+"Suchomimus Addon/Assets/hunter_zuh.car" = "sha256:15d33ea59f82a2760a59bda3bc4f1877dc25cd07b2aa5883a1a3adcf6e9db2b2"
+"Suchomimus Addon/SUCHO _RES.txt" = "sha256:64c921cccdc8ea4c35b66a30b36dcaa5909195787e18594718ff2aff38cfa82a"
+
+[[mods]]
+id = "unzip-me-1"
+credit = "PhororaqueJr (texture, sounds; uploader), Jim Vance (model); HK MP5 SD add-on"
+url = "https://www.moddb.com/games/carnivores-2/addons/hk-mp-5-sd-addon"
+loose = true
+
+[mods.files]
+"Addon/files/MENU/PICS/WEAPON1.TGA" = "sha256:8d3fa0b502971b3be62fcb515fb2f9d2a374b16dc5690c8688ac02e061c0d3f1"
+"Addon/files/MENU/TXT/WEAPON1.TXT" = "sha256:c3cd9bbdfa8fefd438d63b12e985b7b8102a59b8f74df4a186882007863596a2"
+"Addon/files/WEAPONS/BULLET1.TGA" = "sha256:3a3582d4863b43e64828712868018f638fe919847ce1e4215049ec0bda945bc7"
+"Addon/files/WEAPONS/mp5.car" = "sha256:f88a43d9a09b8274e0953154085f06786ae9026726254e3341a107108048d6cd"
+"Addon/files/_RES.TXT" = "sha256:8fe26f6822c21c9e242451e2900617672f76e5d6a9acb49ef5abbdef310be96b"
+
+[[mods]]
+id = "carcharadontosaurus-2-0-4"
+credit = "g.carno151"
+url = "https://www.moddb.com/games/carnivores-2/addons/carcharadontosaurus1"
+loose = true
+
+[mods.files]
+"carcharadontosaurus/CALL8.tga" = "sha256:dbf207a8d1bc4a77da2047dca05a7854c9026e30ddf348e8705c0e23264dad2a"
+"carcharadontosaurus/CALL8_A.wav" = "sha256:7219b0a8c8962508ab04c6dc9710b6eac572841f03c103b450e74bbf11283408"
+"carcharadontosaurus/CALL8_B.wav" = "sha256:53d87bcde3539fb3f7791a0e22437125600f05f526f933b7701f72d5685639bf"
+"carcharadontosaurus/CALL8_C.wav" = "sha256:54969ca61acd10722c975e8f43b22a4e686dccce45c1f3c47595e84a0979f88e"
+"carcharadontosaurus/DINO8.TXM" = "sha256:153253836c32b07f201e8e9992240dfcc1c32d313046548cefe9021fd59ea870"
+"carcharadontosaurus/DINO8.TXU" = "sha256:26e6c0bc18021d4e27764655aa21ab576de7822763acdc835449bcdf76c50fbb"
+"carcharadontosaurus/DINO8.tga" = "sha256:01aaf3c9a8248280dc42daff80d21ab664fb8e32950d4cdaad4006478153ad9e"
+"carcharadontosaurus/_RES.txt" = "sha256:9b531a299154f484ad25aa3638bae8035de5a633fe57ae280253fc142cc7e09f"
+"carcharadontosaurus/carcharodontosaurus1.car" = "sha256:49efd0c154eebeebe94a2e68bb317e75b250ccdbf446371072f053ee3890d0c3"
+"carcharadontosaurus/hunter1_brach_mosa12.car" = "sha256:3dc9d482f5d46442983aefc87e243ad6709302f6064bddae59f09e60d5507da7"
+
+[[mods]]
+id = "dilophosaurus"
+credit = "JenDOS_Rus"
+url = "https://www.moddb.com/games/carnivores-2/addons/dilophosaurus-for-c2"
+loose = true
+
+[mods.files]
+"DINO7.TXM" = "sha256:07ce92dd272584a9b420b69c0d2d43c8c01a063e38394cb65cbb39a6bcdb24bd"
+"DINO7.TXU" = "sha256:5c349d1cf5d41031d7b6181257ea907991fe8b6218edb7e781d70ae800e0de4a"
+"DINO7.tga" = "sha256:bf30712afcbadd9497d6665e3269d86ad1b716c171f0800f2935c0fc834d7f74"
+"README.txt" = "sha256:9ff73a54ca76a3beafdbcad372a6522311c13551314a2003ded3f987eab59faf"
+"dilophosaurus.car" = "sha256:ca5d3c5989ae52ba9cbb22932b8e85826852e83d95c7e35aefcc1b78b02109de"
+
+[[mods]]
+id = "lifranyx-1"
+credit = "poharex, frontier and ScrungusGrungrus"
+url = "https://www.moddb.com/games/carnivores-2/addons/feathered-lifranyx"
+loose = true
+
+[mods.files]
+"lifranyx/lifranyx.car" = "sha256:eb39e099bff68fc6bb7721efa7096d5ddaae90f73e54fa27af905de4aa7f7556"
+"lifranyx/res.txt" = "sha256:092939ffffb7a5be7f412a02db50009e99e4e7675ee13c6bf4721c83340290f0"
+
+[[mods]]
+id = "sigilmassosaurus"
+credit = "TimmyMajungatholus"
+url = "https://www.moddb.com/games/carnivores-2/addons/sigilmassosaurus-mee-update"
+loose = true
+
+[mods.files]
+"Sigil_RES.txt" = "sha256:4451945492066920540dca97096c695d772120de3376f604a92a42d837bc2787"
+"hunter1_brach_mosa12.car" = "sha256:9194f0c381084e3d3a9a0c0d69a30e26786a79a6b721bab1dded2e9033717787"
+"sigilmasso.car" = "sha256:0f49889d7c6dfd1c55fa588d8b212664e5df39d69c64f8be3de8108382890179"
+
+[[mods]]
+id = "dinosaur-hunter"
+credit = "Imported from your own copy of the mobile game (see above)"
+url = "none: made from your own APK"
+loose = true
+
+[mods.files]
+"Amargasaurus/AMARGASAURUS.car" = "sha256:841fc97c7acb00d22fdd3b6644c8a07dd3cafb4cacb9dc5c993571985ab03740"
+"Amargasaurus/Amargasaurus _RES.txt" = "sha256:bfd6395a8213bd507faf07a26cfcc05655ddf26c17dac5839981a9c18a24bb3d"
+"Amargasaurus/DINO3.TGA" = "sha256:086120cf695dfdae24e3bf6fc32f29d943130689e37636c9ac9dd4680cef0749"
+"Carnotaurus/CALL8_A.WAV" = "sha256:aa8c10cdd5409d89247696dbd2b2b998d7866ed08b0306bdee34bde83d4a8501"
+"Carnotaurus/CALL8_B.WAV" = "sha256:746988ccc4fc4ba54c95f36d74d5492b193ab234ad1bb6235a17cd07acfb73a7"
+"Carnotaurus/CALL8_C.WAV" = "sha256:b7fcb8ce82cf18cee8978bfe94d181b8184280b1560e517a24da1a1ce8c2c42f"
+"Carnotaurus/CARNOTAURUS.car" = "sha256:6bf0d438c32d464f1f9a0b90e620cce141c34420be2251e320acf4fa67498ad4"
+"Carnotaurus/Carnotaurus _RES.txt" = "sha256:79fa0ff2ab3f4a1603218f6898ff6a953954d758dfb9a18801bbef7eaec689ca"
+"Carnotaurus/DINO8.TGA" = "sha256:f16176a115c21caefb8037c0d6613e6e44ce2515ded70a5dbe5eb1339317e9a1"
+"Coelophysis/CALL6_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Coelophysis/CALL6_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Coelophysis/CALL6_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Coelophysis/COELOPHYSIS.car" = "sha256:3389038364f73cd727bf619b468b29e1a04a8ea490eafdc9e7d44320aa46b010"
+"Coelophysis/Coelophysis _RES.txt" = "sha256:eedd4d1b9085f3d370c579287bc9359e490abafb085b39ed60d8b022f2a18750"
+"Coelophysis/DINO6.TGA" = "sha256:25616b6d185d0045a96054cd2e23d47a2fd92acdea2259de4b4287367bb2e4b2"
+"Dilophosaurus/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Dilophosaurus/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Dilophosaurus/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Dilophosaurus/DILOPHOSAURUS.car" = "sha256:afe8722fe93b3eed5623e97547f8a8413e9d2b192dd753966811c2c815d4c888"
+"Dilophosaurus/DINO4.TGA" = "sha256:3bf3a98b59a622179c92563b21ca376701db303c832b69e7395103f778dec586"
+"Dilophosaurus/Dilophosaurus _RES.txt" = "sha256:960635ff70651923fcae814c482af913bd3a41d506934437fce0de0dd0743e55"
+"Gigantoraptor/CALL4_A.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Gigantoraptor/CALL4_B.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Gigantoraptor/CALL4_C.WAV" = "sha256:4cd7a066376266097214ffd182423ca64eaf97a09f1771e839f8c53669e385aa"
+"Gigantoraptor/DINO4.TGA" = "sha256:770eb991c3b3f562a57dd93bb9dee17e36f8b55ea4a877877976bca77dfeabf2"
+"Gigantoraptor/GIGANTORAPTOR.car" = "sha256:0a689be5f3dca393df5dab883e0db7ebb0df729855cf6ae884790a1375af3e0b"
+"Gigantoraptor/Gigantoraptor _RES.txt" = "sha256:b8591ee6c2735d12fbba2b368c1a8d5e57c1197f2ef6c15bde34f1cb27df2292"
+"Iguanodon/DINO1.TGA" = "sha256:4baf7c553304c4d26029f4db6f8c90240b58d66c030bf7d2cfc7361432e86775"
+"Iguanodon/IGUANODON.car" = "sha256:2a56e4ff63964a9675e4a33b99fca96a2563d275cb6e5196f2c514927b84bee1"
+"Iguanodon/Iguanodon _RES.txt" = "sha256:1acd0259c86f5c34ccd3918b6f8d689516351d2db015309968949590e43934f1"
+"Oviraptor/CALL1_A.WAV" = "sha256:e52e1258f34659dd2d7139d2e5fd5f232183bc3517537a933a3e86a781dab5bf"
+"Oviraptor/CALL1_B.WAV" = "sha256:479df512b96edd59c2fce1f4b79ffca48aa6865662a87ab796ed7eeff7067262"
+"Oviraptor/CALL1_C.WAV" = "sha256:17446eb096d992b374fe4125d9b5600009980e776a61d9f092f0b3f3c87ad5cc"
+"Oviraptor/DINO1.TGA" = "sha256:40a0d03e0b1a29f5582603cb407c34140ef81b190593e311067776f32ea41463"
+"Oviraptor/OVIRAPTOR.car" = "sha256:8ccbf0c266a1d7860bb2493884e5e9ac4f04638466501d65906f66cc694fb6ac"
+"Oviraptor/Oviraptor _RES.txt" = "sha256:aeaa4a1d12631e34501e0cc06c58419b198c46115d66d121a0e21e19cb484326"
+"Pachycephalosaurus/DINO5.TGA" = "sha256:8656c25337a36f4a87adea54608adea9b1c6c4026aa423576f717fafcbb811b9"
+"Pachycephalosaurus/PACH.car" = "sha256:1ab1f7cd6599355e39a91751fb652a6eb9d81aa73860c40eafa8a0acbcfb4a87"
+"Pachycephalosaurus/Pachycephalosaurus _RES.txt" = "sha256:e7199b752bde77bc957e64fcf11450c27e3dd4d78b12dde283a306743a403fc6"
+"Revolver/Revolver _RES.txt" = "sha256:0ccf8cfa0adade5b45c30ddb86fd5d2a6a982134d3b26952b22b67611ff55645"
+"Revolver/WEAPON1.TGA" = "sha256:4732833042ca86d98900da923f8565d16c36c2919e65fcf2ae3cd33d395e5132"
+"Revolver/WEAPONS/REVOLVER.CAR" = "sha256:5c9b932995bc5a8764dfe57681a4d778870e54bcc8249064f466a150d90f3200"
+"Troodon/CALL6_A.WAV" = "sha256:83db5c1f06cc4b28ff5e92cf924abd30d91545d2de6974098f2044792fdce7c7"
+"Troodon/CALL6_B.WAV" = "sha256:9166606a1ef0d658b4e02af50ce7ba7d34e60382efa5584c7d8ad1eda526f143"
+"Troodon/CALL6_C.WAV" = "sha256:5f61216ca731bde9be24eb4ab6d2affd7a0c56f1cf9e9be223bd291cbd49f653"
+"Troodon/DINO6.TGA" = "sha256:22e934a9face6a4f67996f4c32f0b95afe5c49b06087ffe097ef4d29e95af2c8"
+"Troodon/TROODON.car" = "sha256:347cd47bee111a3dcf5253ca574d44ff24f844d1cf56e1de6007280578937c5e"
+"Troodon/Troodon _RES.txt" = "sha256:f1f6cacfa9a93241f9388bd19afe841c525394a3422c9c8433c4a308d19726f5"
+"Utahraptor/CALL6_A.WAV" = "sha256:d4b676e05cb8621e549be03b1fa752466d8c9a899cb764671d957b14d711ed6d"
+"Utahraptor/CALL6_B.WAV" = "sha256:fe47824aa36f7e32ed23b0874ff32e0e193f65e0058742db598327dc6cbf7c8b"
+"Utahraptor/CALL6_C.WAV" = "sha256:4bb0143118acbe77f904090803dc022f1cb0fada1385d3ae6e24ec6d387ecabf"
+"Utahraptor/DINO6.TGA" = "sha256:9db0e9647d91627c00d3bae8239fe6bc8bc2029cd9425ef198629d87e2231ecd"
+"Utahraptor/UTAHRAPTOR.car" = "sha256:c9a52d351ae61056293c38412b7bfad71c44121bb2ab1c01a95d9ed0bb73fdf0"
+"Utahraptor/Utahraptor _RES.txt" = "sha256:a57072d1398b7eaeed010bcb0b4e1959a60395b85bb4c2df7a89f1875d13fbc3"
+
+[[mods]]
+id = "ice-age"
+credit = "Imported from your own copy of the mobile game (see above)"
+url = "none: made from your own APK"
+loose = true
+
+[mods.files]
+"Andrewsarchus/ANDREWSARCHUS.car" = "sha256:bd69ad9c5bb301f0755e83c0f696f16bceca2a4b15338e0808ae64c1bf4c7a55"
+"Andrewsarchus/Andrewsarchus _RES.txt" = "sha256:2f66ce4be8bc2486ddecf07956fff94e99e77aa0c0783b9ae781162754d3854e"
+"Andrewsarchus/DINO4.TGA" = "sha256:da5a85ca8228816bab4991eb0b59b6429f4eba7d9512a46393f9252722f13cd0"
+"Diatryma/DIATR.car" = "sha256:54b5d4f3dbc33a7614ba07ea2fac4c448778f152a21cdcfbb86cfa429ebf4f5a"
+"Diatryma/DINO6.TGA" = "sha256:fa9553baaea2a9d3512487d575ad42714fc53e1daecbded73ed9df7dcfcfd304"
+"Diatryma/Diatryma _RES.txt" = "sha256:971c2941329f30f75ef5f857ba9ecfa366960a234bc81784e15dc083cb1921dc"
+"Doedicurus/DINO2.TGA" = "sha256:938d72327eba73904d012e06e38814c04129b1bff279cec3dc9ff1a16078e38e"
+"Doedicurus/DOEDICURUS.car" = "sha256:4f1dd4053a10b7c52f729fec2c398af8b58a65da172a01fc034d5f757cd24221"
+"Doedicurus/Doedicurus _RES.txt" = "sha256:899934e4e374d0b49f3b2c38a808bbcf441bd744cc1353b82c35566e149e6538"
+"Hyaenodon/DINO6.TGA" = "sha256:324bdb3d33a827fe1278ec4608b8ff8270a29636c3e437002407b78508a490ed"
+"Hyaenodon/HYAENODON.car" = "sha256:0e815bb40cffd47d01caf6d87c2193941196c4cf29bd2343e5b7637c031e5286"
+"Hyaenodon/Hyaenodon _RES.txt" = "sha256:267b0e49a30ac408af89530f5abdba16bda5e04887b937c21430dea9150c8a1d"
+"Indricothere/DINO3.TGA" = "sha256:962dee135ba854435029ea8780e9e06df85cb90c9b8a2420720fd94bf758529e"
+"Indricothere/INDRICOTHERE.car" = "sha256:d25c9ff66f6339cf662871580289df3884ecd7abcde1a29f3ff5ba08a045a099"
+"Indricothere/Indricothere _RES.txt" = "sha256:ead77a7c919b35632deb4be39bcab7d839bd1915e5af8f92c3322390f51e1141"
+"Titanis/DINO6.TGA" = "sha256:d562a1ffb63281cd744c397ece4afac22aa11e66f42eb5a00e8e44f3dc4f056e"
+"Titanis/TITANIS.car" = "sha256:3cc79457f5008355cb95a85c3842f7ed4b650070987f201084906d6089781d41"
+"Titanis/Titanis _RES.txt" = "sha256:228388c93906ba21c9ba413ba9820eaabbd8f9326b0d56db223ace4a59bc4f0f"
+
+[load_order]
+order = [
+    "achillobator",
+    "agathaumas-mee-1-1-1",
+    "anatotitan-addon",
+    "burian-chasmosaurus-2",
+    "indoraptor-addon",
+    "majungasaurus-add-on",
+    "manospondylus-addon-1",
+    "suchomimus-addon-2",
+    "unzip-me-1",
+    "carcharadontosaurus-2-0-4",
+    "dilophosaurus",
+    "lifranyx-1",
+    "sigilmassosaurus",
+    "dinosaur-hunter",
+    "ice-age",
+]
+
+[settings]
+menu = "mod"
+offer_survival = true
+three_ds_target = "o3ds"
+ice_age_title = false
+
+[settings.balance]
+start = 200
+
+[[settings.balance.weapons]]
+name = "DP12 Pitbull"
+shots = 999.0
+
+[settings.predation]
+enabled = true
+carnivore_fights = true
+
+[settings.rules.locks]
+dynamic_time = true
+advanced_observer = true
+mobile_radar = true
+teleport = true

@@ -78,7 +78,10 @@ fn a_failed_write_waits_reads_as_written_and_is_written_once() {
     assert!(!q.failing(), "not tried yet");
     let failed = q.flush(false).expect_err("blocked");
     assert!(failed.shown.starts_with("Could not write trophy00.sav: "));
-    assert!(format!("{:#}", failed.error).contains(&*dir.0.to_string_lossy()));
+    // The folder's own (unique) name: Windows may show the path in its `\\?\` or
+    // 8.3 short form, so the whole path is not compared.
+    let leaf = dir.0.file_name().expect("a folder name").to_string_lossy();
+    assert!(format!("{:#}", failed.error).contains(&*leaf));
     assert!(q.failing());
     // The record waits with its save, and both read as if written.
     assert_eq!(dir.record(), Record::default());

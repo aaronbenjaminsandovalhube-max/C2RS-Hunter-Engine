@@ -103,6 +103,8 @@ impl HuntView {
         self.draw_call_icon(screen, scale, sprites);
         self.draw_trophy_banner(screen, scale, sprites);
         self.draw_plaque(screen, scale, sprites);
+        // The buttons' backs, under the compass and the buttons.
+        self.draw_touch_panels(sprites);
         self.draw_kit_hud(screen, sprites);
         self.draw_picker(screen, scale, sprites);
         self.draw_picker_hint(screen, scale, sprites);

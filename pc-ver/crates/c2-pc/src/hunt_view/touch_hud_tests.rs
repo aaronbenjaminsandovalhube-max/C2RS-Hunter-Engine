@@ -1,0 +1,99 @@
+//! The phone kit's touch HUD through the real view: the buttons' backs,
+//! the compass, the touch layout and its options. Uses the made-up kit of
+//! `kit_tests` over the user's own game. Draws nothing to a window. Needs
+//! `C2_ORIGINAL_DIR`, a GPU and symlinks (not run on Windows).
+#![cfg(unix)]
+
+use super::kit_tests::{differing_in, kit_game, touch_frame};
+use super::view_tests::{load_view, step, wait, SIZE};
+use super::*;
+use crate::gpu::{Frame, Target};
+use crate::scene::render;
+use crate::test_support::{original_game, Scratch};
+use crate::touch_geom::Edge;
+
+/// A GPU, the made-up kit's game and a way to draw a hunt of it.
+pub(super) struct Rig {
+    pub gpu: Gpu,
+    target: Target,
+    frame: Frame,
+    pub game: PathBuf,
+    _scratch: Scratch,
+}
+
+impl Rig {
+    /// `None` without `C2_ORIGINAL_DIR`.
+    pub(super) fn new(test: &str) -> Option<Self> {
+        let original = original_game(test)?;
+        let scratch = Scratch::new("touch-hud");
+        crate::save::isolate_thread(scratch.path().join("data"));
+        std::fs::create_dir_all(crate::save::data_dir()).expect("scratch folder");
+        let game = kit_game(&original, &scratch.path().join("game"));
+        let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
+        let frame = Frame::new(&gpu, SIZE);
+        Some(Self {
+            gpu,
+            target,
+            frame,
+            game,
+            _scratch: scratch,
+        })
+    }
+
+    pub(super) fn pixels(&self, v: &mut HuntView) -> Vec<u8> {
+        let Target::Offscreen { texture } = &self.target else {
+            panic!("an offscreen target");
+        };
+        let picture = texture.create_view(&Default::default());
+        render(&self.gpu, v, &picture, &self.frame);
+        self.gpu.read_rgba(texture).expect("pixels")
+    }
+
+    /// A hunt with the kit, the touch buttons up, the frame still;
+    /// `settings` adjusts the PC settings first.
+    pub(super) fn view(&self, settings: impl FnOnce(&mut crate::settings::PcSettings)) -> HuntView {
+        let mut v = load_view(&self.gpu, &self.game, 0, true);
+        assert!(v.kit.is_some(), "the made-up kit loads");
+        v.view.capture = Some((1000, false));
+        settings(&mut v.setup.pc);
+        wait(&mut v, &self.gpu, 1.0);
+        step(&mut v, &self.gpu, 0.0, touch_frame());
+        assert!(v.touch.on, "the touch buttons are up");
+        v
+    }
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_buttons_backs_are_drawn_at_both_edges_and_only_with_the_hud() {
+    let Some(rig) = Rig::new("the_buttons_backs") else {
+        return;
+    };
+    let g = Geom::new(SIZE, false);
+    let (left, right) = (g.back(Edge::Left), g.back(Edge::Right));
+    // With and without the picture: the same hunt.
+    let mut with = rig.view(|_| {});
+    let mut without = rig.view(|_| {});
+    without.kit.as_mut().expect("kit").touch.back = None;
+    let (a, b) = (rig.pixels(&mut with), rig.pixels(&mut without));
+    assert!(differing_in(&a, &b, left) > 100, "the left back is drawn");
+    assert!(differing_in(&a, &b, right) > 100, "the right back is drawn");
+    let middle = (g.sw / 2.0 - 100.0, g.sh * 0.3, 200.0, g.sh * 0.3);
+    assert_eq!(differing_in(&a, &b, middle), 0, "only at the edges");
+    // The hidden HUD has no backs (the way to the menu stays).
+    let mut hidden = rig.view(|p| p.hide_hud = 1);
+    let mut hidden_without = rig.view(|p| p.hide_hud = 1);
+    hidden_without.kit.as_mut().expect("kit").touch.back = None;
+    let (a, b) = (rig.pixels(&mut hidden), rig.pixels(&mut hidden_without));
+    assert_eq!(a, b, "a hidden HUD draws no backs");
+    // Not over the map either: its panel is the only one.
+    let mut map = rig.view(|_| {});
+    map.hunt.map_mode = true;
+    let mut map_without = rig.view(|_| {});
+    map_without.hunt.map_mode = true;
+    map_without.kit.as_mut().expect("kit").touch.back = None;
+    step(&mut map, &rig.gpu, 0.0, touch_frame());
+    step(&mut map_without, &rig.gpu, 0.0, touch_frame());
+    let (a, b) = (rig.pixels(&mut map), rig.pixels(&mut map_without));
+    assert_eq!(a, b, "the map has no backs");
+}

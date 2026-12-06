@@ -8,6 +8,7 @@
 use crate::gpu::Gpu;
 use crate::hud::{load_tga, Hud, Sprite};
 use crate::menu::kit::{Kit, GOLD, LIGHT};
+use crate::touch_geom::{Edge, Geom};
 use std::path::Path;
 
 pub struct HuntKit {
@@ -52,6 +53,9 @@ pub struct TouchArt {
     pub call_circle: Option<usize>,
     /// One per weapon, as `pictures`.
     pub weapons: Vec<Option<usize>>,
+    /// The translucent back of the buttons at a screen edge: a large and a
+    /// small hexagon (`touch_geom`).
+    pub back: Option<usize>,
 }
 
 /// The phone's yellow (the hunt's words, buttons, rings).
@@ -97,6 +101,7 @@ impl HuntKit {
             binoculars: img("game_binoculars"),
             call: img("game_call"),
             call_circle: img("game_call_circle"),
+            back: img("game_buttons_back"),
             weapons: (0..weapons)
                 .map(|i| img(&format!("game_weapon_button_{}", number(i))))
                 .collect(),
@@ -145,6 +150,27 @@ impl HuntKit {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
         let (tw, th) = (sh * 0.15, sh * 0.046);
         ((sw - tw) / 2.0, 0.0, tw, th)
+    }
+
+    /// The buttons' translucent backs at both edges (`Geom::back`): the
+    /// picture as it is at the left edge, mirrored at the right. Nothing
+    /// without the picture.
+    pub fn touch_panels(&self, hud: &Hud, g: &Geom, out: &mut Vec<Sprite>) {
+        let Some((id, _, _)) = Self::size(hud, self.touch.back) else {
+            return;
+        };
+        for edge in [Edge::Left, Edge::Right] {
+            let (x, y, w, h) = g.back(edge);
+            let uv = match edge {
+                Edge::Left => [0.0, 0.0, 1.0, 1.0],
+                Edge::Right => [1.0, 0.0, 0.0, 1.0],
+            };
+            out.push(Sprite {
+                uv,
+                size: Some([w, h]),
+                ..Sprite::new(id, x, y, 1.0)
+            });
+        }
     }
 
     /// The disc picture, tinted, at centre (x, y) and diameter `d`.

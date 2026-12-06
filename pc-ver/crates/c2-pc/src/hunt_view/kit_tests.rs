@@ -14,7 +14,7 @@ use crate::test_support::{original_game, Scratch};
 /// A game folder whose `HUNTDAT` is the original's (linked, without
 /// `MENU/EXIT.TGA`) plus a `MOBILE` kit: sprites on one white atlas, a font of white squares, a compass.
 #[cfg(unix)]
-fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
+pub(super) fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
     let huntdat = scratch.join("HUNTDAT");
     std::fs::create_dir_all(huntdat.join("MOBILE")).expect("scratch folder");
     for e in std::fs::read_dir(original.join("HUNTDAT")).expect("the game") {
@@ -41,7 +41,12 @@ fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
     let mobile = huntdat.join("MOBILE");
     let white = |w: u32, h: u32| crate::png::encode_rgba(w, h, &vec![255u8; (w * h * 4) as usize]);
     let mut cfg = String::new();
-    for name in ["game_menu_cell", "game_cell", "game_active_cell"] {
+    for name in [
+        "game_menu_cell",
+        "game_cell",
+        "game_active_cell",
+        "game_buttons_back",
+    ] {
         cfg += &format!(
             "sprite {name} {{\n texture = \"gui\"\n tc_x = 0\n tc_y = 0\n tc_width = 32\n tc_height = 32\n}}\n"
         );
@@ -64,7 +69,7 @@ fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
 }
 
 /// How many pixels of `rect` differ.
-fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
+pub(super) fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
     let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
     let (x1, y1) = (((x + w) as u32).min(SIZE.0), ((y + h) as u32).min(SIZE.1));
     (y0..y1)
@@ -84,14 +89,14 @@ fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
         .count()
 }
 
-fn touch_frame() -> Input {
+pub(super) fn touch_frame() -> Input {
     let mut i = Input::default();
     i.touch_mode = true;
     i
 }
 
 /// A finger coming down at `at`.
-fn tap(at: (f32, f32)) -> Input {
+pub(super) fn tap(at: (f32, f32)) -> Input {
     let mut i = touch_frame();
     i.fingers.push(crate::input::Finger {
         id: 1,
@@ -102,7 +107,7 @@ fn tap(at: (f32, f32)) -> Input {
     i
 }
 
-fn centre((x, y, w, h): (f32, f32, f32, f32)) -> (f32, f32) {
+pub(super) fn centre((x, y, w, h): (f32, f32, f32, f32)) -> (f32, f32) {
     (x + w / 2.0, y + h / 2.0)
 }
 
@@ -159,7 +164,8 @@ fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
     };
 
     // Shown, then hidden: the same world, the compass gone, the tab kept.
-    let (compass, tab) = (HuntKit::compass_rect(SIZE), HuntKit::tab_rect(SIZE));
+    let g = Geom::new(SIZE, false);
+    let (compass, tab) = (g.upper_box(g.compass_edge()), g.tab());
     let mut shown = still(0);
     let mut hidden = still(1);
     let (a, b) = (pixels(&mut shown), pixels(&mut hidden));

@@ -393,6 +393,16 @@ impl HuntView {
         }
     }
 
+    /// The buttons' translucent backs, under the compass and the buttons
+    /// (not in the map, the trophy room or observing, which have only some
+    /// of them).
+    pub(super) fn draw_touch_panels(&self, out: &mut Vec<Sprite>) {
+        let Some(k) = &self.kit else { return };
+        if self.touch.on && !self.hunt.map_mode && self.touch_full() {
+            k.touch_panels(&self.hud, &Geom::new(self.screen, false), out);
+        }
+    }
+
     /// The buttons over the hunt.
     pub(super) fn draw_touch(&self, out: &mut Vec<Sprite>) {
         let Some(k) = &self.kit else { return };

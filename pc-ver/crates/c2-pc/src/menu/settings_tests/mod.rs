@@ -17,6 +17,7 @@ use crate::pad_cursor::PadCursor;
 use crate::scene::Scene;
 
 mod compact;
+mod hunt;
 mod pad;
 mod touch;
 
@@ -90,6 +91,30 @@ impl Rig {
             target,
             m,
         }
+    }
+
+    /// The settings opened over a hunt (`Menu::open_settings`) in the
+    /// terminal's look (`terminal`) or the original board's, for a hunter
+    /// whose save is not on disk.
+    fn over_hunt(root: &Path, terminal: bool) -> Rig {
+        let (gpu, target) = Gpu::offscreen((800, 600)).unwrap();
+        let room = c2_core::profile::new_player("Alpha", 0, 100);
+        let pc = PcSettings {
+            dhc_terminal: i32::from(terminal),
+            dhc_beeps: 0,
+            ..PcSettings::default()
+        };
+        let m = Menu::open_settings(&gpu, &game(root), &room, pc).unwrap();
+        let mut r = Rig {
+            cursor: PadCursor::new(&gpu),
+            pads: c2_pad::Pads::new(),
+            input: Input::default(),
+            gpu,
+            target,
+            m,
+        };
+        r.frame();
+        r
     }
 
     /// Signs a new hunter in, on the terminal's main menu.

@@ -140,6 +140,34 @@ fn the_field_menu_runs_live_or_paused_with_resume_focused() {
 }
 
 #[test]
+fn settings_are_offered_only_where_the_platform_has_them_and_last() {
+    // Absent by default: the consoles' menu is unchanged.
+    let mut s = Sim::new();
+    s.open_menu();
+    assert!(!s.choices().contains(&Choice::Settings));
+    // Flagged: at the bottom, after RESTART.
+    let mut s = Sim::new();
+    s.screens.settings = true;
+    s.open_menu();
+    assert_eq!(
+        s.choices(),
+        [
+            Choice::Resume,
+            Choice::Leave,
+            Choice::Restart,
+            Choice::Settings
+        ]
+    );
+    // It asks the platform and the menu stays open.
+    assert_eq!(s.nav(Nav::Press(Choice::Settings)), Some(Command::Settings));
+    assert_eq!(*s.page(), Page::Menu);
+    assert!(s.hunt.exit_prompt);
+    // The questions and the recap have none.
+    s.nav(Nav::Press(Choice::Restart));
+    assert!(!s.choices().contains(&Choice::Settings));
+}
+
+#[test]
 fn a_dialog_waits_to_be_armed_and_for_every_button_to_be_up() {
     let mut s = Sim::new();
     s.hunt.press_escape();

@@ -79,6 +79,8 @@ pub enum Choice {
     DropSave,
     KeepTrying,
     ConfirmDrop,
+    /// The platform's settings screen ([`HuntScreens::settings`]).
+    Settings,
 }
 
 /// A platform's input, as the dialogs take it. Moving the focus and
@@ -119,6 +121,8 @@ pub enum Command {
     SaveAgain,
     /// Give up on the unsaved hunt and go on.
     DropSave,
+    /// Open the platform's settings over the menu, which stays.
+    Settings,
 }
 
 /// The hunt is to be finished and saved now.
@@ -195,6 +199,9 @@ pub struct HuntScreens {
     pub touch: bool,
     /// The recap's list rows that fit on the platform's screen.
     pub rows: usize,
+    /// The platform has a settings screen: the field menu offers SETTINGS
+    /// (and asks for [`Command::Settings`]). Off by default.
+    pub settings: bool,
 }
 
 /// Whether the field menu belongs over the hunt: asked for (the exit prompt
@@ -359,6 +366,7 @@ impl HuntScreens {
                 }
             }
             Choice::ConfirmDrop => return Some(Command::DropSave),
+            Choice::Settings => return Some(Command::Settings),
         }
         None
     }

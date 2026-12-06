@@ -29,14 +29,44 @@ impl Scroll {
 /// `opts` without the rows whose setting the instance fixes
 /// (`crate::instance_rules`), and without the Advanced DHC OS UI's while
 /// the terminal is off (`pc`: the settings as they stand).
-pub(super) fn shown(opts: &[Opt], pc: &PcSettings) -> Vec<Opt> {
-    shown_in(opts, pc, crate::classic::on())
+/// `in_hunt`: the settings opened over a hunt, which leave out
+/// [`hidden_in_hunt`] rows.
+pub(super) fn shown(opts: &[Opt], pc: &PcSettings, in_hunt: bool) -> Vec<Opt> {
+    shown_in(opts, pc, crate::classic::on(), in_hunt)
+}
+
+/// The rows the settings opened over a hunt leave out: they set what a hunt
+/// is made of or how it is scored (and are read as it starts), reach the
+/// trophies or the next hunt's setup, or cannot change while it runs (the
+/// textures' filter is baked into them as the area loads).
+pub(super) fn hidden_in_hunt(o: &Opt) -> bool {
+    match o {
+        Opt::Slider(n, _) => matches!(*n, "Aggressiveness" | "Density"),
+        Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => matches!(
+            *n,
+            "All dinos huntable"
+                | "Total number of secret dinos on map"
+                | "Dynamic time"
+                | "Pitch black night"
+                | "Multi ammo"
+                | "Advanced observer mode"
+                | "Bounded fleeing"
+                | "Remember last hunt"
+                | "Classic texture filter"
+                | HARDCORE_SURVIVAL
+                | DHC_TERMINAL
+                | ADVANCED_DHC_UI
+        ),
+        Opt::ClearTrophies => true,
+        Opt::Toggle(..) | Opt::Header(_) => false,
+    }
 }
 
 /// [`shown`] for a Play Vanilla session (`classic`) or not.
-pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool) -> Vec<Opt> {
+pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bool) -> Vec<Opt> {
     opts.iter()
         .copied()
+        .filter(|o| !(in_hunt && hidden_in_hunt(o)))
         .filter(|o| match o {
             Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => {
                 !crate::instance_rules::hides(n)
@@ -64,10 +94,10 @@ impl Panel {
         }
     }
 
-    fn opts(self, pc: &PcSettings) -> Vec<Opt> {
+    fn opts(self, pc: &PcSettings, in_hunt: bool) -> Vec<Opt> {
         match self {
-            Panel::Game => shown(&GAME_OPTS, pc),
-            Panel::Video => shown(&VIDEO_OPTS, pc),
+            Panel::Game => shown(&GAME_OPTS, pc, in_hunt),
+            Panel::Video => shown(&VIDEO_OPTS, pc, in_hunt),
         }
     }
 }
@@ -126,7 +156,7 @@ impl Menu {
         } else {
             which.rect()
         };
-        let opts = which.opts(&self.pc);
+        let opts = which.opts(&self.pc, self.settings_only);
         let max = if mobile {
             opts.len().saturating_sub(9)
         } else {
@@ -304,6 +334,80 @@ mod tests {
         assert_eq!(s.first, 0);
         s.wheel(-1.0, 3);
         assert_eq!(s.first, 1);
+    }
+
+    /// The rows the settings over a hunt leave out: those read as the hunt
+    /// starts or that reach the save's trophies; the rest of each panel stays.
+    #[test]
+    fn a_hunts_settings_leave_out_the_rows_that_decide_its_makeup() {
+        let pc = PcSettings {
+            dhc_terminal: 1,
+            ..PcSettings::default()
+        };
+        let names = |opts: &[Opt], in_hunt| -> Vec<&'static str> {
+            shown_in(opts, &pc, false, in_hunt)
+                .iter()
+                .map(opt_name)
+                .collect()
+        };
+        let out = [
+            "Aggressiveness",
+            "Density",
+            "All dinos huntable",
+            "Total number of secret dinos on map",
+            "Dynamic time",
+            "Pitch black night",
+            "Multi ammo",
+            "Advanced observer mode",
+            "Bounded fleeing",
+            HARDCORE_SURVIVAL,
+            DHC_TERMINAL,
+            ADVANCED_DHC_UI,
+            "clear trophies",
+            "Remember last hunt",
+            "Classic texture filter",
+        ];
+        let (game, video) = (names(&GAME_OPTS, true), names(&VIDEO_OPTS, true));
+        let (all_game, all_video) = (names(&GAME_OPTS, false), names(&VIDEO_OPTS, false));
+        for name in out {
+            assert!(!game.contains(&name) && !video.contains(&name), "{name}");
+        }
+        // In the main menu every one of them is still there (Hardcore
+        // survival only where the instance offers it).
+        for name in out.into_iter().filter(|&n| n != HARDCORE_SURVIVAL) {
+            assert!(
+                all_game.contains(&name) || all_video.contains(&name),
+                "{name} is gone from the options"
+            );
+        }
+        // Everything else is offered unchanged.
+        let rest = |all: &[&'static str]| -> Vec<&'static str> {
+            all.iter().copied().filter(|n| !out.contains(n)).collect()
+        };
+        assert_eq!(game, rest(&all_game));
+        assert_eq!(video, rest(&all_video));
+        for live in [
+            "Sensitivity",
+            "Measurement",
+            "Blood",
+            "Death animation",
+            "Water animals on radar",
+            "Fire reloads when empty",
+            "DHC OS CRT effects",
+        ] {
+            assert!(game.contains(&live), "{live}");
+        }
+        for live in [
+            "View range",
+            "Brightness",
+            "Render distance",
+            "Foliage distance",
+            "High-end view",
+            "Animated waves",
+            "Underwater effects",
+        ] {
+            assert!(video.contains(&live), "{live}");
+        }
     }
 
     fn opt_name(o: &Opt) -> &'static str {

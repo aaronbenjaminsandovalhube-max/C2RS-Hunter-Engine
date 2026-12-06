@@ -234,7 +234,7 @@ fn log_targets(herd: &Herd, setup: &HuntSetup) {
 /// [`hunt_options`] with the instance's locks on blood and the death
 /// animation, read from the game being played, so they hold however the hunt
 /// was started (`play`, `hunt`, any mode).
-fn instance_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions {
+pub(super) fn instance_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions {
     let mut opts = hunt_options(o, setup);
     opts.apply_content_locks(&crate::instance_rules::read(huntdat_of(setup)));
     opts

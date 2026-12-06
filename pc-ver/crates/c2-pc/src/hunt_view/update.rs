@@ -114,6 +114,7 @@ impl HuntView {
         if let Some(ms) = muzzle {
             self.hunt.weapons.muzzle_ms = ms;
         }
+        self.keep_settings();
         self.prev_cam = self.hunt.camera().0;
         if self.dhc() {
             self.reset_view();
@@ -423,7 +424,15 @@ impl HuntView {
             KeyCode::Digit5,
             KeyCode::Digit6,
         ];
-        if let Some(w) = DIGITS.iter().position(|&k| input.pressed(k)) {
+        // On the phone's menu 4 (or the pad's X) is OPTIONS, not a weapon.
+        let settings_key = prompt
+            && self.hex_settings()
+            && (input.pressed(KeyCode::Digit4)
+                || input.pressed(KeyCode::Numpad4)
+                || pad.pressed(Pad::Call));
+        if settings_key {
+            self.want_settings();
+        } else if let Some(w) = DIGITS.iter().position(|&k| input.pressed(k)) {
             self.pending.select_weapon = Some(w);
         }
         if pressed(k.binoculars) || pad.pressed(Pad::Binoculars) {

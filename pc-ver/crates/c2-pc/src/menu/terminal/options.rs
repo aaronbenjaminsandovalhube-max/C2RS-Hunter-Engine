@@ -54,7 +54,7 @@ impl Menu {
             self.geom(),
             self.term_opt_tab,
             &self.pc,
-            crate::classic::on(),
+            (crate::classic::on(), self.settings_only),
             self.ui.opt_first,
             self.pad_used,
         )

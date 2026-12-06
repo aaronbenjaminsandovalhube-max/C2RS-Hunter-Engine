@@ -383,7 +383,9 @@ impl HuntView {
             let entries = self.hex_entries();
             let places = HuntKit::menu_places(self.screen, entries.len());
             let hit = places.iter().position(|&r| inside(tap, r));
-            if hit.is_some_and(|i| flow::answer(&mut self.hunt, entries[i].2)) {
+            if hit.is_some_and(|i| entries[i].2 == flow::Answer::Settings) {
+                self.want_settings();
+            } else if hit.is_some_and(|i| flow::answer(&mut self.hunt, entries[i].2)) {
                 self.restart_hunt();
             }
         } else if self.hunt.paused {

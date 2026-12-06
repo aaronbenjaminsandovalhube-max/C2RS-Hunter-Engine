@@ -149,6 +149,10 @@ impl Menu {
             return;
         }
         if input.pressed(KeyCode::Escape) || self.tapped(self.back_rect()) {
+            if self.finish_settings() {
+                (self.ui.opt_focus, self.ui.opt_first) = (0, 0);
+                return;
+            }
             self.store_me();
             self.pc.store();
             self.drag = None;

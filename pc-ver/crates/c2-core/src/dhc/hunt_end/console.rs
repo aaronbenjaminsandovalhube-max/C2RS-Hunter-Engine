@@ -275,6 +275,8 @@ impl Console {
                 self.conclude(After::Restart, store)
             }
             Command::Exit => Some(self.end(Step::Menu)),
+            // A console offers no settings screen (`HuntScreens::settings`).
+            Command::Settings => None,
             Command::SaveAgain => {
                 let after = self.after.take()?;
                 self.conclude(after, store)

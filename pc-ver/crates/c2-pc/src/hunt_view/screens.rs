@@ -3,7 +3,7 @@
 //! `c2_core::dhc::hunt_end`; here the view feeds and draws them. With DHC OS
 //! off none of this runs.
 
-use c2_core::dhc::hunt_end::Page;
+use c2_core::dhc::hunt_end::{Command, Page};
 use c2_pad::Action as Pad;
 use winit::keyboard::KeyCode;
 
@@ -95,6 +95,10 @@ impl HuntView {
             let armed = self.flow.screens.dialog().is_some_and(|d| d.armed());
             for nav in self.pointer.navs(input, &lay, armed, dt) {
                 if let Some(command) = self.flow.screens.input(nav, &mut self.hunt) {
+                    if command == Command::Settings {
+                        self.want_settings();
+                        break;
+                    }
                     let from_menu = self.setup.from_menu;
                     let step = self.flow.command(command, &mut self.hunt, from_menu);
                     self.apply(step);

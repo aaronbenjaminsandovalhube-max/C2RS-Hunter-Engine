@@ -74,7 +74,7 @@ fn kills(n: usize) -> String {
 }
 
 /// The field menu's rows.
-fn menu_buttons(hunt: &Hunt, touch: bool) -> Vec<Button> {
+fn menu_buttons(hunt: &Hunt, touch: bool, settings: bool) -> Vec<Button> {
     let mut v = vec![button(Choice::Resume, "RESUME HUNT", "")];
     if touch && !hunt.paused {
         v.push(button(Choice::Pause, "PAUSE", "freezes the hunt"));
@@ -84,8 +84,12 @@ fn menu_buttons(hunt: &Hunt, touch: bool) -> Vec<Button> {
         return v;
     }
     let o = &hunt.opts;
+    // The platform's settings screen, at the bottom (the platform says
+    // whether it has one).
+    let settings_button = || button(Choice::Settings, "SETTINGS", "");
     if o.trophy {
         v.push(button(Choice::Leave, "LEAVE TROPHY ROOM", "saves the room"));
+        v.extend(settings.then(settings_button));
         return v;
     }
     v.push(if hunt.exit_forfeits() {
@@ -113,6 +117,7 @@ fn menu_buttons(hunt: &Hunt, touch: bool) -> Vec<Button> {
             "discards this hunt",
         ));
     }
+    v.extend(settings.then(settings_button));
     v
 }
 
@@ -123,7 +128,7 @@ impl HuntScreens {
             return Vec::new();
         };
         match d.page() {
-            Page::Menu => menu_buttons(hunt, self.touch),
+            Page::Menu => menu_buttons(hunt, self.touch, self.settings),
             Page::Confirm(q) => vec![
                 button(Choice::KeepHunting, "KEEP HUNTING", ""),
                 match q {

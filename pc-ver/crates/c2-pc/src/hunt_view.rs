@@ -52,6 +52,9 @@ mod picker;
 mod prompts;
 mod regress;
 mod screens;
+mod settings;
+#[cfg(test)]
+mod settings_tests;
 mod survival_hud;
 mod touch;
 mod trophy;
@@ -229,6 +232,18 @@ pub struct HuntView {
     /// Water on the screen after surfacing (PC option `modern_underwater`).
     wet: crate::render::Wet,
     droplets: crate::render::DropletRenderer,
+    /// The settings over the hunt (`settings`): the options screen, which
+    /// has the frame while it is open.
+    settings: Option<Box<crate::menu::Menu>>,
+    /// They were asked for and open with the next frame; they have just
+    /// opened or closed (the pad's pointer starts afresh); they have just
+    /// closed (the tap that closed them is not the menu's).
+    settings_wanted: bool,
+    settings_edge: bool,
+    settings_closed: bool,
+    /// The hunter's options as the settings last left them, for the next
+    /// hunt on this view (its save is read from disk).
+    kept_options: Option<c2_formats::sav::Options>,
 }
 
 impl HuntView {
@@ -280,26 +295,45 @@ impl Scene for HuntView {
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
+        self.open_settings(gpu);
+        if self.settings_open() {
+            return self.update_settings(gpu, dt, input);
+        }
         self.update_hunt(gpu, dt, input);
     }
 
     fn clear_color(&self) -> [f64; 3] {
-        if self.blacked_out() {
+        if self.settings_open() || self.blacked_out() {
             return [0.0; 3];
         }
         self.view.clear_color()
     }
 
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
-        self.draw_mirror(gpu, screen);
+        if !self.settings_open() {
+            self.draw_mirror(gpu, screen);
+        }
     }
 
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
+        if let Some(menu) = self.settings.as_mut() {
+            self.screen = screen;
+            return menu.draw(gpu, pass, screen);
+        }
         self.draw_frame(gpu, pass, screen);
     }
 
     fn before_update(&mut self, input: &mut Input) {
-        self.touch_input(input);
+        if !self.settings_input(input) {
+            self.touch_input(input);
+        }
+    }
+
+    // The settings keep what they changed on the way out of the app.
+    fn suspend(&mut self) {
+        if let Some(menu) = &self.settings {
+            menu.settings_pc().store();
+        }
     }
 
     fn grab_cursor(&self) -> bool {
@@ -309,7 +343,7 @@ impl Scene for HuntView {
     // A DHC OS screen, or the original prompt over a dead hunter, takes the
     // pointer, unless a pad is working it.
     fn free_cursor(&self) -> bool {
-        (self.dialog_open() || self.dead_prompt()) && !self.pad_last
+        self.settings_open() || (self.dialog_open() || self.dead_prompt()) && !self.pad_last
     }
 
     fn handles_escape(&self) -> bool {

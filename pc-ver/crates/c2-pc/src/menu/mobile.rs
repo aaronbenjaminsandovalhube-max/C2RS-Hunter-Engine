@@ -1081,7 +1081,7 @@ impl Menu {
 
     fn kit_all_rows(&self) -> Vec<KitRow> {
         match self.opt_tab {
-            0 => option_scroll::shown(&GAME_OPTS, &self.pc)
+            0 => option_scroll::shown(&GAME_OPTS, &self.pc, self.settings_only)
                 .into_iter()
                 .map(KitRow::Opt)
                 .collect(),
@@ -1090,7 +1090,7 @@ impl Menu {
                 .map(|&o| KitRow::Opt(o))
                 .chain((0..ACTIONS.len()).map(KitRow::Key))
                 .collect(),
-            _ => option_scroll::shown(&VIDEO_OPTS, &self.pc)
+            _ => option_scroll::shown(&VIDEO_OPTS, &self.pc, self.settings_only)
                 .into_iter()
                 .map(KitRow::Opt)
                 .collect(),
@@ -1151,6 +1151,9 @@ impl Menu {
 
     pub(super) fn update_kit_options(&mut self, input: &Input) {
         if input.pressed(KeyCode::Escape) || (input.clicked && inside(self.cursor, KIT_BACK)) {
+            if self.finish_settings() {
+                return;
+            }
             self.store_me();
             self.pc.store();
             self.screen = Screen::Main;

@@ -312,7 +312,7 @@ impl PcSettings {
     }
 
     /// Makes the settings the frame loop reads ([`resolution_scale`]) these.
-    fn publish(&self) {
+    pub(crate) fn publish(&self) {
         RENDER_SCALE.store(self.render_scale as u32, Ordering::Relaxed);
     }
 

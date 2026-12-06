@@ -63,9 +63,17 @@ impl Flow {
             books,
             done: false,
             queued: Vec::new(),
-            screens: HuntScreens::default(),
+            screens: Self::field_screens(),
             after: None,
         }
+    }
+
+    /// The DHC OS screens of a hunt here: the field menu offers SETTINGS
+    /// (`settings`).
+    fn field_screens() -> HuntScreens {
+        let mut screens = HuntScreens::default();
+        screens.settings = true;
+        screens
     }
 
     /// Finishes the hunt, if it isn't finished, and queues what it keeps:
@@ -135,7 +143,7 @@ impl Flow {
     pub fn next_hunt(&mut self) {
         self.release();
         self.done = false;
-        self.screens = HuntScreens::default();
+        self.screens = Self::field_screens();
         self.after = None;
     }
 
@@ -162,6 +170,8 @@ impl Flow {
                 self.conclude(After::Restart, from_menu)
             }
             Command::Exit => Some(self.over()),
+            // The view opens the settings; nothing here changes.
+            Command::Settings => None,
             Command::SaveAgain => {
                 let after = self.after.take()?;
                 self.conclude(after, from_menu)
@@ -250,6 +260,9 @@ pub(super) enum Answer {
     Restart,
     /// The prompt's "no" ([`decline`]).
     Resume,
+    /// The phone's OPTIONS hexagon: the settings over the hunt (the view
+    /// opens them; the prompt stays).
+    Settings,
 }
 
 /// Over a hunter dead in a hunt started without a menu every answer starts a
@@ -332,6 +345,7 @@ pub(super) fn answer(hunt: &mut Hunt, answer: Answer) -> bool {
         Answer::Leave => hunt.confirm_exit(),
         Answer::Restart => return !hunt.opts.trophy,
         Answer::Resume => decline(hunt),
+        Answer::Settings => {}
     }
     false
 }

@@ -37,6 +37,7 @@ mod last_hunt;
 mod layout;
 mod listing;
 mod load;
+mod load_lists;
 mod main_menu;
 mod mobile;
 mod option_scroll;
@@ -292,6 +293,11 @@ pub struct Menu {
     /// screen is one of the terminal's (its status bar was drawn).
     crt: Option<terminal::crt::Crt>,
     crt_frame: std::cell::Cell<bool>,
+    /// Opened over a hunt as its settings ([`Menu::open_settings`]): only
+    /// the options screen, which never writes the save and, leaving, sets
+    /// `settings_done` instead of going to the main menu.
+    settings_only: bool,
+    settings_done: bool,
 }
 
 /// Menu style (`--menu-art`): a game folder whose menu frames, hit maps
@@ -312,6 +318,21 @@ pub static MOBILE_MENU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 pub static MAX_PICKS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
 impl Menu {
+    /// The settings opened over a hunt have been left.
+    pub(crate) fn settings_done(&self) -> bool {
+        self.settings_done
+    }
+
+    /// The hunter's save as the settings changed it.
+    pub(crate) fn settings_save(&self) -> Option<&Save> {
+        self.me()
+    }
+
+    /// The PC settings as the options changed them.
+    pub(crate) fn settings_pc(&self) -> PcSettings {
+        self.pc
+    }
+
     /// Opens a screen directly (screenshots): signs in the first hunter.
     pub fn show(&mut self, screen: &str) -> Result<()> {
         if self.player.is_none() && !self.players.is_empty() {
@@ -455,6 +476,10 @@ impl Menu {
     }
 
     fn store_me(&self) {
+        // The settings over a hunt: its save is the hunt's to write.
+        if self.settings_only {
+            return;
+        }
         if let Some(s) = self.me() {
             if let Err(e) = save::store(s) {
                 tracing::error!("{e:#}");

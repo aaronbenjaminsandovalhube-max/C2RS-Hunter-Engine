@@ -209,6 +209,9 @@ mod underwater_tests {
 }
 
 impl AreaView {
+    /// Where the fog begins, as a share of the drawn radius (the original's).
+    pub const FOG_START: f32 = 0.6;
+
     /// How far the underwater fog reaches, as a multiple of the usual
     /// (scuba gear's [`c2_core::fog::SCUBA_VIEW_K`], otherwise 1).
     fn underwater_reach(&self) -> f32 {
@@ -426,7 +429,7 @@ impl AreaView {
             fly: true,
             zoom: 1.0,
             radius: 74,
-            fog_start: 0.6,
+            fog_start: Self::FOG_START,
             fog_zones,
             underwater_fog: None,
             scuba: false,

@@ -509,3 +509,85 @@ fn escape_from_a_pause_resumes_a_hunt_and_leaves_the_trophy_room() {
         }
     }
 }
+
+/// The settings over a hunt change the hunt's save in memory (the hunter's
+/// options as the screen left them); the hunt's own end writes it, so the
+/// changes survive in the completed hunt's file.
+#[test]
+fn a_mid_hunt_settings_change_survives_the_completed_hunts_save() {
+    for dhc in [false, true] {
+        let dir = Dir::new("settings-kept");
+        let (area, mut hunt) = hunt();
+        let mut flow = Flow::new(dir.books());
+        let before = hunt.room.options;
+        // What `HuntView::apply_settings` does with the screen's copy.
+        hunt.room.options.sys = 1 - before.sys;
+        hunt.room.options.brightness = before.brightness - 40;
+        hunt.room.options.keys.fire = before.keys.jump;
+        let changed = hunt.room.options;
+        assert_ne!(changed, before);
+        hunt.leave_now();
+        run(&area, &mut hunt, 4_100);
+        assert_eq!(hunt.outcome(), Some(Outcome::Exited));
+        // The original ending is over at once; DHC OS shows its recap.
+        assert_eq!(flow.after_ticks(&mut hunt, dhc, true).is_some(), !dhc);
+        assert!(dir.saved());
+        let saved = c2_formats::sav::parse(&std::fs::read(dir.0.join("trophy00.sav")).unwrap())
+            .expect("a save");
+        assert_eq!(saved.options, changed, "dhc {dhc}");
+    }
+}
+
+/// OPTIONS belongs to the view (it opens the screen, the hunt does not
+/// change) and the original prompt's own entries are as they were.
+#[test]
+fn the_settings_answer_changes_nothing_in_the_hunt() {
+    let (_, mut hunt) = hunt();
+    hunt.press_escape();
+    assert!(hunt.show_exit());
+    assert!(!answer(&mut hunt, Answer::Settings));
+    assert!(hunt.show_exit() && hunt.outcome().is_none());
+    assert_eq!(hex_entries(false, false, true).len(), 3);
+    assert_eq!(bar_entries(false, false, true).len(), 3);
+}
+
+/// The DHC OS menu here offers SETTINGS, last, and a new hunt keeps it.
+#[test]
+fn the_field_menu_offers_settings_on_the_pc() {
+    use c2_core::dhc::hunt_end::{Choice, HuntScreens};
+    let dir = Dir::new("settings-button");
+    let (_, mut hunt) = hunt();
+    let mut flow = Flow::new(dir.books());
+    hunt.press_escape();
+    assert_eq!(flow.after_ticks(&mut hunt, true, true), None);
+    let buttons = |f: &Flow, h: &Hunt| -> Vec<Choice> {
+        f.screens.buttons(h).iter().map(|b| b.choice).collect()
+    };
+    assert_eq!(buttons(&flow, &hunt).last(), Some(&Choice::Settings));
+    flow.next_hunt();
+    assert!(flow.screens.dialog().is_none());
+    flow.after_ticks(&mut hunt, true, true);
+    assert!(buttons(&flow, &hunt).contains(&Choice::Settings));
+    // Without the flag, as the consoles run it, it is not there.
+    flow.screens = HuntScreens::default();
+    flow.after_ticks(&mut hunt, true, true);
+    assert!(!buttons(&flow, &hunt).contains(&Choice::Settings));
+}
+
+/// The phone's menu has a fourth place, furthest right, on every screen
+/// shape, for the OPTIONS hexagon; the first three do not move.
+#[test]
+fn the_options_hexagon_sits_furthest_right() {
+    use crate::hunt_kit::HuntKit;
+    for screen in [(1280, 720), (2400, 1080), (800, 480)] {
+        let three = HuntKit::menu_places(screen, 3);
+        let four = HuntKit::menu_places(screen, 4);
+        assert_eq!(four[..3], three[..]);
+        let right = four[3];
+        assert!(four[..3].iter().all(|p| p.0 + p.2 <= right.0), "{screen:?}");
+        assert!(
+            right.0 + right.2 <= screen.0 as f32,
+            "{screen:?}: on screen"
+        );
+    }
+}

@@ -184,6 +184,20 @@ pub(super) const ACTIONS: [(&str, KeyField); 17] = [
 ];
 
 impl Menu {
+    /// Leaving the options opened over a hunt: the PC settings are kept and
+    /// the hunt told ([`Menu::settings_done`]); the hunter's save is the
+    /// hunt's to write. False in the main menu's options.
+    pub(super) fn finish_settings(&mut self) -> bool {
+        if !self.settings_only {
+            return false;
+        }
+        self.pc.store();
+        self.drag = None;
+        self.binding = None;
+        self.settings_done = true;
+        true
+    }
+
     /// The option rows of each panel with their rectangles.
     pub(super) fn option_rows(&self) -> Vec<(Opt, Rect)> {
         if self.terminal_style() {
@@ -191,8 +205,8 @@ impl Menu {
         }
         let mut out = Vec::new();
         let (game, video) = (
-            option_scroll::shown(&GAME_OPTS, &self.pc),
-            option_scroll::shown(&VIDEO_OPTS, &self.pc),
+            option_scroll::shown(&GAME_OPTS, &self.pc, self.settings_only),
+            option_scroll::shown(&VIDEO_OPTS, &self.pc, self.settings_only),
         );
         for (panel, opts) in [(GAME_PANEL, &game[..]), (VIDEO_PANEL, &video[..])] {
             let first = if panel == GAME_PANEL {
@@ -282,6 +296,9 @@ impl Menu {
             return;
         }
         if input.pressed(KeyCode::Escape) || (input.clicked && region == 4) {
+            if self.finish_settings() {
+                return;
+            }
             self.store_me();
             self.pc.store();
             self.go_home();

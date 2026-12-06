@@ -8,28 +8,28 @@ use crate::save_notice::SaveNotice;
 use crate::scene::{render, render_with, Scene};
 use c2_pad::Action as Pad;
 
-const SIZE: (u32, u32) = (960, 540);
+pub(super) const SIZE: (u32, u32) = (960, 540);
 
 /// One frame as the app runs it, then drawn.
-fn step(v: &mut HuntView, gpu: &Gpu, dt: f32, mut input: Input) {
+pub(super) fn step(v: &mut HuntView, gpu: &Gpu, dt: f32, mut input: Input) {
     v.before_update(&mut input);
     v.update(gpu, dt, &input);
 }
 
-fn wait(v: &mut HuntView, gpu: &Gpu, seconds: f32) {
+pub(super) fn wait(v: &mut HuntView, gpu: &Gpu, seconds: f32) {
     for _ in 0..(seconds * 10.0) as usize {
         step(v, gpu, 0.1, Input::default());
     }
 }
 
-fn key(k: KeyCode) -> Input {
+pub(super) fn key(k: KeyCode) -> Input {
     let mut i = Input::default();
     i.key(k, true);
     i
 }
 
 /// Kills the first huntable animal that is still alive.
-fn bag(v: &mut HuntView) {
+pub(super) fn bag(v: &mut HuntView) {
     let k = v
         .hunt
         .herd
@@ -65,6 +65,38 @@ fn die(v: &mut HuntView) {
     });
 }
 
+/// A hunt on the game's first area with the DHC OS screens `dhc` (1: on),
+/// for hunter 0, drawn at [`SIZE`].
+pub(super) fn load_view(gpu: &Gpu, game: &Path, dhc: i32, from_menu: bool) -> HuntView {
+    let setup = HuntSetup {
+        map: game.join("HUNTDAT/AREAS/AREA1.MAP"),
+        game_dir: game.to_path_buf(),
+        time: TimeOfDay::Day,
+        seed: Some(1),
+        targets: c2_formats::bits::Bits::from(0x3fc00u128),
+        weapons: 1,
+        double_ammo: false,
+        night_vision: false,
+        flashlight: false,
+        advanced_binoculars: false,
+        scuba: false,
+        observer: false,
+        survival: None,
+        survival_budget: 0,
+        hardcore: false,
+        reg: 0,
+        from_menu,
+        pc: crate::settings::PcSettings {
+            dhc_terminal: dhc,
+            ..Default::default()
+        },
+    };
+    let mut v = HuntView::load(gpu, setup).expect("the hunt loads");
+    v.audio = Audio::silent();
+    v.screen = SIZE;
+    v
+}
+
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR; set up as data/hunt-end"]
 fn a_hunts_end_in_both_looks() {
@@ -80,35 +112,7 @@ fn a_hunts_end_in_both_looks() {
     };
     let frame = Frame::new(&gpu, SIZE);
     let picture = texture.create_view(&Default::default());
-    let load_as = |dhc: i32, from_menu: bool| {
-        let setup = HuntSetup {
-            map: game.join("HUNTDAT/AREAS/AREA1.MAP"),
-            game_dir: game.clone(),
-            time: TimeOfDay::Day,
-            seed: Some(1),
-            targets: c2_formats::bits::Bits::from(0x3fc00u128),
-            weapons: 1,
-            double_ammo: false,
-            night_vision: false,
-            flashlight: false,
-            advanced_binoculars: false,
-            scuba: false,
-            observer: false,
-            survival: None,
-            survival_budget: 0,
-            hardcore: false,
-            reg: 0,
-            from_menu,
-            pc: crate::settings::PcSettings {
-                dhc_terminal: dhc,
-                ..Default::default()
-            },
-        };
-        let mut v = HuntView::load(&gpu, setup).expect("the hunt loads");
-        v.audio = Audio::silent();
-        v.screen = SIZE;
-        v
-    };
+    let load_as = |dhc: i32, from_menu: bool| load_view(&gpu, &game, dhc, from_menu);
     let load = |dhc: i32| load_as(dhc, true);
 
     // The original: no screen; the menu comes by itself after a death.

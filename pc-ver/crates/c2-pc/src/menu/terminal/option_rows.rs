@@ -122,9 +122,9 @@ fn stack(opts: &[Opt], col: Rect) -> Vec<Placed> {
 }
 
 /// The DHC OS rows (`dhc`: true) or the others of the game's, in a Play
-/// Vanilla session (`classic`) or not.
-pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool) -> Vec<Opt> {
-    let mut rows: Vec<Opt> = option_scroll::shown_in(&GAME_OPTS, pc, classic)
+/// Vanilla session (`classic`) or not; `in_hunt`: the settings over a hunt.
+pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool, in_hunt: bool) -> Vec<Opt> {
+    let mut rows: Vec<Opt> = option_scroll::shown_in(&GAME_OPTS, pc, classic, in_hunt)
         .into_iter()
         .filter(|o| match o {
             Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => is_dhc_row(n) == dhc,
@@ -145,19 +145,21 @@ pub(super) fn rows(
     g: Geom,
     tab: usize,
     pc: &PcSettings,
-    classic: bool,
+    (classic, in_hunt): (bool, bool),
     first: usize,
     pad: bool,
 ) -> Vec<Placed> {
     let list = tabs(g.compact);
     let tab = list[tab.min(list.len() - 1)];
-    let video = || option_scroll::shown_in(&VIDEO_OPTS, pc, classic);
+    let video = || option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt);
     let keys = (0..if pad { 0 } else { ACTIONS.len() }).map(Item::Key);
     if !g.compact {
         return match tab {
-            OptTab::Game | OptTab::Hunt => stack(&game_rows(pc, false, classic), g.opt_wide()),
+            OptTab::Game | OptTab::Hunt => {
+                stack(&game_rows(pc, false, classic, in_hunt), g.opt_wide())
+            }
             OptTab::Video => stack(&video(), g.opt_wide()),
-            OptTab::Dhc => stack(&game_rows(pc, true, classic), g.opt_wide()),
+            OptTab::Dhc => stack(&game_rows(pc, true, classic, in_hunt), g.opt_wide()),
             OptTab::Controls => {
                 let cols = g.opt_cols();
                 let c = cols[0];
@@ -172,7 +174,7 @@ pub(super) fn rows(
         };
     }
     let game = |hunt: bool| -> Vec<Item> {
-        game_rows(pc, false, classic)
+        game_rows(pc, false, classic, in_hunt)
             .into_iter()
             .filter(|o| label_of(o).is_some_and(is_hunt_row) == hunt)
             .map(Item::Row)
@@ -182,7 +184,7 @@ pub(super) fn rows(
         OptTab::Hunt => game(true),
         OptTab::Game => game(false),
         OptTab::Video => video().into_iter().map(Item::Row).collect(),
-        OptTab::Dhc => game_rows(pc, true, classic)
+        OptTab::Dhc => game_rows(pc, true, classic, in_hunt)
             .into_iter()
             .map(Item::Row)
             .collect(),
@@ -236,12 +238,12 @@ mod tests {
 
     /// Every row of every tab, scrolled through, in the sizes of `g`.
     fn all(g: Geom, tab: usize, pc: &PcSettings, classic: bool) -> Vec<Placed> {
-        let n = rows(g, tab, pc, classic, 0, false).len();
-        let mut out = rows(g, tab, pc, classic, 0, false);
+        let n = rows(g, tab, pc, (classic, false), 0, false).len();
+        let mut out = rows(g, tab, pc, (classic, false), 0, false);
         for (i, p) in out.iter_mut().enumerate() {
             if p.rect.is_none() {
                 let first = (i + 1).saturating_sub(g.opt_rows()).min(n);
-                p.rect = rows(g, tab, pc, classic, first, false)[i].rect;
+                p.rect = rows(g, tab, pc, (classic, false), first, false)[i].rect;
             }
         }
         out
@@ -265,7 +267,7 @@ mod tests {
         let mut names = Vec::new();
         let mut keys = Vec::new();
         for tab in 0..tabs(g.compact).len() {
-            let placed = rows(g, tab, &pc, false, 0, false);
+            let placed = rows(g, tab, &pc, (false, false), 0, false);
             let shown: Vec<Rect> = placed.iter().filter_map(|p| p.rect).collect();
             for r in &shown {
                 assert!(r.0 >= panel.0 && r.0 + r.2 <= panel.0 + panel.2);
@@ -294,9 +296,9 @@ mod tests {
                 }
             }
         }
-        let mut every: Vec<&str> = option_scroll::shown_in(&GAME_OPTS, &pc, false)
+        let mut every: Vec<&str> = option_scroll::shown_in(&GAME_OPTS, &pc, false, false)
             .iter()
-            .chain(&option_scroll::shown_in(&VIDEO_OPTS, &pc, false))
+            .chain(&option_scroll::shown_in(&VIDEO_OPTS, &pc, false, false))
             .chain(&MOUSE_OPTS)
             .chain([&LARGE_MENU])
             .map(name)
@@ -313,7 +315,7 @@ mod tests {
         for compact in [false, true] {
             let g = g.sized(compact);
             let tab = if compact { 3 } else { 2 };
-            let placed = rows(g, tab, &dhc_on(), false, 0, true);
+            let placed = rows(g, tab, &dhc_on(), (false, false), 0, true);
             assert_eq!(placed.len(), MOUSE_OPTS.len());
         }
         assert_eq!(tab_in(2, true), 3);
@@ -324,7 +326,7 @@ mod tests {
     #[test]
     fn a_focused_row_scrolls_into_view_with_its_heading() {
         let g = Geom::for_width(800.0).sized(true);
-        let placed = rows(g, 2, &dhc_on(), false, 0, false);
+        let placed = rows(g, 2, &dhc_on(), (false, false), 0, false);
         let heading = placed
             .iter()
             .position(|p| matches!(p.item, Item::Row(Opt::Header(_))))
@@ -340,7 +342,7 @@ mod tests {
     fn the_advanced_row_shows_only_with_dhc_os() {
         let g = Geom::for_width(800.0);
         let has = |pc: &PcSettings, tab: usize| {
-            rows(g, tab, pc, false, 0, false)
+            rows(g, tab, pc, (false, false), 0, false)
                 .iter()
                 .any(|p| matches!(p.item, Item::Row(o) if name(&o) == ADVANCED_DHC_UI))
         };
@@ -348,10 +350,10 @@ mod tests {
         assert!(has(&on, 3) && !has(&on, 0));
         let off = PcSettings::default();
         assert!((0..4).all(|t| !has(&off, t)));
-        assert!(!option_scroll::shown_in(&GAME_OPTS, &off, false)
+        assert!(!option_scroll::shown_in(&GAME_OPTS, &off, false, false)
             .iter()
             .any(|o| name(o) == ADVANCED_DHC_UI));
         // Play Vanilla shows no DHC OS rows at all.
-        assert!(rows(g, 3, &on, true, 0, false).is_empty());
+        assert!(rows(g, 3, &on, (true, false), 0, false).is_empty());
     }
 }

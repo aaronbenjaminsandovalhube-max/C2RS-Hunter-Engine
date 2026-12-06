@@ -213,6 +213,11 @@ impl HuntView {
             pad_last: false,
             pending: HuntInput::default(),
             events: Vec::new(),
+            settings: None,
+            settings_wanted: false,
+            settings_edge: false,
+            settings_closed: false,
+            kept_options: None,
             message: None,
             kill: None,
             ask: None,
@@ -455,7 +460,7 @@ fn call_pictures(
 
 /// How far the view draws (the hunt's range, or the PC's farther one) and
 /// its fog, brightness and model range.
-fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
+pub(super) fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     let drawn = if hunt.opts.render_r < crate::settings::MAX_RENDER_CELLS {
         hunt.opts.render_r
     } else {
@@ -473,9 +478,11 @@ fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     view.scuba = hunt.opts.scuba;
     view.underwater_cells = Some(hunt.opts.view_r.max(1) as u32);
     // Past the original range, fog only softens the far edge.
-    if hunt.opts.render_r > hunt.opts.view_r {
-        view.fog_start = 0.85;
-    }
+    view.fog_start = if hunt.opts.render_r > hunt.opts.view_r {
+        0.85
+    } else {
+        AreaView::FOG_START
+    };
     view.brightness = (hunt.room.options.brightness + 128) as f32 / 256.0;
     view.sprite_cells = setup.pc.model_cells(view.radius as i32);
 }

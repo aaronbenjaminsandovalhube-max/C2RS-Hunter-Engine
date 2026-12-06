@@ -117,11 +117,27 @@ impl HuntView {
     }
 
     pub(super) fn hex_entries(&self) -> Vec<(&'static str, &'static str, flow::Answer)> {
-        flow::hex_entries(
+        let mut entries = flow::hex_entries(
             self.pad_last,
             self.hunt.death.is_some(),
             self.setup.from_menu,
-        )
+        );
+        // The furthest right: the settings, with the 4 key or the pad's X.
+        if self.hex_settings() {
+            let key = if self.pad_last { "X" } else { "4" };
+            entries.push(("OPTIONS", key, flow::Answer::Settings));
+        }
+        entries
+    }
+
+    /// The phone's menu has its OPTIONS hexagon: the hexagons are shown
+    /// (not DHC OS's screens, not `EXIT.TGA`'s prompt) over a live hunter.
+    pub(super) fn hex_settings(&self) -> bool {
+        self.kit.is_some()
+            && self.exit_img.is_none()
+            && !self.dhc()
+            && self.hunt.death.is_none()
+            && self.hunt.show_exit()
     }
 
     /// The original prompt is up over a dead hunter: the pointer is shown to

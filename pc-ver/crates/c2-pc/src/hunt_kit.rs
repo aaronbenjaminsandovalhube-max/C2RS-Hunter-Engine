@@ -36,6 +36,9 @@ pub struct HuntKit {
     pub map: Option<usize>,
     /// A round button (our own drawing, tinted): night vision, flashlight.
     disc: usize,
+    /// The thin sight ring over the view's middle while armed on a touch
+    /// screen (our own drawing).
+    ring: usize,
     /// The phone's touch buttons (`hunt_view::touch`).
     pub touch: TouchArt,
 }
@@ -79,6 +82,7 @@ impl HuntKit {
     ) -> Option<Self> {
         let kit = Kit::load(huntdat, hud, gpu)?;
         let disc = hud.add_image_filtered(gpu, DISC as u32, DISC as u32, &disc(), true);
+        let ring = hud.add_image_filtered(gpu, DISC as u32, DISC as u32, &ring(), true);
         let compass = kit.picture("COMPAS.PNG", hud, gpu);
         let map = map.and_then(|m| kit.picture(&format!("MAPS/{m}.PNG"), hud, gpu));
         let pictures: Vec<_> = (0..weapons)
@@ -137,6 +141,7 @@ impl HuntKit {
             compass,
             map,
             disc,
+            ring,
             touch,
             kit,
         })
@@ -171,6 +176,32 @@ impl HuntKit {
             size: Some([d, d]),
             ..Sprite::new(self.disc, x - d / 2.0, y - d / 2.0, 1.0)
         });
+    }
+
+    /// The sight ring at the view's exact middle, `d` across, on the
+    /// weapon's aim.
+    pub fn sight_ring(&self, screen: (u32, u32), out: &mut Vec<Sprite>) {
+        let d = (screen.1 as f32 * 0.056).round();
+        let (x, y) = (screen.0 as f32 / 2.0, screen.1 as f32 / 2.0);
+        out.push(Sprite {
+            size: Some([d, d]),
+            ..Sprite::new(self.ring, x - d / 2.0, y - d / 2.0, 1.0)
+        });
+    }
+
+    /// Small text in the phone's body face, its right end at `x`, top at
+    /// `y` (the ammunition count at a button's corner).
+    pub fn text_right(
+        &self,
+        (x, y): (f32, f32),
+        px: f32,
+        color: [f32; 4],
+        text: &str,
+        out: &mut Vec<Sprite>,
+    ) {
+        if let Some(f) = self.kit.body.as_ref().or(self.kit.heading.as_ref()) {
+            Self::outlined(f, out, (x - f.width(px, text), y), px, color, text);
+        }
     }
 
     /// Text in the phone's heading face, centred on (x, y).
@@ -809,6 +840,38 @@ pub struct Buttons {
 
 /// The light buttons' disc picture's side.
 const DISC: usize = 64;
+
+/// A thin dark-blue ring with a pale halo, so it reads on light and dark
+/// ground (the phone's sight).
+fn ring() -> Vec<u8> {
+    let mut px = vec![0u8; DISC * DISC * 4];
+    let r = DISC as f32 / 2.0;
+    for y in 0..DISC {
+        for x in 0..DISC {
+            let d = (x as f32 + 0.5 - r).hypot(y as f32 + 0.5 - r);
+            let cover = |lo: f32, hi: f32| {
+                ((d - lo + 0.5).clamp(0.0, 1.0) * (hi - d + 0.5).clamp(0.0, 1.0)).min(1.0)
+            };
+            let ink = cover(r - 5.0, r - 1.5);
+            let halo = cover(r - 6.0, r) * 0.5;
+            let a = ink + halo * (1.0 - ink);
+            let (cr, cg, cb) = (
+                22.0 * ink + 255.0 * halo * (1.0 - ink),
+                50.0 * ink + 255.0 * halo * (1.0 - ink),
+                110.0 * ink + 255.0 * halo * (1.0 - ink),
+            );
+            let k = if a > 0.0 { 1.0 / a } else { 0.0 };
+            let i = (y * DISC + x) * 4;
+            px[i..i + 4].copy_from_slice(&[
+                (cr * k).min(255.0) as u8,
+                (cg * k).min(255.0) as u8,
+                (cb * k).min(255.0) as u8,
+                (a * 255.0) as u8,
+            ]);
+        }
+    }
+    px
+}
 
 /// A white disc with a soft edge and a darker rim, to be tinted.
 fn disc() -> Vec<u8> {

@@ -183,3 +183,43 @@ fn the_boxes_answer_through_the_view() {
     );
     assert!(v.touch.look.is_some());
 }
+
+/// A hunter with the weapon out.
+fn armed(v: &mut HuntView, gpu: &Gpu) {
+    v.pending.toggle_weapon = true;
+    wait(v, gpu, 2.0);
+    step(v, gpu, 0.0, touch_frame());
+    assert!(v.hunt.weapons.pose().is_some(), "the weapon is out");
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_sight_ring_shows_only_armed_in_the_normal_view() {
+    let Some(rig) = Rig::new("the_sight_ring") else {
+        return;
+    };
+    let mid = (SIZE.0 as f32 / 2.0, SIZE.1 as f32 / 2.0);
+    let ring = (mid.0 - 20.0, mid.1 - 20.0, 40.0, 40.0);
+    let (mut shown, mut hidden) = (rig.view(|_| {}), rig.view(|p| p.hide_hud = 1));
+    for v in [&mut shown, &mut hidden] {
+        armed(v, &rig.gpu);
+    }
+    let (a, b) = (rig.pixels(&mut shown), rig.pixels(&mut hidden));
+    assert!(differing_in(&a, &b, ring) > 30, "the ring is drawn");
+    // Centred: as much on the left of the middle as on the right.
+    let half = |x| differing_in(&a, &b, (x, mid.1 - 20.0, 20.0, 40.0));
+    assert!(half(mid.0 - 20.0).abs_diff(half(mid.0)) <= 2, "centred");
+    // Holstered, in the binoculars and in the map: none.
+    let mut holstered = rig.view(|_| {});
+    let mut holstered_hidden = rig.view(|p| p.hide_hud = 1);
+    let (a, b) = (
+        rig.pixels(&mut holstered),
+        rig.pixels(&mut holstered_hidden),
+    );
+    assert_eq!(differing_in(&a, &b, ring), 0, "no ring unarmed");
+    let mut map = rig.view(|_| {});
+    armed(&mut map, &rig.gpu);
+    assert!(map.touch_sight());
+    map.hunt.map_mode = true;
+    assert!(!map.touch_sight(), "no ring in the map");
+}

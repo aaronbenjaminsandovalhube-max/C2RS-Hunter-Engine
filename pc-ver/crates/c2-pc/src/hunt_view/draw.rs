@@ -409,10 +409,11 @@ impl HuntView {
         let bare = self.hud_hidden();
         if h.death.is_none() && !h.opts.trophy && !quiet {
             let st = Buttons {
+                // The touch layout has it at the weapon button instead.
                 ammo: h
                     .weapons
                     .pose()
-                    .filter(|_| self.ammo_as_count())
+                    .filter(|_| self.ammo_as_count() && !self.touch.on)
                     .map(|_| self.kit_ammo()),
                 heading: h.player.alpha,
                 touch: self.touch.on.then(|| Geom::new(screen, false)),
@@ -457,7 +458,7 @@ impl HuntView {
     }
 
     /// The kit's ammo count for the weapon in hand.
-    fn kit_ammo(&self) -> String {
+    pub(super) fn kit_ammo(&self) -> String {
         let w = &self.hunt.weapons;
         let cur = w.current;
         let left = w.shots_left[cur];

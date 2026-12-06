@@ -82,6 +82,8 @@ pub struct PcSettings {
     /// off by default, not in the original): hidden with the rest of the
     /// HUD, in the binoculars, the scope and the map (`hunt_view::draw`).
     pub crosshair_dot: i32,
+    /// The phone layout's own settings (`settings_touch`).
+    pub touch: crate::settings_touch::TouchPrefs,
     /// The PC key (a Windows virtual-key code, as the hunter's key map
     /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
     /// in the hunter's save, whose key table is the original's.
@@ -229,6 +231,7 @@ impl Default for PcSettings {
             pause_pickers: 1,
             hide_hud: 0,
             crosshair_dot: 0,
+            touch: crate::settings_touch::TouchPrefs::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
             all_huntable: 0,
             secret_dinos: 10,
@@ -400,7 +403,9 @@ impl PcSettings {
                 "pitch_black_night" => s.pitch_black_night = i32::from(v != 0),
                 "original_underwater_fog" => s.original_underwater_fog = i32::from(v != 0),
                 "modern_underwater" => s.modern_underwater = i32::from(v != 0),
-                _ => {}
+                key => {
+                    s.touch.parse(key, v);
+                }
             }
         }
         s
@@ -507,7 +512,7 @@ impl PcSettings {
             s.dhc_large_menu,
             s.hide_hud_key,
             s.crosshair_dot
-        )
+        ) + &s.touch.to_text()
     }
 
     /// Cells out to which objects are models, given the cells drawn

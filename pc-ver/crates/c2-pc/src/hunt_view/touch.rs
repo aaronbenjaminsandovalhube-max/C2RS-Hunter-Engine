@@ -34,7 +34,12 @@ pub(super) struct Touch {
     /// The knob's offset from the stick's centre, in pixels.
     knob: (f32, f32),
     pub(super) look: Option<(u64, (f32, f32))>,
+    /// Where and when the look finger came down (for the quick tap).
+    look_start: Option<(Instant, (f32, f32))>,
     fire: Option<u64>,
+    /// A quick tap's press: fire (the quick-tap fire mode), or jump.
+    pulse_fire: Option<Instant>,
+    pulse_jump: Option<Instant>,
     /// The weapon or call button held: which, since when.
     pub(super) hold: Option<(u64, Pick, Instant)>,
     /// The finger holding a picker open, where it is, and whether it left.
@@ -65,8 +70,28 @@ const RIPPLE: f32 = 0.7;
 
 /// Where the light buttons go while the touch buttons show: down the call
 /// and weapon side's edge, under their panel.
-pub(super) fn light_top(screen: (u32, u32)) -> f32 {
-    Geom::new(screen, false).light_top()
+pub(super) fn light_top(screen: (u32, u32), lefty: bool) -> f32 {
+    Geom::new(screen, lefty).light_top()
+}
+
+/// A finger up within this long of coming down, and moved less than
+/// `TAP_SLOP` of the screen's height, is a quick tap.
+const TAP_SECS: f32 = 0.25;
+const TAP_SLOP: f32 = 0.03;
+
+/// How long a quick tap's press lasts: past a frame, so the hunt sees it,
+/// and short.
+const TAP_PULSE: f32 = 0.12;
+
+/// Whether a pulse started at `t` is still on (cleared once over).
+fn pulse(t: &mut Option<Instant>) -> bool {
+    match *t {
+        Some(at) if at.elapsed().as_secs_f32() < TAP_PULSE => true,
+        _ => {
+            *t = None;
+            false
+        }
+    }
 }
 
 impl HuntView {
@@ -78,7 +103,14 @@ impl HuntView {
 
     fn touch_layout(&self) -> Layout {
         let lights = self.light_buttons().into_iter().map(|(_, b)| b).collect();
-        Layout::new(self.screen, false, lights)
+        let t = self.setup.pc.touch;
+        let attached = t.fire == FIRE_ATTACHED && self.touch_armed();
+        Layout::new(self.screen, t.lefty != 0, attached, lights)
+    }
+
+    /// The layout for the player's lefty setting.
+    pub(super) fn touch_geom(&self) -> Geom {
+        Geom::new(self.screen, self.setup.pc.touch.lefty != 0)
     }
 
     /// A weapon in hand (the left button fires).
@@ -142,6 +174,7 @@ impl HuntView {
         self.touch.on = true;
         use c2_pad::Action as A;
         let lay = self.touch_layout();
+        let prefs = self.setup.pc.touch;
         let map = self.hunt.map_mode;
         let full = self.touch_full();
         let mut pad = c2_pad::Frame::default();
@@ -151,8 +184,11 @@ impl HuntView {
             used |= hit.is_some();
             match hit {
                 Some(Control::Stick) => self.touch.stick = Some(f.id),
-                Some(Control::Left) if self.touch_armed() => self.touch.fire = Some(f.id),
+                Some(Control::Left) if self.touch_armed() && prefs.fire == FIRE_LEFT => {
+                    self.touch.fire = Some(f.id);
+                }
                 Some(Control::Left) => pad.press(A::Binoculars),
+                Some(Control::Fire) => self.touch.fire = Some(f.id),
                 Some(Control::Call) => self.touch.hold = Some((f.id, Pick::Call, Instant::now())),
                 Some(Control::Weapon) => {
                     self.touch.hold = Some((f.id, Pick::Weapon, Instant::now()));
@@ -162,6 +198,7 @@ impl HuntView {
                 Some(Control::Light) => {}
                 None if self.touch.look.is_none() && !map => {
                     self.touch.look = Some((f.id, f.at));
+                    self.touch.look_start = Some((Instant::now(), f.at));
                 }
                 None => {}
             }
@@ -172,6 +209,14 @@ impl HuntView {
             }
             if self.touch.look.is_some_and(|(id, _)| id == f.id) {
                 self.touch.look = None;
+                if let Some((t0, p0)) = self.touch.look_start.take() {
+                    let slop = lay.geom.sh * TAP_SLOP;
+                    if t0.elapsed().as_secs_f32() < TAP_SECS
+                        && (f.at.0 - p0.0).hypot(f.at.1 - p0.1) < slop
+                    {
+                        self.quick_tap(p0, &lay);
+                    }
+                }
             }
             if self.touch.fire == Some(f.id) {
                 self.touch.fire = None;
@@ -226,18 +271,33 @@ impl HuntView {
         if let Some((id, last)) = self.touch.look {
             if let Some(f) = input.fingers.iter().find(|f| f.id == id) {
                 // A full-width swipe turns about half way round.
-                let k = 1920.0 / self.screen.0.max(1) as f32;
-                look = ((f.at.0 - last.0) * k, (f.at.1 - last.1) * k);
+                let k = 1920.0 / self.screen.0.max(1) as f32 * prefs.look_scale();
+                let (sx, sy) = prefs.look_signs();
+                look = ((f.at.0 - last.0) * k * sx, (f.at.1 - last.1) * k * sy);
                 self.touch.look = Some((id, f.at));
             }
         }
-        pad.hold(A::Fire, self.touch.fire.is_some());
+        let shot = pulse(&mut self.touch.pulse_fire);
+        pad.hold(A::Fire, self.touch.fire.is_some() || shot);
+        pad.hold(A::Jump, pulse(&mut self.touch.pulse_jump));
         // The first finger no longer acts as the mouse here.
         input.clicked = false;
         input.mouse_down = false;
         input.dragging = false;
         input.mouse_delta = look;
         input.pad.merge(&pad);
+    }
+
+    /// A quick tap on the look area at `at`: a shot in the lower part of
+    /// the screen when the player chose that fire mode and a weapon is out;
+    /// otherwise a jump, if the player turned that on.
+    fn quick_tap(&mut self, at: (f32, f32), lay: &Layout) {
+        let prefs = self.setup.pc.touch;
+        if prefs.fire == FIRE_TAP && self.touch_armed() && at.1 >= lay.geom.quick_tap_top() {
+            self.touch.pulse_fire = Some(Instant::now());
+        } else if prefs.tap_jump != 0 {
+            self.touch.pulse_jump = Some(Instant::now());
+        }
     }
 
     /// A tap on the original leave prompt answers it.
@@ -328,7 +388,7 @@ impl HuntView {
     pub(super) fn draw_touch_panels(&self, out: &mut Vec<Sprite>) {
         let Some(k) = &self.kit else { return };
         if self.touch.on && !self.hunt.map_mode && self.touch_full() {
-            k.touch_panels(&self.hud, &Geom::new(self.screen, false), out);
+            k.touch_panels(&self.hud, &self.touch_geom(), out);
         }
     }
 
@@ -380,7 +440,13 @@ impl HuntView {
         if !self.touch_full() {
             return;
         }
-        if self.touch_armed() {
+        let prefs = self.setup.pc.touch;
+        if let Some(c) = lay.attached {
+            // The fire button at the weapon; the left one is binoculars.
+            let a = if self.touch.fire.is_some() { 1.0 } else { 0.85 };
+            round(t.fire, c, a, "fire", out);
+        }
+        if self.touch_armed() && prefs.fire == FIRE_LEFT {
             let a = if self.touch.fire.is_some() { 1.0 } else { 0.85 };
             round(t.fire, lay.left, a, "fire", out);
         } else {

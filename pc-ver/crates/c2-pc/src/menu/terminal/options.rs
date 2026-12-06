@@ -279,10 +279,7 @@ impl Menu {
             }
             Opt::PcToggle(name, f) => {
                 label(out, name);
-                value(
-                    out,
-                    ["Off", "On"][usize::from(*f(&mut self.pc.clone()) != 0)],
-                );
+                value(out, toggle_word(name, *f(&mut self.pc.clone())));
             }
             Opt::ClearTrophies => label(out, "Remove unlocked trophies"),
         }

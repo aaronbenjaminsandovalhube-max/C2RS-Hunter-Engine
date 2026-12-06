@@ -318,9 +318,9 @@ impl Menu {
                     *v = i32::from(*v == 0);
                 }
             }
-            Target::Row(Opt::PcToggle(_, f)) => {
+            Target::Row(Opt::PcToggle(name, f)) => {
                 let v = f(&mut self.pc);
-                *v = i32::from(*v == 0);
+                *v = toggle_next(name, *v);
                 self.offer_animals();
             }
             Target::Row(Opt::ClearTrophies) => {

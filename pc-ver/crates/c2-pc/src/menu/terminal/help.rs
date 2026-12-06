@@ -30,6 +30,13 @@ pub(super) fn option_help(name: &str) -> &'static str {
             "Hides the radar, ammunition, hints and messages over a hunt. Esc (or the menu tab) still opens the menu."
         }
         "Crosshair dot" => "A small dot at the middle of the view. Hidden with the HUD.",
+        "Touch: lefty layout" => "Mirrors the touch controls for the left hand.",
+        "Touch: fire button" => {
+            "Left: the button replaces binoculars. Tap lower screen: a quick tap fires. On weapon: the button sits at the weapon."
+        }
+        "Touch: tap to jump" => "A quick tap on the look area jumps.",
+        "Touch: look speed" => "How fast a finger drag turns the view; the middle is the default.",
+        "Touch: invert look" => "Inverts the touch look, on top of Reverse mouse.",
         "Pause weapon / call pickers" => "The hunt waits while a picker is open.",
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",

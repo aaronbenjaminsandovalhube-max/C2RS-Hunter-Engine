@@ -217,11 +217,6 @@ impl Geom {
     pub fn light_top(&self) -> f32 {
         BACK_H * self.k() * 0.93 + self.sh * 0.01
     }
-
-    /// The edge the light buttons stand on (the call and weapon panel's).
-    pub fn light_edge(&self) -> Edge {
-        self.call_edge()
-    }
 }
 
 /// Whether `p` is in `r` (edges included).

@@ -43,6 +43,7 @@ mod save_notice;
 mod scene;
 mod scene_review;
 mod settings;
+mod settings_touch;
 mod sounds;
 mod species_cli;
 mod species_estimate;

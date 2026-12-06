@@ -1,6 +1,9 @@
 //! The options screen: game, video, mouse and key rows.
 
 use super::*;
+pub(super) use crate::settings_touch::{
+    ROW_FIRE, ROW_LEFTY, ROW_LOOK_INVERT, ROW_LOOK_SPEED, ROW_TAP_JUMP,
+};
 
 /// Options panel rows.
 #[derive(Debug, Clone, Copy)]
@@ -17,7 +20,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 29] = [
+pub(super) const GAME_OPTS: [Opt; 34] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -41,6 +44,11 @@ pub(super) const GAME_OPTS: [Opt; 29] = [
     Opt::PcToggle(AMMO_COUNT, |p| &mut p.ammo_count),
     Opt::PcToggle(HIDE_HUD, |p| &mut p.hide_hud),
     Opt::PcToggle(CROSSHAIR_DOT, |p| &mut p.crosshair_dot),
+    Opt::PcToggle(ROW_LEFTY, |p| &mut p.touch.lefty),
+    Opt::PcToggle(ROW_FIRE, |p| &mut p.touch.fire),
+    Opt::PcToggle(ROW_TAP_JUMP, |p| &mut p.touch.tap_jump),
+    Opt::PcSlider(ROW_LOOK_SPEED, |p| &mut p.touch.look_speed),
+    Opt::PcToggle(ROW_LOOK_INVERT, |p| &mut p.touch.look_invert),
     Opt::PcToggle("Pause weapon / call pickers", |p| &mut p.pause_pickers),
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),
@@ -168,6 +176,23 @@ pub(super) const MOUSE_OPTS: [Opt; 3] = [
     }),
     Opt::PcToggle("Button hints", |p| &mut p.hints),
 ];
+
+/// A PC toggle row's value after a click: the next, back to the first
+/// after the last (most are On and Off; a few have more words).
+pub(super) fn toggle_next(label: &str, v: i32) -> i32 {
+    match crate::settings_touch::choices(label) {
+        Some(c) => (v + 1) % c.len() as i32,
+        None => i32::from(v == 0),
+    }
+}
+
+/// A PC toggle row's value as words.
+pub(super) fn toggle_word(label: &str, v: i32) -> &'static str {
+    match crate::settings_touch::choices(label) {
+        Some(c) => c.get(v.max(0) as usize).copied().unwrap_or(c[0]),
+        None => ["Off", "On"][usize::from(v != 0)],
+    }
+}
 
 /// Bindable actions, in `KeyMap` order.
 /// Picks one binding out of the key map.
@@ -390,9 +415,9 @@ impl Menu {
                             *v = i32::from(*v == 0);
                         }
                     }
-                    Opt::PcToggle(_, f) => {
+                    Opt::PcToggle(name, f) => {
                         let v = f(&mut self.pc);
-                        *v = i32::from(*v == 0);
+                        *v = toggle_next(name, *v);
                         self.offer_animals();
                     }
                     Opt::ClearTrophies | Opt::Header(_) => {}
@@ -481,7 +506,7 @@ impl Menu {
                 }
                 Opt::PcToggle(name, f) => {
                     self.text(out, r.0, r.1 + 4.0, 12.0, color, name);
-                    let v = ["Off", "On"][usize::from(*f(&mut self.pc.clone()) != 0)];
+                    let v = toggle_word(name, *f(&mut self.pc.clone()));
                     self.text(out, r.0 + SLIDER_X, r.1 + 4.0, 12.0, value_c, v);
                 }
                 Opt::ClearTrophies => {

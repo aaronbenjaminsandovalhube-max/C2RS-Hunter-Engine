@@ -52,15 +52,21 @@ pub(super) fn cycle(lit: Lit, owned: Lit) -> Lit {
 
 /// The round buttons' places (centre x, y and diameter in pixels): down
 /// the right edge, under the ammunition count.
-/// `top`: where the first starts instead (under the phone's touch buttons).
+/// `top`: where the first starts instead (under the phone's touch buttons);
+/// `left`: down the left edge (the lefty layout's).
 pub(super) fn button_places(
     screen: (u32, u32),
     lights: &[Light],
     top: Option<f32>,
+    left: bool,
 ) -> Vec<(Light, (f32, f32, f32))> {
     let (sw, sh) = (screen.0 as f32, screen.1 as f32);
     let d = (sh * 0.085).max(36.0);
-    let x = sw - 12.0 - d / 2.0;
+    let x = if left {
+        12.0 + d / 2.0
+    } else {
+        sw - 12.0 - d / 2.0
+    };
     let y0 = top.unwrap_or(12.0 + sh * 0.06) + d / 2.0;
     lights
         .iter()
@@ -129,8 +135,9 @@ impl HuntView {
         if self.kit.is_none() || quiet || self.picker.is_some() || !self.touch.on {
             return Vec::new();
         }
-        let top = super::touch::light_top(self.screen);
-        button_places(self.screen, &self.owned_lights(), Some(top))
+        let lefty = self.setup.pc.touch.lefty != 0;
+        let top = super::touch::light_top(self.screen, lefty);
+        button_places(self.screen, &self.owned_lights(), Some(top), lefty)
     }
 
     /// Keys, the pad and the buttons. True when a tap or click landed on a
@@ -263,8 +270,16 @@ mod tests {
     }
 
     #[test]
+    fn lefty_buttons_stack_down_the_left_edge() {
+        let b = button_places((1280, 720), &[Light::Vision], Some(360.0), true);
+        let (_, (x, y, d)) = b[0];
+        assert!(x - d / 2.0 >= 0.0 && x < 180.0);
+        assert!(y - d / 2.0 >= 360.0);
+    }
+
+    #[test]
     fn buttons_stack_down_the_right_edge() {
-        let b = button_places((1280, 720), &[Light::Vision, Light::Torch], None);
+        let b = button_places((1280, 720), &[Light::Vision, Light::Torch], None, false);
         let (_, (x0, y0, d)) = b[0];
         let (_, (x1, y1, _)) = b[1];
         assert!(x0 + d / 2.0 <= 1280.0 && x0 > 1100.0);

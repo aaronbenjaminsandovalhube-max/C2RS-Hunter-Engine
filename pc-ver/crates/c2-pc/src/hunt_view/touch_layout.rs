@@ -17,7 +17,12 @@ pub(super) enum Control {
     Tab,
     /// The light buttons (read by `lights`).
     Light,
+    /// The fire button attached to the weapon (the fire mode's).
+    Fire,
 }
+
+/// How far past the attached fire button's edge a touch still counts.
+const ATTACHED_REACH: f32 = 1.25;
 
 /// How far past a light button's edge a touch still counts.
 const LIGHT_REACH: f32 = 1.1;
@@ -38,10 +43,18 @@ pub(super) struct Layout {
     compass_box: Rect,
     pub(super) tab: Rect,
     lights: Vec<Circle>,
+    /// The fire button at the weapon, when the player chose that place and
+    /// a weapon is out.
+    pub(super) attached: Option<Circle>,
 }
 
 impl Layout {
-    pub(super) fn new(screen: (u32, u32), lefty: bool, lights: Vec<Circle>) -> Self {
+    pub(super) fn new(
+        screen: (u32, u32),
+        lefty: bool,
+        attached: bool,
+        lights: Vec<Circle>,
+    ) -> Self {
         let g = Geom::new(screen, lefty);
         let (a, b) = (g.compass_edge(), g.call_edge());
         Self {
@@ -57,6 +70,7 @@ impl Layout {
             compass_box: g.upper_box(a),
             tab: g.tab(),
             lights,
+            attached: attached.then(|| g.attached_fire()),
         }
     }
 
@@ -80,6 +94,12 @@ impl Layout {
         }
         if !full {
             return None;
+        }
+        if self
+            .attached
+            .is_some_and(|c| in_circle(p, c, ATTACHED_REACH))
+        {
+            return Some(Control::Fire);
         }
         [
             (self.left_box, Control::Left),
@@ -119,7 +139,7 @@ mod tests {
     fn every_drawn_control_answers_over_its_whole_art() {
         for screen in SIZES {
             for lefty in [false, true] {
-                let lay = Layout::new(screen, lefty, Vec::new());
+                let lay = Layout::new(screen, lefty, false, Vec::new());
                 let name = format!("{screen:?} lefty {lefty}");
                 for (c, control) in [
                     (lay.stick, Control::Stick),
@@ -147,7 +167,7 @@ mod tests {
     /// reaches past the button towards the screen's edge and the next one.
     #[test]
     fn the_panels_answer_beyond_their_buttons() {
-        let lay = Layout::new((1920, 1080), false, Vec::new());
+        let lay = Layout::new((1920, 1080), false, false, Vec::new());
         let g = lay.geom;
         for (b, control) in [
             (g.upper_box(g.call_edge()), Control::Call),
@@ -170,7 +190,7 @@ mod tests {
     fn the_middle_looks_and_the_buttons_do_not_overlap() {
         for screen in SIZES {
             for lefty in [false, true] {
-                let lay = Layout::new(screen, lefty, Vec::new());
+                let lay = Layout::new(screen, lefty, false, Vec::new());
                 let (sw, sh) = (screen.0 as f32, screen.1 as f32);
                 assert_eq!(lay.hit((sw / 2.0, sh / 2.0), false, true), None);
                 // Under the call and weapon panel, up to the lights' place,
@@ -195,7 +215,7 @@ mod tests {
 
     #[test]
     fn the_map_takes_only_the_compass_and_the_tab() {
-        let lay = Layout::new((1920, 1080), false, Vec::new());
+        let lay = Layout::new((1920, 1080), false, false, Vec::new());
         assert_eq!(lay.hit((lay.stick.0, lay.stick.1), true, true), None);
         assert_eq!(lay.hit((lay.call.0, lay.call.1), true, true), None);
         let (x, y, w, h) = lay.compass;
@@ -208,7 +228,7 @@ mod tests {
     /// Walking and looking only (the trophy room, observing): no buttons.
     #[test]
     fn without_the_full_set_only_the_stick_the_compass_and_the_tab_answer() {
-        let lay = Layout::new((1920, 1080), false, Vec::new());
+        let lay = Layout::new((1920, 1080), false, false, Vec::new());
         for c in [lay.left, lay.call, lay.weapon] {
             assert_eq!(lay.hit((c.0, c.1), false, false), None);
         }
@@ -218,9 +238,38 @@ mod tests {
         );
     }
 
+    /// The attached fire button answers over the look area, in both
+    /// layouts, and is the middle's only control.
+    #[test]
+    fn the_attached_fire_button_answers_where_it_is_drawn() {
+        for screen in SIZES {
+            for lefty in [false, true] {
+                let lay = Layout::new(screen, lefty, true, Vec::new());
+                let c = lay.attached.expect("attached");
+                for p in disc_points(c) {
+                    assert_eq!(lay.hit(p, false, true), Some(Control::Fire), "{p:?}");
+                }
+                assert_eq!(lay.hit(p_above(c), false, true), None);
+                assert_eq!(lay.hit((c.0, c.1), true, true), None, "not in the map");
+                // Not attached: the middle looks.
+                let plain = Layout::new(screen, lefty, false, Vec::new());
+                assert_eq!(plain.hit((c.0, c.1), false, true), None);
+                // Clear of the stick and of the hexagons' boxes.
+                let (x, y, d) = c;
+                for q in [(x - d, y), (x + d, y)] {
+                    assert_ne!(lay.hit(q, false, true), Some(Control::Fire));
+                }
+            }
+        }
+    }
+
+    fn p_above((x, y, d): Circle) -> (f32, f32) {
+        (x, y - d)
+    }
+
     #[test]
     fn a_light_button_answers_first() {
-        let lay = Layout::new((1920, 1080), false, vec![(1800.0, 620.0, 90.0)]);
+        let lay = Layout::new((1920, 1080), false, false, vec![(1800.0, 620.0, 90.0)]);
         assert_eq!(lay.hit((1800.0, 620.0), false, true), Some(Control::Light));
     }
 }

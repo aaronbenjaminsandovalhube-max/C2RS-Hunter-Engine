@@ -29,6 +29,7 @@ use crate::input::Input;
 use crate::keys;
 use crate::menu::kit::{GOLD, LIGHT};
 use crate::scene::Scene;
+use crate::settings_touch::{FIRE_ATTACHED, FIRE_LEFT, FIRE_TAP};
 use crate::sounds::{get, SoundBank};
 use crate::touch_geom::Geom;
 use crate::weapons::{load_weapons, WeaponAssets};
@@ -66,6 +67,8 @@ mod touch;
 #[cfg(test)]
 mod touch_hud_tests;
 mod touch_layout;
+#[cfg(test)]
+mod touch_modes_tests;
 mod trophy;
 mod update;
 pub(crate) mod variants;

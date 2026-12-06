@@ -1209,9 +1209,9 @@ impl Menu {
                             *v = i32::from(*v == 0);
                         }
                     }
-                    KitRow::Opt(Opt::PcToggle(_, f)) => {
+                    KitRow::Opt(Opt::PcToggle(name, f)) => {
                         let v = f(&mut self.pc);
-                        *v = i32::from(*v == 0);
+                        *v = toggle_next(name, *v);
                         self.offer_animals();
                     }
                     KitRow::Opt(Opt::ClearTrophies | Opt::Header(_)) => {}
@@ -1391,7 +1391,7 @@ impl Menu {
                 }
                 KitRow::Opt(Opt::PcToggle(n, f)) => {
                     label(out, n);
-                    value(out, ["Off", "On"][usize::from(*f(&mut pc) != 0)], PALE);
+                    value(out, toggle_word(n, *f(&mut pc)), PALE);
                 }
                 KitRow::Opt(Opt::Header(n)) => label(out, n),
                 KitRow::Opt(Opt::ClearTrophies) => {

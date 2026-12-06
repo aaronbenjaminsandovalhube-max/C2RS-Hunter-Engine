@@ -197,7 +197,7 @@ pub fn hides(label: &str) -> bool {
 
 /// [`hides`] for a game built from the APK (`apk`) or not, under rules `r`.
 fn hides_with(label: &str, apk: bool, r: &Rules) -> bool {
-    if label == RIFLE_SWAY || label == AMMO_COUNT {
+    if label == RIFLE_SWAY || label == AMMO_COUNT || crate::settings_touch::is_row(label) {
         return !apk;
     }
     if dhc_only() && (label == DHC_TERMINAL || label == ADVANCED_DHC_UI) {

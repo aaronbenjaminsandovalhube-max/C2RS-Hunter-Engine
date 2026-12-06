@@ -78,6 +78,10 @@ pub struct PcSettings {
     /// Hide the HUD over a hunt (1 = hidden; off by default): everything
     /// but the way to the menu (`hunt_view::draw`).
     pub hide_hud: i32,
+    /// A small dot at the view's exact middle in every hunt look (1 = on;
+    /// off by default, not in the original): hidden with the rest of the
+    /// HUD, in the binoculars, the scope and the map (`hunt_view::draw`).
+    pub crosshair_dot: i32,
     /// The PC key (a Windows virtual-key code, as the hunter's key map
     /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
     /// in the hunter's save, whose key table is the original's.
@@ -224,6 +228,7 @@ impl Default for PcSettings {
             ammo_count: 0,
             pause_pickers: 1,
             hide_hud: 0,
+            crosshair_dot: 0,
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
             all_huntable: 0,
             secret_dinos: 10,
@@ -359,6 +364,7 @@ impl PcSettings {
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "hide_hud" => s.hide_hud = i32::from(v != 0),
+                "crosshair_dot" => s.crosshair_dot = i32::from(v != 0),
                 "hide_hud_key" if v > 0 => s.hide_hud_key = v,
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
@@ -450,7 +456,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -499,7 +505,8 @@ impl PcSettings {
             s.modern_underwater,
             s.remember_hunt,
             s.dhc_large_menu,
-            s.hide_hud_key
+            s.hide_hud_key,
+            s.crosshair_dot
         )
     }
 
@@ -586,6 +593,21 @@ mod tests {
             ..PcSettings::default()
         };
         assert_eq!(PcSettings::parse(&on.to_text()), on);
+    }
+
+    #[test]
+    fn crosshair_dot_defaults_off_and_round_trips() {
+        assert_eq!(PcSettings::parse("").crosshair_dot, 0);
+        assert_eq!(PcSettings::parse("crosshair_dot = 1\n").crosshair_dot, 1);
+        assert_eq!(PcSettings::parse("crosshair_dot = 7\n").crosshair_dot, 1);
+        let on = PcSettings {
+            crosshair_dot: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
+        // A config from before the dot keeps everything else and no dot.
+        let old = PcSettings::parse("hide_hud = 1\nblood = 0\n");
+        assert_eq!((old.crosshair_dot, old.hide_hud, old.blood), (0, 1, 0));
     }
 
     #[test]

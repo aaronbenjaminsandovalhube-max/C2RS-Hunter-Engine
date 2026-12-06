@@ -66,6 +66,12 @@ fn leaves_without_saving(root: &Path, terminal: bool) {
     r.click(middle(row));
     assert_ne!(r.save().options.sys, before.0);
     assert_ne!(r.m.pc.blood, before.1);
+    // The crosshair dot is live there too (scrolled to on the board).
+    let dot = r.m.pc.crosshair_dot;
+    r.scroll_to("Crosshair dot");
+    let row = r.option_row("Crosshair dot");
+    r.click(middle(row));
+    assert_eq!(r.m.pc.crosshair_dot, 1 - dot);
     // Both looks draw it.
     r.snapshot(if terminal {
         "hunt-settings-terminal"

@@ -29,6 +29,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Hide HUD (menu only)" => {
             "Hides the radar, ammunition, hints and messages over a hunt. Esc (or the menu tab) still opens the menu."
         }
+        "Crosshair dot" => "A small dot at the middle of the view. Hidden with the HUD.",
         "Pause weapon / call pickers" => "The hunt waits while a picker is open.",
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",

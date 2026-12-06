@@ -18,6 +18,8 @@ pub(super) struct Rig {
     target: Target,
     frame: Frame,
     pub game: PathBuf,
+    /// The user's own game, without the kit.
+    pub original: PathBuf,
     _scratch: Scratch,
 }
 
@@ -36,6 +38,7 @@ impl Rig {
             target,
             frame,
             game,
+            original,
             _scratch: scratch,
         })
     }
@@ -222,4 +225,79 @@ fn the_sight_ring_shows_only_armed_in_the_normal_view() {
     assert!(map.touch_sight());
     map.hunt.map_mode = true;
     assert!(!map.touch_sight(), "no ring in the map");
+}
+
+/// The box (x0, y0, x1, y1) of the pixels that differ, if any.
+fn diff_box(a: &[u8], b: &[u8]) -> Option<(u32, u32, u32, u32)> {
+    let mut out: Option<(u32, u32, u32, u32)> = None;
+    for (i, (x, y)) in a.chunks(4).zip(b.chunks(4)).enumerate() {
+        if x != y {
+            let (px, py) = (i as u32 % SIZE.0, i as u32 / SIZE.0);
+            out = Some(match out {
+                None => (px, py, px, py),
+                Some((x0, y0, x1, y1)) => (x0.min(px), y0.min(py), x1.max(px), y1.max(py)),
+            });
+        }
+    }
+    out
+}
+
+/// The crosshair dot in the original's look, the DHC OS terminal's and the
+/// phone kit's: exactly at the middle, small, hidden with the HUD and in the
+/// binoculars and the map, and the frame without the setting unchanged.
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_crosshair_dot_is_at_the_exact_middle_in_every_look() {
+    let Some(rig) = Rig::new("the_crosshair_dot") else {
+        return;
+    };
+    let looks: [(&str, &Path, i32); 3] = [
+        ("original", &rig.original, 0),
+        ("dhc", &rig.original, 1),
+        ("kit", &rig.game, 0),
+    ];
+    for (name, game, dhc) in looks {
+        let view = |dot: i32, hide: i32| {
+            let mut v = load_view(&rig.gpu, game, dhc, true);
+            v.view.capture = Some((1000, false));
+            v.setup.pc.crosshair_dot = dot;
+            v.setup.pc.hide_hud = hide;
+            wait(&mut v, &rig.gpu, 1.0);
+            v
+        };
+        let (mut off, mut on) = (view(0, 0), view(1, 0));
+        let (a, b) = (rig.pixels(&mut off), rig.pixels(&mut on));
+        let (x0, y0, x1, y1) = diff_box(&a, &b).unwrap_or_else(|| panic!("{name}: no dot"));
+        // Centred exactly: as many pixels left of the middle as right.
+        assert_eq!(x0 + x1 + 1, SIZE.0, "{name}: horizontally centred");
+        assert_eq!(y0 + y1 + 1, SIZE.1, "{name}: vertically centred");
+        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+        assert!(
+            (3..=9).contains(&w) && (3..=9).contains(&h),
+            "{name}: small"
+        );
+        // Light inside and a dark rim round it, so it reads on any ground.
+        let px = |x: u32, y: u32| {
+            let i = ((y * SIZE.0 + x) * 4) as usize;
+            u32::from(b[i]) + u32::from(b[i + 1]) + u32::from(b[i + 2])
+        };
+        assert!(px(SIZE.0 / 2, SIZE.1 / 2) > 700, "{name}: light centre");
+        assert!(px(x0, y0) < 300, "{name}: dark rim");
+        // Hidden with the HUD: nothing at the middle.
+        let (mut hide_off, mut hide_on) = (view(0, 1), view(1, 1));
+        let (c, d) = (rig.pixels(&mut hide_off), rig.pixels(&mut hide_on));
+        assert_eq!(diff_box(&c, &d), None, "{name}: hidden with the HUD");
+        // No dot in the binoculars (their own cross-hairs) or the map.
+        for mode in ["bino", "map"] {
+            let (mut off, mut on) = (view(0, 0), view(1, 0));
+            for v in [&mut off, &mut on] {
+                match mode {
+                    "bino" => v.hunt.bin_mode = true,
+                    _ => v.hunt.map_mode = true,
+                }
+            }
+            let (e, f) = (rig.pixels(&mut off), rig.pixels(&mut on));
+            assert_eq!(diff_box(&e, &f), None, "{name}: no dot in {mode}");
+        }
+    }
 }

@@ -340,6 +340,23 @@ impl Rig {
         std::fs::write(Path::new(&dir).join(format!("{name}.png")), png).unwrap();
     }
 
+    /// Scrolls the tab shown until the options row `name` is on it (the
+    /// board's game panel, or the terminal's compact tab).
+    fn scroll_to(&mut self, name: &str) {
+        for _ in 0..60 {
+            let shown = self.m.option_rows().into_iter().any(|(o, _)| {
+                matches!(o, Opt::PcToggle(n, _) | Opt::PcSlider(n, _)
+                    | Opt::Toggle(n, _, _) | Opt::Slider(n, _) if n == name)
+            });
+            if shown {
+                return;
+            }
+            self.m.game_scroll.first += 1;
+            self.m.ui.opt_first += 1;
+            self.frame();
+        }
+    }
+
     /// The options row named `name`, on the tab shown.
     fn option_row(&self, name: &str) -> Rect {
         self.m

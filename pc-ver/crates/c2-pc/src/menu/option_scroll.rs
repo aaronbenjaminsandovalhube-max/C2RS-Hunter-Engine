@@ -394,6 +394,7 @@ mod tests {
             "Water animals on radar",
             "Fire reloads when empty",
             HIDE_HUD,
+            CROSSHAIR_DOT,
             "DHC OS CRT effects",
         ] {
             assert!(game.contains(&live), "{live}");

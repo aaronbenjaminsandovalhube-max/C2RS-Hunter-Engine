@@ -112,6 +112,7 @@ impl HuntView {
         self.draw_prompts(screen, scale, sprites);
         self.draw_touch(sprites);
         self.draw_lights(sprites, scale);
+        self.draw_crosshair_dot(screen, sprites);
         self.draw_dialog(screen, sprites);
     }
 
@@ -142,6 +143,34 @@ impl HuntView {
             self.draw_touch(sprites);
         }
         self.draw_dialog(screen, sprites);
+    }
+
+    /// The crosshair dot (`PcSettings::crosshair_dot`): a small light dot
+    /// with a dark rim at the view's middle, in every look. It is part of
+    /// the HUD, so the hidden HUD has none (`draw_bare_hud` does not draw
+    /// it), and the binoculars, the scope (their own cross-hairs), the map,
+    /// the pickers, the menus and a dead hunter have none either.
+    pub(super) fn draw_crosshair_dot(&self, screen: (u32, u32), out: &mut Vec<Sprite>) {
+        if !self.dot_shown() {
+            return;
+        }
+        out.extend(dot_sprites(&self.hud, screen));
+    }
+
+    /// Whether the dot is drawn this frame.
+    pub(super) fn dot_shown(&self) -> bool {
+        let h = &self.hunt;
+        self.setup.pc.crosshair_dot != 0
+            && !self.hud_hidden()
+            && h.death.is_none()
+            && !h.opts.trophy
+            && !h.paused
+            && !h.show_exit()
+            && !h.map_mode
+            && !h.bin_mode
+            && !(h.weapons.optic_mode && h.zoom() > 1.0)
+            && self.picker.is_none()
+            && !self.dialog_open()
     }
 
     /// The player hides the HUD.
@@ -475,6 +504,39 @@ impl HuntView {
             }
         }
     }
+}
+
+/// The dot's quads, centred exactly on the view's middle: its side grows
+/// with the screen, each side's parity matched to the screen's so the centre
+/// is a pixel boundary, not half way into one.
+pub(super) fn dot_sprites(hud: &Hud, screen: (u32, u32)) -> Vec<Sprite> {
+    let side = (screen.1 as f32 / 180.0).round().max(3.0) as u32;
+    let fit = |n: u32, total: u32| {
+        if (total.wrapping_sub(n)) % 2 == 0 {
+            n
+        } else {
+            n + 1
+        }
+    };
+    let (w, h) = (fit(side, screen.0), fit(side, screen.1));
+    let at = |n: u32, total: u32| ((total - n) / 2) as f32;
+    let mut out = Vec::new();
+    // Dark rim, then the light dot: readable on light and dark ground.
+    out.extend(hud.rect(
+        at(w + 2, screen.0),
+        at(h + 2, screen.1),
+        (w + 2) as f32,
+        (h + 2) as f32,
+        [0.0, 0.0, 0.0, 0.8],
+    ));
+    out.extend(hud.rect(
+        at(w, screen.0),
+        at(h, screen.1),
+        w as f32,
+        h as f32,
+        [1.0, 1.0, 1.0, 0.95],
+    ));
+    out
 }
 
 /// Whether a game with (`kit`) or without the phone's kit counts its rounds

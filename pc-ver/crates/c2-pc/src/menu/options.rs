@@ -17,7 +17,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 28] = [
+pub(super) const GAME_OPTS: [Opt; 29] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -40,6 +40,7 @@ pub(super) const GAME_OPTS: [Opt; 28] = [
     Opt::PcToggle(RIFLE_SWAY, |p| &mut p.rifle_sway),
     Opt::PcToggle(AMMO_COUNT, |p| &mut p.ammo_count),
     Opt::PcToggle(HIDE_HUD, |p| &mut p.hide_hud),
+    Opt::PcToggle(CROSSHAIR_DOT, |p| &mut p.crosshair_dot),
     Opt::PcToggle("Pause weapon / call pickers", |p| &mut p.pause_pickers),
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),
@@ -64,6 +65,10 @@ pub(super) const AMMO_COUNT: &str = crate::instance_rules::AMMO_COUNT;
 /// Hides the HUD over a hunt but the way to the menu (not instance-locked:
 /// a presentation choice, like the ammunition count).
 pub(super) const HIDE_HUD: &str = "Hide HUD (menu only)";
+
+/// A small dot at the view's middle, in every look (the HUD's hide switch
+/// hides it too).
+pub(super) const CROSSHAIR_DOT: &str = "Crosshair dot";
 
 /// The terminal's switch (its rows are hidden in Play Vanilla).
 pub(super) const DHC_TERMINAL: &str = "DHC OS terminal";

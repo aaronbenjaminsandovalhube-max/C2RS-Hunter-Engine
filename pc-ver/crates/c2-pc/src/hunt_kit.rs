@@ -61,6 +61,11 @@ pub struct TouchArt {
 /// The phone's yellow (the hunt's words, buttons, rings).
 const YELLOW: [f32; 4] = [0.95, 0.86, 0.25, 1.0];
 
+/// How much of the back picture's own translucency shows: the game's panels
+/// darken a bright sky by about a quarter at the hexagon's edge, where the
+/// picture is about three quarters opaque.
+const BACK_ALPHA: f32 = 0.35;
+
 const BLACK: [f32; 4] = [0.04, 0.04, 0.04, 1.0];
 
 impl HuntKit {
@@ -153,6 +158,7 @@ impl HuntKit {
             out.push(Sprite {
                 uv,
                 size: Some([w, h]),
+                color: [1.0, 1.0, 1.0, BACK_ALPHA],
                 ..Sprite::new(id, x, y, 1.0)
             });
         }

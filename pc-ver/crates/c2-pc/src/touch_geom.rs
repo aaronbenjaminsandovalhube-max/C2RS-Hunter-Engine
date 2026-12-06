@@ -177,16 +177,22 @@ impl Geom {
         (x, self.sh * 0.345, self.button())
     }
 
-    /// The move stick's ring (fixed: it does not follow the touch). Its
-    /// diameter is 0.32 of the height; the touch circle is larger
-    /// (`STICK_REACH`).
+    /// The move stick's ring picture (fixed: it does not follow the
+    /// touch): 0.384 of the height across, which shows the arrows 0.32 of
+    /// the height apart, as the game's (the picture has a margin); the
+    /// touch circle is larger (`STICK_REACH`).
     pub fn stick(&self) -> Circle {
         let edge = self.compass_edge();
         (
             self.from_edge(edge, self.sh * 0.22),
             self.sh * 0.70,
-            self.sh * 0.32,
+            self.sh * 0.384,
         )
+    }
+
+    /// How far the knob moves from the stick's centre: the arrows' ring.
+    pub fn stick_travel(&self) -> f32 {
+        self.sh * 0.16
     }
 
     /// The fire button attached to the weapon, in the middle of the screen
@@ -223,9 +229,10 @@ pub fn in_rect((px, py): (f32, f32), (x, y, w, h): Rect) -> bool {
     px >= x && px <= x + w && py >= y && py <= y + h
 }
 
-/// How far past a circle's edge its touches still count: the stick's ring
-/// (the finger starts near it, and a thumb is far wider than a pixel).
-pub const STICK_REACH: f32 = 1.3;
+/// How far past the stick picture's edge its touches still count (the
+/// finger starts near it, and a thumb is far wider than a pixel): 1.4 times
+/// the ring the arrows draw.
+pub const STICK_REACH: f32 = 1.15;
 
 /// Whether `p` is in the circle, its radius `slack` times the drawn one.
 pub fn in_circle((px, py): (f32, f32), (x, y, d): Circle, slack: f32) -> bool {

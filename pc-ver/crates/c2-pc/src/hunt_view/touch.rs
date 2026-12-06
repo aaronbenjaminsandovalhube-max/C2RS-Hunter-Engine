@@ -18,7 +18,9 @@
 //! no longer fires).
 use std::time::Instant;
 
+use super::touch_layout::{Control, Layout};
 use super::*;
+use crate::touch_geom::in_rect;
 
 /// The touch controls' state between frames.
 #[derive(Default)]
@@ -31,10 +33,10 @@ pub(super) struct Touch {
     stick: Option<u64>,
     /// The knob's offset from the stick's centre, in pixels.
     knob: (f32, f32),
-    look: Option<(u64, (f32, f32))>,
+    pub(super) look: Option<(u64, (f32, f32))>,
     fire: Option<u64>,
     /// The weapon or call button held: which, since when.
-    hold: Option<(u64, Pick, Instant)>,
+    pub(super) hold: Option<(u64, Pick, Instant)>,
     /// The finger holding a picker open, where it is, and whether it left.
     picking: Option<(u64, (f32, f32))>,
     pick_lifted: Option<(f32, f32)>,
@@ -58,97 +60,13 @@ impl Touch {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Control {
-    Stick,
-    /// Binoculars, or fire with a weapon in hand.
-    Left,
-    Call,
-    Weapon,
-    Compass,
-    Tab,
-    /// The light buttons (read by `lights`).
-    Light,
-}
-
-/// Places in screen pixels: circles are (centre x, y, diameter).
-struct Layout {
-    stick: (f32, f32, f32),
-    left: (f32, f32, f32),
-    call: (f32, f32, f32),
-    weapon: (f32, f32, f32),
-    compass: (f32, f32, f32, f32),
-    tab: (f32, f32, f32, f32),
-    lights: Vec<(f32, f32, f32)>,
-}
-
-fn inside((px, py): (f32, f32), (x, y, w, h): (f32, f32, f32, f32)) -> bool {
-    px >= x && px <= x + w && py >= y && py <= y + h
-}
-
-fn in_circle((px, py): (f32, f32), (x, y, d): (f32, f32, f32), slack: f32) -> bool {
-    (px - x).hypot(py - y) <= d / 2.0 * slack
-}
-
 /// Seconds the call's ring takes to spread and fade.
 const RIPPLE: f32 = 0.7;
 
-/// The round buttons' size, as a share of the screen's height.
-const BUTTON: f32 = 0.14;
-
-/// Where the light buttons go while the touch buttons show: down the right
-/// edge, under the weapon button.
+/// Where the light buttons go while the touch buttons show: down the call
+/// and weapon side's edge, under their panel.
 pub(super) fn light_top(screen: (u32, u32)) -> f32 {
-    let sh = screen.1 as f32;
-    sh * 0.35 + sh * BUTTON * 0.75
-}
-
-impl Layout {
-    fn new(screen: (u32, u32), lights: Vec<(f32, f32, f32)>) -> Self {
-        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-        let d = sh * BUTTON;
-        let r = sh * 0.16;
-        let right = sw - sh * 0.035 - d / 2.0;
-        Self {
-            stick: (sh * 0.22, sh * 0.70, r * 2.0),
-            left: (sh * 0.035 + d / 2.0 + sh * 0.02, sh * 0.33, d),
-            call: (right, sh * 0.145, d),
-            weapon: (right, sh * 0.35, d),
-            compass: Geom::new(screen, false).upper_box(Edge::Left),
-            tab: Geom::new(screen, false).tab(),
-            lights,
-        }
-    }
-
-    /// The control under `p`; in the map only the compass and the tab.
-    fn hit(&self, p: (f32, f32), map: bool, full: bool) -> Option<Control> {
-        if inside(p, self.compass) {
-            return Some(Control::Compass);
-        }
-        if inside(p, self.tab) {
-            return Some(Control::Tab);
-        }
-        if map {
-            return None;
-        }
-        if self.lights.iter().any(|&b| in_circle(p, b, 1.1)) {
-            return Some(Control::Light);
-        }
-        if in_circle(p, self.stick, 1.3) {
-            return Some(Control::Stick);
-        }
-        if !full {
-            return None;
-        }
-        [
-            (self.left, Control::Left),
-            (self.call, Control::Call),
-            (self.weapon, Control::Weapon),
-        ]
-        .into_iter()
-        .find(|&(b, _)| in_circle(p, b, 1.2))
-        .map(|(_, c)| c)
-    }
+    Geom::new(screen, false).light_top()
 }
 
 impl HuntView {
@@ -160,7 +78,7 @@ impl HuntView {
 
     fn touch_layout(&self) -> Layout {
         let lights = self.light_buttons().into_iter().map(|(_, b)| b).collect();
-        Layout::new(self.screen, lights)
+        Layout::new(self.screen, false, lights)
     }
 
     /// A weapon in hand (the left button fires).
@@ -281,8 +199,8 @@ impl HuntView {
             return;
         }
         let finger = |id: Option<u64>| id.and_then(|id| input.fingers.iter().find(|f| f.id == id));
-        let (sx, sy, sd) = lay.stick;
-        let r = sd / 2.0;
+        let (sx, sy, _) = lay.stick;
+        let r = lay.geom.stick_travel();
         self.touch.knob = (0.0, 0.0);
         self.touch.run = false;
         if let Some(f) = finger(self.touch.stick) {
@@ -363,7 +281,7 @@ impl HuntView {
     /// off the hexagons).
     pub(super) fn touch_pick(&mut self, n: usize) -> Result<(Option<usize>, bool), ()> {
         let places = HuntKit::hex_places(self.screen, n);
-        let under = |p: (f32, f32)| places.iter().position(|&r| inside(p, r));
+        let under = |p: (f32, f32)| places.iter().position(|&r| in_rect(p, r));
         if let Some(at) = self.touch.pick_lifted.take() {
             return under(at).map(|r| (Some(r), true)).ok_or(());
         }
@@ -382,7 +300,7 @@ impl HuntView {
         if self.hunt.show_exit() {
             let entries = self.hex_entries();
             let places = HuntKit::menu_places(self.screen, entries.len());
-            let hit = places.iter().position(|&r| inside(tap, r));
+            let hit = places.iter().position(|&r| in_rect(tap, r));
             if hit.is_some_and(|i| entries[i].2 == flow::Answer::Settings) {
                 self.want_settings();
             } else if hit.is_some_and(|i| flow::answer(&mut self.hunt, entries[i].2)) {
@@ -430,7 +348,13 @@ impl HuntView {
         if self.hunt.map_mode {
             // The way back out of the map.
             let (x, y, w, h) = lay.compass;
-            round(None, (x + w / 2.0, y + h / 2.0, h * 0.9), 0.9, "map", out);
+            round(
+                None,
+                (x + w / 2.0, y + h / 2.0, lay.geom.button()),
+                0.9,
+                "map",
+                out,
+            );
             return;
         }
         let (sx, sy, sd) = lay.stick;
@@ -477,37 +401,5 @@ impl HuntView {
         };
         let id = t.weapons.get(w).copied().flatten();
         round(id, lay.weapon, a, &(w + 1).to_string(), out);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn controls_do_not_overlap_and_the_middle_looks() {
-        let lay = Layout::new((1920, 1080), Vec::new());
-        assert_eq!(lay.hit((960.0, 540.0), false, true), None);
-        for (b, c) in [
-            (lay.stick, Control::Stick),
-            (lay.left, Control::Left),
-            (lay.call, Control::Call),
-            (lay.weapon, Control::Weapon),
-        ] {
-            assert_eq!(lay.hit((b.0, b.1), false, true), Some(c));
-        }
-        // The light buttons start under the weapon button.
-        assert!(light_top((1920, 1080)) > lay.weapon.1 + lay.weapon.2 / 2.0);
-    }
-
-    #[test]
-    fn the_map_takes_only_the_compass_and_the_tab() {
-        let lay = Layout::new((1920, 1080), Vec::new());
-        assert_eq!(lay.hit((lay.stick.0, lay.stick.1), true, true), None);
-        let (x, y, w, h) = lay.compass;
-        assert_eq!(
-            lay.hit((x + w / 2.0, y + h / 2.0), true, true),
-            Some(Control::Compass)
-        );
     }
 }

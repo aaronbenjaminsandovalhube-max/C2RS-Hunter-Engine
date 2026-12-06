@@ -129,3 +129,57 @@ fn the_compass_is_drawn_where_a_tap_opens_the_map_with_its_label() {
         assert!(v.hunt.map_mode, "a tap at {p:?} opens the map");
     }
 }
+
+/// A touch at the corner of each hexagon's box reaches its control through
+/// the real view, not only through the layout.
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_boxes_answer_through_the_view() {
+    let Some(rig) = Rig::new("the_boxes_answer") else {
+        return;
+    };
+    let g = Geom::new(SIZE, false);
+    let inset = |(x, y, w, h): (f32, f32, f32, f32)| (x + 3.0, y + h - 3.0, w, h);
+    let corner = |r| {
+        let (x, y, _, _) = inset(r);
+        (x, y)
+    };
+    // The call box's corner: a hold on the call button.
+    let mut v = rig.view(|_| {});
+    step(
+        &mut v,
+        &rig.gpu,
+        0.0,
+        super::kit_tests::tap(corner(g.upper_box(g.call_edge()))),
+    );
+    assert!(matches!(v.touch.hold, Some((_, Pick::Call, _))), "call");
+    // The weapon box's.
+    let mut v = rig.view(|_| {});
+    step(
+        &mut v,
+        &rig.gpu,
+        0.0,
+        super::kit_tests::tap(corner(g.lower_box(g.call_edge()))),
+    );
+    assert!(matches!(v.touch.hold, Some((_, Pick::Weapon, _))), "weapon");
+    // The left box's, unarmed: the binoculars.
+    let mut v = rig.view(|_| {});
+    assert!(!v.hunt.bin_mode);
+    step(
+        &mut v,
+        &rig.gpu,
+        0.1,
+        super::kit_tests::tap(corner(g.lower_box(g.compass_edge()))),
+    );
+    step(&mut v, &rig.gpu, 0.1, touch_frame());
+    assert!(v.hunt.bin_mode, "the binoculars");
+    // A look finger starts away from them all.
+    let mut v = rig.view(|_| {});
+    step(
+        &mut v,
+        &rig.gpu,
+        0.0,
+        super::kit_tests::tap((g.sw / 2.0, g.sh / 2.0)),
+    );
+    assert!(v.touch.look.is_some());
+}

@@ -33,9 +33,12 @@ touch screen without lending anything else.
   folder with the marker and no `from-apk.txt` as a PC game, not the mobile game (`is_phone_game`).
 - **Launcher.** The Android tab asks for the APK as an overlay when no layer of the instance has `HUNTDAT/MOBILE`:
   **Select Android APK now** extracts it (`jobs::apk_ui`) under the launcher's `apk-ui/` folder and opens the
-  instance's editor with the folder queued to be pinned as an overlay; saving the instance keeps it. **Build with the
-  DHC OS terminal only** keeps the old build for the session. Choosing an APK or answering a first-run prompt on the
-  device is not part of this.
+  instance's editor with the folder queued to be pinned as an overlay; saving the instance keeps it. Choosing an
+  APK or answering a first-run prompt on the device is not part of this. (2026-12-06: a per-session **Build with the
+  DHC OS terminal only** button, first added with this, is removed. The Android app still relies on the APK's touch
+  controls and custom touch controls are not built, so the launcher does not offer a DHC-OS-only Android build yet;
+  with no layer carrying `HUNTDAT/MOBILE` the build stays blocked and only **Select Android APK now** resolves it.
+  The app's own `--dhc-only` fallback for a game with no kit is unchanged.)
 - **Not done.** The title picture of the mobile game is part of the menu art and shows on the PC game's main menu.
   Retroid hand checks are listed in `testing-needed.md`.
 

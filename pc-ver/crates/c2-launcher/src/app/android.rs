@@ -59,7 +59,7 @@ impl Launcher {
         if let Some(p) = &problem {
             let mut change = false;
             let needs_ui = p == crate::android::UI_OVERLAY_PROBLEM;
-            let (mut pick, mut dhc_only) = (false, false);
+            let mut pick = false;
             panel(ui, |ui| {
                 ui.label(RichText::new(p).color(theme::red()));
                 if needs_ui {
@@ -72,16 +72,11 @@ impl Launcher {
                                  the APK is used.",
                             )
                             .clicked();
-                        dhc_only = ui.button("Build with the DHC OS terminal only").clicked();
                     });
                 } else {
                     change = ui.button("Change the base game…").clicked();
                 }
             });
-            if dhc_only {
-                self.ui.android_dhc_only = self.active_recipe().map(|r| r.path.clone());
-                return;
-            }
             if pick {
                 if let Some(apk) = rfd::FileDialog::new()
                     .add_filter("Android app", &["apk"])
@@ -192,9 +187,6 @@ impl Launcher {
         };
         if let Err(e) = crate::android::validate_base(base) {
             return Some(e);
-        }
-        if self.ui.android_dhc_only.as_deref() == Some(r.path.as_path()) {
-            return None;
         }
         // Any layer with the phone's kit gives the app its menus: the base
         // built from an APK, or the UI-only overlay over a PC game.

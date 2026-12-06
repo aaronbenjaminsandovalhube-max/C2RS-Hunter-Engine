@@ -8,9 +8,11 @@ mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), or from your
 own **PC Carnivores 2** install, copied to the phone. A mobile APK base keeps the
 phone's menu art and touch buttons. A PC base has no phone art of its own: give it
 your Android APK as a **UI-only overlay** (below) and it plays with the phone's menus
-and touch screen, with its own animals, weapons and maps. Without the overlay a PC
-base is locked into the DHC OS menu (the terminal with the Advanced DHC OS UI, which
-takes touch). With the phone's kit the DHC OS terminal stays a choice in the options.
+and touch screen, with its own animals, weapons and maps. The launcher does not
+build an Android package for a PC base without the overlay (the app needs the APK's touch
+controls, and custom touch controls are not built yet). If the app is given a game with no
+phone kit anyway, it locks into the DHC OS menu (the terminal with the Advanced DHC OS UI,
+which takes touch). With the phone's kit the DHC OS terminal stays a choice in the options.
 A standalone game can be combined beside either base on the PC (below).
 
 ### The phone's menus over a PC game (UI-only overlay)
@@ -164,8 +166,8 @@ its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
 
 ## Limits on Android (for now)
 
-- **Base game:** your PC Carnivores 2 install (locked into the DHC OS menu, or with
-  the UI-only overlay above for the phone's menus) or a game built from a mobile
+- **Base game:** your PC Carnivores 2 install (with the UI-only overlay above for
+  the phone's menus) or a game built from a mobile
   APK. Modded games are that base plus add-ons, and standalones combined beside it
   on the PC.
 - **At most 8 animals and 8 weapons** per hunt (`--max-picks 8`). More gets too

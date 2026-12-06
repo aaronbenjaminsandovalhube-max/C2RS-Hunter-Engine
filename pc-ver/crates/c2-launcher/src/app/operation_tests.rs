@@ -22,7 +22,6 @@ pub(super) fn launcher() -> Launcher {
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
-            android_dhc_only: None,
             apk_ui_for: None,
             storage: Default::default(),
         },
@@ -284,7 +283,7 @@ fn android_warns_about_a_base_game_with_no_game_data() {
 /// and the player can still choose the DHC OS terminal alone.
 #[test]
 fn a_pc_game_asks_for_the_apk_overlay_until_it_has_one_or_the_player_declines() {
-    let mut app = launcher();
+    let app = launcher();
     let t = crate::publish::tests::Temp::new();
     let (pc, ui) = (t.0.join("pc-game"), t.0.join("ui"));
     std::fs::create_dir_all(pc.join("HUNTDAT")).unwrap();
@@ -333,11 +332,6 @@ fn a_pc_game_asks_for_the_apk_overlay_until_it_has_one_or_the_player_declines() 
     // A game built from the APK is still one, with or without the overlay.
     std::fs::write(merged.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
     assert!(crate::config::is_phone_game(&merged));
-    // The player may build for the DHC OS terminal alone.
-    app.ui.android_dhc_only = Some(recipe.clone());
-    assert!(problem(&app, &used(None)).is_none());
-    app.ui.android_dhc_only = Some(t.0.join("another.toml"));
-    assert!(problem(&app, &used(None)).is_some());
 }
 
 #[test]

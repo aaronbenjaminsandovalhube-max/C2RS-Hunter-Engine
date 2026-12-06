@@ -126,7 +126,8 @@ pub fn has_phone_kit(dir: &Path) -> bool {
 /// Why an instance made of `layers` (its base game, then overlays in
 /// order) would reach the app without the phone's menus, if it would: no
 /// layer has the kit, which the app takes for the cue to offer the DHC OS
-/// terminal only. A UI-only overlay (`c2-pc mobile-ui`) is the remedy.
+/// terminal only. A UI-only overlay (`c2-pc mobile-ui`) is the remedy, and the
+/// only one: the launcher does not build a DHC-OS-only package.
 pub fn phone_kit_problem(layers: &[PathBuf]) -> Option<&'static str> {
     (!layers.iter().any(|l| has_phone_kit(l))).then_some(UI_OVERLAY_PROBLEM)
 }

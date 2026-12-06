@@ -30,7 +30,7 @@ use crate::keys;
 use crate::menu::kit::{GOLD, LIGHT};
 use crate::scene::Scene;
 use crate::sounds::{get, SoundBank};
-use crate::touch_geom::Geom;
+use crate::touch_geom::{Edge, Geom};
 use crate::weapons::{load_weapons, WeaponAssets};
 use c2_core::ship::ship_sound;
 use c2_core::sound::SoundCmd;

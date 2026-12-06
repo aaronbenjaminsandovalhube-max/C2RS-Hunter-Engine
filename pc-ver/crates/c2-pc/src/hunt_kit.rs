@@ -137,21 +137,6 @@ impl HuntKit {
         })
     }
 
-    /// The compass's place (x, y, w, h) on the hunt screen, its label above
-    /// included (a tap there opens the map).
-    pub fn compass_rect(screen: (u32, u32)) -> (f32, f32, f32, f32) {
-        let sh = screen.1 as f32;
-        let (rw, rh) = (sh * 0.16, sh * 0.095);
-        (12.0, 0.0, rw, 12.0 + sh * 0.03 + rh)
-    }
-
-    /// The "menu" tab's place at the top middle (a tap is Escape).
-    pub fn tab_rect(screen: (u32, u32)) -> (f32, f32, f32, f32) {
-        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-        let (tw, th) = (sh * 0.15, sh * 0.046);
-        ((sw - tw) / 2.0, 0.0, tw, th)
-    }
-
     /// The buttons' translucent backs at both edges (`Geom::back`): the
     /// picture as it is at the left edge, mirrored at the right. Nothing
     /// without the picture.
@@ -322,19 +307,31 @@ impl HuntKit {
         true
     }
 
-    /// Compact compass and, when `st.ammo` is set, the ammunition count, both
-    /// top left, for keyboard/controller play.
+    /// The compass, and when `st.ammo` is set the ammunition count: top
+    /// left, compact, for keyboard and controller play; with the touch
+    /// layout (`st.touch`) the compass is at its place in the phone's
+    /// (`Geom::compass`, with its "AREA MAP" label), and the menu tab
+    /// shows.
     pub fn buttons(&self, hud: &Hud, screen: (u32, u32), st: Buttons, out: &mut Vec<Sprite>) {
-        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
+        let sh = screen.1 as f32;
         if let (Some(f), Some(n), false) = (&self.kit.body, &st.ammo, st.menu_only) {
             let px = (sh * 0.035).round();
             Self::outlined(f, out, (12.0, 12.0), px, LIGHT, n);
         }
         // The compass: its face seen from above the hunter, the needle
         // where he looks.
-        let (rw, rh) = (sh * 0.16, sh * 0.095);
-        // Below the ammunition, whether the bullet pictures or the count.
-        let (cx, cy) = (12.0 + rw / 2.0, 12.0 + sh * 0.09 + rh / 2.0);
+        let (cx, cy, rw, rh) = match &st.touch {
+            Some(g) => {
+                let (x, y, w, h) = g.compass();
+                (x + w / 2.0, y + h / 2.0, w, h)
+            }
+            None => {
+                // Below the ammunition, whether the bullet pictures or the
+                // count.
+                let (rw, rh) = (sh * 0.16, sh * 0.095);
+                (12.0 + rw / 2.0, 12.0 + sh * 0.09 + rh / 2.0, rw, rh)
+            }
+        };
         if let Some((id, _, _)) = Self::size(hud, self.compass).filter(|_| !st.menu_only) {
             out.push(Sprite {
                 uv: [0.0, 0.0, 1.0, 0.86],
@@ -352,21 +349,49 @@ impl HuntKit {
                 }
             }
         }
+        if let (Some(g), false) = (&st.touch, st.menu_only) {
+            // Its label, over the compass as the phone's.
+            self.centred_text(
+                g.compass_label(),
+                (sh * 0.028).round(),
+                YELLOW,
+                "AREA MAP",
+                out,
+            );
+        }
         // The menu tab (Esc): a touch button, so hidden while keys or a pad
         // play (the heading face is its lettering).
-        if let (true, Some(f)) = (st.menu_tab, &self.kit.heading) {
-            let (tw, th) = (sh * 0.15, sh * 0.046);
-            out.extend(hud.rect((sw - tw) / 2.0, 0.0, tw, th, [0.12, 0.14, 0.17, 0.6]));
+        if let (Some(g), Some(f)) = (&st.touch, &self.kit.heading) {
+            let (x, y, tw, th) = g.tab();
+            Self::trapezoid(hud, (x, y, tw, th), 0.1, [0.12, 0.14, 0.17, 0.6], out);
             let t = "menu";
             let px = (th * 0.62).round();
             Self::outlined(
                 f,
                 out,
-                ((sw - f.width(px, t)) / 2.0, (th - px) / 2.0),
+                (x + (tw - f.width(px, t)) / 2.0, y + (th - px) / 2.0),
                 px,
                 YELLOW,
                 t,
             );
+        }
+    }
+
+    /// A box wider at the top: each side comes in `slant` of the width by
+    /// the bottom (the phone's menu tab).
+    fn trapezoid(
+        hud: &Hud,
+        (x, y, w, h): (f32, f32, f32, f32),
+        slant: f32,
+        color: [f32; 4],
+        out: &mut Vec<Sprite>,
+    ) {
+        let n = (h.round() as usize).max(2);
+        for i in 0..n {
+            let t = (i as f32 + 0.5) / n as f32;
+            let inset = w * slant * t;
+            let top = y + h * i as f32 / n as f32;
+            out.extend(hud.rect(x + inset, top, w - 2.0 * inset, h / n as f32 + 0.5, color));
         }
     }
 
@@ -769,8 +794,9 @@ pub struct Buttons {
     pub ammo: Option<String>,
     /// Where the hunter looks (radians, 0 north), for the compass.
     pub heading: f32,
-    /// The touch buttons show (the last input a touch): the menu tab too.
-    pub menu_tab: bool,
+    /// The touch layout shows (the last input a touch): the compass at the
+    /// phone's place, and the menu tab.
+    pub touch: Option<Geom>,
     /// Only the menu tab: the HUD is hidden (`PcSettings::hide_hud`).
     pub menu_only: bool,
 }

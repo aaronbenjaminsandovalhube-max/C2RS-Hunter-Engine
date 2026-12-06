@@ -415,7 +415,7 @@ impl HuntView {
                     .filter(|_| self.ammo_as_count())
                     .map(|_| self.kit_ammo()),
                 heading: h.player.alpha,
-                menu_tab: self.touch.on,
+                touch: self.touch.on.then(|| Geom::new(screen, false)),
                 menu_only: bare,
             };
             k.buttons(&self.hud, screen, st, out);

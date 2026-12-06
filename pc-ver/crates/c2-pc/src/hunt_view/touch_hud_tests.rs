@@ -4,7 +4,7 @@
 //! `C2_ORIGINAL_DIR`, a GPU and symlinks (not run on Windows).
 #![cfg(unix)]
 
-use super::kit_tests::{differing_in, kit_game, touch_frame};
+use super::kit_tests::{differing_in, kit_game, lettering_in, touch_frame};
 use super::view_tests::{load_view, step, wait, SIZE};
 use super::*;
 use crate::gpu::{Frame, Target};
@@ -96,4 +96,36 @@ fn the_buttons_backs_are_drawn_at_both_edges_and_only_with_the_hud() {
     step(&mut map_without, &rig.gpu, 0.0, touch_frame());
     let (a, b) = (rig.pixels(&mut map), rig.pixels(&mut map_without));
     assert_eq!(a, b, "the map has no backs");
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_compass_is_drawn_where_a_tap_opens_the_map_with_its_label() {
+    let Some(rig) = Rig::new("the_compass_place") else {
+        return;
+    };
+    let g = Geom::new(SIZE, false);
+    let art = g.compass();
+    let (lx, ly) = g.compass_label();
+    let label = (lx - 60.0, ly - 10.0, 120.0, 20.0);
+    let (mut shown, mut hidden) = (rig.view(|_| {}), rig.view(|p| p.hide_hud = 1));
+    let (a, b) = (rig.pixels(&mut shown), rig.pixels(&mut hidden));
+    // The art's whole rectangle is the compass's: it differs from the
+    // hidden HUD's frame inside it, and not just beside it.
+    assert!(differing_in(&a, &b, art) > 100, "the compass face is drawn");
+    assert!(
+        lettering_in(&a, label) > lettering_in(&b, label) + 20,
+        "AREA MAP is lettered over it"
+    );
+    // A tap anywhere on the art, or its corners, opens the map.
+    for p in [
+        (art.0 + 2.0, art.1 + 2.0),
+        (art.0 + art.2 - 2.0, art.1 + art.3 - 2.0),
+        (art.0 + art.2 / 2.0, art.1 + art.3 / 2.0),
+    ] {
+        let mut v = rig.view(|_| {});
+        step(&mut v, &rig.gpu, 0.1, super::kit_tests::tap(p));
+        step(&mut v, &rig.gpu, 0.1, touch_frame());
+        assert!(v.hunt.map_mode, "a tap at {p:?} opens the map");
+    }
 }

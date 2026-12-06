@@ -80,7 +80,7 @@ pub(super) fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32
 
 /// How many pixels of `rect` are the tab's yellow lettering (the made-up
 /// font's squares, tinted).
-fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
+pub(super) fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
     let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
     let (x1, y1) = (((x + w) as u32).min(SIZE.0), ((y + h) as u32).min(SIZE.1));
     (y0..y1)

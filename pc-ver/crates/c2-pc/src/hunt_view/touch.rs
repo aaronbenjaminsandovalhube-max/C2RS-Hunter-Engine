@@ -114,8 +114,8 @@ impl Layout {
             left: (sh * 0.035 + d / 2.0 + sh * 0.02, sh * 0.33, d),
             call: (right, sh * 0.145, d),
             weapon: (right, sh * 0.35, d),
-            compass: HuntKit::compass_rect(screen),
-            tab: HuntKit::tab_rect(screen),
+            compass: Geom::new(screen, false).upper_box(Edge::Left),
+            tab: Geom::new(screen, false).tab(),
             lights,
         }
     }

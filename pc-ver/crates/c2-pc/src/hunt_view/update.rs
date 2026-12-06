@@ -211,7 +211,8 @@ impl HuntView {
                         .map_or_else(String::new, |s| s.info.name.clone());
                     self.kill = Some((name, score, range, tranq, 6.0, night_bonus));
                 }
-                GameEvent::Killed { trophy: true, .. } => {
+                // A survival has its own kill feedback; the banner is noise there.
+                GameEvent::Killed { trophy: true, .. } if self.hunt.survival.is_none() => {
                     self.message = Some(("Trophy!".into(), 2.0));
                 }
                 _ => {}

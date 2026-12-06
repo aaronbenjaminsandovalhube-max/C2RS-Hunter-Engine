@@ -640,7 +640,7 @@ pub extern "C" fn c2_move_tick(
                 sim.notice.night_bonus = Some(*night_bonus);
             }
             GameEvent::Message(m) => sim.notice.message(m.clone(), 2000),
-            GameEvent::Killed { trophy: true, .. } => sim.notice.message(alloc::string::String::from("Trophy!"), 2000),
+            GameEvent::Killed { trophy: true, .. } if sim.hunt.survival.is_none() => sim.notice.message(alloc::string::String::from("Trophy!"), 2000),
             // The save keeps the original's weapon numbers, not the
             // carried slot.
             GameEvent::Trophy { slot, .. } => {

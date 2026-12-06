@@ -198,44 +198,90 @@ pub fn spawn_picked_anywhere(res: &ResTxt, h: &Hunt, tables: &mut Tables, extra:
     }
 }
 
-/// [`read`] then [`spawn_picked_anywhere`]; a picked animal whose model is
-/// only given per map (a placeholder, `blank.car`, elsewhere) takes the
-/// first of its maps' models where it has none.
+/// [`read`] then [`spawn_picked_anywhere`]; a picked animal whose data is
+/// only given per map (a placeholder model, `blank.car`, or no health,
+/// elsewhere) takes the first of its maps' sets: whatever that map's
+/// `overwrite areaN` brings (model, health, radius, trophy, death
+/// animations), not the model alone. The placeholder's own values (health
+/// 0, clip numbers made for the placeholder) are not the animal's, and an
+/// animal with no health is born dead.
 pub fn read_picked_anywhere(res: &ResTxt, h: &Hunt, extra: &[usize]) -> MeeHunt {
     let mut m = read(res, h);
-    spawn_picked_anywhere(res, h, &mut m.tables, extra);
     let raw = res.section("characters").map_or(&[][..], |s| &s.blocks);
-    for (i, c) in m.tables.characters.iter().enumerate() {
-        let picked = c2_formats::mee::menu_slot(raw.get(i), &c.block)
+    for i in 0..m.tables.characters.len() {
+        let picked = c2_formats::mee::menu_slot(raw.get(i), &m.tables.characters[i].block)
             .is_some_and(|k| h.picked.has(k))
             || extra.contains(&i);
-        let Some(def) = m.res.characters.get_mut(i) else {
+        // Not defined here: a placeholder model, or no health (all its
+        // values are given per map).
+        let undefined = m.res.characters.get(i).is_some_and(|d| {
+            d.file
+                .as_deref()
+                .is_some_and(|f| f.to_ascii_lowercase().ends_with("blank.car"))
+                || d.health.unwrap_or(0) <= 0
+        });
+        if !(picked && undefined) {
+            continue;
+        }
+        let Some(raw) = raw.get(i) else { continue };
+        let Some(target) = map_model_hunt(raw, "", h) else {
             continue;
         };
-        let blank = def
-            .file
-            .as_deref()
-            .is_some_and(|f| f.to_ascii_lowercase().ends_with("blank.car"));
-        if picked && blank {
-            if let Some(f) = raw.get(i).and_then(map_model) {
-                def.file = Some(f);
-            }
-        }
+        let block = c2_formats::mee::resolve(&for_map_of(raw, h), &target);
+        m.res.characters[i] = CharacterDef::from_block(&block);
+        m.tables.characters[i].block = block;
     }
+    spawn_picked_anywhere(res, h, &mut m.tables, extra);
     m
 }
 
-/// The first model a raw entry's area blocks give it (not a placeholder).
-fn map_model(b: &Block) -> Option<String> {
+/// `raw` without the area-specific pick tweaks (`overwrite charN areaM`)
+/// of maps other than this hunt's: they belong to their own map, and
+/// resolving the animal for another map's model must not bring them here.
+fn for_map_of(raw: &Block, h: &Hunt) -> Block {
+    let mut b = raw.clone();
+    let drop: Vec<bool> = b
+        .subs
+        .iter()
+        .map(|s| {
+            let n = &s.name;
+            n.contains("area") && n.contains("char") && !c2_formats::mee::applies(n, h)
+        })
+        .collect();
+    let mut k = 0;
+    b.subs.retain(|_| {
+        k += 1;
+        !drop[k - 1]
+    });
+    b
+}
+
+/// The map (area and time of day) of the first model or health a raw
+/// entry's area blocks give it (not a placeholder), as a hunt picking what `h` picks.
+/// `header` is the enclosing conditional blocks' headers.
+fn map_model_hunt(b: &Block, header: &str, h: &Hunt) -> Option<Hunt> {
     b.subs.iter().find_map(|s| {
-        let own = s
-            .name
-            .contains("area")
-            .then(|| s.block.get(&["file"]))
-            .flatten()
-            .map(|f| f.trim().trim_matches('\'').to_string())
-            .filter(|f| !f.to_ascii_lowercase().ends_with("blank.car"));
-        own.or_else(|| map_model(&s.block))
+        let header = format!("{header} {}", s.name);
+        let own = s.name.contains("area")
+            && (s.block.get(&["file"]).is_some_and(|f| {
+                !f.trim()
+                    .trim_matches('\'')
+                    .to_ascii_lowercase()
+                    .ends_with("blank.car")
+            }) || s.block.get(&["health"]).is_some_and(|v| c_atoi(v) > 0));
+        if own {
+            let num = |tag: &str| {
+                header
+                    .split_whitespace()
+                    .find_map(|t| t.strip_prefix(tag)?.parse::<u32>().ok())
+            };
+            return Some(Hunt {
+                area: num("area").or(h.area),
+                time: num("time").map_or(h.time, |t| t as u8),
+                picked: h.picked,
+            });
+        }
+        map_model_hunt(&s.block, &header, h)
     })
 }
 
@@ -750,6 +796,63 @@ mod tests {
             .spawn
             .is_empty());
         assert!(roamers(&res, 2).is_empty(), "a menu animal, not a roamer");
+    }
+
+    /// One game's menu animal: the base block is for a placeholder model
+    /// (health 0, its own clip numbers) and each map's `overwrite` brings
+    /// the real model, health and death animations.
+    const PER_MAP_ANIMAL: &str = "spawntable {\n spawngroup {\n  spawnmax = 4\n }\n}\n\
+        characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+        {\n name = 'Visitor'\n file = 'blank.car'\n ai = 17\n callNo = -5 1\n health = 0\n\
+        deathtype {\n  dieAnim = 1\n  sleepAnim = 2\n }\n\
+        overwrite char1 {\n  radar = TRUE\n }\n\
+        overwrite area3 time2 {\n  file = 'own/visitor.car'\n  health = 15\n  radius = 256\n  \
+        deathtype {\n   dieAnim = 3\n   sleepAnim = 4\n  }\n }\n}\n\
+        {\n name = 'Grazer'\n file = 'own/grazer.car'\n ai = 10\n callNo = 0\n\
+        overwrite area1 {\n  health = 9\n  deathtype {\n   dieAnim = 4\n  }\n }\n}\n}\n";
+
+    fn per_map_hunt(area: u32, picked: usize) -> MeeHunt {
+        let res = ResTxt::parse(PER_MAP_ANIMAL).unwrap_or_else(|e| panic!("{e}"));
+        let h = Hunt {
+            area: Some(area),
+            time: 1,
+            picked: c2_formats::bits::Bits::bit(picked),
+        };
+        read_picked_anywhere(&res, &h, &[])
+    }
+
+    #[test]
+    fn a_picked_animal_elsewhere_takes_its_maps_whole_set_not_just_the_model() {
+        // Picked on map 1 (it lives on map 3): model, health, radius and
+        // death clips come together, so it is not born dead with the
+        // placeholder's clip numbers.
+        let m = per_map_hunt(1, 1);
+        let d = &m.res.characters[1];
+        assert_eq!(d.file.as_deref(), Some("own/visitor.car"));
+        assert_eq!(d.health, Some(15));
+        let die = m.tables.characters[1]
+            .block
+            .subs
+            .iter()
+            .find(|s| s.name == "deathtype")
+            .and_then(|s| s.block.get(&["dieAnim"]));
+        assert_eq!(die, Some("3"));
+        assert_eq!(
+            m.tables.characters[1].block.get(&["radar"]),
+            Some("TRUE"),
+            "its unconditional pick block still applies"
+        );
+        // Not picked: stays the placeholder, as before.
+        let off = per_map_hunt(1, 0);
+        assert_eq!(off.res.characters[1].health, Some(0));
+    }
+
+    #[test]
+    fn a_picked_animal_with_health_only_per_map_is_not_born_dead_elsewhere() {
+        let m = per_map_hunt(2, 0);
+        assert_eq!(m.res.characters[2].health, Some(9));
+        // On its own map nothing changes.
+        assert_eq!(per_map_hunt(1, 0).res.characters[2].health, Some(9));
     }
 
     #[test]

@@ -447,7 +447,8 @@ fn mee_sim(game: &Path, area_n: u32, seconds: u32, picked: &str) -> Result<()> {
         time: 1,
         picked: picked_bits,
     };
-    let m = c2_core::mee::read(&res, &h);
+    // As played: the picked animals brought to this map.
+    let m = c2_core::mee::read_picked_anywhere(&res, &h, &[]);
     let areas = find_ci(&huntdat, "AREAS").context("no AREAS")?;
     let map_path = find_ci(&areas, &format!("AREA{area_n}.MAP")).context("no map")?;
     let rsc_path = find_ci(&areas, &format!("AREA{area_n}.RSC")).context("no rsc")?;
@@ -563,12 +564,13 @@ fn mee_sim(game: &Path, area_n: u32, seconds: u32, picked: &str) -> Result<()> {
     for (ct, (n, d, phases)) in by_species {
         let s = &herd.species[ct];
         println!(
-            "  {:<24} ai {:>2} {}x  avg moved {:>6.0}  phases {:?}",
+            "  {:<24} ai {:>2} {}x  avg moved {:>6.0}  phases {:?}  [{}]",
             s.info.name,
             s.info.ai,
             n,
             d / n as f32,
-            phases
+            phases,
+            s.info.file.rsplit(['/', '\\']).next().unwrap_or_default()
         );
         if let Some(w) = windows.get(&ct) {
             let w: Vec<String> = w.iter().map(|d| format!("{:.0}", d / n as f32)).collect();

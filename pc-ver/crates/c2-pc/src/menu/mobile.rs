@@ -1088,7 +1088,7 @@ impl Menu {
             1 => MOUSE_OPTS
                 .iter()
                 .map(|&o| KitRow::Opt(o))
-                .chain((0..ACTIONS.len()).map(KitRow::Key))
+                .chain((0..action_count()).map(KitRow::Key))
                 .collect(),
             _ => option_scroll::shown(&VIDEO_OPTS, &self.pc, self.settings_only)
                 .into_iter()
@@ -1249,16 +1249,23 @@ impl Menu {
                 match *r {
                     KitRow::Opt(Opt::Slider(_, f) | Opt::Toggle(_, _, f)) => *f(s) = *f(&mut d),
                     KitRow::Key(i) => {
-                        let f = ACTIONS[i].1;
-                        *f(&mut s.options.keys) = *f(&mut d.options.keys);
+                        if let Slot::Key(f) = ACTIONS[i].1 {
+                            *f(&mut s.options.keys) = *f(&mut d.options.keys);
+                        }
                     }
                     _ => {}
                 }
             }
         }
         for (r, _) in rows {
-            if let KitRow::Opt(Opt::PcSlider(_, f) | Opt::PcToggle(_, f)) = *r {
-                *f(&mut self.pc) = *f(&mut pc_default);
+            match *r {
+                KitRow::Opt(Opt::PcSlider(_, f) | Opt::PcToggle(_, f)) => {
+                    *f(&mut self.pc) = *f(&mut pc_default);
+                }
+                KitRow::Key(i) if matches!(ACTIONS[i].1, Slot::HideHud) => {
+                    self.pc.hide_hud_key = pc_default.hide_hud_key;
+                }
+                _ => {}
             }
         }
         self.offer_animals();
@@ -1399,12 +1406,16 @@ impl Menu {
                     }
                 }
                 KitRow::Key(i) => {
-                    let (n, f) = ACTIONS[i];
+                    let n = ACTIONS[i].0;
                     label(out, n);
                     if self.binding == Some(i) {
                         value(out, "Press a key...", RED);
                     } else {
-                        value(out, &keys::name(*f(&mut copy.options.keys)), PALE);
+                        value(
+                            out,
+                            &keys::name(self.key_of(i, &mut copy.options.keys)),
+                            PALE,
+                        );
                     }
                 }
             }

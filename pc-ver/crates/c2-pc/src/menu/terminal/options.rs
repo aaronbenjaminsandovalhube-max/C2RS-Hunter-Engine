@@ -171,10 +171,10 @@ impl Menu {
             self.draw_term_option(out, &mut copy, o, r);
         }
         for (i, r) in self.key_rows() {
-            let (name, f) = &ACTIONS[i];
+            let name = ACTIONS[i].0;
             let y = self.row_text_y(r, SMALL, 4.0);
             self.text(out, r.0, y, SMALL, MD, name);
-            let key = keys::name(*f(&mut copy.options.keys));
+            let key = keys::name(self.key_of(i, &mut copy.options.keys));
             let x = r.0 + self.sized(170.0, r.2 - 268.0);
             self.text(out, x, y, SMALL, HI, &key);
         }

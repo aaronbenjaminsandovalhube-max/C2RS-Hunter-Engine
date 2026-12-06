@@ -41,6 +41,7 @@ mod extras;
 mod flow;
 mod gauges;
 mod hardcore;
+mod hide_key;
 mod lights;
 pub(crate) use lights::bought as lights_bought;
 #[cfg(test)]

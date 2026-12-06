@@ -46,6 +46,7 @@ impl HuntView {
         if h.show_exit() || h.paused || h.death.is_some() || h.opts.trophy {
             return;
         }
+        self.update_hide_hud_key(input);
         if self.setup.flashlight && self.view.area.cycle.is_some() && self.tap(input, KeyCode::KeyK)
         {
             self.toggle_beam();

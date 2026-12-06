@@ -27,6 +27,10 @@ pub const MAX_RENDER_CELLS: i32 = 384;
 /// anywhere on it.
 pub const HIGH_END_RENDER_CELLS: i32 = 1024;
 
+/// The hide-HUD key's default: H (virtual-key code 72), free in the
+/// original's default key map and among the hunt's own keys.
+pub const DEFAULT_HIDE_HUD_KEY: i32 = 72;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PcSettings {
     /// Render distance slider, 0..=255: 0 = the original view range, 255 =
@@ -74,6 +78,10 @@ pub struct PcSettings {
     /// Hide the HUD over a hunt (1 = hidden; off by default): everything
     /// but the way to the menu (`hunt_view::draw`).
     pub hide_hud: i32,
+    /// The PC key (a Windows virtual-key code, as the hunter's key map
+    /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
+    /// in the hunter's save, whose key table is the original's.
+    pub hide_hud_key: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
     /// roaming add-ons too, which their makers left out of the menu to be
     /// come across on their own maps; off, they only roam there.
@@ -216,6 +224,7 @@ impl Default for PcSettings {
             ammo_count: 0,
             pause_pickers: 1,
             hide_hud: 0,
+            hide_hud_key: DEFAULT_HIDE_HUD_KEY,
             all_huntable: 0,
             secret_dinos: 10,
             dynamic_time: 0,
@@ -350,6 +359,7 @@ impl PcSettings {
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "hide_hud" => s.hide_hud = i32::from(v != 0),
+                "hide_hud_key" if v > 0 => s.hide_hud_key = v,
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
                 "multi_ammo" => s.multi_ammo = i32::from(v != 0),
@@ -440,7 +450,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -488,7 +498,8 @@ impl PcSettings {
             s.original_underwater_fog,
             s.modern_underwater,
             s.remember_hunt,
-            s.dhc_large_menu
+            s.dhc_large_menu,
+            s.hide_hud_key
         )
     }
 
@@ -575,6 +586,20 @@ mod tests {
             ..PcSettings::default()
         };
         assert_eq!(PcSettings::parse(&on.to_text()), on);
+    }
+
+    #[test]
+    fn hide_hud_key_is_h_by_default_and_round_trips() {
+        assert_eq!(DEFAULT_HIDE_HUD_KEY, 72);
+        // A config from before the key, or with a bad value, has H.
+        assert_eq!(PcSettings::parse("").hide_hud_key, 72);
+        assert_eq!(PcSettings::parse("hide_hud = 1\n").hide_hud_key, 72);
+        assert_eq!(PcSettings::parse("hide_hud_key = 0\n").hide_hud_key, 72);
+        let bound = PcSettings {
+            hide_hud_key: 113,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&bound.to_text()).hide_hud_key, 113);
     }
 
     #[test]

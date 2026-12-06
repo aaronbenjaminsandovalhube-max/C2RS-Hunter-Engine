@@ -152,7 +152,7 @@ pub(super) fn rows(
     let list = tabs(g.compact);
     let tab = list[tab.min(list.len() - 1)];
     let video = || option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt);
-    let keys = (0..if pad { 0 } else { ACTIONS.len() }).map(Item::Key);
+    let keys = (0..if pad { 0 } else { action_count() }).map(Item::Key);
     if !g.compact {
         return match tab {
             OptTab::Game | OptTab::Hunt => {
@@ -306,7 +306,7 @@ mod tests {
         every.sort_unstable();
         names.sort_unstable();
         assert_eq!(names, every, "each row on exactly one tab");
-        assert_eq!(keys, (0..ACTIONS.len()).collect::<Vec<_>>());
+        assert_eq!(keys, (0..action_count()).collect::<Vec<_>>());
     }
 
     #[test]

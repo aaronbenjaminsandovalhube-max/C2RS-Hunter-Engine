@@ -168,27 +168,67 @@ pub(super) const MOUSE_OPTS: [Opt; 3] = [
 /// Picks one binding out of the key map.
 pub(super) type KeyField = fn(&mut KeyMap) -> &mut i32;
 
-pub(super) const ACTIONS: [(&str, KeyField); 17] = [
-    ("Forward", |k| &mut k.forward),
-    ("Backward", |k| &mut k.backward),
-    ("Look up", |k| &mut k.up),
-    ("Look down", |k| &mut k.down),
-    ("Turn left", |k| &mut k.left),
-    ("Turn right", |k| &mut k.right),
-    ("Fire", |k| &mut k.fire),
-    ("Get weapon", |k| &mut k.show),
-    ("Step left", |k| &mut k.strafe_left),
-    ("Step right", |k| &mut k.strafe_right),
-    ("Strafe", |k| &mut k.strafe),
-    ("Jump", |k| &mut k.jump),
-    ("Run", |k| &mut k.run),
-    ("Crouch", |k| &mut k.crouch),
-    ("Call", |k| &mut k.call),
-    ("Change call", |k| &mut k.change_call),
-    ("Binoculars", |k| &mut k.binoculars),
+/// Where a bindable action's key is kept.
+#[derive(Clone, Copy)]
+pub(super) enum Slot {
+    /// The hunter's key map, the original's table (in the save).
+    Key(KeyField),
+    /// `PcSettings::hide_hud_key`: a PC-only key, outside the save.
+    HideHud,
+}
+
+/// How many of `ACTIONS` this build lists: the hide-HUD key is the PC
+/// keyboard's, so the Android build leaves it out.
+pub(super) fn action_count() -> usize {
+    if cfg!(target_os = "android") {
+        ACTIONS.len() - 1
+    } else {
+        ACTIONS.len()
+    }
+}
+
+pub(super) const ACTIONS: [(&str, Slot); 18] = [
+    ("Forward", Slot::Key(|k| &mut k.forward)),
+    ("Backward", Slot::Key(|k| &mut k.backward)),
+    ("Look up", Slot::Key(|k| &mut k.up)),
+    ("Look down", Slot::Key(|k| &mut k.down)),
+    ("Turn left", Slot::Key(|k| &mut k.left)),
+    ("Turn right", Slot::Key(|k| &mut k.right)),
+    ("Fire", Slot::Key(|k| &mut k.fire)),
+    ("Get weapon", Slot::Key(|k| &mut k.show)),
+    ("Step left", Slot::Key(|k| &mut k.strafe_left)),
+    ("Step right", Slot::Key(|k| &mut k.strafe_right)),
+    ("Strafe", Slot::Key(|k| &mut k.strafe)),
+    ("Jump", Slot::Key(|k| &mut k.jump)),
+    ("Run", Slot::Key(|k| &mut k.run)),
+    ("Crouch", Slot::Key(|k| &mut k.crouch)),
+    ("Call", Slot::Key(|k| &mut k.call)),
+    ("Change call", Slot::Key(|k| &mut k.change_call)),
+    ("Binoculars", Slot::Key(|k| &mut k.binoculars)),
+    ("Hide HUD", Slot::HideHud),
 ];
 
 impl Menu {
+    /// The key bound to action `a` (`keys`: the hunter's key map).
+    pub(super) fn key_of(&self, a: usize, keys: &mut KeyMap) -> i32 {
+        match ACTIONS[a].1 {
+            Slot::Key(f) => *f(keys),
+            Slot::HideHud => self.pc.hide_hud_key,
+        }
+    }
+
+    /// Binds action `a` to `vk`.
+    fn set_key(&mut self, a: usize, vk: i32) {
+        match ACTIONS[a].1 {
+            Slot::Key(f) => {
+                if let Some(s) = self.me_mut() {
+                    *f(&mut s.options.keys) = vk;
+                }
+            }
+            Slot::HideHud => self.pc.hide_hud_key = vk,
+        }
+    }
+
     /// Leaving the options opened over a hunt: the PC settings are kept and
     /// the hunt told ([`Menu::settings_done`]); the hunter's save is the
     /// hunt's to write. False in the main menu's options.
@@ -221,7 +261,7 @@ impl Menu {
             };
             out.extend(option_scroll::visible_rows(opts, panel, first));
         }
-        let y0 = KEYS_PANEL.1 + ACTIONS.len() as f32 * 20.0 + 12.0;
+        let y0 = KEYS_PANEL.1 + action_count() as f32 * 20.0 + 12.0;
         for (i, o) in MOUSE_OPTS.iter().enumerate() {
             out.push((
                 *o,
@@ -238,7 +278,7 @@ impl Menu {
         if self.terminal_style() {
             return self.term_key_rows();
         }
-        (0..ACTIONS.len())
+        (0..action_count())
             .map(|i| {
                 let y = KEYS_PANEL.1 + i as f32 * 20.0;
                 (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, 20.0))
@@ -280,9 +320,7 @@ impl Menu {
             input.last_pressed.and_then(keys::vk_of)
         };
         if let Some(vk) = vk {
-            if let Some(s) = self.me_mut() {
-                *(ACTIONS[a].1)(&mut s.options.keys) = vk;
-            }
+            self.set_key(a, vk);
             self.binding = None;
         }
     }
@@ -458,7 +496,7 @@ impl Menu {
             }
         }
         for (i, r) in self.key_rows() {
-            let (name, f) = &ACTIONS[i];
+            let name = ACTIONS[i].0;
             let y = r.1;
             let hover = inside(self.cursor, r);
             let color = if hover { hover_c } else { label_c };
@@ -466,7 +504,7 @@ impl Menu {
             let key = if self.binding == Some(i) {
                 "press a key...".to_string()
             } else {
-                keys::name(*f(&mut copy.options.keys))
+                keys::name(self.key_of(i, &mut copy.options.keys))
             };
             let kc = if self.binding == Some(i) {
                 PICKED

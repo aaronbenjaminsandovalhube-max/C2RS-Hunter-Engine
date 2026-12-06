@@ -101,6 +101,11 @@ struct View {
     /// The engine APK is older than its source: the source tree to rebuild it
     /// from, while the Build Android package question is showing.
     engine_confirm: Option<PathBuf>,
+    /// The instance the player chose to build for Android with the DHC OS
+    /// terminal only (no phone UI overlay), this session.
+    android_dhc_only: Option<PathBuf>,
+    /// The instance a phone UI overlay is being extracted for.
+    apk_ui_for: Option<PathBuf>,
     storage: storage::Storage,
 }
 
@@ -290,6 +295,8 @@ impl Launcher {
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
+            android_dhc_only: None,
+            apk_ui_for: None,
             storage: Default::default(),
         };
         Self {
@@ -333,6 +340,7 @@ impl Launcher {
                 Ok(crate::jobs::Completion::ApkBase { out, for_recipe }) => {
                     self.apk_base_done(out, for_recipe)
                 }
+                Ok(crate::jobs::Completion::ApkUi { out }) => self.apk_ui_done(out),
                 Ok(crate::jobs::Completion::Pinned(pinned)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         let (kind, entry, dir) = *pinned;

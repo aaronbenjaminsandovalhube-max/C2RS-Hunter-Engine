@@ -22,6 +22,8 @@ pub(super) fn launcher() -> Launcher {
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
+            android_dhc_only: None,
+            apk_ui_for: None,
             storage: Default::default(),
         },
         job: Default::default(),
@@ -255,7 +257,7 @@ fn android_warns_about_a_base_game_with_no_game_data() {
     let (empty, pc, apk) = (t.0.join("empty"), t.0.join("pc-game"), t.0.join("apk-game"));
     std::fs::create_dir_all(&empty).unwrap();
     std::fs::create_dir_all(pc.join("HUNTDAT")).unwrap();
-    std::fs::create_dir_all(apk.join("HUNTDAT")).unwrap();
+    std::fs::create_dir_all(apk.join("HUNTDAT/MOBILE")).unwrap();
     std::fs::write(apk.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
     let used = |game: Option<PathBuf>| RecipeUse {
         path: t.0.join("r.toml"),
@@ -268,9 +270,74 @@ fn android_warns_about_a_base_game_with_no_game_data() {
         .android_base_problem(&used(Some(empty)))
         .unwrap_or_default();
     assert!(problem.contains("empty"), "{problem}");
-    assert!(app.android_base_problem(&used(Some(pc))).is_none());
     assert!(app.android_base_problem(&used(None)).is_some());
     assert!(app.android_base_problem(&used(Some(apk))).is_none());
+    // A PC game with no phone kit asks for the APK as an overlay.
+    assert_eq!(
+        app.android_base_problem(&used(Some(pc))).as_deref(),
+        Some(crate::android::UI_OVERLAY_PROBLEM)
+    );
+}
+
+/// A PC game needs the UI-only overlay to reach the app with the phone's
+/// menus: with it (a layer carrying `HUNTDAT/MOBILE`) there is no problem,
+/// and the player can still choose the DHC OS terminal alone.
+#[test]
+fn a_pc_game_asks_for_the_apk_overlay_until_it_has_one_or_the_player_declines() {
+    let mut app = launcher();
+    let t = crate::publish::tests::Temp::new();
+    let (pc, ui) = (t.0.join("pc-game"), t.0.join("ui"));
+    std::fs::create_dir_all(pc.join("HUNTDAT")).unwrap();
+    std::fs::create_dir_all(ui.join("HUNTDAT/MOBILE")).unwrap();
+    std::fs::write(
+        ui.join(c2_mods::mobile_base::UI_MARKER),
+        "c2rs-phone-ui 1\nkind = ui-overlay\nsource-apk = sha256:0\n",
+    )
+    .unwrap();
+    let recipe = t.0.join("r.toml");
+    let used = |overlays: Option<Vec<PathBuf>>| RecipeUse {
+        path: recipe.clone(),
+        game: Some(pc.clone()),
+        overlays,
+        folders: Default::default(),
+        on: true,
+    };
+    let problem = |app: &Launcher, r: &RecipeUse| app.android_base_problem(r);
+    assert_eq!(
+        problem(&app, &used(None)).as_deref(),
+        Some(crate::android::UI_OVERLAY_PROBLEM)
+    );
+    // An overlay layer with the kit (the Game tab's, or this instance's own
+    // beside its base) passes.
+    assert!(crate::android::phone_kit_problem(std::slice::from_ref(&pc)).is_some());
+    assert!(crate::android::phone_kit_problem(&[pc.clone(), ui.clone()]).is_none());
+    // The overlay folder is a game folder to the launcher, not a game: it
+    // is not taken for the mobile game, and a PC game with it stays one.
+    assert!(!crate::config::is_phone_game(&ui));
+    assert!(crate::config::is_ui_overlay_only(&ui));
+    assert_eq!(
+        crate::config::describe_game(&ui),
+        Some("the phone's menus and touch art from your APK (an overlay, not a game)")
+    );
+    let (merged, base) = (t.0.join("merged"), crate::config::base_install(&pc));
+    std::fs::create_dir_all(merged.join("HUNTDAT/MOBILE")).unwrap();
+    std::fs::write(merged.join("HUNTDAT/_RES.TXT"), "x").unwrap();
+    std::fs::copy(
+        ui.join(c2_mods::mobile_base::UI_MARKER),
+        merged.join(c2_mods::mobile_base::UI_MARKER),
+    )
+    .unwrap();
+    assert!(!crate::config::is_phone_game(&merged));
+    assert_eq!(crate::config::base_install(&merged), base);
+    assert_eq!(crate::config::describe_game(&merged), Some("Carnivores 2"));
+    // A game built from the APK is still one, with or without the overlay.
+    std::fs::write(merged.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
+    assert!(crate::config::is_phone_game(&merged));
+    // The player may build for the DHC OS terminal alone.
+    app.ui.android_dhc_only = Some(recipe.clone());
+    assert!(problem(&app, &used(None)).is_none());
+    app.ui.android_dhc_only = Some(t.0.join("another.toml"));
+    assert!(problem(&app, &used(None)).is_some());
 }
 
 #[test]

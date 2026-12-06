@@ -58,10 +58,39 @@ impl Launcher {
             .and_then(|r| self.android_base_problem(r));
         if let Some(p) = &problem {
             let mut change = false;
+            let needs_ui = p == crate::android::UI_OVERLAY_PROBLEM;
+            let (mut pick, mut dhc_only) = (false, false);
             panel(ui, |ui| {
                 ui.label(RichText::new(p).color(theme::red()));
-                change = ui.button("Change the base game…").clicked();
+                if needs_ui {
+                    ui.horizontal(|ui| {
+                        pick = ui
+                            .add_enabled(!self.busy(), egui::Button::new("Select Android APK now"))
+                            .on_hover_text(
+                                "Extracts the phone's menus and touch art from your APK as an \
+                                 overlay and pins its files in this instance. Nothing else of \
+                                 the APK is used.",
+                            )
+                            .clicked();
+                        dhc_only = ui.button("Build with the DHC OS terminal only").clicked();
+                    });
+                } else {
+                    change = ui.button("Change the base game…").clicked();
+                }
             });
+            if dhc_only {
+                self.ui.android_dhc_only = self.active_recipe().map(|r| r.path.clone());
+                return;
+            }
+            if pick {
+                if let Some(apk) = rfd::FileDialog::new()
+                    .add_filter("Android app", &["apk"])
+                    .pick_file()
+                {
+                    self.ui_overlay_from_apk(apk);
+                }
+                return;
+            }
             if change {
                 if let Some(path) = self.active_recipe().map(|r| r.path.clone()) {
                     self.ui.build_for = None;
@@ -161,7 +190,86 @@ impl Launcher {
                     .into(),
             );
         };
-        crate::android::validate_base(base).err()
+        if let Err(e) = crate::android::validate_base(base) {
+            return Some(e);
+        }
+        if self.ui.android_dhc_only.as_deref() == Some(r.path.as_path()) {
+            return None;
+        }
+        // Any layer with the phone's kit gives the app its menus: the base
+        // built from an APK, or the UI-only overlay over a PC game.
+        let mut layers = games;
+        layers.extend(self.recipe_overlay_folders(r));
+        crate::android::phone_kit_problem(&layers).map(str::to_owned)
+    }
+
+    /// The folders of the recipe's pinned overlays that this instance has.
+    fn recipe_overlay_folders(&self, r: &RecipeUse) -> Vec<PathBuf> {
+        let Ok(rc) = c2_mods::recipe::Recipe::load(&r.path) else {
+            return Vec::new();
+        };
+        rc.overlays
+            .iter()
+            .filter_map(|o| r.folders.get(&o.id).cloned())
+            .collect()
+    }
+
+    /// Extracts the phone's interface from `apk` (off the UI thread) as an
+    /// overlay under the launcher's data folder; when done, the instance's
+    /// editor pins it ([`Self::apk_ui_done`]).
+    fn ui_overlay_from_apk(&mut self, apk: PathBuf) {
+        if !self.can_start_operation() {
+            return;
+        }
+        let Some(recipe) = self.active_recipe().map(|r| r.path.clone()) else {
+            self.ui.note = Some(("Choose a saved instance first.".into(), theme::red()));
+            return;
+        };
+        let stem = apk
+            .file_stem()
+            .map_or_else(|| "mobile".into(), |s| s.to_string_lossy().into_owned());
+        let out = crate::config::data_dir()
+            .join("apk-ui")
+            .join(crate::config::install_name(&stem));
+        match self
+            .job
+            .start_task("Extracting the phone's menus from your APK", move |job| {
+                crate::jobs::apk_ui::build(job, apk, out)
+            }) {
+            Ok(()) => self.ui.apk_ui_for = Some(recipe),
+            Err(e) => self.ui.note = Some((e, theme::red())),
+        }
+    }
+
+    /// The extracted overlay becomes an overlay of the instance: its editor
+    /// opens with the folder queued to be pinned (every file hashed into
+    /// the recipe's `[[overlays]]`); saving the instance keeps it.
+    pub(super) fn apk_ui_done(&mut self, out: PathBuf) {
+        let Some(path) = self.ui.apk_ui_for.take() else {
+            return;
+        };
+        if self.ui.recipe_edit.is_none() {
+            self.ui.build_for = None;
+            self.edit_recipe(&path);
+        }
+        match &mut self.ui.recipe_edit {
+            Some(e) => {
+                e.queue_pins(crate::recipe_edit::Kind::Overlay, vec![out]);
+                self.ui.tab = Tab::BaseGame;
+                self.ui.note = Some((
+                    "The phone's menus and touch art are being pinned as an overlay: save the \
+                     instance, then build the Android package."
+                        .into(),
+                    theme::text(),
+                ));
+            }
+            None => {
+                self.ui.note = Some((
+                    "The overlay is ready but the instance could not be opened to add it.".into(),
+                    theme::red(),
+                ));
+            }
+        }
     }
 
     /// Why installing would replace another instance's app: its name on

@@ -131,7 +131,12 @@ pub fn expand_addons(dir: &Path) -> Vec<PathBuf> {
 /// the shallowest folder, up to five down, holding a `HUNTDAT` with a
 /// `_RES.TXT` (downloads often wrap the game in a few folders).
 pub fn find_game_root(dir: &Path) -> Option<PathBuf> {
-    let is_game = |d: &Path| find_path(d, "HUNTDAT/_RES.TXT").is_some_and(|p| p.is_file());
+    // A UI-only overlay (`c2-pc mobile-ui`) has no rules file: its marker
+    // makes it a game folder to pin and check.
+    let is_game = |d: &Path| {
+        find_path(d, "HUNTDAT/_RES.TXT").is_some_and(|p| p.is_file())
+            || crate::mobile_base::is_ui_overlay(d)
+    };
     let mut level = vec![dir.to_path_buf()];
     for _ in 0..6 {
         let mut found: Vec<PathBuf> = level.iter().filter(|d| is_game(d)).cloned().collect();

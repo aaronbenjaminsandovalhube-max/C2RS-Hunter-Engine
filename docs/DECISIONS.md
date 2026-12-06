@@ -1,5 +1,44 @@
 # Decisions and deviations
 
+## 2026-12-06 — Android: the phone's menus over a PC base (UI-only APK overlay)
+
+Supersedes "Android takes a PC base, locked to the DHC OS menu" (2026-11-18): a PC base on Android is
+no longer limited to the DHC OS terminal. The player's own Android APK can lend it the phone's menus and
+touch screen without lending anything else.
+
+- **Overlay.** `c2-pc mobile-ui APK --out DIR` (`mobile_base::build_ui`) writes only `HUNTDAT/MOBILE`:
+  atlases that the kept sprites use, the fonts, the compass and `SPRITES.CFG`, and `phone-ui.txt`. The
+  per-item sprites (`button_area_*`, `button_dino_*`, `button_weapon_*`, `game_weapon_button_*`) are always
+  stripped, so the base's own `MENU/PICS` pictures fill those cells (cut to the honeycomb cell, or
+  `WEAPONn.TGA` / `DINOn.TGA` / `CALLn.TGA` in the hunt); an item with no picture gets a blank cell. No
+  `MAPS/` (the hunt map falls back to the PC's), no animals, weapons, areas, `GAME.TXT` or icon. Output is
+  deterministic (sorted maps, fixed encoders): the same APK gives the same bytes and the same
+  `overlay_digest`.
+- **Signal and marker.** Phone mode follows `HUNTDAT/MOBILE` being present. `phone-ui.txt` (`c2rs-phone-ui 1`,
+  `kind = ui-overlay`, `source-apk = sha256:...`) records provenance and marks the folder as an overlay for
+  validation and labels; it is not the gate. The Android launch cue (`c2-android` `launch_args`) is
+  `HUNTDAT/MOBILE` (or `from-apk.txt`, as before): `--mobile-menu`; otherwise `--dhc-only`. The DHC OS terminal
+  stays a choice in the options of a game with the kit (`--dhc-only` is not passed).
+- **Menus.** `Menu` loads the kit when the menu-frame folder is the game's own and either it has no `MENUM.TGA`
+  (a game built from the APK, as before) or `--mobile-menu` is given. A PC game with the kit over it and no flag
+  keeps the PC menus, and the launcher's "Original menu" choice is untouched (2026-11-05). `instance_rules::apk_base`
+  became `phone_kit` (same behaviour: it is set from the loaded kit).
+- **Survival.** A game built from the APK still offers it. With the overlay over another game (marker present, no
+  `from-apk.txt`) it follows that game's own offer (`--offer-survival`, the instance's `survival` rule); the phone's
+  main menu drops its SURVIVE button when it is not offered (it was always drawn before).
+- **Recipes.** The overlay is a normal pinned `[[overlays]]` entry (every file's SHA-256). Validation accepts a folder
+  with the marker in place of `HUNTDAT/_RES.TXT` (`find_game_root`, `Located::overlay_check`); hashes are still
+  checked, and a file the recipe does not list is a difference too, since everything in the folder is merged
+  (`--accept-overlay ID` accepts it, as for any overlay). The launcher's labels and the Wii U install name treat a
+  folder with the marker and no `from-apk.txt` as a PC game, not the mobile game (`is_phone_game`).
+- **Launcher.** The Android tab asks for the APK as an overlay when no layer of the instance has `HUNTDAT/MOBILE`:
+  **Select Android APK now** extracts it (`jobs::apk_ui`) under the launcher's `apk-ui/` folder and opens the
+  instance's editor with the folder queued to be pinned as an overlay; saving the instance keeps it. **Build with the
+  DHC OS terminal only** keeps the old build for the session. Choosing an APK or answering a first-run prompt on the
+  device is not part of this.
+- **Not done.** The title picture of the mobile game is part of the menu art and shows on the PC game's main menu.
+  Retroid hand checks are listed in `testing-needed.md`.
+
 ## 2026-12-04 — Survival: direct waves, Classic's hunter and script, an immediate end with a score
 
 Wave animals walked round trees and rocks along ways found for them, inside a fence, and could still
@@ -748,6 +787,9 @@ decision table (D1-D54) is the full list. In force:
   the shorter `deploy` lines.
 
 ## 2026-11-18 — Android takes a PC base, locked to the DHC OS menu (APK-PC-CHOICES, decided)
+
+(Superseded 2026-12-06 for the menu: a PC base can have the phone's menus through the UI-only APK overlay; the
+lock stays for a PC base without it.)
 
 - **Base.** The Android app accepts a game built from the player's PC Carnivores 2 install as well as
   one built from a mobile APK. This replaces the earlier plan to define PC pictures and rules on

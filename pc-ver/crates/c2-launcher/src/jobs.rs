@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) mod addons;
 pub(crate) mod apk_base;
+pub(crate) mod apk_ui;
 pub(crate) mod balance;
 pub(crate) mod imports;
 pub(crate) mod recipe;
@@ -52,6 +53,10 @@ pub(crate) enum Completion {
     ApkBase {
         out: PathBuf,
         for_recipe: bool,
+    },
+    /// The phone's menus and touch art extracted as an overlay folder.
+    ApkUi {
+        out: PathBuf,
     },
 }
 

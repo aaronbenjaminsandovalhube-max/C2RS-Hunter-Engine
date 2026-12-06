@@ -6,10 +6,23 @@ Vulkan or GLES), audio (kira over AAudio) and menus, in the phone layout.
 **No game files are in the APK.** It plays a game you built from **your own
 mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), or from your
 own **PC Carnivores 2** install, copied to the phone. A mobile APK base keeps the
-phone's menu art and touch buttons. A PC base has no phone art, so it is locked
-into the DHC OS menu (the terminal with the Advanced DHC OS UI, which takes touch);
-the original board, the phone pages and the DHC OS switches are not offered. A
-standalone game can be combined beside either base on the PC (below).
+phone's menu art and touch buttons. A PC base has no phone art of its own: give it
+your Android APK as a **UI-only overlay** (below) and it plays with the phone's menus
+and touch screen, with its own animals, weapons and maps. Without the overlay a PC
+base is locked into the DHC OS menu (the terminal with the Advanced DHC OS UI, which
+takes touch). With the phone's kit the DHC OS terminal stays a choice in the options.
+A standalone game can be combined beside either base on the PC (below).
+
+### The phone's menus over a PC game (UI-only overlay)
+
+`c2-pc mobile-ui YOUR.apk --out DIR` (or the launcher's Android tab: **Select Android APK
+now**) writes `HUNTDAT/MOBILE` from your APK: the menu and touch art, fonts and compass.
+It carries no animals, weapons or maps from the APK, and no per-item pictures: the game's
+own menu pictures fill the map, animal and weapon cells. Its `phone-ui.txt` records the
+APK it came from (provenance only: the app goes by `HUNTDAT/MOBILE` being there). Lay it
+over the PC game as an overlay; the launcher pins every file's hash in the instance, so
+the recipe checks it like any overlay. Survival is offered only when the game offers it
+itself. The overlay's art carries the mobile game's title picture on its main menu.
 
 Parity: the game does not yet match the original mobile version 1:1. The
 remaining differences are mostly visual; gameplay and mod support have been the
@@ -151,9 +164,10 @@ its Over-Under Shotgun is `Shotgun`. Its configured points-only guns are
 
 ## Limits on Android (for now)
 
-- **Base game:** your PC Carnivores 2 install (locked into the DHC OS menu) or a
-  game built from a mobile APK. Modded games are that base plus add-ons, and
-  standalones combined beside it on the PC.
+- **Base game:** your PC Carnivores 2 install (locked into the DHC OS menu, or with
+  the UI-only overlay above for the phone's menus) or a game built from a mobile
+  APK. Modded games are that base plus add-ons, and standalones combined beside it
+  on the PC.
 - **At most 8 animals and 8 weapons** per hunt (`--max-picks 8`). More gets too
   hectic on a phone. A full list ignores further taps; unpicking always works.
 - **Touch:** in the menus the first finger acts as the mouse. A hunt has the

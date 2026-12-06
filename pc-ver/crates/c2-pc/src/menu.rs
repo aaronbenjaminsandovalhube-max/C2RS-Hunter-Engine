@@ -43,6 +43,8 @@ mod mobile;
 mod option_scroll;
 mod options;
 mod parity;
+#[cfg(test)]
+mod phone_ui_tests;
 mod register;
 mod roster;
 mod scene;

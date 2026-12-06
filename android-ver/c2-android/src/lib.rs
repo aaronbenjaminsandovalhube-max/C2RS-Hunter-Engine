@@ -7,10 +7,13 @@
 //! - `game/`: a game built from their own mobile APK (Dinosaur Hunter or Ice
 //!   Age; `c2-pc mobile-base APK --out game`, or the launcher's "Build from my
 //!   APK"), or that game with standalones combined beside it on the PC
-//!   (`c2-pc combine`, which keeps its `from-apk.txt`): it plays with the
-//!   phone's own menus and touch buttons. Any other game (their PC Carnivores
-//!   2 install, with or without add-ons) has no phone art, so it is locked
-//!   into the DHC OS menu (`--dhc-only`).
+//!   (`c2-pc combine`, which keeps its `from-apk.txt`), or a PC game (their
+//!   Carnivores 2 install or a standalone, with or without add-ons) with the
+//!   UI-only overlay over it (`c2-pc mobile-ui APK --out DIR`): any game with
+//!   `HUNTDAT/MOBILE` plays with the phone's own menus and touch buttons
+//!   (`--mobile-menu`; the DHC OS terminal stays a choice in the options). A
+//!   game without it has no phone art, so it is locked into the DHC OS menu
+//!   (`--dhc-only`).
 //! - `addons/` (optional): add-on folders, combined over the game in name
 //!   order.
 //! - `balance.toml` (optional): prices and scores (`c2-pc play --balance`),
@@ -47,9 +50,11 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
         game.display()
     );
     let mut args: Vec<String> = vec!["play".into(), path_arg(&game)];
-    // A mobile APK's game has the phone's menus; a PC game is locked into
-    // the DHC OS menu.
-    if game.join(c2_mods::mobile_base::SOURCE_APK).is_file() {
+    // A game with the phone's kit (`HUNTDAT/MOBILE`: built from a mobile
+    // APK, or any game with the UI-only overlay over it) has the phone's
+    // menus, and the player can still switch to the DHC OS terminal in the
+    // options. Without the kit a game is locked into the DHC OS menu.
+    if has_phone_kit(&game) {
         args.push("--mobile-menu".into());
     } else {
         args.push("--dhc-only".into());
@@ -67,6 +72,25 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
         args.push("--offer-survival".into());
     }
     Ok(args)
+}
+
+/// Whether `game` plays with the phone's kit: `HUNTDAT/MOBILE` (any case),
+/// or the marker of a game built from a mobile APK.
+fn has_phone_kit(game: &Path) -> bool {
+    let child = |dir: &Path, name: &str| {
+        std::fs::read_dir(dir)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+            })
+    };
+    child(game, "HUNTDAT")
+        .and_then(|h| child(&h, "MOBILE"))
+        .is_some_and(|m| m.is_dir())
+        || game.join(c2_mods::mobile_base::SOURCE_APK).is_file()
 }
 
 /// Where a hunt that couldn't be saved is copied
@@ -218,13 +242,30 @@ mod tests {
     }
 
     #[test]
-    fn a_pc_game_is_locked_into_the_dhc_os_menu() -> Result<()> {
+    fn a_pc_game_without_the_phone_kit_is_locked_into_the_dhc_os_menu() -> Result<()> {
         let root = temp("pc");
-        std::fs::create_dir_all(root.join(GAME_DIR))?;
+        std::fs::create_dir_all(root.join(GAME_DIR).join("HUNTDAT"))?;
         let args = launch_args(&root)?;
         assert!(args.contains(&"--dhc-only".to_string()));
         assert!(!args.contains(&"--mobile-menu".to_string()));
         assert!(args.windows(2).any(|w| w == ["--max-picks", "8"]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pc_game_with_the_ui_overlay_has_the_phone_menus_and_no_lock() -> Result<()> {
+        let root = temp("pc-ui");
+        // No from-apk.txt: the game is a PC base with the overlay's MOBILE
+        // folder over it (any case).
+        std::fs::create_dir_all(root.join(GAME_DIR).join("huntdat").join("mobile"))?;
+        let args = launch_args(&root)?;
+        assert!(args.contains(&"--mobile-menu".to_string()));
+        assert!(!args.contains(&"--dhc-only".to_string()));
+        // A plain file of that name is not the kit.
+        let other = temp("pc-file");
+        std::fs::create_dir_all(other.join(GAME_DIR).join("HUNTDAT"))?;
+        std::fs::write(other.join(GAME_DIR).join("HUNTDAT").join("MOBILE"), "x")?;
+        assert!(launch_args(&other)?.contains(&"--dhc-only".to_string()));
         Ok(())
     }
 

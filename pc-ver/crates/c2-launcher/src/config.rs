@@ -422,9 +422,14 @@ pub fn phone_games() -> Vec<PathBuf> {
     v
 }
 
-/// A game folder built from an APK.
+/// A game folder built from an APK. A PC game with the UI-only overlay
+/// over it (`c2-pc mobile-ui`) has the phone's kit too, but is still that
+/// PC game: only a folder built from the APK itself (it keeps `from-apk.txt`)
+/// counts.
 pub fn is_phone_game(dir: &Path) -> bool {
     find_ci(dir, "HUNTDAT").is_some_and(|h| find_ci(&h, "MOBILE").is_some())
+        && (find_ci(dir, c2_mods::mobile_base::SOURCE_APK).is_some()
+            || !c2_mods::mobile_base::is_ui_overlay(dir))
 }
 
 /// The recipes folder (instances, any folder deep): beside the launcher,
@@ -646,11 +651,19 @@ pub fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
         })
 }
 
+/// The UI-only overlay alone (`c2-pc mobile-ui`): its marker and no rules.
+pub fn is_ui_overlay_only(dir: &Path) -> bool {
+    c2_mods::mobile_base::is_ui_overlay(dir)
+        && find_ci(dir, "HUNTDAT").is_some_and(|h| find_ci(&h, "_RES.TXT").is_none())
+}
+
 /// What a dropped game folder is, for the user: `None` if it has no
 /// `HUNTDAT`.
 pub fn describe_game(dir: &Path) -> Option<&'static str> {
     let huntdat = find_ci(dir, "HUNTDAT")?;
-    Some(if find_ci(&huntdat, "MOBILE").is_some() {
+    Some(if is_ui_overlay_only(dir) {
+        "the phone's menus and touch art from your APK (an overlay, not a game)"
+    } else if is_phone_game(dir) {
         "the mobile game, built from your APK"
     } else if c2_mods::ice_age::is_ice_age_dir(dir) {
         "Carnivores: Ice Age"

@@ -114,7 +114,13 @@ impl Launcher {
             for &(d, label) in Destination::builds(self.ui.mode) {
                 let warn = d == Destination::Android && android_problem.is_some();
                 let text = if warn {
-                    format!("{label}\n(needs a base game)")
+                    let needs =
+                        if android_problem.as_deref() == Some(crate::android::UI_OVERLAY_PROBLEM) {
+                            "add your APK as an overlay"
+                        } else {
+                            "needs a base game"
+                        };
+                    format!("{label}\n({needs})")
                 } else {
                     label.to_string()
                 };

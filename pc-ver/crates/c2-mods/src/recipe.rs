@@ -655,7 +655,12 @@ pub fn locate_games_as(games: &[RecipeMod], dirs: &[PathBuf], how: Match) -> Vec
     };
     let mut found = locate_among(games, &cands_from(games, dirs, false, add), how);
     for (m, l) in games.iter().zip(&mut found) {
-        if l.complete() {
+        // A UI-only overlay with files beyond the listed ones is judged
+        // against the folder given for it too (`Located::overlay_check`).
+        let extras = l.root.as_deref().is_some_and(|r| {
+            crate::mobile_base::is_ui_overlay(r) && !l.unlisted_files(r).is_empty()
+        });
+        if l.complete() && !extras {
             continue;
         }
         let own = dirs

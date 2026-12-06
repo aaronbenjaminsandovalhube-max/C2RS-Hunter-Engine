@@ -21,6 +21,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+mod ui;
+pub use ui::{
+    build_ui, is_per_item, is_ui_overlay, marker_source, overlay_digest, UiBuilt, UI_MARKER,
+};
+
 /// What [`build`] wrote.
 #[derive(Debug, Default)]
 pub struct Built {
@@ -846,136 +851,6 @@ impl Game<'_> {
                 )?;
             }
         }
-        Ok(())
-    }
-
-    /// The mobile interface's art (`MOBILE/*.PNG`, `MOBILE/SPRITES.CFG`),
-    /// for menus drawn as the phone game's.
-    fn ui_kit(&mut self) -> Result<(), ModError> {
-        let Some(kit) = &self.kit else { return Ok(()) };
-        let dir = self.huntdat.join("MOBILE");
-        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
-        for (name, img) in &kit.atlases {
-            write(
-                &dir.join(format!("{}.PNG", name.to_ascii_uppercase())),
-                &png(img),
-            )?;
-        }
-        // The interface's bitmap fonts (BMFont): each descriptor with its
-        // atlas as a PNG beside it.
-        let fonts: Vec<String> = self
-            .apk
-            .0
-            .files()
-            .into_iter()
-            .filter(|f| f.starts_with("assets/fonts/") && f.contains(".fnt"))
-            .collect();
-        for f in fonts {
-            let Some(d) = self.apk.get(&f) else { continue };
-            let text = String::from_utf8_lossy(&d).into_owned();
-            let font = c2_formats::bmfont::parse(&text);
-            let page = format!("assets/fonts/{}", font.page);
-            let Some(img) = self
-                .apk
-                .get(&page)
-                .and_then(|p| c2_formats::mobile::decode_texture(&page, &p).ok())
-            else {
-                continue;
-            };
-            let atlas = font
-                .page
-                .rsplit_once('.')
-                .map_or(font.page.as_str(), |(n, _)| n)
-                .to_ascii_uppercase();
-            write(&dir.join(format!("{atlas}.PNG")), &png(&img))?;
-            let stem = f
-                .rsplit('/')
-                .next()
-                .and_then(|n| n.split_once('.'))
-                .map_or("FONT", |(n, _)| n)
-                .to_ascii_uppercase();
-            let text = text.replace(&format!("\"{}\"", font.page), &format!("\"{atlas}.PNG\""));
-            write(&dir.join(format!("{stem}.FNT")), text.as_bytes())?;
-        }
-        // The hunt's area maps (each area at each time of day, the grid
-        // painted in) and the compass's face.
-        let maps = dir.join("MAPS");
-        std::fs::create_dir_all(&maps).map_err(io(&maps))?;
-        for f in self.apk.0.files() {
-            let l = f.to_ascii_lowercase();
-            let Some(name) = l.strip_prefix("assets/textures/") else {
-                continue;
-            };
-            let stem = name.rsplit('/').next().and_then(|n| n.split_once('.'));
-            let out = match stem {
-                Some((n, _)) if name.starts_with("maps/") && n.ends_with("_map") => maps.join(
-                    format!("{}.PNG", n.trim_end_matches("_map").to_ascii_uppercase()),
-                ),
-                Some(("compas", _)) => dir.join("COMPAS.PNG"),
-                _ => continue,
-            };
-            if let Some(mut img) = self
-                .apk
-                .get(&f)
-                .and_then(|d| c2_formats::mobile::decode_texture(&f, &d).ok())
-            {
-                // The compass's face is cut out by its model; the black
-                // around it goes (filled in from the edges, so its marks
-                // stay).
-                if out.ends_with("COMPAS.PNG") {
-                    clear_surround(&mut img);
-                }
-                write(&out, &png(&img))?;
-                if let Some(area) = out
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .and_then(|s| s.split('_').next())
-                    .filter(|s| s.starts_with("AREA"))
-                {
-                    let source = self.huntdat.join("AREAS").join(format!("{area}.MAP"));
-                    let data = std::fs::read(&source).map_err(io(&source))?;
-                    write(&maps.join(format!("{area}.MAP")), &data)?;
-                }
-            }
-        }
-        let title = if self.ice_age {
-            "Carnivores: Ice Age"
-        } else {
-            "Carnivores: Dinosaur Hunter"
-        };
-        write(&dir.join("GAME.TXT"), title.as_bytes())?;
-        // The app's own launcher icon (its largest), for the home menus'
-        // icons (`c2-launcher`'s `cia::game_art`).
-        let icon = self
-            .apk
-            .0
-            .files()
-            .into_iter()
-            .filter(|f| f.starts_with("res/") && f.ends_with("/ic_launcher.png"))
-            .filter_map(|f| self.apk.get(&f))
-            .filter_map(|d| Some((crate::mobile::decode_png(&d)?, d)))
-            .max_by_key(|((w, _, _), _)| *w);
-        if let Some((_, d)) = icon {
-            write(&dir.join("ICON.PNG"), &d)?;
-        }
-        // Runtime order differs from the phone's character IDs (notably
-        // Ice Age's bonus animals). Keep sprite identity through sorting.
-        let mut sprites = kit.sprites.clone();
-        for (slot, animal) in self.menu.iter().enumerate() {
-            let number = animal.index - if self.ice_age { 115 } else { 15 };
-            for state in ["active", "inactive"] {
-                let target = format!("button_dino_{state}_{}", slot + 1);
-                if let Some(sprite) = kit.sprites.get(&format!("button_dino_{state}_{number}")) {
-                    sprites.insert(target, sprite.clone());
-                } else {
-                    sprites.remove(&target);
-                }
-            }
-        }
-        write(
-            &dir.join("SPRITES.CFG"),
-            c2_formats::mobile_ui::write(&sprites).as_bytes(),
-        )?;
         Ok(())
     }
 

@@ -4,9 +4,11 @@
 //! [`Located::overlay_check`]. Add-ons and standalone games have no such
 //! override.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::{Located, Recipe};
+use crate::mobile_base::is_ui_overlay;
 use crate::pack::find_path;
 
 /// What launch protection finds for a pinned overlay.
@@ -32,15 +34,48 @@ impl Located {
         let Some(root) = self.root.as_deref() else {
             return OverlayCheck::NotFound;
         };
-        if self.complete() {
+        // A UI-only overlay (`c2-pc mobile-ui`) carries no `_RES.TXT`: its
+        // marker stands for the game's rules. Its listed files are checked
+        // by hash like any other, and a file it does not list is a
+        // difference too, since every file in it is merged into the game.
+        let ui_only = is_ui_overlay(root);
+        if self.complete() && !(ui_only && !self.unlisted_files(root).is_empty()) {
             OverlayCheck::Matches(root)
-        } else if !find_path(root, "HUNTDAT/_RES.TXT").is_some_and(|f| f.is_file()) {
+        } else if !ui_only && !find_path(root, "HUNTDAT/_RES.TXT").is_some_and(|f| f.is_file()) {
             OverlayCheck::NotFound
         } else if self.given {
             OverlayCheck::Differs(root)
         } else {
             OverlayCheck::NotGiven(root)
         }
+    }
+
+    /// The data files in `root` (lower case, from the game folder) that the
+    /// entry does not list.
+    pub(super) fn unlisted_files(&self, root: &Path) -> Vec<String> {
+        fn walk(dir: &Path, rel: &str, listed: &BTreeSet<String>, out: &mut Vec<String>) {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                let rel = if rel.is_empty() {
+                    name
+                } else {
+                    format!("{rel}/{name}")
+                };
+                if e.path().is_dir() {
+                    walk(&e.path(), &rel, listed, out);
+                } else if crate::detect::is_data(&rel) && !listed.contains(&rel) {
+                    out.push(rel);
+                }
+            }
+        }
+        let listed: BTreeSet<String> = self.ok.keys().map(|k| k.to_ascii_lowercase()).collect();
+        let mut out = Vec::new();
+        walk(root, "", &listed, &mut out);
+        out.sort();
+        out
     }
 
     /// The folder to copy over the game for this pinned overlay, or why
@@ -52,11 +87,19 @@ impl Located {
         match self.overlay_check() {
             OverlayCheck::Matches(root) => Ok(root),
             OverlayCheck::Differs(root) if accept => Ok(root),
-            OverlayCheck::Differs(_) => Err(format!(
-                "Overlay '{id}' isn't as the recipe pins it ({} missing, {} different). Use the release it names (get it from {url}), or pass --accept-overlay {id} to use this folder anyway.",
-                self.missing.len(),
-                self.mismatched.len()
-            )),
+            OverlayCheck::Differs(root) => {
+                let extra = self.unlisted_files(root).len();
+                let extra = if extra > 0 && is_ui_overlay(root) {
+                    format!(", {extra} not pinned")
+                } else {
+                    String::new()
+                };
+                Err(format!(
+                    "Overlay '{id}' isn't as the recipe pins it ({} missing, {} different{extra}). Use the release it names (get it from {url}), or pass --accept-overlay {id} to use this folder anyway.",
+                    self.missing.len(),
+                    self.mismatched.len()
+                ))
+            }
             OverlayCheck::NotGiven(root) => Err(format!(
                 "Overlay '{id}' is missing or doesn't match (get it from {url}). {} was found by searching: to use it anyway, pass --mods {id}=FOLDER and --accept-overlay {id}.",
                 root.display()

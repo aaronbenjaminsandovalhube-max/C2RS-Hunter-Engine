@@ -17,6 +17,8 @@ const USAGE: &str = "usage:
   c2-pc mobile <APK> --base <GAME_DIR> [--overlay DIR]... --out <DIR>   (the mobile game's animals as add-ons)
   c2-pc mobile <APK> --values                                         (its tuning values)
   c2-pc mobile-base <APK> --out <DIR>   (the APK rebuilt as a game folder; so far areas, animals, weapons)
+  c2-pc mobile-ui <APK> --out <DIR>     (the phone's menus and touch art alone, as an overlay for a PC game on Android)
+  c2-pc mobile-ui --digest <DIR>        (an overlay folder's digest, as pinned)
   c2-pc iceage <ICE_AGE_DIR> --base <GAME_DIR> [--overlay DIR]... --out <DIR>
                                         (Ice Age's animals and areas as add-ons beside C2's)
   c2-pc combine <GAME_DIR>... --base <GAME_DIR> --overlay <ME_DIR> [--mod DIR]... [--ambients tied|random] --out <DIR>
@@ -90,6 +92,7 @@ const VALUE_FLAGS: &[&str] = &[
     "mod",
     "base",
     "out",
+    "digest",
     "data",
     "recipe",
     "mods",
@@ -409,6 +412,34 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
         for w in built.weapons {
             println!("weapon: {w}");
         }
+        for n in built.notes {
+            println!("note: {n}");
+        }
+        return Ok(());
+    }
+    if cmd == "mobile-ui" {
+        if let Some(dir) = o.value("digest") {
+            println!(
+                "{}",
+                c2_mods::mobile_base::overlay_digest(std::path::Path::new(dir))?
+            );
+            return Ok(());
+        }
+        let apk = o
+            .positional
+            .first()
+            .context("c2-pc mobile-ui <APK> --out DIR")?;
+        let out = PathBuf::from(o.value("out").context("--out DIR")?);
+        let built = c2_mods::mobile_base::build_ui(std::path::Path::new(apk), &out)?;
+        println!(
+            "{} sprites kept, {} per-item sprites left out, {} files in {}",
+            built.sprites,
+            built.dropped,
+            built.files,
+            out.display()
+        );
+        println!("source: {}", built.source);
+        println!("digest: {}", built.digest);
         for n in built.notes {
             println!("note: {n}");
         }

@@ -3,11 +3,36 @@
 use super::load_lists::Lists;
 use super::*;
 
+/// `--mobile-menu`: the phone's menus are asked for.
+fn asks_phone_menus() -> bool {
+    MOBILE_MENU.get().copied().unwrap_or(false)
+}
+
+/// Whether the menus are the phone's, given the menu frames' folder `dir`:
+/// a game with no PC frames (built from the APK) always; one with frames
+/// only when `asked`.
+fn wants_phone_menus(dir: &Path, asked: bool) -> bool {
+    asked || find_file(dir, "MENUM.TGA").is_none()
+}
+
+/// Whether the phone's kit makes Survival an offered mode. A game built
+/// from the APK offers it (the phone has its own Survive mode). The UI-only
+/// overlay (`HUNTDAT/MOBILE/phone-ui.txt`) over another game does not:
+/// there it follows that game's own offer (`--offer-survival`, the
+/// instance's `survival` rule).
+fn forces_survival(game_dir: &Path, huntdat: &Path) -> bool {
+    let Some(mobile) = find_file(huntdat, "MOBILE") else {
+        return false;
+    };
+    let overlay = find_file(&mobile, "phone-ui.txt").is_some();
+    !overlay || find_file(game_dir, c2_mods::mobile_base::SOURCE_APK).is_some()
+}
+
 impl Menu {
     /// `game_dir`: the install (or its `HUNTDAT`). `player`: sign straight in
     /// as this hunter (back from a hunt).
     pub fn new(gpu: &Gpu, game_dir: &Path, player: Option<i32>) -> Result<Self> {
-        Self::build(gpu, game_dir, player, None)
+        Self::build(gpu, game_dir, player, None, asks_phone_menus())
     }
 
     /// The options screen alone, opened over a hunt (`hunt_view::settings`):
@@ -21,14 +46,21 @@ impl Menu {
         room: &Save,
         pc: PcSettings,
     ) -> Result<Self> {
-        Self::build(gpu, game_dir, Some(room.reg_number), Some((room, pc)))
+        Self::build(
+            gpu,
+            game_dir,
+            Some(room.reg_number),
+            Some((room, pc)),
+            asks_phone_menus(),
+        )
     }
 
-    fn build(
+    pub(super) fn build(
         gpu: &Gpu,
         game_dir: &Path,
         player: Option<i32>,
         hunt: Option<(&Save, PcSettings)>,
+        phone_menus: bool,
     ) -> Result<Self> {
         let settings_only = hunt.is_some();
         let (game_dir, huntdat) = match find_file(game_dir, "HUNTDAT") {
@@ -42,7 +74,7 @@ impl Menu {
         let rules = crate::instance_rules::load(&huntdat);
         let survival_offered = OFFER_SURVIVAL.get().copied().unwrap_or(false)
             || rules.survival
-            || find_file(&huntdat, "MOBILE").is_some();
+            || forces_survival(&game_dir, &huntdat);
         let dir = find_file(&huntdat, "MENU").unwrap_or_else(|| huntdat.join("MENU"));
         let mut hud = Hud::new(gpu);
         // The style's frames where it has them (else the game's).
@@ -67,14 +99,21 @@ impl Menu {
         // art and has no PC frames: its menus are drawn as the phone's,
         // also when `--menu-art` names a folder without frames (the APK's
         // own, picked as "Original": the PC boards would be black).
-        let kit = (art == dir && find_file(&dir, "MENUM.TGA").is_none())
+        // A PC game with the phone's kit over it (the UI-only overlay,
+        // `c2-pc mobile-ui`) has its own frames: it plays with the phone's
+        // menus only when they are asked for (`--mobile-menu`, as the
+        // Android app does), never by the kit's presence alone.
+        let kit = (art == dir && wants_phone_menus(&dir, phone_menus))
             .then(|| kit::Kit::load(&huntdat, &mut hud, gpu))
             .flatten();
-        // The options offer rifle sway only to an APK-based game.
-        crate::instance_rules::set_apk_base(kit.is_some());
+        // The options offer rifle sway only to a game with the phone's kit.
+        crate::instance_rules::set_phone_kit(kit.is_some());
         let mut kit_loading = None;
         let mut more_board = Board::default();
-        let survive = true;
+        // The phone's Survive button follows the game's own offer: a game built
+        // from the APK has it, a PC game with the UI-only overlay only when
+        // its instance does (`forces_survival`).
+        let survive = survival_offered;
         let (main, stats_board, quit_board, reg, waiver, delete, options, credits) = match &kit {
             Some(k) => {
                 let b = k.boards(&mut hud, gpu, &game_title(&huntdat), survive);
@@ -134,9 +173,7 @@ impl Menu {
             p.score = p.score.max(start);
         }
         let signed_in = player.and_then(|r| players.iter().position(|p| p.reg_number == r));
-        let mobile = (!settings_only
-            && (MOBILE_MENU.get().copied().unwrap_or(false) || kit.is_some()))
-        .then(|| {
+        let mobile = (!settings_only && (phone_menus || kit.is_some())).then(|| {
             let mut art = mobile::Art::new(&mut hud, gpu);
             art.kit = kit.as_ref().map(|k| {
                 let pics = |i: usize| {
@@ -289,5 +326,81 @@ impl Menu {
             }
         }
         self.fit_scroll();
+    }
+}
+
+#[cfg(test)]
+mod gate_tests {
+    use super::*;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let d = std::env::temp_dir().join(format!("c2-gate-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).expect("scratch");
+            Self(d)
+        }
+
+        fn put(&self, rel: &str) {
+            let p = self.0.join(rel);
+            std::fs::create_dir_all(p.parent().expect("parent")).expect("mkdir");
+            std::fs::write(p, b"x").expect("write");
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_pc_game_has_the_phone_menus_only_when_asked() {
+        let pc = Scratch::new("pc");
+        pc.put("HUNTDAT/MENU/MENUM.TGA");
+        let menu = pc.0.join("HUNTDAT/MENU");
+        assert!(
+            !wants_phone_menus(&menu, false),
+            "unchanged without the flag"
+        );
+        assert!(wants_phone_menus(&menu, true));
+    }
+
+    #[test]
+    fn a_game_without_pc_frames_always_has_the_phone_menus() {
+        let apk = Scratch::new("apk");
+        apk.put("HUNTDAT/MOBILE/SPRITES.CFG");
+        std::fs::create_dir_all(apk.0.join("HUNTDAT/MENU")).expect("mkdir");
+        let menu = apk.0.join("HUNTDAT/MENU");
+        assert!(
+            wants_phone_menus(&menu, false),
+            "a full APK game, as before"
+        );
+        assert!(wants_phone_menus(&menu, true));
+    }
+
+    #[test]
+    fn the_overlay_does_not_make_survival_an_offered_mode() {
+        let huntdat = |s: &Scratch| s.0.join("HUNTDAT");
+        // No kit: nothing forced.
+        let pc = Scratch::new("surv-pc");
+        pc.put("HUNTDAT/_RES.TXT");
+        assert!(!forces_survival(&pc.0, &huntdat(&pc)));
+        // A game built from the APK: the phone's Survive mode is offered.
+        let apk = Scratch::new("surv-apk");
+        apk.put("HUNTDAT/MOBILE/SPRITES.CFG");
+        apk.put("from-apk.txt");
+        assert!(forces_survival(&apk.0, &huntdat(&apk)));
+        // A PC game with the UI-only overlay: it follows the game's own rule.
+        let ui = Scratch::new("surv-ui");
+        ui.put("HUNTDAT/_RES.TXT");
+        ui.put("HUNTDAT/MOBILE/SPRITES.CFG");
+        ui.put("HUNTDAT/MOBILE/phone-ui.txt");
+        assert!(!forces_survival(&ui.0, &huntdat(&ui)));
+        // The overlay over a game built from the APK changes nothing there.
+        ui.put("from-apk.txt");
+        assert!(forces_survival(&ui.0, &huntdat(&ui)));
     }
 }

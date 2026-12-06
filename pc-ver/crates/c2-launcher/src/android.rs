@@ -110,6 +110,27 @@ pub fn validate_base(base: &Path) -> Result<(), String> {
     }
 }
 
+/// Shown when no game layer of an instance has the phone's kit.
+pub const UI_OVERLAY_PROBLEM: &str = "Please use the Android APK as an overlay. This game has no \
+    phone menus or touch screen art, so the app would offer only the DHC OS terminal. Your own \
+    Android APK (Carnivores: Dinosaur Hunter or Ice Age) gives it the phone's menus and touch \
+    controls, with the game's own animals, weapons and maps unchanged.";
+
+/// Whether the game folder `dir` has the phone's kit (`HUNTDAT/MOBILE`).
+pub fn has_phone_kit(dir: &Path) -> bool {
+    crate::config::find_ci(dir, "HUNTDAT")
+        .and_then(|h| crate::config::find_ci(&h, "MOBILE"))
+        .is_some_and(|m| m.is_dir())
+}
+
+/// Why an instance made of `layers` (its base game, then overlays in
+/// order) would reach the app without the phone's menus, if it would: no
+/// layer has the kit, which the app takes for the cue to offer the DHC OS
+/// terminal only. A UI-only overlay (`c2-pc mobile-ui`) is the remedy.
+pub fn phone_kit_problem(layers: &[PathBuf]) -> Option<&'static str> {
+    (!layers.iter().any(|l| has_phone_kit(l))).then_some(UI_OVERLAY_PROBLEM)
+}
+
 /// Writes `out`: `c2rs.apk` and `files/` (`game/` from the merged `game`,
 /// with the base's APK marker and Survive waves, and `balance.toml`).
 pub fn package(
@@ -371,6 +392,31 @@ mod tests {
         assert!(package(&game, &base, &apk, None, false, PACKAGE, &out).is_err());
         let steps = install_steps(Path::new("adb"), &out, PACKAGE);
         assert_eq!(steps.len(), 6);
+    }
+
+    /// A PC game with the UI-only overlay merged over it: the package keeps
+    /// the kit (the app takes `HUNTDAT/MOBILE` for the cue to use the
+    /// phone's menus) and never claims the game was built from an APK.
+    #[test]
+    fn a_pc_game_with_the_ui_overlay_keeps_its_kit_and_gains_no_apk_marker() {
+        let t = crate::publish::tests::Temp::new();
+        let (base, game) = (t.0.join("base"), t.0.join("merged"));
+        fs::create_dir_all(base.join("HUNTDAT")).unwrap();
+        fs::create_dir_all(game.join("HUNTDAT/MOBILE")).unwrap();
+        fs::write(game.join("HUNTDAT/_RES.TXT"), "synthetic").unwrap();
+        fs::write(game.join("HUNTDAT/MOBILE/SPRITES.CFG"), "").unwrap();
+        fs::write(game.join(c2_mods::mobile_base::UI_MARKER), "marker").unwrap();
+        let apk = t.0.join("engine.apk");
+        fs::write(&apk, b"PK\x03\x04rest").unwrap();
+        let out = t.0.join("out/instance");
+        assert!(phone_kit_problem(std::slice::from_ref(&base)).is_some());
+        assert!(phone_kit_problem(&[base.clone(), game.clone()]).is_none());
+        package(&game, &base, &apk, None, false, PACKAGE, &out).unwrap();
+        let shipped = out.join("files/game");
+        assert!(has_phone_kit(&shipped));
+        assert!(shipped.join(c2_mods::mobile_base::UI_MARKER).is_file());
+        assert!(!shipped.join(c2_mods::mobile_base::SOURCE_APK).exists());
+        assert!(!shipped.join(c2_mods::mobile::MOBILE_SURVIVAL).exists());
     }
 
     #[test]

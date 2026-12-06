@@ -92,17 +92,18 @@ pub const RIFLE_SWAY: &str = "Rifle sway";
 /// APK-based game.
 pub const AMMO_COUNT: &str = "Ammo as count (6/6)";
 
-static APK_BASE: AtomicBool = AtomicBool::new(false);
+static PHONE_KIT: AtomicBool = AtomicBool::new(false);
 
-/// Records whether the game loaded is built from the Android APK (it has
-/// the phone's `HUNTDAT/MOBILE` kit), which decides what the options offer.
-pub fn set_apk_base(on: bool) {
-    APK_BASE.store(on, Ordering::Relaxed);
+/// Records whether the game loaded plays with the phone's kit
+/// (`HUNTDAT/MOBILE`: a game built from the Android APK, or any game with
+/// the UI-only overlay over it), which decides what the options offer.
+pub fn set_phone_kit(on: bool) {
+    PHONE_KIT.store(on, Ordering::Relaxed);
 }
 
-/// Whether the game is built from the Android APK.
-pub fn apk_base() -> bool {
-    APK_BASE.load(Ordering::Relaxed)
+/// Whether the game plays with the phone's kit (see [`set_phone_kit`]).
+pub fn phone_kit() -> bool {
+    PHONE_KIT.load(Ordering::Relaxed)
 }
 
 /// Whether the aim sways in a game with (`kit`: an APK base) or without
@@ -191,7 +192,7 @@ pub fn lock_of(label: &str) -> Option<Lock> {
 
 /// Whether the options row labelled `label` is hidden (its setting fixed).
 pub fn hides(label: &str) -> bool {
-    hides_with(label, apk_base(), &get())
+    hides_with(label, phone_kit(), &get())
 }
 
 /// [`hides`] for a game built from the APK (`apk`) or not, under rules `r`.
@@ -234,7 +235,7 @@ mod tests {
         assert!(!sways(true, &off) && sways(true, &on));
         // The row appears only in an APK base (this test leaves the global
         // alone: the options tests run beside it).
-        assert!(!apk_base() || !hides(RIFLE_SWAY));
+        assert!(!phone_kit() || !hides(RIFLE_SWAY));
         assert!(!hides_with(RIFLE_SWAY, true, &Rules::default()));
         assert!(hides_with(RIFLE_SWAY, false, &Rules::default()));
     }

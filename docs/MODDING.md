@@ -816,6 +816,13 @@ are then add-ons over the combined game, and patches apply to it:
 cargo run --release -p c2-pc -- recipe new ADDON... --base ../source/c2-original --overlay "PATH/Carnivores 2" --standalone GAME_DIR... --id my-pack --out my-pack.toml
 cargo run --release -p c2-pc -- recipe build my-pack.toml --base ../source/c2-original --mods DOWNLOADS --out DIR
 ```
+An overlay made by `c2-pc mobile-ui YOUR.apk --out DIR` (the phone's menu and touch
+art for Android, no `_RES.TXT`; see [`android-ver/README.md`](../android-ver/README.md))
+is pinned the same way. Its marker, `HUNTDAT/MOBILE/phone-ui.txt`, stands for the rules
+file; every file in it is pinned, and a file the recipe does not list is refused like a
+changed one (`--accept-overlay ID` accepts the folder given for it). `c2-pc mobile-ui
+--digest DIR` prints a digest of the whole folder (the same on every machine for the same APK).
+
 `--mods DOWNLOADS` holds each download in a folder of its own; the overlay
 comes from the recipe. `--mods` can be given more than once, and
 `--mods ID=FOLDER` names the folder of one entry (`ID` its id) so nothing

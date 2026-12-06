@@ -11,9 +11,15 @@ use crate::gpu::{Frame, Target};
 use crate::scene::{render, Scene};
 use crate::settings::PcSettings;
 
-/// A scratch data folder (the process keeps the first one it is given).
+/// A scratch data folder of this test's own (empty, so what an earlier
+/// test saved is not in it).
 fn isolated() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("c2-hunt-settings-{}", std::process::id()));
+    let who = std::thread::current()
+        .name()
+        .unwrap_or("t")
+        .replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("c2-{who}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     crate::save::isolate(dir);
     let data = crate::save::data_dir();
     std::fs::create_dir_all(&data).expect("scratch folder");

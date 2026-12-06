@@ -23,13 +23,30 @@ static NO_IMPORT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 /// Keeps this run's player data in `dir` and imports no game folder's saves,
 /// so nothing of any player's is read or written (`c2-pc regress`).
 pub fn isolate(dir: PathBuf) {
-    let _ = DATA_DIR.set(dir);
-    let _ = NO_IMPORT.set(());
+    // Tests share one process and each run on a thread of their own: the
+    // first folder a process-wide setting got would be every later test's.
+    #[cfg(test)]
+    TEST_DIR.with(|d| *d.borrow_mut() = Some(dir));
+    #[cfg(not(test))]
+    {
+        let _ = DATA_DIR.set(dir);
+        let _ = NO_IMPORT.set(());
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// This test thread's own data folder ([`isolate`]).
+    static TEST_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Per-user data directory: `$XDG_DATA_HOME/c2rs` (`~/.local/share/c2rs`),
 /// `%APPDATA%\c2rs` on Windows, `~/Library/Application Support/c2rs` on macOS.
 pub fn data_dir() -> PathBuf {
+    #[cfg(test)]
+    if let Some(d) = TEST_DIR.with(|d| d.borrow().clone()) {
+        return d;
+    }
     if let Some(d) = DATA_DIR.get() {
         return d.clone();
     }
@@ -108,6 +125,10 @@ fn find_saves(dir: &Path) -> Vec<(i32, PathBuf)> {
 
 /// First run: copy the game's saves into our data dir.
 fn import(game_dir: &Path) {
+    #[cfg(test)]
+    if TEST_DIR.with(|d| d.borrow().is_some()) {
+        return;
+    }
     if NO_IMPORT.get().is_some() || INSTANCE.get().is_some() || !find_saves(&saves_dir()).is_empty()
     {
         return;

@@ -28,6 +28,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Native scene review | `tools/scene-review-original.py` | A kept audit work folder, Wine | No | No |
 | Render repeat | `cargo test -p c2-pc render_passes_repeat -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
 | Hunt end | `cargo test -p c2-pc a_hunts_end_in_both_looks -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
+| Hunt view GPU suite | `cargo test -p c2-pc hunt_view:: -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`; includes hidden HUD and a made-up phone kit) | Carnivores 2, GPU, symlinks | No | No |
 | Menu parity | `c2-regress menu-parity` | Game data, GPU | No | No |
 | Pack check and memory plan | `c2-cook --check PACK`, `--plan PACK` | A cooked pack | No | No |
 | Predation bench | `c2-parity predation`; `android-ver/bench-predation.sh` | Game data; adb and the NDK for Android | No | No |

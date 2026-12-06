@@ -20,6 +20,7 @@ fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
         return;
     };
     let dir = std::env::temp_dir().join(format!("c2-hide-hud-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     crate::save::isolate(dir);
     std::fs::create_dir_all(crate::save::data_dir()).expect("scratch folder");
     let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
@@ -33,21 +34,29 @@ fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
         gpu.read_rgba(texture).expect("pixels")
     };
     // The hint bar and the ammunition are the HUD in the plain look.
-    let mut v = load_view(&gpu, &game, 0, true);
+    // The seed and the frozen render clock (the water and sky read the wall
+    // clock otherwise) make a frame exactly repeatable.
+    let still = |dhc: i32| {
+        let mut v = load_view(&gpu, &game, dhc, true);
+        v.view.capture = Some((1000, false));
+        v
+    };
+    let mut v = still(0);
     v.setup.pc.hints = 1;
     wait(&mut v, &gpu, 1.0);
     let shown = pixels(&mut v);
-    let again = pixels(&mut v);
+    assert_eq!(shown, pixels(&mut v), "a frame repeats exactly");
+    let mut base = still(0);
+    base.setup.pc.hints = 1;
+    wait(&mut base, &gpu, 1.0);
+    assert_eq!(shown, pixels(&mut base), "a second hunt, the same frame");
     v.setup.pc.hide_hud = 1;
     assert!(v.hud_hidden());
     let hidden = pixels(&mut v);
-    // The world moves between frames (water, light): the HUD's pixels are
-    // what the difference holds beyond that.
-    assert!(
-        differing(&shown, &hidden) > 2 * differing(&shown, &again),
-        "the HUD is gone"
-    );
+    assert!(differing(&shown, &hidden) > 0, "the HUD is gone");
+    // Switched off again, the frame is the baseline's, pixel for pixel.
     v.setup.pc.hide_hud = 0;
+    assert_eq!(shown, pixels(&mut v), "off leaves the rendering unchanged");
     // The menu: Escape opens the exit prompt, which still draws.
     v.setup.pc.hide_hud = 1;
     step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
@@ -56,7 +65,7 @@ fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
     assert_ne!(prompt, hidden, "the prompt draws over a hidden HUD");
 
     // DHC OS: its field menu opens too.
-    let mut v = load_view(&gpu, &game, 1, true);
+    let mut v = still(1);
     v.setup.pc.hide_hud = 1;
     wait(&mut v, &gpu, 1.0);
     let hidden = pixels(&mut v);

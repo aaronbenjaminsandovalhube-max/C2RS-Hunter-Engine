@@ -27,11 +27,20 @@ impl HuntView {
         let [lx, ly] = pad.look;
         mouse.0 += lx * lx.abs() * PAD_LOOK * dt;
         mouse.1 -= ly * ly.abs() * PAD_LOOK * dt;
+        // The touch stick is analogue: past its dead zone it pushes, and
+        // `limit_touch_walk` holds the speed to its share.
+        let touch = stick::walk(self.touch.axes.unwrap_or_default());
         Controls {
-            forward: held(k.forward) || wy > PAD_STEP,
-            backward: held(k.backward) || wy < -PAD_STEP,
-            strafe_left: held(k.strafe_left) || (strafe && held(k.left)) || wx < -PAD_STEP,
-            strafe_right: held(k.strafe_right) || (strafe && held(k.right)) || wx > PAD_STEP,
+            forward: held(k.forward) || wy > PAD_STEP || touch.fwd > 0.0,
+            backward: held(k.backward) || wy < -PAD_STEP || touch.fwd < 0.0,
+            strafe_left: held(k.strafe_left)
+                || (strafe && held(k.left))
+                || wx < -PAD_STEP
+                || touch.side < 0.0,
+            strafe_right: held(k.strafe_right)
+                || (strafe && held(k.right))
+                || wx > PAD_STEP
+                || touch.side > 0.0,
             turn_left: !strafe && held(k.left),
             turn_right: !strafe && held(k.right),
             look_up: held(k.up),
@@ -69,6 +78,32 @@ impl HuntView {
         if let Some(cycle) = &mut self.view.area.cycle {
             cycle.advance(self.hunt.real_time.wrapping_sub(before) as u32);
         }
+        self.limit_touch_walk();
+    }
+
+    /// The touch stick's analogue speed: after a tick the hunter's walking
+    /// speeds are held to the stick's share of the top speed (`stick`).
+    /// Not while swimming or diving (the engine's other top speeds) and not
+    /// without a held stick, so keys, pads and the engine's rules are as
+    /// they were.
+    fn limit_touch_walk(&mut self) {
+        let Some(push) = self.touch.axes else { return };
+        let w = stick::walk(push);
+        let h = &mut self.hunt;
+        let p = &mut h.player;
+        if p.swim || p.underwater {
+            return;
+        }
+        // The run's conditions, as the engine's (`Game::tick`).
+        let can_run = h.weapons.state == c2_core::game::WeaponState::Hidden
+            || h.weapons.mee().is_some_and(|m| m.can_run);
+        let top = if self.touch.run && can_run && p.head_y == c2_core::player::HEAD_STAND {
+            0.7
+        } else {
+            0.3
+        };
+        p.vspeed = stick::limit(p.vspeed, w.fwd, top);
+        p.sspeed = stick::limit(p.sspeed, w.side, top);
     }
 
     /// A new hunt asked for: the one given up is recorded first.

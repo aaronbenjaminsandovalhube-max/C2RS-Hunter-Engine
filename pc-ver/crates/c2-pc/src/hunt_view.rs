@@ -62,6 +62,7 @@ mod screens;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
+mod stick;
 mod survival_hud;
 mod touch;
 #[cfg(test)]

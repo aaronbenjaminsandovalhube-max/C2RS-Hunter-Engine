@@ -47,6 +47,8 @@ pub(super) struct Touch {
     pick_lifted: Option<(f32, f32)>,
     /// A tap with the picker open (not by holding).
     pick_tap: Option<(f32, f32)>,
+    /// The stick's push (right, forward), each -1..1, while a finger holds it.
+    pub(super) axes: Option<[f32; 2]>,
     /// The stick pushed all the way.
     pub(super) run: bool,
     /// The last call by touch (the ring spreading from its button).
@@ -259,13 +261,15 @@ impl HuntView {
         let r = lay.geom.stick_travel();
         self.touch.knob = (0.0, 0.0);
         self.touch.run = false;
+        self.touch.axes = None;
         if let Some(f) = finger(self.touch.stick) {
             let (dx, dy) = (f.at.0 - sx, f.at.1 - sy);
             let len = dx.hypot(dy);
             let k = if len > r { r / len } else { 1.0 };
             self.touch.knob = (dx * k, dy * k);
-            pad.walk = [dx * k / r, -dy * k / r];
-            self.touch.run = len >= r * 0.92;
+            let push = [dx * k / r, -dy * k / r];
+            self.touch.axes = Some(push);
+            self.touch.run = stick::runs(push);
         }
         let mut look = (0.0, 0.0);
         if let Some((id, last)) = self.touch.look {

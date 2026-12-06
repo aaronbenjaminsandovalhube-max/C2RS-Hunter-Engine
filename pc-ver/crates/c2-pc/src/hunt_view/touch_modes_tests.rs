@@ -218,3 +218,49 @@ fn the_touch_look_follows_its_speed_and_inversion_and_not_the_mouse() {
     m.mouse_delta = (10.0, 5.0);
     assert_eq!(read(&mut v, m).mouse_delta, (10.0, 5.0));
 }
+
+/// The stick's push `up` of its travel (forward), held for a second;
+/// the hunter's forward speed after it.
+fn speed_with(rig: &Rig, up: f32) -> f32 {
+    let mut v = rig.view(|_| {});
+    let g = v.touch_geom();
+    let (x, y, _) = g.stick();
+    let at = (x, y - g.stick_travel() * up);
+    step(&mut v, &rig.gpu, 0.1, tap(at));
+    for _ in 0..10 {
+        step(&mut v, &rig.gpu, 0.1, held(at));
+    }
+    v.hunt.player.vspeed
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_touch_stick_walks_in_proportion_and_runs_at_full_push() {
+    let Some(rig) = Rig::new("analogue_stick") else {
+        return;
+    };
+    let (still, soft, half, full, run) = (
+        speed_with(&rig, 0.0),
+        speed_with(&rig, 0.3),
+        speed_with(&rig, 0.55),
+        speed_with(&rig, 0.9),
+        speed_with(&rig, 1.0),
+    );
+    assert_eq!(still, 0.0);
+    assert!(
+        soft > 0.02 && soft < half && half < full,
+        "{soft} {half} {full}"
+    );
+    assert!((full - 0.3).abs() < 0.02, "full walking speed: {full}");
+    assert!(run > 0.6, "the run: {run}");
+    // Keys are as they were: full walking speed with no stick.
+    let mut v = rig.view(|_| {});
+    for _ in 0..10 {
+        step(&mut v, &rig.gpu, 0.1, super::view_tests::key(KeyCode::KeyW));
+    }
+    assert!(
+        (v.hunt.player.vspeed - 0.3).abs() < 0.01,
+        "{}",
+        v.hunt.player.vspeed
+    );
+}

@@ -512,7 +512,7 @@ impl HuntView {
 pub(super) fn dot_sprites(hud: &Hud, screen: (u32, u32)) -> Vec<Sprite> {
     let side = (screen.1 as f32 / 180.0).round().max(3.0) as u32;
     let fit = |n: u32, total: u32| {
-        if (total.wrapping_sub(n)) % 2 == 0 {
+        if (total ^ n) & 1 == 0 {
             n
         } else {
             n + 1

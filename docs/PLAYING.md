@@ -328,6 +328,16 @@ replaces another file; each folder keeps the 10 newest complete ones.
   no mod marks do not appear. Picked animals stay green, tracker hits keep their colour, and
   animals a mod marks to show keep the mod's colour. On, unmarked huntable animals (and picked
   ones a mod hides) show as blue dots.
+- **Crosshair dot** (Options > Game, off by default; PC and Android, every look): a small light dot
+  with a dark rim at the exact middle of the view. It belongs to the HUD, so Hide HUD hides it, and
+  the binoculars, scope, map, pickers and menus have none.
+- **Touch layout** (Options > Game, only in a game with the phone's art; touch only): **lefty layout**
+  mirrors the controls (stick and fire to the right, call and weapon to the left, compass to the
+  right); **fire button** is Left (default; replaces the binoculars button), Tap lower screen (a quick
+  tap fires) or On weapon (the button sits at the weapon in the middle of the screen); **tap to jump**
+  makes a quick tap on the look area jump; **look speed** (half to twice, middle is the default) and
+  **invert look** apply to a finger drag only, never to the mouse. The move stick is analogue: walking
+  speed follows the push, running from a full push.
 - **Bounded fleeing** (Options > Video, off by default; experimental on 3DS, where it is in the
   hunt options, and on Wii U, in Settings; in VR, `c2-vr play GAME --bounded-flee`): scared
   animals keep to the map and run clear of cliffs and water (fish keep to water of their depth)

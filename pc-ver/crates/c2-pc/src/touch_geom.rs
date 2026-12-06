@@ -93,7 +93,7 @@ impl Geom {
     }
 
     /// Screen x for `d` pixels in from `edge`.
-    pub fn from_edge(&self, edge: Edge, d: f32) -> f32 {
+    pub fn inset_from(&self, edge: Edge, d: f32) -> f32 {
         match edge {
             Edge::Left => d,
             Edge::Right => self.sw - d,
@@ -102,7 +102,7 @@ impl Geom {
 
     /// A rectangle `d0..d1` in from `edge`, rows `y0..y1`.
     fn band(&self, edge: Edge, (d0, d1): (f32, f32), (y0, y1): (f32, f32)) -> Rect {
-        let (a, b) = (self.from_edge(edge, d0), self.from_edge(edge, d1));
+        let (a, b) = (self.inset_from(edge, d0), self.inset_from(edge, d1));
         (a.min(b), y0, (a - b).abs(), y1 - y0)
     }
 
@@ -148,7 +148,7 @@ impl Geom {
     /// middle.
     pub fn compass(&self) -> Rect {
         let (w, h) = (self.sh * 0.22, self.sh * 0.22 * 0.594);
-        let cx = self.from_edge(self.compass_edge(), self.sh * 0.139);
+        let cx = self.inset_from(self.compass_edge(), self.sh * 0.139);
         (cx - w / 2.0, self.sh * 0.115 - h / 2.0, w, h)
     }
 
@@ -160,20 +160,20 @@ impl Geom {
 
     /// The fire (or binoculars) button, on the small hexagon.
     pub fn fire(&self) -> Circle {
-        let x = self.from_edge(self.compass_edge(), self.sh * 0.105);
+        let x = self.inset_from(self.compass_edge(), self.sh * 0.105);
         (x, self.sh * 0.345, self.button())
     }
 
     /// The call button, on the large hexagon.
     pub fn call(&self) -> Circle {
-        let x = self.from_edge(self.call_edge(), self.sh * 0.135);
+        let x = self.inset_from(self.call_edge(), self.sh * 0.135);
         (x, self.sh * 0.12, self.button())
     }
 
     /// The weapon button, on the small hexagon (nearer the edge than the
     /// call).
     pub fn weapon(&self) -> Circle {
-        let x = self.from_edge(self.call_edge(), self.sh * 0.105);
+        let x = self.inset_from(self.call_edge(), self.sh * 0.105);
         (x, self.sh * 0.345, self.button())
     }
 
@@ -184,7 +184,7 @@ impl Geom {
     pub fn stick(&self) -> Circle {
         let edge = self.compass_edge();
         (
-            self.from_edge(edge, self.sh * 0.22),
+            self.inset_from(edge, self.sh * 0.22),
             self.sh * 0.70,
             self.sh * 0.384,
         )

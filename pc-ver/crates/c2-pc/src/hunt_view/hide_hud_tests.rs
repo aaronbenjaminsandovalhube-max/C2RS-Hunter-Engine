@@ -1,0 +1,67 @@
+//! The hidden HUD (`PcSettings::hide_hud`) through the real view, on the
+//! user's own game: with it off the frame is as ever, with it on the HUD's
+//! layers are gone and the way to the menu is still there. Draws nothing to
+//! a window. Needs `C2_ORIGINAL_DIR` and a GPU.
+
+use super::view_tests::{key, load_view, step, wait, SIZE};
+use super::*;
+use crate::gpu::{Frame, Target};
+use crate::scene::render;
+
+/// How many pixels differ.
+fn differing(a: &[u8], b: &[u8]) -> usize {
+    a.chunks(4).zip(b.chunks(4)).filter(|(x, y)| x != y).count()
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
+    let Some(game) = std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from) else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("c2-hide-hud-{}", std::process::id()));
+    crate::save::isolate(dir);
+    std::fs::create_dir_all(crate::save::data_dir()).expect("scratch folder");
+    let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
+    let Target::Offscreen { texture } = &target else {
+        panic!("an offscreen target");
+    };
+    let frame = Frame::new(&gpu, SIZE);
+    let picture = texture.create_view(&Default::default());
+    let pixels = |v: &mut HuntView| {
+        render(&gpu, v, &picture, &frame);
+        gpu.read_rgba(texture).expect("pixels")
+    };
+    // The hint bar and the ammunition are the HUD in the plain look.
+    let mut v = load_view(&gpu, &game, 0, true);
+    v.setup.pc.hints = 1;
+    wait(&mut v, &gpu, 1.0);
+    let shown = pixels(&mut v);
+    let again = pixels(&mut v);
+    v.setup.pc.hide_hud = 1;
+    assert!(v.hud_hidden());
+    let hidden = pixels(&mut v);
+    // The world moves between frames (water, light): the HUD's pixels are
+    // what the difference holds beyond that.
+    assert!(
+        differing(&shown, &hidden) > 2 * differing(&shown, &again),
+        "the HUD is gone"
+    );
+    v.setup.pc.hide_hud = 0;
+    // The menu: Escape opens the exit prompt, which still draws.
+    v.setup.pc.hide_hud = 1;
+    step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
+    assert!(v.hunt.show_exit());
+    let prompt = pixels(&mut v);
+    assert_ne!(prompt, hidden, "the prompt draws over a hidden HUD");
+
+    // DHC OS: its field menu opens too.
+    let mut v = load_view(&gpu, &game, 1, true);
+    v.setup.pc.hide_hud = 1;
+    wait(&mut v, &gpu, 1.0);
+    let hidden = pixels(&mut v);
+    step(&mut v, &gpu, 0.1, key(KeyCode::Escape));
+    assert!(v.dialog_open(), "the field menu");
+    wait(&mut v, &gpu, 1.0);
+    assert_ne!(hidden, pixels(&mut v));
+}

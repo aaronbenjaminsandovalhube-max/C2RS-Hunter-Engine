@@ -393,6 +393,7 @@ mod tests {
             "Death animation",
             "Water animals on radar",
             "Fire reloads when empty",
+            HIDE_HUD,
             "DHC OS CRT effects",
         ] {
             assert!(game.contains(&live), "{live}");

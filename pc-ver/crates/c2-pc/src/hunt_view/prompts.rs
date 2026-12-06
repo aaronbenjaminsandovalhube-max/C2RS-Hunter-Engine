@@ -45,6 +45,7 @@ impl HuntView {
             let y = screen.1 as f32 - 28.0 * scale;
             self.hint_bar(out, screen, scale, y, true, self.map_hints());
         } else if self.setup.pc.hints != 0
+            && !self.hud_hidden()
             && self.hunt.death.is_none()
             && !self.touch.on
             && self.picker.is_none()

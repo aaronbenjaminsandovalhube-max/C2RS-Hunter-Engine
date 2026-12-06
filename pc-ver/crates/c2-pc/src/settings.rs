@@ -71,6 +71,9 @@ pub struct PcSettings {
     pub ammo_count: i32,
     /// Freeze gameplay while the weapon or call picker is open.
     pub pause_pickers: i32,
+    /// Hide the HUD over a hunt (1 = hidden; off by default): everything
+    /// but the way to the menu (`hunt_view::draw`).
+    pub hide_hud: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
     /// roaming add-ons too, which their makers left out of the menu to be
     /// come across on their own maps; off, they only roam there.
@@ -212,6 +215,7 @@ impl Default for PcSettings {
             rifle_sway: 0,
             ammo_count: 0,
             pause_pickers: 1,
+            hide_hud: 0,
             all_huntable: 0,
             secret_dinos: 10,
             dynamic_time: 0,
@@ -345,6 +349,7 @@ impl PcSettings {
                 "rifle_sway" => s.rifle_sway = i32::from(v != 0),
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
+                "hide_hud" => s.hide_hud = i32::from(v != 0),
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
                 "multi_ammo" => s.multi_ammo = i32::from(v != 0),
@@ -435,7 +440,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -461,6 +466,7 @@ impl PcSettings {
             s.rifle_sway,
             s.ammo_count,
             s.pause_pickers,
+            s.hide_hud,
             s.radar_water,
             s.secret_radar,
             s.pretty_underwater,
@@ -555,6 +561,17 @@ mod tests {
         assert_eq!(PcSettings::parse("ammo_count = 1\n").ammo_count, 1);
         let on = PcSettings {
             ammo_count: 1,
+            ..PcSettings::default()
+        };
+        assert_eq!(PcSettings::parse(&on.to_text()), on);
+    }
+
+    #[test]
+    fn hide_hud_defaults_off_and_round_trips() {
+        assert_eq!(PcSettings::parse("").hide_hud, 0);
+        assert_eq!(PcSettings::parse("hide_hud = 1\n").hide_hud, 1);
+        let on = PcSettings {
+            hide_hud: 1,
             ..PcSettings::default()
         };
         assert_eq!(PcSettings::parse(&on.to_text()), on);

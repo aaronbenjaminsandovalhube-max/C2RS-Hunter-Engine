@@ -81,15 +81,7 @@ impl HuntView {
         }
         self.view.narrow_flashlight = !self.view.narrow_flashlight;
         let narrow = self.view.narrow_flashlight;
-        self.message = Some((
-            if narrow {
-                "Flashlight: narrow beam"
-            } else {
-                "Flashlight: wide beam"
-            }
-            .into(),
-            2.0,
-        ));
+        // No message: the beam itself shows which it is.
         // Kept for the next hunt.
         let mut pc = crate::settings::PcSettings::load();
         pc.narrow_flashlight = i32::from(narrow);

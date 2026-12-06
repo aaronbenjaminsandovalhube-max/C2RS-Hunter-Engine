@@ -43,6 +43,8 @@ mod gauges;
 mod hardcore;
 mod lights;
 pub(crate) use lights::bought as lights_bought;
+#[cfg(test)]
+mod hide_hud_tests;
 mod load;
 mod map;
 mod map_touch;

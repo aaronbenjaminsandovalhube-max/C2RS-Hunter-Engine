@@ -41,7 +41,7 @@ const USAGE: &str = "usage:
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
-              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png]   (--touch: an APK game's phone buttons, as after a touch)
+              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png]   (--touch: an APK game's phone buttons, as after a touch)
 
 model: drag to orbit, wheel zoom, [ ] next/prev file, N/P next/prev animation, Space pause
 hands: as model; click a piece to hide or show it in gun-only views (saved at once), H gun only,
@@ -744,6 +744,8 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                         original_underwater_fog: pc.original_underwater_fog
                             | i32::from(o.has("original-underwater")),
                         modern_underwater: pc.modern_underwater | modern,
+                        // --hide-hud: the hidden HUD for this run (shots).
+                        hide_hud: pc.hide_hud | i32::from(o.has("hide-hud")),
                         ..pc
                     }
                 },

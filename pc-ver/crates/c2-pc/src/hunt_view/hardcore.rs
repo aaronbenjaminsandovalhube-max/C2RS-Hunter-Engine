@@ -132,7 +132,8 @@ impl HuntView {
             let t = "Leaving without the ship forfeits this hunt: trophies and points are lost";
             centred(out, sh * 0.25, px, [1.0, 0.4, 0.3, 1.0], t);
         }
-        if self.hunt.death.is_some() || h.deploy.is_some() {
+        // (Hidden HUD: only the warning above, which belongs to the prompt.)
+        if self.hunt.death.is_some() || h.deploy.is_some() || self.hud_hidden() {
             return;
         }
         let secs = |ms: i32| (ms + 999) / 1000;

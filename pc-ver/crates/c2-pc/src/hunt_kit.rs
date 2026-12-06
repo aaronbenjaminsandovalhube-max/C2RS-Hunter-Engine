@@ -300,7 +300,7 @@ impl HuntKit {
     /// top left, for keyboard/controller play.
     pub fn buttons(&self, hud: &Hud, screen: (u32, u32), st: Buttons, out: &mut Vec<Sprite>) {
         let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-        if let (Some(f), Some(n)) = (&self.kit.body, &st.ammo) {
+        if let (Some(f), Some(n), false) = (&self.kit.body, &st.ammo, st.menu_only) {
             let px = (sh * 0.035).round();
             Self::outlined(f, out, (12.0, 12.0), px, LIGHT, n);
         }
@@ -309,7 +309,7 @@ impl HuntKit {
         let (rw, rh) = (sh * 0.16, sh * 0.095);
         // Below the ammunition, whether the bullet pictures or the count.
         let (cx, cy) = (12.0 + rw / 2.0, 12.0 + sh * 0.09 + rh / 2.0);
-        if let Some((id, _, _)) = Self::size(hud, self.compass) {
+        if let Some((id, _, _)) = Self::size(hud, self.compass).filter(|_| !st.menu_only) {
             out.push(Sprite {
                 uv: [0.0, 0.0, 1.0, 0.86],
                 size: Some([rw, rh]),
@@ -745,6 +745,8 @@ pub struct Buttons {
     pub heading: f32,
     /// The touch buttons show (the last input a touch): the menu tab too.
     pub menu_tab: bool,
+    /// Only the menu tab: the HUD is hidden (`PcSettings::hide_hud`).
+    pub menu_only: bool,
 }
 
 /// The light buttons' disc picture's side.

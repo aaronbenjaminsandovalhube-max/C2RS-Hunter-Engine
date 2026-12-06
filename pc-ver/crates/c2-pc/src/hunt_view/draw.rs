@@ -67,8 +67,24 @@ impl HuntView {
                     .rect(0.0, 0.0, screen.0 as f32, screen.1 as f32, tint),
             );
         }
-        self.draw_breath(screen, scale, &mut sprites);
-        self.draw_optics(screen, &mut sprites);
+        if self.hud_hidden() {
+            self.draw_bare_hud(screen, scale, &mut sprites);
+        } else {
+            self.draw_full_hud(screen, scale, aspect, &mut sprites);
+        }
+        self.hud.draw(gpu, pass, screen, &sprites);
+    }
+
+    /// The HUD's layers in order, later over earlier.
+    fn draw_full_hud(
+        &mut self,
+        screen: (u32, u32),
+        scale: f32,
+        aspect: f32,
+        sprites: &mut Vec<Sprite>,
+    ) {
+        self.draw_breath(screen, scale, sprites);
+        self.draw_optics(screen, sprites);
         let ammo_start = sprites.len();
         // A survival's ammunition never runs out: nothing to show.
         if !self.ammo_as_count() && self.hunt.survival.is_none() {
@@ -76,26 +92,59 @@ impl HuntView {
         }
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
         if !self.dialog_open() {
-            self.draw_kill_notice(screen, scale, &mut sprites);
+            self.draw_kill_notice(screen, scale, sprites);
         }
-        self.draw_survival(&mut sprites, ammo_end, screen, scale);
-        self.draw_teleport_countdown(screen, scale, &mut sprites);
-        self.draw_hardcore(screen, scale, &mut sprites);
-        self.draw_life_info(screen, scale, &mut sprites);
-        self.draw_scope_cross(screen, scale, aspect, &mut sprites);
-        self.draw_map(screen, scale, &mut sprites);
-        self.draw_call_icon(screen, scale, &mut sprites);
-        self.draw_trophy_banner(screen, scale, &mut sprites);
-        self.draw_plaque(screen, scale, &mut sprites);
-        self.draw_kit_hud(screen, &mut sprites);
-        self.draw_picker(screen, scale, &mut sprites);
-        self.draw_picker_hint(screen, scale, &mut sprites);
-        self.draw_trophy_prompt(screen, scale, &mut sprites);
-        self.draw_prompts(screen, scale, &mut sprites);
-        self.draw_touch(&mut sprites);
-        self.draw_lights(&mut sprites, scale);
-        self.draw_dialog(screen, &mut sprites);
-        self.hud.draw(gpu, pass, screen, &sprites);
+        self.draw_survival(sprites, ammo_end, screen, scale);
+        self.draw_teleport_countdown(screen, scale, sprites);
+        self.draw_hardcore(screen, scale, sprites);
+        self.draw_life_info(screen, scale, sprites);
+        self.draw_scope_cross(screen, scale, aspect, sprites);
+        self.draw_map(screen, scale, sprites);
+        self.draw_call_icon(screen, scale, sprites);
+        self.draw_trophy_banner(screen, scale, sprites);
+        self.draw_plaque(screen, scale, sprites);
+        self.draw_kit_hud(screen, sprites);
+        self.draw_picker(screen, scale, sprites);
+        self.draw_picker_hint(screen, scale, sprites);
+        self.draw_trophy_prompt(screen, scale, sprites);
+        self.draw_prompts(screen, scale, sprites);
+        self.draw_touch(sprites);
+        self.draw_lights(sprites, scale);
+        self.draw_dialog(screen, sprites);
+    }
+
+    /// The HUD hidden (`PcSettings::hide_hud`; the wind indicator and
+    /// compass, models drawn with the world, go in `draw_world`): only what is a way to the
+    /// menu, and the screens the player opens or a prompt asks of them.
+    /// Left out: the breath bar, binocular and scope masks and cross-hairs,
+    /// ammunition, kill notice, survival and hardcore boxes and ship line,
+    /// teleport count, life info, the radar and compass, call icon, trophy
+    /// banner and plaque, the kit's buttons but its menu tab, its hexagons
+    /// and notice line, the touch controls (their areas still answer), the
+    /// light buttons and the control hints. Kept: an open map or weapon or
+    /// call picker (hidden, the player would be choosing blind), the trophy
+    /// room's question, the pause and exit prompts and their hints, the
+    /// DHC OS screens with their MENU tab, and the death and end screens.
+    fn draw_bare_hud(&mut self, screen: (u32, u32), scale: f32, sprites: &mut Vec<Sprite>) {
+        if self.hunt.map_mode {
+            self.draw_map(screen, scale, sprites);
+        }
+        // The exit prompt's forfeit warning (the rest of it hides too).
+        self.draw_hardcore(screen, scale, sprites);
+        self.draw_kit_hud(screen, sprites);
+        self.draw_picker(screen, scale, sprites);
+        self.draw_picker_hint(screen, scale, sprites);
+        self.draw_trophy_prompt(screen, scale, sprites);
+        self.draw_prompts(screen, scale, sprites);
+        if self.hunt.map_mode {
+            self.draw_touch(sprites);
+        }
+        self.draw_dialog(screen, sprites);
+    }
+
+    /// The player hides the HUD.
+    pub(super) fn hud_hidden(&self) -> bool {
+        self.setup.pc.hide_hud != 0
     }
 
     /// Water reflections: the area and the animals mirrored in the water,
@@ -136,7 +185,7 @@ impl HuntView {
             &self.hunt,
             &mut self.effects,
         );
-        let shown = gauges::Gauges::shown(hunt, self.gauges_hidden);
+        let shown = gauges::Gauges::shown(hunt, self.gauges_hidden) && self.setup.pc.hide_hud == 0;
         let mut gauges = self.gauges.as_mut().filter(|_| shown);
         let eye = self.view.cam.pos.to_array();
         let view = self.view.cam.view();
@@ -355,6 +404,7 @@ impl HuntView {
         let h = &self.hunt;
         let quiet =
             h.paused || h.show_exit() || h.map_mode || self.picker.is_some() || self.dialog_open();
+        let bare = self.hud_hidden();
         if h.death.is_none() && !h.opts.trophy && !quiet {
             let st = Buttons {
                 ammo: h
@@ -364,8 +414,12 @@ impl HuntView {
                     .map(|_| self.kit_ammo()),
                 heading: h.player.alpha,
                 menu_tab: self.touch.on,
+                menu_only: bare,
             };
             k.buttons(&self.hud, screen, st, out);
+        }
+        if bare {
+            return;
         }
         // The call just picked: its animal in a hexagon, as the
         // phone's (its name when there's no picture).

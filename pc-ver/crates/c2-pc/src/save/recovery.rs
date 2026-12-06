@@ -30,7 +30,7 @@ pub fn places() -> Vec<PathBuf> {
         return places.clone();
     }
     // An isolated run writes nothing of the player's.
-    if let Some(data) = super::DATA_DIR.get() {
+    if let Some(data) = super::own_dir() {
         return vec![data.join("recovery")];
     }
     let env = |k: &str| {

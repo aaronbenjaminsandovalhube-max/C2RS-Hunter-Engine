@@ -143,9 +143,8 @@ mod tests {
 
     #[test]
     fn the_key_is_kept_in_the_config_file() {
-        let dir = std::env::temp_dir().join(format!("c2-hide-key-{}", std::process::id()));
-        crate::save::isolate(dir);
-        std::fs::create_dir_all(crate::save::data_dir()).unwrap();
+        let scratch = crate::test_support::Scratch::new("hide-key");
+        crate::save::isolate_thread(scratch.path().to_path_buf());
         let mut pc = PcSettings::load();
         pc.hide_hud = 1;
         pc.store();

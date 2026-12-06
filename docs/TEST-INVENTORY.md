@@ -28,7 +28,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Native scene review | `tools/scene-review-original.py` | A kept audit work folder, Wine | No | No |
 | Render repeat | `cargo test -p c2-pc render_passes_repeat -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
 | Hunt end | `cargo test -p c2-pc a_hunts_end_in_both_looks -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`) | Carnivores 2, GPU | No | No |
-| Hunt view GPU suite | `cargo test -p c2-pc hunt_view:: -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`; includes hidden HUD and a made-up phone kit) | Carnivores 2, GPU, symlinks | No | No |
+| Hunt view GPU suite | `cargo test -p c2-pc hunt_view:: -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR`; includes hidden HUD and a made-up phone kit) | Carnivores 2, GPU; the phone-kit test links the game's files, so it runs on Unix only | No | No |
 | Phone menus over a PC game | `cargo test -p c2-pc phone_ui_tests -- --ignored` (`pc-ver`, `C2_ORIGINAL_DIR` for the whole-menu test; the blank-cell one needs only a GPU) | made-up kit, Carnivores 2, GPU, symlinks | No | No |
 | Menu parity | `c2-regress menu-parity` | Game data, GPU | No | No |
 | Pack check and memory plan | `c2-cook --check PACK`, `--plan PACK` | A cooked pack | No | No |
@@ -36,6 +36,16 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | Builds the captures use | `cargo build --release -p c2-pc -p c2-regress` (`pc-ver`); `sh pc-ver/crates/c2-regress/original/build.sh` | clang, lld-link and Wine headers for the hook | The workspace, not these | Yes |
 | Console runs | 3DS `autotest.txt` (test build), SELECT then X; Wii U performance CSV (`wiiu-ver/tools/summarize-performance.py`) | Emulator or console | No | No |
 | Hand checks | `testing-needed.md` | People and devices | No | No |
+
+The tests that need the user's game read it from `C2_ORIGINAL_DIR`. Without it
+each prints `SKIPPED <test>: C2_ORIGINAL_DIR is not set` and passes, so a run
+that is meant to cover them sets `C2_REQUIRE_GAME=1`, which makes a missing game
+a failure instead. The tests keep their scratch folders under the system's
+temporary folder and remove them when they end, also on a failed assertion (a
+killed run can leave one behind). Folders of links to the game are unlinked, not
+followed. The tests of saves run their first-run and regression-run checks in a
+child process with its own user data folder, so the real `isolate` path is the
+one exercised; the per-thread folder the other tests use is a separate test seam.
 
 Scenarios, with the games each one names (`c2-regress list --scenario FILE`):
 `vanilla_map2_four_dinos` (C2, Ice Age and their APK bases),

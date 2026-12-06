@@ -10,24 +10,15 @@ use super::*;
 use crate::gpu::{Frame, Target};
 use crate::scene::{render, Scene};
 use crate::settings::PcSettings;
+use crate::test_support::{original_game, Scratch};
 
 /// A scratch data folder of this test's own (empty, so what an earlier
 /// test saved is not in it).
-fn isolated() -> PathBuf {
-    let who = std::thread::current()
-        .name()
-        .unwrap_or("t")
-        .replace("::", "-");
-    let dir = std::env::temp_dir().join(format!("c2-{who}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    crate::save::isolate(dir);
-    let data = crate::save::data_dir();
-    std::fs::create_dir_all(&data).expect("scratch folder");
-    data
-}
-
-fn original() -> Option<PathBuf> {
-    std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from)
+/// It is removed when the returned guard is dropped.
+fn isolated() -> Scratch {
+    let scratch = Scratch::new("settings");
+    crate::save::isolate_thread(scratch.path().to_path_buf());
+    scratch
 }
 
 /// Writes the frame to `NAME.png` in the folder `C2_MENU_SHOTS` names
@@ -68,10 +59,10 @@ fn open_from_the_field_menu(
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn the_settings_open_from_the_dhc_os_menu_apply_live_and_are_saved_with_the_hunt() {
-    let Some(game) = original() else {
+    let Some(game) = original_game("the_settings_open_from_the_dhc_os_menu") else {
         return;
     };
-    isolated();
+    let _scratch = isolated();
     let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
     let Target::Offscreen { .. } = &target else {
         panic!("an offscreen target");
@@ -134,10 +125,10 @@ fn the_settings_open_from_the_dhc_os_menu_apply_live_and_are_saved_with_the_hunt
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn each_group_of_live_settings_reaches_the_hunt() {
-    let Some(game) = original() else {
+    let Some(game) = original_game("each_group_of_live_settings") else {
         return;
     };
-    isolated();
+    let _scratch = isolated();
     let (gpu, _target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
     let mut v = load_view(&gpu, &game, 0, true);
     let base: Options = v.hunt.room.options;

@@ -54,6 +54,8 @@ mod species_identity_tests;
 mod species_menu_tests;
 mod species_play;
 mod survival_setup;
+#[cfg(test)]
+mod test_support;
 mod texture_review;
 #[cfg(test)]
 mod texture_review_tests;

@@ -30,11 +30,8 @@ fn overlay_kit(huntdat: &Path) {
     .expect("marker");
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("c2-phone-ui-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).expect("scratch");
-    d
+fn scratch(name: &str) -> crate::test_support::Scratch {
+    crate::test_support::Scratch::new(&format!("phone-ui-{name}"))
 }
 
 /// With no `MENU/PICS` pictures to cut from, an item's cell stays blank: no
@@ -42,7 +39,8 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 #[ignore = "needs a graphics adapter"]
 fn items_with_no_picture_and_no_sprite_get_blank_cells() {
-    let game = scratch("blank");
+    let scratch = scratch("blank");
+    let game = scratch.path().to_path_buf();
     let huntdat = game.join("HUNTDAT");
     overlay_kit(&huntdat);
     let (gpu, _target) = Gpu::offscreen((64, 64)).expect("a graphics adapter");
@@ -75,7 +73,6 @@ fn items_with_no_picture_and_no_sprite_get_blank_cells() {
         "the base's picture is cut to a cell"
     );
     assert!(art.items[1][0].0.is_none());
-    let _ = std::fs::remove_dir_all(&game);
 }
 
 /// The whole menu over the original game with the overlay laid over it.
@@ -83,10 +80,11 @@ fn items_with_no_picture_and_no_sprite_get_blank_cells() {
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn a_pc_game_with_the_overlay_has_the_phone_menus_when_asked_and_not_otherwise() {
-    let Some(original) = std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from) else {
+    let Some(original) = crate::test_support::original_game("a_pc_game_with_the_overlay") else {
         return;
     };
-    let game = scratch("menu");
+    let scratch = scratch("menu");
+    let game = scratch.path().to_path_buf();
     let huntdat = game.join("HUNTDAT");
     std::fs::create_dir_all(&huntdat).expect("huntdat");
     for e in std::fs::read_dir(original.join("HUNTDAT")).expect("the game") {
@@ -94,7 +92,7 @@ fn a_pc_game_with_the_overlay_has_the_phone_menus_when_asked_and_not_otherwise()
         std::os::unix::fs::symlink(e.path(), huntdat.join(e.file_name())).expect("a link");
     }
     overlay_kit(&huntdat);
-    crate::save::isolate(game.join("data"));
+    crate::save::isolate_thread(game.join("data"));
     std::fs::create_dir_all(crate::save::data_dir()).expect("data folder");
     let (gpu, _target) = Gpu::offscreen((64, 64)).expect("a graphics adapter");
 
@@ -110,5 +108,4 @@ fn a_pc_game_with_the_overlay_has_the_phone_menus_when_asked_and_not_otherwise()
     // A game built from the APK does offer it.
     std::fs::write(game.join("from-apk.txt"), "sha256:0\n").expect("marker");
     assert!(menu(true).survival_offered);
-    let _ = std::fs::remove_dir_all(&game);
 }

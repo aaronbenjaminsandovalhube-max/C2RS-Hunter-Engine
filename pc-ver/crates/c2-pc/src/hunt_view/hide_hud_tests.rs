@@ -7,6 +7,7 @@ use super::view_tests::{key, load_view, step, wait, SIZE};
 use super::*;
 use crate::gpu::{Frame, Target};
 use crate::scene::render;
+use crate::test_support::{original_game, Scratch};
 
 /// How many pixels differ.
 fn differing(a: &[u8], b: &[u8]) -> usize {
@@ -16,12 +17,11 @@ fn differing(a: &[u8], b: &[u8]) -> usize {
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
-    let Some(game) = std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from) else {
+    let Some(game) = original_game("hiding_the_hud") else {
         return;
     };
-    let dir = std::env::temp_dir().join(format!("c2-hide-hud-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    crate::save::isolate(dir);
+    let scratch = Scratch::new("hide-hud");
+    crate::save::isolate_thread(scratch.path().to_path_buf());
     std::fs::create_dir_all(crate::save::data_dir()).expect("scratch folder");
     let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
     let Target::Offscreen { texture } = &target else {
@@ -54,6 +54,14 @@ fn hiding_the_hud_leaves_the_world_and_the_way_to_the_menu() {
     assert!(v.hud_hidden());
     let hidden = pixels(&mut v);
     assert!(differing(&shown, &hidden) > 0, "the HUD is gone");
+    // Only the HUD's own place changed: the world above the bottom bar (the
+    // hint bar and the gauges, from row 443 of 540) is the same pixels.
+    let world = (SIZE.0 * 420 * 4) as usize;
+    assert_eq!(shown[..world], hidden[..world], "the world is untouched");
+    assert!(
+        differing(&shown[world..], &hidden[world..]) > 1000,
+        "the bar is gone"
+    );
     // Switched off again, the frame is the baseline's, pixel for pixel.
     v.setup.pc.hide_hud = 0;
     assert_eq!(shown, pixels(&mut v), "off leaves the rendering unchanged");

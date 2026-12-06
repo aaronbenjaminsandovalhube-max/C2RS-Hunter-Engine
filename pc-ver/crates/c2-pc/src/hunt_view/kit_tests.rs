@@ -9,16 +9,33 @@ use super::*;
 use crate::gpu::{Frame, Target};
 use crate::hunt_kit::HuntKit;
 use crate::scene::render;
+use crate::test_support::{original_game, Scratch};
 
-/// A game folder whose `HUNTDAT` is the original's (linked) plus a `MOBILE`
-/// kit: sprites on one white atlas, a font of white squares, a compass.
+/// A game folder whose `HUNTDAT` is the original's (linked, without
+/// `MENU/EXIT.TGA`) plus a `MOBILE` kit: sprites on one white atlas, a font of white squares, a compass.
 #[cfg(unix)]
 fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
-    let _ = std::fs::remove_dir_all(scratch);
     let huntdat = scratch.join("HUNTDAT");
     std::fs::create_dir_all(huntdat.join("MOBILE")).expect("scratch folder");
     for e in std::fs::read_dir(original.join("HUNTDAT")).expect("the game") {
         let e = e.expect("an entry");
+        if e.file_name().to_string_lossy().eq_ignore_ascii_case("MENU") {
+            // A phone game has no `EXIT.TGA` (the original's prompt): the
+            // rest of the pictures are linked one by one.
+            let menu = huntdat.join(e.file_name());
+            std::fs::create_dir_all(&menu).expect("menu folder");
+            for p in std::fs::read_dir(e.path()).expect("the menu pictures") {
+                let p = p.expect("a picture");
+                if !p
+                    .file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("EXIT.TGA")
+                {
+                    std::os::unix::fs::symlink(p.path(), menu.join(p.file_name())).expect("a link");
+                }
+            }
+            continue;
+        }
         std::os::unix::fs::symlink(e.path(), huntdat.join(e.file_name())).expect("a link");
     }
     let mobile = huntdat.join("MOBILE");
@@ -53,6 +70,17 @@ fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize
     (y0..y1)
         .flat_map(|py| (x0..x1).map(move |px| ((py * SIZE.0 + px) * 4) as usize))
         .filter(|&i| a[i..i + 4] != b[i..i + 4])
+        .count()
+}
+
+/// How many pixels of `rect` are the tab's yellow lettering (the made-up
+/// font's squares, tinted).
+fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
+    let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
+    let (x1, y1) = (((x + w) as u32).min(SIZE.0), ((y + h) as u32).min(SIZE.1));
+    (y0..y1)
+        .flat_map(|py| (x0..x1).map(move |px| ((py * SIZE.0 + px) * 4) as usize))
+        .filter(|&i| a[i] > 200 && a[i + 1] > 160 && a[i + 2] < 130)
         .count()
 }
 
@@ -102,17 +130,13 @@ fn the_menu_hexagons_leave_room_for_each_other_and_the_options_one() {
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
 fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
-    let Some(original) = std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from) else {
+    let Some(original) = original_game("the_kit_screen") else {
         return;
     };
-    let who = std::thread::current()
-        .name()
-        .unwrap_or("t")
-        .replace("::", "-");
-    let scratch = std::env::temp_dir().join(format!("c2-{who}-{}", std::process::id()));
-    crate::save::isolate(scratch.join("data"));
+    let scratch = Scratch::new("kit");
+    crate::save::isolate_thread(scratch.path().join("data"));
     std::fs::create_dir_all(crate::save::data_dir()).expect("scratch folder");
-    let game = kit_game(&original, &scratch.join("game"));
+    let game = kit_game(&original, &scratch.path().join("game"));
     let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
     let Target::Offscreen { texture } = &target else {
         panic!("an offscreen target");
@@ -144,9 +168,11 @@ fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
     let mut plain = still(1);
     plain.touch.on = false;
     plain.kit = None;
+    let plain = pixels(&mut plain);
+    assert!(differing_in(&plain, &b, tab) > 0, "the tab is drawn");
     assert!(
-        differing_in(&pixels(&mut plain), &b, tab) > 0,
-        "the tab is drawn"
+        lettering_in(&b, tab) > lettering_in(&plain, tab) + 20,
+        "the tab has its lettering"
     );
 
     // The hidden HUD's areas still answer: the compass opens the map and
@@ -165,7 +191,8 @@ fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
         assert!(v.hunt.show_exit() && v.hex_settings());
         let entries = v.hex_entries();
         assert_eq!(entries.len(), 4);
-        assert_eq!(entries[3], ("OPTIONS", "4", flow::Answer::Settings));
+        // Touch plays as a pad (its key is X, not the keyboard's 4).
+        assert_eq!(entries[3], ("OPTIONS", "X", flow::Answer::Settings));
         let places = HuntKit::menu_places(SIZE, 4);
         assert_eq!(
             v.prompt_answer_at(centre(places[3])),
@@ -178,8 +205,11 @@ fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
             "hexagon drawn"
         );
         step(&mut v, &gpu, 0.1, tap(centre(places[3])));
-        assert!(v.settings_wanted, "a tap on OPTIONS asks for the settings");
-        // They open as the next frame starts.
+        // They open as the frame starts, the one with the tap or the next.
+        assert!(
+            v.settings_wanted || v.settings_open(),
+            "a tap on OPTIONS asks for the settings"
+        );
         step(&mut v, &gpu, 0.1, Input::default());
         assert!(v.settings_open());
     }

@@ -6,6 +6,7 @@ use super::*;
 use crate::gpu::{Frame, Target};
 use crate::save_notice::SaveNotice;
 use crate::scene::{render, render_with, Scene};
+use crate::test_support::{original_game, Scratch};
 use c2_pad::Action as Pad;
 
 pub(super) const SIZE: (u32, u32) = (960, 540);
@@ -100,12 +101,11 @@ pub(super) fn load_view(gpu: &Gpu, game: &Path, dhc: i32, from_menu: bool) -> Hu
 #[test]
 #[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR; set up as data/hunt-end"]
 fn a_hunts_end_in_both_looks() {
-    let Some(game) = std::env::var_os("C2_ORIGINAL_DIR").map(PathBuf::from) else {
+    let Some(game) = original_game("a_hunts_end_in_both_looks") else {
         return;
     };
-    let data = std::env::temp_dir().join(format!("c2-hunt-end-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&data);
-    crate::save::isolate(data.clone());
+    let scratch = Scratch::new("hunt-end");
+    crate::save::isolate_thread(scratch.path().to_path_buf());
     let (gpu, target) = Gpu::offscreen(SIZE).expect("a graphics adapter");
     let Target::Offscreen { texture } = &target else {
         panic!("an offscreen target");
@@ -247,5 +247,4 @@ fn a_hunts_end_in_both_looks() {
     assert_ne!(shown, gone, "the notice shows until the save is written");
     assert!(sav.is_file());
     assert_eq!(crate::save::load(&game, 0).score, score);
-    std::fs::remove_dir_all(data).expect("cleanup");
 }

@@ -6,10 +6,9 @@
 
 Touch HUD parity with the mobile game, and a settings screen inside the hunt. The Android build can play a
 PC base or a standalone mod with the phone's menus and touch controls, from a UI-only overlay of your own
-APK. Hunts have a Hide HUD setting and an optional crosshair dot, and fixed an issue that caused Fallen 
-Kings' picked animals work on every map. Saves, recipes and console packs read as before; `c2rs.cfg` gains
-keys whose defaults keep
-today's behaviour. Notes: `docs/releases/v0.9.0.md`.
+APK. Hunts have a Hide HUD setting and an optional crosshair dot, and a fix makes Fallen Kings' picked
+animals work on every map. Saves, recipes and console packs read as before; `c2rs.cfg` gains keys whose
+defaults keep today's behaviour. Notes: `docs/releases/v0.9.0.md`.
 
 Shoutout to an anonymous user for their work on the survival mode! We were able to finalize the mobile feel of survival mode inside of the PC version of the game!
 

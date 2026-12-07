@@ -6,23 +6,20 @@
 
 Touch HUD parity with the mobile game, and a settings screen inside the hunt. The Android build can play a
 PC base or a standalone mod with the phone's menus and touch controls, from a UI-only overlay of your own
-APK. Hunts have a Hide HUD setting and an optional crosshair dot, and Fallen Kings' picked animals work on
-every map. Saves, recipes and console packs read as before; `c2rs.cfg` gains keys whose defaults keep
+APK. Hunts have a Hide HUD setting and an optional crosshair dot, and fixed an issue that caused Fallen 
+Kings' picked animals work on every map. Saves, recipes and console packs read as before; `c2rs.cfg` gains
+keys whose defaults keep
 today's behaviour. Notes: `docs/releases/v0.9.0.md`.
 
 Shoutout to an anonymous user for their work on the survival mode! We were able to finalize the mobile feel of survival mode inside of the PC version of the game!
 
 ### Changed
 
-- Switching the flashlight between the wide and narrow beam no longer posts a message; the beam shows the
-  state, and the choice is still remembered.
 - The Android launcher tab keeps a PC base without the phone overlay blocked: the per-session "Build with
   the DHC OS terminal only" button is removed until custom touch controls exist. A full APK base, a PC base
   plus the overlay and the command line are unchanged, and the app still falls back to `--dhc-only` when a
   game has no phone kit.
-- The crosshair dot is the only aiming aid the touch layout adds: the dark-blue sight ring drawn when a weapon
-  was out on a touch screen is removed.
-- Survival: no "Trophy!" banner on kills.
+- A crosshair dot was added to the options menu
 - Android documentation states that the build is not yet 1:1 with the mobile game.
 - Dependencies: `anyhow` 1.0.105, `sha2` 0.11.3 and `toml_edit` 0.25.21 in the 3DS and Android workspaces.
 
@@ -54,9 +51,6 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
   keeps the menu tab, prompts, map, held pickers, end screens and Settings. Touch areas still answer. On the
   PC keyboard **H** flips it in a hunt; it is rebindable under Controls (`hide_hud_key`, a virtual-key code;
   stored in `c2rs.cfg`, not in the hunter's save). `c2-pc hunt --hide-hud` renders a hunt with it on.
-- Crosshair dot (Options > Game, `crosshair_dot`, off by default; every look on PC and Android): a small
-  white dot with a thin dark rim at the exact middle of the view. It is part of the HUD: Hide HUD, the
-  binoculars, the scope, the map, the pickers, menus and a dead hunter have none. `--crosshair-dot` for shots.
 - Android: a PC base or a standalone mod plays with the phone's menus and touch controls from a UI-only
   APK overlay. `c2-pc mobile-ui YOUR.apk --out DIR` extracts only the phone UI (atlases, fonts, compass,
   `SPRITES.CFG` without per-item sprites; no animals, weapons or maps) and a marker holding the APK's SHA-256;

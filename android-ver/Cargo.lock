@@ -247,7 +247,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "c2-android"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "c2-mods",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "c2-core"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "c2-formats",
  "c2-vfs",
@@ -270,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "c2-formats"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "libm",
  "thiserror 2.0.21",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "c2-mods"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "c2-formats",
  "c2-vfs",
@@ -294,14 +294,14 @@ dependencies = [
 
 [[package]]
 name = "c2-pad"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "gilrs",
 ]
 
 [[package]]
 name = "c2-pc"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "android-activity",
  "anyhow",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "c2-regress"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "c2-vfs"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "c2-formats",
  "thiserror 2.0.21",

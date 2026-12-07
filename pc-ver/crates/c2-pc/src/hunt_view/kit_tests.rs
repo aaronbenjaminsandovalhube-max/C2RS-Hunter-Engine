@@ -4,11 +4,17 @@
 //! stay live under a hidden HUD. Draws nothing to a window. Needs
 //! `C2_ORIGINAL_DIR`, a GPU and symlinks (not run on Windows).
 
-use super::view_tests::{key, load_view, step, wait, SIZE};
+use super::view_tests::SIZE;
+#[cfg(unix)]
+use super::view_tests::{key, load_view, step, wait};
+#[cfg(unix)]
 use super::*;
+#[cfg(unix)]
 use crate::gpu::{Frame, Target};
 use crate::hunt_kit::HuntKit;
+#[cfg(unix)]
 use crate::scene::render;
+#[cfg(unix)]
 use crate::test_support::{original_game, Scratch};
 
 /// A game folder whose `HUNTDAT` is the original's (linked, without
@@ -69,6 +75,7 @@ pub(super) fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
 }
 
 /// How many pixels of `rect` differ.
+#[cfg(unix)]
 pub(super) fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
     let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
     let (x1, y1) = (((x + w) as u32).min(SIZE.0), ((y + h) as u32).min(SIZE.1));
@@ -80,6 +87,7 @@ pub(super) fn differing_in(a: &[u8], b: &[u8], (x, y, w, h): (f32, f32, f32, f32
 
 /// How many pixels of `rect` are the tab's yellow lettering (the made-up
 /// font's squares, tinted).
+#[cfg(unix)]
 pub(super) fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usize {
     let (x0, y0) = (x.max(0.0) as u32, y.max(0.0) as u32);
     let (x1, y1) = (((x + w) as u32).min(SIZE.0), ((y + h) as u32).min(SIZE.1));
@@ -89,6 +97,7 @@ pub(super) fn lettering_in(a: &[u8], (x, y, w, h): (f32, f32, f32, f32)) -> usiz
         .count()
 }
 
+#[cfg(unix)]
 pub(super) fn touch_frame() -> Input {
     let mut i = Input::default();
     i.touch_mode = true;
@@ -96,6 +105,7 @@ pub(super) fn touch_frame() -> Input {
 }
 
 /// A finger coming down at `at`.
+#[cfg(unix)]
 pub(super) fn tap(at: (f32, f32)) -> Input {
     let mut i = touch_frame();
     i.fingers.push(crate::input::Finger {
@@ -107,6 +117,7 @@ pub(super) fn tap(at: (f32, f32)) -> Input {
     i
 }
 
+#[cfg(unix)]
 pub(super) fn centre((x, y, w, h): (f32, f32, f32, f32)) -> (f32, f32) {
     (x + w / 2.0, y + h / 2.0)
 }

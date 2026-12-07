@@ -120,17 +120,6 @@ impl HuntView {
         self.hunt.weapons.pose().is_some() && !self.hunt.bin_mode
     }
 
-    /// The phone's sight ring shows: a weapon in hand and no binoculars,
-    /// scope or map (which have their own), the hunter alive.
-    pub(super) fn touch_sight(&self) -> bool {
-        let h = &self.hunt;
-        self.touch_armed()
-            && self.touch_full()
-            && h.death.is_none()
-            && !h.map_mode
-            && !(h.weapons.optic_mode && h.zoom() > 1.0)
-    }
-
     /// The touches as pad actions, before the hunt reads its input.
     pub(super) fn touch_input(&mut self, input: &mut Input) {
         let live = self.kit.is_some() && input.touch_mode;
@@ -493,10 +482,6 @@ impl HuntView {
                 &self.kit_ammo(),
                 out,
             );
-        }
-        // The sight ring, where the weapon aims.
-        if self.touch_sight() {
-            k.sight_ring(self.screen, out);
         }
     }
 }

@@ -195,38 +195,6 @@ fn armed(v: &mut HuntView, gpu: &Gpu) {
     assert!(v.hunt.weapons.pose().is_some(), "the weapon is out");
 }
 
-#[test]
-#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
-fn the_sight_ring_shows_only_armed_in_the_normal_view() {
-    let Some(rig) = Rig::new("the_sight_ring") else {
-        return;
-    };
-    let mid = (SIZE.0 as f32 / 2.0, SIZE.1 as f32 / 2.0);
-    let ring = (mid.0 - 20.0, mid.1 - 20.0, 40.0, 40.0);
-    let (mut shown, mut hidden) = (rig.view(|_| {}), rig.view(|p| p.hide_hud = 1));
-    for v in [&mut shown, &mut hidden] {
-        armed(v, &rig.gpu);
-    }
-    let (a, b) = (rig.pixels(&mut shown), rig.pixels(&mut hidden));
-    assert!(differing_in(&a, &b, ring) > 30, "the ring is drawn");
-    // Centred: as much on the left of the middle as on the right.
-    let half = |x| differing_in(&a, &b, (x, mid.1 - 20.0, 20.0, 40.0));
-    assert!(half(mid.0 - 20.0).abs_diff(half(mid.0)) <= 2, "centred");
-    // Holstered, in the binoculars and in the map: none.
-    let mut holstered = rig.view(|_| {});
-    let mut holstered_hidden = rig.view(|p| p.hide_hud = 1);
-    let (a, b) = (
-        rig.pixels(&mut holstered),
-        rig.pixels(&mut holstered_hidden),
-    );
-    assert_eq!(differing_in(&a, &b, ring), 0, "no ring unarmed");
-    let mut map = rig.view(|_| {});
-    armed(&mut map, &rig.gpu);
-    assert!(map.touch_sight());
-    map.hunt.map_mode = true;
-    assert!(!map.touch_sight(), "no ring in the map");
-}
-
 /// The box (x0, y0, x1, y1) of the pixels that differ, if any.
 fn diff_box(a: &[u8], b: &[u8]) -> Option<(u32, u32, u32, u32)> {
     let mut out: Option<(u32, u32, u32, u32)> = None;
@@ -265,6 +233,19 @@ fn the_crosshair_dot_is_at_the_exact_middle_in_every_look() {
             wait(&mut v, &rig.gpu, 1.0);
             v
         };
+        // Off, the dot is not shown and nothing else marks the middle: the
+        // frame with the weapon out differs from the one with the dot on
+        // only by the dot's few pixels (no ring or other sight of ours).
+        let (mut off, mut on) = (view(0, 0), view(1, 0));
+        assert!(!off.dot_shown(), "{name}: off, no dot");
+        for v in [&mut off, &mut on] {
+            armed(v, &rig.gpu);
+        }
+        let (a, b) = (rig.pixels(&mut off), rig.pixels(&mut on));
+        let (x0, y0, x1, y1) = diff_box(&a, &b).unwrap_or_else(|| panic!("{name}: no dot armed"));
+        assert!(x1 - x0 < 9 && y1 - y0 < 9, "{name}: only the dot, armed");
+        assert_eq!(x0 + x1 + 1, SIZE.0, "{name}: armed, centred");
+        assert_eq!(y0 + y1 + 1, SIZE.1, "{name}: armed, centred");
         let (mut off, mut on) = (view(0, 0), view(1, 0));
         let (a, b) = (rig.pixels(&mut off), rig.pixels(&mut on));
         let (x0, y0, x1, y1) = diff_box(&a, &b).unwrap_or_else(|| panic!("{name}: no dot"));
@@ -281,7 +262,7 @@ fn the_crosshair_dot_is_at_the_exact_middle_in_every_look() {
             let i = ((y * SIZE.0 + x) * 4) as usize;
             u32::from(b[i]) + u32::from(b[i + 1]) + u32::from(b[i + 2])
         };
-        assert!(px(SIZE.0 / 2, SIZE.1 / 2) > 700, "{name}: light centre");
+        assert!(px(SIZE.0 / 2, SIZE.1 / 2) >= 735, "{name}: white centre");
         assert!(px(x0, y0) < 300, "{name}: dark rim");
         // Hidden with the HUD: nothing at the middle.
         let (mut hide_off, mut hide_on) = (view(0, 1), view(1, 1));

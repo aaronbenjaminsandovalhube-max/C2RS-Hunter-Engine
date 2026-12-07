@@ -328,8 +328,9 @@ replaces another file; each folder keeps the 10 newest complete ones.
   no mod marks do not appear. Picked animals stay green, tracker hits keep their colour, and
   animals a mod marks to show keep the mod's colour. On, unmarked huntable animals (and picked
   ones a mod hides) show as blue dots.
-- **Crosshair dot** (Options > Game, off by default; PC and Android, every look): a small light dot
-  with a dark rim at the exact middle of the view. It belongs to the HUD, so Hide HUD hides it, and
+- **Crosshair dot** (Options > Game, off by default; PC and Android, every look): a small white dot
+  (a thin dark rim keeps it readable on bright sky) at the exact middle of the view; off, nothing
+  marks the middle but the weapon's own sight. It belongs to the HUD, so Hide HUD hides it, and
   the binoculars, scope, map, pickers and menus have none.
 - **Touch layout** (Options > Game, only in a game with the phone's art; touch only): **lefty layout**
   mirrors the controls (stick and fire to the right, call and weapon to the left, compass to the

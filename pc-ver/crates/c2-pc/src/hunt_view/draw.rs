@@ -145,8 +145,8 @@ impl HuntView {
         self.draw_dialog(screen, sprites);
     }
 
-    /// The crosshair dot (`PcSettings::crosshair_dot`): a small light dot
-    /// with a dark rim at the view's middle, in every look. It is part of
+    /// The crosshair dot (`PcSettings::crosshair_dot`): a small white dot
+    /// with a thin dark rim at the view's middle, in every look. It is part of
     /// the HUD, so the hidden HUD has none (`draw_bare_hud` does not draw
     /// it), and the binoculars, the scope (their own cross-hairs), the map,
     /// the pickers, the menus and a dead hunter have none either.
@@ -534,7 +534,7 @@ pub(super) fn dot_sprites(hud: &Hud, screen: (u32, u32)) -> Vec<Sprite> {
         at(h, screen.1),
         w as f32,
         h as f32,
-        [1.0, 1.0, 1.0, 0.95],
+        [1.0, 1.0, 1.0, 1.0],
     ));
     out
 }

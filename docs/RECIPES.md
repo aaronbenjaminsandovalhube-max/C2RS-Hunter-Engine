@@ -425,3 +425,9 @@ The guides describe the current source. These behaviours are new in v0.8.6; v0.8
 | An emptied menu entry is hidden | stays listed |
 | Unsafe recipe paths refused | narrower rules |
 | `verify` stops at what `build` refuses; empty `files` and repeated ids refused; `c2-cook --recipe` applies restrictions and species answers; the launcher names a recipe it cannot load | each is passed silently |
+
+New in v0.9.0; v0.8.6 and earlier builds behave as in the right column:
+
+| Behaviour | Older build |
+|---|---|
+| A UI-only APK overlay (`c2-pc mobile-ui`; marker `HUNTDAT/MOBILE/phone-ui.txt`, no `_RES.TXT`) as a pinned overlay, every file pinned and an unlisted file refused | an overlay with no `_RES.TXT` is not found |

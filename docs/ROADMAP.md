@@ -5,9 +5,18 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.8.6
+## Current milestone: v0.9.0
 
-v0.8.6 follows the review of v0.8.4: updated bundled recipes with a recipe format
+v0.9.0 brings the Android build's touch HUD nearer the mobile game (translucent panels, the compass with
+its label, larger touch areas, an analogue stick, lefty layout, three fire modes, tap to jump, look speed
+and inversion), an options screen inside the hunt on the PC and Android, Hide HUD and a crosshair dot,
+the phone's menus and touch controls over a PC base or a standalone mod from a UI-only overlay of the
+player's own APK, and a fix for Fallen Kings animals taken to other maps
+([v0.9.0 notes](releases/v0.9.0.md)). The touch HUD, the in-hunt Settings and the overlay over a PC base were confirmed on an Android handheld; lefty layout, the fire modes, tap to jump, Hide HUD on touch and the H key are verified by host tests and renders only. Open work: a RESUPPLY
+button, safe-area insets, custom touch controls for an Android build of a PC base without the overlay, and
+the mobile game's relocate button picture.
+
+v0.8.6 followed the review of v0.8.4: updated bundled recipes with a recipe format
 reference and stricter recipe checks, the DHC OS hunt screens on the PC, Android,
 3DS and Wii U, recovery copies for unsaved hunts, radar choices in the Variant
 manager, safer handling of mod folders, recipes and settings files, and a pinned

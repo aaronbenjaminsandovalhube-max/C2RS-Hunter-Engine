@@ -14,7 +14,7 @@ The name in short: "Carnivores Classic" is the game; **C2RS** (Carnivores 2, Rus
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
-**v0.8.6:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.8.6.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**v0.9.0:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
 
 ---
 
@@ -108,7 +108,7 @@ The core game is the original Carnivores 2. These optional features go beyond it
 | **Nintendo 3DS** (homebrew) | Nearly complete | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; the combined-game and per-map weapon model checks for v0.8.4 are pending. |
 | **Wii U** (homebrew) | Nearly complete | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
 | **PC VR** (OpenXR) | Early first draft | Menus, hunt setup and walking the areas, with animals that hunt you. No weapons yet. Tested with a PS VR2 on Linux through Monado. |
-| **Android** | First build | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work. Tested on an Android device. Not yet 1:1 with the mobile game: the differences are mostly visual, as work so far has focused on gameplay and mod support. See [`android-ver/README.md`](android-ver/README.md). |
+| **Android** | First build | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work, and a PC base or a standalone mod plays with the phone's menus and touch HUD from a UI-only overlay of your own APK. Tested on an Android device; some v0.9.0 touch options are host-tested only (see its notes). Not yet 1:1 with the mobile game: the differences are mostly visual, as work so far has focused on gameplay and mod support. See [`android-ver/README.md`](android-ver/README.md). |
 | **PS5 / PS VR2** | Not started | Research notes only: [`psvr2-ver/gameplan.md`](psvr2-ver/gameplan.md). |
 
 Mobile conversion and mixed-mod compatibility still need gameplay testing. See the [roadmap](docs/ROADMAP.md) for current priorities.

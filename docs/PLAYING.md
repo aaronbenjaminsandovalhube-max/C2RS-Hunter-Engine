@@ -214,7 +214,8 @@ are below).
   and closes it again. **Resume hunt**, **Leave hunt** and **Restart hunt** (which asks first). A hardcore
   hunt has **Forfeit hunt** instead of Leave, which asks too; a survival **End survival**. On a touch screen
   a **MENU** tab at the top opens it (APK-built games use their menu tab), and the live menu also offers
-  **Pause**.
+  **Pause**. **SETTINGS**, the last button, opens the options over the hunt (see
+  [PC options](#pc-options)).
 - **Countdown.** The seconds left before evacuation show at the top of the screen.
 - **Hunt Successful!** After leaving alive, the kills with their weapon, range, trophy stand and points
   (tagged TRANQ or NOT TARGET), and your account. The hunt is saved before this screen appears, so **Try
@@ -300,7 +301,7 @@ replaces another file; each folder keeps the 10 newest complete ones.
 - **Dynamic time** adds an optional 60-minute day/night cycle, starting at the chosen time. Night
   equipment is selected under Equipment before the hunt: **N** toggles night vision and **L** the
   flashlight (only one at a time). Dynamic-time night kills earn +20% while night vision is off; the
-  flashlight keeps that bonus. **K** switches the flashlight beam between wide and a narrow one that
+  flashlight keeps that bonus. **K** switches (silently) the flashlight beam between wide and a narrow one that
   reaches farther (remembered for the next hunt). Details: [DYNAMIC_TIME.md](DYNAMIC_TIME.md).
 - **Advanced binoculars** (Equipment, 40 points, not in the original): while looking through the
   binoculars, each living huntable animal has a green outline, red while it is after you (an
@@ -328,6 +329,24 @@ replaces another file; each folder keeps the 10 newest complete ones.
   no mod marks do not appear. Picked animals stay green, tracker hits keep their colour, and
   animals a mod marks to show keep the mod's colour. On, unmarked huntable animals (and picked
   ones a mod hides) show as blue dots.
+- **Settings in a hunt** (PC and Android): the options screen opens over a running hunt. In the DHC
+  OS terminal use **SETTINGS** in the field menu. In a game with the phone's art (and the DHC OS
+  terminal off) the menu has a fourth hexagon, **OPTIONS**, furthest right: tap it, or press **4**
+  (Numpad 4, or **X** on a pad). The hunt stands still behind it; Esc, Back or the screen's Back button
+  returns to the menu, and a second Esc resumes. Changes apply at once (units, brightness, key
+  bindings, view and foliage distance, modern looks, blood, map options and the rest) and are saved
+  when the hunt ends alive. A hunt that is lost or restarted keeps the PC settings but not the hunter's
+  own options (units, keys, brightness). Rows that decide what a hunt is made of or the trophies
+  (aggressiveness, density, all dinos huntable, dynamic time, multi ammo, advanced observer, bounded
+  fleeing, hardcore survival, the DHC OS terminal switches, remove unlocked trophies, remember last
+  hunt, classic texture filter) are not offered there; an instance's locked settings stay locked.
+- **Hide HUD** (Options > Game, off by default; PC and Android; `hide_hud` in `c2rs.cfg`): hides the
+  hunt's HUD (radar, compass, ammunition, hints, messages, call and weapon icons, the touch controls,
+  the binocular and scope masks). The menu tab, Esc, the pause and exit prompts, the map and the
+  held pickers, the recap screens and Settings stay. On a touch screen the stick, fire, call and weapon
+  areas still answer while hidden. On the PC keyboard **H** flips it in a hunt (rebind it under
+  Controls; `hide_hud_key` in `c2rs.cfg`); the key does nothing on Android or while a prompt, menu or
+  the in-hunt Settings is open.
 - **Crosshair dot** (Options > Game, off by default; PC and Android, every look): a small white dot
   (a thin dark rim keeps it readable on bright sky) at the exact middle of the view; off, nothing
   marks the middle but the weapon's own sight. It belongs to the HUD, so Hide HUD hides it, and

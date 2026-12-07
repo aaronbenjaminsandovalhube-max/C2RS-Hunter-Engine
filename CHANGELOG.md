@@ -2,9 +2,29 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-06
+
+Touch HUD parity with the mobile game, and a settings screen inside the hunt. The Android build can play a
+PC base or a standalone mod with the phone's menus and touch controls, from a UI-only overlay of your own
+APK. Hunts have a Hide HUD setting and an optional crosshair dot, and Fallen Kings' picked animals work on
+every map. Saves, recipes and console packs read as before; `c2rs.cfg` gains keys whose defaults keep
+today's behaviour. Notes: `docs/releases/v0.9.0.md`.
+
 Shoutout to an anonymous user for their work on the survival mode! We were able to finalize the mobile feel of survival mode inside of the PC version of the game!
 
 ### Changed
+
+- Switching the flashlight between the wide and narrow beam no longer posts a message; the beam shows the
+  state, and the choice is still remembered.
+- The Android launcher tab keeps a PC base without the phone overlay blocked: the per-session "Build with
+  the DHC OS terminal only" button is removed until custom touch controls exist. A full APK base, a PC base
+  plus the overlay and the command line are unchanged, and the app still falls back to `--dhc-only` when a
+  game has no phone kit.
+- The crosshair dot is the only aiming aid the touch layout adds: the dark-blue sight ring drawn when a weapon
+  was out on a touch screen is removed.
+- Survival: no "Trophy!" banner on kills.
+- Android documentation states that the build is not yet 1:1 with the mobile game.
+- Dependencies: `anyhow` 1.0.105, `sha2` 0.11.3 and `toml_edit` 0.25.21 in the 3DS and Android workspaces.
 
 - Survival: wave animals hunt from the start and never give up, keep the hunter as their target, skip
   collision checks (they go straight through trees, rocks and slopes), leave no blood trail, and their
@@ -23,6 +43,42 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
   `survival_budget`, `survival_fixed_waves` or the old `hardcore_survival`.
 
 ### Added
+
+- In-hunt Settings (PC and Android): the options screen opens over a running hunt. In the DHC OS terminal
+  it is the field menu's last button, **SETTINGS**; with the phone's art it is a fourth hexagon,
+  **OPTIONS**, in the hunt menu (key 4, Numpad 4, pad X). The hunt stands still behind it. Changes apply at
+  once and are saved with the hunt when it ends alive. Rows that decide what a hunt is made of, the
+  trophies and the texture filter are not offered there, and an instance's locks hold. The 3DS and Wii U
+  are unchanged.
+- Hide HUD (Options > Game, `hide_hud`, off by default; PC and Android): hides the hunt's HUD layers and
+  keeps the menu tab, prompts, map, held pickers, end screens and Settings. Touch areas still answer. On the
+  PC keyboard **H** flips it in a hunt; it is rebindable under Controls (`hide_hud_key`, a virtual-key code;
+  stored in `c2rs.cfg`, not in the hunter's save). `c2-pc hunt --hide-hud` renders a hunt with it on.
+- Crosshair dot (Options > Game, `crosshair_dot`, off by default; every look on PC and Android): a small
+  white dot with a thin dark rim at the exact middle of the view. It is part of the HUD: Hide HUD, the
+  binoculars, the scope, the map, the pickers, menus and a dead hunter have none. `--crosshair-dot` for shots.
+- Android: a PC base or a standalone mod plays with the phone's menus and touch controls from a UI-only
+  APK overlay. `c2-pc mobile-ui YOUR.apk --out DIR` extracts only the phone UI (atlases, fonts, compass,
+  `SPRITES.CFG` without per-item sprites; no animals, weapons or maps) and a marker holding the APK's SHA-256;
+  `--digest DIR` prints the overlay's digest. The launcher's Android tab offers **Select Android APK now**
+  (the popup "Please use the Android APK as an overlay"), and the recipe pins the overlay by hash; a file the
+  recipe does not list is refused like a changed one. The phone menus load over a PC base with
+  `--mobile-menu`; DHC OS stays selectable. Survival is forced only for a full APK base: with the overlay it
+  follows the instance's offer-survival rule. A marked overlay needs no `_RES.TXT`.
+- Touch HUD parity (phone kit, PC and Android): translucent panels behind the compass and the fire or
+  binoculars button (left edge) and behind the call and weapon buttons (right edge, mirrored); the compass
+  at the mobile game's place with its **AREA MAP** label; touch areas that cover each whole hexagon; the
+  rounds at the weapon button's corner; a trapezoid menu tab; an analogue move stick (a dead zone, a share of
+  the walking speed from the push, running from a full push; keys and pads are as before).
+- Touch settings (Options > Game, only with the phone's art; live in the in-hunt Settings): **lefty layout**
+  (`touch_lefty`), **fire button** (`touch_fire`: Left, Tap lower screen, or On weapon, as the mobile game's
+  Help describes), **tap to jump** (`touch_tap_jump`), **look speed** (`touch_look_speed`, half to twice) and
+  **invert look** (`touch_look_invert`). Look speed and inversion apply to a finger drag, never to the mouse.
+  `--lefty` and `--fire-mode` for shots.
+- Recipes: Carnivores Fallen Kings with its own base (`fallen-kings.toml`, `bases/fallen-kings.toml`), an
+  `-everything-free` copy of each bundled recipe, with every menu price (areas, animals, guns) at 0, and
+  refreshed Anachronous, Ice Age and Android recipes. The mobile-import hashes are re-pinned to the importer's
+  current output.
 
 - Survival score: the points of the survival's kills; the record keeps the best (`best_score`).
 - Launcher survival settings for Modded and Hardcore survival: **Waves** (random from a starting
@@ -50,6 +106,26 @@ Shoutout to an anonymous user for their work on the survival mode! We were able 
   manual adjustment to create a more seamless experience with the DHC OS 3d viewer on PC and Android.
 - The launcher reads an instance's weapon list in the background instead of hashing every base `.CAR`
   on the interface thread.
+
+### Fixed
+
+- Fallen Kings: an animal picked on a map that does not list it is no longer born dead or frozen. It takes
+  the map's own model, health, radius, trophy and death and sleep clips together (the picked-anywhere rule
+  used the model alone, so it arrived with the placeholder's health and the base game's death clip numbers).
+  A missing `dieAnim` follows the original (logical animation 0). Basilophosaurus (#78) off areas 2 and 3
+  stays an invisible placeholder, as in the original.
+
+### Development and tests
+
+- The hunt-view GPU tests use the production save isolation (`save::isolate`) again, with a per-thread
+  folder as a separate test seam; the real path and the first-run save import are tested in a child process.
+- Tests that need the original game print `SKIPPED` when `C2_ORIGINAL_DIR` is unset and fail when
+  `C2_REQUIRE_GAME` is set. Test scratch folders are removed when a test ends, and links into the game are
+  unlinked, not followed.
+- Frames of the hunt-view tests repeat exactly with a frozen render clock and a fixed seed; new tests cover
+  the phone kit (menu-only HUD, the OPTIONS hexagon, touch areas under a hidden HUD), the UI-only overlay
+  (extraction, pinning, menu gate, launch detection, launcher logic), the settings screen, the touch
+  layout, the analogue stick and the touch modes.
 
 ### Removed
 

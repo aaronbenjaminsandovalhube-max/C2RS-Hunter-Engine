@@ -10,8 +10,6 @@
 
 **C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** and **PC VR** (early).
 
-The name in short: "Carnivores Classic" is the game; **C2RS** (Carnivores 2, Rust) names the code: the `c2-` crates, the `c2rs` config folder and the `io.github.c2rs` package ID.
-
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
 **v0.9.0:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.9.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)

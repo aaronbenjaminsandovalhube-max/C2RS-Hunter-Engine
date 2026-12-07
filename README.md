@@ -24,7 +24,7 @@ You need your own copy of Carnivores 2. This project contains **no game files an
    or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar).
 2. Extract the **whole archive** into a writable folder and keep its files together.
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
-4. Press **+ New**, name the instance, choose your own game folder on its **Base game** page (the one that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
+4. Press **+ New**, name the instance, choose your own game folder on the **Base game** page (the folder that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
 
 If a hunt cannot start, the game reports why instead of closing.
 

@@ -74,18 +74,27 @@ note = "Pick-conditional block headers are matched for any menu slot number."
 
 [[item]]
 id = "mee:key:xdata"
-status = "missing"
-note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::TrophySpot", "pc-ver/crates/c2-core/src/game/trophies.rs::process_trophy"]
+evidence = "unit_test"
+tests = ["a_dialect_spots_plaque_shows_where_the_spot_says", "trophy_spots_in_engine_order"]
+note = "Where an authored trophy spot's plaque shows. Plain stands and phone rooms, which have no such point, keep the point ahead of the nose."
 
 [[item]]
 id = "mee:key:ydata"
-status = "missing"
-note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::TrophySpot", "pc-ver/crates/c2-core/src/game/trophies.rs::process_trophy"]
+evidence = "unit_test"
+tests = ["a_dialect_spots_plaque_shows_where_the_spot_says", "trophy_spots_in_engine_order"]
+note = "Where an authored trophy spot's plaque shows. Plain stands and phone rooms, which have no such point, keep the point ahead of the nose."
 
 [[item]]
 id = "mee:key:zdata"
-status = "missing"
-note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::TrophySpot", "pc-ver/crates/c2-core/src/game/trophies.rs::process_trophy"]
+evidence = "unit_test"
+tests = ["a_dialect_spots_plaque_shows_where_the_spot_says", "trophy_spots_in_engine_order"]
+note = "Where an authored trophy spot's plaque shows. Plain stands and phone rooms, which have no such point, keep the point ahead of the nose."
 
 [[item]]
 id = "mee:key:HideBinoc"

@@ -554,6 +554,10 @@ pub struct TrophySpot {
     pub gamma: f32,
     pub offset: [i32; 3],
     pub scale: [i32; 3],
+    /// `xdata`, `ydata`, `zdata`: where its plaque shows, from the landing
+    /// cell's centre (`ydata` above the ground there). The animal's offsets
+    /// don't move it.
+    pub plaque: [i32; 3],
     /// `tropAnim`: an animation of the model.
     pub anim: Option<usize>,
     /// `playAnim`: the pose plays rather than standing still.
@@ -571,6 +575,7 @@ fn trophy_spot(b: &Block, group: Option<i32>) -> TrophySpot {
         gamma: i("gamma") as f32,
         offset: [i("xoffset"), i("yoffset"), i("zoffset")],
         scale: [i("xscale"), i("yscale"), i("zscale")],
+        plaque: [i("xdata"), i("ydata"), i("zdata")],
         anim: int(b, "tropAnim").filter(|&a| a >= 0).map(|a| a as usize),
         play: b.get(&["playAnim"]).is_some_and(|v| v.contains("TRUE")),
     }
@@ -909,7 +914,8 @@ mod trophy_tests {
             "trophytable {\n trophygroup {\n  tropinfo {\n   tropPos = 3\n  }\n }\n}\n\
              characters {\n{\n name = 'A'\n tropgroup = 0\n}\n\
              {\n name = 'B'\n tropinfo {\n  tropPos = 9\n  alpha = 240\n  tropAnim = 12\n  \
-             zoffset = -400\n  yscale = 30\n }\n tropinfo {\n  tropPos = 9\n }\n}\n}\n.\n",
+             zoffset = -400\n  yscale = 30\n  xdata = 300\n  \
+             ydata = 20\n  zdata = -150\n }\n tropinfo {\n  tropPos = 9\n }\n}\n}\n.\n",
         )
         .unwrap_or_else(|e| panic!("{e}"));
         let t = Tables::read(
@@ -931,6 +937,7 @@ mod trophy_tests {
             (b.pos, b.alpha, b.anim, b.offset, b.scale),
             (9, 240.0, Some(12), [0, 0, -400], [0, 30, 0])
         );
+        assert_eq!((b.plaque, t.trophies[2].plaque), ([300, 20, -150], [0; 3]));
         assert_eq!(
             (b.chars.clone(), t.trophies[2].chars.clone()),
             (vec![1], vec![1])

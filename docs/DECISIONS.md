@@ -10564,3 +10564,9 @@ The master audit records how much of Carnivores 2 and the upstream Modder's Edit
 - **Only review changes a status.** A reference name found in our code is shown as a lead and counts for nothing.
 - **Initial statuses.** Only `renderasm.cpp`, `Render3DFX.cpp` and `Audio_DLL.cpp` in both references are marked `replaced`; everything else is unreviewed.
 - The modernized MEE fork is not inventoried; it is an authority for a few areas only.
+
+## 2026-12-10 — A dialect trophy spot sets where its plaque shows
+
+The reference (`Game.cpp: ProcessTrophy`, `Characters.cpp: PlaceTrophy`) no longer measures the plaque from the animal's nose. A trophy's plaque shows within 148 units of its spot's landing cell centre plus `xdata`/`zdata`, `ydata` above the ground there, and nearly every authored spot in the mods checked sets them. The rewrite follows this; a spot without the keys reads them as zero, as the reference does.
+
+Kept ahead of the nose: stock rooms (the original's rule), the plain stands past a spot table (ours), and a phone room that is given a spot table, whose points were measured against another room's walls.

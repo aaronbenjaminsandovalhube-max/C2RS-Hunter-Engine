@@ -609,3 +609,48 @@ fn a_full_room_overwrites_the_last_unlocked_stand() {
         .all(|(i, b)| b.score == 1000 + i as i32 && b.locked()));
     assert!(hunt.room.score > 0, "the kill still scores");
 }
+
+/// `Game.cpp: ProcessTrophy` of the dialect: a spot's plaque shows at its
+/// landing cell's centre plus `xdata`/`zdata`, wherever the animal stands.
+#[test]
+fn a_dialect_spots_plaque_shows_where_the_spot_says() {
+    let (mut area, mut hunt, _) = setup(false);
+    area.landings = vec![(4, 4), (20, 20)];
+    area.marked_landings = Vec::new();
+    hunt.herd.portrait_stands = true;
+    hunt.herd.trophy_spots = vec![c2_formats::mee::TrophySpot {
+        chars: vec![1],
+        pos: 0,
+        offset: [0, 0, -400],
+        plaque: [300, 0, -150],
+        ..Default::default()
+    }];
+    let mut room = blank_save();
+    // The second trophy has no spot left, so it takes a plain stand.
+    for body in room.bodies.iter_mut().take(2) {
+        body.ctype = 1;
+        body.scale = 1.0;
+    }
+    hunt.herd.place_trophies(&area, &room, &mut MsRand::new(1));
+    assert_eq!(hunt.herd.chars.len(), 2);
+    let stand = hunt.herd.chars[1].clone();
+    let mut shown_at = |x: f32, z: f32| {
+        (hunt.player.x, hunt.player.y, hunt.player.z) = (x, area.land_height(x, z), z);
+        hunt.process_trophy();
+        hunt.trophy_body
+    };
+    let centre = 4.0 * 256.0 + 128.0;
+    assert_eq!(shown_at(centre + 300.0, centre - 150.0), Some(0));
+    assert_eq!(shown_at(centre + 300.0 + 147.0, centre - 150.0), Some(0));
+    assert_eq!(shown_at(centre + 300.0 + 149.0, centre - 150.0), None);
+    // Not ahead of the nose (the animal faces +x, 400 before the centre).
+    assert_eq!(shown_at(centre + 640.0, centre - 400.0), None);
+    // A plain stand is ours: its plaque stays ahead of the nose.
+    assert_eq!(
+        shown_at(
+            stand.pos[0] + stand.lookx * 640.0,
+            stand.pos[2] + stand.lookz * 640.0
+        ),
+        Some(1)
+    );
+}

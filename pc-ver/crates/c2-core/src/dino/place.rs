@@ -937,9 +937,18 @@ impl Herd {
             } else {
                 deg(spot.alpha)
             };
-            // The plaque shows 2.5 cells ahead of the nose (`process_trophy`),
-            // so the look follows the facing set here, not the one `reset` saw.
+            // Without a spot's own point the plaque shows ahead of the nose
+            // (`process_trophy`), so the look follows the facing set here, not the one `reset` saw.
             (c.lookx, c.lookz) = (c.alpha.cos(), c.alpha.sin());
+            // An authored spot says where its plaque shows (`PlaceTrophy`).
+            // Our plain stands have none, and a phone room's walls aren't
+            // the ones a spot table was measured against.
+            if matches!(at[slot], Some(TrophyPlace::Spot(_))) && area.trophy_start.is_none() {
+                let px = f32::from(lx) * 256.0 + 128.0 + spot.plaque[0] as f32;
+                let pz = f32::from(lz) * 256.0 + 128.0 + spot.plaque[2] as f32;
+                let py = area.land_height(px, pz) + spot.plaque[1] as f32;
+                c.plaque = Some([px, py, pz]);
+            }
             c.beta = deg(spot.beta);
             c.gamma = deg(spot.gamma);
             c.state = slot as i32;

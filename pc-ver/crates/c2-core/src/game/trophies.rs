@@ -245,15 +245,19 @@ impl Hunt {
         }
     }
 
-    /// `ProcessTrophy`: the plaque of the trophy the hunter stands in front
-    /// of (2.5 cells ahead of its nose, within 148 units).
+    /// `ProcessTrophy`: the plaque of the trophy whose reading point the
+    /// hunter stands within 148 units of. The original's point is 2.5 cells
+    /// ahead of the nose; a dialect spot sets its own.
     pub(super) fn process_trophy(&mut self) {
         let p = [self.player.x, self.player.y, self.player.z];
         self.trophy_body = None;
         for c in &self.herd.chars {
-            let x = c.pos[0] + c.lookx * 256.0 * 2.5;
-            let z = c.pos[2] + c.lookz * 256.0 * 2.5;
-            let d = ((x - p[0]).powi(2) + (c.pos[1] - p[1]).powi(2) + (z - p[2]).powi(2)).sqrt();
+            let [x, y, z] = c.plaque.unwrap_or([
+                c.pos[0] + c.lookx * 256.0 * 2.5,
+                c.pos[1],
+                c.pos[2] + c.lookz * 256.0 * 2.5,
+            ]);
+            let d = ((x - p[0]).powi(2) + (y - p[1]).powi(2) + (z - p[2]).powi(2)).sqrt();
             if d < 148.0 {
                 self.trophy_body = Some(c.state as usize);
             }

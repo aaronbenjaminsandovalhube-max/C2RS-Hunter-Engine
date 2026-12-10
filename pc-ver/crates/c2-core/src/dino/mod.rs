@@ -158,6 +158,9 @@ pub struct Character {
     pub blood_time: i32,
     pub blood_ttime: i32,
     // The dialect's additions (`TCharacter`).
+    /// A trophy on a dialect spot: where its plaque shows (`xdata`, `ydata`,
+    /// `zdata`). `None`: ahead of the nose.
+    pub plaque: Option<[f32; 3]>,
     /// Has seen, smelt or been hit by the hunter (`awareHunter`).
     pub aware_hunter: bool,
     /// Heard a shot (`heardShot`).

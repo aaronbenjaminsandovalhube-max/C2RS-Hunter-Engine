@@ -10554,3 +10554,13 @@ The phone kit's touch HUD is brought nearer the mobile game's. Reference: the ga
 ## 2026-12-06 — The touch sight ring is replaced by the white crosshair dot
 
 Device feedback on the touch HUD parity build: the dark-blue sight ring drawn at the view's middle while armed on a touch screen showed with Crosshair dot off, and a small white dot was expected for aiming instead. The ring (a generated picture, drawn whenever touch was on and a weapon was out, independent of `crosshair_dot`) is removed. With the setting off, nothing aiming-related is added by the engine in any look (the weapon art's own sight and the binocular and scope overlays are untouched); with it on, the small white dot of the entry above is the only aid, in the original, DHC OS and phone kit looks. The setting's name and storage are unchanged.
+
+## 2026-12-10 — Reference parity is tracked in the regression audit
+
+The master audit records how much of Carnivores 2 and the upstream Modder's Edition Engine the rewrite accounts for (REGRESSION.md, Reference parity).
+
+- **Tracked data.** `docs/parity/inventory.json` holds file names, function and key names, line numbers and body hashes of the references, and no source text. `docs/parity/map.toml` holds reviewed statuses. Both are committed so CI can validate the map without `source/`.
+- **Not a 1:1 target.** Intentional differences count as accounted for, with a note.
+- **Only review changes a status.** A reference name found in our code is shown as a lead and counts for nothing.
+- **Initial statuses.** Only `renderasm.cpp`, `Render3DFX.cpp` and `Audio_DLL.cpp` in both references are marked `replaced`; everything else is unreviewed.
+- The modernized MEE fork is not inventoried; it is an authority for a few areas only.

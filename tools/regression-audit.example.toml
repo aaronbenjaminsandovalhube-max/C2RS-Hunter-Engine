@@ -3,6 +3,8 @@
 repeat = 5
 timeout_seconds = 7200
 portable_c_tests = true
+# Reference parity check and report tab (docs/REGRESSION.md); on by default.
+parity_map = true
 capture_requires = ["build-engines"]
 original_requires = ["build-original-hook"]
 # Keep the Wine work folders (native-work/, several gigabytes) after the audit.

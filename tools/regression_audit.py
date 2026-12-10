@@ -154,6 +154,9 @@ class Audit:
         for step in self.config.get('test', []) + self.config.get('build', []):
             if self.selected(step['name']):
                 self.command(step['name'], step['argv'], step.get('cwd'), step.get('env'))
+        if self.config.get('parity_map', True) and self.selected('parity-map'):
+            self.command('parity-map', ['python3', str(self.repo / 'tools/parity_map.py'), 'check',
+                                        '--out', str(self.output / 'parity.json')])
         if self.config.get('portable_c_tests', True) and self.selected('portable-c-tests'):
             directory = self.output / 'c-tests'
             directory.mkdir()

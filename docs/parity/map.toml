@@ -1,0 +1,47 @@
+# Reviewed parity with the reference engines. See docs/REGRESSION.md, Reference parity.
+# Anything not listed here is unreviewed.
+#
+# [[item]]
+# id = "mee:Characters.cpp:AnimateTRex"   # or "mee:key:climbDist"
+# status = "ported"        # ported, partial, diverged, replaced, missing, wont_port
+# rust = ["pc-ver/crates/c2-core/src/dino/mee_trex.rs::SYMBOL"]
+# hash = "..."             # the function's hash in inventory.json, when reviewed
+# evidence = "unit_test"   # none, unit_test, scenario, compared_original
+# tests = ["test_function_name"]
+# note = "required for partial, diverged, replaced and wont_port"
+
+[[file]]
+ref = "c2"
+file = "renderasm.cpp"
+status = "replaced"
+note = "x86 software rasterizer; the rewrite draws on the GPU."
+
+[[file]]
+ref = "c2"
+file = "Render3DFX.cpp"
+status = "replaced"
+note = "Glide backend; the rewrite has its own renderers."
+
+[[file]]
+ref = "c2"
+file = "Audio_DLL.cpp"
+status = "replaced"
+note = "Windows audio driver loading; each platform has its own audio output."
+
+[[file]]
+ref = "mee"
+file = "renderasm.cpp"
+status = "replaced"
+note = "x86 software rasterizer; the rewrite draws on the GPU."
+
+[[file]]
+ref = "mee"
+file = "Render3DFX.cpp"
+status = "replaced"
+note = "Glide backend; the rewrite has its own renderers."
+
+[[file]]
+ref = "mee"
+file = "Audio_DLL.cpp"
+status = "replaced"
+note = "Windows audio driver loading; each platform has its own audio output."

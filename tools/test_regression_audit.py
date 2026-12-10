@@ -56,7 +56,7 @@ elif args[0] == 'pdf':
     Path(argument('--out')).write_bytes(b'synthetic PDF')
 ''')
             fake.chmod(0o755)
-            config = dict(portable_c_tests=False, regress=str(fake), pc=str(fake),
+            config = dict(portable_c_tests=False, parity_map=False, regress=str(fake), pc=str(fake),
                           related_reports=[str(root/'earlier/report.html')],
                           game=[dict(id='c2', path='unused', original=True,
                                      scenarios=['behaviours'])])
@@ -83,7 +83,7 @@ elif args[0] == 'pdf':
     def test_failure_continues_and_blocks_dependents_without_reading_console(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'audit'
-            config = dict(portable_c_tests=False, test=[
+            config = dict(portable_c_tests=False, parity_map=False, test=[
                 dict(name='failed-test', argv=[sys.executable, '-c', 'print("evidence"); raise SystemExit(7)']),
                 dict(name='later-test', argv=[sys.executable, '-c', 'print("later")'])],
                 capture_requires=['failed-test'], game=[dict(id='c2', path='missing',
@@ -107,7 +107,7 @@ elif args[0] == 'pdf':
     def test_timeout_keeps_report_and_runs_next_step(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / 'audit'
-            config = dict(portable_c_tests=False, timeout_seconds=.1, test=[
+            config = dict(portable_c_tests=False, parity_map=False, timeout_seconds=.1, test=[
                 dict(name='slow', argv=[sys.executable, '-c', 'import time; time.sleep(30)']),
                 dict(name='next', argv=[sys.executable, '-c', 'pass'])])
             self.assertEqual(Audit(config, output).run(), 1)
@@ -117,7 +117,7 @@ elif args[0] == 'pdf':
     def test_only_runs_matching_steps_and_capture_prerequisites(self):
         with tempfile.TemporaryDirectory() as tmp:
             step = lambda name: dict(name=name, argv=[sys.executable, '-c', 'pass'])
-            config = dict(portable_c_tests=False, test=[step('unit'), step('other')], build=[step('build-engines')],
+            config = dict(portable_c_tests=False, parity_map=False, test=[step('unit'), step('other')], build=[step('build-engines')],
                           capture_requires=['build-engines'], regress=sys.executable, pc=sys.executable,
                           game=[dict(id='c2', path='unused', scenarios=['behaviours', 'kill_animations'])])
             output = Path(tmp) / 'audit'
@@ -143,7 +143,7 @@ if '--work' in args:
         (work/'prefix/user').symlink_to({str(linked)!r})
 ''')
         fake.chmod(0o755)
-        config = dict(portable_c_tests=False, regress=str(fake), pc=str(fake),
+        config = dict(portable_c_tests=False, parity_map=False, regress=str(fake), pc=str(fake),
                       game=[dict(id='genesis-redux', path=str(install), original=True,
                                  scenarios=['tour', 'kills'])],
                       textures=dict(original_input=str(root/'textures.json')),

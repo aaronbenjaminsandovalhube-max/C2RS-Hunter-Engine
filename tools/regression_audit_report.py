@@ -13,6 +13,7 @@ import shlex
 import shutil
 
 from regression_audit_findings import build_findings
+from regression_audit_parity import parity, parity_findings
 
 PAGE = Path(__file__).with_name('regression_audit_page.html')
 REVIEW_STATUSES = ['pending', 'investigating', 'confirmed issue', 'explained difference', 'accepted']
@@ -306,7 +307,8 @@ def collect(root, state, config=None):
                 files=artifacts(root), reviews=read_json(root / 'reviews.json').get('reviews', {}))
     gameplay(root, state, data)
     textures(root, state, config, data)
-    data['findings'] = build_findings(root, data, config.get('finding', []))
+    data['parity'] = parity(root)
+    data['findings'] = build_findings(root, data, config.get('finding', [])) + parity_findings(data['parity'])
     return data
 
 

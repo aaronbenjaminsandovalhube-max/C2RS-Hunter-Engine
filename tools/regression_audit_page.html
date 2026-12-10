@@ -56,6 +56,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3em 0;font-size:.85em}
 dialog{width:min(98vw,1900px);max-height:97vh;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:1em}
 dialog::backdrop{background:#000c}
 dialog .shots img{cursor:default;max-height:72vh;aspect-ratio:auto}
+.meter{display:flex;height:5px;min-width:90px;margin-top:.3em;background:var(--line);border-radius:3px;overflow:hidden}
 .banner{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:.5em .8em;margin:.6em 0}
 @media(max-width:800px){.row,.finding{grid-template-columns:1fr}.shots{grid-auto-flow:row}}
 </style>
@@ -75,14 +76,14 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const href = path => String(path).split('/').map(encodeURIComponent).join('/');
 const percent = value => value == null ? 'unavailable' : (value * 100).toFixed(2) + '%';
-const TABS = [['overview', 'Overview'], ['findings', 'Findings'], ['gameplay', 'Gameplay comparisons'],
+const TABS = [['overview', 'Overview'], ['findings', 'Findings'], ['parity', 'Reference parity'], ['gameplay', 'Gameplay comparisons'],
   ['matched', 'Matched screenshots'], ['compact', 'Compact sweep'], ['full', 'Full sweep'], ['commands', 'Commands and files']];
 const TYPES = {'functional-failure': 'functional failure', 'parity-difference': 'kill/behaviour parity difference',
   'over-tolerance': 'pixels over tolerance', 'within-tolerance': 'pixels within tolerance', 'capture-invalid': 'invalid capture',
   'pose-collapsed': 'collapsed source pose', 'original-only': 'original capture only', 'rust-only': 'Rust capture only'};
 const DEFAULTS = {tab: 'overview', query: '', game: '', scenario: '', engines: '', area: '', subject: '', types: '', valid: '',
   metric: '', review: '', min: '', max: '', sort: 'name', layout: 'full', size: '', page: '1', by: 'group', group: '',
-  severity: '', source: '', status: ''};
+  severity: '', source: '', status: '', ref: '', kind: ''};
 let S = {...DEFAULTS}, current = [], viewing = -1, blink = false;
 
 /* ---------- item accessors ---------- */
@@ -339,6 +340,7 @@ function overview() {
   }).join('');
   return `${A.interrupted ? '<p class="banner">Audit interrupted; remaining steps were not run.</p>' : ''}
     <div class="tiles">${tiles}</div>
+    ${A.parity ? `<h2>Reference parity</h2>${parityTable()}` : ''}
     <h2>Gameplay coverage by game, scenario and engine</h2>
     <p class="small dim">Completed = the run passed and recorded captures. Failed = captures exist but a stage failed. Invalid = the run recorded no captures.
       Missing = no run was recorded. Blocked = a prerequisite did not pass. Unsupported = no native adapter configured for this game; nothing is substituted.
@@ -380,6 +382,55 @@ function findings() {
     </div>${reviewEditor(f.id)}${evidence(f)}</article>`).join('') || '<p class="dim">No findings match these filters.</p>'}`;
 }
 
+/* ---------- reference parity ---------- */
+const share = (n, total) => `${n} <span class="dim small">(${total ? (100 * n / total).toFixed(1) : '0.0'}%)</span>`;
+const KIND = {function: 'functions', key: 'data keys'};
+function meter(row) {
+  const part = (n, colour) => `<span style="width:${100 * n / row.total}%;background:var(${colour})"></span>`;
+  return `<div class="meter" title="accounted for, missing or partial, unreviewed">${part(row.accounted, '--ok')}${part(row.reviewed - row.accounted, '--warn')}</div>`;
+}
+function parityTable() {
+  const P = A.parity;
+  return `<div class="scroll"><table><tr><th>Reference</th><th>Items</th><th>Total</th><th>Reviewed</th><th>Accounted for</th><th>Tested</th><th>Missing</th><th>Unreviewed, no match</th></tr>${P.references.map(r => `<tr>
+    <td>${esc(r.label)}</td><td>${link({tab: 'parity', ref: r.ref, kind: r.kind}, KIND[r.kind])}${meter(r)}</td><td>${r.total}</td>
+    <td>${share(r.reviewed, r.total)}</td><td>${share(r.accounted, r.total)}</td><td>${share(r.tested, r.total)}</td><td>${r.missing}</td>
+    <td>${link({tab: 'parity', ref: r.ref, kind: r.kind, status: 'no-match'}, r.unreviewed_without_lead)}</td></tr>`).join('')}</table></div>`;
+}
+function parity() {
+  const P = A.parity;
+  if (!P) return '<p class="banner">This audit did not run the parity-map step.</p>';
+  const list = P.items.filter(i => (!S.ref || i.ref === S.ref) && (!S.kind || i.kind === S.kind)
+    && (!S.status || (S.status === 'no-match' ? i.status === 'unreviewed' && !i.lead : i.status === S.status))
+    && (!S.query || (i.file + ' ' + i.name + ' ' + i.note).toLowerCase().includes(S.query.toLowerCase())));
+  const size = 100, pages = Math.max(1, Math.ceil(list.length / size)), page = Math.min(pages, Math.max(1, +S.page || 1));
+  const files = P.references.filter(r => (!S.ref || r.ref === S.ref) && r.kind === 'function' && S.kind !== 'key')
+    .map(r => `<details class="section"><summary>${esc(r.label)}: functions by file</summary><div class="scroll"><table>
+      <tr><th>File</th><th>Total</th><th>Reviewed</th><th>Accounted for</th><th>Tested</th><th>Unreviewed, no match</th></tr>${r.files.map(f => `<tr>
+      <td>${esc(f.file)}${meter(f)}</td><td>${f.total}</td><td>${share(f.reviewed, f.total)}</td><td>${share(f.accounted, f.total)}</td>
+      <td>${share(f.tested, f.total)}</td><td>${f.unreviewed_without_lead}</td></tr>`).join('')}</table></div></details>`).join('');
+  const audits = [...new Set(P.history.map(h => h.audit))].slice(-12);
+  const trend = audits.length > 1 ? `<details class="section"><summary>History (accounted for / tested)</summary><div class="scroll"><table>
+    <tr><th>Audit</th>${P.references.map(r => `<th>${esc(r.ref)} ${KIND[r.kind]}</th>`).join('')}</tr>${audits.map(a => `<tr><td>${esc(a)}</td>${P.references.map(r => {
+      const h = P.history.find(x => x.audit === a && x.ref === r.ref && x.kind === r.kind);
+      return `<td>${h ? `${h.accounted} / ${h.tested} <span class="dim small">of ${h.total}</span>` : ''}</td>`;
+    }).join('')}</tr>`).join('')}</table></div></details>` : '';
+  return `${P.errors.length ? `<div class="banner">${P.errors.map(e => `<div>${esc(e)}</div>`).join('')}</div>` : ''}
+    <p class="small dim">Accounted for = ported, intentionally different, replaced or not wanted. Tested = ported or different with a linked test.
+      “No match” means the name does not occur in our code: a lead for review, not proof of a gap. A match is not proof of a port.</p>
+    ${parityTable()}${P.notes.map(n => `<p class="small dim">${esc(n)}</p>`).join('')}${files}${trend}
+    <div class="filters"><label>Search<input type="search" data-filter="query" value="${esc(S.query)}" placeholder="name, file, note"></label>
+    ${facet('ref', 'Reference', P.items, i => i.ref)}${facet('kind', 'Items', P.items, i => i.kind, KIND)}
+    ${choice('status', 'Status', [['', 'any'], ['no-match', 'unreviewed, no match'], ...[...new Set(P.items.map(i => i.status))].map(s => [s, s])])}
+    <button data-reset>Reset filters</button></div>
+    <div class="bar"><b>${list.length}</b> of ${P.items.length} items<span class="grow"></span>
+      <button data-page="${page - 1}"${page <= 1 ? ' disabled' : ''}>Previous</button><span>Page ${page} of ${pages}</span>
+      <button data-page="${page + 1}"${page >= pages ? ' disabled' : ''}>Next</button></div>
+    <div class="scroll"><table><tr><th>Reference</th><th>Name</th><th>Source</th><th>Status</th><th>Evidence</th><th>Note</th></tr>${list.slice((page - 1) * size, page * size).map(i => `<tr>
+      <td>${esc(i.ref)}</td><td><code>${esc(i.name)}</code></td><td class="small">${esc(i.file)}:${i.line}</td>
+      <td>${esc(i.status)}${i.status === 'unreviewed' ? `<div class="small dim">${i.lead ? 'name found' : 'no match'}</div>` : ''}</td>
+      <td class="small">${esc(i.evidence)}</td><td class="small">${esc(i.note)}</td></tr>`).join('')}</table></div>`;
+}
+
 /* ---------- commands and files ---------- */
 function commands() {
   const list = A.steps.filter(s => !S.status || (S.status === 'not-passed' ? s.status !== 'passed' : s.status === S.status));
@@ -406,10 +457,10 @@ function render() {
   $('#audit-name').textContent = A.audit || '';
   $('#tabs').innerHTML = TABS.map(([id, label]) => {
     const n = id === 'findings' ? A.findings.length : id === 'commands' ? A.steps.length
-      : id === 'overview' ? null : A.items.filter(item => groupOf(item).kind === id).length;
+      : id === 'overview' || id === 'parity' ? null : A.items.filter(item => groupOf(item).kind === id).length;
     return `<button role="tab" aria-selected="${S.tab === id}" data-tab="${id}">${label}${n == null ? '' : ` (${n})`}</button>`;
   }).join('');
-  $('#view').innerHTML = S.tab === 'overview' ? overview() : S.tab === 'findings' ? findings() : S.tab === 'commands' ? commands() : gallery();
+  $('#view').innerHTML = S.tab === 'overview' ? overview() : S.tab === 'findings' ? findings() : S.tab === 'commands' ? commands() : S.tab === 'parity' ? parity() : gallery();
   headline();
 }
 document.addEventListener('click', event => {

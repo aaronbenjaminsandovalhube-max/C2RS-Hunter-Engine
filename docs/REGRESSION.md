@@ -16,6 +16,7 @@ stay local; its runner and configuration format are public.
 - [Master audit](#master-audit)
   - [Master report](#master-report)
   - [Findings and review](#findings-and-review)
+- [Reference parity](#reference-parity)
 - [Test catalog (`c2test`)](#test-catalog-c2test)
   - [Running tests (`c2test run`)](#running-tests-c2test-run)
   - [Sessions and history](#sessions-and-history)
@@ -241,6 +242,49 @@ These tests exercise continuation after failure, prerequisite blocking, timeouts
 `--only`, capture pairing, coverage states, findings, review storage and the
 review server with synthetic fixtures. They do not establish visual fidelity
 or replace a full audit on owned game data.
+
+## Reference parity
+
+The master audit also tracks how much of Carnivores 2 and the Modder's Edition
+Engine the rewrite accounts for. It lists every function in both references and
+every string their `Resources.cpp` compares data lines against. Full 1:1
+correspondence is not the target: an intentional difference, such as a raised
+limit, counts as accounted for.
+
+```sh
+python3 tools/parity_map.py check       # totals and validation, under a second
+python3 tools/parity_map.py inventory   # regenerate after updating a reference
+```
+
+The audit runs `check` as the `parity-map` step (`parity_map = false` turns it
+off) and shows the results in the report's *Overview* and *Reference parity*
+tabs, with history from earlier audits in the same folder.
+
+| File | Contents |
+|---|---|
+| `docs/parity/inventory.json` | Generated: file, name, line and body hash. No source text |
+| `docs/parity/map.toml` | Reviewed statuses, edited by hand. The format is described at its top |
+
+| Status | Meaning | Required | Accounted for |
+|---|---|---|---|
+| `unreviewed` | Not looked at (anything not listed) | | no |
+| `ported` | Same behaviour | Rust link, body hash | yes |
+| `partial` | Some behaviour absent | Rust link, body hash, note | no |
+| `diverged` | Different on purpose | Rust link, body hash, note | yes |
+| `replaced` | Platform code with a different design | note | yes |
+| `missing` | Wanted, absent | | no |
+| `wont_port` | Not wanted | note | yes |
+
+Evidence is recorded separately (`unit_test`, `scenario`, `compared_original`)
+and names its tests. *No match* in the report means an unreviewed name that
+occurs nowhere in our code. It is a lead for review, and a match is not proof
+of a port.
+
+The check fails when a linked Rust file or symbol is gone, a named test does not
+exist, a reviewed reference function has changed, or the inventory differs from
+the reference sources. Unreviewed and missing items do not fail it. Without
+`source/`, as in CI, it validates against the committed inventory;
+`tools/test_parity_map.py` runs that validation there.
 
 ## Test catalog (`c2test`)
 

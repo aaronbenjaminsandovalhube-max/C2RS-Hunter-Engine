@@ -108,6 +108,8 @@ pub struct MeeInfo {
     pub glide: usize,
     pub takeoff: usize,
     pub land: usize,
+    /// `diveAnim`: the AI 28 flyer's stoop.
+    pub dive: usize,
     pub shake_land: usize,
     pub shake_water: usize,
     pub idle_groups: Vec<IdleGroup>,
@@ -130,6 +132,12 @@ pub struct MeeInfo {
     /// `tkfspd`, `lndspd`.
     pub takeoff_speed: f32,
     pub land_speed: f32,
+    /// `divspd`: the AI 28 flyer's dive; it also sets how steep a line to
+    /// the hunter it takes before diving.
+    pub dive_speed: f32,
+    /// `flydist`: an alarmed AI 28 flyer takes to the air for a hunter
+    /// farther off than this, in units per cell of view distance.
+    pub fly_dist: i32,
     /// Flyers: glide down from `maxalt`, flap up from `minalt` (above the
     /// ground); fish: the water depths they keep to (`mindepth`,
     /// `maxdepth`).
@@ -204,6 +212,7 @@ impl MeeInfo {
             glide: 0,
             takeoff: 0,
             land: 0,
+            dive: 0,
             shake_land: 0,
             shake_water: 0,
             idle_groups: Vec::new(),
@@ -221,6 +230,8 @@ impl MeeInfo {
             glide_speed: 0.0,
             takeoff_speed: 0.0,
             land_speed: 0.0,
+            dive_speed: 0.0,
+            fly_dist: 0,
             min_depth: 0,
             max_depth: 0,
             water_dies: Vec::new(),
@@ -528,6 +539,7 @@ pub fn is_ported(ai_id: i32) -> bool {
         || is_brachi(ai_id)
         || is_fish(ai_id)
         || ai_id == mee_ai::ICTH
+        || ai_id == mee_ai::TITAN
         || ai_id == super::ai::TREX
 }
 

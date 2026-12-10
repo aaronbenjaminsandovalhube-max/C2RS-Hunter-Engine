@@ -196,7 +196,7 @@ fn every_listed_stat_is_consumed_by_the_engine() {
     let scenarios: [(i32, bool, &str); 6] = [
         (10, true, ""),
         (10, true, " nativeAI = TRUE\n"),
-        (28, true, ""),
+        (29, true, ""),
         (1, true, " nativeAI = TRUE\n"),
         (13, false, ""),
         (12, false, ""),
@@ -223,8 +223,8 @@ fn every_listed_stat_is_consumed_by_the_engine() {
 
 #[test]
 fn speeds_follow_the_family_the_engine_runs() {
-    // Titan (28) runs as the Ceratosaurus family.
-    let carn = facts(&mee(28, " swmspd = 0.9\n jmpspd = 1.4\n"), true);
+    // Micro (29) runs as the Velociraptor family.
+    let carn = facts(&mee(29, " swmspd = 0.9\n jmpspd = 1.4\n"), true);
     assert_eq!(carn.family, Family::Carnivore);
     assert_eq!((carn.swim_speed, carn.jump_speed), (Some(0.9), Some(1.4)));
     let small = facts(&mee(1, " nativeAI = TRUE\n swmspd = 0.9\n"), true);

@@ -13,9 +13,9 @@ use crate::rng::MsRand;
 
 use super::{
     ai, brachi, carnivore, dead, eco, flee, flyer, herbivore, huntable, mee, mee_ambient,
-    mee_brachi, mee_fish, mee_flyer, mee_icth, mee_trex, predation, small, trex, CarnivoreParams,
-    Character, Ctx, DinoEvent, HerbivoreParams, HunterView, SmallParams, Species, Target,
-    TargetKind,
+    mee_brachi, mee_fish, mee_flyer, mee_icth, mee_titan, mee_trex, predation, small, trex,
+    CarnivoreParams, Character, Ctx, DinoEvent, HerbivoreParams, HunterView, SmallParams, Species,
+    Target, TargetKind,
 };
 
 /// A pack of a dialect hunt (`Packs[]`): members follow the leader and
@@ -435,6 +435,8 @@ fn animate(
                 mee_fish::animate(c, i, sp, m, ctx, &mut w);
             } else if m.ai == mee::mee_ai::ICTH {
                 mee_icth::animate(c, i, sp, m, ctx, &mut w);
+            } else if m.ai == mee::mee_ai::TITAN {
+                mee_titan::animate(c, i, sp, m, ctx, &mut w);
             } else if m.ai == mee::mee_ai::BRACH {
                 mee_brachi::animate_old(c, i, sp, m, ctx, &mut w);
             } else if mee::is_brachi(m.ai) {
@@ -442,7 +444,7 @@ fn animate(
             } else {
                 huntable::animate(c, i, sp, m, ctx, &mut w);
             }
-        } else if mee::is_flyer(m.ai) || m.ai == mee::mee_ai::ICTH {
+        } else if mee::is_flyer(m.ai) || matches!(m.ai, mee::mee_ai::ICTH | mee::mee_ai::TITAN) {
             mee_flyer::animate_dead(c, i, sp, m, ctx);
         } else if mee::is_fish(m.ai) {
             mee_fish::animate_dead(c, i, sp, m, ctx);

@@ -4,8 +4,8 @@
 //!
 //! The dialect's AI families are ported (`crate::dino::huntable`, `mee_*`):
 //! the shared huntable AI, T-Rex, ambients, flyers (the wary one too),
-//! brachiosaurs, fish and Mosasaurus, Ichthyornis. [`family`] runs the rest
-//! as the closest original AI: Titan (unfinished upstream) and Micro
+//! brachiosaurs, fish and Mosasaurus, Ichthyornis, and the AI 28 flyer
+//! (Titan). [`family`] runs the rest as the closest original AI: Micro
 //! (switched off upstream); poacher and dog (multiplayer only) are not
 //! placed.
 
@@ -47,7 +47,7 @@ pub fn family(mee_ai: i32) -> Option<i32> {
         22 | 29 => ai::VELO,
         // SMILO, BEAR.
         25 | 27 => ai::ALLO,
-        // TITAN.
+        // TITAN (it runs its own AI; this is the nearest original).
         28 => ai::CERAT,
         // BRACH, BRACHDANGER.
         30 | 34 => ai::BRACH,
@@ -485,9 +485,12 @@ fn info_line(m: &mut MeeInfo, key: &str, v: &str) {
         "shakewanim" => m.shake_water = m.add_anim(anim),
         "tkfspd" => m.takeoff_speed = c_atof(v),
         "lndspd" => m.land_speed = c_atof(v),
-        "diveanim" | "climbanim" | "fireanim" | "pauseanim" | "reloadanim" => {
+        "diveanim" => m.dive = m.add_anim(anim),
+        "climbanim" | "fireanim" | "pauseanim" | "reloadanim" => {
             m.add_anim(anim);
         }
+        "divspd" => m.dive_speed = c_atof(v),
+        "flydist" => m.fly_dist = c_atoi(v),
         "flyspd" => m.fly_speed = c_atof(v),
         "gldspd" => m.glide_speed = c_atof(v),
         "mindepth" | "minalt" => m.min_depth = c_atoi(v),

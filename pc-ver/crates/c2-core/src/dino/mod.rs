@@ -45,6 +45,9 @@ mod mee_brachi;
 mod mee_fish;
 mod mee_flyer;
 mod mee_icth;
+mod mee_titan;
+#[cfg(test)]
+mod mee_titan_tests;
 mod mee_trex;
 mod place;
 pub mod pose;

@@ -218,13 +218,17 @@ note = "Per-weapon scope cross-hair color; unset channels are 0."
 
 [[item]]
 id = "mee:key:divspd"
-status = "missing"
-note = "Used by the AI 28 flyer (dive speed, glide distance). The rewrite runs AI 28 as a ground hunter."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/mee.rs::info_line", "pc-ver/crates/c2-core/src/dino/mee_titan.rs::attack_flight"]
+evidence = "unit_test"
+tests = ["the_dive_and_flying_distance_keys_are_read", "an_attacking_flyer_picks_dive_glide_flap_or_climb", "a_dive_loses_height_fast_at_dive_speed"]
 
 [[item]]
 id = "mee:key:flydist"
-status = "missing"
-note = "Used by the AI 28 flyer (dive speed, glide distance). The rewrite runs AI 28 as a ground hunter."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/mee.rs::info_line", "pc-ver/crates/c2-core/src/dino/mee_titan.rs::take_off_or_touch_down"]
+evidence = "unit_test"
+tests = ["the_dive_and_flying_distance_keys_are_read", "it_takes_off_after_a_hunter_beyond_its_flying_distance", "it_runs_after_a_hunter_within_its_flying_distance"]
 
 [[item]]
 id = "mee:key:boatA"

@@ -27,6 +27,11 @@ use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
 mod base_check;
+/// The 3DS benchmark's scenes and figures, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/bench_plan.rs"]
+#[allow(dead_code)]
+mod bench_plan;
 /// The 3DS's memory plan, for `--plan` and its tests (the app itself only
 /// builds for the console).
 #[path = "../../c2-3ds/src/budget.rs"]

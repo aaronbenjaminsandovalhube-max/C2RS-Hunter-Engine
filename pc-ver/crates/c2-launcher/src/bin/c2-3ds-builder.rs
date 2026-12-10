@@ -13,5 +13,16 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    // `--benchmark ...`: the benchmark install without the window.
+    if args.iter().any(|a| a == "--benchmark") {
+        match c2_launcher::benchmark_cli(&args) {
+            Ok(p) => println!("{}", p.display()),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     c2_launcher::run(c2_launcher::Mode::ThreeDs)
 }

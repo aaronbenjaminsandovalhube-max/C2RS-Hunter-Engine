@@ -7,6 +7,8 @@
 #![feature(alloc_error_hook)]
 
 mod bench;
+mod bench_plan;
+mod benchmark;
 mod budget;
 mod classic_end;
 mod damaged_screen;
@@ -954,6 +956,13 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
         touch: Touch::default(),
         shot_n: 0,
     };
+    if benchmark::requested() {
+        match benchmark::offer(&vfs, &mut gpu, &mut io) {
+            benchmark::Choice::Run => return benchmark::run(&vfs, &info, &mut gpu, &mut io),
+            benchmark::Choice::Play => {}
+            benchmark::Choice::Quit => return Ok(()),
+        }
+    }
     // A save that cannot be read is never written over: delete it, or leave.
     if let Some(path) = save::damaged(settings::Settings::load().hunter) {
         if !damaged_screen::ask(&vfs, &mut gpu, &mut io, &path) {

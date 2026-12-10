@@ -295,6 +295,37 @@ shot weapon
 quit
 ```
 
+## Benchmark
+A fixed test run for comparing frame rates between versions of the app. Build
+it with the launcher's 3DS page (**Benchmark** > Build benchmark), or:
+```
+c2-3ds-builder --benchmark --game <your Carnivores 2> --out SD_DIR [--tools DIR] [--target o3ds|n3ds]
+```
+This cooks the original game, with nothing added, into `SD_DIR/3ds/benchmark/`,
+apart from any install you play. Start `benchmark` on the console and press A
+(B plays the pack normally). It takes about four minutes; START stops it.
+
+| Scene | What it loads |
+|---|---|
+| `area1-spin`, `area3-spin` | a full turn at the landing spot |
+| `area1-travel`, `area3-travel` | a straight run over new terrain (chunk building) |
+| `area1-crowd20`, `area1-crowd40` | 20 and 40 animals about the camera |
+
+Every run uses the same seed, settings and camera, and advances the game two
+ticks per frame whatever the frame takes, so each run simulates and draws the
+same things. It reads no settings or saves and writes none.
+
+Results go to `3ds/benchmark/benchmark/runNNN.csv`, one line per scene and
+part: `frame` (whole frame), `sim` (simulation and sound), `world` and `2d`
+(CPU drawing), `wait` (for the GPU and vblank) and `gpu` (the GPU's drawing
+time), each as mean, 50th, 95th and 99th percentile and worst, in ms. `state`
+is a checksum of where the animals ended up: runs on the same console type
+with the same value did the same work. Frame times step in multiples of the
+16.7 ms vblank, so compare `sim`, `world` and `2d` for small changes.
+
+Compare runs only with the same console, pack target and benchmark number (in
+the file's first line). Emulator timings say nothing about the console.
+
 ## Measuring on the console
 In a hunt, SELECT (pause) then X runs the predation bench: 20, 40 and 60
 animals, placed and then gathered about the player, with frame times for

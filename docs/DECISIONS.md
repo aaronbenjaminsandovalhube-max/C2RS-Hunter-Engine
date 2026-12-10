@@ -10591,3 +10591,17 @@ Supersedes the interim Ceratosaurus mapping. `dino/mee_titan.rs` follows `Animat
 - Deviations, as for other dialect AIs: swim speed only on water; bounded fleeing applies when enabled; the re-think loop is limited to 16 repeats.
 - As with other flyers, it takes no part in awareness, predation, hardcore hesitation or survival waves, and the menus show no diet for it.
 - No available game uses AI 28; checked with synthetic tests only.
+
+## 2026-12-10 — 3DS benchmark install
+
+A fixed workload for before/after performance comparisons (`docs/3DS.md`, Benchmark).
+
+- **Marker file, not a build.** The release app runs the benchmark when `benchmark.txt` is beside the pack, after
+  asking. The builder writes it into a separate `3ds/benchmark/` install, so the measured binary is the shipped
+  one. Unlike `autotest.txt` it carries no commands.
+- **Original game only**, to keep results comparable between machines and over time.
+- **Fixed game time per frame** (two 20 ms ticks), seed, settings and camera path. The workload does not depend
+  on the frame rate, so a faster build does not simulate or draw something else.
+- **`bench_plan::VERSION`** changes with any change to the workload; results across versions are not comparable.
+- The frame loop is the benchmark's own (`benchmark.rs`): input, pause screens and hunt endings are left out.
+  Changes to the order of work in the hunt loop must be made there too.

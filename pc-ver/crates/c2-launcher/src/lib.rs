@@ -8,6 +8,7 @@
 mod android;
 mod app;
 mod balance;
+mod benchmark;
 mod cia;
 mod config;
 mod console;
@@ -289,17 +290,52 @@ pub fn cia_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
         work: config::data_dir().join("cia").join(&name),
         out: out.join("cia").join(format!("{name}.cia")),
     });
-    let job = jobs::Job::start(format!("cia {name}"), steps);
+    if run_job(format!("cia {name}"), steps) {
+        Ok(out.join("cia").join(format!("{name}.cia")))
+    } else {
+        Err(format!("building {name}.cia failed"))
+    }
+}
+
+/// Runs a job to its end for the command line, then prints its log.
+fn run_job(title: String, steps: Vec<jobs::Step>) -> bool {
+    let job = jobs::Job::start(title, steps);
     while job.result().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     for l in job.lines() {
         eprintln!("{l}");
     }
-    if job.result() == Some(true) {
-        Ok(out.join("cia").join(format!("{name}.cia")))
+    job.result() == Some(true)
+}
+
+/// `c2-3ds-builder --benchmark --game DIR --out SD_DIR [--tools DIR]
+/// [--target o3ds|n3ds]`: the benchmark install (`benchmark.rs`) without
+/// the window. Returns its folder.
+pub fn benchmark_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
+    use std::path::PathBuf;
+    let get = |k: &str| {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .map(PathBuf::from)
+    };
+    let game = get("--game").ok_or("--game DIR (the original game)")?;
+    let out = get("--out").ok_or("--out SD_DIR")?;
+    let tools = get("--tools");
+    let target = match get("--target").as_deref().and_then(|p| p.to_str()) {
+        None | Some("o3ds") => config::Target::Old,
+        Some("n3ds") => config::Target::New,
+        Some(t) => return Err(format!("--target is o3ds or n3ds, not {t}")),
+    };
+    let tool = |n: &str| {
+        find_tool(n, tools.as_deref()).ok_or_else(|| format!("{n} not found (--tools DIR)"))
+    };
+    let steps = benchmark::steps(tool("c2-cook")?, tool("c2-3ds.3dsx")?, &game, &out, target);
+    if run_job("3DS benchmark".into(), steps) {
+        Ok(benchmark::folder(&out))
     } else {
-        Err(format!("building {name}.cia failed"))
+        Err("building the benchmark failed".into())
     }
 }
 

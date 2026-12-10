@@ -34,7 +34,7 @@ The original C++ source (made available on Assembla in 2013) is used **as a refe
 ### Non-goals (for now)
 - Carnivores 1 / Cityscape support (keep formats extensible, but don't build it yet). Ice Age is supported (M14).
 - Supporting mods that depend on patched executables (other than the Modder's Edition Engine above). Instead, reimplement the *feature* those patches added when it's worth it, behind a manifest flag.
-- Multiplayer, online features, new renderer effects beyond what's needed.
+- New renderer effects beyond what's needed.
 
 ## 2. Legal / distribution rules (hard rules)
 

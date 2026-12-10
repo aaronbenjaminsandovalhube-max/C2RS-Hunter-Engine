@@ -1,5 +1,16 @@
 # Decisions and deviations
 
+## 2026-12-10 — Multiplayer is in scope
+
+Multiplayer and online features are removed from the spec's non-goals (`DEVELOPMENT.md` §1). Nothing is
+implemented yet.
+
+- **Platforms.** The 3DS is left out of multiplayer for now. Its cooker removes scenery on dense maps,
+  collision included (`thin_objects`), so it would not share a world with the other platforms.
+- **Console engine updates** come only from the PC launcher's self-hosted endpoint, not from the internet.
+- **Pairing.** The endpoint pairs with a 4-digit code. Five failed attempts ban the client permanently, until
+  the person running the launcher removes the ban.
+
 ## 2026-12-06 — Android: the phone's menus over a PC base (UI-only APK overlay)
 
 Supersedes "Android takes a PC base, locked to the DHC OS menu" (2026-11-18): a PC base on Android is

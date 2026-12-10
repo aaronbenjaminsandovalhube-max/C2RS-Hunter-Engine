@@ -10605,3 +10605,39 @@ A fixed workload for before/after performance comparisons (`docs/3DS.md`, Benchm
 - **`bench_plan::VERSION`** changes with any change to the workload; results across versions are not comparable.
 - The frame loop is the benchmark's own (`benchmark.rs`): input, pause screens and hunt endings are left out.
   Changes to the order of work in the hunt loop must be made there too.
+
+## 2026-12-10 — Object shadows are baked into the light maps at load
+
+Ported from `RenderLightMap` (`area/shadows.rs`), run once in `Area::new` on every platform. Mobile areas need it too: their light maps match the PC's unshaded ones.
+
+- Every loaded light map is shaded for its own time of day, so dynamic time blends the shadows.
+- The ground is never drawn darker than 64, with or without clouds, as in the original; dawn and night are slightly lighter than before.
+- Hardening for mod data: a circle radius of 0 or less is skipped; radius and line length are capped at 64 cells.
+
+## 2026-12-10 — Animal shadows (PC and Android)
+
+Ported from `RenderShadowClip` (`dino/shadow.rs`, `render/shadow.rs`), behind the existing shadows option, now a video menu row. VR, 3DS and Wii U draw none yet.
+
+- Overlapping triangles darken the ground once (a mark pass in the frame's alpha channel); the original blends each triangle. A surface format without usable alpha falls back to one blended pass.
+- All faces are drawn without an alpha test or back-face culling.
+- With dynamic time the slant blends by the time weights.
+
+## 2026-12-10 — Looking into the sun (PC and Android)
+
+Ported from `RenderSun`, `GetSkyK` and `GetTraceK` (`glare.rs`). Not in VR, where a full-screen flash is uncomfortable; not yet on 3DS or Wii U.
+
+- No framebuffer read-back: clouds are looked up in the sky texture on the CPU, and cover is nine rays against terrain, objects and animals. The rescue ship does not block.
+- Kept quirk: only things within about 20 cells cover the sun, so distant mountains do not.
+- The map overlay is not washed. The sun's own sprite is not dimmed by cloud.
+
+## 2026-12-10 — Health bar whenever the hunter is hurt
+
+`RenderHealthBar` on every platform (`game/health_bar.rs`), so poison fog shows damage.
+
+- PC under water shows only the existing breath bar. Hiding the HUD hides both.
+- VR places it in the world ahead of the player and moves it only when the head turns well away.
+
+## 2026-12-10 — In-game screenshots and the cancelled transport message
+
+- F12 on desktop writes `screenshots/HUNTnnnn.png` in the data folder, never overwriting. The original wrote a BMP beside the game and restarted its numbering each run.
+- "Transportation cancelled." follows our death line on PC rather than replacing it.

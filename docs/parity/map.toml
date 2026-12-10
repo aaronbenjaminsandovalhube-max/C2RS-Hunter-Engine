@@ -602,10 +602,11 @@ hash = "c0f0d17a3945"
 
 [[item]]
 id = "c2:Game.cpp:GetLandLt"
-status = "partial"
-rust = ["pc-ver/crates/c2-pc/src/hunt_view/draw.rs::draw_world"]
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/area/land_light.rs::land_light"]
 hash = "05202a952ac7"
-note = "Only lights the weapon in hand. The PC reads one cell rather than interpolating between four."
+evidence = "unit_test"
+tests = ["land_light_blends_the_four_cells_around_a_point"]
 
 [[item]]
 id = "c2:Game.cpp:UploadGeometry"
@@ -700,30 +701,43 @@ note = "Win32 loading window, video mode and text measuring."
 
 [[item]]
 id = "c2:Resources.cpp:RenderLightMap"
-status = "missing"
-note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/area/shadows.rs::render_light_maps", "pc-ver/crates/c2-core/src/area/shadows.rs::render_light_map"]
+hash = "0c141d8f4373"
+evidence = "unit_test"
+tests = ["the_line_falls_by_time_of_day", "the_crown_lies_two_lengths_along_the_line", "loading_an_area_shades_each_light_map_exactly_once"]
 
 [[item]]
 id = "c2:Resources.cpp:RenderShadowCircle"
-status = "missing"
-note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/area/shadows.rs::shadow_circle"]
+hash = "a5a04b25b5d6"
+evidence = "unit_test"
+tests = ["a_circle_fades_linearly_to_its_rim"]
 
 [[item]]
 id = "c2:Resources.cpp:AddShadow"
-status = "missing"
-note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/area/shadows.rs::add_shadow"]
+hash = "9f6b96b0892e"
+evidence = "unit_test"
+tests = ["shadows_stop_at_32_and_stay_on_the_map"]
 
 [[item]]
 id = "c2:Resources.cpp:AddMessage"
 status = "partial"
 rust = ["pc-ver/crates/c2-core/src/game/events.rs::GameEvent"]
 hash = "962bd451f5c8"
-note = "On-screen messages exist. \"Transportation cancelled.\" and \"Run mode is ON/OFF\" are never shown."
+note = "On-screen messages exist. \"Run mode is ON/OFF\" is never shown."
 
 [[item]]
 id = "c2:Resources.cpp:SaveScreenShot"
-status = "missing"
-note = "No in-game screenshot key on PC (F12 in the original)."
+status = "diverged"
+rust = ["pc-ver/crates/c2-pc/src/screenshot_key.rs::Screenshots"]
+hash = "79165e0aa273"
+evidence = "unit_test"
+tests = ["screenshots_take_the_first_free_name_and_overwrite_nothing"]
+note = "PNG in the data folder, never overwritten. Desktop only."
 
 [[item]]
 id = "c2:Resources.cpp:ApplyAlphaFlags"
@@ -912,30 +926,48 @@ note = "No reflective or glossy overlay on weapon faces flagged for it."
 
 [[item]]
 id = "c2:renderd3d.cpp:RenderShadowClip"
-status = "missing"
-note = "Animals and the hunter's body cast no shadow."
+status = "diverged"
+rust = ["pc-ver/crates/c2-core/src/dino/shadow.rs::flatten", "pc-ver/crates/c2-pc/src/render/shadow.rs::ShadowRenderer"]
+hash = "da9165dae5b2"
+evidence = "unit_test"
+tests = ["vertices_slide_with_height_and_land_on_the_ground", "a_dying_animals_shadow_fades_over_the_animation_and_ends"]
+note = "Overlapping triangles darken once. PC and Android only."
 
 [[item]]
 id = "c2:renderd3d.cpp:GetSkyK"
-status = "missing"
-note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+status = "diverged"
+rust = ["pc-ver/crates/c2-core/src/glare.rs::clearness", "pc-ver/crates/c2-core/src/glare.rs::clear_sky"]
+hash = "4be9e974897b"
+evidence = "unit_test"
+tests = ["cloud_lowers_clearness_and_night_flattens_it"]
+note = "Reads the sky texture on the CPU instead of the framebuffer. PC and Android only."
 
 [[item]]
 id = "c2:renderd3d.cpp:GetTraceK"
-status = "missing"
-note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+status = "diverged"
+rust = ["pc-ver/crates/c2-core/src/trace.rs::sight_blocked"]
+hash = "6e6bcfb0998c"
+evidence = "unit_test"
+tests = ["sight_is_blocked_by_an_object", "sight_is_blocked_by_a_hill"]
+note = "Casts rays instead of reading the depth buffer. PC and Android only."
 
 [[item]]
 id = "c2:renderd3d.cpp:AddSkySum"
-status = "missing"
-note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+status = "diverged"
+rust = ["pc-ver/crates/c2-core/src/glare.rs::sky_colour"]
+hash = "6abdc0b2f089"
+evidence = "unit_test"
+tests = ["the_sky_sample_takes_brightness_and_the_night_tint"]
+note = "Sums sky texels instead of screen pixels."
 
 [[item]]
 id = "c2:renderd3d.cpp:RenderHealthBar"
-status = "partial"
-rust = ["pc-ver/crates/c2-pc/src/hunt_view/draw.rs::draw_breath"]
+status = "diverged"
+rust = ["pc-ver/crates/c2-core/src/game/health_bar.rs::HealthBar"]
 hash = "6469c8205c4b"
-note = "A bar shows only while drowning. Poison fog drains health with no bar."
+evidence = "unit_test"
+tests = ["it_shows_only_while_hurt_and_alive", "it_shortens_and_turns_from_green_to_red"]
+note = "The PC shows its breath bar instead while under water."
 
 [[item]]
 id = "c2:renderd3d.cpp:RenderShipPost"

@@ -207,11 +207,8 @@ impl HuntView {
     /// The area with the animals, effects, rounds in flight, the gauges and
     /// the weapon in hand.
     fn draw_world(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, aspect: f32) {
-        // Weapon light: 96 + ground light / 4 (`wpnlight`).
         let p = &self.hunt.player;
-        let cell = c2_formats::map::MAP_SIZE * (p.z / 256.0) as usize + (p.x / 256.0) as usize;
-        let ground = self.view.area().light_at(cell);
-        let light = (96.0 + ground / 4.0) / 255.0;
+        let light = self.view.area().weapon_light(p.x, p.z);
         let (dinos, weapons, hunt, effects) = (
             &mut self.dinos,
             &mut self.weapons,

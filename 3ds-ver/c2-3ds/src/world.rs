@@ -1235,11 +1235,8 @@ impl World {
             return;
         };
         buf.write(&v);
-        // Weapon light: 96 + ground light / 4 (`wpnlight`).
         let p = &hunt.player;
-        let cell = MAP_SIZE * (p.z / CELL) as usize + (p.x / CELL) as usize;
-        let ground = area.light_map().get(cell).copied().unwrap_or(128);
-        gpu.set_light((96.0 + f32::from(ground) / 4.0) / 255.0, None);
+        gpu.set_light(area.weapon_light(p.x, p.z), None);
         gpu.set_model_view(&Mat4::IDENTITY);
         gpu.no_fog();
         gpu.depth(true, true);

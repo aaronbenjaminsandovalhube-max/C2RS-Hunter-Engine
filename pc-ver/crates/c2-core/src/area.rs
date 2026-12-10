@@ -8,6 +8,7 @@ use c2_formats::rsc::{object_flags, Rsc};
 
 use crate::{CELL, H_SCALE};
 
+mod land_light;
 mod object_light;
 pub use object_light::{sprite_light, ObjectLight};
 

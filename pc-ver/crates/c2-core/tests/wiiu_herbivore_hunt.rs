@@ -152,8 +152,7 @@ fn wiiu_roster_on_all_five_original_maps() {
                 assert!(ch.pos.iter().all(|v| v.is_finite()));
                 let car = l.cars[ch.ctype].as_ref().unwrap();
                 assert!(
-                    c2_core::dino::pose::pose(ch, car, hunt.herd.species[ch.ctype].anims())
-                        .is_some()
+                    c2_core::dino::pose::pose(ch, car, hunt.herd.species[ch.ctype].rig()).is_some()
                 );
             }
             for attack_ai in [13, 14, 15, 16, 17, 18] {
@@ -193,7 +192,7 @@ fn wiiu_roster_on_all_five_original_maps() {
                 assert!(c2_core::dino::pose::pose(
                     &hunt.herd.chars[hunt.death.unwrap().body],
                     l.cars[HUNTER].as_ref().unwrap(),
-                    hunt.herd.species[HUNTER].anims()
+                    hunt.herd.species[HUNTER].rig()
                 )
                 .is_some());
                 assert!(hunt.camera().0.iter().all(|v| v.is_finite()));

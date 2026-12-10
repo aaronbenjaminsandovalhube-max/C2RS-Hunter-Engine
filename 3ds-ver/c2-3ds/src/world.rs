@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use c2_core::area::{cell_flags, Area, Placement, NO_WATER};
-use c2_core::dino::pose;
+use c2_core::dino::{pose, Species};
 use c2_core::effects::Effects;
 use c2_core::game::Hunt;
 use c2_core::model::{
@@ -1089,8 +1089,8 @@ impl World {
                 skip(&mut self.skips, Skip::NoTexture);
                 continue;
             };
-            let anims = herd.species.get(c.ctype).map_or(&[][..], |s| s.anims());
-            let Some(pos) = pose::pose(c, car, anims) else {
+            let rig = herd.species.get(c.ctype).map(Species::rig).unwrap_or_default();
+            let Some(pos) = pose::pose(c, car, rig) else {
                 skip(&mut self.skips, Skip::NoPose);
                 continue;
             };

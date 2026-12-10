@@ -106,7 +106,10 @@ note = "Keeps an animal out of binocular identification. The reference identifie
 
 [[item]]
 id = "mee:key:dontBend"
-status = "missing"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/mee.rs::tuning", "pc-ver/crates/c2-core/src/dino/pose.rs::Rig"]
+evidence = "unit_test"
+tests = ["dont_bend_reaches_the_species_rig", "a_model_that_does_not_bend_stays_straight_through_a_turn"]
 note = "Stops the model bending as the animal turns."
 
 [[item]]

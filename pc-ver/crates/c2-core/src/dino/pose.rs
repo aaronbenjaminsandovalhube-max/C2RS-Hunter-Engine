@@ -43,10 +43,20 @@ fn sample(data: &[i16], f0: usize, frames_vc: (usize, usize), k2: f32, v: usize)
     [m(0), m(1), -m(2)]
 }
 
+/// What posing takes from the species (`Species::rig`). The default is an
+/// original-engine animal.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Rig<'a> {
+    /// Maps phases to the model's animations (`Species::anims`).
+    pub anims: &'a [usize],
+    /// The body stays straight through turns (the dialect's `dontBend`;
+    /// MEE `Characters.cpp: CreateChMorphedModel`).
+    pub dont_bend: bool,
+}
+
 /// Model-space vertices (before the `pi/2 - alpha` turn and translation).
-/// `anims` maps phases to the model's animations (`Species::anims`).
-pub fn pose(c: &Character, car: &Car, anims: &[usize]) -> Option<Vec<[f32; 3]>> {
-    Some(vertices(c, car, anims)?.collect())
+pub fn pose(c: &Character, car: &Car, rig: Rig<'_>) -> Option<Vec<[f32; 3]>> {
+    Some(vertices(c, car, rig)?.collect())
 }
 
 /// Writes a character pose into reusable storage, retaining its capacity.
@@ -55,21 +65,21 @@ pub fn pose(c: &Character, car: &Car, anims: &[usize]) -> Option<Vec<[f32; 3]>> 
 pub fn pose_into<'a>(
     c: &Character,
     car: &Car,
-    anims: &[usize],
+    rig: Rig<'_>,
     out: &'a mut Vec<[f32; 3]>,
 ) -> Option<&'a [[f32; 3]]> {
     out.clear();
-    out.extend(vertices(c, car, anims)?);
+    out.extend(vertices(c, car, rig)?);
     Some(out)
 }
 
 fn vertices<'a>(
     c: &Character,
     car: &'a Car,
-    anims: &[usize],
+    rig: Rig<'_>,
 ) -> Option<impl ExactSizeIterator<Item = [f32; 3]> + 'a> {
     let vc = car.mesh.vertices.len();
-    let (phase, prev_phase) = (anim(anims, c.phase), anim(anims, c.prev_phase));
+    let (phase, prev_phase) = (anim(rig.anims, c.phase), anim(rig.anims, c.prev_phase));
     let (data, f0, k2) = frame(car, phase, c.ftime)?;
     let frames = car.animations[phase].frames;
     let pmorph = c.phase != c.prev_phase && c.pp_morph_time < PMORPH_TIME;
@@ -82,7 +92,7 @@ fn vertices<'a>(
     let pmk2 = 1.0 - pmk1;
 
     let scale = c.scale;
-    let bend = c.bend;
+    let bend = if rig.dont_bend { 0.0 } else { c.bend };
     let (sb, cb) = (c.beta.sin() * scale, c.beta.cos() * scale);
     let (sg, cg) = c.gamma.sin_cos();
     Some((0..vc).map(move |v| {

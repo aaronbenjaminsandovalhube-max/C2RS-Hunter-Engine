@@ -10,6 +10,7 @@ use alloc::{boxed::Box, string::String, vec, vec::Vec};
 use c2_formats::car::Car;
 use c2_formats::res_txt::CharacterDef;
 
+use super::pose::Rig;
 use super::{ai, mee, trex, CarnivoreParams, HerbivoreParams, SmallParams};
 use crate::model::car_anim_duration_ms;
 
@@ -123,6 +124,9 @@ pub struct Tuning {
     /// The dialect's tables bind a trophy spot to it (`tropgroup`,
     /// `tropinfo`: the engine's `DinoInfo.trophy`).
     pub trophy_spot: bool,
+    /// `dontBend = TRUE`: the model doesn't bend as the animal turns
+    /// ([`Rig::dont_bend`]).
+    pub dont_bend: bool,
 }
 
 impl Tuning {
@@ -257,6 +261,14 @@ impl Species {
     /// the original's AIs).
     pub fn anims(&self) -> &[usize] {
         self.mee.as_ref().map_or(&[], |m| &m.anim_index)
+    }
+
+    /// What `pose` needs of this species.
+    pub fn rig(&self) -> Rig<'_> {
+        Rig {
+            anims: self.anims(),
+            dont_bend: self.tuning.dont_bend,
+        }
     }
 
     /// `AniTime` of `phase`, tolerating mods with fewer animations.

@@ -436,6 +436,7 @@ pub fn tuning(b: &Block) -> Tuning {
         depth: (lo.is_some() || hi.is_some()).then(|| (lo.unwrap_or(0), hi.unwrap_or(0))),
         // Bound across the tables, not by the block: [`tune`] sets it.
         trophy_spot: false,
+        dont_bend: flag(b, "dontBend") == Some(true),
     }
 }
 
@@ -884,6 +885,26 @@ mod tests {
         pick_roamers(&unpicked, &mut t, &roamers);
         assert_eq!(t.characters[3].block.get(&["callNo"]), Some("0"));
         assert_eq!(tuning(&t.characters[3].block).menu_slot, Some(-1));
+    }
+
+    /// `dontBend` is the animal's own, whatever AI it ends up running.
+    #[test]
+    fn dont_bend_reaches_the_species_rig() {
+        let tuned = |line: &str| {
+            let res = ResTxt::parse(&format!(
+                "characters {{\n{{\n name = 'Eel'\n ai = 32\n{line}\n}}\n}}\n.\n"
+            ))
+            .unwrap_or_else(|e| panic!("{e}"));
+            let h = Hunt {
+                area: None,
+                time: 1,
+                picked: c2_formats::bits::Bits::NONE,
+            };
+            tuning(&read(&res, &h).tables.characters[0].block)
+        };
+        assert!(tuned(" dontBend = TRUE").dont_bend);
+        assert!(!tuned(" dontBend = FALSE").dont_bend);
+        assert!(!tuned("").dont_bend);
     }
 
     /// Genesis-like (docs/SPECIES-VARIANTS.md F5): Troodon's `callNo` is

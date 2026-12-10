@@ -275,10 +275,14 @@ impl HuntWorld {
             let Some(Some((car, prepared))) = roster.cars.get(c.ctype) else {
                 continue;
             };
-            let anims = herd.species.get(c.ctype).map_or(&[][..], |s| s.anims());
+            let rig = herd
+                .species
+                .get(c.ctype)
+                .map(Species::rig)
+                .unwrap_or_default();
             out.push(Posed {
                 model: c.ctype,
-                positions: pose::pose(c, car, anims).unwrap_or_else(|| prepared.positions.clone()),
+                positions: pose::pose(c, car, rig).unwrap_or_else(|| prepared.positions.clone()),
                 offset: pos.to_array(),
                 turns: pose::quarter_turns(c),
                 light: CHAR_LIGHT,

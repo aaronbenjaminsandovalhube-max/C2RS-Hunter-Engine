@@ -1,4 +1,5 @@
-use c2_core::dino::{pose, Character, PMORPH_TIME};
+use c2_core::dino::pose::{self, Rig};
+use c2_core::dino::{Character, PMORPH_TIME};
 use c2_formats::car::{Animation, Car};
 use c2_formats::model::{Mesh, Vertex};
 
@@ -54,7 +55,7 @@ fn interpolation_morph_and_transform_match_known_positions() {
         ftime: 250,
         ..Default::default()
     };
-    let positions = pose::pose(&c, &car, &[]).unwrap_or_default();
+    let positions = pose::pose(&c, &car, Rig::default()).unwrap_or_default();
     assert_positions(&positions, &[[2.0, 3.0, -4.0], [0.0, 1.0, 1.0]]);
 
     c.prev_phase = 1;
@@ -63,10 +64,14 @@ fn interpolation_morph_and_transform_match_known_positions() {
     c.scale = 2.0;
     c.beta = core::f32::consts::FRAC_PI_2;
     c.gamma = core::f32::consts::FRAC_PI_2;
-    let positions = pose::pose(&c, &car, &[1, 0]).unwrap_or_default();
+    let rig = Rig {
+        anims: &[1, 0],
+        ..Default::default()
+    };
+    let positions = pose::pose(&c, &car, rig).unwrap_or_default();
     assert_positions(&positions, &[[-11.0, 13.0, 9.0], [-7.0, 3.0, 5.0]]);
     let mut out = Vec::new();
-    let positions = pose::pose_into(&c, &car, &[1, 0], &mut out).unwrap_or_default();
+    let positions = pose::pose_into(&c, &car, rig, &mut out).unwrap_or_default();
     assert_positions(positions, &[[-11.0, 13.0, 9.0], [-7.0, 3.0, 5.0]]);
 }
 
@@ -81,8 +86,39 @@ fn front_and_tail_bends_keep_opposite_directions() {
         ..Default::default()
     };
     let mut out = Vec::new();
-    let positions = pose::pose_into(&c, &car, &[], &mut out).unwrap_or_default();
+    let positions = pose::pose_into(&c, &car, Rig::default(), &mut out).unwrap_or_default();
     assert_positions(positions, &[[-400.0, 0.0, 100.0], [-400.0, 0.0, -100.0]]);
+}
+
+/// `dontBend` drops only the turn bend: roll, pitch and scale still apply.
+#[test]
+fn a_model_that_does_not_bend_stays_straight_through_a_turn() {
+    let mut car = car();
+    car.animations[0].frames = 1;
+    car.animations[0].data = vec![800, 80, -3200, 800, 80, 3200];
+    let turning = Character {
+        scale: 2.0,
+        beta: 0.3,
+        gamma: 0.2,
+        bend: core::f32::consts::FRAC_PI_2,
+        ..Default::default()
+    };
+    let straight = Character {
+        scale: 2.0,
+        beta: 0.3,
+        gamma: 0.2,
+        ..Default::default()
+    };
+    let stiff = Rig {
+        dont_bend: true,
+        ..Default::default()
+    };
+    let expected = pose::pose(&straight, &car, Rig::default()).unwrap_or_default();
+    assert_eq!(expected.len(), 2);
+    let positions = pose::pose(&turning, &car, stiff).unwrap_or_default();
+    assert_positions(&positions, &expected);
+    let bent = pose::pose(&turning, &car, Rig::default()).unwrap_or_default();
+    assert!((bent[0][0] - expected[0][0]).abs() > 1.0);
 }
 
 #[test]
@@ -97,19 +133,19 @@ fn pose_storage_is_reused_and_invalid_clips_clear_previous_vertices() {
     let capacity = out.capacity();
     for time in [0, 250, 1000, 10_000] {
         c.ftime = time;
-        assert!(pose::pose_into(&c, &car, &[], &mut out).is_some());
+        assert!(pose::pose_into(&c, &car, Rig::default(), &mut out).is_some());
         assert_eq!(out.len(), 2);
         assert_eq!(out.as_ptr(), ptr);
         assert_eq!(out.capacity(), capacity);
     }
     c.phase = 99;
-    assert!(pose::pose_into(&c, &car, &[], &mut out).is_none());
+    assert!(pose::pose_into(&c, &car, Rig::default(), &mut out).is_none());
     assert!(out.is_empty());
     assert_eq!(out.as_ptr(), ptr);
     c.phase = 0;
-    assert!(pose::pose_into(&c, &car, &[], &mut out).is_some());
+    assert!(pose::pose_into(&c, &car, Rig::default(), &mut out).is_some());
     car.animations[0].data.pop();
-    assert!(pose::pose_into(&c, &car, &[], &mut out).is_none());
+    assert!(pose::pose_into(&c, &car, Rig::default(), &mut out).is_none());
     assert!(out.is_empty());
     assert_eq!(out.as_ptr(), ptr);
 }

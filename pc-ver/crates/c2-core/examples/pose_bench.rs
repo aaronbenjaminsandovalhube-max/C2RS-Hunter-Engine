@@ -61,11 +61,15 @@ fn run(car: &Car, reuse: bool) -> Duration {
             black_box(pose::pose_into(
                 black_box(&c),
                 black_box(car),
-                &[],
+                Default::default(),
                 &mut out,
             ));
         } else {
-            black_box(pose::pose(black_box(&c), black_box(car), &[]));
+            black_box(pose::pose(
+                black_box(&c),
+                black_box(car),
+                Default::default(),
+            ));
         }
     }
     start.elapsed()

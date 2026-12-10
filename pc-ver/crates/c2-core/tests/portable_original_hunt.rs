@@ -138,7 +138,7 @@ fn original_pistol_and_animals_load_and_simulate() {
         };
         c.reset(&herd.species[id], &mut rng, 128);
         c.pos[1] = area.land_height(pos[0], pos[2]);
-        assert!(dino::pose::pose(&c, [&mosh, &para][id], &[]).is_some());
+        assert!(dino::pose::pose(&c, [&mosh, &para][id], Default::default()).is_some());
         herd.chars.push(c);
     }
     let save = Save {

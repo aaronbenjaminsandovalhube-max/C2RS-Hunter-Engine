@@ -942,7 +942,7 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
         for ch in visible {
             let Some(id) = slot(ch) else { continue; };
             let (Some(Some(car)), Some(model), Some(species)) = (sim.cars.get(ch.ctype), sim.actor_models.get(id), sim.hunt.herd.species.get(ch.ctype)) else { continue; };
-            let Some(posed) = dino::pose::pose(ch, car, species.anims()) else { continue; };
+            let Some(posed) = dino::pose::pose(ch, car, species.rig()) else { continue; };
             let angle = dino::pose::quarter_turns(ch) * core::f32::consts::FRAC_PI_2;
             let (s, c) = (libm::sinf(angle), libm::cosf(angle));
             emit(model, &posed, id, &|v| [ch.pos[0] + v[0]*c + v[2]*s, ch.pos[1] + v[1], ch.pos[2] - v[0]*s + v[2]*c, 1.0]);

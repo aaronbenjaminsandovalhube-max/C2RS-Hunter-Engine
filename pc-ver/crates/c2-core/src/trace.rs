@@ -257,8 +257,8 @@ pub fn trace_shot_world(
         let Some(car) = cars.get(c.ctype).copied().flatten() else {
             continue;
         };
-        let anims = species.get(c.ctype).map_or(&[][..], |s| s.anims());
-        let Some(verts) = pose::pose(c, car, anims) else {
+        let rig = species.get(c.ctype).map(Species::rig).unwrap_or_default();
+        let Some(verts) = pose::pose(c, car, rig) else {
             continue;
         };
         let al = -c.alpha + core::f32::consts::FRAC_PI_2;

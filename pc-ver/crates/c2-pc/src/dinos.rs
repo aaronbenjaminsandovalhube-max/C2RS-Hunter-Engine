@@ -198,8 +198,12 @@ impl DinoAssets {
             if !near(c.pos, self.reach.get(c.ctype).copied().unwrap_or(0.0)) {
                 continue;
             }
-            let anims = herd.species.get(c.ctype).map_or(&[][..], |s| s.anims());
-            if let Some(v) = pose::pose_into(c, car, anims, &mut self.pose) {
+            let rig = herd
+                .species
+                .get(c.ctype)
+                .map(Species::rig)
+                .unwrap_or_default();
+            if let Some(v) = pose::pose_into(c, car, rig, &mut self.pose) {
                 m.set_pose(gpu, v);
             }
             if let Some(t) = (seen.outline)(i) {

@@ -19,6 +19,9 @@
 //! - `balance.toml` (optional): prices and scores (`c2-pc play --balance`),
 //!   as the launcher's Android package writes it.
 //!
+//! With no game, the app offers "Get from PC": it downloads `game/` and what
+//! goes beside it from the PC launcher over the local network (docs/LAN.md).
+//!
 //! Saves, settings and combined games go to `files/c2rs/`, the log to
 //! `files/c2rs.log`, and a recovery copy of a hunt that couldn't be saved to
 //! `files/c2rs-recovery/`.
@@ -105,14 +108,33 @@ fn recovery_places(files: &Path, private: Option<&Path>) -> (PathBuf, Option<Pat
     )
 }
 
-/// The on-screen notice when there is nothing to play yet.
-fn cant_start(root: &Path, error: &anyhow::Error) -> String {
-    format!(
-        "c2rs can't start: {error:#}\n\nSee android-ver/README.md: take your PC Carnivores 2 \
-         install, or build a game from your own mobile APK on a PC, then copy it to the phone \
-         as {}.",
-        root.join(GAME_DIR).display()
-    )
+/// What the screen says when there is nothing to play yet, above its "Get
+/// from PC" button.
+fn how_to_get_a_game(root: &Path) -> Vec<String> {
+    vec![
+        "In the PC launcher, build your game for Android and turn on \"Share on my network\". \
+         Then press Get from PC."
+            .into(),
+        format!(
+            "Or copy your PC Carnivores 2 install, or a game built from your mobile APK, to {}.",
+            root.join(GAME_DIR).display()
+        ),
+    ]
+}
+
+/// Free bytes on the volume `dir` is on.
+#[allow(unsafe_code)] // statvfs has no equivalent in std
+fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `path` is a C string and `volume` is written before it is read.
+    let volume = unsafe {
+        let mut volume = std::mem::zeroed::<libc::statvfs>();
+        (libc::statvfs(path.as_ptr(), &mut volume) == 0).then_some(volume)?
+    };
+    // The two fields' widths differ between targets.
+    #[allow(clippy::useless_conversion)]
+    Some(u64::from(volume.f_bavail).saturating_mul(u64::from(volume.f_frsize)))
 }
 
 /// Development arguments file in the files folder (see [`run`]).
@@ -168,6 +190,10 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     // `c2-pc`'s data folder is `$XDG_DATA_HOME/c2rs`; Android sets no home.
     std::env::set_var("XDG_DATA_HOME", &root);
     std::env::set_current_dir(&root)?;
+    // A download that stopped while its files were moving into place.
+    if let Err(e) = c2_pc::finish_download(&root) {
+        tracing::error!("unfinished download: {e:#}");
+    }
     // Development: `files/args.txt` (one argument per line) replaces the
     // arguments, e.g. a fixed `area` view for frame-time measurements.
     let dev_args = std::fs::read_to_string(root.join(DEV_ARGS_FILE))
@@ -175,10 +201,11 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
         .map(|t| dev_args(&t));
     let args = match dev_args.map_or_else(|| launch_args(&root), Ok) {
         Ok(args) => args,
-        // Nothing to play yet: say so on screen, not only in the log.
+        // Nothing to play yet: offer to get it from the PC.
         Err(e) => {
             tracing::error!("{e:#}");
-            return c2_pc::notice(cant_start(&root, &e));
+            let detail = how_to_get_a_game(&root);
+            return c2_pc::get_from_pc(root, free_space, detail);
         }
     };
     tracing::info!("c2rs {}: {args:?}", env!("CARGO_PKG_VERSION"));
@@ -229,16 +256,19 @@ mod tests {
     }
 
     #[test]
-    fn the_notice_asks_for_either_kind_of_game() -> Result<()> {
+    fn with_no_game_the_screen_offers_the_pc_or_either_kind_of_copy() {
         let root = temp("notice");
-        let Err(e) = launch_args(&root) else {
-            anyhow::bail!("there is no game");
-        };
-        let notice = cant_start(&root, &e);
-        assert!(notice.contains("PC Carnivores 2"), "{notice}");
-        assert!(notice.contains("mobile APK"), "{notice}");
-        assert!(notice.contains(GAME_DIR), "{notice}");
-        Ok(())
+        let text = how_to_get_a_game(&root).join("\n");
+        assert!(text.contains("Get from PC"), "{text}");
+        assert!(text.contains("PC Carnivores 2"), "{text}");
+        assert!(text.contains("mobile APK"), "{text}");
+        assert!(text.contains(GAME_DIR), "{text}");
+    }
+
+    #[test]
+    fn the_volume_says_how_much_is_free() {
+        assert!(free_space(&std::env::temp_dir()).is_some_and(|n| n > 0));
+        assert_eq!(free_space(Path::new("/no/such/folder")), None);
     }
 
     #[test]

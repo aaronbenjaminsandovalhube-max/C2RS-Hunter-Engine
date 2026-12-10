@@ -23,6 +23,8 @@ struct Player {
     card: StdCard,
     discovery: SocketAddrV4,
     script: VecDeque<Step>,
+    /// The first screen's button.
+    connect: &'static str,
     /// Press "Stop" once this much has downloaded.
     stop_at: Option<u64>,
     stopped: bool,
@@ -76,6 +78,7 @@ impl Player {
             card: StdCard::new(card, plenty),
             discovery,
             script: VecDeque::new(),
+            connect: "Connect to PC",
             stop_at: None,
             stopped: false,
             drop_after: Rc::default(),
@@ -92,7 +95,7 @@ impl Player {
     /// Connect, find the PC, and (with a code) pair.
     fn will_connect(&mut self, code: Option<[u8; 4]>) {
         self.will(&[
-            ("No compatible pack found", "Connect to PC"),
+            ("No compatible pack found", self.connect),
             ("Choose your PC", "Test PC"),
         ]);
         for digit in code.into_iter().flatten() {
@@ -434,6 +437,7 @@ fn an_android_device_gets_the_game_folder() {
     write(&card.join("game/HUNTDAT/STALE.BIN"), b"from an older build");
     write(&card.join("c2rs/trophy00.sav"), b"phone save");
     let mut player = Player::new(&pc, &card);
+    player.connect = "Get from PC";
     player.will_connect(Some(pc.open()));
     player.will_install("My game");
     let outcome = player.run(Target::Android);

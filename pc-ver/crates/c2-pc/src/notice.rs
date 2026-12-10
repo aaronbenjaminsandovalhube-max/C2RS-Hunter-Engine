@@ -27,7 +27,7 @@ pub fn show(text: String) -> Result<()> {
 }
 
 /// `text` broken into lines no wider than `width` at `px`.
-fn wrap(hud: &Hud, text: &str, px: f32, width: f32) -> Vec<String> {
+pub(crate) fn wrap(hud: &Hud, text: &str, px: f32, width: f32) -> Vec<String> {
     let mut lines = Vec::new();
     for para in text.lines() {
         let mut line = String::new();

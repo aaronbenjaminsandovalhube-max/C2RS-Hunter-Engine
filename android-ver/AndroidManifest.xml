@@ -6,6 +6,8 @@
     android:versionName="0.9.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <!-- "Get from PC": downloading a game from the launcher on the local network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="c2rs"
         android:hasCode="false"

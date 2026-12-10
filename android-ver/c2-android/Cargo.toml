@@ -6,7 +6,8 @@ edition.workspace = true
 license.workspace = true
 
 [lints.rust]
-# `android_main` is looked up by name (`#[no_mangle]`); nothing else is unsafe.
+# `android_main` is looked up by name (`#[no_mangle]`) and the free space
+# needs `statvfs`; nothing else is unsafe.
 unsafe_code = "deny"
 
 [lints.clippy]
@@ -18,6 +19,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 anyhow = "1"
+libc = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 c2-pc = { path = "../../pc-ver/crates/c2-pc" }

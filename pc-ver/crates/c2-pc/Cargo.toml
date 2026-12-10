@@ -13,8 +13,9 @@ workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-c2-core.workspace = true
-c2-formats.workspace = true
+# `lan`: getting a game from the PC launcher (the Android app, `from_pc.rs`).
+c2-core = { workspace = true, features = ["lan"] }
+c2-formats = { workspace = true, features = ["lan"] }
 c2-mods.workspace = true
 c2-vfs.workspace = true
 c2-pad.workspace = true

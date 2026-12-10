@@ -19,6 +19,7 @@ mod dinos;
 mod effects_view;
 #[cfg(test)]
 mod fingerprint_tests;
+mod from_pc;
 mod gpu;
 mod hands_edit;
 mod hud;
@@ -72,6 +73,7 @@ mod weapons;
 
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
+pub use from_pc::{finish_download, get_from_pc};
 pub use notice::show as notice;
 pub use save::recovery::use_places as use_recovery_places;
 

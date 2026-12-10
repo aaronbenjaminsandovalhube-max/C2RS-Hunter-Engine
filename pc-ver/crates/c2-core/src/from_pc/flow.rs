@@ -57,10 +57,8 @@ pub enum Outcome {
     Installed(Installed),
 }
 
-pub(crate) const BACK: &str = "Back";
-pub(crate) const CONNECT: &str = "Connect to PC";
-pub(crate) const OTHER: &str = "Play something else";
-pub(crate) const GO_BACK: &str = "Go back";
+const BACK: &str = "Back";
+const OTHER: &str = "Play something else";
 
 /// Waits for the player to press a button; `None` for Back, or when the app
 /// is closing.
@@ -87,17 +85,22 @@ fn ask<P: Platform>(p: &mut P, title: &str, lines: &[String], buttons: &[&str]) 
 
 /// Shows the flow until the player leaves it or a build is installed.
 pub fn run<P: Platform>(p: &mut P, config: &Config) -> Outcome {
+    // On Android there is nowhere to go back to: leaving closes the app.
+    let (connect, leave) = match config.target {
+        Target::Android => ("Get from PC", "Close"),
+        _ => ("Connect to PC", "Go back"),
+    };
     loop {
         let mut view = View::new(config.heading.as_str());
         view.lines = config.detail.clone();
-        view = view.button(CONNECT);
+        view = view.button(connect);
         if !config.others.is_empty() {
             view = view.button(OTHER);
         }
-        view = view.button(GO_BACK);
+        view = view.button(leave);
         let chosen = choose(p, &mut view).map(|i| view.items[i].label.clone());
         match chosen.as_deref() {
-            Some(CONNECT) => {
+            Some(label) if label == connect => {
                 if let Some(done) = from_pc(p, config) {
                     return Outcome::Installed(done);
                 }
@@ -451,7 +454,11 @@ fn install<P: Platform>(
                     folder,
                     name: build.folder.clone(),
                 };
-                let lines = [format!("{} is installed.", done.title)];
+                let mut lines = alloc::vec![format!("{} is installed.", done.title)];
+                // An Android app cannot start a second screen loop.
+                if config.target == Target::Android {
+                    lines.push("Open the app again to play.".into());
+                }
                 ask(p, "Done", &lines, &["Continue"]);
                 return Some(done);
             }

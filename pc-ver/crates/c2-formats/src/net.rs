@@ -6,6 +6,9 @@
 //! both values into the build's `INFO.TXT`; a client only reads them, so this
 //! module needs no `std` and no hashing.
 
+#[cfg(feature = "lan")]
+pub mod lan;
+
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String};
 use core::fmt;

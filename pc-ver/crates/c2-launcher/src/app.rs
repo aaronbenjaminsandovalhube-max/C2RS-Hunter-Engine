@@ -18,6 +18,7 @@ mod dhc_hint;
 mod edit;
 mod hands_offer;
 mod home;
+mod lan;
 mod menu;
 mod new_instance;
 mod play;
@@ -104,6 +105,8 @@ struct View {
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
     storage: storage::Storage,
+    /// Sending console builds over the local network; off at start.
+    lan: crate::lan::Share,
 }
 
 /// The egui style for the chosen look: colours, square or rounded frames,
@@ -294,6 +297,7 @@ impl Launcher {
             engine_confirm: None,
             apk_ui_for: None,
             storage: Default::default(),
+            lan: Default::default(),
         };
         Self {
             cfg,
@@ -574,6 +578,7 @@ impl eframe::App for Launcher {
         self.poll_job();
         self.dropped(dropped);
         self.fix_step();
+        self.lan_follow_outputs();
         let mut next = None;
         let busy = self.busy();
         if let Some(p) = &mut self.ui.recipe_page {

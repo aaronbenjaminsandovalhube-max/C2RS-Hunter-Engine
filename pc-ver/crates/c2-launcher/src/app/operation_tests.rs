@@ -24,6 +24,7 @@ pub(super) fn launcher() -> Launcher {
             engine_confirm: None,
             apk_ui_for: None,
             storage: Default::default(),
+            lan: Default::default(),
         },
         job: Default::default(),
     }

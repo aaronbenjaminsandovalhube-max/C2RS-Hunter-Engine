@@ -12,7 +12,10 @@ workspace = true
 [features]
 default = ["std"]
 std = ["thiserror/std"]
+# The LAN transfer protocol and its client (`net::lan`).
+lan = ["dep:sha2"]
 
 [dependencies]
 thiserror = { version = "2", default-features = false }
 libm = "0.2"
+sha2 = { version = "0.11.1", default-features = false, optional = true }

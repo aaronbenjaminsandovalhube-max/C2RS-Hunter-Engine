@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 c2-core.workspace = true
-c2-formats.workspace = true
+c2-formats = { workspace = true, features = ["lan"] }
 c2-vfs.workspace = true
 c2-mods.workspace = true
 eframe.workspace = true
@@ -20,3 +20,8 @@ rfd.workspace = true
 serde.workspace = true
 toml.workspace = true
 zip.workspace = true
+# The LAN endpoint (`src/lan.rs`): transfer hashes, pairing secrets, and the
+# list of network interfaces to tell the local network from VPNs.
+sha2.workspace = true
+getrandom = "0.4"
+if-addrs = "0.16"

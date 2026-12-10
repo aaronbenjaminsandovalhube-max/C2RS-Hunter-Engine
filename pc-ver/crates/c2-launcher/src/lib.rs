@@ -16,6 +16,7 @@ mod game_cfg;
 mod hands;
 mod instances;
 mod jobs;
+mod lan;
 mod publish;
 mod recipe_edit;
 mod recipe_page;

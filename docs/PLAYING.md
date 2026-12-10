@@ -120,6 +120,10 @@ game, and add-ons and standalone games must always match. **Play in VR** finds, 
 pinned overlays the same way, but does not check the base game or load the recipe's add-ons and
 standalone games (see [PC VR](#pc-vr-early)).
 
+**Send games to consoles:** Settings can share the 3DS and Wii U games you built with devices on your own
+network. It is off until you turn it on. The console screens that download them are not built yet; see
+[Sending games to consoles](LAN.md).
+
 ## Command line
 
 With a downloaded bundle, run these from the extracted folder. Replace `cargo run --release -p c2-pc --`

@@ -1,5 +1,34 @@
 # Decisions and deviations
 
+## 2026-12-10 — LAN transfer to consoles (MP-2)
+
+The PC launcher can send its 3DS packs and Wii U installs over the local network. Protocol and client
+instructions: `docs/LAN.md`. The original game has no counterpart.
+
+- **Off at every start.** Whether sharing was on is not remembered.
+- **Own binary protocol over TCP**, with UDP discovery. It lives in `c2_formats::net::lan` behind the `lan`
+  feature, allocates nothing and does no I/O of its own, so the `no_std` Wii U app, the 3DS and Android use the
+  same code as the tests. The feature adds `sha2` to `c2-formats`; the launcher adds `if-addrs` (interface
+  list) and `getrandom`.
+- **Its version is separate** from the gameplay `PROTOCOL_VERSION`, which will change with netcode: an
+  out-of-date console app must still be able to reach the launcher to be updated (MP-6).
+- **No encryption.** TLS or a password-authenticated key exchange is too much for the consoles' memory budget
+  and toolchains, and a 4-digit code cannot protect a plaintext handshake against a listener. The protection
+  is against other devices on the network asking, not against one capturing traffic. UI and docs say so.
+- **Local network only:** a private IPv4 address on an interface that is not a tunnel or VPN; peers must be in
+  its subnet; packets have a TTL of 1. Tailscale is excluded by its address range on every platform.
+- **Pairing** as decided below, and three points it did not cover. A code also closes after ten wrong tries
+  from any devices, since one that changes address and ID would otherwise never reach five. Wrong tries are
+  counted across codes and launcher restarts until a successful pairing. A pairing is remembered (as a hash of
+  the token) until removed in the launcher, so a console types the code once.
+- **A block is by address or client ID**, so it also shuts out a paired device at a blocked address.
+- **An unreadable `lan.toml` stops sharing** rather than being set aside like other settings files, which would
+  lift every block.
+- **What is offered** is what the launcher's console output folders hold (`.c2pk` files; the files a Wii U
+  install lists, plus its `.wuhb`/`.rpx`). Saves and logs are never offered.
+- **Full transfer with resume.** A download can continue from an offset, and each file has its own SHA-256.
+  Incremental transfer inside a `.c2pk` is later work and needs two new request kinds.
+
 ## 2026-12-10 — Content fingerprint and protocol version (MP-1)
 
 Every build now states what it holds, so two devices can tell whether they have the same modset.

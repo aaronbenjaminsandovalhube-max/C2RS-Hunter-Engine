@@ -16,6 +16,7 @@ mod debrief;
 mod dhc_look;
 mod draw2d;
 mod draw_log;
+mod get;
 mod gpu;
 mod hunt;
 mod instance_rules;
@@ -36,6 +37,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use c2_core::dhc::hunt_end::console::Step;
+use c2_core::from_pc::{Other, Outcome};
 use c2_core::game::GameEvent;
 use c2_vfs::{PackBackend, Vfs};
 use ctru::console::Console;
@@ -172,17 +174,26 @@ fn find_packs() -> Result<Vec<PathBuf>, std::io::Error> {
     Ok(v)
 }
 
+fn pack_name(pack: &Path) -> String {
+    pack.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+enum Chosen {
+    Pack(PathBuf),
+    /// The last row: get one from the PC.
+    FromPc,
+    Quit,
+}
+
 /// With several packs (say `c2rs.c2pk` and `modded.c2pk`), asks which one
 /// to play: D-Pad and A on the bottom screen's text console.
-fn choose_pack(packs: &[PathBuf], apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Option<PathBuf> {
-    if packs.len() < 2 {
-        return packs.first().cloned();
+fn choose_pack(packs: &[PathBuf], apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Chosen {
+    if let [only] = packs {
+        return Chosen::Pack(only.clone());
     }
-    let name = |p: &PathBuf| {
-        p.file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
+    let rows = packs.len() + 1;
     let mut at = 0usize;
     let mut drawn = None;
     while apt.main_loop() {
@@ -192,8 +203,10 @@ fn choose_pack(packs: &[PathBuf], apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Option
             println!("c2rs for 3DS\n\nWhich game? (in {}/)\n", dir());
             for (i, p) in packs.iter().enumerate() {
                 let mark = if i == at { '>' } else { ' ' };
-                println!(" {mark} {}", name(p));
+                println!(" {mark} {}", pack_name(p));
             }
+            let mark = if at == packs.len() { '>' } else { ' ' };
+            println!("\n {mark} Get a pack from the PC...");
             println!("\nD-Pad to choose, A to play, START to quit.");
             let start = std::env::args().next().unwrap_or_else(|| "none".into());
             println!("\n(started as {start})");
@@ -202,17 +215,17 @@ fn choose_pack(packs: &[PathBuf], apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Option
         hid.scan_input();
         let down = hid.keys_down();
         if down.contains(KeyPad::DPAD_UP) {
-            at = (at + packs.len() - 1) % packs.len();
+            at = (at + rows - 1) % rows;
         } else if down.contains(KeyPad::DPAD_DOWN) {
-            at = (at + 1) % packs.len();
+            at = (at + 1) % rows;
         } else if down.contains(KeyPad::A) {
-            return packs.get(at).cloned();
+            return packs.get(at).cloned().map_or(Chosen::FromPc, Chosen::Pack);
         } else if down.contains(KeyPad::START) {
-            return None;
+            return Chosen::Quit;
         }
         gfx.wait_for_vblank();
     }
-    None
+    Chosen::Quit
 }
 
 fn wait_for_start(apt: &Apt, hid: &mut Hid, gfx: &Gfx) {
@@ -929,7 +942,8 @@ fn after(step: Step, d: &debrief::Debrief, game: &Game) -> Option<String> {
     }
 }
 
-fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
+/// A pack this build can play, opened.
+fn open_pack(pack: &Path) -> Result<(Vfs, PackInfo)> {
     let mut vfs = Vfs::new();
     vfs.push(
         "pack",
@@ -945,6 +959,10 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
             info.pack
         );
     }
+    Ok((vfs, info))
+}
+
+fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
     let mut gpu = Gpu::new().context("citro3d init failed")?;
     let (script, mut note) = shot::load_script(dir());
     let mut io = Io {
@@ -988,6 +1006,76 @@ fn run(pack: &Path, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
     }
 }
 
+/// The pack to play, opened. With none that can be played, offers to get one
+/// from the PC. `None`: quit.
+fn pick_game(apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Option<(PathBuf, Vfs, PackInfo)> {
+    // A pack picked on the PC screens, to open without asking again.
+    let mut picked = None;
+    while apt.main_loop() {
+        let found = find_packs();
+        let packs = found.as_ref().cloned().unwrap_or_default();
+        let chosen = match picked.take() {
+            Some(p) => Chosen::Pack(p),
+            None if packs.is_empty() => Chosen::FromPc,
+            None => choose_pack(&packs, apt, hid, gfx),
+        };
+        let (heading, detail, others) = match chosen {
+            Chosen::Quit => return None,
+            Chosen::Pack(pack) => match open_pack(&pack) {
+                Ok((vfs, info)) => return Some((pack, vfs, info)),
+                Err(e) => (
+                    "No compatible pack found",
+                    vec![format!("{}: {e:#}", pack_name(&pack))],
+                    others(&packs, Some(&pack)),
+                ),
+            },
+            Chosen::FromPc if packs.is_empty() => {
+                // Why, for bug reports.
+                let mut detail = vec![format!("There is no pack in {}/.", dir())];
+                if let Err(e) = &found {
+                    detail.push(format!(
+                        "({e}; {})",
+                        DIR_NOTE.get().map_or("", String::as_str)
+                    ));
+                }
+                detail.push("Get one from your PC, or copy a .c2pk file there.".into());
+                ("No compatible pack found", detail, Vec::new())
+            }
+            Chosen::FromPc => (
+                "Get a pack from the PC",
+                vec!["Download a pack the launcher built.".into()],
+                others(&packs, None),
+            ),
+        };
+        let only_screen = packs.len() < 2;
+        match get::offer(heading, detail, others, apt, hid, gfx) {
+            Ok(Outcome::Installed(done)) => picked = done.pack.as_deref().map(get::on_card),
+            Ok(Outcome::Other(path)) => picked = Some(PathBuf::from(path)),
+            // Back to the list of packs, if there is one.
+            Ok(Outcome::Back) if !only_screen => {}
+            Ok(Outcome::Back | Outcome::Closed) => return None,
+            Err(e) => {
+                println!("{e}\n\nCopy a .c2pk pack to {}/.", dir());
+                wait_for_start(apt, hid, gfx);
+                return None;
+            }
+        }
+    }
+    None
+}
+
+/// The packs besides `not`, to play instead.
+fn others(packs: &[PathBuf], not: Option<&PathBuf>) -> Vec<Other> {
+    packs
+        .iter()
+        .filter(|p| Some(*p) != not)
+        .map(|p| Other {
+            label: pack_name(p),
+            id: p.to_string_lossy().into_owned(),
+        })
+        .collect()
+}
+
 fn main() {
     let apt = Apt::new().ok();
     let hid = Hid::new().ok();
@@ -1006,31 +1094,14 @@ fn main() {
     FPSCR_BOOT.store(fpscr(), std::sync::atomic::Ordering::Relaxed);
     run_fast();
     println!("c2rs for 3DS (test build)\n");
-    let found = find_packs();
-    let packs = found.as_ref().cloned().unwrap_or_default();
-    if packs.is_empty() {
-        println!("No pack found in {}/.", dir());
-        // Why, for bug reports: the folder's error, how it was chosen.
-        if let Err(e) = &found {
-            println!("({e})");
-        }
-        let start = std::env::args().next().unwrap_or_else(|| "none".into());
-        let how = DIR_NOTE.get().map_or("", String::as_str);
-        println!("(start path: {start}; {how})");
-        println!("\nOn your PC, from 3ds-ver/:");
-        println!("  cargo run --release -p c2-cook --");
-        println!("    --game <your Carnivores 2>");
-        println!("    --out c2rs.c2pk");
-        println!("then copy c2rs.c2pk to {}/", dir());
-        wait_for_start(&apt, &mut hid, &gfx);
-        return;
-    }
-    let Some(pack) = choose_pack(&packs, &apt, &mut hid, &gfx) else {
+    get::recover();
+    let Some((pack, vfs, info)) = pick_game(&apt, &mut hid, &gfx) else {
+        unsafe { ctru_sys::irrstExit() };
         return;
     };
     save::use_pack(&pack);
     println!("pack: {}", pack.display());
-    let ran = run(&pack, &apt, &mut hid, &gfx);
+    let ran = run(vfs, info, &apt, &mut hid, &gfx);
     // What couldn't be saved is copied elsewhere before it is dropped.
     let unsaved = save::close();
     if ran.is_err() || !unsaved.is_empty() {

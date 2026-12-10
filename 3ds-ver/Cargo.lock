@@ -120,6 +120,7 @@ name = "c2-formats"
 version = "0.9.0"
 dependencies = [
  "libm",
+ "sha2",
  "thiserror",
 ]
 

@@ -42,6 +42,8 @@ mod save;
 mod save_notice;
 mod scene;
 mod scene_review;
+#[cfg(not(target_os = "android"))]
+mod screenshot_key;
 mod settings;
 mod settings_touch;
 mod sounds;

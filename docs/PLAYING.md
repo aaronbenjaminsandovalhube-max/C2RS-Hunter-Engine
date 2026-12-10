@@ -168,6 +168,9 @@ X to stop or resume time. In menus, A confirms and B goes back. Full mapping, in
 default-on **Fire reloads when empty** and the optional picker pause: [pc-ver/CONTROLLER.md](../pc-ver/CONTROLLER.md).
 Nintendo ports keep their own mappings.
 
+On PC, **F12** saves a screenshot as `HUNT0001.png` (and so on) in the `screenshots` folder of your
+data folder (`~/.local/share/c2rs` on Linux, `%APPDATA%\c2rs` on Windows).
+
 ## Ending a hunt
 
 Esc (Android: Back) asks to leave; **Y** or Enter leaves, **R** restarts, **N** resumes. Leaving takes 4

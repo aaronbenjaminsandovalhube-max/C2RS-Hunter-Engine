@@ -16,6 +16,7 @@ use crate::pad_cursor::PadCursor;
 use crate::save::{pending, recovery};
 use crate::save_notice::SaveNotice;
 use crate::scene::{render_with, MakeScene, Scene};
+use crate::screenshot_key::Screenshots;
 
 struct Running {
     window: Arc<Window>,
@@ -29,6 +30,7 @@ struct Running {
     pads: c2_pad::Pads,
     pad_cursor: PadCursor,
     save_notice: SaveNotice,
+    screenshots: Screenshots,
     /// The cursor was freed for a prompt (and is grabbed again after it).
     freed: bool,
 }
@@ -108,6 +110,7 @@ impl App {
         window.set_title(&scene.title());
         let pad_cursor = PadCursor::new(&gpu);
         let save_notice = SaveNotice::new(&gpu);
+        let screenshots = Screenshots::new(&gpu);
         let mut input = Input::default();
         if scene.grab_cursor() {
             input.grabbed = grab(&window, true);
@@ -122,6 +125,7 @@ impl App {
             last: Instant::now(),
             pad_cursor,
             save_notice,
+            screenshots,
             freed: false,
             pads: {
                 let pads = c2_pad::Pads::new();
@@ -185,6 +189,13 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(k) = event.physical_key {
                     let down = event.state == ElementState::Pressed;
+                    // `VK_F12`: the app's own key, which no scene sees.
+                    if k == KeyCode::F12 {
+                        if down && !event.repeat {
+                            r.screenshots.request();
+                        }
+                        return;
+                    }
                     // Escape releases a captured cursor first, then quits.
                     if k == KeyCode::Escape && down && !event.repeat && !r.scene.handles_escape() {
                         if r.input.grabbed {
@@ -278,6 +289,7 @@ impl ApplicationHandler for App {
                 }
                 r.pad_cursor.after_frame(&mut r.input);
                 r.save_notice.tick(dt);
+                r.screenshots.tick(dt);
                 let Some(Target::Window { surface, config }) = &r.target else {
                     return;
                 };
@@ -290,8 +302,10 @@ impl ApplicationHandler for App {
                     }
                     _ => return,
                 };
+                r.screenshots.take(&r.gpu, r.scene.as_mut(), &r.frame);
                 let view = tex.texture.create_view(&Default::default());
                 let (notice, pointer) = (&mut r.save_notice, &mut r.pad_cursor);
+                let shots = &mut r.screenshots;
                 render_with(
                     &r.gpu,
                     r.scene.as_mut(),
@@ -299,6 +313,7 @@ impl ApplicationHandler for App {
                     &r.frame,
                     &mut |gpu, pass, size| {
                         notice.draw(gpu, pass, size);
+                        shots.draw(gpu, pass, size);
                         pointer.draw(gpu, pass, size);
                     },
                 );

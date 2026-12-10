@@ -98,8 +98,11 @@ note = "Where an authored trophy spot's plaque shows. Plain stands and phone roo
 
 [[item]]
 id = "mee:key:HideBinoc"
-status = "missing"
-note = "Keeps an animal out of binocular identification. The reference identifies only when started with -bintext."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/mee.rs::tuning", "pc-ver/crates/c2-core/src/game/view.rs::life_info_with_range"]
+evidence = "unit_test"
+tests = ["a_hide_binoc_animal_is_never_identified", "binoculars_look_past_a_hide_binoc_animal"]
+note = "Keeps an animal out of binocular identification. The reference identifies only when started with -bintext; the rewrite always does."
 
 [[item]]
 id = "mee:key:dontBend"

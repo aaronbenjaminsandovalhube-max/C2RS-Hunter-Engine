@@ -184,7 +184,14 @@ impl Hunt {
         let view_r = (render_cells.max(0) as f32 * crate::CELL).min(1000.0 * 64.0);
         let mut best: Option<(usize, f32)> = None;
         for (i, c) in self.herd.chars.iter().enumerate() {
-            if c.health == 0 {
+            // `HideBinoc` animals are passed over (Modder's Edition
+            // Hunt.cpp::ScanLifeForms), so one behind them can be named.
+            let hidden = self
+                .herd
+                .species
+                .get(c.ctype)
+                .is_some_and(|s| s.tuning.hide_binoc);
+            if c.health == 0 || hidden {
                 continue;
             }
             // Aim and visibility must refer to the same point on the animal.

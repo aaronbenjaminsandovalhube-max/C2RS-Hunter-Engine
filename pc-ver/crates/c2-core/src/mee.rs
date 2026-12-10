@@ -425,6 +425,7 @@ pub fn tuning(b: &Block) -> Tuning {
         radar: flag(b, "radar"),
         radar_rgb: radar_rgb(b),
         mystery: flag(b, "Mystery") == Some(true),
+        hide_binoc: flag(b, "HideBinoc") == Some(true),
         radar_dot_rgb: rgb_keys(b, ["radarDotR", "radarDotG", "radarDotB"]),
         radar_hide: flag(b, "radarHide") == Some(true),
         radar_always: flag(b, "radarAlways") == Some(true),

@@ -95,6 +95,8 @@ pub struct Tuning {
     pub radar_rgb: Option<[u8; 3]>,
     /// `Mystery = TRUE`: drawn as a "?" on the radar.
     pub mystery: bool,
+    /// `HideBinoc = TRUE`: the binoculars never identify it.
+    pub hide_binoc: bool,
     /// `radarDotR/G/B` (this rewrite's, written by the species registry's
     /// radar choices): the colour of whatever dot the animal gets, in place
     /// of the data's or the kind's own. Not a tracker's.

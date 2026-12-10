@@ -8,7 +8,7 @@ use crate::game::Hunt;
 use crate::portable_math::FloatMath;
 use crate::CELL;
 #[cfg(not(feature = "std"))]
-use alloc::{vec, vec::Vec};
+use alloc::{format, vec, vec::Vec};
 
 fn target_at(hunt: &mut Hunt, distance: f32) {
     let (eye, alpha, _) = hunt.camera();
@@ -164,6 +164,62 @@ fn distant_mountain_blocks_centered_animals_for_both_terrain_diagonals() {
             assert!(hunt.life_info(&area).is_none());
         }
     }
+}
+
+/// Gives species 1 (the target's) the tuning of a dialect block holding
+/// `line`, as a hunt loads it.
+fn tune_target(hunt: &mut Hunt, line: &str) {
+    let ai = hunt.herd.species[1].info.ai;
+    let res = c2_formats::res_txt::ResTxt::parse(&format!(
+        "characters {{\n{{\n ai = {ai}\n nativeAI = TRUE\n {line}\n}}\n}}\n"
+    ))
+    .expect("script");
+    let tables = c2_formats::mee::Tables::read(
+        &res,
+        &c2_formats::mee::Hunt {
+            area: Some(1),
+            time: 1,
+            picked: c2_formats::bits::Bits::bit(0),
+        },
+    );
+    crate::mee::tune(&mut hunt.herd.species[1..2], &tables);
+}
+
+/// Modder's Edition `HideBinoc` (Hunt.cpp `ScanLifeForms`).
+#[test]
+fn a_hide_binoc_animal_is_never_identified() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.bin_mode = true;
+    target_at(&mut hunt, 4000.0);
+    for (line, identified) in [
+        ("", true),
+        ("HideBinoc = FALSE", true),
+        ("HideBinoc = TRUE", false),
+    ] {
+        tune_target(&mut hunt, line);
+        assert_eq!(hunt.life_info(&area).is_some(), identified, "{line:?}");
+        assert_eq!(
+            hunt.life_info_with_range(&area, 74).is_some(),
+            identified,
+            "{line:?}"
+        );
+    }
+}
+
+/// A hidden animal is passed over, not merely left unnamed: one behind it in
+/// the cross-hairs is identified.
+#[test]
+fn binoculars_look_past_a_hide_binoc_animal() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.bin_mode = true;
+    target_at(&mut hunt, 4000.0);
+    let mut farther = hunt.herd.chars[0].clone();
+    farther.pos[2] -= 1000.0;
+    farther.ctype = 0;
+    hunt.herd.chars.push(farther);
+    assert_eq!(hunt.life_info(&area).unwrap().index, 0);
+    tune_target(&mut hunt, "HideBinoc = TRUE");
+    assert_eq!(hunt.life_info(&area).unwrap().index, 1);
 }
 
 /// The overview is made from the files alone ([`c2_formats::overview`]), so

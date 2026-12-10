@@ -301,3 +301,1064 @@ note = "Read only by the AI 29 climbing routine, whose call is disabled in the r
 id = "mee:key:gunshot"
 status = "wont_port"
 note = "Gunshot sound for computer poachers and other players; neither is in the rewrite."
+
+# Base game, reviewed 2026-12-10: functions with no name match, and all data keys.
+
+[[file]]
+ref = "c2"
+file = "Loading.cpp"
+status = "replaced"
+note = "Win32 loading window; the front ends draw their own loading screens."
+
+[[file]]
+ref = "c2"
+file = "RenderSoft.cpp"
+status = "replaced"
+note = "Software renderer; the rewrite draws on the GPU. Features it shares with renderd3d.cpp are tracked there."
+
+[[item]]
+id = "c2:Characters.cpp:AnimatePac"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Characters.cpp:AnimatePacDead"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Characters.cpp:MoveCharacter2"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Game.cpp:GetLandHObj"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Game.cpp:GetLandOUH"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Hunt2.cpp:AddShadowCircle"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Hunt2.cpp:ShowShifts"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Interface.cpp:PrintText"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Interface.cpp:WaitRetrace"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Interface.cpp:wait_mouse_release"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:CalcColorSum"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:CalcImageDifference"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:CreateMipMap"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:FillVector"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:GenerateShadedMipMap"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:GetObjectCaracteristics"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:GetObjectHWater"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:LoadPicture"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:RotateImage"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Resources.cpp:TraceVector"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:mathematics.cpp:CalcHitPoint"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:mathematics.cpp:InitClips2"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:renderd3d.cpp:InsertFxMM"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderExplosion"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderFXMMap"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Audio.cpp:Init_SetCooperative"
+status = "wont_port"
+note = "Never called in the reference."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateRaptorDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "cb90c6de1a67"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateVeloDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "9674f67bbe98"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateSpinDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "22612f454b19"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateCeraDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "7434a246e157"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateMoshDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "4293e2a51859"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateDimetDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "2b2a10307b7e"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateGallDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "44bb46bf8ec5"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateTricDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "910792642b38"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateAnkyDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "b0d95640ef77"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateStegDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "5efb45078d2b"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Characters.cpp:AnimateParDead"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/dead.rs::animate"]
+hash = "90ecc873da94"
+note = "The per-species routines are identical apart from the phase numbers; one shared routine takes them as arguments."
+
+[[item]]
+id = "c2:Audio.cpp:AddVoice3d"
+status = "ported"
+rust = ["pc-ver/crates/c2-pc/src/audio.rs::play"]
+hash = "445422793e4e"
+
+[[item]]
+id = "c2:Audio.cpp:AudioStop"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_MixChannels"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_MixSound"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_Restore"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_Shutdown"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:EnumerateSoundDevice"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:InitAudioSystem"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:InitDirectSound"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:ProcessAudio"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:ProcessAudioThread"
+status = "replaced"
+note = "DirectSound device and software mixer; kira mixes and outputs, with the original volume curves."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_DoMixAmbient"
+status = "replaced"
+note = "kira loops the ambience; Audio::set_ambient crossfades between two."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_MixAmbient"
+status = "replaced"
+note = "kira loops the ambience; Audio::set_ambient crossfades between two."
+
+[[item]]
+id = "c2:Audio.cpp:Audio_MixAmbient3d"
+status = "replaced"
+note = "kira loops the positional sound; Audio::set_engine places it."
+
+[[item]]
+id = "c2:Game.cpp:GetLandOH"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/collide.rs::objects_near"]
+hash = "c0f0d17a3945"
+
+[[item]]
+id = "c2:Game.cpp:GetLandLt"
+status = "partial"
+rust = ["pc-ver/crates/c2-pc/src/hunt_view/draw.rs::draw_world"]
+hash = "05202a952ac7"
+note = "Only lights the weapon in hand. The PC reads one cell rather than interpolating between four."
+
+[[item]]
+id = "c2:Game.cpp:UploadGeometry"
+status = "replaced"
+note = "Sends terrain to hardware audio drivers, which the rewrite does not use."
+
+[[item]]
+id = "c2:Game.cpp:SetupRes"
+status = "replaced"
+note = "Windows startup, resolution list and command line; each front end has its own."
+
+[[item]]
+id = "c2:Game.cpp:InitEngine"
+status = "replaced"
+note = "Windows startup, resolution list and command line; each front end has its own."
+
+[[item]]
+id = "c2:Game.cpp:ShutDownEngine"
+status = "replaced"
+note = "Windows startup, resolution list and command line; each front end has its own."
+
+[[item]]
+id = "c2:Game.cpp:ProcessCommandLine"
+status = "replaced"
+note = "Windows startup, resolution list and command line; each front end has its own."
+
+[[item]]
+id = "c2:Hunt2.cpp:ToggleMapMode"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/game/update.rs::map_input"]
+hash = "4aa4e3c888d4"
+
+[[item]]
+id = "c2:Hunt2.cpp:ChangeViewR"
+status = "wont_port"
+note = "Developer keys that change view distance and toggle render features."
+
+[[item]]
+id = "c2:Hunt2.cpp:SwitchMode"
+status = "wont_port"
+note = "Developer keys that change view distance and toggle render features."
+
+[[item]]
+id = "c2:Hunt2.cpp:CreateMainWindow"
+status = "replaced"
+note = "Win32 window, input messages and frame setup; winit and the renderer do this."
+
+[[item]]
+id = "c2:Hunt2.cpp:MainWndProc"
+status = "replaced"
+note = "Win32 window, input messages and frame setup; winit and the renderer do this."
+
+[[item]]
+id = "c2:Hunt2.cpp:ResetMousePos"
+status = "replaced"
+note = "Win32 window, input messages and frame setup; winit and the renderer do this."
+
+[[item]]
+id = "c2:Hunt2.cpp:DrawScene"
+status = "replaced"
+note = "Win32 window, input messages and frame setup; winit and the renderer do this."
+
+[[item]]
+id = "c2:Interface.cpp:EndLoading"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Interface.cpp:PrintLoad"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Interface.cpp:StartLoading"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Interface.cpp:UpdateLoadingWindow"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Interface.cpp:SetVideoMode"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Interface.cpp:GetTextW"
+status = "replaced"
+note = "Win32 loading window, video mode and text measuring."
+
+[[item]]
+id = "c2:Resources.cpp:RenderLightMap"
+status = "missing"
+note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+
+[[item]]
+id = "c2:Resources.cpp:RenderShadowCircle"
+status = "missing"
+note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+
+[[item]]
+id = "c2:Resources.cpp:AddShadow"
+status = "missing"
+note = "Map objects cast no shadows on the ground: the original darkens the light map under and beside each object at load. The object values are parsed but unused."
+
+[[item]]
+id = "c2:Resources.cpp:AddMessage"
+status = "partial"
+rust = ["pc-ver/crates/c2-core/src/game/events.rs::GameEvent"]
+hash = "962bd451f5c8"
+note = "On-screen messages exist. \"Transportation cancelled.\" and \"Run mode is ON/OFF\" are never shown."
+
+[[item]]
+id = "c2:Resources.cpp:SaveScreenShot"
+status = "missing"
+note = "No in-game screenshot key on PC (F12 in the original)."
+
+[[item]]
+id = "c2:Resources.cpp:ApplyAlphaFlags"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CorrectModel"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateDivTable"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateFadeTab"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateVideoDIB"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateWaterTab"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateMipMapMT2"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:GenerateModelMipMaps"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:GenerateShadedSkyMipMap"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:DitherHi"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:DATASHIFT"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:conv_565"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:conv_pic"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:conv_xGx"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:fp_conv"
+status = "replaced"
+note = "Pixel format conversion, software lookup tables, mipmaps and face preparation for the old renderers."
+
+[[item]]
+id = "c2:Resources.cpp:CreateLog"
+status = "replaced"
+note = "Log file; the rewrite logs through each platform."
+
+[[item]]
+id = "c2:Resources.cpp:PrintLog"
+status = "replaced"
+note = "Log file; the rewrite logs through each platform."
+
+[[item]]
+id = "c2:Resources.cpp:CloseLog"
+status = "replaced"
+note = "Log file; the rewrite logs through each platform."
+
+[[item]]
+id = "c2:Resources.cpp:ReleaseCharacterInfo"
+status = "replaced"
+note = "Manual memory management."
+
+[[item]]
+id = "c2:Resources.cpp:ReleaseResources"
+status = "replaced"
+note = "Manual memory management."
+
+[[item]]
+id = "c2:Resources.cpp:_HeapAlloc"
+status = "replaced"
+note = "Manual memory management."
+
+[[item]]
+id = "c2:Resources.cpp:_HeapFree"
+status = "replaced"
+note = "Manual memory management."
+
+[[item]]
+id = "c2:mathematics.cpp:AddVectors"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:SubVectors"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:MulVectorsScal"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:MulVectorsVect"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:NormVector"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:VectorLength"
+status = "replaced"
+note = "Basic vector arithmetic on arrays and glam types."
+
+[[item]]
+id = "c2:mathematics.cpp:FillVGround"
+status = "replaced"
+note = "Terrain vertex and clip plane setup for the old renderers."
+
+[[item]]
+id = "c2:mathematics.cpp:FillWGround"
+status = "replaced"
+note = "Terrain vertex and clip plane setup for the old renderers."
+
+[[item]]
+id = "c2:mathematics.cpp:InitClips"
+status = "replaced"
+note = "Terrain vertex and clip plane setup for the old renderers."
+
+[[item]]
+id = "c2:mathematics.cpp:CalcGouraud"
+status = "missing"
+note = "The weapon in hand gets one light level; the original also shades each vertex by its angle to the sun."
+
+[[item]]
+id = "c2:mathematics.cpp:CalcNormals"
+status = "missing"
+note = "The weapon in hand gets one light level; the original also shades each vertex by its angle to the sun."
+
+[[item]]
+id = "c2:mathematics.cpp:CalcEnvMapping"
+status = "missing"
+note = "No reflective or glossy overlay on weapon faces flagged for it (on by default in hardware builds)."
+
+[[item]]
+id = "c2:mathematics.cpp:CalcPhongMapping"
+status = "missing"
+note = "No reflective or glossy overlay on weapon faces flagged for it (on by default in hardware builds)."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderModelClipEnvMap"
+status = "missing"
+note = "No reflective or glossy overlay on weapon faces flagged for it."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderModelClipPhongMap"
+status = "missing"
+note = "No reflective or glossy overlay on weapon faces flagged for it."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderShadowClip"
+status = "missing"
+note = "Animals and the hunter's body cast no shadow."
+
+[[item]]
+id = "c2:renderd3d.cpp:GetSkyK"
+status = "missing"
+note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+
+[[item]]
+id = "c2:renderd3d.cpp:GetTraceK"
+status = "missing"
+note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+
+[[item]]
+id = "c2:renderd3d.cpp:AddSkySum"
+status = "missing"
+note = "No screen flash when looking into the sun. The optional sky glow is a different effect."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderHealthBar"
+status = "partial"
+rust = ["pc-ver/crates/c2-pc/src/hunt_view/draw.rs::draw_breath"]
+hash = "6469c8205c4b"
+note = "A bar shows only while drowning. Poison fog drains health with no bar."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderShipPost"
+status = "replaced"
+note = "The helicopter is drawn with the animals."
+
+[[item]]
+id = "c2:renderd3d.cpp:Activate3DHardware"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:BitDepthToFlags"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:BuildTreeClipNoSort"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:BuildTreeNoSort"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ClearVideoBuf"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ClipVector"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:CopyBackToDIB"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:CopyHARDToDIB"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:CreateDevice"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:CreateDirect3D"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:CreateScene"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:DownLoadTexture"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:DrawBox"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:DrawCircle"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:DrawTPlaneClip"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:DrawTPlaneW"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:EnumDeviceCallback"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:FXPutBitMap"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:FillExecuteBuffer_State"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:FlagsToBitDepth"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:Hardware_ZBuffer"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:Init3DHardware"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ProcessMap2"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ProcessMapW2"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:Put8pix"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:PutPixel"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:Render3DHardwarePosts"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderCharacter"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderGround"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderModelClip"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderModelClipWater"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderModelsList"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderObject"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RenderWater"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ResetTextureMap"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:RotateVVector"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:SetRenderStates"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ShowControlElements"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ShowVideo"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:ShutDown3DHardware"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:TryHiResTx"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:conv_555"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:conv_pic555"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dAllocTexture"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dClearBuffers"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dDetectCaps"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dDownLoadTexture"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dEndBufferG"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dSetTexture"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dStartBuffer"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dStartBufferG"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dStartBufferGBMP"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dTestAlpha"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:renderd3d.cpp:d3dTestDrawTri"
+status = "replaced"
+note = "Direct3D device, buffers, textures, clipping and draw submission."
+
+[[item]]
+id = "c2:key:'"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::quoted"]
+
+[[item]]
+id = "c2:key:ai"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:basescore"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:characters"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::to_data"]
+
+[[item]]
+id = "c2:key:danger"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:data"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/wav.rs"]
+
+[[item]]
+id = "c2:key:fall"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:file"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef", "pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:health"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:hear"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:length"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:look"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:loud"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:mass"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:name"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef", "pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:optic"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:pic"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef", "pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:power"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:prec"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:radius"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:rate"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+note = "Read but never used, in the original too."
+
+[[item]]
+id = "c2:key:reload"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:scale0"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:scaleA"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:shipdelta"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:shots"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:smell"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::CharacterDef"]
+
+[[item]]
+id = "c2:key:trace"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::WeaponDef"]
+
+[[item]]
+id = "c2:key:trophy"
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/load.rs"]
+
+[[item]]
+id = "c2:key:weapons"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/res_txt.rs::to_data"]

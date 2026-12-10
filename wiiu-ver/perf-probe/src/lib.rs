@@ -3,6 +3,7 @@
 #![deny(clippy::disallowed_methods)]
 extern crate alloc;
 mod dhc_look;
+mod from_pc;
 mod hunt_setup;
 mod install;
 mod static_scene;

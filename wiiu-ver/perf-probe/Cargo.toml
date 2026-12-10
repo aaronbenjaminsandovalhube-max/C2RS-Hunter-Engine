@@ -7,9 +7,9 @@ publish = false
 [lib]
 crate-type = ["staticlib"]
 [dependencies]
-c2-core = { path = "../../pc-ver/crates/c2-core", default-features = false, features = ["hunt-diagnostics", "portable-load"] }
+c2-core = { path = "../../pc-ver/crates/c2-core", default-features = false, features = ["hunt-diagnostics", "portable-load", "lan"] }
 c2-vfs = { path = "../../pc-ver/crates/c2-vfs", default-features = false }
-c2-formats = { path = "../../pc-ver/crates/c2-formats", default-features = false }
+c2-formats = { path = "../../pc-ver/crates/c2-formats", default-features = false, features = ["lan"] }
 libm = "0.2"
 ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
 font8x8 = { version = "0.3", default-features = false }

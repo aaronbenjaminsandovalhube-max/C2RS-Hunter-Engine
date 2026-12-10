@@ -648,38 +648,14 @@ static uint32_t pro_menu_buttons(uint32_t t) {
     WPAD_PRO_BUTTON_DOWN | WPAD_PRO_BUTTON_LEFT | WPAD_PRO_BUTTON_RIGHT | WPAD_PRO_TRIGGER_L | WPAD_PRO_TRIGGER_R | \
     WPAD_PRO_BUTTON_ZL | WPAD_PRO_BUTTON_ZR | WPAD_PRO_BUTTON_PLUS | WPAD_PRO_BUTTON_MINUS | \
     WPAD_PRO_BUTTON_STICK_L | WPAD_PRO_BUTTON_STICK_R)
+#include "menu_screen.h"
 /* The title and hunt setup (death = 0, returns 1 to hunt) or the death
  * screen (returns HUNT_RESTART or HUNT_MAIN_MENU). Drawn by Rust into a
  * 1920x1080 TV texture and an 854x480 GamePad texture, redrawn on change. */
 static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
     c2_menu_open(ui, death, shots, kills);
-    WHBGfxShaderGroup shader = {0};
-    startup_checkpoint("Menu: initializing GX2...");
-    if (!death && !WHBGfxInit()) OSFatal("Menu: GX2 initialization failed");
-    if (!death) {
-        /* WHBLogConsoleFree calls OSScreenShutdown, which disables the
-         * hardware display outputs. Restore them after GX2 owns its buffers;
-         * swap/flip progress alone does not prove that output is enabled. */
-        OSScreenEnableEx(SCREEN_TV, TRUE);
-        OSScreenEnableEx(SCREEN_DRC, TRUE);
-        startup_checkpoint("Display handoff: TV and GamePad re-enabled after console shutdown");
-    }
-    startup_checkpoint("Menu: GX2 initialized; loading shader...");
-    if (!WHBGfxLoadGFDShaderGroup(&shader, 0, c2_menu_shader)
-        || !WHBGfxInitShaderAttribute(&shader, "aPosition", 0, 0, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32)
-        || !WHBGfxInitShaderAttribute(&shader, "aTexLight", 1, 0, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32)
-        || !WHBGfxInitFetchShader(&shader)) OSFatal("Menu: graphics setup failed");
-    startup_checkpoint("Menu: shader setup PASS; allocating textures...");
-    GX2Texture tex[2];
-    menu_texture(&tex[0], 1920, 1080); menu_texture(&tex[1], 854, 480);
-    GX2Sampler sampler = {0}; GX2InitSampler(&sampler, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
-    uint32_t sampler_location = shader.pixelShader->samplerVars[0].location;
-    GX2RBuffer template = {0}, menu_pos = {0}, menu_attr = {0};
-    template.flags = GX2R_RESOURCE_BIND_VERTEX_BUFFER | GX2R_RESOURCE_USAGE_CPU_WRITE | GX2R_RESOURCE_USAGE_GPU_READ;
-    template.elemSize = 4*sizeof(float); template.elemCount = 6;
-    const float mv[24] = {-1,1,0,1, 1,1,0,1, 1,-1,0,1, -1,1,0,1, 1,-1,0,1, -1,-1,0,1};
-    const float ma[24] = {0,0,1,0, 1,0,1,0, 1,1,1,0, 0,0,1,0, 1,1,1,0, 0,1,1,0};
-    init_quad(&menu_pos, &menu_attr, &template, mv, ma);
+    MenuScreen screen;
+    menu_screen_open(&screen, !death);
     startup_checkpoint("Menu: textures and vertex buffers PASS; initializing controllers...");
     if (!death) { KPADInit(); WPADEnableURCC(TRUE); }
     startup_checkpoint("Menu: controllers initialized; entering frame loop...");
@@ -719,9 +695,9 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
             uint64_t took[2], inval[2];
             for (int i = 0; i < 2; ++i) {
                 OSTime start = OSGetTime();
-                c2_menu_draw(ui, tex[i].surface.image, tex[i].surface.pitch, tex[i].surface.width, tex[i].surface.height, (uint32_t)i);
+                c2_menu_draw(ui, screen.tex[i].surface.image, screen.tex[i].surface.pitch, screen.tex[i].surface.width, screen.tex[i].surface.height, (uint32_t)i);
                 OSTime drawn = OSGetTime();
-                GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, tex[i].surface.image, tex[i].surface.imageSize);
+                GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, screen.tex[i].surface.image, screen.tex[i].surface.imageSize);
                 took[i] = OSTicksToMicroseconds(drawn - start);
                 inval[i] = OSTicksToMicroseconds(OSGetTime() - drawn);
             }
@@ -736,23 +712,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
             }
             dirty = 0;
         }
-        WHBGfxBeginRender();
-        for (int display = 0; display < 2; ++display) {
-            if (display == 0) WHBGfxBeginRenderTV(); else WHBGfxBeginRenderDRC();
-            WHBGfxClearColor(0.06f, 0.09f, 0.06f, 1.0f);
-            GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
-            /* Set output state explicitly rather than inheriting it from the
-             * console/loader context on hardware. Blending is disabled. */
-            GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
-            GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, 0, 0, 0, 0, 0, 0, 0);
-            GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE); GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
-            GX2SetPixelTexture(&tex[display], sampler_location); GX2SetPixelSampler(&sampler, sampler_location);
-            GX2SetFetchShader(&shader.fetchShader); GX2SetVertexShader(shader.vertexShader); GX2SetPixelShader(shader.pixelShader);
-            GX2RSetAttributeBuffer(&menu_pos, 0, menu_pos.elemSize, 0); GX2RSetAttributeBuffer(&menu_attr, 1, menu_attr.elemSize, 0);
-            GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
-            if (display == 0) WHBGfxFinishRenderTV(); else WHBGfxFinishRenderDRC();
-        }
-        WHBGfxFinishRender();
+        menu_screen_present(&screen);
         if (menu_frames == 0) startup_checkpoint("Menu: first frame presented PASS");
         ++menu_frames;
         if (menu_frames % 600 == 0) {
@@ -767,9 +727,8 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
      * waiting again there never returns (owner's 2026-10-30 hang). */
     if (!lifecycle_exiting) GX2DrawDone();
     if (lifecycle_exiting) lifecycle_checkpoint("menu: HOME exit; freeing menu resources");
-    GX2RDestroyBufferEx(&menu_pos, 0); GX2RDestroyBufferEx(&menu_attr, 0);
-    free(tex[0].surface.image); free(tex[1].surface.image);
-    WHBGfxFreeShaderGroup(&shader); if (!death) KPADShutdown();
+    menu_screen_close(&screen);
+    if (!death) KPADShutdown();
     if (lifecycle_exiting) lifecycle_checkpoint("menu: resources freed");
     OSReport("C2 menu: exit action %u\n", action);
     if (death) return action == MENU_RESTART ? HUNT_RESTART : HUNT_MAIN_MENU;
@@ -820,6 +779,7 @@ static uint32_t next_hunt_seed(void) {
     OSReport("C2 population seed %u: 48 targets, 18 ambient animals\n", seed);
     return seed;
 }
+#include "from_pc.h"
 static int run_session(void *ui) {
     int session_result = HUNT_EXIT;
     uint32_t hunt_seed = 0;
@@ -843,15 +803,27 @@ static int run_session(void *ui) {
     exit_log_open();
     int32_t status = 0;
     /* The game (its rules, lists, menu pictures and descriptions), once per
-     * app run, from this .wuhb's folder. */
+     * app run, from this .wuhb's folder. Without one, it is fetched from the
+     * PC (from_pc.h), which may pick another folder: the settings and saves
+     * below are then that folder's. */
     if (!install_opened) {
         char checkpoint[128];
-        snprintf(checkpoint, sizeof(checkpoint), "Install wiiu/apps/%s: opening...", app_folder);
-        startup_checkpoint(checkpoint);
-        status = c2_install_open(ui);
-        snprintf(checkpoint, sizeof(checkpoint), "Install: %s (%d)", status ? "FAIL" : "PASS", (int)status);
-        startup_checkpoint(checkpoint);
-        if (status) WHBLogPrintf("No game in wiiu/apps/%s (build it with the Wii U builder)", app_folder);
+        /* A download the power cut short while moving into place. */
+        c2_install_recover(app_folder, strlen(app_folder));
+        for (;;) {
+            snprintf(checkpoint, sizeof(checkpoint), "Install wiiu/apps/%s: opening...", app_folder);
+            startup_checkpoint(checkpoint);
+            status = c2_install_open(ui);
+            snprintf(checkpoint, sizeof(checkpoint), "Install: %s (%d)", status ? "FAIL" : "PASS", (int)status);
+            startup_checkpoint(checkpoint);
+            if (!status) break;
+            if (startup_console) { WHBLogConsoleFree(); startup_console = 0; }
+            if (!get_game(status)) {
+                lifecycle_request_exit();
+                status = 0;
+                goto end_load;
+            }
+        }
         install_opened = 1;
         status = 0;
     }
@@ -873,7 +845,7 @@ static int run_session(void *ui) {
     }
     profile_loaded = 1;
     startup_checkpoint("Menu files loaded; switching from console to GX2...");
-    WHBLogConsoleFree();
+    if (startup_console) WHBLogConsoleFree();
     startup_console = 0;
     int start_hunt = run_menu(ui, 0, 0, 0);
     c2_menu_choice(ui, &menu);

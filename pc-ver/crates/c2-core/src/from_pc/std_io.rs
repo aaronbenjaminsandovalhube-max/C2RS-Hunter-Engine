@@ -171,12 +171,23 @@ pub struct PollLink<F> {
     go_on: F,
 }
 
+impl<F: FnMut() -> bool> PollLink<F> {
+    /// Over a stream the app connected itself. `go_on` is asked while a read
+    /// or write waits.
+    pub fn new(stream: TcpStream, go_on: F) -> Result<Self, String> {
+        stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+        Ok(Self { stream, go_on })
+    }
+}
+
 /// Connects to the launcher. `go_on` is asked while a read or write waits.
+///
+/// Not for the 3DS, where `std`'s connect with a timeout reports a failure
+/// for a connection that would succeed.
 pub fn connect<F: FnMut() -> bool>(at: Address, go_on: F) -> Result<PollLink<F>, String> {
     let to = SocketAddr::from(SocketAddrV4::new(Ipv4Addr::from(at.ip), at.port));
     let stream = TcpStream::connect_timeout(&to, CONNECT).map_err(|e| e.to_string())?;
-    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
-    Ok(PollLink { stream, go_on })
+    PollLink::new(stream, go_on)
 }
 
 impl<F: FnMut() -> bool> PollLink<F> {

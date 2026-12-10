@@ -88,6 +88,7 @@ dependencies = [
  "ctru-sys",
  "font8x8",
  "glam",
+ "libc",
 ]
 
 [[package]]

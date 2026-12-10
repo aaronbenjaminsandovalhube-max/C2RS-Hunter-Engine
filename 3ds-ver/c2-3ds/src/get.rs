@@ -4,7 +4,8 @@
 //! without a pack.
 
 use std::cell::Cell;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::os::fd::FromRawFd;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
@@ -264,9 +265,10 @@ impl Platform for Console3ds<'_> {
     }
 
     fn connect(&mut self, at: Address) -> Result<Self::Link, String> {
+        let stream = tcp(at, &self.stop)?;
         let stop = self.stop.clone();
-        from_pc::connect(
-            at,
+        PollLink::new(
+            stream,
             Box::new(move || !stop.poll()) as Box<dyn FnMut() -> bool>,
         )
     }
@@ -337,6 +339,47 @@ impl Platform for Console3ds<'_> {
 
     fn closing(&self) -> bool {
         self.stop.closing.get()
+    }
+}
+
+/// A TCP connection, given up after eight seconds or when the player stops
+/// it. `std`'s connect with a timeout waits with `poll`, which reports a
+/// hang-up here for a connection that is fine, so this asks `connect` again
+/// until it says it is done.
+fn tcp(at: Address, stop: &Stop) -> Result<TcpStream, String> {
+    let failed = || std::io::Error::last_os_error().to_string();
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0) };
+    if fd < 0 {
+        return Err(failed());
+    }
+    // Owns the socket from here, so every way out closes it.
+    let stream = unsafe { TcpStream::from_raw_fd(fd) };
+    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let mut to = unsafe { std::mem::zeroed::<libc::sockaddr_in>() };
+    to.sin_family = libc::AF_INET as libc::sa_family_t;
+    to.sin_port = at.port.to_be();
+    to.sin_addr.s_addr = u32::from_ne_bytes(at.ip);
+    let started = crate::ticks();
+    loop {
+        let rc = unsafe {
+            libc::connect(
+                fd,
+                std::ptr::from_ref(&to).cast(),
+                std::mem::size_of_val(&to) as libc::socklen_t,
+            )
+        };
+        if rc == 0 {
+            return Ok(stream);
+        }
+        match std::io::Error::last_os_error().raw_os_error() {
+            Some(libc::EISCONN) => return Ok(stream),
+            Some(libc::EINPROGRESS | libc::EALREADY | libc::EAGAIN) => {}
+            _ => return Err(failed()),
+        }
+        if stop.poll() || crate::ticks() - started > 8 * crate::TICKS_PER_SEC as u64 {
+            return Err("no answer".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

@@ -572,12 +572,12 @@ impl Scene for AreaView {
     }
 
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
-        self.draw_reflection(gpu, screen, &mut |_, _, _, _| {});
+        self.draw_reflection(gpu, screen, &mut |_, _, _, _, _| {});
     }
 
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
         let aspect = screen.0.max(1) as f32 / screen.1.max(1) as f32;
-        self.draw_with(gpu, pass, aspect, &mut |_, _, _, _| {});
+        self.draw_with(gpu, pass, aspect, &mut |_, _, _, _, _| {});
     }
 }
 

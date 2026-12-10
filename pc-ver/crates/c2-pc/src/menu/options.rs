@@ -111,37 +111,14 @@ pub(super) const HIGH_END_VIEW: &str = if cfg!(target_os = "android") {
 /// each its own switch, all off by default.
 pub(super) const MODERN_GRAPHICS: &str = "Modern graphics";
 
+/// The original's "3D shadows": animals' and the hunter's body's, kept in
+/// the hunter's save.
+const SHADOWS: &str = "3D shadows";
+
 /// The Android-only Resolution row (the phone scales the frame up).
 pub const RESOLUTION: &str = "Resolution";
 
 #[cfg(not(target_os = "android"))]
-pub(super) const VIDEO_OPTS: [Opt; 21] = [
-    Opt::Slider("View range", |s| &mut s.options.view_r),
-    Opt::PcSlider("Render distance", |p| &mut p.render),
-    Opt::Slider("Brightness", |s| &mut s.options.brightness),
-    Opt::PcSlider("Foliage distance", |p| &mut p.model_distance),
-    Opt::PcToggle("Mobile radar", |p| &mut p.map_mobile),
-    Opt::PcToggle("Map: where you look", |p| &mut p.map_heading),
-    Opt::PcToggle("Map zoom / pan", |p| &mut p.map_zoom),
-    Opt::PcToggle("Teleport (map)", |p| &mut p.teleport),
-    Opt::PcToggle(HIGH_END_VIEW, |p| &mut p.high_end_view),
-    Opt::PcToggle("Pretty underwater view", |p| &mut p.pretty_underwater),
-    Opt::PcToggle("Original underwater fog", |p| {
-        &mut p.original_underwater_fog
-    }),
-    Opt::PcToggle("Classic texture filter", |p| &mut p.classic_filter),
-    Opt::PcToggle("Bounded fleeing", |p| &mut p.bounded_flee),
-    Opt::Header(MODERN_GRAPHICS),
-    Opt::PcToggle("Animated waves", |p| &mut p.modern_waves),
-    Opt::PcToggle("Water depth tint", |p| &mut p.modern_water_tint),
-    Opt::PcToggle("Sun and moon glow", |p| &mut p.modern_sky_glow),
-    Opt::PcToggle("Water reflections", |p| &mut p.modern_reflections),
-    Opt::PcToggle("Sun through fog", |p| &mut p.modern_fog_glow),
-    Opt::PcToggle("Desaturated night", |p| &mut p.desaturated_night),
-    Opt::PcToggle("Underwater effects", |p| &mut p.modern_underwater),
-];
-
-#[cfg(target_os = "android")]
 pub(super) const VIDEO_OPTS: [Opt; 22] = [
     Opt::Slider("View range", |s| &mut s.options.view_r),
     Opt::PcSlider("Render distance", |p| &mut p.render),
@@ -157,6 +134,35 @@ pub(super) const VIDEO_OPTS: [Opt; 22] = [
         &mut p.original_underwater_fog
     }),
     Opt::PcToggle("Classic texture filter", |p| &mut p.classic_filter),
+    Opt::Toggle(SHADOWS, ["Off", "On"], |s| &mut s.options.shadows),
+    Opt::PcToggle("Bounded fleeing", |p| &mut p.bounded_flee),
+    Opt::Header(MODERN_GRAPHICS),
+    Opt::PcToggle("Animated waves", |p| &mut p.modern_waves),
+    Opt::PcToggle("Water depth tint", |p| &mut p.modern_water_tint),
+    Opt::PcToggle("Sun and moon glow", |p| &mut p.modern_sky_glow),
+    Opt::PcToggle("Water reflections", |p| &mut p.modern_reflections),
+    Opt::PcToggle("Sun through fog", |p| &mut p.modern_fog_glow),
+    Opt::PcToggle("Desaturated night", |p| &mut p.desaturated_night),
+    Opt::PcToggle("Underwater effects", |p| &mut p.modern_underwater),
+];
+
+#[cfg(target_os = "android")]
+pub(super) const VIDEO_OPTS: [Opt; 23] = [
+    Opt::Slider("View range", |s| &mut s.options.view_r),
+    Opt::PcSlider("Render distance", |p| &mut p.render),
+    Opt::Slider("Brightness", |s| &mut s.options.brightness),
+    Opt::PcSlider("Foliage distance", |p| &mut p.model_distance),
+    Opt::PcToggle("Mobile radar", |p| &mut p.map_mobile),
+    Opt::PcToggle("Map: where you look", |p| &mut p.map_heading),
+    Opt::PcToggle("Map zoom / pan", |p| &mut p.map_zoom),
+    Opt::PcToggle("Teleport (map)", |p| &mut p.teleport),
+    Opt::PcToggle(HIGH_END_VIEW, |p| &mut p.high_end_view),
+    Opt::PcToggle("Pretty underwater view", |p| &mut p.pretty_underwater),
+    Opt::PcToggle("Original underwater fog", |p| {
+        &mut p.original_underwater_fog
+    }),
+    Opt::PcToggle("Classic texture filter", |p| &mut p.classic_filter),
+    Opt::Toggle(SHADOWS, ["Off", "On"], |s| &mut s.options.shadows),
     Opt::PcToggle("Bounded fleeing", |p| &mut p.bounded_flee),
     Opt::PcSlider(RESOLUTION, |p| &mut p.render_scale),
     Opt::Header(MODERN_GRAPHICS),

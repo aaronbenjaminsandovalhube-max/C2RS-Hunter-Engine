@@ -980,6 +980,8 @@ impl ModelRenderer {
 mod frustum;
 pub use frustum::Frustum;
 mod outline;
+mod shadow;
+pub use shadow::ShadowRenderer;
 pub mod terrain;
 pub use terrain::TerrainRenderer;
 
@@ -998,6 +1000,10 @@ mod fog_tests;
 #[cfg(test)]
 #[path = "render_shader_tests.rs"]
 mod shader_tests;
+
+#[cfg(test)]
+#[path = "render_shadow_tests.rs"]
+mod shadow_tests;
 
 mod sky;
 pub use sky::SkyRenderer;

@@ -61,6 +61,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Pretty underwater view" => "Fog and tint in the water's colour under water.",
         "Original underwater fog" => "Underwater fog thickens with depth, as the original.",
         "Classic texture filter" => "Sharp, unfiltered textures, as software rendering.",
+        "3D shadows" => "Animals cast shadows on the ground.",
         "Bounded fleeing" => "Scared animals stay inside the map and stop in time.",
         "Resolution" => "Lower draws fewer pixels and runs faster.",
         "Modern graphics" => "Optional looks, each off by default.",

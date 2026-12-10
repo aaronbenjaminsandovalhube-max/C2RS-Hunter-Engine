@@ -19,7 +19,7 @@ const FOG_GLOW: f32 = 0.25;
 pub const FADE_CELLS: f32 = 4.0;
 
 /// Extra drawing hooked in after objects and before water.
-pub type ExtraDraw<'a> = dyn FnMut(&Gpu, &mut wgpu::RenderPass<'_>, &Globals, &Frustum) + 'a;
+pub type ExtraDraw<'a> = dyn FnMut(&Gpu, &mut wgpu::RenderPass<'_>, &Globals, &Frustum, &Area) + 'a;
 
 /// One pass over the world: the frame's, or the water's mirror.
 struct Shot {
@@ -388,7 +388,7 @@ impl AreaView {
         self.renderer.draw(gpu, pass, &self.globals, &batches);
         drop(batches);
         (self.per_model, self.per_sprite) = (per_model, per_sprite);
-        extra(gpu, pass, &self.globals, &frustum);
+        extra(gpu, pass, &self.globals, &frustum, &self.area);
         if shot.water {
             self.terrain.draw_water(pass, &self.globals);
         }

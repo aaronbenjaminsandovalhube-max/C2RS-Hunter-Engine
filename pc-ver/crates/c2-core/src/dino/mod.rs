@@ -54,6 +54,7 @@ mod place;
 pub mod pose;
 pub mod predation;
 pub mod registry;
+pub mod shadow;
 mod small;
 mod species;
 #[cfg(test)]

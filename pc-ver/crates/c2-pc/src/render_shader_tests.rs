@@ -3,12 +3,14 @@
 //! drivers lack in the vertex stage (Mesa's r600; `docs/DECISIONS.md`
 //! 2026-11-21). The map data goes through textures instead.
 
+use super::shadow::SHADOW_WGSL;
 use super::terrain::TERRAIN_WGSL;
 use super::*;
 
 /// Every source `shader()` builds, by label.
-fn world_shaders() -> [(&'static str, String); 4] {
+fn world_shaders() -> [(&'static str, String); 5] {
     [
+        ("shadows", shader_source(SHADOW_WGSL)),
         ("terrain", shader_source(TERRAIN_WGSL)),
         ("model", shader_source(MODEL_WGSL)),
         ("sky", shader_source(include_str!("shaders/sky.wgsl"))),

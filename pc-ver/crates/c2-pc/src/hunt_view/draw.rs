@@ -192,7 +192,7 @@ impl HuntView {
         let eye = self.view.cam.pos.to_array();
         let max = self.view.radius as f32 * c2_core::CELL;
         self.view
-            .draw_reflection(gpu, screen, &mut |gpu, pass, globals, frustum| {
+            .draw_reflection(gpu, screen, &mut |gpu, pass, globals, frustum, _| {
                 // The mirrored eye is straight under the camera: the same
                 // reach on the ground plane.
                 let seen = crate::dinos::Seen {
@@ -201,7 +201,9 @@ impl HuntView {
                     frustum,
                     outline: &|_| None,
                 };
-                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen);
+                // No shadows: they lie on ground the mirror cuts away
+                // or hides under water.
+                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
             });
     }
 
@@ -221,8 +223,13 @@ impl HuntView {
         let eye = self.view.cam.pos.to_array();
         let view = self.view.cam.view();
         let max = self.view.radius as f32 * c2_core::CELL;
-        self.view
-            .draw_with(gpu, pass, aspect, &mut |gpu, pass, globals, frustum| {
+        // The original's `SHADOWS3D`, from the hunter's save.
+        let shadows = hunt.room.options.shadows != 0;
+        self.view.draw_with(
+            gpu,
+            pass,
+            aspect,
+            &mut |gpu, pass, globals, frustum, area| {
                 let outline = |i| hunt.binocular_outline(i);
                 let seen = crate::dinos::Seen {
                     eye,
@@ -230,14 +237,19 @@ impl HuntView {
                     frustum,
                     outline: &outline,
                 };
-                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen);
+                let shadows = shadows.then_some(crate::dinos::Shadows {
+                    area,
+                    tranq: hunt.opts.tranq,
+                });
+                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, shadows);
                 effects.draw(gpu, pass, globals, &hunt.effects);
                 weapons.draw_rounds(gpu, pass, globals, hunt);
                 if let Some(g) = gauges.as_mut() {
                     g.draw(gpu, pass, globals, hunt, view, aspect);
                 }
                 weapons.draw(gpu, pass, globals, hunt, view, light, aspect);
-            });
+            },
+        );
     }
 
     /// The phone kit's binocular or scope mask, alive only.

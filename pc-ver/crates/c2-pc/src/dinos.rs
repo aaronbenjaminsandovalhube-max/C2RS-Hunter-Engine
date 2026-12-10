@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use c2_core::dino::{pose, Character, DinoInfo, Herd, Species};
+use c2_core::area::Area;
+use c2_core::dino::{pose, shadow, Character, DinoInfo, Herd, Species};
 use c2_core::game::Outline;
 use c2_core::model::PreparedModel;
 use c2_core::ship::Ship;
@@ -11,7 +12,7 @@ use c2_formats::res_txt::{ResData, ResTxt};
 
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
-use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer};
+use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer, ShadowRenderer};
 use glam::Vec3;
 
 /// `RenderCharacterPost` draws characters with a fixed light of 210.
@@ -26,6 +27,7 @@ pub struct DinoAssets {
     /// The pickup ship (`SHIP2A.CAR`), drawn with texture layer `cars.len()`.
     ship: Option<(LoadedCar, GpuModel)>,
     renderer: ModelRenderer,
+    shadows: ShadowRenderer,
     /// One GPU model per character (each has its own pose), with the
     /// species it was built for (indices shift when characters are removed).
     models: Vec<Option<(usize, GpuModel)>>,
@@ -136,6 +138,7 @@ impl DinoAssets {
             cars,
             ship,
             renderer,
+            shadows: ShadowRenderer::new(gpu, globals),
             models: Vec::new(),
             pose: Vec::new(),
             reach,
@@ -155,7 +158,9 @@ impl DinoAssets {
             .map_or(1, |a| c2_core::model::car_anim_duration_ms(a).max(1) as i32)
     }
 
-    /// Poses and draws every character `seen` takes in, and the ship.
+    /// Poses and draws every character `seen` takes in, and the ship; then,
+    /// given `shadows`, the characters' shadows (the ship casts none).
+    #[allow(clippy::too_many_arguments)] // The frame's, passed through.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -164,6 +169,7 @@ impl DinoAssets {
         herd: &Herd,
         ship: &Ship,
         seen: Seen<'_>,
+        shadows: Option<Shadows<'_>>,
     ) {
         self.models.truncate(herd.chars.len());
         for (i, c) in herd.chars.iter().enumerate() {
@@ -185,6 +191,7 @@ impl DinoAssets {
             }
         }
         let near = |p: [f32; 3], reach: f32| seen.sees(p, reach);
+        let sun_k = shadows.map_or(0.0, |s| shadow::sun_k(s.area.time_weights()));
         let mut insts: Vec<[Instance; 1]> = Vec::new();
         let mut models: Vec<&GpuModel> = Vec::new();
         let mut outlined: Vec<(usize, Outline)> = Vec::new();
@@ -205,6 +212,22 @@ impl DinoAssets {
                 .unwrap_or_default();
             if let Some(v) = pose::pose_into(c, car, rig, &mut self.pose) {
                 m.set_pose(gpu, v);
+                // The shadow is this same pose, laid on the ground.
+                let cast = shadows
+                    .filter(|_| shadow::in_range(seen.eye, c.pos, seen.max))
+                    .and_then(|s| {
+                        let alpha = shadow::alpha(c, herd.species.get(c.ctype)?, s.tranq)?;
+                        Some((s.area, alpha))
+                    });
+                if let Some((area, alpha)) = cast {
+                    let ground = |x, z| area.land_height(x, z);
+                    self.shadows.add(
+                        m,
+                        shadow::flatten(c, v, sun_k, ground),
+                        first_texel(car_texture(&self.cars, c.ctype)),
+                        alpha,
+                    );
+                }
             }
             if let Some(t) = (seen.outline)(i) {
                 outlined.push((insts.len(), t));
@@ -242,7 +265,29 @@ impl DinoAssets {
             .collect();
         self.renderer
             .draw_outlined(gpu, pass, globals, &batches, &outlined);
+        self.shadows.draw(gpu, pass, globals);
     }
+}
+
+/// What characters' shadows fall on, given when the player's "3D shadows"
+/// option is on.
+#[derive(Clone, Copy)]
+pub struct Shadows<'a> {
+    pub area: &'a Area,
+    /// The hunt's tranquilizer option: its bodies cast none.
+    pub tranq: bool,
+}
+
+/// Character `ctype`'s texture; empty if its model did not load.
+fn car_texture(cars: &[Option<LoadedCar>], ctype: usize) -> &[u8] {
+    cars.get(ctype)
+        .and_then(Option::as_ref)
+        .map_or(&[], |(_, p)| p.texture_rgba.as_slice())
+}
+
+/// The colour of the texel every corner of a shadow reads.
+fn first_texel(rgba: &[u8]) -> [u8; 3] {
+    rgba.first_chunk::<3>().copied().unwrap_or_default()
 }
 
 /// What the camera takes in: characters within `max` of `eye` (on the

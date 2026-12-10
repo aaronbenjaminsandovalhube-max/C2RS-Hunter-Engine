@@ -301,7 +301,8 @@ fn the_sky_and_ground_light_follow_the_time_of_day() -> Result<()> {
     // Per time: the ground light, then the colours expected (sRGB undone) of
     // a white sky and of a white object under that light.
     let expected = [
-        (51, [255, 255, 255], [8, 8, 8]),
+        // Under the ground's floor, so lit as 64 (`MIN_TERRAIN_LIGHT`).
+        (51, [255, 255, 255], [13, 13, 13]),
         (102, [255, 255, 255], [34, 34, 34]),
         // Night vision: (G/8, G, G/8).
         (204, [2, 255, 2], [2, 154, 2]),

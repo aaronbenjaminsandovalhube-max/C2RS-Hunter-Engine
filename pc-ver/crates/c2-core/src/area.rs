@@ -11,6 +11,12 @@ use crate::{CELL, H_SCALE};
 mod land_light;
 mod object_light;
 pub use object_light::{sprite_light, ObjectLight};
+mod shadows;
+
+/// The darkest the ground is drawn (`Hunt2.cpp`: a vertex's light is
+/// `max(64, LMap - cloud shadow)`). Object shadows go down to 32 in the light
+/// map, which is what objects standing there are lit from.
+pub const MIN_TERRAIN_LIGHT: u8 = 64;
 
 /// `FMap` flags (`Hunt.h: fm*`).
 pub mod cell_flags {
@@ -140,6 +146,8 @@ impl Area {
         let mut landings = Vec::new();
         let mut bad = 0;
         create_tmap(&mut map, &rsc, &mut landings, &mut bad);
+        // Once per load: `map` is the file's, without object shadows.
+        shadows::render_light_maps(&mut map, &rsc.objects);
         // Only the map's own marks; the original's fallback spot is not one.
         let marked_landings = landings.clone();
         if landings.is_empty() {
@@ -391,11 +399,12 @@ impl Area {
     }
 
     /// `Game.cpp: GetLandLt2`: the ground light at (x, z), 0..255, bilinear
-    /// between every other cell's light.
+    /// between every other cell's light as drawn ([`MIN_TERRAIN_LIGHT`]).
     pub fn ground_light(&self, x: f32, z: f32) -> f32 {
         let max = MAP_SIZE as i32 - 1;
         let at = |cx: i32, cy: i32| {
             self.light_at(idx(cx.clamp(0, max) as usize, cy.clamp(0, max) as usize))
+                .max(f32::from(MIN_TERRAIN_LIGHT))
         };
         let (xi, zi) = (x.max(0.0) as i32, z.max(0.0) as i32);
         let (cx, cy) = ((xi / 512) * 2, (zi / 512) * 2);

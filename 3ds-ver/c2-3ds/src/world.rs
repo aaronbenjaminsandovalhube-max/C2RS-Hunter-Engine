@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use c2_core::area::{cell_flags, Area, Placement, NO_WATER};
+use c2_core::area::{cell_flags, Area, Placement, MIN_TERRAIN_LIGHT, NO_WATER};
 use c2_core::dino::{pose, Species};
 use c2_core::effects::Effects;
 use c2_core::game::Hunt;
@@ -566,7 +566,7 @@ impl World {
         let vertex = |vx: usize, vy: usize, h: f32, tex: usize, uv: [f32; 2]| Vertex {
             pos: [vx as f32 * CELL, h, vy as f32 * CELL],
             uv: self.atlas_uv(tex, uv),
-            lit: [light[vy * MAP_SIZE + vx], 0, 0, 0],
+            lit: [light[vy * MAP_SIZE + vx].max(MIN_TERRAIN_LIGHT), 0, 0, 0],
         };
         let (x0, y0) = (cx * CHUNK, cy * CHUNK);
         let (x1, y1) = (((cx + 1) * CHUNK).min(last), ((cy + 1) * CHUNK).min(last));

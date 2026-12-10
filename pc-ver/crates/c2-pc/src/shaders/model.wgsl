@@ -8,9 +8,10 @@
 // binding 2: the PC's model_data.wgsl (a texture), the headset's
 // model_vr.wgsl (a storage buffer).
 
+// A cell's light as the ground is drawn: never below 64 (Hunt2.cpp).
 fn cell_light(x: i32, y: i32) -> f32 {
     let c = ground_cell(clamp(x, 0, 1023), clamp(y, 0, 1023));
-    return dot(vec3<f32>(c), g.daylight.xyz);
+    return max(64.0, dot(vec3<f32>(c), g.daylight.xyz));
 }
 
 // Game.cpp: GetLandLt2: the light at (x, z), bilinear between every other

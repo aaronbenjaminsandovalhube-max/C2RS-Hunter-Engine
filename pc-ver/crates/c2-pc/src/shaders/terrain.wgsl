@@ -160,9 +160,10 @@ fn vertex_light(v: vec2<i32>) -> f32 {
     let vc = cell_at(c.x, c.y);
     var light = dot(vec3<f32>(f32(vc.z & 255u), f32((vc.z >> 8u) & 255u), f32((vc.z >> 16u) & 255u)), g.daylight.xyz);
     if (params.clouds != 0u) {
-        light = max(64.0, light - f32(cloud_shadow(c.x, c.y)));
+        light -= f32(cloud_shadow(c.x, c.y));
     }
-    return light;
+    // Hunt2.cpp: never below 64, clouds or not (object shadows reach 32).
+    return max(64.0, light);
 }
 
 // On a level's outer edge, the next level out has a vertex only every

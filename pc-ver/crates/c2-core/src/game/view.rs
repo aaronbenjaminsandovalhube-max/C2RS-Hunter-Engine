@@ -147,6 +147,20 @@ impl Hunt {
         }
     }
 
+    /// The cross-hairs' colour (RGBA): a dialect weapon's own, solid
+    /// (the Modder's Edition's `Render_Cross`); the original's is 0x000010
+    /// at half strength (`DrawOpticCross`).
+    pub fn scope_cross_rgba(&self) -> [u8; 4] {
+        let w = &self.weapons;
+        match w.info.get(w.current).and_then(|i| i.mee.as_ref()) {
+            Some(m) => {
+                let [r, g, b] = m.cross_colour;
+                [r, g, b, 255]
+            }
+            None => [0, 0, 16, 128],
+        }
+    }
+
     /// Crouching or holding the breath steadies both the view model and the
     /// shot direction; with `rifle_sway` off there is none.
     pub fn weapon_sway(&self) -> (f32, f32) {

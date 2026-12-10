@@ -397,7 +397,7 @@ impl HuntView {
             let (cx, cy) = (screen.0 as f32 / 2.0, screen.1 as f32 / 2.0);
             if (cx - sx).abs() <= cx && (cy - sy).abs() <= cy / 2.0 {
                 let w = screen.0 as f32 / 12.0;
-                let col = [0.0, 0.0, 0.0625, 0.5];
+                let col = self.hunt.scope_cross_rgba().map(|c| f32::from(c) / 255.0);
                 out.extend(self.hud.rect(sx - w, sy, 2.0 * w, scale, col));
                 out.extend(self.hud.rect(sx, sy - w, scale, 2.0 * w, col));
             }

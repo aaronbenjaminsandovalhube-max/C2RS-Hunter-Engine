@@ -191,18 +191,27 @@ note = "Water spray during a fish or Mosasaurus animation; the reference reads i
 
 [[item]]
 id = "mee:key:croR"
-status = "missing"
-note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/game/mee_weapon.rs::MeeWeapon", "pc-ver/crates/c2-core/src/game/view.rs::scope_cross_rgba"]
+evidence = "unit_test"
+tests = ["dialect_cross_hairs_take_their_weapons_colour"]
+note = "Per-weapon scope cross-hair color; unset channels are 0."
 
 [[item]]
 id = "mee:key:croG"
-status = "missing"
-note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/game/mee_weapon.rs::MeeWeapon", "pc-ver/crates/c2-core/src/game/view.rs::scope_cross_rgba"]
+evidence = "unit_test"
+tests = ["dialect_cross_hairs_take_their_weapons_colour"]
+note = "Per-weapon scope cross-hair color; unset channels are 0."
 
 [[item]]
 id = "mee:key:croB"
-status = "missing"
-note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/game/mee_weapon.rs::MeeWeapon", "pc-ver/crates/c2-core/src/game/view.rs::scope_cross_rgba"]
+evidence = "unit_test"
+tests = ["dialect_cross_hairs_take_their_weapons_colour"]
+note = "Per-weapon scope cross-hair color; unset channels are 0."
 
 [[item]]
 id = "mee:key:divspd"

@@ -34,6 +34,9 @@ pub struct MeeWeapon {
     /// `cross`: cross-hairs on the model's last vertex, scoped or (without
     /// `optic`) always; not given: none.
     pub cross: bool,
+    /// `croR`, `croG`, `croB`: their colour; a channel not given is 0
+    /// (`WeapInfo` starts zeroed), so black.
+    pub cross_colour: [u8; 3],
     /// `unzoom`: no zoom or cross-hairs while drawing, hiding, reloading.
     pub unzoom: bool,
     /// Model animation per [`weapon_anim`] slot (`getAnim`, `shtAnim`,
@@ -139,6 +142,8 @@ impl MeeWeapon {
         );
         let or_land = |k: &str, l: f32| get(k).map_or(l, |v| c2_formats::res_txt::c_atof(&v));
         let colour = |k: &str| num(k).clamp(0.0, 255.0) as u8;
+        // `atoi` into a byte (`ReadWeaponLine`): larger numbers wrap.
+        let byte = |k: &str| int(k).unwrap_or(0) as u8;
         Some(Self {
             veloc: num("land_veloc").max(0.0),
             fall: num("land_fall"),
@@ -147,6 +152,7 @@ impl MeeWeapon {
             can_run: flag("canRun"),
             zoom: d.optic.unwrap_or(0.0),
             cross: flag("cross"),
+            cross_colour: [byte("croR"), byte("croG"), byte("croB")],
             unzoom: flag("unzoom"),
             full_auto: flag("fullAuto"),
             cannot_mortal: flag("cannotMortal"),

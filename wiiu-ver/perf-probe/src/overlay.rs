@@ -82,8 +82,6 @@ const YELLOW: Rgba = [191, 191, 0, 255];
 const SHADOW: Rgba = [0, 0, 0, 255];
 /// The save notice's words.
 const AMBER: Rgba = [255, 184, 102, 255];
-/// `DrawOpticCross`: 0x000010 at half strength.
-const CROSS: Rgba = [0, 0, 16, 128];
 
 /// The last kill (6 s) and the last message (2 s), from the hunt's events.
 #[derive(Default)]
@@ -266,7 +264,8 @@ impl Overlay {
                 if x.abs() > 1.0 || y.abs() > 0.5 {
                     return None;
                 }
-                alloc::vec![String::new()]
+                // Its key: the colour, repainted on a change of weapon.
+                alloc::vec![format!("{:?}", h.scope_cross_rgba())]
             }
             NOTICE_REGION if v.menu.save_failing() => alloc::vec![String::from(NOTICE)],
             STATUS => {
@@ -292,7 +291,7 @@ impl Overlay {
                 c.fill(r, BOX);
                 c.text_centered(font, r, 18.0, AMBER, &lines[0]);
             }
-            CROSS_H | CROSS_V => c.fill(r, CROSS),
+            CROSS_H | CROSS_V => c.fill(r, v.hunt.scope_cross_rgba()),
             SIDE_L | SIDE_R => c.fill(r, SHADOW),
             SCOPE_L | SCOPE_R => {
                 if self.scope.is_none() {

@@ -606,7 +606,7 @@ impl Ui {
                 let sy = cy - p[1] / -p[2] * f * cy;
                 if (cx - sx).abs() <= cx && (cy - sy).abs() <= cy / 2.0 {
                     let w = TOP_W as f32 / 12.0;
-                    let col = [0, 0, 16, 128];
+                    let col = hunt.scope_cross_rgba();
                     c.rect([sx - w, sy, 2.0 * w, 1.0], col);
                     c.rect([sx, sy - w, 1.0, 2.0 * w], col);
                     c.flush(gpu);

@@ -46,6 +46,39 @@ fn dialect_scopes_zoom_by_their_optic_and_cross_only_when_asked() {
 }
 
 #[test]
+fn dialect_cross_hairs_take_their_weapons_colour() {
+    let (_, mut hunt, _) = setup(false);
+    let mut colour = |keys: &[(&str, &str)]| {
+        let d = WeaponDef {
+            optic: Some(3.0),
+            extra: keys
+                .iter()
+                .map(|&(k, v)| c2_formats::res_txt::Entry {
+                    key: k.into(),
+                    value: v.into(),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        hunt.weapons.info[0] = WeaponInfo::from_def(&d);
+        hunt.scope_cross_rgba()
+    };
+    let cross = ("cross", "TRUE");
+    // `croR`, `croG`, `croB` in that order, drawn solid.
+    assert_eq!(
+        colour(&[cross, ("croR", "10"), ("croG", "200"), ("croB", "30")]),
+        [10, 200, 30, 255]
+    );
+    // A channel not given is 0: with none, black.
+    assert_eq!(colour(&[cross, ("croR", "255")]), [255, 0, 0, 255]);
+    assert_eq!(colour(&[cross]), [0, 0, 0, 255]);
+    // The dialect stores a byte: larger numbers wrap.
+    assert_eq!(colour(&[cross, ("croG", "300")]), [0, 44, 0, 255]);
+    // The original's: dark blue at half strength.
+    assert_eq!(colour(&[]), [0, 0, 16, 128]);
+}
+
+#[test]
 fn resupply_refills_carried_weapons_only() {
     let mut w = Weapons::new(
         vec![rifle(), rifle()],

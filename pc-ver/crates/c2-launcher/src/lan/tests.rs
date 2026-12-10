@@ -22,6 +22,8 @@ use super::pairing::Gate;
 use super::server::{Limits, Options, Server};
 use crate::safe_file::tests::Temp;
 
+mod client;
+
 /// Bytes that are not the same twice running.
 fn noise(n: usize, seed: u32) -> Vec<u8> {
     let mut x = seed.wrapping_mul(2_654_435_761) | 1;
@@ -98,6 +100,7 @@ impl Pc {
         library.set_roots(Roots {
             three_ds: vec![sd.clone()],
             wiiu: vec![sd],
+            android: Vec::new(),
         });
         let gate = Arc::new(Mutex::new(
             Gate::load(&temp.0.join("lan.toml")).expect("gate"),
@@ -746,6 +749,7 @@ fn a_file_list_cannot_reach_outside_its_install() {
     library.set_roots(Roots {
         three_ds: vec![sd.clone()],
         wiiu: vec![sd],
+        android: Vec::new(),
     });
     let builds = library.rescan();
     let found: Vec<&str> = builds.iter().map(|b| b.files[0].path.as_str()).collect();

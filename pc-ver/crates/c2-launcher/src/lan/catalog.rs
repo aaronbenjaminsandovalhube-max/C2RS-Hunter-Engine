@@ -1,7 +1,8 @@
-//! The builds the endpoint offers: the 3DS packs and Wii U installs in the
-//! launcher's console output folders. Only files a build lists are offered,
-//! so the saves and logs a Wii U install keeps beside them stay private, and
-//! a device never names a path: it asks for file number N of a build.
+//! The builds the endpoint offers: the 3DS packs, Wii U installs and Android
+//! packages in the launcher's output folders. Only files that are part of a
+//! build are offered, so the saves and logs a Wii U install keeps beside them
+//! stay private, and a device never names a path: it asks for file number N of
+//! a build.
 
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -33,6 +34,8 @@ pub struct Roots {
     pub three_ds: Vec<PathBuf>,
     /// Each holds `wiiu/apps/<install>/`.
     pub wiiu: Vec<PathBuf>,
+    /// Each holds `<instance>/files/game/`, as the Android build writes it.
+    pub android: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -211,6 +214,13 @@ fn scan(roots: &Roots) -> Vec<Build> {
             }
         }
     }
+    for root in &roots.android {
+        for (folder, dir, is_dir) in entries(root) {
+            if is_dir {
+                out.extend(android_package(&folder, &dir));
+            }
+        }
+    }
     let mut seen = std::collections::HashSet::new();
     out.retain(|b| seen.insert(b.id));
     out.truncate(MAX_PACKAGES);
@@ -332,6 +342,73 @@ fn wiiu_install(folder: &str, dir: &Path) -> Option<Build> {
         folder: folder.into(),
         title: short(value(&info, "name").unwrap_or(folder), MAX_TITLE),
         areas: short(value(&info, "areas").unwrap_or(""), MAX_AREAS),
+        target: String::new(),
+        identity: PackIdentity::parse(&info),
+        files,
+    })
+}
+
+/// An Android package the launcher built: what goes in the app's files folder
+/// (`game/`, `balance.toml`, `offer-survival`; not the APK), with the game's
+/// `INFO.TXT` last. `None` for any other folder, or if a file of the game
+/// could not be given its name on a device.
+fn android_package(folder: &str, dir: &Path) -> Option<Build> {
+    read_text(&dir.join(crate::android::MARKER), MAX_INFO)?;
+    let top = dir.join("files");
+    let real_folder = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    if !real_folder(&top) || !real_folder(&top.join("game")) {
+        return None;
+    }
+    const INFO: &str = "game/C2RS/INFO.TXT";
+    let info = read_text(&top.join(INFO), MAX_INFO)?;
+    let mut files = Vec::new();
+    let mut folders = vec![("game".to_string(), top.join("game"))];
+    while let Some((at, from)) = folders.pop() {
+        for (name, source, is_dir) in entries(&from) {
+            let path = format!("{at}/{name}");
+            if is_dir {
+                folders.push((path, source));
+            } else if path != INFO {
+                if !is_safe_path(&path) || files.len() >= MAX_FILES {
+                    return None;
+                }
+                let size = std::fs::symlink_metadata(&source).ok()?.len();
+                files.push(File { path, source, size });
+            }
+        }
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut areas: Vec<String> = files
+        .iter()
+        .filter_map(|f| {
+            let upper = f.path.to_ascii_uppercase();
+            let name = upper.strip_prefix("GAME/HUNTDAT/AREAS/")?;
+            let stem = name.strip_suffix(".MAP")?;
+            (!stem.contains('/')).then(|| stem.to_string())
+        })
+        .collect();
+    areas.sort();
+    for name in ["balance.toml", "offer-survival", INFO] {
+        let source = top.join(name);
+        match std::fs::symlink_metadata(&source) {
+            Ok(m) if m.is_file() => files.push(File {
+                path: name.into(),
+                source,
+                size: m.len(),
+            }),
+            _ if name == INFO => return None,
+            _ => {}
+        }
+    }
+    let title = short(folder, MAX_TITLE);
+    // A phone has one game folder, so the PC's folder name is only a label.
+    let folder = if fits(folder) { folder } else { "game" };
+    Some(Build {
+        id: build_id(PackageKind::AndroidGame, dir),
+        kind: PackageKind::AndroidGame,
+        folder: folder.into(),
+        title,
+        areas: short(&areas.join(","), MAX_AREAS),
         target: String::new(),
         identity: PackIdentity::parse(&info),
         files,

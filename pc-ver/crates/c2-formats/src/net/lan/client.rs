@@ -79,9 +79,14 @@ impl FileCheck {
         self.len == 0
     }
 
+    /// The SHA-256 of what was fed in.
+    pub fn digest(self) -> [u8; 32] {
+        self.hash.finalize().into()
+    }
+
     /// Whether what was fed in is exactly the listed file.
     pub fn matches(self, size: u64, sha256: &[u8; 32]) -> bool {
-        self.len == size && <[u8; 32]>::from(self.hash.finalize()) == *sha256
+        self.len == size && self.digest() == *sha256
     }
 }
 

@@ -26,7 +26,7 @@ impl Launcher {
         }
     }
 
-    /// Every folder this launcher has built console games into.
+    /// Every folder this launcher has built console and Android games into.
     fn console_outputs(&self) -> Roots {
         let each = self.cfg.instance_builds.values();
         let mut three_ds: Vec<PathBuf> = std::iter::once(&self.cfg.three_ds)
@@ -37,11 +37,19 @@ impl Launcher {
             .chain(each.map(|b| &b.wiiu))
             .filter_map(|w| w.out.clone())
             .collect();
-        for list in [&mut three_ds, &mut wiiu] {
+        let mut android: Vec<PathBuf> = std::iter::once(&self.cfg.android_out)
+            .chain(self.cfg.instance_builds.values().map(|b| &b.android_out))
+            .filter_map(Clone::clone)
+            .collect();
+        for list in [&mut three_ds, &mut wiiu, &mut android] {
             list.sort();
             list.dedup();
         }
-        Roots { three_ds, wiiu }
+        Roots {
+            three_ds,
+            wiiu,
+            android,
+        }
     }
 
     pub(super) fn lan_panel(&mut self, ui: &mut egui::Ui) {
@@ -52,9 +60,9 @@ impl Launcher {
             ui.label(RichText::new("Send games to consoles").color(theme::section()));
             help(
                 ui,
-                "Lets a 3DS, Wii U or phone on your own network download the 3DS and Wii U games \
-                 you built here (the build's SD card or folder has to be connected). Off each time \
-                 the launcher starts. Only your local network can reach it, never a VPN. The \
+                "Lets a 3DS, Wii U or Android device on your own network download the 3DS, Wii U \
+                 and Android games you built here (a build's SD card or folder has to be \
+                 connected). Off each time the launcher starts. Only your local network can reach it, never a VPN. The \
                  transfer is not encrypted, so use a network you trust. Your system may ask to \
                  let the launcher through its firewall.",
             );
@@ -216,7 +224,7 @@ impl Launcher {
         let builds = share.library().builds();
         if builds.is_empty() {
             ui.label(
-                RichText::new("Nothing to send yet: build a game for 3DS or Wii U first.")
+                RichText::new("Nothing to send yet: build a game for 3DS, Wii U or Android first.")
                     .color(theme::warn()),
             );
         }
@@ -224,6 +232,7 @@ impl Launcher {
             let p = b.package();
             let kind = match b.kind {
                 PackageKind::WiiUInstall => "Wii U",
+                PackageKind::AndroidGame => "Android",
                 _ => "3DS",
             };
             help(

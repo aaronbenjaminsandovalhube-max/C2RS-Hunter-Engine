@@ -20,6 +20,9 @@ hunt-diagnostics = ["portable-hunt"]
 # Loading a hunt through a VFS (`load`) and Modder's Edition game folders
 # (`mee`) on no_std targets (the Wii U reads game folders from its SD card).
 portable-load = ["portable-hunt", "dep:c2-vfs"]
+# The console and phone side of the LAN transfer (`from_pc`): screens, pairing
+# and installing, on `c2_formats::net::lan`.
+lan = ["c2-formats/lan"]
 
 [dependencies]
 thiserror = { workspace = true, optional = true }

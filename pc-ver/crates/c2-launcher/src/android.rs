@@ -11,7 +11,7 @@ use crate::jobs::Step;
 
 pub mod rename;
 
-const MARKER: &str = ".c2rs-android-package";
+pub(crate) const MARKER: &str = ".c2rs-android-package";
 /// The app's package name (android-ver/AndroidManifest.xml).
 pub const PACKAGE: &str = "io.github.c2rs";
 /// Its name on the phone.

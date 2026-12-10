@@ -74,6 +74,9 @@ pub enum PackageKind {
     N3dsPack,
     /// A Wii U install: the files of `wiiu/apps/<folder>/`, `INFO.TXT` last.
     WiiUInstall,
+    /// An Android game: the files of the app's files folder (`game/`, with
+    /// `balance.toml` and `offer-survival` if the build has them).
+    AndroidGame,
     /// A kind from a newer launcher; leave it alone.
     Other(u8),
 }
@@ -83,6 +86,7 @@ impl PackageKind {
         match self {
             Self::N3dsPack => 1,
             Self::WiiUInstall => 2,
+            Self::AndroidGame => 3,
             Self::Other(n) => n,
         }
     }
@@ -91,6 +95,7 @@ impl PackageKind {
         match n {
             1 => Self::N3dsPack,
             2 => Self::WiiUInstall,
+            3 => Self::AndroidGame,
             n => Self::Other(n),
         }
     }

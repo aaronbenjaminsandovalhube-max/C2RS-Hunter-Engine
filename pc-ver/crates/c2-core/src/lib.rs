@@ -22,6 +22,8 @@ pub mod dino;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod effects;
 pub mod fog;
+#[cfg(feature = "lan")]
+pub mod from_pc;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod game;
 pub mod glare;

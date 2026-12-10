@@ -124,6 +124,7 @@ impl HuntView {
         self.held_pick = None;
         self.picker = None;
         self.map_viewport = map_viewport::MapViewport::default();
+        self.glare = Default::default();
         self.view.flashlight = self.setup.flashlight && Self::endless_night(&self.setup);
         if self.view.night_vision.is_some() {
             self.view.night_vision = Some(Self::free_vision(&self.setup));
@@ -645,6 +646,7 @@ impl HuntView {
         self.audio
             .set_engine(get(&self.sounds.ship, ship_sound::ENGINE), engine);
         self.view.update(gpu, dt, input);
+        self.update_glare(dt);
     }
 }
 

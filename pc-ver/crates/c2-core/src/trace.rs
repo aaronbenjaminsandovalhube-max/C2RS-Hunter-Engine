@@ -17,7 +17,7 @@ use alloc::{
 
 use c2_formats::car::Car;
 use c2_formats::map::MAP_SIZE;
-use c2_formats::model::face_flags;
+use c2_formats::model::{face_flags, Face, Mesh, TEXTURE_WIDTH};
 
 use crate::area::{cell_flags, idx, Area, NO_OBJECT};
 use crate::dino::{pose, Character, Species};
@@ -114,6 +114,17 @@ impl Ray {
     /// `PointToVectorD`: distance from `c` to the ray's line.
     fn dist_to(&self, c: V3) -> f32 {
         len(cross(self.nv, sub(c, self.a)))
+    }
+
+    /// Whether the ray's line passes over cell (x, z), seen from above.
+    fn passes_over(&self, x: usize, z: usize) -> bool {
+        let dx = (x as f32 + 0.5) * CELL - self.a[0];
+        let dz = (z as f32 + 0.5) * CELL - self.a[2];
+        let (nx, nz) = (self.nv[0], self.nv[2]);
+        // A cell's corners are 0.71 of a cell from its middle.
+        let within = 0.75 * CELL;
+        let across = dx * nz - dz * nx;
+        across * across <= within * within * (nx * nx + nz * nz)
     }
 
     /// Cells to test: the ray's bounding box plus a 2-cell margin.
@@ -347,6 +358,125 @@ pub fn trace_look(area: &Area, a: V3, b: V3) -> (bool, i32) {
     (false, objects)
 }
 
+/// How many of the segments from `eye` to `ends` the ground or an object
+/// stops, as a depth buffer would see it: objects turned as they are drawn
+/// (not by [`trace_model`]'s eighth turns), cut-out faces solid only where
+/// their texel is (the sun between leaves). Stands in for the depth samples
+/// of `renderd3d.cpp: GetTraceK` (`crate::glare`).
+pub fn sight_blocked(area: &Area, eye: [f32; 3], ends: &[[f32; 3]]) -> Vec<bool> {
+    let mut rays: Vec<Ray> = ends.iter().map(|&b| Ray::new(eye, b)).collect();
+    let mut blocked = vec![false; rays.len()];
+    // One walk over the cells for all: the rays lie close together.
+    let mut cells: Vec<(usize, usize)> = rays.iter().flat_map(Ray::cells).collect();
+    cells.sort_unstable();
+    cells.dedup();
+    for (x, z) in cells {
+        for (ray, hit) in rays.iter_mut().zip(&mut blocked) {
+            if !*hit && ray.passes_over(x, z) {
+                for t in ground_tris(area, x, z) {
+                    *hit |= ray.check_plane(t[0], t[1], t[2]);
+                }
+            }
+        }
+        let ob = area.map.objects[idx(x, z)];
+        if ob != NO_OBJECT {
+            block_by_model(&mut rays, &mut blocked, area, x, z, usize::from(ob));
+        }
+    }
+    blocked
+}
+
+/// [`sight_blocked`] against the object on cell (x, z).
+fn block_by_model(
+    rays: &mut [Ray],
+    blocked: &mut [bool],
+    area: &Area,
+    x: usize,
+    z: usize,
+    ob: usize,
+) {
+    let Some(o) = area.rsc.objects.get(ob) else {
+        return;
+    };
+    let i = idx(x, z);
+    let base = [
+        x as f32 * CELL + 128.0,
+        f32::from(area.map.object_height[i]) * H_SCALE,
+        z as f32 * CELL + 128.0,
+    ];
+    let m = &o.model.mesh;
+    // The model's reach from its foot, doubled as it is drawn.
+    let reach = 2.0
+        * m.vertices
+            .iter()
+            .map(|v| len([v.x, v.y, v.z]))
+            .fold(0.0, f32::max);
+    if !rays
+        .iter()
+        .zip(blocked.iter())
+        .any(|(r, &hit)| !hit && r.dist_to(base) <= reach)
+    {
+        return;
+    }
+    let turns = (area.map.flags[i] >> cell_flags::OBJ_DIR_SHIFT) & 3;
+    let (sa, ca) = (f32::from(turns) * core::f32::consts::FRAC_PI_2).sin_cos();
+    let verts: Vec<V3> = m
+        .vertices
+        .iter()
+        .map(|v| {
+            let (vx, vy, vz) = (v.x * 2.0, v.y * 2.0, v.z * -2.0);
+            [
+                vx * ca + vz * sa + base[0],
+                vy + base[1],
+                vz * ca - vx * sa + base[2],
+            ]
+        })
+        .collect();
+    for f in &m.faces {
+        let g = |k: usize| verts.get(f.v[k] as usize).copied();
+        let (Some(a), Some(b), Some(c)) = (g(0), g(1), g(2)) else {
+            continue;
+        };
+        let cut_out = f.flags & (face_flags::OPACITY | face_flags::TRANSPARENT) != 0;
+        for (ray, hit) in rays.iter_mut().zip(blocked.iter_mut()) {
+            if *hit {
+                continue;
+            }
+            let end = ray.b;
+            if !ray.check_plane(a, b, c) {
+                continue;
+            }
+            if cut_out && !solid_at(m, f, [a, b, c], ray.b) {
+                // Through a hole: the ray goes on.
+                ray.b = end;
+            } else {
+                *hit = true;
+            }
+        }
+    }
+}
+
+/// Whether the face's texel at point `p` of the triangle is drawn (texel 0
+/// is see-through).
+fn solid_at(m: &Mesh, f: &Face, [a, b, c]: [V3; 3], p: V3) -> bool {
+    let n = cross(sub(b, a), sub(c, a));
+    let area = dot(n, n);
+    if area <= 0.0 {
+        return false;
+    }
+    let wb = dot(cross(sub(p, a), sub(c, a)), n) / area;
+    let wc = dot(cross(sub(b, a), sub(p, a)), n) / area;
+    let at = |t: [i32; 3]| {
+        let t = t.map(|v| v as f32);
+        t[0] + (t[1] - t[0]) * wb + (t[2] - t[0]) * wc
+    };
+    let u = (at(f.tu).max(0.0) as usize).min(TEXTURE_WIDTH - 1);
+    let v = at(f.tv).max(0.0) as usize;
+    m.texture
+        .get(v * TEXTURE_WIDTH + u)
+        .is_some_and(|&t| t & 0x7fff != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +522,98 @@ mod tests {
         assert!(trace_look(&area, a, b).0);
         let c = [495.0 * 256.0, 900.0, 490.0 * 256.0];
         assert!(!trace_look(&area, a, c).0);
+    }
+
+    /// An area with one object, a square wall of side 1024 facing along x,
+    /// on cell (503, 500). Its texture is one texel row, `texel` everywhere.
+    fn walled(flags: u16, texel: u16) -> Area {
+        use c2_formats::model::{StaticModel, Vertex};
+        use c2_formats::rsc::{Object, ObjectInfo};
+        let mut area = Area::flat(0);
+        let v = |y: f32, z: f32| Vertex {
+            x: 0.0,
+            y,
+            z,
+            owner: 0,
+            hide: 0,
+        };
+        let face = |v: [i32; 3]| Face {
+            v,
+            tu: [0, 8, 0],
+            tv: [0, 0, 0],
+            flags,
+            dmask: 0,
+            distant: 0,
+            next: 0,
+            group: 0,
+            reserved: [0; 12],
+        };
+        area.rsc.objects.push(Object {
+            info: ObjectInfo {
+                radius: 512,
+                y_lo: 0,
+                y_hi: 1024,
+                line_length: 0,
+                line_intensity: 0,
+                circle_radius: 0,
+                circle_intensity: 0,
+                flags: 0,
+                grass_radius: 0,
+                default_light: 0,
+                last_ani_time: 0,
+                bound_r: 512.0,
+                reserved: [0; 16],
+            },
+            model: StaticModel {
+                mesh: Mesh {
+                    vertices: vec![
+                        v(0.0, -256.0),
+                        v(512.0, -256.0),
+                        v(512.0, 256.0),
+                        v(0.0, 256.0),
+                    ],
+                    faces: vec![face([0, 1, 2]), face([0, 2, 3])],
+                    texture: vec![texel; TEXTURE_WIDTH],
+                },
+                bones: vec![],
+            },
+            sprite: vec![],
+            animation: None,
+        });
+        area.map.objects[idx(503, 500)] = 0;
+        area
+    }
+
+    /// Level segments along x: through the wall's place, and far to one side.
+    fn past_the_wall(area: &Area) -> Vec<bool> {
+        let at = |x: f32, z: f32| [x * CELL, 500.0, z * CELL];
+        let eye = at(500.0, 500.5);
+        sight_blocked(area, eye, &[at(510.0, 500.5), at(510.0, 510.0)])
+    }
+
+    #[test]
+    fn sight_is_blocked_by_an_object() {
+        assert_eq!(past_the_wall(&walled(0, 0x7fff)), [true, false]);
+    }
+
+    #[test]
+    fn sight_passes_a_cut_out_hole_but_not_its_solid_texels() {
+        let flags = face_flags::OPACITY;
+        assert_eq!(past_the_wall(&walled(flags, 0)), [false, false]);
+        assert_eq!(past_the_wall(&walled(flags, 0x7fff)), [true, false]);
+        // A face not flagged cut-out is solid whatever its texels.
+        assert_eq!(past_the_wall(&walled(0, 0)), [true, false]);
+    }
+
+    #[test]
+    fn sight_is_blocked_by_a_hill() {
+        let mut area = Area::flat(10);
+        for z in 495..505 {
+            area.map.height[idx(500, z)] = 200;
+        }
+        let a = [495.0 * CELL, 900.0, 500.0 * CELL];
+        let over = [505.0 * CELL, 30_000.0, 500.0 * CELL];
+        let into = [505.0 * CELL, 900.0, 500.0 * CELL];
+        assert_eq!(sight_blocked(&area, a, &[over, into]), [false, true]);
     }
 }

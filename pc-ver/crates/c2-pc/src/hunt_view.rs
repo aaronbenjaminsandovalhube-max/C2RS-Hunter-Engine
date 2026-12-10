@@ -42,6 +42,7 @@ mod draw;
 mod extras;
 mod flow;
 mod gauges;
+mod glare;
 mod hardcore;
 mod health_bar;
 mod hide_key;
@@ -246,6 +247,8 @@ pub struct HuntView {
     /// Water on the screen after surfacing (PC option `modern_underwater`).
     wet: crate::render::Wet,
     droplets: crate::render::DropletRenderer,
+    /// The wash when looking into the sun (`glare`).
+    glare: c2_core::glare::SunGlare,
     /// The settings over the hunt (`settings`): the options screen, which
     /// has the frame while it is open.
     settings: Option<Box<crate::menu::Menu>>,

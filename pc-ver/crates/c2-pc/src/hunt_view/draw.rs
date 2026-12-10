@@ -67,6 +67,7 @@ impl HuntView {
                     .rect(0.0, 0.0, screen.0 as f32, screen.1 as f32, tint),
             );
         }
+        self.draw_glare(screen, &mut sprites);
         if self.hud_hidden() {
             self.draw_bare_hud(screen, scale, &mut sprites);
         } else {

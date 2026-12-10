@@ -237,6 +237,7 @@ impl HuntView {
             ammo_low: (usize::MAX, 0.0),
             wet: Default::default(),
             droplets: crate::render::DropletRenderer::new(gpu),
+            glare: Default::default(),
         })
     }
 }

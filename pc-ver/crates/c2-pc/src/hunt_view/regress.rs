@@ -100,5 +100,6 @@ impl HuntView {
         self.view.zoom = self.hunt.view_zoom();
         self.view
             .update(gpu, TICK_MS as f32 / 1000.0, &Input::default());
+        self.update_glare(TICK_MS as f32 / 1000.0);
     }
 }

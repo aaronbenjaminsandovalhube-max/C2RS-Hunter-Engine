@@ -34,7 +34,7 @@ struct Shot {
 }
 
 impl AreaView {
-    pub(super) fn render_time(&self) -> std::time::Duration {
+    pub(crate) fn render_time(&self) -> std::time::Duration {
         self.capture.map_or_else(
             || self.start.elapsed(),
             |(ms, _)| std::time::Duration::from_millis(u64::from(ms)),
@@ -157,6 +157,17 @@ impl AreaView {
         self.mirror = Some((level, screen));
     }
 
+    /// `Sun3dPos` for the time of day. With dynamic time it moves between
+    /// dawn's and day's places.
+    pub(crate) fn sun_pos(&self) -> [f32; 3] {
+        self.area.cycle.map_or(self.area.time.sun_pos(), |c| {
+            let w = c.weights();
+            let dawn = TimeOfDay::Dusk.sun_pos();
+            let day = TimeOfDay::Day.sun_pos();
+            core::array::from_fn(|k| dawn[k] * (1.0 - w[1]) + day[k] * w[1])
+        })
+    }
+
     /// One pass over the world as `shot` sees it.
     fn draw_shot(
         &mut self,
@@ -167,15 +178,9 @@ impl AreaView {
     ) {
         let far = self.radius as f32 * CELL;
         let (view, proj) = (shot.view, shot.proj);
-        let time = self.area.time;
         let t = self.render_time();
         let frustum = Frustum::new(proj * view);
-        let sun = self.area.cycle.map_or(time.sun_pos(), |c| {
-            let w = c.weights();
-            let dawn = TimeOfDay::Dusk.sun_pos();
-            let day = TimeOfDay::Day.sun_pos();
-            core::array::from_fn(|k| dawn[k] * (1.0 - w[1]) + day[k] * w[1])
-        });
+        let sun = self.sun_pos();
         self.globals.write(
             gpu,
             &FrameParams {

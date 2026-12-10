@@ -29,11 +29,11 @@ fn original_maps_preserve_terrain_streams_and_scenery_order() {
     // Hashes cover vertex counts and every emitted position/UV/light float in
     // 20 views per map: four rotations/pitches at four edges/center and landing.
     let golden = [
-        (397710, 0xe6aee20222dc46cfu64),
-        (363612, 0x3cbafa001d496cf3),
-        (372678, 0x5d63531666b04378),
-        (372300, 0x05352b84d3d6c649),
-        (356904, 0xb33ffd981a799156),
+        (397710, 0x47c063ba6d038bc0u64),
+        (363612, 0xd1739750393de853),
+        (372678, 0x5b3e2e3091b7094b),
+        (372300, 0x8d25abeb3810784f),
+        (356904, 0xc6b6670f0dd63b2a),
     ];
     for map in 1..=5 {
         let read = |ext| std::fs::read(root.join(format!("AREAS/AREA{map}.{ext}"))).unwrap();

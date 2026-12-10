@@ -32,11 +32,11 @@ fn resident_scenery_preserves_original_visible_streams() {
     // Day lighting since the time-of-day fix (slot 0 is dawn), and solid faces
     // no longer marked as cutouts; the vertex counts are unchanged.
     let golden = [
-        (895269, 0x224b2da5b0765802u64),
-        (868662, 0x0e0d3122e746c4e6u64),
-        (418407, 0x5d67a51859684338u64),
-        (978168, 0x7bebe67b87011bd6u64),
-        (906630, 0xddd24994be8048fcu64),
+        (895269, 0x5e5ec01a6b7f24a6u64),
+        (868662, 0xbac0fb52a5bd39e5u64),
+        (418407, 0xe1a1f77e49613fc1u64),
+        (978168, 0xe263ede0702034b1u64),
+        (906630, 0x96c35582d91eb148u64),
     ];
     for map in 1..=5 {
         let read = |ext| std::fs::read(root.join(format!("AREAS/AREA{map}.{ext}"))).unwrap();

@@ -1,5 +1,5 @@
 //! Particles, blood trails and water rings (`Game.cpp: AddElements,
-//! AnimateElements, AddBloodTrail, AddWCircle`).
+//! AddElementsA, AnimateElements, AddBloodTrail, AddWCircle`).
 
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
@@ -16,6 +16,7 @@ use alloc::{
 };
 
 use crate::area::Area;
+use crate::dino::mee_spray::WaterSpray;
 use crate::rng::MsRand;
 
 /// `part*` element kinds.
@@ -68,6 +69,25 @@ pub struct Effects {
     pub rings: Vec<Ring>,
     /// Falling snow (Ice Age's areas; the dialect's `areatable` `snow{}`).
     pub snow: Option<Snowfall>,
+    pub spray_cap: SprayCap,
+}
+
+/// The most bursts a fish's spray fills the list to, and the most water
+/// rings at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SprayCap {
+    pub bursts: usize,
+    pub rings: usize,
+}
+
+impl Default for SprayCap {
+    /// The Modder's Edition's (`Game.cpp: AddElementsA, AddWCircle`).
+    fn default() -> Self {
+        Self {
+            bursts: 698,
+            rings: 2001,
+        }
+    }
 }
 
 /// A snowflake (`TSnowElement`): falling, or lying (`ftime` > 0, ms).
@@ -194,6 +214,43 @@ fn argb(c: u32) -> [u8; 4] {
     [(c >> 24) as u8, (c >> 16) as u8, (c >> 8) as u8, c as u8]
 }
 
+/// A burst's centre and edge colours; water takes the colour of the water
+/// at `pos`.
+fn burst_colors(area: &Area, pos: [f32; 3], kind: Part) -> ([u8; 4], [u8; 4]) {
+    let water_color = || {
+        let (cx, cz) = ((pos[0] / 256.0) as usize, (pos[2] / 256.0) as usize);
+        let w = area.map.water.get(cz * 1024 + cx).copied().unwrap_or(0);
+        let t = area
+            .rsc
+            .waters
+            .get(usize::from(w))
+            .map_or(0, |w| w.texture_index.max(0) as usize);
+        let c = area.rsc.textures.get(t).map_or(0, |t| texture_mid_color(t));
+        color_sum((c & 0xfe_fefe) >> 1, 0x15_2020)
+    };
+    let (rgba, rgba2) = match kind {
+        Part::Blood => (0xE060_0000, 0x2030_0000),
+        Part::Ground => (0xF0F0_9E55, 0x10F0_9E55),
+        Part::Bubble => {
+            let c = water_color();
+            (
+                0x7000_0000 + color_sum(c, color_sum(c, c)),
+                0x4000_0000 + color_sum(c, c),
+            )
+        }
+        Part::Water => {
+            let c = water_color();
+            (0xB000_0000 + color_sum(c, color_sum(c, c)), 0x4000_0000 + c)
+        }
+    };
+    (argb(rgba), argb(rgba2))
+}
+
+/// Bounds on a script's `PartDist` (the map's width) and `PartMag`, so a
+/// wild number cannot overflow.
+const MAX_SPREAD: i32 = 1024 * 256;
+const MAX_MAG: i32 = 100_000;
+
 /// Average colour of a terrain texture as `0x00RRGGBB` (`CalcMidColor`, D3D order).
 pub fn texture_mid_color(tex: &[u16]) -> u32 {
     if tex.is_empty() {
@@ -224,32 +281,7 @@ impl Effects {
         if self.bursts.len() > 30 {
             self.bursts.remove(0);
         }
-        let water_color = || {
-            let (cx, cz) = ((pos[0] / 256.0) as usize, (pos[2] / 256.0) as usize);
-            let w = area.map.water.get(cz * 1024 + cx).copied().unwrap_or(0);
-            let t = area
-                .rsc
-                .waters
-                .get(usize::from(w))
-                .map_or(0, |w| w.texture_index.max(0) as usize);
-            let c = area.rsc.textures.get(t).map_or(0, |t| texture_mid_color(t));
-            color_sum((c & 0xfe_fefe) >> 1, 0x15_2020)
-        };
-        let (rgba, rgba2) = match kind {
-            Part::Blood => (0xE060_0000, 0x2030_0000),
-            Part::Ground => (0xF0F0_9E55, 0x10F0_9E55),
-            Part::Bubble => {
-                let c = water_color();
-                (
-                    0x7000_0000 + color_sum(c, color_sum(c, c)),
-                    0x4000_0000 + color_sum(c, c),
-                )
-            }
-            Part::Water => {
-                let c = water_color();
-                (0xB000_0000 + color_sum(c, color_sum(c, c)), 0x4000_0000 + c)
-            }
-        };
+        let (rgba, rgba2) = burst_colors(area, pos, kind);
         let al = rng.si_rand(128) as f32 / 128.0 * core::f32::consts::PI / 4.0;
         let (ss, cc) = al.sin_cos();
         let (sa, ca) = cam_alpha.sin_cos();
@@ -289,8 +321,82 @@ impl Effects {
         }
         self.bursts.push(Burst {
             kind,
-            rgba: argb(rgba),
-            rgba2: argb(rgba2),
+            rgba,
+            rgba2,
+            parts,
+            done: 0,
+        });
+    }
+
+    /// A dialect fish's spray for one step (`Characters.cpp: AnimateFish`):
+    /// splashes of five drops round a point ahead of the animal at `pos`,
+    /// heading `alpha`.
+    pub fn water_spray(
+        &mut self,
+        area: &Area,
+        rng: &mut MsRand,
+        pos: [f32; 3],
+        alpha: f32,
+        scale: f32,
+        spray: &WaterSpray,
+    ) {
+        // NaN (nothing) for a small animal, as in the original.
+        let n = (spray.count as f32 * (scale * 3.0 - 2.0)).sqrt() as i32;
+        let spread = ((spray.dist as f32 * scale) as i32).clamp(0, MAX_SPREAD);
+        let ahead = (scale * 1.5 - 0.5) * spray.offset as f32;
+        let (sa, ca) = alpha.sin_cos();
+        // More than the list holds would only push each other out.
+        for _ in 0..n.clamp(0, self.spray_cap.bursts as i32) {
+            let x = rng.si_rand(spread) as f32 + pos[0] + ca * ahead;
+            let z = rng.si_rand(spread) as f32 + pos[2] + sa * ahead;
+            let at = [x, area.land_up_h(x, z), z];
+            self.splash(area, rng, at, alpha, spray);
+            if spray.circle {
+                self.ring(area, x, z, 1.2);
+            }
+        }
+    }
+
+    /// `AddElementsA` with `partWater`, five drops, each thrown with a
+    /// random share of `mag` (forward along `alpha` too when `angled`).
+    fn splash(
+        &mut self,
+        area: &Area,
+        rng: &mut MsRand,
+        pos: [f32; 3],
+        alpha: f32,
+        spray: &WaterSpray,
+    ) {
+        while !self.bursts.is_empty() && self.bursts.len() >= self.spray_cap.bursts {
+            self.bursts.remove(0);
+        }
+        let (rgba, rgba2) = burst_colors(area, pos, Part::Water);
+        // Drawn for every kind of burst; water makes no use of it.
+        rng.si_rand(128);
+        let (sa, ca) = alpha.sin_cos();
+        let parts = (0..5)
+            .map(|_| {
+                let r = (6 + rng.r_rand(5)) as f32;
+                let velo = (spray.mag.clamp(-MAX_MAG, MAX_MAG) * rng.r_rand(20) / 20) as f32;
+                let mut x = rng.si_rand(32) as f32;
+                let mut z = rng.si_rand(32) as f32;
+                let y = (rng.r_rand(80) + 400) as f32 + velo * 40.0;
+                if spray.angled {
+                    x = rng.si_rand(132) as f32 + ca * velo * 40.0;
+                    z = rng.si_rand(132) as f32 + sa * velo * 40.0;
+                }
+                Particle {
+                    pos,
+                    speed: [x, y, z],
+                    r,
+                    landed: false,
+                }
+            })
+            .collect();
+        self.bursts.push(Burst {
+            kind: Part::Water,
+            rgba,
+            rgba2,
             parts,
             done: 0,
         });
@@ -298,6 +404,9 @@ impl Effects {
 
     /// `AddWCircle`.
     pub fn ring(&mut self, area: &Area, x: f32, z: f32, scale: f32) {
+        if self.rings.len() >= self.spray_cap.rings {
+            return;
+        }
         self.rings.push(Ring {
             pos: [x, area.land_up_h(x, z), z],
             ftime: 0,
@@ -324,6 +433,7 @@ impl Effects {
         // Borrow the fields separately so landings append directly to the
         // retained ring buffer instead of allocating a temporary each tick.
         let rings = &mut self.rings;
+        let most = self.spray_cap.rings;
         self.bursts.retain_mut(|b| {
             let fade = |c: &mut [u8; 4], by: i32| c[0] = (i32::from(c[0]) - by).max(0) as u8;
             match b.kind {
@@ -361,7 +471,7 @@ impl Effects {
                     p.pos[1] < h
                 };
                 if landed {
-                    if on_water || b.kind == Part::Bubble {
+                    if (on_water || b.kind == Part::Bubble) && rings.len() < most {
                         rings.push(Ring {
                             pos: [p.pos[0], h, p.pos[2]],
                             ftime: 0,
@@ -465,5 +575,60 @@ mod tests {
         assert_eq!(fx.rings.len(), 0, "2000/3*1.2 ms");
         fx.step(&area, 210_000, 0);
         assert!(fx.blood.is_empty());
+    }
+
+    fn spray_of(count: i32, mag: i32, angled: bool) -> WaterSpray {
+        WaterSpray {
+            count,
+            mag,
+            angled,
+            offset: 100,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_angled_spray_is_thrown_the_way_the_animal_faces() {
+        let area = Area::flat(10);
+        let mut fx = Effects::default();
+        let mut rng = MsRand::new(1);
+        let at = [500.0 * 256.0, 0.0, 500.0 * 256.0];
+        fx.water_spray(&area, &mut rng, at, 0.0, 1.0, &spray_of(1, 40, true));
+        let b = &fx.bursts[0];
+        assert_eq!((b.kind, b.parts.len()), (Part::Water, 5));
+        // `offset` units ahead (`scale * 1.5 - 0.5` = 1), no spread.
+        let p = &b.parts[0];
+        assert!((p.pos[0] - at[0] - 100.0).abs() <= 1.0, "{:?}", p.pos);
+        assert!((p.pos[2] - at[2]).abs() <= 1.0, "{:?}", p.pos);
+        for p in &b.parts {
+            // Forward at `velo * 40`, up at 400 to 480 more than that.
+            let [x, y, z] = p.speed;
+            assert!((400.0..=2080.0).contains(&y), "{y}");
+            assert!((-132.0..=1732.0).contains(&x), "{x}");
+            assert!(z.abs() <= 132.0, "{z}");
+        }
+        assert!(b.parts.iter().any(|p| p.speed[0] > 200.0), "forward");
+        assert!(fx.rings.is_empty(), "no `Circle`");
+    }
+
+    #[test]
+    fn a_small_animal_sprays_nothing_and_bad_numbers_are_bounded() {
+        let area = Area::flat(10);
+        let mut fx = Effects::default();
+        let mut rng = MsRand::new(1);
+        let at = [500.0 * 256.0, 0.0, 500.0 * 256.0];
+        // `sqrt` of a negative number below two thirds of full size.
+        fx.water_spray(&area, &mut rng, at, 0.0, 0.5, &spray_of(500, 40, false));
+        assert!(fx.bursts.is_empty());
+        let wild = WaterSpray {
+            dist: i32::MAX,
+            circle: true,
+            ..spray_of(i32::MAX, i32::MAX, true)
+        };
+        for _ in 0..3 {
+            fx.water_spray(&area, &mut rng, at, 0.0, 1.0, &wild);
+        }
+        assert_eq!(fx.bursts.len(), fx.spray_cap.bursts);
+        assert_eq!(fx.rings.len(), fx.spray_cap.rings);
     }
 }

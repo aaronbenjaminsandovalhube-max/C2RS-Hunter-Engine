@@ -4,8 +4,10 @@
 use super::support::{info, setup, target_car};
 use crate::area::{cell_flags, Area};
 use crate::dino::mee::{mee_ai, MeeInfo};
+use crate::dino::mee_spray::WaterSpray;
 use crate::dino::Species;
-use crate::game::{Hunt, AQUATIC_FAR_M, AQUATIC_NEAR_M};
+use crate::effects::Part;
+use crate::game::{Hunt, HuntInput, AQUATIC_FAR_M, AQUATIC_NEAR_M};
 use crate::CELL;
 #[cfg(not(feature = "std"))]
 use alloc::{boxed::Box, vec, vec::Vec};
@@ -160,4 +162,63 @@ fn no_water_of_its_kind_places_none_and_land_animals_are_left_alone() {
     h.player.x = 880.0 * CELL;
     h.step_aquatics(&area, 5000);
     assert_eq!(h.herd.chars.len(), 1);
+}
+
+/// One Mosasaurus in the near lake, `ftime` ms into its leap, a clip of 20
+/// frames at 10 a second: spray frames 2..6 are 200 to 600 ms.
+fn leaping(spray: Option<WaterSpray>, ftime: i32) -> Hunt {
+    let (area, mut h, fish) = lakes();
+    let mut car = target_car(false);
+    for a in &mut car.animations {
+        (a.kps, a.frames) = (10, 20);
+        a.data = vec![0; 20 * 9];
+    }
+    let mut m = MeeInfo {
+        min_depth: 100,
+        max_depth: 2000,
+        ..MeeInfo::new(mee_ai::MOSA)
+    };
+    m.walk = m.add_anim(0);
+    m.run = m.add_anim(1);
+    m.jump = m.add_anim(2);
+    let jump = m.jump;
+    m.sprays.extend(spray.map(|s| (jump, s)));
+    let mut sp = Species::new(info(mee_ai::MOSA), &car);
+    sp.mee = Some(Box::new(m));
+    h.herd.species[fish] = sp;
+    h.herd.chars.clear();
+    assert_eq!(h.roam_aquatics(&area, &[(fish, 1)]), 1);
+    let c = &mut h.herd.chars[0];
+    (c.phase, c.ftime, c.scale) = (jump, ftime, 1.0);
+    // Well short of its target: a new one would restart the think
+    // (`goto TBEGIN`), which sprays again.
+    (c.tgx, c.tgz) = (c.pos[0] + 3000.0, c.pos[2]);
+    h.tick(&area, &[], &HuntInput::default(), 10, &mut Vec::new());
+    h
+}
+
+#[test]
+fn a_leaping_fish_throws_up_water_inside_its_frame_window() {
+    let spray = WaterSpray {
+        frames: [2, 6],
+        dist: 100,
+        count: 16,
+        mag: 40,
+        offset: 0,
+        angled: false,
+        circle: true,
+    };
+    let water = |h: &Hunt| {
+        let b = h.effects.bursts.iter();
+        b.filter(|b| b.kind == Part::Water).count()
+    };
+    let h = leaping(Some(spray), 300);
+    // `sqrt(partCnt * (scale * 3 - 2))` bursts a frame, each with a ring.
+    assert_eq!(water(&h), 4);
+    assert!(h.effects.bursts.iter().all(|b| b.parts.len() == 5));
+    assert_eq!(h.effects.rings.iter().filter(|r| r.scale == 1.2).count(), 4);
+    for (ftime, what) in [(200, "its first frame"), (600, "its last frame")] {
+        assert_eq!(water(&leaping(Some(spray), ftime)), 0, "{what}");
+    }
+    assert_eq!(water(&leaping(None, 300)), 0, "no keys");
 }

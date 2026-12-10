@@ -114,83 +114,115 @@ note = "Stops the model bending as the animal turns."
 
 [[item]]
 id = "mee:key:idlePartAngled"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:idlePartCircle"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:idlePartCnt"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window", "a_small_animal_sprays_nothing_and_bad_numbers_are_bounded"]
 
 [[item]]
 id = "mee:key:idlePartDist"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_small_animal_sprays_nothing_and_bad_numbers_are_bounded"]
 
 [[item]]
 id = "mee:key:idlePartFrame1"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/dino/mee_spray.rs::emit"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window"]
 
 [[item]]
 id = "mee:key:idlePartFrame2"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/dino/mee_spray.rs::emit"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window"]
 
 [[item]]
 id = "mee:key:idlePartMag"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:idlePartOffset"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:jumpPartAngled"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:jumpPartCircle"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:jumpPartCnt"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window", "a_small_animal_sprays_nothing_and_bad_numbers_are_bounded"]
 
 [[item]]
 id = "mee:key:jumpPartDist"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_small_animal_sprays_nothing_and_bad_numbers_are_bounded"]
 
 [[item]]
 id = "mee:key:jumpPartFrame1"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/dino/mee_spray.rs::emit"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window"]
 
 [[item]]
 id = "mee:key:jumpPartFrame2"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/dino/mee_spray.rs::emit"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "a_leaping_fish_throws_up_water_inside_its_frame_window"]
 
 [[item]]
 id = "mee:key:jumpPartMag"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:jumpPartOffset"
-status = "missing"
-note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+status = "ported"
+rust = ["pc-ver/crates/c2-core/src/dino/mee_spray.rs::read_spray", "pc-ver/crates/c2-core/src/effects.rs::water_spray"]
+evidence = "unit_test"
+tests = ["spray_keys_attach_to_the_leap_and_to_the_latest_idle_animation", "an_angled_spray_is_thrown_the_way_the_animal_faces"]
 
 [[item]]
 id = "mee:key:croR"

@@ -186,6 +186,15 @@ impl Hunt {
                         self.effects.ring(area, x, z, sc);
                     }
                 }
+                DinoEvent::WaterSpray {
+                    pos,
+                    alpha,
+                    scale,
+                    spray,
+                } => {
+                    self.effects
+                        .water_spray(area, &mut self.rng, pos, alpha, scale, &spray);
+                }
                 DinoEvent::Spray { pos } => {
                     let a = self.camera().1;
                     for _ in 0..3 {

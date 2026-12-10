@@ -206,6 +206,8 @@ pub struct Species {
     pub ani_time: Vec<i32>,
     /// Frames per animation.
     pub frames: Vec<usize>,
+    /// Frames a second per animation (`aniKPS`).
+    pub kps: Vec<i32>,
     /// `Anifx`: sound index per animation, -1 = none.
     pub anifx: Vec<i32>,
     /// The original AI an AI number the engine lacks runs as ([`stock_ai`]);
@@ -226,6 +228,7 @@ impl Species {
             .map(|a| car_anim_duration_ms(a).max(1) as i32)
             .collect();
         let frames = car.animations.iter().map(|a| a.frames).collect();
+        let kps = car.animations.iter().map(|a| a.kps).collect();
         let anifx = car.anim_sounds.map_or_else(|| vec![-1; 64], |t| t.to_vec());
         let stock_ai = stock_ai(&info, car);
         let size = car
@@ -245,6 +248,7 @@ impl Species {
             mee: None,
             ani_time,
             frames,
+            kps,
             anifx,
             stock_ai,
             size,
@@ -277,6 +281,14 @@ impl Species {
             .get(anim(self.anims(), phase))
             .copied()
             .unwrap_or(1)
+    }
+
+    /// `aniKPS` of `phase`, 0 for an animation the model lacks.
+    pub fn kps(&self, phase: usize) -> i32 {
+        self.kps
+            .get(anim(self.anims(), phase))
+            .copied()
+            .unwrap_or(0)
     }
 }
 

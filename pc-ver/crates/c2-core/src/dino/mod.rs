@@ -45,6 +45,7 @@ mod mee_brachi;
 mod mee_fish;
 mod mee_flyer;
 mod mee_icth;
+pub mod mee_spray;
 mod mee_titan;
 #[cfg(test)]
 mod mee_titan_tests;
@@ -333,6 +334,14 @@ pub enum DinoEvent {
     Splash { pos: [f32; 3] },
     /// A falling flyer landed in shallow water (`AddElements` spray).
     Spray { pos: [f32; 3] },
+    /// A dialect fish's `jumpPart*` / `idlePart*` water, this step
+    /// ([`mee_spray`]).
+    WaterSpray {
+        pos: [f32; 3],
+        alpha: f32,
+        scale: f32,
+        spray: mee_spray::WaterSpray,
+    },
 }
 
 /// `HUNT_*` kill kinds.

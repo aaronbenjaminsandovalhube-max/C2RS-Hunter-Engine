@@ -183,6 +183,9 @@ pub struct MeeInfo {
     pub dont_swim_away: bool,
     pub jump_range: i32,
     pub spacing_depth: i32,
+    /// Fish: the water thrown up during an animation, by logical phase
+    /// ([`super::mee_spray`]).
+    pub sprays: Vec<(usize, super::mee_spray::WaterSpray)>,
     /// The menu slot whose call it answers (`callNo`, `menuDino`; 0 when
     /// not given, as in the engine).
     pub call_no: i32,
@@ -255,6 +258,7 @@ impl MeeInfo {
             dont_swim_away: false,
             jump_range: 0,
             spacing_depth: 0,
+            sprays: Vec::new(),
             call_no: 0,
             fear_calls: Vec::new(),
             cam_y: None,

@@ -130,6 +130,13 @@ pub struct Setup {
 /// The most snowflakes on the 3DS (an area asks for up to 2000).
 const SNOW_MAX: usize = 300;
 
+/// A fish's spray on the 3DS: bursts of five drops, and water rings (each
+/// one posed and drawn on its own).
+const SPRAY_CAP: c2_core::effects::SprayCap = c2_core::effects::SprayCap {
+    bursts: 60,
+    rings: 64,
+};
+
 /// The most animals in a survival wave on the 3DS.
 pub const SURVIVAL_MAX: usize = 6;
 
@@ -465,6 +472,7 @@ fn new_hunt(
         .and_then(|t| t.snow)
         .filter(|_| !setup.trophy())
         .map(|s| c2_core::effects::Snowfall::new(s, SNOW_MAX));
+    hunt.effects.spray_cap = SPRAY_CAP;
     // Survival: the waves the menu prices buy, in Mount Ravan's ravine.
     if let Some(kind) = setup.survival {
         hunt.start_survival(area, SurvivalOptions::pick(&hunt, kind, SURVIVAL_MAX));

@@ -531,7 +531,7 @@ fn info_line(m: &mut MeeInfo, key: &str, v: &str) {
             let n = c_atoi(v);
             m.fear_calls.retain(|&f| f != n);
         }
-        _ => {}
+        _ => m.read_spray(&k, v),
     }
 }
 
@@ -701,6 +701,7 @@ mod tests {
                 mee: None,
                 ani_time: Vec::new(),
                 frames: Vec::new(),
+                kps: Vec::new(),
                 anifx: Vec::new(),
                 stock_ai: None,
                 size: 0.0,

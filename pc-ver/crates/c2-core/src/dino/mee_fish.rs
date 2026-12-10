@@ -24,7 +24,7 @@ use super::huntable::World;
 use super::mee::{ai_info, mee_ai, MeeInfo};
 use super::{
     angle_difference, check_place_collision_fish, corrected_alpha, delta_func, find_vector_alpha,
-    flee, hunt, in_region, sgn, wrap_angle, Character, Ctx, Species, CS_ON_WATER, PI,
+    flee, hunt, in_region, mee_spray, sgn, wrap_angle, Character, Ctx, Species, CS_ON_WATER, PI,
 };
 use crate::area::Area;
 use crate::rng::MsRand;
@@ -189,7 +189,8 @@ pub fn animate(
         {
             continue;
         }
-        // (Leap spray particles, `partCnt`, are not drawn yet.)
+        // Each `goto TBEGIN` sprays again, as in the original.
+        mee_spray::emit(c, sp, m, pdist, ctx);
         c.state_f = if up(c.pos[0], c.pos[2]) - land(c.pos[0], c.pos[2]) > 180.0 * c.scale {
             c.state_f | CS_ON_WATER
         } else {

@@ -10570,3 +10570,24 @@ The master audit records how much of Carnivores 2 and the upstream Modder's Edit
 The reference (`Game.cpp: ProcessTrophy`, `Characters.cpp: PlaceTrophy`) no longer measures the plaque from the animal's nose. A trophy's plaque shows within 148 units of its spot's landing cell centre plus `xdata`/`zdata`, `ydata` above the ground there, and nearly every authored spot in the mods checked sets them. The rewrite follows this; a spot without the keys reads them as zero, as the reference does.
 
 Kept ahead of the nose: stock rooms (the original's rule), the plain stands past a spot table (ours), and a phone room that is given a spot table, whose points were measured against another room's walls.
+
+## 2026-12-10 — MEE `HideBinoc`
+
+A hidden animal is passed over by binocular identification (`ScanLifeForms`), so it is also not recorded as identified in the Field Guide; it can still be discovered by a kill or by being killed by it. The reference shows identification only with `-bintext`; the rewrite always shows it and applies `HideBinoc` regardless.
+
+## 2026-12-10 — MEE scope cross-hair colour
+
+Dialect weapons draw the scope cross-hairs opaque in their `croR`/`croG`/`croB` colour, with unset channels zero (black), as the Modder's Edition does (`ReadWeaponLine`, `Render_Cross`). Original-dialect weapons keep the translucent dark blue.
+
+## 2026-12-10 — MEE fish spray (`jumpPart*`, `idlePart*`)
+
+Ported from `AnimateFish` and `AddElementsA`, including that a re-think within one step sprays again and that animals under two thirds scale spray nothing; the amount depends on frame rate, as in the reference. Differences: `idlePart*` before any look animation is ignored (the reference writes out of bounds); the distance gate uses the render distance; script values are bounded against overflow; the 3DS keeps at most 60 spray bursts and 64 water rings (reference: 698 and 2001), an estimate not yet measured on hardware. The ring limit applies to all water rings.
+
+## 2026-12-10 — MEE AI 28 is a flyer
+
+Supersedes the interim Ceratosaurus mapping. `dino/mee_titan.rs` follows `AnimateTitan`; death is `AnimateIcthDead`, with no sleep when tranquilized.
+
+- Kept quirks: alarmed on the ground beyond `flydist`, it takes off only when an animation ends on a step with the airborne flag set; the "turned away" test in the attack flight subtracts pi rather than two pi and rarely triggers; a flyer that takes off during an idle group does not turn until alarmed; `canSwim` applies the swim animation even in flight over water.
+- Deviations, as for other dialect AIs: swim speed only on water; bounded fleeing applies when enabled; the re-think loop is limited to 16 repeats.
+- As with other flyers, it takes no part in awareness, predation, hardcore hesitation or survival waves, and the menus show no diet for it.
+- No available game uses AI 28; checked with synthetic tests only.

@@ -96,8 +96,8 @@ fn observer_hunt_masks_the_saved_accessories() {
     }
 }
 
-/// `AddDeadBody` clears `ExitTime` ("Transportation cancelled."): a hunter
-/// killed while waiting to be evacuated dies as at any other time.
+/// `AddDeadBody` clears `ExitTime`: a hunter killed while waiting to be
+/// evacuated dies as at any other time.
 #[test]
 fn death_cancels_the_evacuation() {
     let (area, mut h, car) = setup(false);
@@ -117,4 +117,33 @@ fn death_cancels_the_evacuation() {
         h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
     }
     assert_eq!(h.outcome(), Some(crate::game::Outcome::Died));
+}
+
+/// `AddDeadBody` says "Transportation cancelled." only if the countdown was
+/// running, once, and before the death itself is reported.
+#[test]
+fn death_during_the_countdown_says_the_transport_is_cancelled() {
+    use crate::game::{GameEvent, TRANSPORT_CANCELLED};
+    let cancelled = GameEvent::Message(TRANSPORT_CANCELLED.into());
+    for waiting in [false, true] {
+        let (area, mut h, car) = setup(false);
+        let cars = [None, Some(&car)];
+        let mut out = Vec::new();
+        if waiting {
+            h.press_escape();
+            h.confirm_exit();
+            h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+        }
+        out.clear();
+        h.kill_hunter(&area, Some(0), 0, false, &mut out);
+        // A second blow to the body says nothing more.
+        h.kill_hunter(&area, Some(0), 0, false, &mut out);
+        let said: Vec<usize> = (0..out.len()).filter(|&i| out[i] == cancelled).collect();
+        assert_eq!(said.len(), usize::from(waiting), "waiting {waiting}");
+        let died = out
+            .iter()
+            .position(|e| matches!(e, GameEvent::HunterDied { .. }))
+            .expect("the death");
+        assert!(said.iter().all(|&i| i < died));
+    }
 }

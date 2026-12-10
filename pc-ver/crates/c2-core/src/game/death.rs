@@ -10,6 +10,9 @@ use super::{GameEvent, Hunt};
 use crate::area::Area;
 use crate::dino::{ai, delta_func, find_vector_alpha, Character, PI};
 
+/// `AddDeadBody`'s message when death ends a pending evacuation.
+pub const TRANSPORT_CANCELLED: &str = "Transportation cancelled.";
+
 /// The death camera (`DemoPoint`).
 #[derive(Debug, Clone, Copy)]
 pub struct DeathCam {
@@ -81,8 +84,11 @@ impl Hunt {
             return;
         }
         self.health = 0;
-        // `AddDeadBody`: a pending evacuation is cancelled ("Transportation
-        // cancelled."); the death runs its course.
+        // `AddDeadBody`: a pending evacuation is cancelled; the death runs
+        // its course.
+        if self.exit_time != 0 {
+            out.push(GameEvent::Message(TRANSPORT_CANCELLED.into()));
+        }
         self.exit_time = 0;
         self.tally.killed_by = by.and_then(|i| self.herd.chars.get(i)).map(|c| c.ctype);
         self.bin_mode = false;

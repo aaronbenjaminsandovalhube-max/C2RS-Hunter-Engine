@@ -1,6 +1,7 @@
 //! Input, fixed simulation ticks and what follows them (events, sounds,
 //! the outcome, the camera).
 
+use c2_core::game::TRANSPORT_CANCELLED;
 use c2_formats::sav::KeyMap;
 use c2_pad::Action as Pad;
 
@@ -220,16 +221,17 @@ impl HuntView {
             .any(|e| matches!(e, GameEvent::HunterDied { .. }))
             .then(|| self.report_killer())
             .flatten();
+        // The death's line replaces whatever came just before it, so it
+        // carries the cancelled evacuation along.
+        let cancelled = self
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::Message(m) if m == TRANSPORT_CANCELLED));
         for e in self.events.drain(..) {
             match e {
                 GameEvent::Message(m) => self.message = Some((m, 2.0)),
                 GameEvent::HunterDied { kind, .. } => {
-                    let how = ["eaten", "drowned", "fell", "killed"];
-                    let how = how.get(kind as usize).unwrap_or(&"killed");
-                    let m = match &killer {
-                        Some(name) => format!("You were {how} by {name}."),
-                        None => format!("You were {how}."),
-                    };
+                    let m = death_message(kind, killer.as_deref(), cancelled);
                     self.message = Some((m, 6.0));
                 }
                 GameEvent::Scored {
@@ -646,6 +648,21 @@ impl HuntView {
     }
 }
 
+/// What the hunter is told on dying: how, by whom, and that the evacuation
+/// is off if one was on its way.
+fn death_message(kind: i32, killer: Option<&str>, cancelled: bool) -> String {
+    let how = ["eaten", "drowned", "fell", "killed"];
+    let how = how.get(kind as usize).unwrap_or(&"killed");
+    let mut m = match killer {
+        Some(name) => format!("You were {how} by {name}."),
+        None => format!("You were {how}."),
+    };
+    if cancelled {
+        m = format!("{m} {TRANSPORT_CANCELLED}");
+    }
+    m
+}
+
 /// Touch holds are synthesized anew each frame, so detect their edge here
 /// rather than treating Frame::pressed(Fire) as a new finger every frame.
 fn fresh_fire(was_down: &mut bool, down: bool, pressed: bool) -> bool {
@@ -656,7 +673,16 @@ fn fresh_fire(was_down: &mut bool, down: bool, pressed: bool) -> bool {
 
 #[cfg(test)]
 mod controller_tests {
-    use super::fresh_fire;
+    use super::{death_message, fresh_fire};
+
+    #[test]
+    fn the_death_line_keeps_the_cancelled_transport() {
+        assert_eq!(death_message(1, None, false), "You were drowned.");
+        assert_eq!(
+            death_message(0, Some("T-Rex"), true),
+            "You were eaten by T-Rex. Transportation cancelled."
+        );
+    }
 
     #[test]
     fn holding_fire_does_not_become_a_new_press_when_the_gun_runs_empty() {

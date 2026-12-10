@@ -40,7 +40,7 @@ mod wildlife;
 
 pub use aquatic::{has_water, AquaticRoam, FAR_M as AQUATIC_FAR_M, NEAR_M as AQUATIC_NEAR_M};
 pub use binoculars::{Outline, ADVANCED_BINOCULARS_SCORE};
-pub use death::{death_cam_view, DeathCam};
+pub use death::{death_cam_view, DeathCam, TRANSPORT_CANCELLED};
 pub use events::{GameEvent, HuntKill, TrophyFate};
 pub use hardcore::Hardcore;
 pub use health_bar::{

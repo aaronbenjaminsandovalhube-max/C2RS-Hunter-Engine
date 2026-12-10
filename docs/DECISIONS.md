@@ -6,10 +6,13 @@ Multiplayer and online features are removed from the spec's non-goals (`DEVELOPM
 implemented yet.
 
 - **Platforms.** The 3DS is left out of multiplayer for now. Its cooker removes scenery on dense maps,
-  collision included (`thin_objects`), so it would not share a world with the other platforms.
+  collision included (`thin_objects`), so it would not share a world with the other platforms. Under
+  consideration: a server owner's option that applies the same thinning to everyone, so a 3DS can join.
 - **Console engine updates** come only from the PC launcher's self-hosted endpoint, not from the internet.
 - **Pairing.** The endpoint pairs with a 4-digit code. Five failed attempts ban the client permanently, until
-  the person running the launcher removes the ban.
+  the person running the launcher removes the ban. A ban also closes pairing and replaces the code.
+- **Android launcher.** Planned: one APK, published with releases, that lists the player's games and starts
+  them, gets them from the PC, and can build them on the phone. It has no console or Android build features.
 
 ## 2026-12-06 — Android: the phone's menus over a PC base (UI-only APK overlay)
 

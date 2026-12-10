@@ -45,3 +45,199 @@ ref = "mee"
 file = "Audio_DLL.cpp"
 status = "replaced"
 note = "Windows audio driver loading; each platform has its own audio output."
+
+# MEE data keys, reviewed 2026-12-10.
+
+[[item]]
+id = "mee:key:char5"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::mentions_char"]
+evidence = "unit_test"
+tests = ["an_animal_picked_by_its_overwrite_comes_on_another_games_map", "reachable_covers_what_any_picks_resolve_to"]
+note = "Pick-conditional block headers are matched for any menu slot number."
+
+[[item]]
+id = "mee:key:char6"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::mentions_char"]
+evidence = "unit_test"
+tests = ["an_animal_picked_by_its_overwrite_comes_on_another_games_map", "reachable_covers_what_any_picks_resolve_to"]
+note = "Pick-conditional block headers are matched for any menu slot number."
+
+[[item]]
+id = "mee:key:char8"
+status = "ported"
+rust = ["pc-ver/crates/c2-formats/src/mee.rs::mentions_char"]
+evidence = "unit_test"
+tests = ["an_animal_picked_by_its_overwrite_comes_on_another_games_map", "reachable_covers_what_any_picks_resolve_to"]
+note = "Pick-conditional block headers are matched for any menu slot number."
+
+[[item]]
+id = "mee:key:xdata"
+status = "missing"
+note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+
+[[item]]
+id = "mee:key:ydata"
+status = "missing"
+note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+
+[[item]]
+id = "mee:key:zdata"
+status = "missing"
+note = "Moves the point where a trophy plaque shows, relative to the landing cell. The rewrite always uses a point ahead of the nose."
+
+[[item]]
+id = "mee:key:HideBinoc"
+status = "missing"
+note = "Keeps an animal out of binocular identification. The reference identifies only when started with -bintext."
+
+[[item]]
+id = "mee:key:dontBend"
+status = "missing"
+note = "Stops the model bending as the animal turns."
+
+[[item]]
+id = "mee:key:idlePartAngled"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartCircle"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartCnt"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartDist"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartFrame1"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartFrame2"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartMag"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:idlePartOffset"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartAngled"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartCircle"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartCnt"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartDist"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartFrame1"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartFrame2"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartMag"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:jumpPartOffset"
+status = "missing"
+note = "Water spray during a fish or Mosasaurus animation; the reference reads it only in the fish AI."
+
+[[item]]
+id = "mee:key:croR"
+status = "missing"
+note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+
+[[item]]
+id = "mee:key:croG"
+status = "missing"
+note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+
+[[item]]
+id = "mee:key:croB"
+status = "missing"
+note = "Per-weapon scope cross-hair color. The rewrite draws one dark color."
+
+[[item]]
+id = "mee:key:divspd"
+status = "missing"
+note = "Used by the AI 28 flyer (dive speed, glide distance). The rewrite runs AI 28 as a ground hunter."
+
+[[item]]
+id = "mee:key:flydist"
+status = "missing"
+note = "Used by the AI 28 flyer (dive speed, glide distance). The rewrite runs AI 28 as a ground hunter."
+
+[[item]]
+id = "mee:key:boatA"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:boatH"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:boatL"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:boatW"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:boatX"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:boatY"
+status = "wont_port"
+note = "Boat placement and size. The reference returns before ever enabling the boat."
+
+[[item]]
+id = "mee:key:climbDist"
+status = "wont_port"
+note = "Read only by the AI 29 climbing routine, whose call is disabled in the reference."
+
+[[item]]
+id = "mee:key:gunshot"
+status = "wont_port"
+note = "Gunshot sound for computer poachers and other players; neither is in the rewrite."

@@ -1,5 +1,27 @@
 # Decisions and deviations
 
+## 2026-12-10 — Getting games from the PC on the 3DS, Wii U and Android (MP-3)
+
+The client side of MP-2 (`docs/LAN.md`). The original game has no counterpart.
+
+- **One flow for all three**, in `c2_core::from_pc`: screens, protocol, download and install, as blocking code
+  over a small `Platform` trait. It is tested on the PC against the real server. Apps only draw and move bytes.
+- **Each app draws with what it has without a game:** the 3DS bottom screen's text console (there is no font
+  outside a pack), the Wii U's menu renderer with the system font, `c2-pc`'s HUD on Android.
+- **A 3DS pack goes in the running app's folder**, not `3ds/<folder>/` as MP-2 suggested: the app looks only
+  there, and `<folder>` is the PC's name for its build. The pack keeps its file name, so saves keyed by it stay.
+- **Nothing installed changes until the whole replacement is verified.** Files are gathered beside the
+  destination, then moved with a journal that is finished on the next start if interrupted. This needs free
+  space for the changed files on top of the installed ones.
+- **The server is not trusted:** each kind of build may only write its own files, so no list can reach a save,
+  another app or the app's settings.
+- **The running Wii U app file is not replaced.** Whether a running `.wuhb` can be replaced is for MP-6.
+- **Android games are a third package kind** (3): the launcher's Android package `files/`, without the APK.
+  The APK gains the `INTERNET` permission. After installing, the app asks to be opened again, because it runs
+  one screen loop per process.
+- **The 3DS connects without `TcpStream::connect_timeout`**, which waits with `poll` and reported a hang-up for
+  a good connection when run in an emulator. It repeats a non-blocking `connect` instead.
+
 ## 2026-12-10 — LAN transfer to consoles (MP-2)
 
 The PC launcher can send its 3DS packs and Wii U installs over the local network. Protocol and client

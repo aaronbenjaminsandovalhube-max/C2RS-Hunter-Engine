@@ -49,6 +49,11 @@ The script picks the newest NDK, build-tools and platform under `ANDROID_HOME`
 
 ## Put a game on the phone
 
+With no game yet, the app shows **Get from PC**: build the Android package in the launcher, turn on
+**Settings > Send games to consoles > Share on my network** on the same Wi-Fi, and follow the screens
+(`docs/LAN.md`). Open the app again when it says the game is installed. The other ways below copy the files by
+hand. The button is not shown once a game is installed; to replace one over the network, delete `game/` first.
+
 ### From the launcher
 
 Save an instance whose base game is built from your APK or is your PC install (add-ons, standalones and a

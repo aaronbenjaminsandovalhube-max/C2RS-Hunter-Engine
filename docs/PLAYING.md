@@ -120,9 +120,9 @@ game, and add-ons and standalone games must always match. **Play in VR** finds, 
 pinned overlays the same way, but does not check the base game or load the recipe's add-ons and
 standalone games (see [PC VR](#pc-vr-early)).
 
-**Send games to consoles:** Settings can share the 3DS and Wii U games you built with devices on your own
-network. It is off until you turn it on. The console screens that download them are not built yet; see
-[Sending games to consoles](LAN.md).
+**Send games to consoles:** Settings can share the 3DS, Wii U and Android games you built with devices on your
+own network. It is off until you turn it on. The apps download them with **Connect to PC** (**Get from PC** on
+Android); see [Sending games to consoles](LAN.md).
 
 ## Command line
 

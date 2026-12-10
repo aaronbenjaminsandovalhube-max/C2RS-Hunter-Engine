@@ -314,6 +314,21 @@ fn the_countdown_shows_at_the_top_with_the_look_on_only() {
 }
 
 #[test]
+fn the_health_bar_shows_top_right_while_hurt() {
+    let (area, mut hunt) = hunt();
+    let menu = Menu::new(font());
+    assert!(notices(&menu, &area, &hunt, false).is_empty(), "unhurt");
+    hunt.health = 50_000;
+    let pos = notices(&menu, &area, &hunt, false);
+    assert_eq!(pos.len(), overlay::QUAD_FLOATS);
+    // Its first corner in the screen's -1..1: right of the middle, near the
+    // top.
+    assert!(pos[0] > 0.3 && pos[1] > 0.9, "{:?}", &pos[..2]);
+    hunt.health = 0;
+    assert!(notices(&menu, &area, &hunt, false).is_empty(), "dead");
+}
+
+#[test]
 fn the_field_menu_pauses_resumes_and_leaves() {
     let mut s = Sim::new();
     s.hunt.press_escape();

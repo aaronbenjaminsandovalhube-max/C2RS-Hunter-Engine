@@ -112,6 +112,8 @@ impl HuntView {
         self.draw_prompts(screen, scale, sprites);
         self.draw_touch(sprites);
         self.draw_lights(sprites, scale);
+        // Over the map and the call icon, as the original draws it last.
+        self.draw_health_bar(screen, sprites);
         self.draw_crosshair_dot(screen, sprites);
         self.draw_dialog(screen, sprites);
     }
@@ -119,7 +121,7 @@ impl HuntView {
     /// The HUD hidden (`PcSettings::hide_hud`; the wind indicator and
     /// compass, models drawn with the world, go in `draw_world`): only what is a way to the
     /// menu, and the screens the player opens or a prompt asks of them.
-    /// Left out: the breath bar, binocular and scope masks and cross-hairs,
+    /// Left out: the breath and health bars, binocular and scope masks and cross-hairs,
     /// ammunition, kill notice, survival and hardcore boxes and ship line,
     /// teleport count, life info, the radar and compass, call icon, trophy
     /// banner and plaque, the kit's buttons but its menu tab, its hexagons
@@ -368,6 +370,7 @@ impl HuntView {
 
     /// Breath bar while underwater: the original drowns by draining health,
     /// so the bar shows the health left. It fades out quickly when nearly gone.
+    /// Out of the water the health bar shows instead (`draw_health_bar`).
     fn draw_breath(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
         if !self.hunt.player.underwater || self.hunt.health <= 0 {
             return;

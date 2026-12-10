@@ -11,6 +11,7 @@ pub mod canvas;
 pub mod game;
 pub mod gpu;
 pub mod guns;
+pub mod health_bar;
 pub mod hunt;
 pub mod menus;
 pub mod objects;

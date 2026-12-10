@@ -190,3 +190,54 @@ fn poisonous_fog_drains_health_and_kills() {
     // Flat ground at 10 (640 units); the eye is above a top of 5 (320).
     assert_eq!(run(2, 5.0, 200), (MAX_HEALTH, false), "below the eye");
 }
+
+/// The bar warns from the first tick in poisonous fog and, once out, stays
+/// until the recovery reaches 100000. An observer never has one.
+#[test]
+fn the_health_bar_shows_in_poisonous_fog_until_health_recovers() {
+    use crate::game::{HuntInput, HEALTH_BAR_FULL};
+    use c2_formats::rsc::Fog;
+    let (mut area, mut hunt, _) = setup(false);
+    let fog = |mortal| Fog {
+        rgb: 0,
+        y_begin: 255.0,
+        mortal,
+        transp: 512.0,
+        f_limit: 200.0,
+    };
+    area.rsc.fogs = [fog(0), fog(1)].into();
+    let mut out = Vec::new();
+    let mut tick = |hunt: &mut crate::game::Hunt, area: &crate::area::Area| {
+        hunt.tick(area, &[], &HuntInput::default(), 10, &mut out);
+    };
+    tick(&mut hunt, &area);
+    assert_eq!(hunt.health_bar(), None, "unhurt");
+
+    area.map.fogs.fill(2);
+    tick(&mut hunt, &area);
+    assert!(hunt.health_bar().is_some(), "at once");
+    for _ in 0..99 {
+        tick(&mut hunt, &area);
+    }
+    // 100000 - 640 - 99 * 600.
+    assert_eq!(hunt.health, 39_960);
+    assert!(hunt.health_bar().is_some_and(|b| b.fraction() < 0.4));
+
+    area.map.fogs.fill(0);
+    // 40 a tick: 1501 ticks to 100000.
+    for _ in 0..1500 {
+        tick(&mut hunt, &area);
+    }
+    assert!(hunt.health < HEALTH_BAR_FULL && hunt.health_bar().is_some());
+    tick(&mut hunt, &area);
+    assert_eq!(hunt.health_bar(), None, "recovered");
+
+    area.map.fogs.fill(2);
+    hunt.opts.observer = true;
+    tick(&mut hunt, &area);
+    assert_eq!(hunt.health_bar(), None, "an observer is kept whole");
+    hunt.opts.observer = false;
+    hunt.opts.trophy = true;
+    tick(&mut hunt, &area);
+    assert_eq!(hunt.health_bar(), None, "so is the trophy room's visitor");
+}

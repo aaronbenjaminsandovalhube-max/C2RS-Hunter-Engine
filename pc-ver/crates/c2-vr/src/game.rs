@@ -26,6 +26,7 @@ use glam::Vec3;
 
 use crate::canvas::Canvas;
 use crate::gpu::Gpu;
+use crate::health_bar::HealthHud;
 use crate::hunt::{HuntWorld, Roster};
 use crate::menus::{Action, Launch, Menus};
 use crate::panel::{self, Panel, Placement};
@@ -134,8 +135,16 @@ fn hunt(game: Game, launch: Launch) -> Result<MakeScene> {
             terrain.destroy(gpu);
             return Err(e);
         }
+        let health = match HealthHud::new(gpu, terrain.render_pass()) {
+            Ok(h) => h,
+            Err(e) => {
+                terrain.destroy(gpu);
+                return Err(e);
+            }
+        };
         let start = (f32::from(lx) + 0.5, f32::from(ly) + 0.5, 0.0);
         let mut scene = GameScene::new(terrain, game, start);
+        scene.health = Some(health);
         scene.roster = Some(roster);
         scene.launch = Some((launch, seed));
         Ok(Box::new(scene) as _)
@@ -163,6 +172,8 @@ struct Menu {
 pub struct GameScene {
     terrain: TerrainScene,
     menu: Option<Menu>,
+    /// The hunt's health bar (the hunt's scene only).
+    health: Option<HealthHud>,
     game: Game,
     /// Cells and heading the head is put at.
     start: (f32, f32, f32),
@@ -182,6 +193,7 @@ impl GameScene {
         Self {
             terrain,
             menu: None,
+            health: None,
             game,
             start,
             placed: None,
@@ -301,13 +313,32 @@ impl Scene for GameScene {
                 };
                 self.terrain.draw(gpu, f, &posed, Some(&mut overlay))
             }
-            None => self.terrain.draw(gpu, f, &posed, None),
+            None => {
+                let bar = self.world.as_ref().and_then(|w| w.hunt.health_bar());
+                let t = &self.terrain;
+                let placed = self
+                    .health
+                    .as_mut()
+                    .and_then(|h| h.place(bar, f.head(), f.eyes[0].rot, |p| t.world(p, f.floor)));
+                match (&self.health, placed) {
+                    (Some(h), Some(placed)) => {
+                        let mut overlay = |gpu: &Gpu, cmd, _eye, view_proj: glam::Mat4| {
+                            h.draw(gpu, cmd, view_proj, &placed);
+                        };
+                        self.terrain.draw(gpu, f, &posed, Some(&mut overlay))
+                    }
+                    _ => self.terrain.draw(gpu, f, &posed, None),
+                }
+            }
         }
     }
 
     fn destroy(&mut self, gpu: &Gpu) {
         if let Some(m) = self.menu.as_mut() {
             m.panel.destroy(gpu);
+        }
+        if let Some(h) = self.health.as_mut() {
+            h.destroy(gpu);
         }
         self.terrain.destroy(gpu);
     }

@@ -15,6 +15,7 @@ mod combat;
 mod death;
 mod events;
 pub mod hardcore;
+mod health_bar;
 mod hunt_record;
 mod mee_weapon;
 mod observer;
@@ -42,6 +43,9 @@ pub use binoculars::{Outline, ADVANCED_BINOCULARS_SCORE};
 pub use death::{death_cam_view, DeathCam};
 pub use events::{GameEvent, HuntKill, TrophyFate};
 pub use hardcore::Hardcore;
+pub use health_bar::{
+    HealthBar, HealthBarRects, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK, HEALTH_BAR_FULL,
+};
 pub use hunt_record::{HuntEnd, HuntRecord};
 pub use mee_weapon::{Aqua, MeeWeapon};
 pub use options::{HuntInput, HuntOptions, MAX_CALL};

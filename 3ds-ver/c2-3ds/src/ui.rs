@@ -17,7 +17,7 @@
 //! ```
 
 use c2_core::game::radar::{RadarKind, MYSTERY_PIXELS};
-use c2_core::game::Hunt;
+use c2_core::game::{HealthBar, Hunt, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK};
 use c2_core::CELL;
 use c2_vfs::Vfs;
 
@@ -691,6 +691,11 @@ impl Ui {
                 c.text(gpu, x, 160.0 + 10.0 * i as f32, 1.0, GREEN, l);
             }
         }
+        // Last, over the scope's mask too, as the original draws it. Under
+        // water as well: there is no breath bar here.
+        if let Some(bar) = hunt.health_bar().filter(|_| !open) {
+            draw_health_bar(c, bar);
+        }
         c.flush(gpu);
         if let Some(banner) = self.banner.take() {
             self.draw_items(gpu, &banner);
@@ -700,6 +705,14 @@ impl Ui {
             self.screen = Some(s);
         }
     }
+}
+
+/// The health bar, top right of the top screen (`RenderHealthBar`).
+fn draw_health_bar(c: &mut Canvas, bar: HealthBar) {
+    let at = bar.rects(TOP_W as f32, TOP_H as f32);
+    let colour = |[r, g, b]: [u8; 3]| [r, g, b, HEALTH_BAR_ALPHA];
+    c.rect(at.back, colour(HEALTH_BAR_BACK));
+    c.rect(at.fill, colour(bar.rgb()));
 }
 
 /// The hint bar's lines (button, action), each at most 50 characters (the

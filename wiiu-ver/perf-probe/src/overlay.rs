@@ -5,7 +5,8 @@
 //! the original's map over the view (`DrawHMap`, R), the button hints and
 //! the scope's cross-hairs (`DrawOpticCross`), or the phone's scope mask
 //! when the install has it (`HUNTDAT/MOBILE/SCOPE.RGBA`, c2-cook's
-//! `--phone-pictures scope`).
+//! `--phone-pictures scope`). While the hunter is hurt, the health bar is
+//! top right (`RenderHealthBar`).
 //! Drawn into regions of one small texture, each only when its text
 //! changes; C shows the visible ones as quads over the TV and GamePad view.
 //! While a save waits to be written, its notice is in the bottom left.
@@ -13,7 +14,7 @@
 use crate::menu::{Menu, PIC_MAP_FRAME, PIC_PLAQUE_HUNT, PIC_PLAQUE_ROOM};
 use crate::ui::{measure, rect, Canvas, Rect, Rgba, HEIGHT, WIDTH};
 use alloc::{format, string::String, vec::Vec};
-use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::Hunt, save_queue::NOTICE};
+use c2_core::{area::Area, dhc::hunt_end::countdown, game::radar::{RadarKind, MYSTERY_PIXELS}, game::{Hunt, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK}, save_queue::NOTICE};
 
 /// The overlay texture (pixels) and its scale: the TV's pixels per logical
 /// unit, so the text is as sharp on the TV as the menus.
@@ -26,7 +27,7 @@ const SCALE: f32 = 1.5;
 /// together.
 pub const MAX_QUADS: usize = 13;
 pub const QUAD_FLOATS: usize = 24;
-const REGION_COUNT: usize = 14;
+const REGION_COUNT: usize = 15;
 
 // The scope mask first, under everything else.
 const SCOPE_L: usize = 0;
@@ -43,6 +44,9 @@ const HINTS: usize = 10;
 const CROSS_H: usize = 11;
 const CROSS_V: usize = 12;
 const NOTICE_REGION: usize = 13;
+const HEALTH: usize = 14;
+/// Steps of the health bar's length (and colour) that are redrawn.
+const HEALTH_STEPS: f32 = 80.0;
 /// The scope mask's file: `C2SC`, width and height (u16 LE), RGBA8 rows;
 /// the mask's left half, 180x240 (`c2_mods::mobile::SCOPE`).
 pub const SCOPE_FILE: &str = "HUNTDAT/MOBILE/SCOPE.RGBA";
@@ -67,6 +71,8 @@ const REGIONS: [Rect; REGION_COUNT] = [
     rect(0.0, 610.0, 8.0, 8.0),
     rect(12.0, 610.0, 8.0, 8.0),
     rect(0.0, 626.0, 270.0, 30.0),
+    // The health bar at full length: a quarter of the screen and its edges.
+    rect(0.0, 664.0, 323.0, 6.0),
 ];
 /// The map frame's size and where the overview sits in it (`GenerateMapImage`).
 const FRAME: (usize, usize) = (276, 290);
@@ -268,6 +274,7 @@ impl Overlay {
                 alloc::vec![format!("{:?}", h.scope_cross_rgba())]
             }
             NOTICE_REGION if v.menu.save_failing() => alloc::vec![String::from(NOTICE)],
+            HEALTH => alloc::vec![format!("{}", (h.health_bar()?.fraction() * HEALTH_STEPS) as u32)],
             STATUS => {
                 let s = h.survival.as_ref()?;
                 let wave = if s.wave == 0 { String::from("Get ready") } else { format!("Wave {}", s.wave) };
@@ -292,6 +299,15 @@ impl Overlay {
                 c.text_centered(font, r, 18.0, AMBER, &lines[0]);
             }
             CROSS_H | CROSS_V => c.fill(r, v.hunt.scope_cross_rgba()),
+            HEALTH => {
+                if let Some(bar) = v.hunt.health_bar() {
+                    // From the region's corner, past the 1.5 unit edge.
+                    let at = bar.rects_at(r.x + 1.5, r.y, WIDTH * 0.25, HEIGHT);
+                    for ([x, y, w, h], [red, green, blue]) in [(at.back, HEALTH_BAR_BACK), (at.fill, bar.rgb())] {
+                        c.fill(rect(x, y, w, h), [red, green, blue, HEALTH_BAR_ALPHA]);
+                    }
+                }
+            }
             SIDE_L | SIDE_R => c.fill(r, SHADOW),
             SCOPE_L | SCOPE_R => {
                 if self.scope.is_none() {
@@ -426,6 +442,9 @@ impl Overlay {
             }
             HINTS => (r, rect((WIDTH - r.w) * 0.5, HEIGHT - r.h - 4.0, r.w, r.h)),
             NOTICE_REGION => (r, rect(12.0, HEIGHT - r.h - 4.0, r.w, r.h)),
+            // The original's place: a quarter long, a twentieth in from the
+            // right, a fortieth down.
+            HEALTH => (r, rect(WIDTH * 0.7 - 1.5, HEIGHT / 40.0, r.w, r.h)),
             // As tall as the screen, the right half mirrored (a source
             // read right to left); half a texel in from the edges, which
             // border cleared texels.
@@ -458,8 +477,9 @@ impl Overlay {
                 let (bw, bh) = box_size(menu, lines, 20.0);
                 let src = rect(r.x + r.w - bw, r.y, bw, bh);
                 // The notice above the corner HUD (weapon and ammo); the
-                // survival's wave top right.
-                let y = if region == KILL { HEIGHT * 0.87 - bh - 8.0 } else { 16.0 };
+                // survival's wave top right, under the health bar.
+                let top = if v.hunt.health_bar().is_some() { 32.0 } else { 16.0 };
+                let y = if region == KILL { HEIGHT * 0.87 - bh - 8.0 } else { top };
                 (src, rect(WIDTH - bw - 16.0, y, bw, bh))
             }
             // The countdown stays at the top, clear of the hunt.

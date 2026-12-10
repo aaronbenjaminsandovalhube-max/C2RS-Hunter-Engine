@@ -3,19 +3,23 @@
 //! `HUNTDAT` file of the merged game (base, overlays, add-ons, recipe,
 //! balance) is written under the output folder with an upper-case name
 //! (one spelling for the SD card's file system and the app's lookups),
-//! with `INFO.TXT` (what the 3DS pack's says: areas, snow, roaming add-ons)
-//! and `FILES.TXT` (every file, one a line: the app's index).
-//! The folder is the install's `wiiu/apps/<name>/` on the SD card.
+//! with `INFO.TXT` (what the 3DS pack's says: areas, snow, roaming add-ons,
+//! the content fingerprint) and `FILES.TXT` (every file, one a line: the
+//! app's index). The folder is the install's `wiiu/apps/<name>/` on the SD
+//! card.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use c2_formats::net::PackIdentity;
 use c2_vfs::Vfs;
 
 /// What the app's menus need to know without resolving the rules for
 /// every area (`c2-3ds`'s `PackInfo`).
 pub struct Info<'a> {
+    /// The protocol version and content fingerprint (`c2_formats::net`).
+    pub identity: PackIdentity,
     /// The game's name, for the app's title screen.
     pub name: &'a str,
     /// `AREA1`.. as present, then `TROPHY`.
@@ -36,6 +40,7 @@ fn info_text(i: &Info) -> String {
     for (c, list) in &i.roams {
         s += &format!("roam.{c} = {}\n", list.join(","));
     }
+    s += &i.identity.info_lines();
     s
 }
 
@@ -88,6 +93,7 @@ mod tests {
         let mut roams = BTreeMap::new();
         roams.insert(31, vec!["AREA2"]);
         let i = Info {
+            identity: PackIdentity::new(c2_formats::net::Fingerprint([0xab; 32])),
             name: "Carnivores 2",
             areas: &areas,
             snow: vec!["AREA2"],
@@ -95,7 +101,11 @@ mod tests {
         };
         assert_eq!(
             info_text(&i),
-            "wiiu = 1\nname = Carnivores 2\nareas = AREA1,AREA2,TROPHY\nsnow = AREA2\nroam.31 = AREA2\n"
+            format!(
+                "wiiu = 1\nname = Carnivores 2\nareas = AREA1,AREA2,TROPHY\nsnow = AREA2\n\
+                 roam.31 = AREA2\nprotocol = 1\nfingerprint = {}\n",
+                "ab".repeat(32)
+            )
         );
     }
 }

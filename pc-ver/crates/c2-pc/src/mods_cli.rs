@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use c2_formats::net::Fingerprint;
+use c2_mods::fingerprint::Files;
 use c2_mods::{build, load_mod, materialize, vanilla};
 
 /// The base game folder (`--base`, or `play`'s game folder) and the
@@ -61,8 +63,7 @@ pub fn build_pack(
     out: &Path,
 ) -> Result<()> {
     let mut pack = combine(bases, mods)?;
-    balance(&mut pack, balance_file)?;
-    materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+    write_merged(&mut pack, balance_file, out)?;
     let conflicts = pack.file_conflicts().len() + pack.merged.conflicts.len();
     tracing::info!(
         "built {} ({} mods, {} conflicts) — see {}",
@@ -71,6 +72,23 @@ pub fn build_pack(
         conflicts,
         out.join(c2_mods::pack::REPORT_FILE).display()
     );
+    Ok(())
+}
+
+/// Writes a game merged without a recipe into `out`: its fingerprint is
+/// taken before the balance file goes over it (`c2_mods::fingerprint`).
+fn write_merged(pack: &mut c2_mods::Pack, balance_file: Option<&Path>, out: &Path) -> Result<()> {
+    let fingerprint =
+        c2_mods::fingerprint::compute(&pack.vfs).context("fingerprinting the game")?;
+    balance(pack, balance_file)?;
+    materialize(pack, out).with_context(|| format!("writing {}", out.display()))?;
+    write_fingerprint(out, fingerprint)
+}
+
+/// Writes the built game's `C2RS/INFO.TXT` and says what is in it.
+fn write_fingerprint(out: &Path, fingerprint: Fingerprint) -> Result<()> {
+    c2_mods::fingerprint::write_info(out, fingerprint)?;
+    tracing::info!("content fingerprint {fingerprint}");
     Ok(())
 }
 
@@ -100,8 +118,12 @@ pub fn build_combined(
     print!("{}", built.report);
     if games != out {
         let mut pack = add_ons(&games, mods, &built, &o)?;
-        balance(&mut pack, balance_file)?;
-        materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
+        write_merged(&mut pack, balance_file, out)?;
+    } else {
+        let game = vanilla(std::slice::from_ref(&games))?;
+        let fingerprint =
+            c2_mods::fingerprint::compute(&game).context("fingerprinting the game")?;
+        write_fingerprint(out, fingerprint)?;
     }
     // A base built from a mobile APK stays marked as one (the Android app
     // goes by it), with its Survive waves (the 3DS cook takes them).
@@ -376,7 +398,6 @@ fn refuse_what_build_refuses(
         r.clone(),
         found,
         bases,
-        None,
         &scratch,
         species,
         before,
@@ -458,14 +479,13 @@ pub fn build_recipe(
         r,
         &found,
         bases,
-        balance_file,
         &games_dir,
         species,
         before.as_ref(),
     )?;
     let Prepared {
         r,
-        pack,
+        mut pack,
         registries,
         addons,
         merged,
@@ -475,6 +495,10 @@ pub fn build_recipe(
         overridden,
         ..
     } = p;
+    // The content fingerprint is of the recipe's game: the player's own
+    // balance goes over it afterwards (`c2_mods::fingerprint`).
+    let content = Files::read(&pack.vfs).context("fingerprinting the game")?;
+    balance(&mut pack, balance_file)?;
     materialize(&pack, out).with_context(|| format!("writing {}", out.display()))?;
     // An earlier build's Field Guide classes, or a source's, never stay: the
     // registry below writes this build's.
@@ -503,6 +527,10 @@ pub fn build_recipe(
             Err(e) => tracing::warn!("species registry not written: {e:#}"),
         }
     }
+    // The registry as the folder now has it, which the game and `c2-cook`
+    // read.
+    let registry = std::fs::read(out.join(c2_mods::species::packed::PATH)).ok();
+    write_fingerprint(out, content.finish(registry.as_deref()))?;
     tracing::info!(
         "built {} — see {}",
         out.display(),
@@ -546,7 +574,6 @@ pub fn prepare_build(
     r: c2_mods::recipe::Recipe,
     found: &Verified,
     bases: &[PathBuf],
-    balance_file: Option<&Path>,
     games_dir: &Path,
     species: SpeciesMode,
     before: Option<&c2_mods::species::packed::Packed>,
@@ -618,9 +645,8 @@ pub fn prepare_build(
         residents.clone_from(&opts.residents);
         add_on_sources(&games_dir, sources, &built, &o, &opts)?
     };
-    // The base game's own parts left out (they come first in the combined
-    // game, so the numbers hold with standalones and add-ons after them).
-    if c2_mods::standalone::leave_out::push(&mut pack.vfs, &r.recipe.skip)? {
+    c2_mods::recipe::apply_settings(&mut pack, &r, &residents)?;
+    if !r.recipe.skip.is_empty() {
         tracing::info!("left out of the base game: {}", r.recipe.skip.to_arg());
     }
     let mut layout = c2_vfs::MemBackend::new();
@@ -633,39 +659,6 @@ pub fn prepare_build(
         },
     );
     pack.vfs.push("mobile menu layout", Box::new(layout));
-    balance(&mut pack, balance_file)?;
-    if let Some(p) = &r.settings.predation {
-        if p.push(&mut pack.vfs) {
-            pack.notes.push("predation settings applied".into());
-        }
-    }
-    if let Some(f) = &r.settings.flee {
-        if f.push(&mut pack.vfs) {
-            pack.notes.push("flee limits applied".into());
-        }
-    }
-    if let Some(b) = &r.settings.behavior {
-        if b.push(&mut pack.vfs) {
-            pack.notes.push("behavior settings applied".into());
-        }
-    }
-    if let Some(d) = &r.settings.dhc {
-        if d.push(&mut pack.vfs, &residents)? {
-            pack.notes.push("DHC terminal rules applied".into());
-        }
-    }
-    if let Some(w) = &r.settings.world {
-        if w.push(&mut pack.vfs)? {
-            pack.notes.push("world zones applied".into());
-        }
-    }
-    c2_mods::weapon_rules::push(&mut pack.vfs, &r.settings.weapon_restrictions)?;
-    if c2_mods::hands::push(&mut pack.vfs, &r.settings.hands)? {
-        pack.notes.push("weapon hand rules applied".into());
-    }
-    if r.settings.push_rules(&mut pack.vfs)? {
-        pack.notes.push("instance rules applied".into());
-    }
     // What looks wrong in the recipe's settings (warnings only).
     let names = c2_mods::validate::Names::read(&pack.vfs).ok();
     let platform = c2_mods::validate::Platform::Pc;

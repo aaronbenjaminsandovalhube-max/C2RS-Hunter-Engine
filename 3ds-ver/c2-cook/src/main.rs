@@ -23,6 +23,7 @@ use c2_core::model::PreparedModel;
 use c2_core::sound::SAMPLE_RATE;
 use c2_formats::cooked::{tile, write_pack_sharing, write_texture, TexFormat};
 use c2_formats::limits::{bounded, MAX_SOUND_BYTES};
+use c2_formats::net::PackIdentity;
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
@@ -383,12 +384,16 @@ fn parse_args() -> Result<Args> {
 /// The game as the engine would see it: vanilla (with any overlays), plus
 /// mods or a recipe.
 /// The game, add-ons and recipe merged, with the balance file's prices and
-/// scores over them (`c2_mods::balance`, as `c2-pc play --balance`).
-fn merged(a: &Args, game: &Path) -> Result<Vfs> {
+/// scores over them (`c2_mods::balance`, as `c2-pc play --balance`); and the
+/// content fingerprint of the merged game before anything added here.
+fn merged(a: &Args, game: &Path) -> Result<(Vfs, PackIdentity)> {
     let mut vfs = merged_game(a, game)?;
     if vfs.resolve(c2_mods::variants::PATH).is_some() {
         bail!("recipe variant cards require the PC runtime; 3DS and Wii U cooking is not supported (convert them to cross-mod links on the Add-ons page)");
     }
+    let identity =
+        PackIdentity::new(c2_mods::fingerprint::compute(&vfs).context("fingerprinting the game")?);
+    println!("content fingerprint {}", identity.fingerprint);
     if let Some(layer) = species_registry(&vfs)? {
         vfs.push("species registry", Box::new(layer));
     }
@@ -417,7 +422,7 @@ fn merged(a: &Args, game: &Path) -> Result<Vfs> {
     if a.offer_survival || c2_mods::pack::find_path(game, "HUNTDAT/MOBILE").is_some() {
         vfs.push("survival", Box::new(offer_survival(&vfs)));
     }
-    Ok(vfs)
+    Ok((vfs, identity))
 }
 
 /// The game's `_RULES.TXT` with the `survival` line (the rest kept).
@@ -620,29 +625,9 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         }
         let (sources, opts) = c2_mods::recipe::prepare(r, &recipe, &found, &vanilla)?;
         let mut pack = c2_mods::build_with(game, sources, &opts)?;
-        // The base game's own parts left out.
-        c2_mods::standalone::leave_out::push(&mut pack.vfs, &recipe.recipe.skip)?;
-        // Predation (an advanced instance setting): `_PREDATION.TXT`.
-        if let Some(p) = &recipe.settings.predation {
-            p.push(&mut pack.vfs);
-        }
-        // Custom flee limits (an Advanced setting): `_FLEE.TXT`.
-        if let Some(f) = &recipe.settings.flee {
-            f.push(&mut pack.vfs);
-        }
-        // The DHC OS terminal's rules (an Advanced setting): `_DHC.TXT`.
-        if let Some(d) = &recipe.settings.dhc {
-            // No standalones here (refused above), so no residents.
-            d.push(&mut pack.vfs, &[])?;
-        }
-        // World zones, player starts and extraction points: `_WORLD.TXT`.
-        if let Some(w) = &recipe.settings.world {
-            w.push(&mut pack.vfs)?;
-        }
-        // Weapon restrictions, as `c2-pc` applies them.
-        c2_mods::weapon_rules::push(&mut pack.vfs, &recipe.settings.weapon_restrictions)?;
-        // Times of day, locked settings and spawn rules: `_RULES.TXT`.
-        recipe.settings.push_rules(&mut pack.vfs)?;
+        // The recipe's settings, as `c2-pc recipe build` writes them (no
+        // standalones here, so no residents).
+        c2_mods::recipe::apply_settings(&mut pack, &recipe, &[])?;
         // What looks wrong in the recipe's settings (warnings only).
         use c2_mods::validate::{validate, Names, Platform};
         let platform = if a.target.as_deref() == Some("wiiu") {
@@ -1393,7 +1378,7 @@ fn main() -> Result<()> {
         "o3ds" => &O3DS,
         t => bail!("unknown target {t:?} (n3ds, o3ds or wiiu)"),
     };
-    let vfs = merged(&a, &game)?;
+    let (vfs, identity) = merged(&a, &game)?;
     let addons = has_addons(&a, &game);
     let rules = rules(&vfs)?;
     let res = &rules.res;
@@ -1428,6 +1413,7 @@ fn main() -> Result<()> {
     }
     if wiiu_target {
         let info = wiiu::Info {
+            identity,
             name: a.title.as_deref().unwrap_or("Carnivores 2"),
             areas: &areas,
             snow: snowy(&vfs, &areas),
@@ -1893,6 +1879,7 @@ fn main() -> Result<()> {
         water: wet,
     });
     info += &weapons.info;
+    info += &identity.info_lines();
     info += &format!("addons = {}\n", u8::from(addons));
     let snowy = snowy(&vfs, &areas);
     if !snowy.is_empty() {

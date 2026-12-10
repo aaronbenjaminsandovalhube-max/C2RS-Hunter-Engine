@@ -17,6 +17,8 @@ mod classic_build_tests;
 pub mod cli;
 mod dinos;
 mod effects_view;
+#[cfg(test)]
+mod fingerprint_tests;
 mod gpu;
 mod hands_edit;
 mod hud;

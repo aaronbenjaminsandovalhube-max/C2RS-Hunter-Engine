@@ -96,7 +96,6 @@ fn preview(
         r,
         &found,
         bases,
-        None,
         &games_dir,
         species,
         previous.as_ref(),

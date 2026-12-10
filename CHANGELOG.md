@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Every build records a content fingerprint and a network protocol version in `INFO.TXT`, the first step
+  towards multiplayer: the PC, Android, 3DS and Wii U builds of one recipe give the same fingerprint.
+
+### Fixed
+
+- A balance file now applies over a recipe's species score answers on PC, as it already did on consoles.
+
 ## 0.9.0 — 2026-12-06
 
 Touch HUD parity with the mobile game, and a settings screen inside the hunt. The Android build can play a

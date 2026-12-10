@@ -365,6 +365,9 @@ mod tests {
         fs::create_dir_all(game.join("HUNTDAT")).unwrap();
         fs::create_dir_all(&base).unwrap();
         fs::write(game.join("HUNTDAT/_RES.TXT"), "synthetic").unwrap();
+        // The build's identity (`c2-pc recipe build`) goes with the game.
+        let identity = c2_formats::net::PackIdentity::new(c2_formats::net::Fingerprint([7; 32]));
+        c2_mods::fingerprint::write_info(&game, identity.fingerprint).unwrap();
         fs::write(base.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
         let apk = t.0.join("engine.apk");
         fs::write(&apk, b"PK\x03\x04rest").unwrap();
@@ -378,6 +381,11 @@ mod tests {
         package(&game, &base, &apk, Some(&bal), true, PACKAGE, &out).unwrap();
         assert!(out.join(APK).is_file());
         assert!(out.join("files/game/HUNTDAT/_RES.TXT").is_file());
+        let info = out.join("files/game").join(c2_formats::net::INFO_PATH);
+        assert_eq!(
+            c2_formats::net::PackIdentity::parse(&fs::read_to_string(info).unwrap()),
+            Some(identity)
+        );
         assert!(out
             .join("files/game")
             .join(c2_mods::mobile_base::SOURCE_APK)

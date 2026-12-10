@@ -294,6 +294,23 @@ Entries (pack version 3, one pack for the whole game):
   `weapon_alt.<n> = KEY` each other one; a key is the `_RES.TXT` `file`,
   upper case with `/`. Without these lines a weapon is read by number alone.
 
+### Pack identity
+
+Every build carries two `key = value` lines in its `INFO.TXT`: `C2RS/INFO.TXT` in a 3DS pack and in a PC or
+Android game folder (written by `c2-pc recipe build`, `mod build` and `combine`), `INFO.TXT` at the top of a
+Wii U install. A build from before them has neither line.
+
+- `protocol`: the network protocol version, decimal (`c2_formats::net::PROTOCOL_VERSION`).
+- `fingerprint`: 64 hex digits, the SHA-256 of the merged game before anything a platform or player adds
+  (`c2_mods::fingerprint`).
+
+The hash input is `c2rs content 1\0`; then, for each covered file in path order, the lower-case path, a zero
+byte, the length as `u64` little-endian and the file's SHA-256. Covered: files under `HUNTDAT/` that the
+merge keeps as game data, except `MENU/`, `MOBILE/`, names starting with `.`, `_MOBILE_CARDS.TXT`,
+`_HANDS.TXT`, `_GUIDE.TXT`, `SPECIES.TOML` and `_SPECIES.TXT`. An active species registry with spawn groups
+then adds `\0species\0` and one text block per group: kind and owner; each member's index and its
+own-spawn and menu-slot flags; the weights; each map's weights.
+
 ### `.TX` — cooked texture
 | Offset | Type | Field |
 |---|---|---|

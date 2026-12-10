@@ -1,5 +1,34 @@
 # Decisions and deviations
 
+## 2026-12-10 — Content fingerprint and protocol version (MP-1)
+
+Every build now states what it holds, so two devices can tell whether they have the same modset.
+
+- **Values.** `protocol = 1` and `fingerprint = <64 hex digits>` (SHA-256) in `INFO.TXT`
+  (`docs/FORMATS.md`, "Pack identity"). The types are in `c2_formats::net` (no `std`, for the console
+  clients); the builders compute the value (`c2_mods::fingerprint`).
+- **Computed before anything a platform or player adds.** It covers the game as the recipe or add-ons make
+  it. Texture and sound conversion, 3DS scenery thinning, `--areas`, `--no-sound`, balance files, borrowed
+  phone pictures and the survival switch do not change it.
+- **Left out:** `HUNTDAT/MENU/` (menu art and text), `HUNTDAT/MOBILE/` (the phone's menus and touch HUD),
+  `_MOBILE_CARDS.TXT`, `_HANDS.TXT`, `_GUIDE.TXT`, and everything outside `HUNTDAT`.
+- **Balance files are left out.** They are the player's own prices, scores and weapon and animal values, not
+  part of a recipe, and Android keeps them beside the game rather than in it. A multiplayer host's values
+  have to apply to everyone; MP-8 has to handle that.
+- **Species registry:** only its spawn groups (which animal a spawn draws, with what weights) are hashed. The
+  registry's files hold names, build notes and lost IDs that differ between builds of one game.
+- **Builder differences removed.** `c2-pc recipe build` and `c2-cook --recipe` now apply a recipe's settings
+  through one function (`c2_mods::recipe::apply_settings`). `c2-cook` had skipped `[settings.behavior]` and
+  `[settings.hands]`; a Wii U install now holds those files too, which the console game does not read.
+  `c2-pc` now applies a balance file after the species answers, as `c2-cook` does, so a score set in both
+  takes the balance file's.
+- **Scripts** are not covered; hash-pinned Lua scripts join the fingerprint once they exist.
+- **`AREAn.OBX` / `.RSX` on consoles.** The Wii U applies them as the PC does: its install copies every
+  `HUNTDAT` file and it loads areas through `c2_core::load::area`. The roadmap's statement that Wii U packs
+  use the `.MAP`'s objects was wrong. The 3DS cooker does pack the `.MAP`'s only. Separately, the Wii U
+  renderer holds at most 64 object models per area and stops the app on more, so areas that need the side
+  files do not run there. These files are this project's extension; the original engine has no counterpart.
+
 ## 2026-12-10 — Multiplayer is in scope
 
 Multiplayer and online features are removed from the spec's non-goals (`DEVELOPMENT.md` §1). Nothing is

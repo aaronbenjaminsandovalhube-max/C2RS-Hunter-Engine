@@ -18,12 +18,14 @@ use crate::pack::{find_path, load_loose, mod_root, open_root, BuildOptions, ModS
 use crate::res_merge::diff;
 use crate::ModError;
 
+mod apply;
 mod base;
 mod keep_comments;
 mod overlay;
 mod paths;
 mod report;
 mod schema;
+pub use apply::apply_settings;
 pub use base::*;
 pub use overlay::*;
 pub use paths::*;

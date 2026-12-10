@@ -9,6 +9,7 @@ pub mod classic;
 pub mod detect;
 pub mod dhc;
 pub mod ecosystem;
+pub mod fingerprint;
 pub mod flee;
 pub mod hands;
 pub mod hands_list;

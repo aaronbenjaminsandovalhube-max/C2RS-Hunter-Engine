@@ -254,7 +254,7 @@ pub struct Loaded {
 }
 
 /// A WAV's 16-bit PCM, if it is the original's format.
-fn pcm(install: &Install, path: &str) -> Vec<u8> {
+pub fn pcm(install: &Install, path: &str) -> Vec<u8> {
     install
         .vfs
         .read(path)

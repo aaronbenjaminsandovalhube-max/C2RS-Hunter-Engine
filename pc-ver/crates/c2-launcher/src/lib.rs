@@ -348,6 +348,8 @@ pub fn benchmark_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
 /// `--overlay`, `--mod`, `--recipe`...) into `SD/wiiu/apps/NAME/`, and
 /// `NAME.wuhb` (its own Wii U Menu entry; `--rpx`: the Homebrew Launcher's
 /// named install). The tools are found as the window finds them.
+/// `c2-wiiu-builder --benchmark --sd DIR -- --game GAME` makes the
+/// benchmark install (`wiiu/apps/benchmark/`, listed as "benchmark").
 pub fn wiiu_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
     use std::path::PathBuf;
     let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
@@ -358,7 +360,14 @@ pub fn wiiu_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
             .and_then(|i| own.get(i + 1))
             .cloned()
     };
-    let name = wiiu::folder_name(&get("--install").ok_or("--install NAME")?, None);
+    let bench = own.iter().any(|a| a == "--benchmark");
+    let install = if bench {
+        benchmark::only_the_game(cook_args)?;
+        benchmark::NAME.into()
+    } else {
+        get("--install").ok_or("--install NAME")?
+    };
+    let name = wiiu::folder_name(&install, None);
     let title = get("--title").unwrap_or_else(|| name.clone());
     let sd = PathBuf::from(get("--sd").ok_or("--sd DIR")?);
     let tools = get("--tools").map(PathBuf::from);
@@ -379,7 +388,7 @@ pub fn wiiu_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
         .iter()
         .map(|k| get(k).map(PathBuf::from))
         .collect();
-    let steps = wiiu::steps(
+    let mut steps = wiiu::steps(
         &wiiu::Install {
             name: &name,
             title: &title,
@@ -395,6 +404,11 @@ pub fn wiiu_cli(args: &[String]) -> Result<std::path::PathBuf, String> {
         &sd,
         &work,
     );
+    if bench {
+        steps.push(benchmark::wiiu_marker(
+            &sd.join("wiiu").join("apps").join(&name),
+        ));
+    }
     let job = jobs::Job::start(format!("wiiu {name}"), steps);
     while job.result().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(50));

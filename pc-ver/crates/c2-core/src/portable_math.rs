@@ -8,6 +8,7 @@ pub(crate) trait FloatMath {
     fn sqrt(self) -> f32;
     fn atan(self) -> f32;
     fn atan2(self, other: f32) -> f32;
+    fn hypot(self, other: f32) -> f32;
     fn trunc(self) -> f32;
     fn floor(self) -> f32;
     fn round(self) -> f32;
@@ -31,6 +32,9 @@ impl FloatMath for f32 {
     }
     fn atan2(self, other: f32) -> f32 {
         libm::atan2f(self, other)
+    }
+    fn hypot(self, other: f32) -> f32 {
+        libm::hypotf(self, other)
     }
     fn trunc(self) -> f32 {
         libm::truncf(self)

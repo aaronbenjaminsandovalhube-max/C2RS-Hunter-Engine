@@ -25,6 +25,8 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 - PC: **F12** saves a screenshot to the `screenshots` folder of the user data directory.
 - "Transportation cancelled." shows when death ends an evacuation.
 - 3DS: a benchmark install (launcher's 3DS page) that plays six fixed scenes and records frame times.
+- Wii U: the same benchmark (`c2-wiiu-builder --benchmark`). Results are written after each scene, with a
+  progress record that survives a crash.
 - Every build records a content fingerprint and a network protocol version in `INFO.TXT`, groundwork for
   multiplayer: the PC, Android, 3DS and Wii U builds of one recipe give the same fingerprint.
 

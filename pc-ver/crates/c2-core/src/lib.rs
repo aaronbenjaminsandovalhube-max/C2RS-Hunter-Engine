@@ -13,6 +13,7 @@ extern crate alloc;
 mod portable_math;
 
 pub mod area;
+pub mod bench_plan;
 pub mod collide;
 pub mod color;
 pub mod day_cycle;

@@ -1,7 +1,8 @@
-//! The 3DS benchmark install: the original game only, in its own folder,
-//! with the marker that makes the app offer its fixed test run
-//! (docs/3DS.md, Benchmark). Shared by the launcher and
-//! `c2-3ds-builder --benchmark`.
+//! The benchmark installs: the original game only, in its own folder, with
+//! the marker that makes the app offer its fixed test run. The 3DS's
+//! (docs/3DS.md, Benchmark) is shared by the launcher and
+//! `c2-3ds-builder --benchmark`; the Wii U's (wiiu-ver/perf-probe/README.md)
+//! is `c2-wiiu-builder --benchmark`.
 
 use std::path::{Path, PathBuf};
 
@@ -40,16 +41,42 @@ pub fn steps(cook: PathBuf, app: PathBuf, game: &Path, sd: &Path, target: Target
             from: app,
             to: dir.join(format!("{NAME}.3dsx")),
         },
-        Step::Task(Box::new(move |_| {
-            std::fs::write(&marker, "c2rs benchmark install\n")
-                .map_err(|e| format!("writing {}: {e}", marker.display()))
-        })),
+        write_marker(marker),
     ]
+}
+
+fn write_marker(marker: PathBuf) -> Step {
+    Step::Task(Box::new(move |_| {
+        std::fs::write(&marker, "c2rs benchmark install\n")
+            .map_err(|e| format!("writing {}: {e}", marker.display()))
+    }))
+}
+
+/// The step that makes the Wii U install in `dir` a benchmark.
+pub fn wiiu_marker(dir: &Path) -> Step {
+    write_marker(dir.join(MARKER))
+}
+
+/// A benchmark cooks the original game with nothing added, so `cook_args`
+/// may only name the game.
+pub fn only_the_game(cook_args: &[String]) -> Result<(), String> {
+    match cook_args {
+        [flag, _] if flag == "--game" => Ok(()),
+        _ => Err("--benchmark takes only `-- --game DIR` (the original game)".into()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_added_to_the_game() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(only_the_game(&args(&["--game", "g"])).is_ok());
+        assert!(only_the_game(&args(&[])).is_err());
+        assert!(only_the_game(&args(&["--game", "g", "--recipe", "r"])).is_err());
+    }
 
     #[test]
     fn cooks_only_the_game_into_its_own_folder() {

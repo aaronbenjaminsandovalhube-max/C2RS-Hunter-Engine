@@ -713,6 +713,44 @@ flashlight.
 Each hunt also writes every frame's timings to `performance-*.csv` in the app's
 folder on the SD card (`wiiu/apps/<name>/`), up to 16 MiB.
 
+## Benchmark
+
+A fixed test run for comparing frame rates between versions of the app, the
+[3DS benchmark](../../docs/3DS.md#benchmark)'s six scenes with the same seed,
+camera paths and animals. Build the app as below, then:
+
+```sh
+cargo run --release --manifest-path pc-ver/Cargo.toml -p c2-launcher --bin c2-wiiu-builder -- \
+  --benchmark --sd SD -- --game "PATH/TO/Carnivores 2"
+```
+
+This cooks the original game, with nothing added, into `SD/wiiu/apps/benchmark/`,
+listed in the Wii U Menu as **benchmark**. Start it and press A (B plays the
+install normally, + quits). Leave the console alone while it runs; + during a
+scene or HOME > close stops it. When the last scene ends the frame rates are
+shown, and + quits.
+
+The scenes run in the order `area1-spin`, `area1-travel`, `area1-crowd20`,
+`area3-spin`, `area3-travel`, `area1-crowd40`: the largest crowd last.
+
+Results are in `wiiu/apps/benchmark/benchmark/`, with a new number each run:
+
+- `runNNN.csv`: a line per scene and part, added as each scene ends: `frame`
+  (whole frame), `sim` (simulation and sound), `world` (CPU geometry and draw
+  commands), `2d` (HUD, overlay and GamePad map on the CPU) and `wait` (for the
+  GPU and the display), each as mean, 50th, 95th and 99th percentile and worst,
+  in ms. There is no `gpu` line.
+- `runNNN-progress.txt`: which scene is loading or running, and every 50 frames
+  how far it is with the figures so far. After a crash its last line says where
+  it happened; a panic's message follows it.
+
+`animals` and `state` are comparable with the 3DS's: the same values mean the
+same simulation. Frame times step with the 16.7 ms v-sync, so compare `sim`,
+`world` and `2d` for small changes. Writing the files is not timed.
+
+Cemu's recompiler can print the figures with a leading `+`; its interpreter
+does not. Emulator timings say nothing about the console.
+
 ## Build and install
 
 Needs Rust nightly with `rust-src`, Docker (for the `devkitpro/devkitppc` image) and the

@@ -10806,3 +10806,21 @@ Expanding every posed animal to three vertices a face wrote each vertex about th
 - The index list is in linear memory and is flushed once when written. The per-animal vertex buffers shrink by more than the index lists take.
 - A model with more distinct corners than `u16` reaches, or whose index list does not fit in memory, is drawn corner by corner as before.
 - Animals only. Weapons, the ship and the other posed models are one or a few per frame and keep the old path.
+
+## 2026-12-10 — Wii U benchmark install
+
+The 3DS benchmark (above) on the Wii U, to measure the current renderer before changing it
+(`wiiu-ver/perf-probe/README.md`, Benchmark).
+
+- **One plan for both consoles** (`c2_core::bench_plan`, moved from the 3DS app). The Wii U sets its hunts up as
+  an Old 3DS does (animals, ambient species, think rates, notice distance), not as its own menu would, so each
+  scene's `animals` and `state` equal the 3DS's. `c2-mods/tests/wiiu_benchmark.rs` checks that on the host over
+  the original game. Rendering is the Wii U's own, unchanged.
+- **The hunt's frame loop draws the scenes**, one session per scene, so what is timed is the shipped renderer
+  with v-sync on and the map on the GamePad. Input, settings, saves and the per-frame CSV capture are off.
+- **The 40-animal crowd runs last** (`bench_plan::crowd_last`), being the likeliest to crash.
+- **Crash evidence.** A scene's rows are appended when it ends, and a progress file is written every 50 frames,
+  each time opened, flushed and closed. The frame after a write neither advances the scene nor is timed.
+- **No `gpu` row:** the console's GPU timestamps proved unreliable (`performance.h`). `wait` includes the wait
+  for the previous frame's GPU work and for the display.
+- The renderer's existing log writes during a hunt are left in, as part of what is being measured.

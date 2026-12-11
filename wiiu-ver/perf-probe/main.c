@@ -459,11 +459,28 @@ void c2_checkpoint(const char *message, size_t len) {
     if (startup_log_open()) startup_checkpoint(line); else lifecycle_checkpoint(line);
 }
 #include "lifecycle.h"
+/* Adds to a file of the install, opened, flushed and closed each time, so
+ * it survives a crash (the benchmark's results). 0, or the system's error. */
+int32_t c2_sd_append(const char *path, size_t len, const uint8_t *data, uint32_t size) {
+    static uint8_t buffer[4096] __attribute__((aligned(64)));
+    char full[256]; FSCmdBlock cmd; FSFileHandle file;
+    if (!sd_relative(full, sizeof(full), path, len) || size > sizeof(buffer)) return -1002;
+    memcpy(buffer, data, size);
+    FSInitCmdBlock(&cmd);
+    FSStatus s = FSOpenFile(&client, &cmd, full, "a", &file, FS_ERROR_FLAG_ALL);
+    if (s != FS_STATUS_OK) return s;
+    FSStatus wrote = FSWriteFile(&client, &cmd, buffer, 1, size, file, 0, FS_ERROR_FLAG_ALL);
+    FSStatus flushed = FSFlushFile(&client, &cmd, file, FS_ERROR_FLAG_ALL);
+    FSStatus closed = FSCloseFile(&client, &cmd, file, FS_ERROR_FLAG_ALL);
+    return wrote != (FSStatus)size ? -1001 : flushed != FS_STATUS_OK ? flushed : closed;
+}
+static void bench_panic(const char *message);
 /* A Rust panic: keep the capture's last rows and the message on the SD card,
  * then stop with the message on screen. */
 void c2_move_panic(const char *message) {
     OSReport("C2 %s\n", message);
     performance_flush();
+    bench_panic(message);
     lifecycle_checkpoint(message);
     OSFatal(message);
     for (;;) {}
@@ -789,6 +806,13 @@ static uint32_t next_hunt_seed(void) {
     return seed;
 }
 #include "from_pc.h"
+#include "benchmark.h"
+static void bench_panic(const char *message) {
+    if (!bench.running) return;
+    char line[256];
+    int n = snprintf(line, sizeof(line), "%.250s\n", message);
+    if (n > 0 && n < (int)sizeof(line)) c2_sd_append(bench_progress, strlen(bench_progress), (const uint8_t *)line, (uint32_t)n);
+}
 static int run_session(void *ui) {
     int session_result = HUNT_EXIT;
     uint32_t hunt_seed = 0;
@@ -836,6 +860,16 @@ static int run_session(void *ui) {
         install_opened = 1;
         status = 0;
     }
+    /* A benchmark run reads and writes no settings or saves. */
+    int benching = bench_session(ui);
+    if (benching < 0) { lifecycle_request_exit(); goto end_load; }
+    int trophy_room = 0;
+    if (benching) {
+        /* The next scene's hunt, or none once the results have been shown. */
+        bench_next(ui, &menu, &sim);
+        graphics_ready = 1;
+        goto end_load;
+    }
     {
         uint8_t *data = NULL; uint32_t len = 0;
         if (!load_file("settings.txt", &data, &len)) c2_menu_load_settings(ui, data, len);
@@ -872,7 +906,7 @@ static int run_session(void *ui) {
         goto end_load;
     }
     if (!start_hunt) goto end_load;
-    int trophy_room = menu.mode == MODE_TROPHY;
+    trophy_room = menu.mode == MODE_TROPHY;
     WHBLogPrint(trophy_room ? "Loading the trophy room..." : "Loading the hunt...");
     startup_checkpoint("Hunt: loading from the install...");
     hunt_seed = next_hunt_seed();
@@ -1206,7 +1240,10 @@ end_load:
     /* Observer mode and the trophy room carry no weapons. */
     const uint32_t carried_weapons = c2_weapon_count(sim);
     lifecycle_checkpoint("hunt init: opening profiler");
-    performance_open(&menu, hunt_seed, tiled_available, tv_target.available);
+    /* The benchmark keeps its own figures: no per-frame capture. It takes
+     * no input, and draws as with the GamePad in hand. */
+    if (bench.running) gamepad_connected = 1;
+    else performance_open(&menu, hunt_seed, tiled_available, tv_target.available);
     lifecycle_checkpoint("hunt init: complete; entering hunt frame loop");
     while (app_running()) {
         if (sim) {
@@ -1223,7 +1260,8 @@ end_load:
             Perf before = perf;
             VPADStatus sample = {0}; VPADReadError error = VPAD_READ_NO_SAMPLES;
             uint32_t flags = 0, screen_buttons = 0;
-            int32_t n = VPADRead(VPAD_CHAN_0, &sample, 1, &error);
+            if (bench.running && bench_stop_asked()) { GX2DrawDone(); lifecycle_request_exit(); break; }
+            int32_t n = bench.running ? 0 : VPADRead(VPAD_CHAN_0, &sample, 1, &error);
             if (n > 0) {
                 gamepad_connected = 1;
                 gamepad = sample;
@@ -1289,7 +1327,7 @@ end_load:
             float rx = gamepad.rightStick.x, ry = gamepad.rightStick.y;
             if ((gamepad.hold & VPAD_BUTTON_A) && !hud.prompt) flags |= 1;
             if ((gamepad.hold & VPAD_BUTTON_ZR) && !trophy_room) flags |= 16;
-            for (int channel = 0; channel < 4; ++channel) {
+            for (int channel = 0; channel < (bench.running ? 0 : 4); ++channel) {
                 KPADStatus sample_pro = {0}; KPADError kerr = KPAD_ERROR_NO_SAMPLES;
                 uint32_t count = KPADReadEx((KPADChan)channel, &sample_pro, 1, &kerr);
                 if (count > 0) {
@@ -1349,6 +1387,11 @@ end_load:
             accumulated += elapsed;
             if (accumulated > max_elapsed) accumulated = max_elapsed;
             mark = OSGetTime();
+            /* The benchmark runs a fixed game time per frame instead. */
+            if (bench.running) {
+                accumulated = 0;
+                if (!bench.pause) { c2_bench_step(bench.handle, sim, bench.frame); sim_ticks = 2; }
+            }
             while (accumulated >= step_ticks) {
                 ++sim_ticks;
                 c2_move_tick(sim, lx, ly, rx, ry, (flags & 17) | pending_toggles, &snap);
@@ -1435,6 +1478,7 @@ end_load:
             overlay_start = OSGetTime();
             if (overlay_due && metrics_visible) perf_update(&perf_tex, &overlay_perf);
             overlay_ticks += OSGetTime() - overlay_start;
+            OSTime hud_start = OSGetTime();
             c2_hud_state(sim, &hud);
             if (hud.call != prev_hud.call) call_page = (int)c2_call_page(sim);
             if (hud.call != prev_hud.call || hud.weapon != prev_hud.weapon || call_page != prev_call_page) {
@@ -1452,6 +1496,7 @@ end_load:
                 overlay_quads = r & 255;
                 if (r & 256) GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, overlay_tex.surface.image, overlay_tex.surface.imageSize);
             }
+            bench.hud = OSGetTime() - hud_start;
             memset(&stream_upload, 0, sizeof(stream_upload));
             int atlas_mode = tiled_atlases ? 1 + mipmaps : 0;
             GX2Texture *terrain_tex = !tiled_atlases ? &atlas : mipmaps ? &tiled_atlas : &flat_atlas;
@@ -1654,7 +1699,9 @@ end_load:
             perf.map += OSGetTime() - mark;
             draw_start = OSGetTime();
             if (perf.frames == 0) lifecycle_checkpoint("hunt frame 0: simulation done; WHBGfxBeginRender");
+            OSTime begin_start = OSGetTime();
             WHBGfxBeginRender();
+            bench.begin_wait = OSGetTime() - begin_start;
             GX2SampleBottomGPUCycle(&gpu_stamp[0]);
             uint32_t tv_world = 0;
             for (int display = 0; display < 2; ++display) {
@@ -1834,11 +1881,19 @@ end_load:
                 sim_ticks, gun_ticks, map_cache_ticks, overlay_ticks, frame_wait, draw_wait, gpu_tv, gpu_drc, vsync,
                 count, object_count, actor_count, weapon_count, water_count, sky_count, death_active, atlas_mode, static_cache_enabled, static_reused, resident_enabled, resident.active && world_visible,
                 world_visible ? (resident.active ? resident.range_count : (object_count ? 1u : 0u)) : 0u, scenery_uploaded, tv_world);
+            if (bench.running && bench_frame_end(sim, &perf, &before, frame_wait + draw_wait)) {
+                /* The next scene is a session of its own. */
+                GX2DrawDone();
+                audio_silence(0);
+                session_result = HUNT_MAIN_MENU;
+                break;
+            }
         }
     }
     /* The last frame may still be drawing; wait unless ProcUI already took
      * the GPU (the foreground release waited for it). */
     if (!lifecycle_exiting) GX2DrawDone();
+    if (session_result != HUNT_MAIN_MENU) bench_stop();
     lifecycle_checkpoint("cleanup: profiler close begin");
     performance_close();
     lifecycle_checkpoint("cleanup: profiler close complete; audio stop begin");

@@ -209,7 +209,7 @@ pub struct Menu {
     pub record: Record,
     /// How the two stand against the card.
     standing: profile::Standing,
-    font: Font,
+    pub font: Font,
     pics: Vec<Option<Image>>,
     texts: Vec<String>,
     bases: Bases,

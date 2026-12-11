@@ -13,6 +13,8 @@ mod overlay;
 mod debrief;
 mod hunt_end_ffi;
 mod sd_disk;
+mod bench_scene;
+mod benchmark;
 use static_scene::{TerrainCache, SceneryCandidates, visible_sphere};
 use alloc::{boxed::Box, vec::Vec};
 use c2_core::{
@@ -359,6 +361,21 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
             return e;
         }
     };
+    let debrief = debrief::Debrief::for_hunt(m, &l.hunt, &l.weapon_ids);
+    let sim = simulation(m, l, choice, room, debrief);
+    unsafe {
+        *result = Box::into_raw(sim).cast();
+    }
+    0
+}
+/// What the renderer needs of a loaded hunt.
+fn simulation(
+    m: &menu::Menu,
+    l: hunt_setup::Loaded,
+    choice: hunt_setup::HuntChoice,
+    room: c2_formats::sav::Save,
+    debrief: Option<debrief::Debrief>,
+) -> Box<Simulation> {
     let area = l.area;
     // The map and time of day are fixed for the session; object lighting is static.
     let mut object_lights = alloc::vec![0.0; area.map.objects.len()];
@@ -390,8 +407,7 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
         let m = &area.map.light[i];
         m.iter().map(|v| *v as u64).sum::<u64>() as f32 / m.len().max(1) as f32
     });
-    let debrief = debrief::Debrief::for_hunt(m, &l.hunt, &l.weapon_ids);
-    let sim = Simulation {
+    Box::new(Simulation {
         debrief,
         cycle,
         daylight_mean,
@@ -441,11 +457,7 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
         restart: false,
         aim: core::cell::Cell::new(None),
         scope_mask: m.install.as_ref().is_some_and(|i| i.vfs.resolve(overlay::SCOPE_FILE).is_some()),
-    };
-    unsafe {
-        *result = Box::into_raw(Box::new(sim)).cast();
-    }
-    0
+    })
 }
 // Compare a scripted path against a host run of this installation's AREA1.
 // Run on a clone so the interactive player remains at the landing point.
@@ -653,6 +665,17 @@ pub extern "C" fn c2_move_tick(
             _ => {}
         }
     }
+    play_events(sim);
+    if !sim.first_tick_done {
+        unsafe { c2_hunt_stage(99); }
+        sim.hunt.prof.clock = None;
+        sim.hunt.prof.diagnostic_state = None;
+        sim.first_tick_done = true;
+    }
+    unsafe { *out = snapshot(sim); }
+}
+/// Plays the sounds of the simulation's events.
+fn play_events(sim: &Simulation) {
     let (eye, alpha, _) = sim.hunt.camera();
     for event in &sim.events {
         match *event {
@@ -700,13 +723,6 @@ pub extern "C" fn c2_move_tick(
             _ => {}
         }
     }
-    if !sim.first_tick_done {
-        unsafe { c2_hunt_stage(99); }
-        sim.hunt.prof.clock = None;
-        sim.hunt.prof.diagnostic_state = None;
-        sim.first_tick_done = true;
-    }
-    unsafe { *out = snapshot(sim); }
 }
 fn snapshot(sim: &Simulation) -> Snapshot {
     let p = &sim.hunt.player;

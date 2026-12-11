@@ -27,9 +27,6 @@ and download links, with a GitHub Pages site built from them. Notes: `docs/relea
 
 - Every mod, overlay, standalone and non-stock base in a recipe needs a credit and a download link (a recipe
   built from your own APK says so instead of linking). Missing ones fail the validator.
-- Recipes: credits and links filled in for Fallen Kings, Jurassic Park Hunter Legends, Triassic MEE and the add-ons.
-- Recipes: the "every add-on" and "everything in one game" recipes are renamed "... modpack", because they hold
-  the add-ons tested with this project, not every add-on. File names and ids are unchanged.
 - PC and Android: graphics libraries updated to wgpu 31, eframe 0.38 and naga 31.
 - README platform status updated: Windows is no longer marked experimental; the 3DS, Wii U and Android
   descriptions match the current builds.
@@ -42,10 +39,6 @@ and download links, with a GitHub Pages site built from them. Notes: `docs/relea
   out with a grey gradient and a "NOT ENOUGH POINTS" tag. Picked items stay selectable so they can be dropped,
   and recipes that price everything at 0 grey nothing.
 
-### Removed
-
-- The Jurassic Park Hunter 3 standalone is gone from the `c2-all-in-one` recipes: its download could not be
-  found. Games built from the old recipe need rebuilding.
 
 ## 0.10.0 — 2026-12-11
 

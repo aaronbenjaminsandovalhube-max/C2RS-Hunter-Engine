@@ -76,7 +76,7 @@ impl Menu {
         let (x, w) = (d.0, d.2);
         let y = d.1 + d.3 + 8.0;
         let left = t.remaining();
-        let line = format!("ACCOUNT {}  BALANCE {left}", t.score);
+        let line = format!("BALANCE {left} OF {}", t.score);
         let c = if left < 0 { RED } else { MD };
         self.term_text(out, x, y, PX, c, &line, w);
         let (line, c) = match t.notice {

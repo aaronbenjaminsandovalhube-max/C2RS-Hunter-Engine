@@ -43,6 +43,12 @@ const NEXT_W: f32 = 100.0;
 const HUNT_W: f32 = 140.0;
 const PROBE_W: f32 = 330.0;
 
+/// How much an out-of-reach item's picture is dimmed, and the alpha of the
+/// grey gradient laid over it at its top and its foot.
+const GREY_DIM: f32 = 0.55;
+const GREY_TOP: f32 = 0.15;
+const GREY_FOOT: f32 = 0.6;
+
 /// The points remaining's colour: orange with the whole balance left,
 /// reaching red as the share left falls (spec §8, linear between them).
 pub(super) fn points_colour(score: i32, remaining: i32) -> [f32; 4] {
@@ -334,6 +340,18 @@ impl Menu {
         });
     }
 
+    /// The grey vertical gradient over an item out of reach: light at the
+    /// top, heavier at the foot, as in the phone menus' greyed items.
+    fn prep_grey(&self, out: &mut Vec<Sprite>, r: Rect, clip: (f32, f32), k: f32) {
+        const STRIPS: usize = 8;
+        let h = r.3 / STRIPS as f32;
+        for n in 0..STRIPS {
+            let a = (GREY_TOP + (GREY_FOOT - GREY_TOP) * n as f32 / (STRIPS - 1) as f32) * k;
+            let strip = (r.0, r.1 + h * n as f32, r.2, h + 0.5);
+            self.prep_clipped_fill(out, strip, clip, [0.45, 0.45, 0.45, a]);
+        }
+    }
+
     pub(super) fn prep_clipped_fill(
         &self,
         out: &mut Vec<Sprite>,
@@ -400,7 +418,7 @@ impl Menu {
             (false, _, true) => "[B] BACK   D-PAD BROWSE   [A] ADD   [R] NEXT",
             (false, _, false) => "[ESC] BACK   LEFT/RIGHT BROWSE   SPACE ADD   ENTER NEXT",
         };
-        self.term_status(out, hints, &format!("CREDITS {}", t.score));
+        self.term_status(out, hints, &format!("POINTS LEFT {}", t.remaining()));
     }
 
     /// Where each stage's name sits in the trail along the top, beside the
@@ -507,6 +525,9 @@ impl Menu {
                 continue;
             };
             let lit = lit * prep.dim(stage, d) * PrepGeom::slide_light(d);
+            // Out of reach (not enough points left): greyed.
+            let dear = tab != Tab::Gear && !t.affordable(tab, i);
+            let lit = if dear { lit * GREY_DIM } else { lit };
             let pic = v.map[tab.index()]
                 .get(i)
                 .and_then(|&k| pics.get(k).copied().flatten());
@@ -526,6 +547,9 @@ impl Menu {
                     let on = if i == h && settled { 1.0 } else { 0.0 };
                     self.prep_stand(out, r, clip, lit, on, t.clock());
                 }
+            }
+            if dear {
+                self.prep_grey(out, r, clip, lit);
             }
         }
         let start = out.len();
@@ -570,7 +594,9 @@ impl Menu {
             &name,
             c.2 - 20.0,
         );
-        let tag = if t.picked(tab, h) {
+        let tag = if !t.affordable(tab, h) && tab != Tab::Gear {
+            ("NOT ENOUGH POINTS", RED)
+        } else if t.picked(tab, h) {
             (
                 match stage {
                     Stage::Map => "IN YOUR LOADOUT",

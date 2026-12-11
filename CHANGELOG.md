@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+## 0.10.1 — DRAFT (unreleased; date on release)
+
+A quick follow-up to 0.10.0: recipe variant cards now cook for the 3DS and Wii U, both consoles get a
+**Show shadows** setting, the graphics libraries move to wgpu 31, and the recipes gain mandatory credits
+and download links, with a GitHub Pages site built from them. Notes: `docs/releases/v0.10.1.md`.
+
+### Added
+
+- 3DS and Wii U: **Show shadows** setting, off by default. Turning it on asks "Can cause performance issues in
+  larger modded games. Continue?". The Wii U draws the PC's flattened animal shadows; the 3DS draws a basic
+  round patch under each animal.
+- `c2-cook`: a recipe with `[[variants]]` cards cooks for the 3DS (`--target o3ds`/`n3ds`) and Wii U. Each card
+  becomes a registry link in memory; the recipe file is not changed. A card whose members are all one species
+  stops the cook with the reason, and the recipe validator no longer warns about cards on consoles.
+- Recipes: the Genesis 2.0 mobile recipe.
+- A GitHub Pages site (`site/`) lists the committed recipes with their credits, download links, install
+  steps, per-platform feature support and release download totals. CI builds it on pushes, releases and daily.
+- `scripts/validate_recipe.py` checks recipe files against the current schema. CI runs it on every committed
+  recipe, and on recipe submissions opened as issues, which get a comment and a `recipe-valid` or
+  `recipe-needs-fix` label.
+
+### Changed
+
+- Every mod, overlay, standalone and non-stock base in a recipe needs a credit and a download link (a recipe
+  built from your own APK says so instead of linking). Missing ones fail the validator.
+- Recipes: credits and links filled in for Fallen Kings, Jurassic Park Hunter Legends, Triassic MEE and the add-ons.
+- Recipes: the "every add-on" and "everything in one game" recipes are renamed "... modpack", because they hold
+  the add-ons tested with this project, not every add-on. File names and ids are unchanged.
+- PC and Android: graphics libraries updated to wgpu 31, eframe 0.38 and naga 31.
+- README platform status updated: Windows is no longer marked experimental; the 3DS, Wii U and Android
+  descriptions match the current builds.
+
+### Removed
+
+- The Jurassic Park Hunter 3 standalone is gone from the `c2-all-in-one` recipes: its download could not be
+  found. Games built from the old recipe need rebuilding.
+
 ## 0.10.0 — 2026-12-11
 
 Games and app updates go from the PC to consoles and Android over your own network. Hunts gain the original

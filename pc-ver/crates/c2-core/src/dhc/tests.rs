@@ -688,3 +688,101 @@ mod listing;
 mod prep;
 mod specimens;
 mod wild_class;
+
+#[test]
+fn every_tab_greys_what_the_points_left_cannot_pay_and_refunds_on_drop() {
+    // 100 points: a Velociraptor (80) leaves 20, which only the cheapest
+    // of each tab still fits.
+    let mut t = setup(100, Rules::default());
+    t.act(Action::Tab(Tab::Targets));
+    t.act(Action::Pick(1));
+    assert_eq!(t.remaining(), 20);
+    assert!(
+        t.affordable(Tab::Targets, 0),
+        "the Parasaur's 20 still fits"
+    );
+    assert!(!t.affordable(Tab::Targets, 2));
+    assert!(
+        t.affordable(Tab::Targets, 1),
+        "a picked item can be dropped"
+    );
+    t.act(Action::Tab(Tab::Arms));
+    assert!(t.affordable(Tab::Arms, 0));
+    assert!(!t.affordable(Tab::Arms, 1), "the Shotgun's 40 does not");
+    t.act(Action::Pick(1));
+    assert_eq!(t.notice, Some(Notice::Funds));
+    assert!(!t.picked(Tab::Arms, 1));
+    assert_eq!(t.remaining(), 20, "a refused tap costs nothing");
+    // The cheapest gear fits, then the points run out and gear greys too.
+    t.act(Action::Tab(Tab::Gear));
+    t.act(Action::Pick(2)); // Cover Scent, 20
+    assert_eq!(t.remaining(), 0);
+    assert!(!t.affordable(Tab::Gear, 0));
+    assert!(!t.affordable(Tab::Targets, 0));
+    t.act(Action::Pick(0));
+    assert_eq!(t.notice, Some(Notice::Funds));
+    // Dropping refunds, and what was greyed is within reach again.
+    t.act(Action::Pick(2));
+    assert_eq!(t.remaining(), 20);
+    assert!(t.affordable(Tab::Gear, 0));
+    t.act(Action::Tab(Tab::Targets));
+    t.act(Action::Pick(1));
+    assert_eq!(t.remaining(), 100);
+    assert!(t.affordable(Tab::Targets, 1));
+}
+
+#[test]
+fn free_prices_grey_nothing_even_with_no_points() {
+    let free = |names: &[&str]| names.iter().map(|n| Item::new(n, 0)).collect::<Vec<_>>();
+    let cat = Catalog {
+        areas: vec![area("Fern Valley", "AREA1", 0), area("Ravan", "AREA2", 0)],
+        animals: free(&["Parasaurolophus", "Tyrannosaurus"]),
+        weapons: free(&["Pistol", "Shotgun"]),
+        equipment: free(&["Camouflage", "Radar"]),
+    };
+    let mut t = Terminal::new(cat, Rules::default(), 0, false);
+    t.act(Action::Confirm);
+    for tab in Tab::ALL {
+        for i in 0..t.cat.list(tab).len() {
+            assert!(t.affordable(tab, i), "{tab:?} {i} is free");
+        }
+    }
+    for tab in [Tab::Targets, Tab::Arms, Tab::Gear] {
+        t.act(Action::Tab(tab));
+        t.act(Action::Pick(0));
+        t.act(Action::Pick(1));
+    }
+    assert_eq!(t.notice, None);
+    assert_eq!((t.spent(), t.remaining()), (0, 0));
+    assert_eq!(t.deploy_problem(), None);
+}
+
+#[test]
+fn a_hunt_over_the_points_cannot_start() {
+    let mut t = setup(60, Rules::default());
+    t.act(Action::Tab(Tab::Targets));
+    t.act(Action::Pick(0));
+    t.act(Action::Tab(Tab::Arms));
+    t.act(Action::Pick(0));
+    assert_eq!(t.deploy_problem(), None);
+    // Observer mode lets the whole catalogue be picked for nothing; going
+    // back to a hunt drops what the points cannot pay.
+    t.act(Action::ToggleObserver);
+    t.act(Action::Tab(Tab::Targets));
+    t.act(Action::Pick(2));
+    assert!(t.picked(Tab::Targets, 2));
+    t.act(Action::ToggleObserver);
+    assert_eq!(t.deploy_problem(), Some(Notice::NoTargets));
+    assert!(t.remaining() >= 0);
+    // A kept loadout dearer than the account is picked only as far as the
+    // points go.
+    let mut t = setup(60, Rules::default());
+    t.restore(&Loadout {
+        animals: vec![1, 0],
+        weapons: vec![1],
+        ..t.loadout()
+    });
+    assert!(t.remaining() >= 0, "restore stays within the points");
+    t.act(Action::Deploy);
+    assert!(t.remaining() >= 0);
+}

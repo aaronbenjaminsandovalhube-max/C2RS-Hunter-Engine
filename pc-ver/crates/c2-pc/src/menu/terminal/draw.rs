@@ -193,7 +193,7 @@ impl Menu {
             (TScreen::Deploy, false) => "ANY KEY: SKIP   [ESC] ABORT",
             (TScreen::Deploy, true) => "ANY KEY: SKIP   [B] ABORT",
         };
-        self.term_status(out, hints, &format!("CREDITS {}", t.score));
+        self.term_status(out, hints, &format!("POINTS LEFT {}", t.remaining()));
         let kb = self.ui.keyboard.as_ref();
         if let Some(kb) = kb.filter(|_| t.screen == TScreen::Specimens) {
             self.draw_keyboard(out, kb, &t.index_filter().query);

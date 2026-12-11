@@ -3,7 +3,9 @@
 
 use alloc::{format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{Client, ClientError, ErrorCode, Link, PackageId, PackageKind, Token};
+use c2_formats::net::lan::{
+    Client, ClientError, ClientId, ErrorCode, Key, Link, PackageId, PackageKind,
+};
 use c2_formats::net::PackIdentity;
 
 use super::Kind;
@@ -12,6 +14,13 @@ use super::Kind;
 const MAX_BUILDS: usize = 100;
 /// The launcher's own limit.
 pub(crate) const MAX_FILES: usize = 20_000;
+
+/// What a paired device shows on each connection.
+#[derive(Clone, Copy)]
+pub(crate) struct Credentials {
+    pub client: ClientId,
+    pub key: Key,
+}
 
 /// A build the launcher offers.
 #[derive(Debug, Clone)]
@@ -50,6 +59,8 @@ pub(crate) enum Fail {
         need: u64,
         free: u64,
     },
+    /// The PC did not prove it is the one this device paired with.
+    Unproven,
     /// The card failed.
     Card(String),
     /// What the PC sent cannot be used.
@@ -94,6 +105,7 @@ impl Fail {
                 mb(*need),
                 mb(*free)
             ),
+            Self::Unproven => "This PC could not prove it is the one you paired with.".into(),
             Self::Card(e) => format!("Card error: {e}"),
             Self::Unusable(e) => format!("Cannot use what the PC sent: {e}"),
         }
@@ -113,6 +125,7 @@ impl<E> From<ClientError<E>> for Fail {
                 attempts_left,
             },
             ClientError::HashMismatch => Self::Unusable("a damaged file".into()),
+            ClientError::Unproven => Self::Unproven,
         }
     }
 }
@@ -120,13 +133,12 @@ impl<E> From<ClientError<E>> for Fail {
 /// The builds the launcher offers that `wanted` picks.
 pub(crate) fn builds<L: Link>(
     client: &mut Client<L>,
-    token: &Token,
     wanted: &dyn Fn(&Build) -> bool,
 ) -> Result<Vec<Build>, Fail> {
     let mut out = Vec::new();
     let mut next = Some(0);
     while let Some(start) = next {
-        let page = client.packages(token, start)?;
+        let page = client.packages(start)?;
         out.extend(
             page.iter()
                 .map(|p| Build {
@@ -156,7 +168,6 @@ pub(crate) fn builds<L: Link>(
 /// `limit`: more than this is not a build this device takes.
 pub(crate) fn files<L: Link>(
     client: &mut Client<L>,
-    token: &Token,
     build: &Build,
     limit: usize,
     go_on: &mut dyn FnMut(usize) -> bool,
@@ -171,7 +182,7 @@ pub(crate) fn files<L: Link>(
         if !go_on(out.len()) {
             return Err(Fail::Cancelled);
         }
-        let page = client.files(token, build.id, start)?;
+        let page = client.files(build.id, start)?;
         if out.len() + page.len() > limit || page.total != build.files {
             return Err(too_many());
         }

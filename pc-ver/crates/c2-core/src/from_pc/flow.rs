@@ -3,11 +3,12 @@
 
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{Client, ErrorCode, PackageKind, Token, CODE_LEN, MAX_REPLY};
+use c2_formats::net::lan::pake::RANDOM_LEN;
+use c2_formats::net::lan::{Client, ErrorCode, Nonce, PackageKind, CODE_LEN, MAX_REPLY};
 use c2_formats::net::PROTOCOL_VERSION;
 
 use super::pairing::{Address, Pairing};
-use super::remote::{self, mb, Build, Fail, MAX_FILES};
+use super::remote::{self, mb, Build, Credentials, Fail, MAX_FILES};
 use super::target::{join, Target};
 use super::view::{Act, View};
 use super::{Found, Platform, RunningApp};
@@ -68,6 +69,8 @@ pub enum Outcome {
 const BACK: &str = "Back";
 const RETRY: &str = "Try again";
 const OTHER: &str = "Play something else";
+const PAIR_AGAIN: &str = "Pair again";
+const NO_RANDOM: &str = "This device could not make a secure random number.";
 
 /// Waits for the player to press a button; `None` for Back, or when the app
 /// is closing.
@@ -142,7 +145,10 @@ pub fn run<P: Platform>(p: &mut P, config: &Config) -> Outcome {
 /// backs out.
 fn from_pc<P: Platform>(p: &mut P, config: &Config) -> Option<Outcome> {
     let mut random = [0; 16];
-    p.random(&mut random);
+    if !p.random(&mut random) {
+        ask(p, "Not connected", &[NO_RANDOM.into()], &[BACK]);
+        return None;
+    }
     let mut pairing = Pairing::load(p.card(), &config.pairing_file, |id| {
         for (to, from) in id.iter_mut().zip(random) {
             *to = from;
@@ -296,6 +302,30 @@ fn connected<P: Platform, T>(
     }
 }
 
+/// A new connection to a PC that has proved it is the paired one.
+fn signed_in<P: Platform, T>(
+    p: &mut P,
+    at: Address,
+    who: Credentials,
+    waiting: &str,
+    ask: impl FnOnce(&mut P, &mut Client<P::Link>) -> Result<T, Fail>,
+) -> Result<T, Fail> {
+    let nonce = nonce(p)?;
+    connected(p, at, waiting, |p, c| {
+        c.authenticate(who.client, &who.key, nonce)?;
+        ask(p, c)
+    })
+}
+
+fn nonce<P: Platform>(p: &mut P) -> Result<Nonce, Fail> {
+    let mut nonce = Nonce::default();
+    if p.random(&mut nonce) {
+        Ok(nonce)
+    } else {
+        Err(Fail::Unusable(NO_RANDOM.into()))
+    }
+}
+
 /// Pairs if need be, then lists and installs. `None`: choose a PC again.
 fn with_pc<P: Platform>(
     p: &mut P,
@@ -305,15 +335,20 @@ fn with_pc<P: Platform>(
 ) -> Option<Outcome> {
     let mut note = String::new();
     while !p.closing() {
-        let Some(token) = pairing.token else {
+        let Some(key) = pairing.key else {
             let code = type_code(p, &note)?;
             let (client_id, name) = (pairing.client, config.device);
+            let mut random = [0; RANDOM_LEN];
+            if !p.random(&mut random) {
+                ask(p, "Not paired", &[NO_RANDOM.into()], &[BACK]);
+                return None;
+            }
             let paired = connected(p, at, "Pairing...", |_, c| {
-                Ok(c.pair(client_id, name, code)?)
+                Ok(c.pair(client_id, name, code, &random)?)
             });
             match paired {
-                Ok(token) => {
-                    pairing.token = Some(token);
+                Ok(key) => {
+                    pairing.key = Some(key);
                     pairing.address = Some(at);
                     remember(p, config, pairing);
                     note.clear();
@@ -334,11 +369,15 @@ fn with_pc<P: Platform>(
             }
             continue;
         };
+        let who = Credentials {
+            client: pairing.client,
+            key,
+        };
         let kind = config.target.kind();
         let wanted =
             |b: &Build| b.kind == kind || config.app.as_ref().is_some_and(|a| a.offered(b));
-        let listed = connected(p, at, "Asking the PC...", |_, c| {
-            remote::builds(c, &token, &wanted)
+        let listed = signed_in(p, at, who, "Asking the PC...", |_, c| {
+            remote::builds(c, &wanted)
         });
         let builds = match listed {
             Ok(builds) => builds,
@@ -346,8 +385,20 @@ fn with_pc<P: Platform>(
                 code: ErrorCode::Unauthorized,
                 ..
             }) => {
-                pairing.token = None;
+                pairing.key = None;
                 note = "This device has to pair again.".into();
+                continue;
+            }
+            // Another PC, or this one after the device paired elsewhere. A
+            // new pairing needs the code that PC is showing.
+            Err(e @ Fail::Unproven) => {
+                if ask(p, "Not your PC?", &[e.text()], &[PAIR_AGAIN, BACK]).as_deref()
+                    != Some(PAIR_AGAIN)
+                {
+                    return None;
+                }
+                pairing.key = None;
+                note.clear();
                 continue;
             }
             Err(e) => {
@@ -367,13 +418,13 @@ fn with_pc<P: Platform>(
                 let updated = config
                     .app
                     .as_ref()
-                    .is_some_and(|a| app::update(p, a, token, at, &build));
+                    .is_some_and(|a| app::update(p, a, who, at, &build));
                 if updated {
                     return Some(Outcome::Updated);
                 }
             }
             Some(build) => {
-                if let Some(done) = install(p, config, token, at, &build) {
+                if let Some(done) = install(p, config, who, at, &build) {
                     return Some(Outcome::Installed(done));
                 }
             }
@@ -447,7 +498,7 @@ fn stopped<P: Platform>(p: &mut P, e: &Fail) -> bool {
         "Not installed"
     };
     // Trying again cannot help when the list itself is stale.
-    let again = !matches!(e, Fail::Refused { .. });
+    let again = !matches!(e, Fail::Refused { .. } | Fail::Unproven);
     let buttons: &[&str] = if again { &[RETRY, BACK] } else { &[BACK] };
     ask(p, title, &lines, buttons).as_deref() == Some(RETRY)
 }
@@ -463,7 +514,7 @@ fn place(config: &Config, build: &Build) -> String {
 fn install<P: Platform>(
     p: &mut P,
     config: &Config,
-    token: Token,
+    who: Credentials,
     at: Address,
     build: &Build,
 ) -> Option<Installed> {
@@ -494,7 +545,7 @@ fn install<P: Platform>(
             Target::N3ds { .. } => 1,
             _ => MAX_FILES,
         };
-        match transfer::install(p, &config.target, token, at, build, limit) {
+        match transfer::install(p, &config.target, who, at, build, limit) {
             Ok(pack) => {
                 let folder = config.target.base(build);
                 let done = Installed {

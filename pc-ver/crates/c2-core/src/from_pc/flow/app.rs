@@ -4,10 +4,9 @@
 use alloc::{format, string::String, vec::Vec};
 
 use c2_formats::net::app::{parse_version, AppForm};
-use c2_formats::net::lan::Token;
 
 use super::super::pairing::Address;
-use super::super::remote::{mb, Build};
+use super::super::remote::{mb, Build, Credentials};
 use super::super::target::Target;
 use super::super::update::{self, RunningApp};
 use super::super::view::View;
@@ -33,7 +32,7 @@ pub(super) fn label(app: &RunningApp, build: &Build) -> String {
 pub(super) fn update<P: Platform>(
     p: &mut P,
     app: &RunningApp,
-    token: Token,
+    who: Credentials,
     at: Address,
     build: &Build,
 ) -> bool {
@@ -44,7 +43,6 @@ pub(super) fn update<P: Platform>(
     if parse_version(&build.version) < parse_version(&app.version) {
         lines.push("The PC's app is older than this one.".into());
     }
-    lines.push("Only update from your own PC.".into());
     lines.push("Games, packs and saves are not touched.".into());
     if ask(p, "App update", &lines, &[UPDATE, BACK]).as_deref() != Some(UPDATE) {
         return false;
@@ -56,7 +54,7 @@ pub(super) fn update<P: Platform>(
     }
     let target = Target::App(app.clone());
     loop {
-        match transfer::install(p, &target, token, at, build, 1) {
+        match transfer::install(p, &target, who, at, build, 1) {
             Ok(_) => break,
             Err(e) => {
                 if !stopped(p, &e) {

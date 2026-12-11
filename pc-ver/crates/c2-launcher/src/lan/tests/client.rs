@@ -164,8 +164,9 @@ impl Platform for Player {
         })
     }
 
-    fn random(&mut self, out: &mut [u8]) {
+    fn random(&mut self, out: &mut [u8]) -> bool {
         out.fill(0x42);
+        true
     }
 
     fn frame(&mut self, view: &View) -> Option<Input> {
@@ -367,17 +368,12 @@ fn a_wrong_code_can_be_typed_again() {
 }
 
 #[test]
-fn the_address_can_be_typed_and_a_forgotten_token_pairs_again() {
+fn the_address_can_be_typed_and_a_forgotten_device_pairs_again() {
     let pc = Pc::new("flow-address");
     let card = pc.temp.0.join("card");
     write(
         &card.join("link/c2rs-link.txt"),
-        format!(
-            "client = {}\ntoken = {}\n",
-            "01".repeat(16),
-            "02".repeat(32)
-        )
-        .as_bytes(),
+        format!("client = {}\nkey = {}\n", "01".repeat(16), "02".repeat(32)).as_bytes(),
     );
     let mut player = Player::new(&pc, &card);
     let code = pc.open();
@@ -400,6 +396,33 @@ fn the_address_can_be_typed_and_a_forgotten_token_pairs_again() {
     player.will_install("mine: mine");
     assert!(matches!(player.run(n3ds()), Outcome::Installed(_)));
     assert!(player.said.contains("pair again"), "{}", player.said);
+}
+
+#[test]
+fn a_pc_that_cannot_prove_itself_is_pointed_out_and_nothing_is_taken() {
+    let pc = Pc::new("flow-unproven");
+    let card = pc.temp.0.join("card");
+    // The PC knows this device, by another key than the one on its card.
+    pc.paired();
+    write(
+        &card.join("link/c2rs-link.txt"),
+        format!("client = {}\nkey = {}\n", "01".repeat(16), "02".repeat(32)).as_bytes(),
+    );
+    let mut player = Player::new(&pc, &card);
+    player.will(&[
+        ("No compatible pack found", "Connect to PC"),
+        ("Choose your PC", "Test PC"),
+        ("Not your PC?", "Back"),
+        ("Choose your PC", "Back"),
+        ("No compatible pack found", "Go back"),
+    ]);
+    assert!(matches!(player.run(n3ds()), Outcome::Back));
+    assert!(
+        player.said.contains("could not prove it is the one"),
+        "{}",
+        player.said
+    );
+    assert!(!card.join("3ds/c2rs/mine.c2pk").exists());
 }
 
 #[test]

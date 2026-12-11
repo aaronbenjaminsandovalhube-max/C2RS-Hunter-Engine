@@ -2,8 +2,10 @@
 //! (one of [`MAX_REPLY`] bytes for messages, and the caller's for file
 //! data), so a download costs the same memory whatever the file's size.
 
+use super::auth::{launcher_proof, same, Key, Nonce, Session, Side};
+use super::pake::{Pairing, RANDOM_LEN};
 use super::wire::{parse_header, FileList, PackageList, Reply, Request, ServerInfo};
-use super::{ClientId, ErrorCode, PackageId, Token, CODE_LEN, HEADER_LEN, MAX_REPLY, VERSION};
+use super::{ClientId, ErrorCode, PackageId, CODE_LEN, HEADER_LEN, MAX_REPLY, VERSION};
 use sha2::{Digest, Sha256};
 
 /// A connected TCP stream, as each platform has it. Set a read and write
@@ -49,6 +51,9 @@ pub enum ClientError<E> {
     Refused { code: ErrorCode, attempts_left: u8 },
     /// The downloaded file is not the one listed: delete it and start over.
     HashMismatch,
+    /// The other end does not hold the key from pairing, or what it sent was
+    /// changed on the way. Trust nothing from it.
+    Unproven,
 }
 
 /// The running check of a file being received: its length and SHA-256.
@@ -97,6 +102,8 @@ pub struct Client<'b, L: Link> {
     buf: &'b mut [u8; MAX_REPLY],
     /// File bytes the launcher is still sending.
     unread: u64,
+    /// Set once the launcher has proved it is the paired one.
+    session: Option<Session>,
 }
 
 impl<'b, L: Link> Client<'b, L> {
@@ -105,6 +112,7 @@ impl<'b, L: Link> Client<'b, L> {
             link,
             buf,
             unread: 0,
+            session: None,
         }
     }
 
@@ -115,32 +123,65 @@ impl<'b, L: Link> Client<'b, L> {
         }
     }
 
-    /// Pairs with the code the launcher is showing. Keep the token; it works
-    /// until the launcher forgets this device.
+    /// Pairs with the code the launcher is showing. Keep the key; it works
+    /// until the launcher forgets this device. `random` must be fresh from a
+    /// secure generator.
     pub fn pair(
         &mut self,
         client: ClientId,
         name: &str,
         code: [u8; CODE_LEN],
-    ) -> Result<Token, ClientError<L::Error>> {
-        match self.ask(&Request::Pair { client, code, name })? {
-            Reply::Paired(token) => Ok(token),
+        random: &[u8; RANDOM_LEN],
+    ) -> Result<Key, ClientError<L::Error>> {
+        let mine =
+            Pairing::start(Side::Device, code, &client, random).ok_or(ClientError::Protocol)?;
+        let share = mine.share();
+        let request = Request::Pair {
+            client,
+            share,
+            name,
+        };
+        let theirs = match self.ask(&request)? {
+            Reply::PairShare(share) => share,
+            _ => return Err(ClientError::Protocol),
+        };
+        let agreed = mine
+            .finish(&theirs, &client, name)
+            .ok_or(ClientError::Unproven)?;
+        let request = Request::Confirm {
+            confirm: agreed.device_confirm,
+        };
+        match self.ask(&request)? {
+            Reply::Paired(confirm) if same(&confirm, &agreed.launcher_confirm) => Ok(agreed.key),
+            Reply::Paired(_) => Err(ClientError::Unproven),
             _ => Err(ClientError::Protocol),
         }
     }
 
+    /// Has the launcher prove it holds `key`. Every connection does this
+    /// before listing or downloading. `nonce` should be random.
+    pub fn authenticate(
+        &mut self,
+        client: ClientId,
+        key: &Key,
+        nonce: Nonce,
+    ) -> Result<(), ClientError<L::Error>> {
+        self.session = None;
+        let (theirs, proof) = match self.ask(&Request::Auth { client, nonce })? {
+            Reply::Challenge { nonce, proof } => (nonce, proof),
+            _ => return Err(ClientError::Protocol),
+        };
+        if !same(&proof, &launcher_proof(key, &client, &nonce, &theirs)) {
+            return Err(ClientError::Unproven);
+        }
+        self.session = Some(Session::new(key, &client, &nonce, &theirs, Side::Device));
+        Ok(())
+    }
+
     /// The builds the launcher offers, from number `start` (follow
     /// [`next_start`](super::wire::Page::next_start)).
-    pub fn packages(
-        &mut self,
-        token: &Token,
-        start: u32,
-    ) -> Result<PackageList<'_>, ClientError<L::Error>> {
-        let request = Request::List {
-            token: *token,
-            start,
-        };
-        match self.ask(&request)? {
+    pub fn packages(&mut self, start: u32) -> Result<PackageList<'_>, ClientError<L::Error>> {
+        match self.ask(&Request::List { start })? {
             Reply::Packages(list) if list.start == start => Ok(list),
             _ => Err(ClientError::Protocol),
         }
@@ -150,16 +191,10 @@ impl<'b, L: Link> Client<'b, L> {
     /// hashes them before it answers, so allow a minute.
     pub fn files(
         &mut self,
-        token: &Token,
         package: PackageId,
         start: u32,
     ) -> Result<FileList<'_>, ClientError<L::Error>> {
-        let request = Request::Files {
-            token: *token,
-            package,
-            start,
-        };
-        match self.ask(&request)? {
+        match self.ask(&Request::Files { package, start })? {
             Reply::Files(list) if list.start == start => Ok(list),
             _ => Err(ClientError::Protocol),
         }
@@ -172,7 +207,6 @@ impl<'b, L: Link> Client<'b, L> {
     /// rename it into place only after [`Download::finish`] succeeds.
     pub fn download(
         &mut self,
-        token: &Token,
         package: PackageId,
         file: u32,
         size: u64,
@@ -184,7 +218,6 @@ impl<'b, L: Link> Client<'b, L> {
             return Err(ClientError::HashMismatch);
         }
         let request = Request::Get {
-            token: *token,
             package,
             file,
             offset,
@@ -212,9 +245,17 @@ impl<'b, L: Link> Client<'b, L> {
         if self.unread > 0 {
             return Err(ClientError::Closed);
         }
-        let n = request
+        let mut n = request
             .encode(&mut self.buf[..])
             .ok_or(ClientError::Protocol)?;
+        let tagged = Request::is_tagged(self.buf[5]);
+        if tagged {
+            // Nothing is asked of a launcher that has not proved itself.
+            let session = self.session.as_mut().ok_or(ClientError::Unproven)?;
+            n = session
+                .seal(&mut self.buf[..], n)
+                .ok_or(ClientError::Protocol)?;
+        }
         self.link
             .write_all(&self.buf[..n])
             .map_err(ClientError::Link)?;
@@ -229,6 +270,15 @@ impl<'b, L: Link> Client<'b, L> {
         }
         let body = self.buf.get_mut(..len).ok_or(ClientError::Protocol)?;
         read_exact(&mut self.link, body)?;
+        let mut len = len;
+        // A refusal has no tag: forging one can only stop the transfer.
+        if tagged && !Reply::is_error(kind) {
+            len = self
+                .session
+                .as_mut()
+                .and_then(|s| s.open(&head, &self.buf[..len]))
+                .ok_or(ClientError::Unproven)?;
+        }
         match Reply::decode(kind, &self.buf[..len]).ok_or(ClientError::Protocol)? {
             Reply::Error {
                 code,

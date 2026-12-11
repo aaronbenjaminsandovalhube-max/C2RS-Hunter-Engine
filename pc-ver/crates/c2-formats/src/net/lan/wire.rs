@@ -2,10 +2,11 @@
 //! buffer and returns `None` for anything that is short, too long, has bytes
 //! left over or breaks a rule; it never panics and never allocates.
 
+use super::auth::{Nonce, Tag};
+use super::pake::Share;
 use super::{
-    is_safe_name, is_safe_path, ClientId, ErrorCode, PackageId, PackageKind, Token, CODE_LEN,
-    DISCOVER_LEN, HEADER_LEN, MAGIC, MAX_AREAS, MAX_FOLDER, MAX_NAME, MAX_PATH, MAX_TARGET,
-    MAX_TITLE, VERSION,
+    is_safe_name, is_safe_path, ClientId, ErrorCode, PackageId, PackageKind, DISCOVER_LEN,
+    HEADER_LEN, MAGIC, MAX_AREAS, MAX_FOLDER, MAX_NAME, MAX_PATH, MAX_TARGET, MAX_TITLE, VERSION,
 };
 use crate::net::app::MAX_VERSION;
 use crate::net::{Fingerprint, PackIdentity};
@@ -15,12 +16,16 @@ const PAIR: u8 = 0x02;
 const LIST: u8 = 0x03;
 const FILES: u8 = 0x04;
 const GET: u8 = 0x05;
+const CONFIRM: u8 = 0x06;
+const AUTH: u8 = 0x07;
 const DISCOVER: u8 = 0x10;
 const SERVER: u8 = 0x81;
-const PAIRED: u8 = 0x82;
+const PAIR_SHARE: u8 = 0x82;
 const PACKAGES: u8 = 0x83;
 const FILE_LIST: u8 = 0x84;
 const DATA: u8 = 0x85;
+const PAIRED: u8 = 0x86;
+const CHALLENGE: u8 = 0x87;
 const ANNOUNCE: u8 = 0x90;
 const ERROR: u8 = 0xFF;
 
@@ -161,30 +166,33 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// A request from a device.
+/// A request from a device. [`List`](Self::List), [`Files`](Self::Files) and
+/// [`Get`](Self::Get) are only answered on a connection that has sent
+/// [`Auth`](Self::Auth), and end in a tag ([`Session`](super::auth::Session))
+/// which is added after encoding and taken off before decoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request<'a> {
     /// Who is this? Needs no pairing.
     Hello,
+    /// The first half of pairing.
     Pair {
         client: ClientId,
-        /// Four ASCII digits, as typed.
-        code: [u8; CODE_LEN],
+        share: Share,
         /// What the launcher calls the device.
         name: &'a str,
     },
+    /// The second half, on the same connection: the device shows it used the
+    /// right code.
+    Confirm { confirm: Tag },
+    /// A paired device starting a connection.
+    Auth { client: ClientId, nonce: Nonce },
     /// The builds, from number `start`.
-    List { token: Token, start: u32 },
+    List { start: u32 },
     /// One build's files, from number `start`.
-    Files {
-        token: Token,
-        package: PackageId,
-        start: u32,
-    },
+    Files { package: PackageId, start: u32 },
     /// One file's bytes from `offset`. `sha256` is the listed file's, so a
     /// rebuilt file is refused rather than appended to a part of the old one.
     Get {
-        token: Token,
         package: PackageId,
         file: u32,
         offset: u64,
@@ -193,37 +201,41 @@ pub enum Request<'a> {
 }
 
 impl<'a> Request<'a> {
-    /// The whole message into `out`; its length. `None` if `out` is short
-    /// or the name is longer than [`MAX_NAME`].
+    /// Whether a request of this kind carries a tag.
+    pub fn is_tagged(kind: u8) -> bool {
+        matches!(kind, LIST | FILES | GET)
+    }
+
+    /// The whole message into `out`, without a tag; its length. `None` if
+    /// `out` is short or the name is longer than [`MAX_NAME`].
     pub fn encode(&self, out: &mut [u8]) -> Option<usize> {
         match *self {
             Self::Hello => frame(out, HELLO, |_| {}),
-            Self::Pair { client, code, name } => frame(out, PAIR, |w| {
+            Self::Pair {
+                client,
+                share,
+                name,
+            } => frame(out, PAIR, |w| {
                 w.bytes(&client);
-                w.bytes(&code);
+                w.bytes(&share);
                 w.str(name, MAX_NAME);
             }),
-            Self::List { token, start } => frame(out, LIST, |w| {
-                w.bytes(&token);
-                w.u32(start);
+            Self::Confirm { confirm } => frame(out, CONFIRM, |w| w.bytes(&confirm)),
+            Self::Auth { client, nonce } => frame(out, AUTH, |w| {
+                w.bytes(&client);
+                w.bytes(&nonce);
             }),
-            Self::Files {
-                token,
-                package,
-                start,
-            } => frame(out, FILES, |w| {
-                w.bytes(&token);
+            Self::List { start } => frame(out, LIST, |w| w.u32(start)),
+            Self::Files { package, start } => frame(out, FILES, |w| {
                 w.bytes(&package);
                 w.u32(start);
             }),
             Self::Get {
-                token,
                 package,
                 file,
                 offset,
                 sha256,
             } => frame(out, GET, |w| {
-                w.bytes(&token);
                 w.bytes(&package);
                 w.u32(file);
                 w.u64(offset);
@@ -232,34 +244,29 @@ impl<'a> Request<'a> {
         }
     }
 
-    /// A request from its header's kind and its body.
+    /// A request from its header's kind and its body, without the tag.
     pub fn decode(kind: u8, body: &'a [u8]) -> Option<Self> {
         let mut c = Cursor(body);
         let request = match kind {
             HELLO => Self::Hello,
-            PAIR => {
-                let client = c.array()?;
-                let code: [u8; CODE_LEN] = c.array()?;
-                if !code.iter().all(u8::is_ascii_digit) {
-                    return None;
-                }
-                Self::Pair {
-                    client,
-                    code,
-                    name: c.str(MAX_NAME)?,
-                }
-            }
-            LIST => Self::List {
-                token: c.array()?,
-                start: c.u32()?,
+            PAIR => Self::Pair {
+                client: c.array()?,
+                share: c.array()?,
+                name: c.str(MAX_NAME)?,
             },
+            CONFIRM => Self::Confirm {
+                confirm: c.array()?,
+            },
+            AUTH => Self::Auth {
+                client: c.array()?,
+                nonce: c.array()?,
+            },
+            LIST => Self::List { start: c.u32()? },
             FILES => Self::Files {
-                token: c.array()?,
                 package: c.array()?,
                 start: c.u32()?,
             },
             GET => Self::Get {
-                token: c.array()?,
                 package: c.array()?,
                 file: c.u32()?,
                 offset: c.u64()?,
@@ -579,7 +586,16 @@ impl<'a> PageWriter<'a> {
 #[derive(Clone, Copy)]
 pub enum Reply<'a> {
     Server(ServerInfo<'a>),
-    Paired(Token),
+    /// The launcher's half of pairing.
+    PairShare(Share),
+    /// Pairing done: the launcher shows it used the same code.
+    Paired(Tag),
+    /// The launcher's number for this connection, and its proof that it holds
+    /// the device's key.
+    Challenge {
+        nonce: Nonce,
+        proof: Tag,
+    },
     Packages(PackageList<'a>),
     Files(FileList<'a>),
     /// `length` bytes of the file, from `offset`, follow this message.
@@ -599,7 +615,12 @@ impl<'a> Reply<'a> {
     pub fn encode(&self, out: &mut [u8]) -> Option<usize> {
         match *self {
             Self::Server(info) => frame(out, SERVER, |w| info.write(w)),
-            Self::Paired(token) => frame(out, PAIRED, |w| w.bytes(&token)),
+            Self::PairShare(share) => frame(out, PAIR_SHARE, |w| w.bytes(&share)),
+            Self::Paired(confirm) => frame(out, PAIRED, |w| w.bytes(&confirm)),
+            Self::Challenge { nonce, proof } => frame(out, CHALLENGE, |w| {
+                w.bytes(&nonce);
+                w.bytes(&proof);
+            }),
             Self::Data { offset, length } => frame(out, DATA, |w| {
                 w.u64(offset);
                 w.u64(length);
@@ -615,14 +636,27 @@ impl<'a> Reply<'a> {
         }
     }
 
-    /// A reply from its header's kind and its body.
+    /// Whether a header's kind is a refusal, which carries no tag.
+    pub fn is_error(kind: u8) -> bool {
+        kind == ERROR
+    }
+
+    /// A reply from its header's kind and its body, without the tag.
     pub fn decode(kind: u8, body: &'a [u8]) -> Option<Self> {
         let mut c = Cursor(body);
         match kind {
             SERVER => ServerInfo::read(c).map(Self::Server),
+            PAIR_SHARE => {
+                let share = c.array()?;
+                c.end(Self::PairShare(share))
+            }
             PAIRED => {
-                let token = c.array()?;
-                c.end(Self::Paired(token))
+                let confirm = c.array()?;
+                c.end(Self::Paired(confirm))
+            }
+            CHALLENGE => {
+                let (nonce, proof) = (c.array()?, c.array()?);
+                c.end(Self::Challenge { nonce, proof })
             }
             PACKAGES => Page::decode(body, Package::read).map(Self::Packages),
             FILE_LIST => Page::decode(body, FileEntry::read).map(Self::Files),

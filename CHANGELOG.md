@@ -7,7 +7,8 @@
 - Every build records a content fingerprint and a network protocol version in `INFO.TXT`, the first step
   towards multiplayer: the PC, Android, 3DS and Wii U builds of one recipe give the same fingerprint.
 - Launcher: Settings > Send games to consoles shares the built 3DS packs, Wii U installs and Android games on
-  the local network, with a 4-digit pairing code. Off until turned on (`docs/LAN.md`).
+  the local network, with a 4-digit pairing code. Off until turned on. A paired console takes games and app
+  updates only from that PC (`docs/LAN.md`).
 - Get a game from the PC on the 3DS, Wii U and Android: **Connect to PC** (**Get from PC** on Android) finds
   the launcher, pairs once with the code, and downloads and checks the game. A stopped download continues where
   it left off, and saves are kept. The Android app now asks for the network permission.

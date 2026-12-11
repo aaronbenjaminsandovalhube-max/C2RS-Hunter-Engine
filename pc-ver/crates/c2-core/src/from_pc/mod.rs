@@ -7,9 +7,9 @@
 //! the PC tests it against the real server. An app supplies sockets, files, a
 //! screen and input.
 //!
-//! The PC is not trusted: it cannot be told from another host that answered
-//! the discovery. A build can only write the files its kind is made of
-//! ([`Target`]), and nothing installed is touched until the whole replacement
+//! A PC has to prove it is the one this device paired with before anything is
+//! taken from it. It is still not trusted further than that: a build can only
+//! write the files its kind is made of ([`Target`]), and nothing installed is touched until the whole replacement
 //! is on the card and its hashes match ([`install`]). The same screens also
 //! replace the app itself ([`update`]).
 
@@ -92,7 +92,10 @@ pub trait Platform {
     /// A TCP connection whose reads and writes give up in time, and when the
     /// player cancels.
     fn connect(&mut self, at: Address) -> Result<Self::Link, String>;
-    fn random(&mut self, out: &mut [u8]);
+    /// Fills `out` from a secure generator: pairing's secrecy rests on it.
+    /// `false` if there is none to be had.
+    #[must_use]
+    fn random(&mut self, out: &mut [u8]) -> bool;
     /// One frame of a screen that waits for the player: shows `view` and
     /// returns what was pressed.
     fn frame(&mut self, view: &View) -> Option<Input>;

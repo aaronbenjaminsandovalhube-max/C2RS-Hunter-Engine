@@ -1,5 +1,25 @@
 # Decisions and deviations
 
+## 2026-12-10 — Consoles verify the PC they talk to
+
+Replaces the plaintext token of MP-2 and the "Not authenticated" limit of MP-6, which let any host on the
+network pose as the launcher and offer a paired console an app. How it works: `docs/LAN.md`.
+
+- **Pairing is SPAKE2 (RFC 9382) over edwards25519;** every later connection proves both ends hold the key it
+  produced, and tags each request and reply. The transfer is still not encrypted.
+- **Not release signing.** The launcher builds each `.cia` and `.wuhb` itself, with the install's name and art,
+  so no key held by the project can sign what a console receives. It would also cover app updates only, not
+  game files, and would stop self-built apps from updating.
+- **New dependency: `curve25519-dalek`** (with `subtle`), for the curve arithmetic only. Homemade curve code
+  can pass every test and still leak through timing. It builds for the `no_std` PowerPC target and the 3DS.
+  SPAKE2, HMAC and the message format are the project's own, the HMAC checked against RFC 4231. RFC 9382
+  publishes no test vectors for edwards25519, so SPAKE2 is tested against itself, not another implementation.
+- **The Wii U gathers its own randomness** (clock at each frame, GamePad sensor noise): no secure generator is
+  available to the app, and the earlier clock-seeded generator would have let a recording of a pairing be
+  searched for the key. The quality of this on hardware has not been measured.
+- **Transfer protocol version 2.** Version 1 was never released, so there is no compatibility path: consoles
+  and launcher built before this have to be updated by hand, and pair again.
+
 ## 2026-12-10 — Updating the console apps from the PC (MP-6)
 
 A 3DS or Wii U app can replace itself with the app the PC launcher used to build that install. Consoles never
@@ -25,10 +45,9 @@ update from the internet. How it works: `docs/LAN.md`. The original game has no 
   a title is part of the hardware test.
 - **Entry point: X twice on the title screen.** The game is closed before the PC screens open (the pack file
   would otherwise be held open), and the app exits afterwards.
-- **Not authenticated.** The protocol cannot prove a PC is the player's launcher, and an app update is code the
-  console will run. It happens only when picked and confirmed, the screen says to update only from your own PC,
-  and the file must have this install's name, the right format and, for a `.cia`, this title ID. Signed apps
-  would need a key in the release process and are not done.
+- **An update is code the console will run.** It happens only when picked and confirmed, from the paired PC
+  (see "Consoles verify the PC they talk to"), and the file must have this install's name, the right format
+  and, for a `.cia`, this title ID.
 
 ## 2026-12-10 — Getting games from the PC on the 3DS, Wii U and Android (MP-3)
 

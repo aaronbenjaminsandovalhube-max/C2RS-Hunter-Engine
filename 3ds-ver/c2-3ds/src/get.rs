@@ -377,22 +377,13 @@ impl Platform for Console3ds<'_> {
         )
     }
 
-    fn random(&mut self, out: &mut [u8]) {
-        let filled = unsafe {
+    fn random(&mut self, out: &mut [u8]) -> bool {
+        // The system's own generator; without it there is no pairing.
+        unsafe {
             ctru_sys::psInit() >= 0 && {
                 let rc = ctru_sys::PS_GenerateRandomBytes(out.as_mut_ptr().cast(), out.len());
                 ctru_sys::psExit();
                 rc >= 0
-            }
-        };
-        if !filled {
-            // The client ID only has to differ between consoles.
-            let mut x = crate::ticks() | 1;
-            for byte in out {
-                x ^= x << 13;
-                x ^= x >> 7;
-                x ^= x << 17;
-                *byte = (x >> 32) as u8;
             }
         }
     }

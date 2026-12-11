@@ -1,17 +1,19 @@
-//! Who may download. A device pairs by sending the 4-digit code the launcher
-//! is showing and gets a random token; the launcher keeps only the token's
-//! hash. Wrong codes are counted per device and kept on disk: the fifth
-//! blocks the device until someone removes the block by hand, closes pairing
-//! and retires the code, since a blocked device can come back under another
-//! address.
+//! Who may download. A device pairs by proving it knows the 4-digit code the
+//! launcher is showing, without sending it (`c2_formats::net::lan::pake`),
+//! and both ends come away with a key. The launcher keeps each device's key,
+//! so its file is as private as a password. Wrong codes are counted per
+//! device and kept on disk: the fifth blocks the device until someone removes
+//! the block by hand, closes pairing and retires the code, since a blocked
+//! device can come back under another address.
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use c2_formats::net::lan::{ClientId, ErrorCode, Token, CODE_LEN, MAX_NAME};
+use c2_formats::net::lan::auth::{same, Side, Tag};
+use c2_formats::net::lan::pake::{Agreed, Pairing, Share};
+use c2_formats::net::lan::{ClientId, ErrorCode, Key, CODE_LEN, MAX_NAME};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 /// How long a code is shown.
 pub const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
@@ -30,8 +32,10 @@ const MAX_FAILURES: usize = 128;
 pub struct Device {
     pub name: String,
     id: String,
-    /// SHA-256 of its token.
-    token: String,
+    /// What pairing agreed on. Empty for a device paired by a launcher that
+    /// kept something else: it has to pair again.
+    #[serde(default)]
+    key: String,
 }
 
 /// A blocked device: matched by address or by its own ID.
@@ -61,6 +65,16 @@ struct Open {
     code: [u8; CODE_LEN],
     until: Instant,
     wrong: u8,
+}
+
+/// A device half way through pairing: it has sent its share and has this long
+/// to show that it used the code.
+pub struct Attempt {
+    client: ClientId,
+    name: String,
+    /// The code it is an attempt at.
+    code: [u8; CODE_LEN],
+    agreed: Agreed,
 }
 
 /// What last happened to pairing, for the person at the launcher.
@@ -101,11 +115,18 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn token_hash(token: &Token) -> String {
-    hex(&Sha256::digest(token))
+fn unhex(text: &str) -> Option<Key> {
+    let mut out = Key::default();
+    if text.len() != 2 * out.len() || !text.is_ascii() {
+        return None;
+    }
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
 }
 
-fn random<const N: usize>() -> Result<[u8; N], String> {
+pub(super) fn random<const N: usize>() -> Result<[u8; N], String> {
     let mut out = [0; N];
     getrandom::fill(&mut out).map_err(|e| format!("no random numbers: {e}"))?;
     Ok(out)
@@ -166,7 +187,7 @@ impl Gate {
 
     fn store(&self) -> Result<(), String> {
         let text = toml::to_string_pretty(&self.saved).map_err(|e| e.to_string())?;
-        crate::safe_file::replace(&self.file, text.as_bytes())
+        crate::safe_file::replace_private(&self.file, text.as_bytes())
             .map_err(|e| format!("{}: {e}", self.file.display()))
     }
 
@@ -220,38 +241,68 @@ impl Gate {
             .any(|b| b.address == address || b.id == id)
     }
 
-    /// A device sends a code.
-    pub fn pair(
+    /// The first half of pairing: a device sends its share and gets the
+    /// launcher's. Nothing in it says whether the device used the right code.
+    pub fn start_pairing(
         &mut self,
         now: Instant,
         address: IpAddr,
         client: ClientId,
         name: &str,
-        code: [u8; CODE_LEN],
-    ) -> Result<Token, Refusal> {
-        let id = hex(&client);
+        share: &Share,
+    ) -> Result<(Attempt, Share), Refusal> {
+        if self.is_blocked(address, &hex(&client)) {
+            return Err(ErrorCode::Banned.into());
+        }
+        let code = self.open_code(now)?;
+        let random = random().map_err(|_| ErrorCode::Failed)?;
+        let mine =
+            Pairing::start(Side::Launcher, code, &client, &random).ok_or(ErrorCode::Failed)?;
+        let answer = mine.share();
+        let agreed = mine
+            .finish(share, &client, name)
+            .ok_or(ErrorCode::Malformed)?;
+        let attempt = Attempt {
+            client,
+            name: clean_name(name),
+            code,
+            agreed,
+        };
+        Ok((attempt, answer))
+    }
+
+    /// The second half: `confirm` shows whether the device used the code. On
+    /// success it is paired, and the answer shows it the launcher did too.
+    pub fn confirm_pairing(
+        &mut self,
+        now: Instant,
+        address: IpAddr,
+        attempt: Attempt,
+        confirm: &Tag,
+    ) -> Result<Tag, Refusal> {
+        let id = hex(&attempt.client);
         if self.is_blocked(address, &id) {
             return Err(ErrorCode::Banned.into());
         }
-        // An expired code is no code: nothing to guess, nothing to count.
-        let Some(open) = self.open.as_mut().filter(|o| now < o.until) else {
-            self.open = None;
+        // The code may have expired, been used or been replaced since.
+        if self.open_code(now)? != attempt.code {
             return Err(ErrorCode::PairingClosed.into());
-        };
-        let name = clean_name(name);
-        if open.code != code {
-            open.wrong += 1;
-            let worn_out = open.wrong >= CODE_TRIES;
+        }
+        let name = attempt.name;
+        if !same(confirm, &attempt.agreed.device_confirm) {
+            let worn_out = self.open.as_mut().is_some_and(|o| {
+                o.wrong += 1;
+                o.wrong >= CODE_TRIES
+            });
             return Err(self.wrong_code(address, id, name, worn_out));
         }
-        let token: Token = random().map_err(|_| ErrorCode::Failed)?;
         let before = self.saved.clone();
         self.forget_failures(address, &id);
         self.saved.paired.retain(|d| d.id != id);
         self.saved.paired.push(Device {
             name: name.clone(),
             id,
-            token: token_hash(&token),
+            key: hex(&attempt.agreed.key),
         });
         let excess = self.saved.paired.len().saturating_sub(MAX_PAIRED);
         self.saved.paired.drain(..excess);
@@ -262,7 +313,19 @@ impl Gate {
         // A code pairs one device.
         self.open = None;
         self.event = Some(Event::Paired(name));
-        Ok(token)
+        Ok(attempt.agreed.launcher_confirm)
+    }
+
+    /// The code being shown. An expired code is no code: nothing to guess,
+    /// nothing to count.
+    fn open_code(&mut self, now: Instant) -> Result<[u8; CODE_LEN], ErrorCode> {
+        match &self.open {
+            Some(o) if now < o.until => Ok(o.code),
+            _ => {
+                self.open = None;
+                Err(ErrorCode::PairingClosed)
+            }
+        }
     }
 
     fn wrong_code(&mut self, address: IpAddr, id: String, name: String, worn_out: bool) -> Refusal {
@@ -320,14 +383,18 @@ impl Gate {
             .retain(|f| f.who != address && f.who != id);
     }
 
-    /// Whether a request carrying `token` from `address` may be answered.
-    pub fn check(&self, address: IpAddr, token: &Token) -> Result<(), ErrorCode> {
-        let hash = token_hash(token);
-        let device = self.saved.paired.iter().find(|d| d.token == hash);
-        if self.is_blocked(address, device.map_or("", |d| &d.id)) {
+    /// The key a paired device at `address` has to prove it holds.
+    pub fn key_for(&self, address: IpAddr, client: &ClientId) -> Result<Key, ErrorCode> {
+        let id = hex(client);
+        if self.is_blocked(address, &id) {
             return Err(ErrorCode::Banned);
         }
-        device.map(|_| ()).ok_or(ErrorCode::Unauthorized)
+        self.saved
+            .paired
+            .iter()
+            .find(|d| d.id == id)
+            .and_then(|d| unhex(&d.key))
+            .ok_or(ErrorCode::Unauthorized)
     }
 
     /// Removes paired device number `index`: it has to pair again.
@@ -373,6 +440,27 @@ mod tests {
         code.as_bytes().try_into().expect("four digits")
     }
 
+    /// A device pairing with `code`: both halves, as the server runs them.
+    impl Gate {
+        fn pair(
+            &mut self,
+            now: Instant,
+            address: IpAddr,
+            client: ClientId,
+            name: &str,
+            code: [u8; 4],
+        ) -> Result<Key, Refusal> {
+            let device = Pairing::start(Side::Device, code, &client, &random().expect("random"))
+                .expect("start");
+            let share = device.share();
+            let (attempt, theirs) = self.start_pairing(now, address, client, name, &share)?;
+            let agreed = device.finish(&theirs, &client, name).expect("finish");
+            let confirm = self.confirm_pairing(now, address, attempt, &agreed.device_confirm)?;
+            assert_eq!(confirm, agreed.launcher_confirm);
+            Ok(agreed.key)
+        }
+    }
+
     fn other(code: [u8; 4]) -> [u8; 4] {
         let mut c = code;
         c[0] = if c[0] == b'9' { b'0' } else { c[0] + 1 };
@@ -380,32 +468,78 @@ mod tests {
     }
 
     #[test]
-    fn the_code_pairs_one_device_and_the_token_is_not_stored() {
+    fn the_code_pairs_one_device_and_both_get_the_same_key() {
         let t = Temp::new("pair");
         let mut g = gate(&t);
         let now = Instant::now();
         let code = open(&mut g, now);
         assert!(code.iter().all(u8::is_ascii_digit));
-        let token = g
+        let key = g
             .pair(now, address(1), [1; 16], "My 3DS", code)
             .expect("pairs");
-        assert_eq!(g.check(address(1), &token), Ok(()));
-        // The address may change; the token is what counts.
-        assert_eq!(g.check(address(9), &token), Ok(()));
-        assert_eq!(g.check(address(1), &[0; 32]), Err(ErrorCode::Unauthorized));
+        assert_eq!(g.key_for(address(1), &[1; 16]), Ok(key));
+        // The address may change; the key is what counts.
+        assert_eq!(g.key_for(address(9), &[1; 16]), Ok(key));
+        assert_eq!(
+            g.key_for(address(1), &[2; 16]),
+            Err(ErrorCode::Unauthorized)
+        );
         assert_eq!(
             g.pair(now, address(2), [2; 16], "Another", code),
             Err(ErrorCode::PairingClosed.into())
         );
-        // It is remembered, by the hash only.
-        let text = std::fs::read_to_string(t.file()).expect("read");
-        assert!(text.contains("My 3DS") && !text.contains(&hex(&token)));
+        // It is remembered, in a file only this user can read.
+        assert!(std::fs::read_to_string(t.file())
+            .expect("read")
+            .contains("My 3DS"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(t.file()).expect("meta").permissions();
+            assert_eq!(mode.mode() & 0o777, 0o600);
+        }
         let mut g = gate(&t);
-        assert_eq!(g.check(address(1), &token), Ok(()));
+        assert_eq!(g.key_for(address(1), &[1; 16]), Ok(key));
         g.forget(0).expect("forget");
-        assert_eq!(g.check(address(1), &token), Err(ErrorCode::Unauthorized));
+        for g in [&g, &gate(&t)] {
+            assert_eq!(
+                g.key_for(address(1), &[1; 16]),
+                Err(ErrorCode::Unauthorized)
+            );
+        }
+    }
+
+    #[test]
+    fn an_attempt_is_only_good_for_the_code_it_was_made_with() {
+        let t = Temp::new("stale-attempt");
+        let mut g = gate(&t);
+        let now = Instant::now();
+        let code = open(&mut g, now);
+        let device = Pairing::start(Side::Device, code, &[1; 16], &[7; 64]).expect("start");
+        let share = device.share();
+        let (attempt, theirs) = g
+            .start_pairing(now, address(1), [1; 16], "x", &share)
+            .expect("starts");
+        let agreed = device.finish(&theirs, &[1; 16], "x").expect("finish");
+        // A new code is shown before the device answers.
+        open(&mut g, now);
         assert_eq!(
-            gate(&t).check(address(1), &token),
+            g.confirm_pairing(now, address(1), attempt, &agreed.device_confirm),
+            Err(ErrorCode::PairingClosed.into())
+        );
+        assert!(g.paired().is_empty());
+    }
+
+    #[test]
+    fn a_device_from_before_keys_has_to_pair_again() {
+        let t = Temp::new("old-gate");
+        let text = format!(
+            "[[paired]]\nname = \"Old\"\nid = \"{}\"\ntoken = \"abcd\"\n",
+            hex(&[1; 16])
+        );
+        std::fs::write(t.file(), text).expect("write");
+        assert_eq!(
+            gate(&t).key_for(address(1), &[1; 16]),
             Err(ErrorCode::Unauthorized)
         );
     }
@@ -515,13 +649,13 @@ mod tests {
         let mut g = gate(&t);
         let now = Instant::now();
         let code = open(&mut g, now);
-        let token = g.pair(now, address(1), [1; 16], "x", code).expect("pairs");
+        g.pair(now, address(1), [1; 16], "x", code).expect("pairs");
         let code = open(&mut g, now);
         for _ in 0..DEVICE_TRIES {
             let _ = g.pair(now, address(1), [1; 16], "x", other(code));
         }
-        assert_eq!(g.check(address(1), &token), Err(ErrorCode::Banned));
-        assert_eq!(g.check(address(2), &token), Err(ErrorCode::Unauthorized));
+        assert_eq!(g.key_for(address(1), &[1; 16]), Err(ErrorCode::Banned));
+        assert!(g.paired().is_empty());
     }
 
     #[test]

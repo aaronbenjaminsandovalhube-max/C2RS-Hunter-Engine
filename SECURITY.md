@@ -65,7 +65,8 @@ fixes. Earlier releases are not patched separately.
 - The launcher's install/extract transaction code under
   `pc-ver/crates/c2-launcher/` (path traversal, atomicity, recovery).
 - The launcher's LAN endpoint and its wire protocol (`pc-ver/crates/c2-launcher/src/lan/`,
-  `pc-ver/crates/c2-formats/src/net/`): pairing, access without pairing, reachability from outside the local
+  `pc-ver/crates/c2-formats/src/net/`): pairing, access without pairing, a device posing as the launcher or
+  changing what it sends, reachability from outside the local
   network, and malformed input from either end. That the transfer is unencrypted is documented in
   [docs/LAN.md](docs/LAN.md).
 - Native `unsafe` blocks in `pc-ver/crates/c2-vr/`,

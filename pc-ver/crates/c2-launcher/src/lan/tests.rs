@@ -9,9 +9,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use c2_formats::net::lan::auth::Side;
 use c2_formats::net::lan::{
-    decode_announce, encode_discover, Client, ClientError, ErrorCode, FileCheck, Link, Package,
-    PackageId, PackageKind, Request, StdLink, Token, HEADER_LEN, MAX_REPLY,
+    decode_announce, encode_discover, Client, ClientError, ErrorCode, FileCheck, Key, Link,
+    Package, PackageId, PackageKind, Request, Session, StdLink, HEADER_LEN, MAX_REPLY, VERSION,
 };
 use c2_formats::net::{Fingerprint, PackIdentity, PROTOCOL_VERSION};
 
@@ -136,14 +137,30 @@ impl Pc {
         s
     }
 
-    fn paired(&self) -> Token {
+    fn paired(&self) -> Key {
         let code = self.open();
         let mut buf = [0; MAX_REPLY];
         Client::new(StdLink(self.connect()), &mut buf)
-            .pair([1; 16], "Test 3DS", code)
+            .pair(DEVICE, "Test 3DS", code, &RANDOM)
             .expect("pair")
     }
+
+    /// A new connection of the paired device, the PC proved.
+    fn signed_in<'b>(
+        &self,
+        key: &Key,
+        buf: &'b mut [u8; MAX_REPLY],
+    ) -> Client<'b, StdLink<TcpStream>> {
+        let mut client = Client::new(StdLink(self.connect()), buf);
+        client.authenticate(DEVICE, key, [8; 16]).expect("proved");
+        client
+    }
 }
+
+/// The paired device's ID.
+const DEVICE: [u8; 16] = [1; 16];
+/// Stands in for the random bytes of a pairing.
+const RANDOM: [u8; 64] = [9; 64];
 
 fn serve(
     limits: Limits,
@@ -174,28 +191,24 @@ fn refused<E>(code: ErrorCode) -> impl Fn(&Result<(), ClientError<E>>) -> bool {
 }
 
 /// The build of `kind`, as `(id, files)`.
-fn find<L: Link>(client: &mut Client<L>, token: &Token, kind: PackageKind) -> (PackageId, u32)
+fn find<L: Link>(client: &mut Client<L>, kind: PackageKind) -> (PackageId, u32)
 where
     L::Error: std::fmt::Debug,
 {
-    let list = client.packages(token, 0).expect("list");
+    let list = client.packages(0).expect("list");
     let p: Package = list.iter().find(|p| p.kind == kind).expect("the build");
     (p.id, p.files)
 }
 
 /// Every file of a build: `(path, size, hash)`.
-fn files<L: Link>(
-    client: &mut Client<L>,
-    token: &Token,
-    package: PackageId,
-) -> Vec<(String, u64, [u8; 32])>
+fn files<L: Link>(client: &mut Client<L>, package: PackageId) -> Vec<(String, u64, [u8; 32])>
 where
     L::Error: std::fmt::Debug,
 {
     let mut out = Vec::new();
     let mut start = Some(0);
     while let Some(at) = start {
-        let page = client.files(token, package, at).expect("files");
+        let page = client.files(package, at).expect("files");
         out.extend(page.iter().map(|f| (f.path.to_string(), f.size, f.sha256)));
         start = page.next_start();
     }
@@ -205,7 +218,6 @@ where
 /// Downloads into `got` (resuming what it holds) in 32 KiB pieces.
 fn fetch<L: Link>(
     client: &mut Client<L>,
-    token: &Token,
     package: PackageId,
     file: u32,
     (size, hash): (u64, [u8; 32]),
@@ -213,7 +225,7 @@ fn fetch<L: Link>(
 ) -> Result<(), ClientError<L::Error>> {
     let mut have = FileCheck::new();
     have.update(got);
-    let mut download = client.download(token, package, file, size, hash, have)?;
+    let mut download = client.download(package, file, size, hash, have)?;
     let mut piece = [0; 32 << 10];
     loop {
         let n = download.read(&mut piece)?;
@@ -249,10 +261,13 @@ fn a_device_finds_the_pc_and_downloads_both_kinds_of_build() {
     let mut buf = [0; MAX_REPLY];
     let mut client = Client::new(StdLink(pc.connect()), &mut buf);
     assert!(client.hello().expect("hello").pairing_open);
-    let token = client.pair([1; 16], "Test 3DS", code).expect("pair");
+    let key = client
+        .pair(DEVICE, "Test 3DS", code, &RANDOM)
+        .expect("pair");
+    client.authenticate(DEVICE, &key, [8; 16]).expect("proved");
 
     // The list says what each build is.
-    let list = client.packages(&token, 0).expect("list");
+    let list = client.packages(0).expect("list");
     assert_eq!((list.total, list.len()), (2, 2));
     let n3ds = list
         .iter()
@@ -268,26 +283,18 @@ fn a_device_finds_the_pc_and_downloads_both_kinds_of_build() {
     assert_eq!((wiiu.folder, wiiu.title), ("triassic", "Test game"));
 
     // The pack, byte for byte.
-    let (id, count) = find(&mut client, &token, PackageKind::N3dsPack);
-    let listed = files(&mut client, &token, id);
+    let (id, count) = find(&mut client, PackageKind::N3dsPack);
+    let listed = files(&mut client, id);
     assert_eq!((count, listed.len()), (1, 1));
     assert_eq!(listed[0].0, "mine.c2pk");
     let mut got = Vec::new();
-    fetch(
-        &mut client,
-        &token,
-        id,
-        0,
-        (listed[0].1, listed[0].2),
-        &mut got,
-    )
-    .expect("download");
+    fetch(&mut client, id, 0, (listed[0].1, listed[0].2), &mut got).expect("download");
     assert!(got == pack(&pc.payload));
 
     // The folder: several pages, every file on one connection, INFO.TXT
     // last, and nothing private.
-    let (id, count) = find(&mut client, &token, PackageKind::WiiUInstall);
-    let listed = files(&mut client, &token, id);
+    let (id, count) = find(&mut client, PackageKind::WiiUInstall);
+    let listed = files(&mut client, id);
     assert_eq!(listed.len(), count as usize);
     assert_eq!(listed.len(), 83);
     assert_eq!(listed.last().map(|f| f.0.as_str()), Some("INFO.TXT"));
@@ -298,7 +305,7 @@ fn a_device_finds_the_pc_and_downloads_both_kinds_of_build() {
     let root = pc.temp.0.join("sd/wiiu/apps/triassic");
     for (i, (path, size, hash)) in listed.iter().enumerate() {
         let mut got = Vec::new();
-        fetch(&mut client, &token, id, i as u32, (*size, *hash), &mut got).expect("download");
+        fetch(&mut client, id, i as u32, (*size, *hash), &mut got).expect("download");
         assert!(
             got == std::fs::read(root.join(path)).expect("read"),
             "{path}"
@@ -306,54 +313,130 @@ fn a_device_finds_the_pc_and_downloads_both_kinds_of_build() {
     }
 
     // A number past the end is not a file, and the connection carries on.
-    let r = fetch(&mut client, &token, id, 9999, (1, [0; 32]), &mut Vec::new());
+    let r = fetch(&mut client, id, 9999, (1, [0; 32]), &mut Vec::new());
     assert!(refused(ErrorCode::NotFound)(&r), "{r:?}");
-    let r = client.files(&token, [0xEE; 8], 0).map(|_| ());
+    let r = client.files([0xEE; 8], 0).map(|_| ());
     assert!(refused(ErrorCode::NotFound)(&r));
-    assert!(client.packages(&token, 0).is_ok());
+    assert!(client.packages(0).is_ok());
 }
 
-/// One request made of the server.
-type Ask<'a> = dyn Fn(&mut Client<StdLink<TcpStream>>) -> Result<(), ClientError<io::Error>> + 'a;
+/// Sends one message and returns the reply's refusal.
+fn refusal_of(stream: &mut TcpStream, message: &[u8]) -> Option<ErrorCode> {
+    stream.write_all(message).expect("send");
+    let mut back = Vec::new();
+    // Every refusal here also ends the connection.
+    let _ = stream.read_to_end(&mut back);
+    error_of(&back)
+}
 
 #[test]
-fn without_pairing_nothing_is_listed_or_sent() {
+fn without_the_key_nothing_is_listed_or_sent() {
     let pc = Pc::new("stranger");
-    let token = pc.paired();
+    let key = pc.paired();
     let mut buf = [0; MAX_REPLY];
-    let mut owner = Client::new(StdLink(pc.connect()), &mut buf);
-    let (id, _) = find(&mut owner, &token, PackageKind::N3dsPack);
-    let (_, size, hash) = files(&mut owner, &token, id).remove(0);
+    let mut owner = pc.signed_in(&key, &mut buf);
+    let (id, _) = find(&mut owner, PackageKind::N3dsPack);
+    let (_, size, hash) = files(&mut owner, id).remove(0);
 
-    let guess = [0x11; 32];
-    let attempt = |ask: &Ask| {
-        let mut buf = [0; MAX_REPLY];
-        let mut stranger = Client::new(StdLink(pc.connect()), &mut buf);
-        let r = ask(&mut stranger);
-        assert!(refused(ErrorCode::Unauthorized)(&r), "{r:?}");
-        // And the connection is over.
-        assert!(stranger.hello().is_err());
-    };
-    attempt(&|c| c.packages(&guess, 0).map(|_| ()));
-    attempt(&|c| c.files(&guess, id, 0).map(|_| ()));
-    attempt(&|c| fetch(c, &guess, id, 0, (size, hash), &mut Vec::new()));
+    // A request without a challenge first, tagged or not, gets nothing.
+    let requests = [
+        Request::List { start: 0 },
+        Request::Files {
+            package: id,
+            start: 0,
+        },
+        Request::Get {
+            package: id,
+            file: 0,
+            offset: 0,
+            sha256: hash,
+        },
+    ];
+    for request in requests {
+        let mut message = [0; 160];
+        let n = request.encode(&mut message).expect("encode");
+        for length in [n, n + 32] {
+            message[6] = (length - HEADER_LEN) as u8;
+            let reply = refusal_of(&mut pc.connect(), &message[..length]);
+            assert_eq!(reply, Some(ErrorCode::Unauthorized), "{request:?}");
+        }
+    }
 
-    // Forgetting a device in the launcher ends its access.
+    // After a challenge, a tag made with another key is refused.
+    let mut stream = pc.connect();
+    let mut hello = [0; 64];
+    let n = Request::Auth {
+        client: DEVICE,
+        nonce: [8; 16],
+    }
+    .encode(&mut hello)
+    .expect("encode");
+    stream.write_all(&hello[..n]).expect("send");
+    stream
+        .read_exact(&mut [0; HEADER_LEN + 48])
+        .expect("challenge");
+    let mut forger = Session::new(&[0x11; 32], &DEVICE, &[8; 16], &[0; 16], Side::Device);
+    let mut message = [0; 160];
+    let n = Request::List { start: 0 }
+        .encode(&mut message)
+        .expect("encode");
+    let n = forger.seal(&mut message, n).expect("seal");
+    assert_eq!(
+        refusal_of(&mut stream, &message[..n]),
+        Some(ErrorCode::Unauthorized)
+    );
+
+    // A device that never paired is not challenged.
+    let mut buf2 = [0; MAX_REPLY];
+    let r = Client::new(StdLink(pc.connect()), &mut buf2).authenticate([3; 16], &key, [8; 16]);
+    assert!(refused(ErrorCode::Unauthorized)(&r), "{r:?}");
+
+    // Forgetting a device in the launcher ends its access, mid-connection too.
     lock(&pc.gate).forget(0).expect("forget");
-    let r = owner.packages(&token, 0).map(|_| ());
-    assert!(refused(ErrorCode::Unauthorized)(&r));
+    let r = fetch(&mut owner, id, 0, (size, hash), &mut Vec::new());
+    assert!(refused(ErrorCode::Unauthorized)(&r), "{r:?}");
+}
+
+/// What the consoles rely on: a PC that does not hold the key, or a reply
+/// changed on the way, is caught before anything in it is used.
+#[test]
+fn a_pc_without_the_key_and_a_changed_reply_are_caught() {
+    let pc = Pc::new("impostor");
+    let key = pc.paired();
+
+    // The device's key is not the one this PC has: the PC's proof fails, and
+    // the client then asks it for nothing.
+    let mut buf = [0; MAX_REPLY];
+    let mut client = Client::new(StdLink(pc.connect()), &mut buf);
+    let r = client.authenticate(DEVICE, &[0x22; 32], [8; 16]);
+    assert!(matches!(r, Err(ClientError::Unproven)), "{r:?}");
+    let r = client.packages(0).map(|_| ());
+    assert!(matches!(r, Err(ClientError::Unproven)), "{r:?}");
+
+    // One byte of the list changed between the PC and the device. The
+    // challenge's reply is 56 bytes; the list follows it.
+    let mut buf = [0; MAX_REPLY];
+    let link = Faulty {
+        inner: StdLink(pc.connect()),
+        after: 70,
+        cut: false,
+    };
+    let mut client = Client::new(link, &mut buf);
+    client.authenticate(DEVICE, &key, [8; 16]).expect("proved");
+    let r = client.packages(0).map(|_| ());
+    assert!(matches!(r, Err(ClientError::Unproven)), "{r:?}");
 }
 
 #[test]
 fn five_wrong_codes_block_the_device_until_it_is_unblocked_by_hand() {
     let pc = Pc::new("blocked");
-    let token = pc.paired();
+    let key = pc.paired();
     let code = pc.open();
     let mut wrong = code;
     wrong[3] = b'0' + (wrong[3] - b'0' + 1) % 10;
     let try_code = |code: [u8; 4]| {
         let mut buf = [0; MAX_REPLY];
-        Client::new(StdLink(pc.connect()), &mut buf).pair([2; 16], "Guesser", code)
+        Client::new(StdLink(pc.connect()), &mut buf).pair([2; 16], "Guesser", code, &RANDOM)
     };
     for left in (1..5).rev() {
         assert!(matches!(
@@ -361,7 +444,7 @@ fn five_wrong_codes_block_the_device_until_it_is_unblocked_by_hand() {
             Err(ClientError::Refused { code: ErrorCode::WrongCode, attempts_left }) if attempts_left == left
         ));
     }
-    let banned = |r: Result<Token, ClientError<io::Error>>| {
+    let banned = |r: Result<Key, ClientError<io::Error>>| {
         matches!(
             r,
             Err(ClientError::Refused {
@@ -380,9 +463,7 @@ fn five_wrong_codes_block_the_device_until_it_is_unblocked_by_hand() {
     // The block is by address too, so the paired device at this one is out.
     let list = || {
         let mut buf = [0; MAX_REPLY];
-        Client::new(StdLink(pc.connect()), &mut buf)
-            .packages(&token, 0)
-            .map(|_| ())
+        Client::new(StdLink(pc.connect()), &mut buf).authenticate(DEVICE, &key, [8; 16])
     };
     assert!(refused(ErrorCode::Banned)(&list()));
 
@@ -399,7 +480,7 @@ fn five_wrong_codes_block_the_device_until_it_is_unblocked_by_hand() {
     let mut buf = [0; MAX_REPLY];
     let stream = TcpStream::connect(again.address()).expect("connect");
     let r = Client::new(StdLink(stream), &mut buf)
-        .pair([2; 16], "Guesser", next)
+        .pair([2; 16], "Guesser", next, &RANDOM)
         .map(|_| ());
     assert!(refused(ErrorCode::Banned)(&r));
 
@@ -414,7 +495,7 @@ fn pairing_is_closed_until_asked_for() {
     let pc = Pc::new("closed");
     let mut buf = [0; MAX_REPLY];
     let r = Client::new(StdLink(pc.connect()), &mut buf)
-        .pair([1; 16], "x", *b"0000")
+        .pair(DEVICE, "x", *b"0000", &RANDOM)
         .map(|_| ());
     assert!(refused(ErrorCode::PairingClosed)(&r));
     assert!(lock(&pc.gate).blocked().is_empty());
@@ -457,11 +538,11 @@ impl Link for Faulty {
 #[test]
 fn a_broken_off_download_resumes_and_a_damaged_one_is_caught() {
     let pc = Pc::new("resume");
-    let token = pc.paired();
+    let key = pc.paired();
     let mut buf = [0; MAX_REPLY];
-    let mut client = Client::new(StdLink(pc.connect()), &mut buf);
-    let (id, _) = find(&mut client, &token, PackageKind::N3dsPack);
-    let (_, size, hash) = files(&mut client, &token, id).remove(0);
+    let mut client = pc.signed_in(&key, &mut buf);
+    let (id, _) = find(&mut client, PackageKind::N3dsPack);
+    let (_, size, hash) = files(&mut client, id).remove(0);
     let whole = pack(&pc.payload);
 
     // The connection drops a third of the way.
@@ -472,65 +553,61 @@ fn a_broken_off_download_resumes_and_a_damaged_one_is_caught() {
         cut: true,
     };
     let mut flaky = Client::new(link, &mut buf);
+    flaky.authenticate(DEVICE, &key, [8; 16]).expect("proved");
     let mut got = Vec::new();
-    let r = fetch(&mut flaky, &token, id, 0, (size, hash), &mut got);
+    let r = fetch(&mut flaky, id, 0, (size, hash), &mut got);
     assert!(matches!(r, Err(ClientError::Closed)), "{r:?}");
     assert!(!got.is_empty() && got.len() < whole.len());
     // The client knows that connection is spent.
     assert!(matches!(
-        flaky.packages(&token, 0).map(|_| ()),
+        flaky.packages(0).map(|_| ()),
         Err(ClientError::Closed)
     ));
     // A new connection takes it from there.
     let mut buf = [0; MAX_REPLY];
-    let mut client = Client::new(StdLink(pc.connect()), &mut buf);
-    fetch(&mut client, &token, id, 0, (size, hash), &mut got).expect("resume");
+    let mut client = pc.signed_in(&key, &mut buf);
+    fetch(&mut client, id, 0, (size, hash), &mut got).expect("resume");
     assert!(got == whole);
     // A part that is already whole is only checked.
-    fetch(&mut client, &token, id, 0, (size, hash), &mut got).expect("nothing left");
+    fetch(&mut client, id, 0, (size, hash), &mut got).expect("nothing left");
     assert!(got == whole);
 
-    // One byte changed on the way.
+    // One byte of the file changed on the way.
     let mut buf = [0; MAX_REPLY];
     let link = Faulty {
         inner: StdLink(pc.connect()),
         after: 1 << 20,
         cut: false,
     };
-    let r = fetch(
-        &mut Client::new(link, &mut buf),
-        &token,
-        id,
-        0,
-        (size, hash),
-        &mut Vec::new(),
-    );
+    let mut changed = Client::new(link, &mut buf);
+    changed.authenticate(DEVICE, &key, [8; 16]).expect("proved");
+    let r = fetch(&mut changed, id, 0, (size, hash), &mut Vec::new());
     assert!(matches!(r, Err(ClientError::HashMismatch)), "{r:?}");
 
     // A damaged part on the card is caught too.
     let mut part = whole[..1000].to_vec();
     part[10] ^= 1;
-    let r = fetch(&mut client, &token, id, 0, (size, hash), &mut part);
+    let r = fetch(&mut client, id, 0, (size, hash), &mut part);
     assert!(matches!(r, Err(ClientError::HashMismatch)), "{r:?}");
 }
 
 #[test]
 fn a_rebuilt_file_is_not_appended_to_the_old_one() {
     let pc = Pc::new("rebuilt");
-    let token = pc.paired();
+    let key = pc.paired();
     let mut buf = [0; MAX_REPLY];
-    let mut client = Client::new(StdLink(pc.connect()), &mut buf);
-    let (id, _) = find(&mut client, &token, PackageKind::N3dsPack);
-    let (_, size, hash) = files(&mut client, &token, id).remove(0);
+    let mut client = pc.signed_in(&key, &mut buf);
+    let (id, _) = find(&mut client, PackageKind::N3dsPack);
+    let (_, size, hash) = files(&mut client, id).remove(0);
     let mut new = noise(pc.payload.len() + 5, 99);
     new[0] = 1;
     write(&pc.pack_file(), &pack(&new));
-    let r = fetch(&mut client, &token, id, 0, (size, hash), &mut Vec::new());
+    let r = fetch(&mut client, id, 0, (size, hash), &mut Vec::new());
     assert!(refused(ErrorCode::Changed)(&r), "{r:?}");
     // Listing again gives the new one.
-    let (_, size, hash) = files(&mut client, &token, id).remove(0);
+    let (_, size, hash) = files(&mut client, id).remove(0);
     let mut got = Vec::new();
-    fetch(&mut client, &token, id, 0, (size, hash), &mut got).expect("download");
+    fetch(&mut client, id, 0, (size, hash), &mut got).expect("download");
     assert!(got == pack(&new));
 }
 
@@ -571,11 +648,11 @@ fn nonsense_and_oversized_input_is_turned_away() {
     );
     // A length beyond the limit is refused before any of it is read.
     assert_eq!(
-        error_of(&raw(&pc, &header(1, 2, u16::MAX))),
+        error_of(&raw(&pc, &header(VERSION, 2, u16::MAX))),
         Some(ErrorCode::Malformed)
     );
-    for (kind, len) in [(0x77, 0), (1, 3), (2, 5), (3, 0), (5, 128)] {
-        let mut m = header(1, kind, len);
+    for (kind, len) in [(0x77, 0), (1, 3), (2, 5), (6, 31), (7, 128)] {
+        let mut m = header(VERSION, kind, len);
         m.resize(HEADER_LEN + usize::from(len), 0xFF);
         assert_eq!(
             error_of(&raw(&pc, &m)),
@@ -585,12 +662,12 @@ fn nonsense_and_oversized_input_is_turned_away() {
     }
     // Half a message, then nothing: closed at the deadline.
     let started = Instant::now();
-    assert!(raw(&pc, &header(1, 2, 60)).is_empty());
+    assert!(raw(&pc, &header(VERSION, 2, 60)).is_empty());
     assert!(started.elapsed() < Duration::from_secs(10));
     // A trickle does not stretch the deadline.
     let mut s = pc.connect();
     let started = Instant::now();
-    for byte in header(1, 2, 60).iter().cycle().take(50) {
+    for byte in header(VERSION, 2, 60).iter().cycle().take(50) {
         if s.write_all(&[*byte]).is_err() {
             break;
         }
@@ -605,11 +682,9 @@ fn nonsense_and_oversized_input_is_turned_away() {
     let replies = back.windows(4).filter(|w| *w == b"C2LN").count();
     assert!(replies <= 4, "{replies}");
     // And the server is none the worse.
-    let token = pc.paired();
+    let key = pc.paired();
     let mut buf = [0; MAX_REPLY];
-    assert!(Client::new(StdLink(pc.connect()), &mut buf)
-        .packages(&token, 0)
-        .is_ok());
+    assert!(pc.signed_in(&key, &mut buf).packages(0).is_ok());
 }
 
 #[test]
@@ -764,16 +839,16 @@ fn a_file_list_cannot_reach_outside_its_install() {
 #[ignore = "moves 220 MiB; a throughput measurement"]
 fn a_full_size_pack_arrives() {
     let pc = Pc::with("full", Limits::default(), [127, 0, 0, 0], 220 << 20);
-    let token = pc.paired();
+    let key = pc.paired();
     let mut buf = [0; MAX_REPLY];
-    let mut client = Client::new(StdLink(pc.connect()), &mut buf);
-    let (id, _) = find(&mut client, &token, PackageKind::N3dsPack);
+    let mut client = pc.signed_in(&key, &mut buf);
+    let (id, _) = find(&mut client, PackageKind::N3dsPack);
     let started = Instant::now();
-    let (_, size, hash) = files(&mut client, &token, id).remove(0);
+    let (_, size, hash) = files(&mut client, id).remove(0);
     println!("hashed in {:?}", started.elapsed());
     let started = Instant::now();
     let mut download = client
-        .download(&token, id, 0, size, hash, FileCheck::new())
+        .download(id, 0, size, hash, FileCheck::new())
         .expect("start");
     let mut piece = [0; 32 << 10];
     while download.read(&mut piece).expect("read") > 0 {}

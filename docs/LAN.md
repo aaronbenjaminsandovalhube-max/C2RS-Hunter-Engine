@@ -27,7 +27,11 @@ interrupted download continues where it left off. What is installed stays as it 
 has arrived and been checked, and saves are not touched.
 
 - Only your local network can reach it. VPNs, including Tailscale, are not offered.
-- The transfer is **not encrypted**. Use a network you trust.
+- A paired console only takes games and app updates from **your** PC: another device on the network cannot
+  pose as it.
+- The transfer is **not encrypted**: someone on your network can see which files are sent.
+- If a console says **This PC could not prove it is the one you paired with**, you picked another PC, or the
+  console has since paired with another one. **Pair again** with the code shown on the PC you mean to use.
 - Five wrong codes block a device until you press **Unblock**.
 - Allow the launcher through your firewall if asked: TCP 47624 and UDP 47625.
 
@@ -88,15 +92,17 @@ c2-formats = { path = "...", default-features = false, features = ["lan"] }  # a
    connect. Offer typing an address as well (TCP port `lan::PORT`): broadcasts do not always get through.
 2. **Connect** with TCP, set read and write timeouts, and implement `lan::Link` for the socket (`lan::StdLink`
    does it for `std::net::TcpStream`). `lan::Client::new` takes it and a 4096-byte buffer.
-3. **Pair** once: `client.pair(client_id, name, code)`. `client_id` is 16 random bytes made on first use.
-   Store it and the returned token. `ClientError::Refused` carries the reason and, for a wrong code, the tries
-   left.
-4. **List** with `client.packages(&token, start)`, following `next_start()`. Compare each `Package::identity`
-   with the app's (`PackIdentity::compare`), and look at `areas` and `target`: a matching fingerprint does not
-   mean a pack was cooked with every area, or for this console. `Unauthorized` means pair again.
-5. **Files:** `client.files(&token, package.id, start)`. Each has a path, a size and a SHA-256. A page borrows
-   the client's buffer, so copy what the download needs first.
-6. **Download** each file with `client.download(&token, id, index, size, sha256, FileCheck::new())`, call
+3. **Pair** once: `client.pair(client_id, name, code, &random)`. `client_id` is 16 random bytes made on first
+   use; `random` is 64 fresh bytes **from a secure generator** (see [Pairing](#pairing-and-limits)). Store the
+   client ID and the returned key, and never send or log the key. `ClientError::Refused` carries the reason
+   and, for a wrong code, the tries left.
+4. **On every new connection**, `client.authenticate(client_id, &key, nonce)` with 16 random bytes. It fails
+   with `Unproven` if the PC does not hold the key: take nothing from it. `Unauthorized` means pair again.
+5. **List** with `client.packages(start)`, following `next_start()`. Compare each `Package::identity` with the
+   app's (`PackIdentity::compare`), and look at `areas` and `target`: a matching fingerprint does not mean a
+   pack was cooked with every area, or for this console. Then `client.files(package.id, start)`: each file has
+   a path, a size and a SHA-256. A page borrows the client's buffer, so copy what the download needs first.
+6. **Download** each file with `client.download(id, index, size, sha256, FileCheck::new())`, call
    `read` with a buffer of about 32 KiB until it returns 0, then `finish()`.
    - Write to a temporary name and rename only after `finish()` succeeds. `HashMismatch`: delete it.
    - To resume, feed the part already on the card to a `FileCheck` and pass that instead.
@@ -120,12 +126,11 @@ until it is complete:
 - A build may only write the files its kind is made of: one `.c2pk`; `HUNTDAT/`, `FILES.TXT`, `INFO.TXT` and
   the app file; or `game/`, `balance.toml` and `offer-survival`. A Wii U install is refused if the folder holds
   another app, and a game download does not replace the app file of the running install.
-- The pairing (client ID, token, last address) is in `3ds/c2rs-link.txt`, `wiiu/c2rs-link.txt`, or
+- The pairing (client ID, key, last address) is in `3ds/c2rs-link.txt`, `wiiu/c2rs-link.txt`, or
   `c2rs-link.txt` in the Android app's files folder.
 
-Paths and folder names are checked by the decoder (relative, no `..`, nothing FAT or Windows reserves), so a
-host posing as the launcher cannot name a file outside the destination. A client still cannot tell that it is
-talking to the real launcher.
+Paths and folder names are checked by the decoder (relative, no `..`, nothing FAT or Windows reserves), so
+even the paired launcher cannot name a file outside the destination.
 
 ### App updates
 
@@ -144,7 +149,7 @@ The version is the text in the app's stamp, `C2RS-APP:<3ds|wiiu>:<version>;`. Th
 a build uses (unpacking a `.rpx`'s compressed sections) and writes `<built file>.version`; a build without that
 file is not offered.
 
-## Protocol, version 1
+## Protocol, version 2
 
 All integers are little-endian. `str` is a `u8` length and UTF-8; `str16` has a `u16` length.
 
@@ -153,7 +158,7 @@ Every message, TCP or UDP, starts with an 8-byte header:
 | Offset | Type | Field |
 |---|---|---|
 | 0 | `[u8; 4]` | `"C2LN"` |
-| 4 | `u8` | transfer protocol version, 1 |
+| 4 | `u8` | transfer protocol version, 2 |
 | 5 | `u8` | message kind |
 | 6 | `u16` | body length |
 
@@ -179,10 +184,15 @@ One reply per request; a connection takes any number in turn.
 | Kind | Request | Body | Reply |
 |---|---|---|---|
 | `0x01` | hello | empty | `0x81` server info |
-| `0x02` | pair | `[16]` client ID, `[4]` code (ASCII digits), `str` device name (≤ 32) | `0x82` `[32]` token |
-| `0x03` | list | `[32]` token, `u32` first entry | `0x83` package page |
-| `0x04` | files | `[32]` token, `[8]` package ID, `u32` first entry | `0x84` file page |
-| `0x05` | get | `[32]` token, `[8]` package ID, `u32` file number, `u64` offset, `[32]` the file's SHA-256 | `0x85` data |
+| `0x02` | pair | `[16]` client ID, `[32]` SPAKE2 share, `str` device name (≤ 32) | `0x82` `[32]` the launcher's share |
+| `0x06` | confirm | `[32]` the device's confirmation | `0x86` `[32]` the launcher's confirmation |
+| `0x07` | auth | `[16]` client ID, `[16]` device nonce | `0x87` `[16]` launcher nonce, `[32]` proof |
+| `0x03` | list \* | `u32` first entry | `0x83` package page \* |
+| `0x04` | files \* | `[8]` package ID, `u32` first entry | `0x84` file page \* |
+| `0x05` | get \* | `[8]` package ID, `u32` file number, `u64` offset, `[32]` the file's SHA-256 | `0x85` data \* |
+
+\* Ends in a 32-byte tag, counted in the body length ([Authentication](#authentication)). These need an
+`auth` on the same connection first. Errors carry no tag.
 
 A page is `u32` total, `u32` first, `u16` count, then `count` entries, each a `u16` length and that many bytes.
 A reader skips bytes after the fields it knows, so entries can grow. As many entries come as fit.
@@ -205,7 +215,7 @@ Kind `0xFF`: `u8` code, `u8` tries left (with code 6). The launcher closes the c
 |---|---|
 | 1 | other transfer protocol version |
 | 2 | malformed request |
-| 3 | not paired |
+| 3 | not paired, or a tag that does not match |
 | 4 | blocked |
 | 5 | pairing is not open (or the code expired) |
 | 6 | wrong code |
@@ -215,16 +225,39 @@ Kind `0xFF`: `u8` code, `u8` tries left (with code 6). The launcher closes the c
 
 ## Pairing and limits
 
-- A code lasts 5 minutes and pairs one device. The launcher stores only a hash of each token; a pairing lasts
-  until **Forget**.
+Pairing is SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)) on edwards25519 with SHA-256, HKDF and
+HMAC, in `c2_formats::net::lan::pake`; the curve arithmetic is `curve25519-dalek`'s. The code is never sent.
+Both ends come away with a 32-byte key. Recording the exchange reveals neither the code nor the key, and taking
+part without the code allows one guess per attempt. The device sends its confirmation first, so the launcher
+has counted a guess before it reveals whether it was right.
+
+- A device is A and the launcher B. A's identity is `"c2rs-lan-2 device"`, the client ID and the name as sent;
+  B's is `"c2rs-lan-2 launcher"`. `w` is SHA-512 of `"c2rs-lan-2 code"`, the client ID and the four ASCII
+  digits, reduced modulo the group order. The stored key is `HMAC(Ke, "c2rs-lan-2 pairing key")`.
+- The random bytes behind a share must be unguessable, or a recording gives the key away. The 3DS and Android
+  use the system's generator and refuse to pair without it. The Wii U offers apps none, so the app pools the
+  clock at each frame of its screens with the GamePad's sensor and stick readings.
+- A code lasts 5 minutes and pairs one device. A pairing lasts until **Forget**.
 - The fifth wrong code from a device (by address or client ID, counted across codes and restarts, cleared by a
   successful pairing) blocks it. A block closes pairing; the next code is new.
 - Ten wrong codes against one code, from any devices, also close pairing, so changing address and ID between
   tries buys nothing.
-- Paired and blocked devices are in `lan.toml` in the launcher's data folder. If it cannot be read, sharing
-  does not start.
+- Paired and blocked devices are in `lan.toml` in the launcher's data folder, with each paired device's key
+  (the file is readable by its owner only). If it cannot be read, sharing does not start.
 - 8 connections at once, 3 per address (a fourth replaces the oldest). An unpaired connection has 10 seconds per
   request and 4 requests; a paired one may idle for 2 minutes.
+
+## Authentication
+
+On each connection the device sends `auth` with a random nonce; the launcher answers with its own and
+`HMAC(key, "c2rs-lan-2 launcher" || client ID || device nonce || launcher nonce)`. A device that gets anything
+else asks nothing further. Both then take
+`HMAC(key, "c2rs-lan-2 session" || client ID || device nonce || launcher nonce)` as the connection's key.
+
+A tag is `HMAC(connection key, direction || number || header || body)`: direction is `"request"` or `"reply"`,
+number is a `u64` counting tagged messages that way from 0, and the header's length includes the tag. A message
+that was forged, changed, repeated or reordered fails it. File bytes carry no tag; they are checked against the
+SHA-256 from the tagged file list.
 
 ## What is shared, and with whom
 
@@ -240,9 +273,10 @@ Kind `0xFF`: `u8` code, `u8` tries left (with code 6). The launcher closes the c
   list, the `.wuhb` or `.rpx` named like the folder, and `INFO.TXT`; and for each Android package the launcher
   made, `files/game/`, `files/balance.toml` and `files/offer-survival` (not the APK). Saves and logs are never
   listed. Links are not followed. A request names a file by number, never by path.
-- **No encryption.** Someone who can capture traffic on the network can read the files, the code and the token.
-- **No proof of the PC's identity.** A device on the network posing as the launcher could offer a paired console
-  an app, which the console would run if the player picked it. Update only on a network you trust.
+- **No encryption.** Someone who can capture traffic on the network can read the file names and the files.
+- **What proves identity** is the key from pairing. Anyone who copies it from the console's SD card or from the
+  PC's `lan.toml` can pose as either to the other, until **Forget** and a new pairing. Someone who can disrupt
+  the network can still stop a transfer.
 
 ## Later
 

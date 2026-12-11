@@ -13,9 +13,12 @@ workspace = true
 default = ["std"]
 std = ["thiserror/std"]
 # The LAN transfer protocol and its client (`net::lan`).
-lan = ["dep:sha2"]
+lan = ["dep:sha2", "dep:curve25519-dalek", "dep:subtle"]
 
 [dependencies]
 thiserror = { version = "2", default-features = false }
 libm = "0.2"
 sha2 = { version = "0.11.1", default-features = false, optional = true }
+# Pairing's curve arithmetic (`net::lan::pake`).
+curve25519-dalek = { version = "5.1", default-features = false, optional = true }
+subtle = { version = "2.6", default-features = false, optional = true }

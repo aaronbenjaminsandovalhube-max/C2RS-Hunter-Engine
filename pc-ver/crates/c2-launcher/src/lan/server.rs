@@ -2,7 +2,8 @@
 //! discovery. Every peer is untrusted. Only addresses on the shared network
 //! are answered, replies carry a TTL of 1 so they cannot be routed beyond it,
 //! a request is read into a fixed buffer under a deadline, and nothing but
-//! `Hello` and `Pair` is answered without a paired device's token.
+//! `Hello`, pairing and a challenge is answered until the peer has sent a
+//! request tagged with a paired device's key.
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -12,20 +13,21 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use c2_formats::net::lan::auth::{launcher_proof, Side, TAG_LEN};
 use c2_formats::net::lan::{
-    is_discover, ErrorCode, FileEntry, PackageId, PageWriter, Reply, Request, ServerInfo, Token,
-    HEADER_LEN, MAX_REPLY, MAX_REQUEST, VERSION,
+    is_discover, ClientId, ErrorCode, FileEntry, Key, Nonce, PackageId, PageWriter, Reply, Request,
+    ServerInfo, Session, HEADER_LEN, MAX_REPLY, MAX_REQUEST, VERSION,
 };
 use c2_formats::net::PROTOCOL_VERSION;
 
 use super::catalog::Library;
 use super::interfaces::Subnet;
 use super::lock;
-use super::pairing::{Gate, Refusal};
+use super::pairing::{random, Attempt, Gate, Refusal};
 
 #[derive(Debug, Clone)]
 pub struct Limits {
-    /// How long a device that has not shown a token has for each request.
+    /// How long a device that has not shown its key has for each request.
     pub stranger_wait: Duration,
     /// The same for a paired device, which may be busy writing to its card.
     pub paired_wait: Duration,
@@ -33,7 +35,7 @@ pub struct Limits {
     pub send_wait: Duration,
     pub connections: usize,
     pub per_address: usize,
-    /// Requests without a token on one connection.
+    /// Requests without a tag on one connection.
     pub stranger_requests: u8,
 }
 
@@ -258,10 +260,21 @@ enum Next {
     Close,
 }
 
+/// A connection whose device has been sent a challenge.
+struct Device {
+    client: ClientId,
+    key: Key,
+    session: Session,
+}
+
 struct Connection<'a> {
     shared: &'a Shared,
     stream: TcpStream,
     peer: IpAddr,
+    /// A pairing waiting for its second half.
+    pairing: Option<Attempt>,
+    device: Option<Device>,
+    /// The device has sent a request tagged with its key.
     paired: bool,
     out: [u8; MAX_REPLY],
 }
@@ -277,6 +290,8 @@ impl<'a> Connection<'a> {
             shared,
             stream,
             peer,
+            pairing: None,
+            device: None,
             paired: false,
             out: [0; MAX_REPLY],
         })
@@ -305,6 +320,16 @@ impl<'a> Connection<'a> {
     fn send(&mut self, reply: Reply) -> io::Result<()> {
         let n = reply
             .encode(&mut self.out)
+            .ok_or_else(|| io::Error::other("reply too long"))?;
+        self.stream.write_all(&self.out[..n])
+    }
+
+    /// Sends the message in `out`, tagged.
+    fn send_tagged(&mut self, len: usize) -> io::Result<()> {
+        let n = self
+            .device
+            .as_mut()
+            .and_then(|d| d.session.seal(&mut self.out, len))
             .ok_or_else(|| io::Error::other("reply too long"))?;
         self.stream.write_all(&self.out[..n])
     }
@@ -349,22 +374,54 @@ impl<'a> Connection<'a> {
             }
             let mut body = [0; MAX_REQUEST];
             self.receive(&mut body[..len], deadline)?;
-            let Some(request) = Request::decode(kind, &body[..len]) else {
-                self.refuse(ErrorCode::Malformed)?;
-                break;
-            };
-            if matches!(request, Request::Hello | Request::Pair { .. }) {
+            let mut body = &body[..len];
+            if Request::is_tagged(kind) {
+                match self.check_tag(&head, body) {
+                    Ok(len) => body = &body[..len],
+                    Err(why) => {
+                        self.refuse(why)?;
+                        break;
+                    }
+                }
+            } else {
                 if stranger_requests == 0 {
                     break;
                 }
                 stranger_requests -= 1;
             }
+            let Some(request) = Request::decode(kind, body) else {
+                self.refuse(ErrorCode::Malformed)?;
+                break;
+            };
             if self.answer(request)? == Next::Close {
                 break;
             }
         }
         // Let the reply arrive before the socket goes.
         self.stream.shutdown(Shutdown::Write)
+    }
+
+    /// Whether a request is from the device this connection challenged, and
+    /// that device is still welcome: its length without the tag.
+    fn check_tag(&mut self, head: &[u8; HEADER_LEN], body: &[u8]) -> Result<usize, ErrorCode> {
+        let device = self.device.as_mut().ok_or(ErrorCode::Unauthorized)?;
+        let len = device
+            .session
+            .open(head, body)
+            .ok_or(ErrorCode::Unauthorized)?;
+        self.welcome()?;
+        self.paired = true;
+        Ok(len)
+    }
+
+    /// The device has not been forgotten, blocked or paired anew since the
+    /// connection began.
+    fn welcome(&self) -> Result<(), ErrorCode> {
+        let device = self.device.as_ref().ok_or(ErrorCode::Unauthorized)?;
+        let key = lock(&self.shared.gate).key_for(self.peer, &device.client)?;
+        (key == device.key)
+            .then_some(())
+            .ok_or(ErrorCode::Unauthorized)
     }
 
     fn answer(&mut self, request: Request) -> io::Result<Next> {
@@ -374,46 +431,75 @@ impl<'a> Connection<'a> {
                 self.send(Reply::Server(shared.info()))?;
                 Ok(Next::Go)
             }
-            Request::Pair { client, code, name } => {
-                let paired =
-                    lock(&self.shared.gate).pair(Instant::now(), self.peer, client, name, code);
-                match paired {
-                    Ok(token) => {
-                        self.send(Reply::Paired(token))?;
+            Request::Pair {
+                client,
+                share,
+                name,
+            } => {
+                let started = lock(&self.shared.gate).start_pairing(
+                    Instant::now(),
+                    self.peer,
+                    client,
+                    name,
+                    &share,
+                );
+                match started {
+                    Ok((attempt, share)) => {
+                        self.pairing = Some(attempt);
+                        self.send(Reply::PairShare(share))?;
                         Ok(Next::Go)
                     }
                     Err(why) => self.refuse(why),
                 }
             }
-            Request::List { token, start } => match self.allowed(&token) {
-                Ok(()) => self.list(start),
-                Err(why) => self.refuse(why),
-            },
-            Request::Files {
-                token,
-                package,
-                start,
-            } => match self.allowed(&token) {
-                Ok(()) => self.files(package, start),
-                Err(why) => self.refuse(why),
-            },
+            Request::Confirm { confirm } => {
+                let Some(attempt) = self.pairing.take() else {
+                    return self.refuse(ErrorCode::Malformed);
+                };
+                let done = lock(&self.shared.gate).confirm_pairing(
+                    Instant::now(),
+                    self.peer,
+                    attempt,
+                    &confirm,
+                );
+                match done {
+                    Ok(confirm) => {
+                        self.send(Reply::Paired(confirm))?;
+                        Ok(Next::Go)
+                    }
+                    Err(why) => self.refuse(why),
+                }
+            }
+            Request::Auth { client, nonce } => self.challenge(client, nonce),
+            Request::List { start } => self.list(start),
+            Request::Files { package, start } => self.files(package, start),
             Request::Get {
-                token,
                 package,
                 file,
                 offset,
                 sha256,
-            } => match self.allowed(&token) {
-                Ok(()) => self.get(&token, package, file, offset, sha256),
-                Err(why) => self.refuse(why),
-            },
+            } => self.get(package, file, offset, sha256),
         }
     }
 
-    fn allowed(&mut self, token: &Token) -> Result<(), ErrorCode> {
-        lock(&self.shared.gate).check(self.peer, token)?;
-        self.paired = true;
-        Ok(())
+    /// Shows a device that this is the launcher it paired with.
+    fn challenge(&mut self, client: ClientId, theirs: Nonce) -> io::Result<Next> {
+        let key = lock(&self.shared.gate).key_for(self.peer, &client);
+        let key = match key {
+            Ok(key) => key,
+            Err(why) => return self.refuse(why),
+        };
+        let Ok(nonce) = random::<16>() else {
+            return self.refuse(ErrorCode::Failed);
+        };
+        let proof = launcher_proof(&key, &client, &theirs, &nonce);
+        self.device = Some(Device {
+            client,
+            key,
+            session: Session::new(&key, &client, &theirs, &nonce, Side::Launcher),
+        });
+        self.send(Reply::Challenge { nonce, proof })?;
+        Ok(Next::Go)
     }
 
     fn list(&mut self, start: u32) -> io::Result<Next> {
@@ -428,7 +514,8 @@ impl<'a> Connection<'a> {
         if start > total {
             return self.refuse(ErrorCode::NotFound);
         }
-        let Some(mut page) = PageWriter::packages(&mut self.out, total, start) else {
+        let room = &mut self.out[..MAX_REPLY - TAG_LEN];
+        let Some(mut page) = PageWriter::packages(room, total, start) else {
             return self.refuse(ErrorCode::Failed);
         };
         for build in &builds[start as usize..] {
@@ -437,7 +524,7 @@ impl<'a> Connection<'a> {
             }
         }
         let n = page.finish();
-        self.stream.write_all(&self.out[..n])?;
+        self.send_tagged(n)?;
         Ok(Next::Go)
     }
 
@@ -450,7 +537,8 @@ impl<'a> Connection<'a> {
         if start > total {
             return self.refuse(ErrorCode::NotFound);
         }
-        let Some(mut page) = PageWriter::files(&mut self.out, total, start) else {
+        let room = &mut self.out[..MAX_REPLY - TAG_LEN];
+        let Some(mut page) = PageWriter::files(room, total, start) else {
             return self.refuse(ErrorCode::Failed);
         };
         let mut failed = false;
@@ -473,13 +561,12 @@ impl<'a> Connection<'a> {
         if failed {
             return self.refuse(ErrorCode::Failed);
         }
-        self.stream.write_all(&self.out[..n])?;
+        self.send_tagged(n)?;
         Ok(Next::Go)
     }
 
     fn get(
         &mut self,
-        token: &Token,
         package: PackageId,
         file: u32,
         offset: u64,
@@ -507,10 +594,14 @@ impl<'a> Connection<'a> {
             return self.refuse(ErrorCode::Failed);
         };
         let mut left = size - offset;
-        self.send(Reply::Data {
+        let header = Reply::Data {
             offset,
             length: left,
-        })?;
+        };
+        let n = header
+            .encode(&mut self.out)
+            .ok_or_else(|| io::Error::other("reply too long"))?;
+        self.send_tagged(n)?;
         let mut piece = vec![0; 64 << 10];
         let mut sent = 0u32;
         while left > 0 {
@@ -522,7 +613,7 @@ impl<'a> Connection<'a> {
             }
             // A device forgotten or blocked mid-file gets no more of it.
             sent = sent.wrapping_add(1);
-            if sent.is_multiple_of(16) && lock(&shared.gate).check(self.peer, token).is_err() {
+            if sent.is_multiple_of(16) && self.welcome().is_err() {
                 return Ok(Next::Close);
             }
             self.stream.write_all(&piece[..want])?;

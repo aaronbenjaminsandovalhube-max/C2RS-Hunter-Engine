@@ -11,6 +11,7 @@ use c2_core::from_pc::{
     Target, View, KEY_COLUMNS,
 };
 use c2_formats::net::app::{AppForm, STAMP_WIIU};
+use c2_formats::net::lan::auth::Entropy;
 use c2_formats::net::lan::{decode_announce, encode_discover, DISCOVERY_PORT, DISCOVER_LEN};
 
 use crate::dhc_look::Theme;
@@ -39,6 +40,7 @@ extern "C" {
     fn c2_net_udp_recv(fd: i32, out: *mut u8, size: u32, from_ip: *mut u32) -> i32;
     fn c2_time_ms() -> u64;
     fn c2_time_ticks() -> u64;
+    fn c2_noise(out: *mut u8, size: u32) -> u32;
     fn c2_sleep_ms(ms: u32);
     fn c2_screen_pixels(
         surface: u32,
@@ -353,6 +355,8 @@ fn draw(canvas: &mut Canvas, font: &Font, view: &View) -> Buttons {
 }
 
 struct WiiU {
+    /// Random numbers, stirred on every frame of the screens.
+    entropy: Entropy,
     card: SdCard,
     stop: Rc<Stop>,
     font: Font,
@@ -362,6 +366,14 @@ struct WiiU {
 }
 
 impl WiiU {
+    fn stir(&mut self) {
+        let mut noise = [0u8; 256];
+        let n = unsafe { c2_noise(noise.as_mut_ptr(), noise.len() as u32) } as usize;
+        self.entropy.stir(&noise[..n.min(noise.len())]);
+        // The clock alone still counts if the reading did not fit.
+        self.entropy.stir(&unsafe { c2_time_ticks() }.to_le_bytes());
+    }
+
     /// Redraws both displays if the view changed; whether it did.
     fn render(&mut self, view: &View) -> bool {
         if self.shown.as_ref() == Some(view) {
@@ -470,15 +482,10 @@ impl Platform for WiiU {
         })
     }
 
-    fn random(&mut self, out: &mut [u8]) {
-        // The client ID only has to differ between consoles.
-        let mut x = unsafe { c2_time_ticks() } | 1;
-        for byte in out {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            *byte = (x >> 32) as u8;
-        }
+    fn random(&mut self, out: &mut [u8]) -> bool {
+        self.stir();
+        self.entropy.fill(out);
+        true
     }
 
     fn frame(&mut self, view: &View) -> Option<Input> {
@@ -490,6 +497,7 @@ impl Platform for WiiU {
             return None;
         }
         let (bits, touch) = read_input();
+        self.stir();
         if let Some((x, y)) = touch {
             return self
                 .buttons
@@ -517,6 +525,7 @@ impl Platform for WiiU {
             .is_none_or(|s| s.title != view.title || s.lines.first() != view.lines.first());
         if (new_screen || now().wrapping_sub(self.drawn_at) > REDRAW_MS) && self.render(view) {
             unsafe { c2_screen_show(1) };
+            self.stir();
         }
         !self.stop.poll()
     }
@@ -651,6 +660,7 @@ pub extern "C" fn c2_get_game(
         ),
     };
     let mut device = WiiU {
+        entropy: Entropy::default(),
         card: SdCard,
         stop: Rc::default(),
         font: Font::new(font),

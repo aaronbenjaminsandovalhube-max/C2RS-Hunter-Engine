@@ -6,14 +6,20 @@
 //! connection over a [`Link`] the platform provides, in buffers the caller
 //! owns; the launcher decodes [`Request`]s and encodes the replies.
 //!
-//! Everything read from the network is treated as hostile on both ends: a
-//! client cannot tell the real launcher from another host that answered its
-//! discovery, so file and folder names are checked here
-//! ([`is_safe_path`], [`is_safe_name`]) before a client ever sees them.
+//! Pairing leaves both ends with a key ([`pake`]), and every connection after
+//! that proves each side holds it ([`auth`]), so a client can tell the paired
+//! launcher from another host that answered its discovery.
+//!
+//! Everything read from the network is still treated as hostile on both ends:
+//! file and folder names are checked here ([`is_safe_path`], [`is_safe_name`])
+//! before a client ever sees them.
 
+pub mod auth;
 mod client;
+pub mod pake;
 mod wire;
 
+pub use auth::{Key, Nonce, Session};
 #[cfg(feature = "std")]
 pub use client::StdLink;
 pub use client::{Client, ClientError, Download, FileCheck, Link};
@@ -26,7 +32,7 @@ pub use wire::{
 /// separate from [`PROTOCOL_VERSION`](super::PROTOCOL_VERSION) (gameplay and
 /// fingerprint rules) on purpose: an out-of-date console app has to be able
 /// to talk to a newer launcher to receive the update.
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 /// The launcher's TCP port, which a manually entered address uses.
 pub const PORT: u16 = 47_624;
@@ -45,7 +51,6 @@ pub const MAX_REPLY: usize = 4096;
 pub const DISCOVER_LEN: usize = 64;
 
 pub const CODE_LEN: usize = 4;
-pub const TOKEN_LEN: usize = 32;
 pub const CLIENT_ID_LEN: usize = 16;
 pub const PACKAGE_ID_LEN: usize = 8;
 
@@ -59,9 +64,6 @@ pub const MAX_TARGET: usize = 8;
 /// The longest file path within a build, in bytes.
 pub const MAX_PATH: usize = 200;
 
-/// What a paired device sends with every request. It is a secret: store it
-/// with the device's settings and send it only to the launcher.
-pub type Token = [u8; TOKEN_LEN];
 /// A device's own random name for itself, made once and stored, so the
 /// launcher can recognise it when its address changes.
 pub type ClientId = [u8; CLIENT_ID_LEN];

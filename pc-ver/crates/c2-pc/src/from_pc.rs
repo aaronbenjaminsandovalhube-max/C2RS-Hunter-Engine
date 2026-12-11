@@ -86,19 +86,11 @@ impl Platform for Worker {
         )
     }
 
-    fn random(&mut self, out: &mut [u8]) {
+    fn random(&mut self, out: &mut [u8]) -> bool {
         use std::io::Read as _;
-        let read = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(out));
-        if read.is_err() {
-            // The client ID only has to differ between devices.
-            use std::hash::{BuildHasher as _, Hasher as _};
-            for chunk in out.chunks_mut(8) {
-                let seed = std::collections::hash_map::RandomState::new()
-                    .build_hasher()
-                    .finish();
-                chunk.copy_from_slice(&seed.to_le_bytes()[..chunk.len()]);
-            }
-        }
+        std::fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(out))
+            .is_ok()
     }
 
     fn frame(&mut self, view: &View) -> Option<Press> {

@@ -1,11 +1,11 @@
-//! What a device remembers about the PC: its own random name, the token
-//! pairing gave it, and the address that last worked. A small text file; the
-//! token in it is a secret, so it is never shown or logged.
+//! What a device remembers about the PC: its own random name, the key
+//! pairing agreed on, and the address that last worked. A small text file;
+//! the key in it is a secret, so it is never shown or logged.
 
 use alloc::{format, string::String, vec::Vec};
 use core::fmt::{self, Write as _};
 
-use c2_formats::net::lan::{ClientId, Token, PORT};
+use c2_formats::net::lan::{ClientId, Key, PORT};
 
 use super::{Card, Kind};
 
@@ -58,7 +58,8 @@ impl fmt::Display for Address {
 pub(crate) struct Pairing {
     /// Made once, on first use.
     pub client: ClientId,
-    pub token: Option<Token>,
+    /// `None`: not paired.
+    pub key: Option<Key>,
     pub address: Option<Address>,
 }
 
@@ -75,7 +76,7 @@ impl Pairing {
         };
         Some(Self {
             client: unhex(value("client")?)?,
-            token: value("token").and_then(unhex),
+            key: value("key").and_then(unhex),
             address: value("address").and_then(Address::parse),
         })
     }
@@ -83,9 +84,9 @@ impl Pairing {
     fn text(&self) -> String {
         let mut out = String::from("client = ");
         hex(&mut out, &self.client);
-        if let Some(t) = &self.token {
-            out.push_str("\ntoken = ");
-            hex(&mut out, t);
+        if let Some(k) = &self.key {
+            out.push_str("\nkey = ");
+            hex(&mut out, k);
         }
         if let Some(a) = self.address {
             let _ = write!(out, "\naddress = {a}");
@@ -105,7 +106,7 @@ impl Pairing {
             random(&mut client);
             Self {
                 client,
-                token: None,
+                key: None,
                 address: None,
             }
         })
@@ -203,17 +204,17 @@ mod tests {
     fn a_pairing_reads_back() {
         let p = Pairing {
             client: [0xab; 16],
-            token: Some([7; 32]),
+            key: Some([7; 32]),
             address: Address::parse("10.1.2.3"),
         };
         assert_eq!(Pairing::parse(&p.text()), Some(p));
         let unpaired = Pairing {
-            token: None,
+            key: None,
             address: None,
             ..p
         };
         assert_eq!(Pairing::parse(&unpaired.text()), Some(unpaired));
         assert_eq!(Pairing::parse("client = 12\n"), None);
-        assert_eq!(Pairing::parse("token = 00\n"), None);
+        assert_eq!(Pairing::parse("key = 00\n"), None);
     }
 }

@@ -217,6 +217,18 @@ void c2_screen_show(uint32_t drawn) {
     if (!lifecycle_exiting) menu_screen_present(&get_screen);
 }
 uint32_t c2_screen_running(void) { return (uint32_t)app_running(); }
+/* The GamePad's last reading: its motion sensors and sticks are never still. */
+static VPADStatus pad_sample;
+/* What no one else can guess, for the random numbers pairing needs (this
+ * system offers apps no generator): that reading and the clock. Returns how
+ * many bytes. */
+uint32_t c2_noise(uint8_t *out, uint32_t size) {
+    uint64_t ticks = (uint64_t)OSGetTime();
+    if (size < sizeof(ticks) + sizeof(pad_sample)) return 0;
+    memcpy(out, &ticks, sizeof(ticks));
+    memcpy(out + sizeof(ticks), &pad_sample, sizeof(pad_sample));
+    return sizeof(ticks) + sizeof(pad_sample);
+}
 /* Newly pressed MENU_* buttons, from what is held (this is not called every
  * frame), and bit 31 with a new GamePad touch at x, y (854x480). */
 uint32_t c2_screen_input(float *x, float *y) {
@@ -225,6 +237,7 @@ uint32_t c2_screen_input(float *x, float *y) {
     uint32_t buttons = 0;
     VPADStatus v = {0}; VPADReadError verr = VPAD_READ_NO_SAMPLES;
     if (VPADRead(VPAD_CHAN_0, &v, 1, &verr) > 0) {
+        pad_sample = v;
         uint32_t held = vpad_menu_buttons(v.hold);
         buttons |= held & ~vpad_before;
         vpad_before = held;

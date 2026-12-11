@@ -101,13 +101,32 @@ fn unused_name(file: &Path) -> PathBuf {
 /// Writes `file` so that it holds its old content or all of `bytes`. A
 /// linked file stays a link: what it points to is replaced.
 pub(crate) fn replace(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_whole(file, bytes, false)
+}
+
+/// [`replace`] for a file holding secrets: only its owner can read it. On
+/// Windows it has the folder's permissions, which are the user's own.
+pub(crate) fn replace_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_whole(file, bytes, true)
+}
+
+fn write_whole(file: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let temporary = file.with_extension(format!("tmp-{}", std::process::id()));
     let write = || {
-        let mut f = std::fs::File::create(&temporary)?;
+        let mut options = std::fs::File::options();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        if private {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let mut f = options.open(&temporary)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         std::fs::rename(&temporary, &file)

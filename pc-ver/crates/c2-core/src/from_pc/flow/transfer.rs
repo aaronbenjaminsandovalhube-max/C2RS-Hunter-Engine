@@ -3,15 +3,15 @@
 
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{Client, ClientError, FileCheck, Link, Token, MAX_REPLY};
+use c2_formats::net::lan::{Client, ClientError, FileCheck, Link, MAX_REPLY};
 
 use super::super::install::{self, Fetch, Plan, Work};
 use super::super::pairing::Address;
-use super::super::remote::{self, file_len, mb, Build, Fail};
+use super::super::remote::{self, file_len, mb, Build, Credentials, Fail};
 use super::super::target::Target;
 use super::super::view::View;
 use super::super::{Card, Platform};
-use super::connected;
+use super::{nonce, signed_in};
 
 /// What a download and a hash read at a time: small enough for an Old 3DS.
 const CHUNK: usize = 32 << 10;
@@ -49,15 +49,15 @@ impl<P: Platform> Work for Screen<'_, P> {
 pub(super) fn install<P: Platform>(
     p: &mut P,
     target: &Target,
-    token: Token,
+    who: Credentials,
     at: Address,
     build: &Build,
     limit: usize,
 ) -> Result<Option<String>, Fail> {
     // The launcher hashes the files before it first lists them.
     let waiting = "The PC is checking the files...";
-    let mut files = connected(p, at, waiting, |p, c| {
-        remote::files(c, &token, build, limit, &mut |_| {
+    let mut files = signed_in(p, at, who, waiting, |p, c| {
+        remote::files(c, build, limit, &mut |_| {
             p.working(&View::new(waiting).button(STOP))
         })
     })?;
@@ -67,7 +67,7 @@ pub(super) fn install<P: Platform>(
     let mut buf: Vec<u8> = alloc::vec![0; CHUNK];
     let title = build.title.as_str();
     let plan = install::plan(&mut Screen { p, title }, target, build, &files, &mut buf)?;
-    download(&mut Screen { p, title }, at, token, build, &plan, &mut buf)?;
+    download(&mut Screen { p, title }, at, who, build, &plan, &mut buf)?;
     // No stopping from here: the moves are quick, and finished by `recover`
     // if the power goes.
     p.working(&View::new(title).line("Installing..."));
@@ -108,7 +108,7 @@ fn on_card<P: Platform>(
 fn download<P: Platform>(
     w: &mut Screen<P>,
     at: Address,
-    token: Token,
+    who: Credentials,
     build: &Build,
     plan: &Plan,
     buf: &mut [u8],
@@ -144,11 +144,24 @@ fn download<P: Platform>(
             }
         };
         let mut client = Client::new(link, &mut message);
+        let nonce = nonce(w.p)?;
+        if let Err(e) = client.authenticate(who.client, &who.key, nonce) {
+            let e = Fail::from(e);
+            if !w.step("Connecting again...", done + before, total) {
+                return Err(Fail::Cancelled);
+            }
+            drops += 1;
+            if e != Fail::Lost || drops >= TRIES {
+                return Err(e);
+            }
+            ready = Some(check);
+            continue;
+        }
         let mut check = Some(check);
         // As many files as the connection lasts for.
         while let (Some(have), Some(file)) = (check.take(), plan.fetch.get(next)) {
             let at = (done, total);
-            match receive(w, &mut client, &token, build, plan, file, have, at, buf) {
+            match receive(w, &mut client, build, plan, file, have, at, buf) {
                 Ok(()) => {
                     done += file.size;
                     next += 1;
@@ -192,7 +205,6 @@ fn download<P: Platform>(
 fn receive<P: Platform, L: Link>(
     w: &mut Screen<P>,
     client: &mut Client<L>,
-    token: &Token,
     build: &Build,
     plan: &Plan,
     file: &Fetch,
@@ -211,7 +223,7 @@ fn receive<P: Platform, L: Link>(
             Fail::Cancelled
         }
     };
-    let started = client.download(token, build.id, file.number, file.size, file.sha256, have);
+    let started = client.download(build.id, file.number, file.size, file.sha256, have);
     let mut download = match started {
         Ok(d) => d,
         Err(e) => return Err(stopped(w, e.into())),

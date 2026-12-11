@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::net::lan::auth::TAG_LEN;
 use crate::net::lan::{MAX_REPLY, MAX_REQUEST};
 use alloc::vec::Vec;
 
@@ -10,25 +11,25 @@ fn split(message: &[u8]) -> (u8, &[u8]) {
     (kind, &message[HEADER_LEN..])
 }
 
-fn requests() -> [Request<'static>; 5] {
+fn requests() -> [Request<'static>; 7] {
     [
         Request::Hello,
         Request::Pair {
             client: [1; 16],
-            code: *b"0427",
+            share: [2; 32],
             name: "abcdefghijklmnopqrstuvwxyz012345",
         },
-        Request::List {
-            token: [2; 32],
-            start: 7,
+        Request::Confirm { confirm: [3; 32] },
+        Request::Auth {
+            client: [4; 16],
+            nonce: [5; 16],
         },
+        Request::List { start: 7 },
         Request::Files {
-            token: [3; 32],
             package: [4; 8],
             start: u32::MAX,
         },
         Request::Get {
-            token: [5; 32],
             package: [6; 8],
             file: 9,
             offset: u64::MAX,
@@ -42,8 +43,9 @@ fn requests_read_back_and_fit_the_limit() {
     for r in requests() {
         let mut b = [0; MAX_REPLY];
         let n = r.encode(&mut b).unwrap();
-        assert!(n <= HEADER_LEN + MAX_REQUEST, "{r:?}");
         let (kind, body) = split(&b[..n]);
+        let tag = if Request::is_tagged(kind) { TAG_LEN } else { 0 };
+        assert!(n + tag <= HEADER_LEN + MAX_REQUEST, "{r:?}");
         assert_eq!(Request::decode(kind, body), Some(r));
     }
 }
@@ -61,19 +63,16 @@ fn short_long_and_wrong_requests_are_refused() {
         longer.push(0);
         assert_eq!(Request::decode(kind, &longer), None, "{r:?} with a tail");
     }
-    // A code that is not digits, a name that is not UTF-8, an unknown kind.
-    let mut pair = [0u8; 16 + 4 + 2];
-    pair[16..20].copy_from_slice(b"12a4");
-    assert_eq!(Request::decode(PAIR, &pair[..21]), None);
-    pair[16..20].copy_from_slice(b"1234");
-    pair[20] = 1;
-    pair[21] = 0xFF;
+    // A name that is not UTF-8, an unknown kind.
+    let mut pair = [0u8; 16 + 32 + 2];
+    pair[48] = 1;
+    pair[49] = 0xFF;
     assert_eq!(Request::decode(PAIR, &pair), None);
     assert_eq!(Request::decode(0x42, &[]), None);
     // A name longer than allowed does not encode.
     let long = Request::Pair {
         client: [0; 16],
-        code: *b"0000",
+        share: [0; 32],
         name: "abcdefghijklmnopqrstuvwxyz0123456",
     };
     assert_eq!(long.encode(&mut [0; MAX_REPLY]), None);
@@ -241,7 +240,12 @@ fn damaged_replies_are_refused_without_panicking() {
 #[test]
 fn plain_replies_read_back() {
     for reply in [
+        Reply::PairShare([2; 32]),
         Reply::Paired([3; 32]),
+        Reply::Challenge {
+            nonce: [4; 16],
+            proof: [5; 32],
+        },
         Reply::Data {
             offset: 5,
             length: u64::MAX,

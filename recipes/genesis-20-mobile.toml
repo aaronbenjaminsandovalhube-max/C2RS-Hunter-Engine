@@ -49,8 +49,8 @@ weapons = [
 
 [[standalones]]
 id = "genesis-redux-2-0"
-credit = ""
-url = ""
+credit = "SaurianTarget"
+url = "https://www.moddb.com/mods/carnivores-genesis/downloads/carnivores-genesis-redux-beta-20"
 folder = "genesis-redux-2.0"
 
 [standalones.files]

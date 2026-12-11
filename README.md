@@ -24,7 +24,7 @@ You need your own copy of Carnivores 2. This project contains **no game files an
    or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar).
 2. Extract the **whole archive** into a writable folder and keep its files together.
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
-4. Press **+ New**, name the instance, choose your own game folder on its **Base game** page (the one that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
+4. Press **+ New**, name the instance, choose your own game folder on the **Base game** page (the folder that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
 
 If a hunt cannot start, the game reports why instead of closing.
 
@@ -38,7 +38,7 @@ To build from source, install stable Rust and run `cargo run --release -p c2-lau
 
 Carnivores Classic is one of my favourite games. I grew up with it, and the tense feeling of hunting while possibly being hunted has stayed with me. This project is my way of showing how much I admire the game and the community that has kept it alive for over twenty-five years.
 
-The goal is to make the game **more accessible while staying faithful to it**. The original behaviour is the vision: any difference is either a bug or a documented choice ([`docs/DECISIONS.md`](docs/DECISIONS.md)), never a quiet "improvement". If you want a fully modernized Carnivores, check out [Carnis](https://cce.carnivoressaga.com).
+The goal is to make the game **more accessible while staying faithful to it**. The original behaviour is the vision: any difference is either a bug or a documented choice ([`docs/DECISIONS.md`](docs/DECISIONS.md)), never a quiet "improvement". If you want a fully modernized Carnivores, check out [Carnis](https://cce.carnivoressaga.com) (Carnis and C2RS are not affiliated)
 
 The project also explores what AI can do when adapting code to very different systems, from the original C++ to the 3DS's PICA200 GPU and the Wii U's PowerPC CPU. Much of the work was done together with Claude and ChatGPT.
 

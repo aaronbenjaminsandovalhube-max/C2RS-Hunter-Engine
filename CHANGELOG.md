@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.10.1 — DRAFT (unreleased; date on release)
+## 0.10.1 — 2026-12-11 (draft, unreleased)
 
 A quick follow-up to 0.10.0: recipe variant cards now cook for the 3DS and Wii U, both consoles get a
 **Show shadows** setting, the graphics libraries move to wgpu 31, and the recipes gain mandatory credits
@@ -33,6 +33,14 @@ and download links, with a GitHub Pages site built from them. Notes: `docs/relea
 - PC and Android: graphics libraries updated to wgpu 31, eframe 0.38 and naga 31.
 - README platform status updated: Windows is no longer marked experimental; the 3DS, Wii U and Android
   descriptions match the current builds.
+
+### Fixed
+
+- PC and Android: the hunt menu's account line showed the whole account and never changed while you picked.
+  It now shows the points left, and the phone setup line leads with the live balance.
+- PC and Android: in the preparation carousel, dinosaurs, maps and guns the points left can't pay are greyed
+  out with a grey gradient and a "NOT ENOUGH POINTS" tag. Picked items stay selectable so they can be dropped,
+  and recipes that price everything at 0 grey nothing.
 
 ### Removed
 

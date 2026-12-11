@@ -133,7 +133,7 @@ not averages; the details are in [Hardware results](#hardware-results-2026-11-08
 | Game / pack | Check | Memory (o3ds) | Survival | Old 3DS fps |
 |---|---|---|---|---|
 | Carnivores 2 + Android (`c2-android`) | ok | costliest picks don't fit together | yes | 30 |
-| Carnivores 2 + every add-on (`c2-everything`) | ok | costliest picks don't fit together | yes | to measure |
+| Carnivores 2 + tested add-ons modpack (`c2-everything`) | ok | costliest picks don't fit together | yes | to measure |
 | Dinosaur Hunter APK (`c2-apk`) | ok | costliest picks don't fit together | yes | 30–31 |
 | Ice Age + Android (`ice-age-android`) | ok | fits | yes | 26–30 |
 | Ice Age APK (`ice-age-apk`) | ok | fits | yes | 30–45 |
@@ -209,7 +209,7 @@ What the readings show:
 
 ### Per game
 
-**Carnivores 2 + every add-on (`c2-everything`).** Passes the check since the roamer fix. The
+**Carnivores 2 + tested add-ons modpack (`c2-everything`).** Passes the check since the roamer fix. The
 35 earlier findings were the picked add-on roamers on each area.
 
 **Reborn.** Passes the check. The costliest picks don't fit together.

@@ -582,7 +582,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "c2-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "ab_glyph",
  "c2-formats",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "c2-formats"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "curve25519-dalek",
  "libm",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "c2-launcher"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "c2-core",
  "c2-formats",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "c2-mods"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "c2-core",
  "c2-formats",
@@ -645,14 +645,14 @@ dependencies = [
 
 [[package]]
 name = "c2-pad"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "gilrs",
 ]
 
 [[package]]
 name = "c2-parity"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "c2-pc"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "android-activity",
  "anyhow",
@@ -690,11 +690,11 @@ dependencies = [
 
 [[package]]
 name = "c2-platform"
-version = "0.10.0"
+version = "0.10.1"
 
 [[package]]
 name = "c2-regress"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "c2-testkit"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "c2-mods",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "c2-vfs"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "c2-formats",
  "thiserror 2.0.21",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "c2-vr"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "ash",

@@ -5,7 +5,13 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.10.0
+## Current milestone: v0.10.1 (unreleased)
+
+v0.10.1 cooks recipe variant cards for the 3DS and Wii U, adds their Show shadows setting, makes the hunt menu show
+the points left and grey out what you can't afford, requires credits and links in recipes, and moves PC and
+Android to wgpu 31 ([v0.10.1 draft notes](releases/v0.10.1.md)).
+
+### v0.10.0
 
 v0.10.0 sends built games and console app updates from the PC launcher to the 3DS, Wii U and Android over
 the local network, adds the original game's object and animal shadows, sun flash and health bar, honours more

@@ -82,6 +82,7 @@ impl Frame {
                 format: DEPTH_FORMAT,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
             .create_view(&Default::default());
         Self { size, depth }
@@ -134,7 +135,7 @@ fn surface_config(
     let caps = surface.get_capabilities(adapter);
     let wanted = |f: &&wgpu::TextureFormat| match format {
         Some(want) => **f == want,
-        None => !f.is_srgb(),
+        None => !f.has_srgb_suffix(),
     };
     if let Some(f) = caps.formats.iter().find(wanted) {
         config.format = *f;
@@ -273,6 +274,7 @@ impl Gpu {
                 format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             },
             wgpu::util::TextureDataOrder::LayerMajor,
             &bytes,
@@ -304,6 +306,7 @@ impl Gpu {
             format: color_format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let max_layers = device.limits().max_texture_array_layers;
         Ok((
@@ -426,6 +429,7 @@ impl Gpu {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         for (i, data) in layers.iter().take(n as usize).enumerate() {
             let mut level: std::borrow::Cow<[u8]> = (*data).into();

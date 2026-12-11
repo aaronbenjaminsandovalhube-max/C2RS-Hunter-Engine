@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use c2_core::area::{cell_flags, Area, Placement, MIN_TERRAIN_LIGHT, NO_WATER};
-use c2_core::dino::{pose, Species};
+use c2_core::dino::{pose, reach, Species};
 use c2_core::effects::Effects;
 use c2_core::game::Hunt;
 use c2_core::model::{
@@ -95,22 +95,31 @@ struct Model {
 
 /// Face corners of `p` (in its face order) posed at `pos` (or its rest
 /// pose), with `lights` (4 per vertex) as signed bytes.
-fn corners(p: &PreparedModel, pos: Option<&[[f32; 3]]>, lights: &[[f32; 4]]) -> Vec<Vertex> {
+fn face_corners<'a>(
+    p: &'a PreparedModel,
+    pos: Option<&'a [[f32; 3]]>,
+    lights: &'a [[f32; 4]],
+) -> impl Iterator<Item = Vertex> + 'a {
     let pos = pos.unwrap_or(&p.positions);
-    let mut out = Vec::with_capacity(p.faces.len() * 3);
-    for f in &p.faces {
-        for k in 0..3 {
+    p.faces.iter().flat_map(move |f| {
+        [0, 1, 2].map(|k| {
             let v = f.v[k] as usize;
             let lit = lights
                 .get(v)
                 .map_or([0; 4], |l| l.map(|x| x.clamp(-127.0, 127.0) as i8 as u8));
-            out.push(Vertex {
+            Vertex {
                 pos: pos.get(v).copied().unwrap_or([0.0; 3]),
                 uv: [f.uv[k][0], f.uv[k][1]],
                 lit,
-            });
-        }
-    }
+            }
+        })
+    })
+}
+
+/// [`face_corners`], collected.
+fn corners(p: &PreparedModel, pos: Option<&[[f32; 3]]>, lights: &[[f32; 4]]) -> Vec<Vertex> {
+    let mut out = Vec::with_capacity(p.faces.len() * 3);
+    out.extend(face_corners(p, pos, lights));
     out
 }
 
@@ -248,8 +257,8 @@ struct Bounds {
     out: f32,
 }
 
-/// The sides of the view, for culling chunks: inward normals of the left,
-/// right, bottom and top planes through the eye.
+/// The sides of the view, for culling chunks and animals: inward normals of
+/// the left, right, bottom and top planes through the eye.
 struct Frustum {
     eye: Vec3,
     sides: [Vec3; 4],
@@ -323,6 +332,10 @@ pub struct World {
     /// The low-memory trophy room's portrait cards (`stands.rs`).
     pub stands: Option<crate::stands::Stands>,
     species: Vec<Option<Posed>>,
+    /// Each species' model radius ([`reach::model_reach`]), for culling.
+    reach: Vec<f32>,
+    /// The animal being drawn, posed (reused between animals).
+    pose: Vec<[f32; 3]>,
     weapons: Vec<Option<Posed>>,
     /// One buffer per character slot, refilled when it is drawn.
     char_bufs: Vec<Option<LinearBuf<Vertex>>>,
@@ -520,6 +533,11 @@ impl World {
             species: posed(cars, &|i| {
                 format!("C2RS/M/{}.TX", keys.get(i).map_or("", String::as_str))
             }),
+            reach: cars
+                .iter()
+                .map(|c| c.as_ref().map_or(0.0, reach::model_reach))
+                .collect(),
+            pose: Vec::new(),
             weapons: posed(weapon_cars, &|i| {
                 let model = weapon_models.get(i).and_then(Option::as_ref);
                 model.map_or_else(String::new, |m| m.texture.clone())
@@ -824,7 +842,8 @@ impl World {
 
         self.draw_sprites(gpu, view, fwd, &by_sprite);
 
-        self.draw_animals(gpu, hunt, poser, view, eye);
+        let frustum = Frustum::new(eye, fwd, fovy);
+        self.draw_animals(gpu, hunt, poser, view, eye, &frustum);
         if let Some(stands) = &mut self.stands {
             stands.draw(gpu, hunt, view, fwd);
         }
@@ -1048,7 +1067,8 @@ pub struct Poser<'a> {
 }
 
 impl World {
-    /// Every animal within the view distance, posed from its `.CAR`.
+    /// Every animal within the view distance and inside the view, posed
+    /// from its `.CAR`.
     fn draw_animals(
         &mut self,
         gpu: &mut Gpu,
@@ -1056,6 +1076,7 @@ impl World {
         poser: &Poser<'_>,
         view: &Mat4,
         eye: Vec3,
+        frustum: &Frustum,
     ) {
         let max = self.info.view as f32 * CELL;
         let herd = &hunt.herd;
@@ -1089,26 +1110,37 @@ impl World {
                 skip(&mut self.skips, Skip::NoTexture);
                 continue;
             };
-            let rig = herd.species.get(c.ctype).map(Species::rig).unwrap_or_default();
-            let Some(pos) = pose::pose(c, car, rig) else {
+            // Out of view: neither posed nor uploaded.
+            let model = self.reach.get(c.ctype).copied().unwrap_or(0.0);
+            let r = Vec3::splat(reach::draw_radius(model, c.scale));
+            let at = Vec3::from(c.pos);
+            if !frustum.sees(at - r, at + r) {
+                continue;
+            }
+            let rig = herd
+                .species
+                .get(c.ctype)
+                .map(Species::rig)
+                .unwrap_or_default();
+            let Some(pos) = pose::pose_into(c, car, rig, &mut self.pose) else {
                 skip(&mut self.skips, Skip::NoPose);
                 continue;
             };
-            let v = corners(&sp.prepared, Some(&pos), &[]);
+            let count = sp.prepared.faces.len() * 3;
             let slot = &mut self.char_bufs[i];
-            if slot.as_ref().is_none_or(|b| b.cap() < v.len()) {
-                *slot = LinearBuf::new(v.len());
+            if slot.as_ref().is_none_or(|b| b.cap() < count) {
+                *slot = LinearBuf::new(count);
             }
             let Some(buf) = slot.as_mut() else {
                 skip(&mut self.skips, Skip::NoMemory);
                 continue;
             };
-            buf.write(&v);
+            buf.write_iter(face_corners(&sp.prepared, Some(pos), &[]));
             let a = pose::quarter_turns(c) * std::f32::consts::FRAC_PI_2;
             let mv = *view * Mat4::from_translation(Vec3::from(c.pos)) * Mat4::from_rotation_y(a);
             gpu.set_model_view(&mv);
             tex.bind();
-            gpu.draw_faces(buf, Lit::Signed, sp.passes.solid * 3, v.len());
+            gpu.draw_faces(buf, Lit::Signed, sp.passes.solid * 3, count);
         }
     }
 

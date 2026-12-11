@@ -53,6 +53,7 @@ mod mee_trex;
 mod place;
 pub mod pose;
 pub mod predation;
+pub mod reach;
 pub mod registry;
 pub mod shadow;
 mod small;

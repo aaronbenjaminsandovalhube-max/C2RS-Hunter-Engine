@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use c2_core::area::Area;
-use c2_core::dino::{pose, shadow, Character, DinoInfo, Herd, Species};
+use c2_core::dino::{pose, reach, shadow, Character, DinoInfo, Herd, Species};
 use c2_core::game::Outline;
 use c2_core::model::PreparedModel;
 use c2_core::ship::Ship;
@@ -33,8 +33,8 @@ pub struct DinoAssets {
     models: Vec<Option<(usize, GpuModel)>>,
     /// Shared by successive animal/ship uploads; no pose is retained after upload.
     pose: Vec<[f32; 3]>,
-    /// How far each car's rest pose reaches from its origin, padded for
-    /// the animations ([`model_reach`]); the ship's.
+    /// How far each car's model reaches from its origin
+    /// ([`reach::model_reach`]); the ship's.
     reach: Vec<f32>,
     ship_reach: f32,
 }
@@ -131,9 +131,11 @@ impl DinoAssets {
         });
         let reach = cars
             .iter()
-            .map(|c| c.as_ref().map_or(0.0, |(_, p)| model_reach(p)))
+            .map(|c| c.as_ref().map_or(0.0, |(c, _)| reach::model_reach(c)))
             .collect();
-        let ship_reach = ship.as_ref().map_or(0.0, |((_, p), _)| model_reach(p));
+        let ship_reach = ship
+            .as_ref()
+            .map_or(0.0, |((c, _), _)| reach::model_reach(c));
         Self {
             cars,
             ship,
@@ -202,7 +204,8 @@ impl DinoAssets {
                 continue;
             };
             // Not posed either when out of sight: the pose only feeds the GPU.
-            if !near(c.pos, self.reach.get(c.ctype).copied().unwrap_or(0.0)) {
+            let model = self.reach.get(c.ctype).copied().unwrap_or(0.0);
+            if !near(c.pos, reach::draw_radius(model, c.scale)) {
                 continue;
             }
             let rig = herd
@@ -237,7 +240,7 @@ impl DinoAssets {
         }
         // The ship: landing animation at FTime, light 240 (RenderShip).
         if let Some(((car, _), m)) = &self.ship {
-            if ship.state != -1 && near(ship.pos, self.ship_reach) {
+            if ship.state != -1 && near(ship.pos, reach::draw_radius(self.ship_reach, 1.0)) {
                 if let Some(v) = car.animations.first().and_then(|a| {
                     c2_core::model::pose_car_into(
                         a,
@@ -308,17 +311,6 @@ impl Seen<'_> {
         dx * dx + dz * dz <= self.max * self.max
             && self.frustum.sees_box(Vec3::from(p) - r, Vec3::from(p) + r)
     }
-}
-
-/// A rest pose's farthest vertex from the origin, doubled plus a cell:
-/// room for animations that reach further (a lunge, a raised neck).
-fn model_reach(p: &PreparedModel) -> f32 {
-    let rest = p
-        .positions
-        .iter()
-        .map(|v| Vec3::from(*v).length())
-        .fold(0.0, f32::max);
-    rest * 2.0 + c2_core::CELL
 }
 
 fn instance(c: &Character) -> Instance {

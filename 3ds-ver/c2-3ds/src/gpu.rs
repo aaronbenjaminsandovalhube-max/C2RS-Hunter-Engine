@@ -31,6 +31,10 @@ pub struct FlatVertex {
 }
 
 /// Memory the GPU can read (the linear heap).
+///
+/// Writes are not flushed from the CPU cache one by one: the GPU reads these
+/// buffers only for a frame's draw calls, and `C3D_FrameEnd(0)`
+/// ([`Gpu::end`]) flushes the whole linear heap before it starts them.
 pub struct LinearBuf<T: Copy> {
     ptr: *mut T,
     len: usize,
@@ -49,7 +53,7 @@ impl<T: Copy> LinearBuf<T> {
         Some(b)
     }
 
-    /// Replaces the contents (up to the capacity) and flushes them to memory.
+    /// Replaces the contents (if they fit).
     pub fn write(&mut self, data: &[T]) {
         self.len = 0;
         self.append(data);
@@ -63,16 +67,21 @@ impl<T: Copy> LinearBuf<T> {
         if at + data.len() > self.cap {
             return None;
         }
-        unsafe {
-            let dst = self.ptr.add(at);
-            std::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len());
-            let _ = sys::GSPGPU_FlushDataCache(
-                dst as *const c_void,
-                (data.len() * size_of::<T>()) as u32,
-            );
-        }
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.ptr.add(at), data.len()) };
         self.len = at + data.len();
         Some(at)
+    }
+
+    /// [`write`](Self::write) straight from an iterator, without collecting
+    /// it first. Items past the capacity are dropped.
+    pub fn write_iter(&mut self, items: impl Iterator<Item = T>) {
+        let mut len = 0;
+        items.take(self.cap).for_each(|item| {
+            // `len < cap`, by `take`.
+            unsafe { self.ptr.add(len).write(item) };
+            len += 1;
+        });
+        self.len = len;
     }
 
     pub fn clear(&mut self) {

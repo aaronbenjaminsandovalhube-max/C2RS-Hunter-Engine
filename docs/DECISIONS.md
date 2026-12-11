@@ -10789,3 +10789,11 @@ Ported from `RenderSun`, `GetSkyK` and `GetTraceK` (`glare.rs`). Not in VR, wher
 
 - Hide HUD no longer removes the binocular and scope masks or the cross-hairs (corrects the 2026-12-06 Hide HUD entry). The phone kit does not draw the gun while scoped, because its mask stands in for the scope model, so hiding the mask left only the zoom with no reticle.
 
+## 2026-12-10 — 3DS: animals outside the view are not posed
+
+On an Old 3DS each extra animal in range cost about 2 ms of CPU per frame, whether or not it was on screen.
+
+- The 3DS now skips posing and uploading animals outside the view frustum, as the PC and the original renderer (`renderd3d.cpp`) do. Drawing only: the simulation and hit tests are unaffected.
+- PC and 3DS share the radius (`c2_core::dino::reach`): the farthest vertex of any animation frame (at least twice the rest pose's), times the animal's scale if above 1, plus a cell. It is deliberately wider than the original's, so nothing pops at the screen edges. The PC's earlier radius ignored scale.
+- `pose` is optimised without changing a bit of its output, because the hit tests use it (`c2-core/tests/pose_identity.rs`). No approximate trigonometry.
+- `LinearBuf` writes no longer flush the data cache one by one. `C3D_FrameEnd(0)` flushes the whole linear heap before it starts the GPU's command queue (checked in the linked citro3d), and these buffers are only read by a frame's draw calls. A buffer read any other way (a GX transfer outside a frame, or `C3D_FrameEnd` with `GX_CMDLIST_FLUSH`) would need its own flush.

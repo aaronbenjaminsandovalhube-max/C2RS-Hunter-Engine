@@ -43,6 +43,8 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 ### Fixed
 
 - Modder's Edition trophy rooms show each plaque where the room places it.
+- 3DS: animals outside the view are no longer processed, and drawing those in view costs less CPU, so crowds
+  should run faster (not yet measured on hardware).
 - The weapon in hand no longer changes brightness in steps as you walk (PC, 3DS).
 - A balance file now applies over a recipe's species score answers on PC, as it already did on consoles.
 

@@ -317,6 +317,8 @@ impl Scene for HuntView {
             return self.update_settings(gpu, dt, input);
         }
         self.update_hunt(gpu, dt, input);
+        #[cfg(feature = "lua")]
+        crate::scripts::hunt_frame(&mut self.hunt, self.view.area(), dt, &mut self.message);
     }
 
     fn clear_color(&self) -> [f64; 3] {
@@ -376,6 +378,8 @@ impl Scene for HuntView {
             return None;
         }
         let (game_dir, reg) = (self.setup.game_dir.clone(), self.setup.reg);
+        #[cfg(feature = "lua")]
+        crate::scripts::hunt_end(&mut self.hunt, self.view.area(), &mut self.message);
         Some(Box::new(move |gpu| {
             Ok(Box::new(crate::menu::Menu::new(gpu, &game_dir, Some(reg))?) as Box<dyn Scene>)
         }))

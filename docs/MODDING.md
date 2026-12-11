@@ -247,6 +247,55 @@ To build a combined game folder somewhere else:
 cargo run --release -p c2-pc -- mod build MOD_DIR... --base ../source/c2-original --out DIR
 ```
 
+## Script mods (Lua)
+Builds with the `lua` feature (the release bundles and the Android app) run **script mods**: Lua 5.4
+scripts of script API 1, the shared core of The Herbivores Project's scripting API, which both of its
+editions implement (C2RS is its Classic edition; the HD edition's modding guide describes the same
+functions and events). A script mod is a folder with `main.lua` and usually a `mod.json`:
+```json
+{ "name": "My mod", "version": "1.0", "games": ["c2"], "main": "main.lua", "api": {"script": 1} }
+```
+```
+cargo run --release -p c2-pc --features lua -- play GAME --script-mod MY_MOD   # repeat for more
+```
+`c2-pc hunt GAME/HUNTDAT/AREAS/AREA1.MAP --script-mod MY_MOD` starts a hunt on that map at once, to
+try a mod quickly. On Android, put each script mod's folder in `scripts/`, beside `addons/`. Without a
+script mod no Lua runs.
+
+- Each mod has its own globals and its own copies of the API tables. There is no `io`; `os` has only
+  the clock and dates; `load` takes only text; `require` loads the mod's own files (`"@id/name"`: a
+  file of another enabled mod). A call into a mod that runs for more than 3 seconds, an error, or
+  Lua memory past 128 MB (all mods together) stops that mod, with the file and line in the log; the
+  game keeps running.
+- `timer.after`, `timer.every` and `timer.now` count game time: 10 ms per tick of the simulation, in
+  the menus and in hunts, none while the game is paused. A timer fires on the tick its time is
+  reached. The `spawn`, `kill` and `shot` events fire right after the tick they happened in, and
+  `math.random` is seeded from each hunt's seed.
+- Positions and headings are in the shared world frame: `x` from 0 to 262144, `z` from 0 to -262144,
+  128 units to a metre, yaw in degrees with 0 along -z and 90 along +x.
+- Species ids are the game's `_RES.TXT` names in its namespace: `c2:t-rex`, `c2:velociraptor` (Ice
+  Age: `iapc:`); bare names work too. `world.species()` lists them. `game.id()` is `c2`, `iceage-pc`
+  or `dinohunter-apk`.
+- `mod.json`'s `games` is shown in the log but not enforced. `"api": N` (the HD edition's API
+  numbers) runs up to 7; `"api": {"script": N}` up to 1.
+- Data a mod saves (`mod.save`, `mod.writeData`) goes to `moddata/` in the data directory.
+
+So far: the globals (`print`, `require`, `load`, `on`, `inspect`, `class`, `collectgarbage`) and the
+extras of `math`, `string` and `table`; `events`, `timer`, `json`, `mod`, `mods`, most of `game` and
+`player`, most of `world` and of creature handles, and read-only species handles; the events
+`mods_loaded`, `unload`, `frame`, `new_hunt`, `hunt_start`, `hunt_end`, `spawn`, `kill` and `shot`.
+Not yet: `hud`, `sound`, `keys`, `hunt`, `weather`, `player.addCredits`, changing species, creature
+fights, and the events a script can change or cancel (`hit`, `player_death` ...).
+
+A conformance test (a script mod that prints `TEST PASS` / `TEST FAIL` lines and then `TEST DONE`)
+runs headless, alone and with a fresh save folder, from the main menu or (`--hunt`) in a hunt on the
+game's first map:
+```
+cargo run --release -p c2-pc --features lua -- script-test TEST_DIR GAME [--hunt]
+```
+It prints the mod's lines and exits with code 1 when a check fails, the mod stops, or no
+`TEST DONE` comes within 60 seconds of game time (`--timeout SECONDS`).
+
 ## More than 254 kinds of object in an area
 An area made for this engine can go past the `.MAP`'s 254 kinds of
 object with two side files beside it, `AREAn.OBX` and `AREAn.RSX`,

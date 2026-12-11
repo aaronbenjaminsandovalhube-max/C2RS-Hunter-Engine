@@ -1,0 +1,332 @@
+//! Each mod's environment: the safe parts of Lua's library (no `io`, no
+//! `debug`, no `package`, `os` only for the clock and dates, `load` only
+//! for text), `require` of the mod's own files, and the API tables, all
+//! copies of its own.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use mlua::chunk::ChunkMode;
+use mlua::{Function, Lua, Table, Value, Variadic};
+
+use crate::runtime::{describe, script_error, Shared};
+
+/// Base functions a mod gets as they are.
+const BASE: &[&str] = &[
+    "assert",
+    "error",
+    "getmetatable",
+    "ipairs",
+    "next",
+    "pairs",
+    "rawequal",
+    "rawget",
+    "rawlen",
+    "rawset",
+    "select",
+    "setmetatable",
+    "tonumber",
+    "tostring",
+    "type",
+    "_VERSION",
+];
+
+/// Libraries a mod gets a copy of.
+const LIBS: &[&str] = &["math", "string", "table", "utf8", "coroutine"];
+
+/// `os` without the parts that reach the computer.
+const OS: &[&str] = &["clock", "date", "difftime", "time"];
+
+/// Builds every mod's environment and runs its main file, in order.
+pub(crate) fn start(lua: &Lua, sh: &Rc<Shared>) {
+    let prelude = match prelude(lua, sh) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::error!("scripts: the prelude failed: {}", describe(&e));
+            return;
+        }
+    };
+    if let Err(e) = crate::runtime::seed_random(lua, sh.config.seed) {
+        tracing::warn!("scripts: seeding math.random: {}", describe(&e));
+    }
+    let count = sh.mods.borrow().len();
+    for m in 0..count {
+        if let Some(why) = problem(sh, m) {
+            sh.fail(m, &why);
+            continue;
+        }
+        match environment(lua, sh, m, &prelude) {
+            Ok(env) => run_main(lua, sh, m, env),
+            Err(e) => sh.fail(m, &describe(&e)),
+        }
+    }
+}
+
+/// Why mod `m` cannot run: an API it lacks, or a required mod that is
+/// missing or stopped.
+fn problem(sh: &Shared, m: usize) -> Option<String> {
+    let mods = sh.mods.borrow();
+    let info = &mods.get(m)?.info;
+    if let Some(why) = info.unsupported() {
+        return Some(why);
+    }
+    for dep in &info.requires {
+        match mods.iter().find(|s| &s.info.id == dep) {
+            None => return Some(format!("needs the mod {dep}, which is not enabled")),
+            Some(s) if s.failed.is_some() => {
+                return Some(format!("needs the mod {dep}, which failed"))
+            }
+            Some(_) => {}
+        }
+    }
+    None
+}
+
+/// The prelude's table (`prelude.lua`).
+fn prelude(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
+    let env = lua.create_table()?;
+    let meta = lua.create_table()?;
+    meta.raw_set("__index", lua.globals())?;
+    env.set_metatable(Some(meta))?;
+    let watch = Rc::clone(sh);
+    env.raw_set(
+        "expired",
+        lua.create_function(move |_, ()| {
+            Ok(watch
+                .deadline
+                .get()
+                .is_some_and(|d| std::time::Instant::now() > d))
+        })?,
+    )?;
+    lua.load(include_str!("prelude.lua"))
+        .set_name("=c2-script prelude")
+        .set_mode(ChunkMode::Text)
+        .set_environment(env)
+        .eval()
+}
+
+fn copy(lua: &Lua, t: &Table) -> mlua::Result<Table> {
+    let out = lua.create_table()?;
+    for pair in t.pairs::<Value, Value>() {
+        let (k, v) = pair?;
+        out.raw_set(k, v)?;
+    }
+    Ok(out)
+}
+
+fn environment(lua: &Lua, sh: &Rc<Shared>, m: usize, prelude: &Table) -> mlua::Result<Table> {
+    let g = lua.globals();
+    let env = lua.create_table()?;
+    for &name in BASE {
+        env.raw_set(name, g.raw_get::<Value>(name)?)?;
+    }
+    for &name in ["pcall", "xpcall"].iter() {
+        env.raw_set(name, prelude.raw_get::<Function>(name)?)?;
+    }
+    for &name in LIBS {
+        let lib = copy(lua, &g.raw_get::<Table>(name)?)?;
+        if let Ok(extra) = prelude.raw_get::<Table>(name) {
+            for pair in extra.pairs::<Value, Value>() {
+                let (k, v) = pair?;
+                lib.raw_set(k, v)?;
+            }
+        }
+        if name == "coroutine" {
+            lib.raw_set("resume", prelude.raw_get::<Function>("resume")?)?;
+        }
+        env.raw_set(name, lib)?;
+    }
+    let os = lua.create_table()?;
+    let real_os: Table = g.raw_get("os")?;
+    for &name in OS {
+        os.raw_set(name, real_os.raw_get::<Value>(name)?)?;
+    }
+    env.raw_set("os", os)?;
+    env.raw_set("_G", &env)?;
+    env.raw_set("class", prelude.raw_get::<Function>("class")?)?;
+    env.raw_set("inspect", prelude.raw_get::<Function>("inspect")?)?;
+    env.raw_set("print", print(lua, sh, m)?)?;
+    env.raw_set("load", load(lua, sh, m)?)?;
+    env.raw_set("require", require(lua, sh, m)?)?;
+    env.raw_set("collectgarbage", collectgarbage(lua)?)?;
+    let loaded = lua.create_table()?;
+    let api = crate::api::install(lua, sh, m, &env)?;
+    crate::world::install(lua, sh, &env)?;
+    if let Some(slot) = sh.mods.borrow_mut().get_mut(m) {
+        slot.env = Some(env.clone());
+        slot.api = Some(api);
+        slot.loaded = Some(loaded);
+    }
+    Ok(env)
+}
+
+fn run_main(lua: &Lua, sh: &Shared, m: usize, env: Table) {
+    let (dir, main) = {
+        let mods = sh.mods.borrow();
+        let Some(slot) = mods.get(m) else { return };
+        (slot.info.dir.clone(), slot.info.main.clone())
+    };
+    let Some(rel) = crate::paths::relative(&main) else {
+        sh.fail(m, &format!("{main}: not a file of the mod"));
+        return;
+    };
+    let code = match std::fs::read(dir.join(rel)) {
+        Ok(c) => c,
+        Err(e) => {
+            sh.fail(m, &format!("{main}: {e}"));
+            return;
+        }
+    };
+    let f = lua
+        .load(code)
+        .set_name(format!("@{main}"))
+        .set_mode(ChunkMode::Text)
+        .set_environment(env)
+        .into_function();
+    match f {
+        Ok(f) => {
+            sh.call(m, &f, ());
+        }
+        Err(e) => sh.fail(m, &describe(&e)),
+    }
+}
+
+/// `print`: one line, the values as `tostring` gives them, separated by
+/// spaces.
+fn print(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Function> {
+    let sh = Rc::clone(sh);
+    let tostring: Function = lua.globals().raw_get("tostring")?;
+    lua.create_function(move |_, args: Variadic<Value>| {
+        let mut parts = Vec::with_capacity(args.len());
+        for v in args {
+            parts.push(tostring.call::<mlua::LuaString>(v)?.to_string_lossy());
+        }
+        sh.print(m, parts.join(" "), false);
+        Ok(())
+    })
+}
+
+/// `load`: text only; the chunk runs in the mod's environment unless
+/// another is given.
+fn load(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Function> {
+    let sh = Rc::clone(sh);
+    lua.create_function(
+        move |lua, (text, name, _mode, env): (Value, Option<String>, Value, Option<Table>)| {
+            let Value::String(text) = text else {
+                return Ok((Value::Nil, Some("load: only text is accepted".to_string())));
+            };
+            let env = match env {
+                Some(e) => e,
+                None => own_env(&sh, m)?,
+            };
+            let name = name.map_or_else(|| "=(load)".to_string(), |n| format!("={n}"));
+            match lua
+                .load(text.as_bytes().to_vec())
+                .set_name(name)
+                .set_mode(ChunkMode::Text)
+                .set_environment(env)
+                .into_function()
+            {
+                Ok(f) => Ok((Value::Function(f), None)),
+                Err(e) => Ok((Value::Nil, Some(describe(&e)))),
+            }
+        },
+    )
+}
+
+fn own_env(sh: &Shared, m: usize) -> mlua::Result<Table> {
+    sh.mods
+        .borrow()
+        .get(m)
+        .and_then(|s| s.env.clone())
+        .ok_or_else(|| mlua::Error::runtime("the mod has no environment"))
+}
+
+/// `require`: `"util"` is `util.lua`, `"ai.raptor"` `ai/raptor.lua` or
+/// `ai/raptor/init.lua`, `"@othermod/name"` a module of another enabled
+/// mod. Each runs once, in the requiring mod's environment.
+fn require(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Function> {
+    let sh = Rc::clone(sh);
+    let loading: RefCell<HashSet<String>> = RefCell::default();
+    lua.create_function(move |lua, name: String| {
+        let loaded = sh
+            .mods
+            .borrow()
+            .get(m)
+            .and_then(|s| s.loaded.clone())
+            .ok_or_else(|| mlua::Error::runtime("the mod has no modules"))?;
+        let have: Value = loaded.raw_get(name.as_str())?;
+        if !have.is_nil() {
+            return Ok(have);
+        }
+        if loading.borrow().contains(&name) {
+            return Err(script_error(
+                lua,
+                format!("require {name:?}: it requires itself"),
+            ));
+        }
+        let (owner, module) = match name.strip_prefix('@') {
+            Some(rest) => {
+                let (id, module) = rest.split_once('/').ok_or_else(|| {
+                    script_error(lua, format!("require {name:?}: use \"@modid/module\""))
+                })?;
+                let other = sh.mods.borrow().iter().position(|s| s.info.id == id);
+                let other = other.ok_or_else(|| {
+                    script_error(lua, format!("require {name:?}: no enabled mod {id}"))
+                })?;
+                (other, module.to_string())
+            }
+            None => (m, name.clone()),
+        };
+        let dir = sh.mods.borrow()[owner].info.dir.clone();
+        let base = module.replace('.', "/");
+        let found = [format!("{base}.lua"), format!("{base}/init.lua")]
+            .into_iter()
+            .filter_map(|p| crate::paths::relative(&p).map(|rel| (p, rel)))
+            .find(|(_, rel)| dir.join(rel).is_file());
+        let Some((path, rel)) = found else {
+            return Err(script_error(
+                lua,
+                format!("require {name:?}: no {base}.lua"),
+            ));
+        };
+        let code =
+            std::fs::read(dir.join(rel)).map_err(|e| script_error(lua, format!("{path}: {e}")))?;
+        let chunk = if owner == m {
+            format!("@{path}")
+        } else {
+            format!("@{}/{path}", sh.mod_id(owner))
+        };
+        let f = lua
+            .load(code)
+            .set_name(chunk)
+            .set_mode(ChunkMode::Text)
+            .set_environment(own_env(&sh, m)?)
+            .into_function()?;
+        loading.borrow_mut().insert(name.clone());
+        let r = f.call::<Value>(name.as_str());
+        loading.borrow_mut().remove(&name);
+        let v = match r? {
+            Value::Nil => Value::Boolean(true),
+            v => v,
+        };
+        loaded.raw_set(name.as_str(), &v)?;
+        Ok(v)
+    })
+}
+
+/// `collectgarbage`: `"count"` (KB), `"step"` and `"collect"` only.
+fn collectgarbage(lua: &Lua) -> mlua::Result<Function> {
+    lua.create_function(
+        |lua, opt: Option<String>| match opt.as_deref().unwrap_or("count") {
+            "count" => Ok(lua.used_memory() as f64 / 1024.0),
+            "step" => lua.gc_step().map(|_| 0.0),
+            "collect" => lua.gc_collect().map(|()| 0.0),
+            other => Err(script_error(
+                lua,
+                format!("collectgarbage({other:?}) is not allowed"),
+            )),
+        },
+    )
+}

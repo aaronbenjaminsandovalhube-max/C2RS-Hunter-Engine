@@ -1,0 +1,182 @@
+//! A script mod's folder and its `mod.json` (the HD edition's mod format:
+//! `name`, `version`, `author`, `description`, `games`, `main`, `api`,
+//! `requires`, `optional`).
+
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+/// The script API this runtime implements (`Herbivores/api/script-api-1.json`).
+pub const SCRIPT_API: i64 = 1;
+
+/// The HD edition's API whose core script API 1 is (`from_hd_api`): a
+/// `mod.json` asking for this or less runs if it keeps to the core.
+pub const HD_API: i64 = 7;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ModError {
+    #[error("{0}: not a folder")]
+    NotAFolder(PathBuf),
+    #[error("{0}: mod.json: {1}")]
+    Json(PathBuf, String),
+    #[error("{0}: no {1} (not a script mod)")]
+    NoMain(PathBuf, String),
+    #[error("{0}: {1}")]
+    Io(PathBuf, std::io::Error),
+}
+
+/// What a mod asks for in `"api"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ApiLevel {
+    /// Nothing asked.
+    #[default]
+    Any,
+    /// `"api": N`: the HD edition's API number.
+    Hd(i64),
+    /// `"api": {"script": N}`: the shared script API (MOD-FORMAT section 4).
+    Script(i64),
+}
+
+/// One script mod, as its folder describes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptMod {
+    /// Its folder's name.
+    pub id: String,
+    pub dir: PathBuf,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+    /// The games it says it is made for (informative here).
+    pub games: Vec<String>,
+    /// The Lua file that starts it, relative to [`Self::dir`].
+    pub main: String,
+    pub api: ApiLevel,
+    pub requires: Vec<String>,
+    pub optional: Vec<String>,
+}
+
+impl ScriptMod {
+    /// Reads the mod in `dir`. A folder without its main Lua file is not a
+    /// script mod.
+    pub fn read(dir: &Path) -> Result<Self, ModError> {
+        if !dir.is_dir() {
+            return Err(ModError::NotAFolder(dir.to_path_buf()));
+        }
+        let id = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let json = match std::fs::read(dir.join("mod.json")) {
+            Ok(bytes) => crate::json::parse(&String::from_utf8_lossy(&bytes))
+                .map_err(|e| ModError::Json(dir.to_path_buf(), e))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+            Err(e) => return Err(ModError::Io(dir.join("mod.json"), e)),
+        };
+        let text = |k: &str| json.get(k).and_then(Value::as_str).map(str::to_owned);
+        let list = |k: &str| -> Vec<String> {
+            match json.get(k) {
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                Some(Value::String(s)) => vec![s.clone()],
+                _ => Vec::new(),
+            }
+        };
+        let api = match json.get("api") {
+            Some(Value::Number(n)) => ApiLevel::Hd(n.as_i64().unwrap_or(i64::MAX)),
+            Some(Value::Object(o)) => o
+                .get("script")
+                .and_then(Value::as_i64)
+                .map_or(ApiLevel::Any, ApiLevel::Script),
+            _ => ApiLevel::Any,
+        };
+        let main = text("main").unwrap_or_else(|| "main.lua".into());
+        if crate::paths::relative(&main).is_none_or(|p| !dir.join(p).is_file()) {
+            return Err(ModError::NoMain(dir.to_path_buf(), main));
+        }
+        Ok(Self {
+            name: text("name").unwrap_or_else(|| id.clone()),
+            version: text("version").unwrap_or_default(),
+            author: text("author").unwrap_or_default(),
+            description: text("description").unwrap_or_default(),
+            games: list("games"),
+            main,
+            api,
+            requires: list("requires"),
+            optional: list("optional"),
+            id,
+            dir: dir.to_path_buf(),
+        })
+    }
+
+    /// Why this runtime cannot run the mod, if it cannot.
+    pub fn unsupported(&self) -> Option<String> {
+        match self.api {
+            ApiLevel::Script(n) if n > SCRIPT_API => Some(format!(
+                "needs script API {n}; this game has script API {SCRIPT_API}"
+            )),
+            ApiLevel::Hd(n) if n > HD_API => Some(format!(
+                "needs the HD edition's API {n}; this game has script API {SCRIPT_API} (the core of its API {HD_API})"
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// The script mods in a folder of mods (one folder each, in name order;
+/// folders starting with `.` and folders without a main file are left
+/// out).
+pub fn find(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
+        })
+        .filter(|p| ScriptMod::read(p).is_ok())
+        .collect();
+    out.sort();
+    out
+}
+
+/// `mods` in load order: each after the ones it requires or uses, ties in
+/// the given order. A cycle keeps the given order for its members.
+pub fn load_order(mods: &[ScriptMod]) -> Vec<usize> {
+    let mut placed = vec![false; mods.len()];
+    let mut order = Vec::with_capacity(mods.len());
+    fn visit(
+        i: usize,
+        mods: &[ScriptMod],
+        placed: &mut [bool],
+        stack: &mut Vec<usize>,
+        order: &mut Vec<usize>,
+    ) {
+        if placed[i] || stack.contains(&i) {
+            return;
+        }
+        stack.push(i);
+        for dep in mods[i].requires.iter().chain(&mods[i].optional) {
+            if let Some(j) = mods.iter().position(|m| &m.id == dep) {
+                visit(j, mods, placed, stack, order);
+            }
+        }
+        stack.pop();
+        if !placed[i] {
+            placed[i] = true;
+            order.push(i);
+        }
+    }
+    let mut stack = Vec::new();
+    for i in 0..mods.len() {
+        visit(i, mods, &mut placed, &mut stack, &mut order);
+    }
+    order
+}

@@ -1,0 +1,17 @@
+[package]
+name = "c2-script"
+description = "Script mods: Lua 5.4 running the shared script API 1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Lua 5.4 built from source (no system Lua), also for Android.
+mlua = { version = "0.12.3", features = ["lua54", "vendored"] }
+serde_json = "1"
+thiserror.workspace = true
+tracing.workspace = true

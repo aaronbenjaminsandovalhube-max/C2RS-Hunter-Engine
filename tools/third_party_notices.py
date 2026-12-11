@@ -14,6 +14,12 @@ BINARIES = {
     'pc-ver': ('c2-pc', 'c2-launcher', 'c2-vr'),
     '3ds-ver': ('c2-cook',),
 }
+# The features the release builds turn on, by workspace.
+FEATURES = {'pc-ver': ('c2-pc/lua',)}
+# Build dependencies whose sources are compiled into the executables, and
+# the file holding the notice of what they compile in: Lua for `mlua` (the
+# `lua` feature), whose MIT notice ends its `lua.h`.
+COMPILED_IN = {'lua-src': 'lua-5.4.*/lua.h'}
 TARGETS = {'linux': 'x86_64-unknown-linux-gnu', 'windows': 'x86_64-pc-windows-msvc'}
 LICENSE_FILE = re.compile(r'(?i)^(un)?(licen[cs]e|copying|copyright|notice|ofl|ufl)([-_.].*)?$')
 SOURCE_SUFFIXES = ('.rs', '.py', '.c', '.h', '.js', '.json', '.toml', '.png', '.svg')
@@ -24,6 +30,7 @@ def cargo_metadata(root, workspace, platform):
     return json.loads(subprocess.check_output(
         ['cargo', 'metadata', '--locked', '--format-version', '1',
          '--filter-platform', TARGETS[platform],
+         '--features', ','.join(FEATURES.get(workspace, ())),
          '--manifest-path', str(root / workspace / 'Cargo.toml')]))
 
 
@@ -42,7 +49,8 @@ def dependencies(metadata, roots):
             continue
         seen.add(current)
         queue.extend(dependency['pkg'] for dependency in nodes[current]['deps']
-                     if any(kind['kind'] is None for kind in dependency['dep_kinds']))
+                     if any(kind['kind'] is None for kind in dependency['dep_kinds'])
+                     or packages[dependency['pkg']]['name'] in COMPILED_IN)
     # Packages without a source are this repository's own, covered by LICENSE.
     return [packages[identifier] for identifier in seen if packages[identifier]['source']]
 
@@ -61,6 +69,13 @@ def license_texts(package):
         text = text.replace('\r\n', '\n').strip()
         if text:
             texts.append((Path(path).relative_to(folder).as_posix(), text))
+    if package['name'] in COMPILED_IN:
+        for path in sorted(folder.glob(COMPILED_IN[package['name']])):
+            text = path.read_text(encoding='utf-8', errors='replace').replace('\r\n', '\n')
+            start = text.rfind('* Copyright')
+            if start >= 0:
+                notice = '\n'.join(line.strip(' *') for line in text[start:].split('\n'))
+                texts.append((Path(path).relative_to(folder).as_posix(), notice.strip(' /\n')))
     return texts
 
 

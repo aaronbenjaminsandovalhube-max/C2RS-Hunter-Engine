@@ -144,7 +144,10 @@ cargo run --release -p c2-pc -- play GAME --mod ADDON_DIR --mod ADDON.zip       
 cargo run --release -p c2-pc -- play GAME --overlay "PATH/Carnivores 2" --mod ADDON    # on the Modder's Edition
 cargo run --release -p c2-pc -- play GAME --standalone GAME_DIR                         # a standalone game beside the base
 cargo run --release -p c2-pc -- play GAME --recipe ../recipes/c2-mee-addons.toml --mods DOWNLOADS --overlay "PATH/Carnivores 2"
+cargo run --release -p c2-pc --features lua -- play GAME --script-mod SCRIPT_MOD    # a Lua script mod
 ```
+
+Lua script mods: [MODDING.md](MODDING.md#script-mods-lua) (the bundles' `c2-pc` has Lua built in).
 
 Give the add-ons of one game together: in one recipe, or in one command with several `--mod` flags.
 A folder that is already combined, or was built with add-ons, takes no `--mod`; the command stops and

@@ -47,6 +47,8 @@ mod scene;
 mod scene_review;
 #[cfg(not(target_os = "android"))]
 mod screenshot_key;
+#[cfg(feature = "lua")]
+pub mod scripts;
 mod settings;
 mod settings_touch;
 mod sounds;

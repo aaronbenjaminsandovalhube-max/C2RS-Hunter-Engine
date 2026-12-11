@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- PC and Android: Lua script mods of The Herbivores Project's shared script API 1 (`play --script-mod DIR`,
+  Android's `scripts/` folder), and `c2-pc script-test` for its conformance tests. Behind the `lua` feature,
+  which the release builds and the Android app turn on; no Lua runs without a script mod.
+
 ## 0.10.1 — 2026-12-11
 
 A quick follow-up to 0.10.0: recipe variant cards now cook for the 3DS and Wii U, both consoles get a

@@ -68,6 +68,23 @@ class NoticesTests(unittest.TestCase):
         self.assertIn('used under Apache-2.0', text)
         self.assertIn('Boost Software License', text)
 
+    def test_the_compiled_in_lua_comes_with_its_own_notice(self):
+        packages = [self.package('app', 'MIT', source=None),
+                    self.package('lua-src', 'MIT', [
+                        ('LICENSE', 'synthetic crate terms'),
+                        ('lua-5.4.0/lua.h', '#define X 1\n/****\n* Copyright (C) synthetic Lua\n*\n'
+                                            '* synthetic Lua terms\n****/\n')])]
+        metadata = {'packages': packages, 'workspace_members': ['app'], 'resolve': {'nodes': [
+            {'id': 'app', 'deps': [{'pkg': 'lua-src', 'dep_kinds': [{'kind': 'build'}]}]},
+            {'id': 'lua-src', 'deps': []}]}}
+        found = notices.dependencies(metadata, ('app',))
+        self.assertEqual([p['name'] for p in found], ['lua-src'])
+        text = notices.render(found).decode()
+        self.assertIn('synthetic crate terms', text)
+        self.assertIn('lua-5.4.0/lua.h: text', text)
+        self.assertIn('Copyright (C) synthetic Lua\n\nsynthetic Lua terms', text)
+        self.assertNotIn('#define', text)
+
     def test_crate_whose_terms_cannot_be_included_fails(self):
         for name, license in (('mit', 'MIT'), ('apache', 'Apache-2.0')):
             with self.assertRaisesRegex(ValueError, name):

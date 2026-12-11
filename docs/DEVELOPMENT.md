@@ -72,6 +72,7 @@ The original C++ source (made available on Assembla in 2013) is used **as a refe
 │       ├── c2-launcher/       # GUIs: c2-launcher, c2-3ds-builder, c2-wiiu-builder (egui)
 │       ├── c2-vr/             # PC VR (OpenXR) frontend, M17; plan in its GAMEPLAN.md
 │       ├── c2-pad/            # gamepads (gilrs) as the game's actions, for c2-pc and c2-vr
+│       ├── c2-script/         # Lua script mods (shared script API 1), c2-pc's `lua` feature
 │       ├── c2-regress/        # gameplay regression scenarios: runner, recordings, reports
 │       ├── c2-testkit/        # c2test: test catalog, machine configuration, test runner and history
 │       └── c2-parity/         # parity harness vs the original game/data
@@ -201,6 +202,13 @@ c2-cook --game source/c2-original --recipe recipes/my-pack.toml --mods source/mo
       --mod ADDON --mod ADDON... --target o3ds --out modded.c2pk
   ```
 - `c2-cook --check PACK.c2pk` loads a pack the way the 3DS does and plays a short hunt per animal on the PC.
+
+### `c2-script`
+Lua script mods: the shared script API 1 of The Herbivores Project, run by `mlua` with a vendored
+Lua 5.4 ([MODDING.md](MODDING.md#script-mods-lua)). It knows the game only through its `Host`
+trait, which `c2-pc` implements (`scripts/`) behind the optional `lua` feature; the consoles do not
+use it. Determinism: timers count the 10 ms simulation ticks, and `math.random` is seeded by the
+game.
 
 ### `c2-regress`
 Scripted gameplay regression scenarios ([REGRESSION.md](REGRESSION.md)). The script itself is

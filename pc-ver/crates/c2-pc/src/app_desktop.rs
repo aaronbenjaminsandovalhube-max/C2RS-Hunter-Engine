@@ -166,6 +166,8 @@ impl ApplicationHandler for App {
         if let Some(r) = &mut self.running {
             r.scene.suspend();
         }
+        #[cfg(feature = "lua")]
+        crate::scripts::quit();
     }
 
     fn device_event(

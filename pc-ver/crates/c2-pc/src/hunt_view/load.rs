@@ -172,7 +172,8 @@ impl HuntView {
         let prev_cam = hunt.camera().0;
         let books = books(&setup, &hunt, &weapon_infos);
         let effects = EffectsView::new(gpu, view.globals(), &huntdat);
-        Ok(Self {
+        #[cfg_attr(not(feature = "lua"), allow(unused_mut))]
+        let mut loaded = Self {
             view,
             hunt,
             dinos,
@@ -238,7 +239,17 @@ impl HuntView {
             wet: Default::default(),
             droplets: crate::render::DropletRenderer::new(gpu),
             glare: Default::default(),
-        })
+        };
+        #[cfg(feature = "lua")]
+        if !loaded.setup.trophy() {
+            crate::scripts::hunt_new(
+                &mut loaded.hunt,
+                loaded.view.area(),
+                loaded.seed,
+                &mut loaded.message,
+            );
+        }
+        Ok(loaded)
     }
 }
 

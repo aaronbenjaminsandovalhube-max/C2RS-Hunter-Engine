@@ -14,7 +14,7 @@ use c2_formats::sav::TrophyItem;
 
 impl Hunt {
     /// `RemoveCharacter`, fixing up every index that refers past it.
-    pub(super) fn remove_character(&mut self, index: usize) {
+    pub fn remove_character(&mut self, index: usize) {
         if index >= self.herd.chars.len() {
             return;
         }

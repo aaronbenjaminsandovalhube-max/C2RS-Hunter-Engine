@@ -1,0 +1,408 @@
+//! The API tables that need no hunt: `on`, `events`, `timer`, `json`,
+//! `mod`, `mods` and `game`.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use mlua::{Function, Lua, Table, Value};
+
+use crate::host::Stage;
+use crate::manifest::SCRIPT_API;
+use crate::runtime::{script_error, Shared};
+
+/// Largest file `mod.writeData` writes.
+const MAX_DATA: usize = 16 << 20;
+
+/// Adds the tables to mod `m`'s environment; its `mod` table.
+pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, m: usize, env: &Table) -> mlua::Result<Table> {
+    let on = listen(lua, sh, m, false)?;
+    env.raw_set("on", &on)?;
+    env.raw_set("events", events(lua, sh, m, on)?)?;
+    env.raw_set("timer", timer(lua, sh, m)?)?;
+    env.raw_set("json", json(lua)?)?;
+    env.raw_set("mods", mods(lua, sh)?)?;
+    env.raw_set("game", game(lua, sh)?)?;
+    let api = mod_table(lua, sh, m)?;
+    env.raw_set("mod", &api)?;
+    Ok(api)
+}
+
+/// `on` / `events.on` (`once`: `events.once`).
+fn listen(lua: &Lua, sh: &Rc<Shared>, m: usize, once: bool) -> mlua::Result<Function> {
+    let sh = Rc::clone(sh);
+    lua.create_function(
+        move |_, (event, handler, priority): (String, Function, Option<i64>)| {
+            Ok(sh.listen(m, &event, handler, priority.unwrap_or(0), once))
+        },
+    )
+}
+
+fn events(lua: &Lua, sh: &Rc<Shared>, m: usize, on: Function) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    t.raw_set("on", on)?;
+    t.raw_set("once", listen(lua, sh, m, true)?)?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "off",
+        lua.create_function(move |_, id: i64| Ok(s.unlisten(id)))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "emit",
+        lua.create_function(move |lua, (event, data): (String, Option<Table>)| {
+            let e = match data {
+                Some(d) => d,
+                None => lua.create_table()?,
+            };
+            s.emit(&event, &e)?;
+            Ok(e)
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "has",
+        lua.create_function(move |_, event: String| Ok(s.has(&event)))?,
+    )?;
+    Ok(t)
+}
+
+fn timer(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    for (name, every) in [("after", false), ("every", true)] {
+        let s = Rc::clone(sh);
+        t.raw_set(
+            name,
+            lua.create_function(move |_, (seconds, f): (f64, Function)| {
+                Ok(s.add_timer(m, seconds, every, f))
+            })?,
+        )?;
+    }
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "cancel",
+        lua.create_function(move |_, id: i64| Ok(s.cancel_timer(id)))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "now",
+        lua.create_function(move |_, ()| Ok(s.clock_ms.get() as f64 / 1000.0))?,
+    )?;
+    Ok(t)
+}
+
+fn json(lua: &Lua) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    t.raw_set(
+        "encode",
+        lua.create_function(|lua, (v, pretty): (Value, Option<bool>)| {
+            crate::json::encode(&v, pretty.unwrap_or(false))
+                .map_err(|e| script_error(lua, format!("json.encode: {e}")))
+        })?,
+    )?;
+    t.raw_set(
+        "decode",
+        lua.create_function(|lua, text: mlua::LuaString| {
+            match crate::json::parse(&text.to_string_lossy()) {
+                Ok(v) => Ok((crate::json::to_lua(lua, &v)?, None)),
+                Err(e) => Ok((Value::Nil, Some(e))),
+            }
+        })?,
+    )?;
+    Ok(t)
+}
+
+fn mods(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "get",
+        lua.create_function(move |_, id: String| {
+            let mods = s.mods.borrow();
+            let api = mods
+                .iter()
+                .find(|slot| slot.info.id == id && slot.failed.is_none())
+                .and_then(|slot| slot.api.clone());
+            match api {
+                Some(api) => api.raw_get::<Value>("exports"),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "list",
+        lua.create_function(move |lua, ()| {
+            let out = lua.create_table()?;
+            for (i, slot) in s.mods.borrow().iter().enumerate() {
+                let info = &slot.info;
+                let e = lua.create_table()?;
+                e.raw_set("id", info.id.as_str())?;
+                e.raw_set("name", info.name.as_str())?;
+                e.raw_set("version", info.version.as_str())?;
+                e.raw_set("author", info.author.as_str())?;
+                e.raw_set("description", info.description.as_str())?;
+                e.raw_set(
+                    "games",
+                    lua.create_sequence_from(info.games.iter().map(String::as_str))?,
+                )?;
+                e.raw_set("enabled", true)?;
+                e.raw_set("scripted", true)?;
+                e.raw_set("loaded", slot.failed.is_none())?;
+                e.raw_set("files", crate::paths::list_all(&info.dir).len())?;
+                e.raw_set(
+                    "problems",
+                    lua.create_sequence_from(slot.failed.iter().map(String::as_str))?,
+                )?;
+                out.raw_set(i + 1, e)?;
+            }
+            Ok(out)
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "has",
+        lua.create_function(move |_, id: String| {
+            Ok(s.mods.borrow().iter().any(|slot| slot.info.id == id))
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "reload",
+        lua.create_function(move |_, ()| {
+            s.reload.set(true);
+            Ok(())
+        })?,
+    )?;
+    Ok(t)
+}
+
+fn game(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "id",
+        lua.create_function(move |_, ()| s.host(|h| h.game().id))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "version",
+        lua.create_function(move |_, ()| s.host(|h| h.game().version))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "platform",
+        lua.create_function(move |_, ()| s.host(|h| h.game().platform))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "language",
+        lua.create_function(move |_, ()| s.host(|h| h.game().language))?,
+    )?;
+    t.raw_set("apiVersion", lua.create_function(|_, ()| Ok(SCRIPT_API))?)?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "stage",
+        lua.create_function(move |_, ()| s.host(|h| h.stage().name()))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "inHunt",
+        lua.create_function(move |_, ()| {
+            s.host(|h| h.stage() == Stage::Hunt && h.player().is_some())
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "area",
+        lua.create_function(move |_, ()| s.host(|h| h.area()))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "paused",
+        lua.create_function(move |_, ()| s.host(|h| h.paused()))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set("dt", lua.create_function(move |_, ()| s.host(|h| h.dt()))?)?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "screen",
+        lua.create_function(move |_, ()| s.host(|h| h.screen()))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "shots",
+        lua.create_function(move |_, ()| s.host(|h| h.shots()))?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "message",
+        lua.create_function(move |_, (text, seconds): (String, Option<f64>)| {
+            s.host(move |h| h.message(&text, seconds.unwrap_or(4.0)))
+        })?,
+    )?;
+    // No script changes the game's definitions yet in this edition.
+    t.raw_set(
+        "changes",
+        lua.create_function(|lua, ()| lua.create_table())?,
+    )?;
+    Ok(t)
+}
+
+/// Mod `m`'s `mod` table.
+fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
+    let (info, data_dir) = {
+        let mods = sh.mods.borrow();
+        let info = mods
+            .get(m)
+            .map(|s| s.info.clone())
+            .ok_or_else(|| mlua::Error::runtime("no such mod"))?;
+        (info, sh.config.data_dir.join("moddata"))
+    };
+    let t = lua.create_table()?;
+    t.raw_set("id", info.id.as_str())?;
+    t.raw_set("name", info.name.as_str())?;
+    t.raw_set("version", info.version.as_str())?;
+    t.raw_set("exports", lua.create_table()?)?;
+    let settings = lua.create_table()?;
+    t.raw_set("settings", &settings)?;
+
+    let save_file = data_dir.join(format!("{}.json", info.id));
+    let settings_file = data_dir.join(format!("{}.settings.json", info.id));
+    let own_data = data_dir.join(&info.id);
+    let dir = info.dir.clone();
+
+    let f = save_file.clone();
+    t.raw_set(
+        "save",
+        lua.create_function(move |lua, v: Value| {
+            let text = crate::json::encode(&v, true)
+                .map_err(|e| script_error(lua, format!("mod.save: {e}")))?;
+            Ok(match write(&f, text.as_bytes()) {
+                Ok(()) => (Some(true), None),
+                Err(e) => (None, Some(e)),
+            })
+        })?,
+    )?;
+    let f = save_file;
+    t.raw_set(
+        "load",
+        lua.create_function(move |lua, ()| match std::fs::read(&f) {
+            Ok(bytes) => match crate::json::parse(&String::from_utf8_lossy(&bytes)) {
+                Ok(v) => crate::json::to_lua(lua, &v),
+                Err(_) => Ok(Value::Nil),
+            },
+            Err(_) => Ok(Value::Nil),
+        })?,
+    )?;
+    let saved = std::fs::read(&settings_file)
+        .ok()
+        .and_then(|b| crate::json::parse(&String::from_utf8_lossy(&b)).ok());
+    t.raw_set(
+        "setting",
+        lua.create_function(
+            move |lua, (key, default, _opts): (String, Value, Option<Table>)| {
+                let kept = saved
+                    .as_ref()
+                    .and_then(|s| s.get(&key))
+                    .map(|v| crate::json::to_lua(lua, v))
+                    .transpose()?
+                    .filter(|v| same_kind(v, &default));
+                let value = kept.unwrap_or(default);
+                settings.raw_set(key, &value)?;
+                Ok(value)
+            },
+        )?,
+    )?;
+    let d = dir.clone();
+    t.raw_set(
+        "read",
+        lua.create_function(move |lua, path: String| {
+            let Some(rel) = crate::paths::relative(&path) else {
+                return Ok((None, Some(format!("{path}: not a file of the mod"))));
+            };
+            match std::fs::read(d.join(rel)) {
+                Ok(bytes) => Ok((Some(lua.create_string(bytes)?), None)),
+                Err(e) => Ok((None, Some(format!("{path}: {e}")))),
+            }
+        })?,
+    )?;
+    let d = dir.clone();
+    t.raw_set(
+        "exists",
+        lua.create_function(move |_, path: String| {
+            Ok(crate::paths::relative(&path).is_some_and(|rel| d.join(rel).exists()))
+        })?,
+    )?;
+    let d = dir;
+    t.raw_set(
+        "files",
+        lua.create_function(move |lua, folder: Option<String>| {
+            let at = match folder.as_deref() {
+                None | Some("") | Some(".") => Some(d.clone()),
+                Some(f) => crate::paths::relative(f).map(|rel| d.join(rel)),
+            };
+            lua.create_sequence_from(at.map(|p| crate::paths::list(&p)).unwrap_or_default())
+        })?,
+    )?;
+    let d = own_data.clone();
+    t.raw_set(
+        "writeData",
+        lua.create_function(move |_, (name, text): (String, mlua::LuaString)| {
+            let Some(rel) = crate::paths::relative(&name) else {
+                return Ok((None, Some(format!("{name}: not a name in the data folder"))));
+            };
+            if text.as_bytes().len() > MAX_DATA {
+                return Ok((None, Some(format!("{name}: larger than 16 MB"))));
+            }
+            Ok(match write(&d.join(rel), &text.as_bytes()) {
+                Ok(()) => (Some(true), None),
+                Err(e) => (None, Some(e)),
+            })
+        })?,
+    )?;
+    let d = own_data.clone();
+    t.raw_set(
+        "readData",
+        lua.create_function(move |lua, name: String| {
+            match crate::paths::relative(&name).and_then(|rel| std::fs::read(d.join(rel)).ok()) {
+                Some(bytes) => Ok(Some(lua.create_string(bytes)?)),
+                None => Ok(None),
+            }
+        })?,
+    )?;
+    let d = own_data.clone();
+    t.raw_set(
+        "deleteData",
+        lua.create_function(move |_, name: String| {
+            Ok(crate::paths::relative(&name)
+                .is_some_and(|rel| std::fs::remove_file(d.join(rel)).is_ok()))
+        })?,
+    )?;
+    let d = own_data;
+    t.raw_set(
+        "dataFiles",
+        lua.create_function(move |lua, ()| lua.create_sequence_from(crate::paths::list_all(&d)))?,
+    )?;
+    Ok(t)
+}
+
+/// Writes a file, making its folders.
+fn write(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+/// A saved setting is kept only while it has its default's type.
+fn same_kind(a: &Value, b: &Value) -> bool {
+    matches!(
+        (a, b),
+        (Value::Boolean(_), Value::Boolean(_))
+            | (Value::String(_), Value::String(_))
+            | (
+                Value::Integer(_) | Value::Number(_),
+                Value::Integer(_) | Value::Number(_)
+            )
+    )
+}

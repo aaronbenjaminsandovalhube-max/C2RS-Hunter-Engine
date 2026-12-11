@@ -11,7 +11,9 @@ use c2_core::game::SurvivalKind;
 const USAGE: &str = "usage:
   c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival] [--survival-waves FILE]
               [--screen main|stats|hunt|options|credits|register|quit|loading|terminal|terminal-hunt|terminal-prep|terminal-prep-hints|terminal-login|terminal-waiver|terminal-delete|terminal-options|terminal-quit|terminal-manual|terminal-manual-3d]
-              [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png]
+              [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png] [--script-mod MOD_DIR]...
+  c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
+                                        (a script API conformance test, headless; exit code 1 when it fails)
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
   c2-pc balance <GAME_DIR> [--overlay DIR]... [--mod MOD_DIR]...   (prints prices and scores as a balance file)
   c2-pc mobile <APK> --base <GAME_DIR> [--overlay DIR]... --out <DIR>   (the mobile game's animals as add-ons)
@@ -43,7 +45,7 @@ const USAGE: &str = "usage:
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
-              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png]   (--touch: an APK game's phone buttons, as after a touch)
+              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png] [--script-mod MOD_DIR]...   (--touch: an APK game's phone buttons, as after a touch)
 
 model: drag to orbit, wheel zoom, [ ] next/prev file, N/P next/prev animation, Space pause
 hands: as model; click a piece to hide or show it in gun-only views (saved at once), H gun only,
@@ -58,7 +60,8 @@ play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus 
        --offer-survival shows survival in the menus (always shown for a game built from an APK);
        --survival-waves FILE the instance's waves file, for scripted Modded and Hardcore survival;
        --accept-overlay ID uses the folder given as --mods ID=FOLDER for the recipe's pinned overlay
-       ID although its files differ (also recipe verify, build and preview)
+       ID although its files differ (also recipe verify, build and preview);
+       --script-mod DIR (repeatable) runs a Lua script mod (builds with the `lua` feature)
 mod:   detect prints (or --write saves) an inferred mod.toml; build writes a combined game folder
 hunt:  click to capture mouse; keys follow the player's bindings (default WASD move, mouse look,
        LMB fire, E show/hide weapon, 1-6 choose weapon, Shift toggles run, X crouch, Space jump/swim,
@@ -128,6 +131,9 @@ const VALUE_FLAGS: &[&str] = &[
     // always Classic / Modded now).
     "survival-modes",
     "mobile-survival",
+    // Lua script mods (the `lua` feature) and `script-test`.
+    "script-mod",
+    "timeout",
 ];
 
 struct Opts {
@@ -229,6 +235,57 @@ fn time_of_day(o: &Opts) -> TimeOfDay {
         TimeOfDay::Dusk
     } else {
         TimeOfDay::Day
+    }
+}
+
+/// `--script-mod DIR` (repeatable): the Lua script mods of this run.
+fn script_mods(o: &Opts, game: &std::path::Path) -> Result<()> {
+    let dirs: Vec<PathBuf> = o
+        .values("script-mod")
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    if dirs.is_empty() {
+        return Ok(());
+    }
+    #[cfg(feature = "lua")]
+    {
+        crate::scripts::enable(&dirs, game);
+        Ok(())
+    }
+    #[cfg(not(feature = "lua"))]
+    {
+        let _ = game;
+        bail!("--script-mod: this c2-pc was built without Lua (cargo feature `lua`)")
+    }
+}
+
+/// `c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt]`.
+fn script_test(o: &Opts) -> Result<()> {
+    let (Some(test), Some(game)) = (o.positional.first(), o.positional.get(1)) else {
+        bail!("c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt] [--timeout SECONDS] [--seed N]");
+    };
+    #[cfg(feature = "lua")]
+    {
+        let mut rest = Opts {
+            positional: vec![game.clone()],
+            flags: o.flags.clone(),
+        };
+        rest.flags.retain(|(k, _)| k != "hunt");
+        let args = crate::scripts::test_run::Args {
+            test: PathBuf::from(test),
+            hunt: o.has("hunt"),
+            timeout_s: o.num("timeout", 60)?,
+            seed: o.num("seed", 1)?,
+        };
+        let passed = crate::scripts::test_run::run(&args, || game_dir(&rest, PathBuf::from(game)))?;
+        anyhow::ensure!(passed, "script test {test} failed");
+        Ok(())
+    }
+    #[cfg(not(feature = "lua"))]
+    {
+        let _ = (test, game);
+        bail!("script-test: this c2-pc was built without Lua (cargo feature `lua`)")
     }
 }
 
@@ -517,6 +574,9 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             o.has("keep-models"),
         );
     }
+    if cmd == "script-test" {
+        return script_test(&o);
+    }
     if cmd == "regress" {
         let need = |k: &str| o.value(k).with_context(|| format!("regress needs --{k}"));
         return crate::regress::run(&crate::regress::Args {
@@ -729,6 +789,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 .and_then(|p| p.parent())
                 .unwrap_or(std::path::Path::new("."))
                 .to_path_buf();
+            script_mods(&o, &game_dir)?;
             let setup = hunt_view::HuntSetup {
                 game_dir,
                 map: path.clone(),
@@ -885,6 +946,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 let _ = save::PROFILE.set("ice-age");
             }
             let path = game_dir(&o, path)?;
+            script_mods(&o, &path)?;
             Box::new(move |g| {
                 let mut m = menu::Menu::new(g, &path, None)?;
                 if let Some(s) = &screen {

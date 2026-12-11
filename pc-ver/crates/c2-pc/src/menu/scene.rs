@@ -26,6 +26,18 @@ impl Scene for Menu {
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
+        #[cfg(feature = "lua")]
+        crate::scripts::menu_frame(
+            match self.screen {
+                Screen::Main | Screen::Terminal => c2_script::Stage::MenuMain,
+                Screen::Setup => c2_script::Stage::MenuHunt,
+                Screen::Options => c2_script::Stage::MenuOptions,
+                Screen::Credits => c2_script::Stage::MenuAbout,
+                Screen::Loading => c2_script::Stage::Loading,
+                _ => c2_script::Stage::Other,
+            },
+            dt,
+        );
         self.refresh_metrics();
         if input.pad.active() || input.from_pad {
             self.pad_used = true;

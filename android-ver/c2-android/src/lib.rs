@@ -16,6 +16,8 @@
 //!   (`--dhc-only`).
 //! - `addons/` (optional): add-on folders, combined over the game in name
 //!   order.
+//! - `scripts/` (optional): Lua script mods, one folder each (`main.lua`,
+//!   `mod.json`), run in name order (`c2-pc play --script-mod`).
 //! - `balance.toml` (optional): prices and scores (`c2-pc play --balance`),
 //!   as the launcher's Android package writes it.
 //!
@@ -37,6 +39,7 @@ pub const MAX_PICKS: usize = 8;
 /// The game folder, beside the add-ons, in the app's files folder.
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
+pub const SCRIPTS_DIR: &str = "scripts";
 pub const BALANCE_FILE: &str = "balance.toml";
 /// Empty marker file: the instance offers survival (`--offer-survival`);
 /// the launcher's Android package writes it.
@@ -66,6 +69,10 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     let addons = root.join(ADDONS_DIR);
     if has_entries(&addons) {
         args.extend(["--mod".into(), path_arg(&addons)]);
+    }
+    let scripts = root.join(SCRIPTS_DIR);
+    if has_entries(&scripts) {
+        args.extend(["--script-mod".into(), path_arg(&scripts)]);
     }
     let balance = root.join(BALANCE_FILE);
     if balance.is_file() {
@@ -319,6 +326,14 @@ mod tests {
         assert!(!modded.contains(&"--balance".to_string()));
         std::fs::write(root.join(BALANCE_FILE), "")?;
         assert!(launch_args(&root)?.contains(&"--balance".to_string()));
+        assert!(!launch_args(&root)?.contains(&"--script-mod".to_string()));
+        std::fs::create_dir_all(root.join(SCRIPTS_DIR).join("some-script"))?;
+        let scripted = launch_args(&root)?;
+        let at = scripted.iter().position(|a| a == "--script-mod");
+        assert_eq!(
+            at.and_then(|i| scripted.get(i + 1)),
+            Some(&path_arg(&root.join(SCRIPTS_DIR)))
+        );
         Ok(())
     }
 

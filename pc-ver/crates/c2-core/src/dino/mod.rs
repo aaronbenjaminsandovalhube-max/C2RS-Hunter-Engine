@@ -239,6 +239,10 @@ pub struct Character {
     /// Predation (a setting, [`predation`]): its goal, and as a body,
     /// whether an animal killed or ate from it.
     pub predation: predation::Track,
+    /// A frontend's number for this character, 0 = none given yet. Script
+    /// mods (c2-pc's `lua` feature) know creatures by it; the simulation
+    /// never reads it.
+    pub uid: u32,
 }
 
 /// What the AI sees of the hunter.

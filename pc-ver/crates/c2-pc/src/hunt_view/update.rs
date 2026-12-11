@@ -69,6 +69,8 @@ impl HuntView {
         }
         self.hunt.opts.night_vision_active = self.view.night_vision == Some(true);
         let before = self.hunt.real_time;
+        #[cfg(feature = "lua")]
+        let seen = self.events.len();
         self.hunt.tick(
             self.view.area(),
             &cars,
@@ -79,6 +81,13 @@ impl HuntView {
         if let Some(cycle) = &mut self.view.area.cycle {
             cycle.advance(self.hunt.real_time.wrapping_sub(before) as u32);
         }
+        #[cfg(feature = "lua")]
+        crate::scripts::hunt_tick(
+            &mut self.hunt,
+            self.view.area(),
+            &self.events[seen..],
+            &mut self.message,
+        );
         self.limit_touch_walk();
     }
 
@@ -116,6 +125,8 @@ impl HuntView {
 
     /// A fresh hunt on the same area, reloading the saved trophy room.
     fn restart(&mut self) {
+        #[cfg(feature = "lua")]
+        crate::scripts::hunt_end(&mut self.hunt, self.view.area(), &mut self.message);
         self.flow.next_hunt();
         self.audio.stop_all();
         self.last_jump_tap = None;
@@ -155,6 +166,15 @@ impl HuntView {
         self.prev_cam = self.hunt.camera().0;
         if self.dhc() {
             self.reset_view();
+        }
+        #[cfg(feature = "lua")]
+        if !self.setup.trophy() {
+            crate::scripts::hunt_new(
+                &mut self.hunt,
+                self.view.area(),
+                self.seed,
+                &mut self.message,
+            );
         }
     }
 

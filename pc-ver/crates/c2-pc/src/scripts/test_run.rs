@@ -1,0 +1,221 @@
+//! `c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt]`: one conformance test
+//! of the shared script API (`Herbivores/tests/script`), headless.
+//!
+//! The test mod runs alone, with a fresh save folder. A menu test runs from
+//! the main menu; a hunt test (`--hunt`) then starts a hunt on the game's
+//! first map with the hunt menu's first choices. Frames are 10 ms ticks of
+//! game time. The mod's lines are printed; the run stops 3 seconds after
+//! `TEST DONE`, or at the timeout, and fails on any `TEST FAIL`, a stopped
+//! mod or no `TEST DONE`.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use c2_core::dino::{Herd, PlaceOptions};
+use c2_core::game::{GameEvent, Hunt, HuntInput, HuntOptions, Weapons};
+use c2_core::player::Player;
+use c2_core::rng::MsRand;
+use c2_formats::bits::Bits;
+use c2_script::Stage;
+
+use super::{Output, Scripts};
+
+/// Ticks a frame, as the hunt's (and the menus') tick.
+const TICK_MS: i32 = c2_script::runtime::TICK_MS as i32;
+
+/// Game time run after `TEST DONE`, seconds.
+const AFTER_DONE_S: u32 = 3;
+
+pub struct Args {
+    pub test: PathBuf,
+    pub hunt: bool,
+    /// Game time, seconds.
+    pub timeout_s: u32,
+    pub seed: u32,
+}
+
+/// A folder of this run's own, removed afterwards.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs the test on the game folder `game` gives (made after the save
+/// folder is swapped for a fresh one, so a recipe's pack is built there
+/// too); whether it passed.
+pub fn run(a: &Args, game: impl FnOnce() -> Result<PathBuf>) -> Result<bool> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let data = Scratch(
+        std::env::temp_dir().join(format!("c2rs-script-test-{}-{stamp}", std::process::id())),
+    );
+    std::fs::create_dir_all(&data.0).with_context(|| format!("creating {}", data.0.display()))?;
+    // Nothing of the player's own data is read or written.
+    crate::save::isolate(data.0.clone());
+    let game = game()?;
+
+    let mut s = Scripts::new(std::slice::from_ref(&a.test), &game, &data.0, Output::Print)?;
+    let limit = a.timeout_s.saturating_mul(1000) / TICK_MS as u32;
+    let mut done_at: Option<u32> = None;
+    let dt = TICK_MS as f32 / 1000.0;
+    let mut stop = |s: &Scripts, tick: u32| -> bool {
+        if done_at.is_none() && s.lines.iter().any(|l| l.text.trim() == "TEST DONE") {
+            done_at = Some(tick);
+        }
+        let all_stopped = s.status().iter().all(|(_, failed)| failed.is_some());
+        all_stopped || done_at.is_some_and(|d| tick >= d + AFTER_DONE_S * 1000 / TICK_MS as u32)
+    };
+
+    // The menus come first, as when a player starts the game.
+    s.menu_frame(Stage::MenuMain, dt);
+    if a.hunt {
+        let mut h = HeadlessHunt::load(&game, a.seed)?;
+        println!(
+            "script-test: hunt on {} ({} animals)",
+            h.area_name,
+            h.hunt.herd.chars.len()
+        );
+        let mut message = None;
+        s.hunt_new(&mut h.hunt, &h.game.area, a.seed, &mut message);
+        let cars: Vec<Option<&c2_formats::car::Car>> =
+            h.game.cars.iter().map(Option::as_ref).collect();
+        let mut events: Vec<GameEvent> = Vec::new();
+        for tick in 0..limit {
+            h.hunt.tick(
+                &h.game.area,
+                &cars,
+                &HuntInput::default(),
+                TICK_MS,
+                &mut events,
+            );
+            s.hunt_tick(&mut h.hunt, &h.game.area, &events, &mut message);
+            events.clear();
+            s.hunt_frame(&mut h.hunt, &h.game.area, dt, &mut message);
+            if let Some((m, _)) = message.take() {
+                println!("script-test: message: {m}");
+            }
+            if stop(&s, tick) {
+                break;
+            }
+        }
+        s.hunt_end(&mut h.hunt, &h.game.area, &mut message);
+    } else {
+        for tick in 0..limit {
+            s.menu_frame(Stage::MenuMain, dt);
+            if stop(&s, tick) {
+                break;
+            }
+        }
+    }
+    s.quit();
+    Ok(verdict(&a.test, &s))
+}
+
+/// Prints the result; whether the test passed.
+fn verdict(test: &Path, s: &Scripts) -> bool {
+    let count = |p: &str| s.lines.iter().filter(|l| l.text.starts_with(p)).count();
+    let (pass, fail, skip) = (count("TEST PASS"), count("TEST FAIL"), count("TEST SKIP"));
+    let done = count("TEST DONE") > 0;
+    let stopped: Vec<String> = s
+        .status()
+        .into_iter()
+        .filter_map(|(id, f)| f.map(|f| format!("{id}: {f}")))
+        .collect();
+    let ok = done && fail == 0 && stopped.is_empty();
+    let name = test
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let why = if ok {
+        String::new()
+    } else if !stopped.is_empty() {
+        format!(": stopped ({})", stopped.join("; "))
+    } else if fail > 0 {
+        String::new()
+    } else {
+        ": no TEST DONE before the timeout".into()
+    };
+    println!(
+        "script-test {name}: {} ({pass} passed, {fail} failed, {skip} skipped){why}",
+        if ok { "PASSED" } else { "FAILED" }
+    );
+    ok
+}
+
+/// A hunt without a window: the game's first map, its own animals placed
+/// for the first species of the hunt menu, the first weapon.
+struct HeadlessHunt {
+    area_name: String,
+    game: c2_regress::game::Game,
+    hunt: Hunt,
+}
+
+impl HeadlessHunt {
+    fn load(game_dir: &Path, seed: u32) -> Result<Self> {
+        let area_name = first_area(game_dir).context("the game has no HUNTDAT/AREAS/AREA*.MAP")?;
+        let game = c2_regress::game::Game::load(game_dir, &area_name)?;
+        let area = &game.area;
+        let mut rng = MsRand::new(seed);
+        let cell = area
+            .landings
+            .get(seed as usize % area.landings.len().max(1))
+            .copied()
+            .unwrap_or((512, 512));
+        let player = Player::new(area, cell);
+        let mut targets = Bits::NONE;
+        if let Some(first) = game.species.iter().map(|s| s.info.ai).find(|&ai| ai >= 10) {
+            targets.set(first as usize);
+        }
+        let mut herd = Herd {
+            species: game.species.clone(),
+            ..Default::default()
+        };
+        herd.place(
+            area,
+            (player.x, player.z),
+            &mut rng,
+            PlaceOptions {
+                density: 128,
+                opt_agres: 128,
+                targets,
+                max_ambient: None,
+            },
+        );
+        let infos = game.weapons.iter().map(|w| w.info.clone()).collect();
+        let anims = game.weapons.iter().map(|w| w.anims).collect();
+        let weapons = Weapons::new(infos, anims, Bits::first(1), false);
+        let opts = HuntOptions {
+            targets,
+            ..Default::default()
+        };
+        let room = c2_core::profile::new_player("script-test", 0, 0);
+        let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
+        hunt.area_no = c2_formats::mee::area_of(&area_name).map_or(0, |n| n as i32);
+        Ok(Self {
+            area_name,
+            game,
+            hunt,
+        })
+    }
+}
+
+/// `AREA1`, or the game's first `AREA*.MAP` by name.
+fn first_area(game_dir: &Path) -> Option<String> {
+    let areas = crate::area_view::find_file(game_dir, "HUNTDAT/AREAS")?;
+    let mut names: Vec<String> = std::fs::read_dir(areas)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let ext = p.extension()?.to_string_lossy().to_ascii_uppercase();
+            let stem = p.file_stem()?.to_string_lossy().to_ascii_uppercase();
+            (ext == "MAP" && stem.starts_with("AREA")).then_some(stem)
+        })
+        .collect();
+    names.sort_by_key(|n| (n.len(), n.clone()));
+    names.into_iter().next()
+}

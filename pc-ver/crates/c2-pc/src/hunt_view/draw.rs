@@ -69,7 +69,7 @@ impl HuntView {
         }
         self.draw_glare(screen, &mut sprites);
         if self.hud_hidden() {
-            self.draw_bare_hud(screen, scale, &mut sprites);
+            self.draw_bare_hud(screen, scale, aspect, &mut sprites);
         } else {
             self.draw_full_hud(screen, scale, aspect, &mut sprites);
         }
@@ -122,16 +122,25 @@ impl HuntView {
     /// The HUD hidden (`PcSettings::hide_hud`; the wind indicator and
     /// compass, models drawn with the world, go in `draw_world`): only what is a way to the
     /// menu, and the screens the player opens or a prompt asks of them.
-    /// Left out: the breath and health bars, binocular and scope masks and cross-hairs,
-    /// ammunition, kill notice, survival and hardcore boxes and ship line,
+    /// Left out: the breath and health bars, ammunition, kill notice, survival and hardcore boxes and ship line,
     /// teleport count, life info, the radar and compass, call icon, trophy
     /// banner and plaque, the kit's buttons but its menu tab, its hexagons
     /// and notice line, the touch controls (their areas still answer), the
     /// light buttons and the control hints. Kept: an open map or weapon or
-    /// call picker (hidden, the player would be choosing blind), the trophy
+    /// call picker (hidden, the player would be choosing blind), the binocular
+    /// and scope masks and cross-hairs (the view through them, not HUD: the
+    /// phone kit hides the gun behind its mask), the trophy
     /// room's question, the pause and exit prompts and their hints, the
     /// DHC OS screens with their MENU tab, and the death and end screens.
-    fn draw_bare_hud(&mut self, screen: (u32, u32), scale: f32, sprites: &mut Vec<Sprite>) {
+    fn draw_bare_hud(
+        &mut self,
+        screen: (u32, u32),
+        scale: f32,
+        aspect: f32,
+        sprites: &mut Vec<Sprite>,
+    ) {
+        self.draw_optics(screen, sprites);
+        self.draw_scope_cross(screen, scale, aspect, sprites);
         if self.hunt.map_mode {
             self.draw_map(screen, scale, sprites);
         }

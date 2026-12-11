@@ -52,6 +52,7 @@ pub(super) fn kit_game(original: &Path, scratch: &Path) -> PathBuf {
         "game_cell",
         "game_active_cell",
         "game_buttons_back",
+        "optic_sight",
     ] {
         cfg += &format!(
             "sprite {name} {{\n texture = \"gui\"\n tc_x = 0\n tc_y = 0\n tc_width = 32\n tc_height = 32\n}}\n"
@@ -191,6 +192,17 @@ fn the_kit_screen_with_the_hud_hidden_and_the_options_hexagon() {
         lettering_in(&b, tab) > lettering_in(&plain, tab) + 20,
         "the tab has its lettering"
     );
+
+    // A scope is the view, not HUD: its mask (here solid white, over the
+    // whole screen) stays, since the kit does not draw the gun behind it.
+    let mut scoped = still(1);
+    scoped.hunt.weapons.optic_mode = true;
+    scoped.hunt.weapons.state = c2_core::game::WeaponState::Ready;
+    assert!(scoped.hunt.zoom() > 1.0, "looking through the scope");
+    let middle = (SIZE.0 as f32 / 2.0 - 100.0, SIZE.1 as f32 / 2.0 - 100.0);
+    let drawn = pixels(&mut scoped);
+    let at = ((middle.1 as u32 * SIZE.0 + middle.0 as u32) * 4) as usize;
+    assert_eq!(drawn[at..at + 3], [255; 3], "the scope's mask is drawn");
 
     // The hidden HUD's areas still answer: the compass opens the map and
     // the tab the menu.

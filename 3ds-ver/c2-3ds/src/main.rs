@@ -206,7 +206,7 @@ fn choose_pack(packs: &[PathBuf], apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Chosen
                 println!(" {mark} {}", pack_name(p));
             }
             let mark = if at == packs.len() { '>' } else { ' ' };
-            println!("\n {mark} Get a pack from the PC...");
+            println!("\n {mark} Get from your PC (packs, updates)...");
             println!("\nD-Pad to choose, A to play, START to quit.");
             let start = std::env::args().next().unwrap_or_else(|| "none".into());
             println!("\n(started as {start})");
@@ -431,6 +431,8 @@ struct Io<'a> {
     frame: u32,
     touch: Touch,
     shot_n: u32,
+    /// The menu was left for the PC screens.
+    to_pc: bool,
 }
 
 impl Io<'_> {
@@ -490,6 +492,7 @@ fn menu(
     // L was used for L+SELECT (a screenshot) while held: its release is
     // not the terminal's Back.
     let mut l_combo = false;
+    let mut confirmed = false;
     let mut last = ticks();
     while io.apt.main_loop() {
         let now = ticks();
@@ -549,6 +552,11 @@ fn menu(
             }
             pick
         };
+        // Not on the terminal's pages, where X has its own use.
+        if down.contains(KeyPad::X) && !m.terminal_active() && m.pc_button() {
+            io.to_pc = true;
+            return Ok(None);
+        }
         if m.quit || io.quit() {
             return Ok(None);
         }
@@ -576,6 +584,9 @@ fn menu(
         m.draw(gpu);
         m.draw_save_notice(gpu);
         gpu.end();
+        if !std::mem::replace(&mut confirmed, true) {
+            get::confirm();
+        }
         if let Some(msg) = io.screenshot(held, down) {
             m.set_message(msg);
         }
@@ -962,7 +973,8 @@ fn open_pack(pack: &Path) -> Result<(Vfs, PackInfo)> {
     Ok((vfs, info))
 }
 
-fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<()> {
+/// The menu and hunts until the player leaves; `true`: for the PC screens.
+fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<bool> {
     let mut gpu = Gpu::new().context("citro3d init failed")?;
     let (script, mut note) = shot::load_script(dir());
     let mut io = Io {
@@ -973,23 +985,26 @@ fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<
         frame: 0,
         touch: Touch::default(),
         shot_n: 0,
+        to_pc: false,
     };
     if benchmark::requested() {
         match benchmark::offer(&vfs, &mut gpu, &mut io) {
-            benchmark::Choice::Run => return benchmark::run(&vfs, &info, &mut gpu, &mut io),
+            benchmark::Choice::Run => {
+                return benchmark::run(&vfs, &info, &mut gpu, &mut io).map(|()| false)
+            }
             benchmark::Choice::Play => {}
-            benchmark::Choice::Quit => return Ok(()),
+            benchmark::Choice::Quit => return Ok(false),
         }
     }
     // A save that cannot be read is never written over: delete it, or leave.
     if let Some(path) = save::damaged(settings::Settings::load().hunter) {
         if !damaged_screen::ask(&vfs, &mut gpu, &mut io, &path) {
-            return Ok(());
+            return Ok(false);
         }
     }
     loop {
         let Some(setup) = menu(&vfs, &info, &mut gpu, &mut io, note.take())? else {
-            return Ok(());
+            return Ok(io.to_pc);
         };
         loop {
             match hunt(&vfs, &info, setup.clone(), &mut gpu, &mut io) {
@@ -1001,7 +1016,7 @@ fn run(vfs: Vfs, info: PackInfo, apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Result<
             break;
         }
         if io.quit() || !io.apt.main_loop() {
-            return Ok(());
+            return Ok(false);
         }
     }
 }
@@ -1042,14 +1057,15 @@ fn pick_game(apt: &Apt, hid: &mut Hid, gfx: &Gfx) -> Option<(PathBuf, Vfs, PackI
                 ("No compatible pack found", detail, Vec::new())
             }
             Chosen::FromPc => (
-                "Get a pack from the PC",
-                vec!["Download a pack the launcher built.".into()],
+                "Get from your PC",
+                vec!["Download a pack the launcher built, or update this app.".into()],
                 others(&packs, None),
             ),
         };
         let only_screen = packs.len() < 2;
-        match get::offer(heading, detail, others, apt, hid, gfx) {
+        match get::offer(heading, detail, others, false, apt, hid, gfx) {
             Ok(Outcome::Installed(done)) => picked = done.pack.as_deref().map(get::on_card),
+            Ok(Outcome::Updated) => return None,
             Ok(Outcome::Other(path)) => picked = Some(PathBuf::from(path)),
             // Back to the list of packs, if there is one.
             Ok(Outcome::Back) if !only_screen => {}
@@ -1104,6 +1120,7 @@ fn main() {
     let ran = run(vfs, info, &apt, &mut hid, &gfx);
     // What couldn't be saved is copied elsewhere before it is dropped.
     let unsaved = save::close();
+    let to_pc = matches!(ran, Ok(true)) && unsaved.is_empty();
     if ran.is_err() || !unsaved.is_empty() {
         text_console();
         if let Err(e) = ran {
@@ -1114,6 +1131,26 @@ fn main() {
         }
         // Closed from the HOME menu, this returns at once.
         wait_for_start(&apt, &mut hid, &gfx);
+    }
+    // The pack and the graphics are closed, so either can be replaced.
+    if to_pc {
+        text_console();
+        let detail = vec![
+            "Update this app, or download a pack.".into(),
+            "Going back closes the app.".into(),
+        ];
+        if let Err(e) = get::offer(
+            "Get from your PC",
+            detail,
+            Vec::new(),
+            true,
+            &apt,
+            &mut hid,
+            &gfx,
+        ) {
+            println!("{e}");
+            wait_for_start(&apt, &mut hid, &gfx);
+        }
     }
     unsafe { ctru_sys::irrstExit() };
 }

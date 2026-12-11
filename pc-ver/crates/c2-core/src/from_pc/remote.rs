@@ -17,6 +17,7 @@ pub(crate) const MAX_FILES: usize = 20_000;
 #[derive(Debug, Clone)]
 pub(crate) struct Build {
     pub id: PackageId,
+    pub kind: PackageKind,
     pub files: u32,
     pub bytes: u64,
     pub identity: Option<PackIdentity>,
@@ -24,6 +25,8 @@ pub(crate) struct Build {
     pub title: String,
     pub areas: String,
     pub target: String,
+    /// A console app's version.
+    pub version: String,
 }
 
 #[derive(Debug, Clone)]
@@ -114,26 +117,32 @@ impl<E> From<ClientError<E>> for Fail {
     }
 }
 
-/// The builds of `kind` the launcher offers.
+/// The builds the launcher offers that `wanted` picks.
 pub(crate) fn builds<L: Link>(
     client: &mut Client<L>,
     token: &Token,
-    kind: PackageKind,
+    wanted: &dyn Fn(&Build) -> bool,
 ) -> Result<Vec<Build>, Fail> {
     let mut out = Vec::new();
     let mut next = Some(0);
     while let Some(start) = next {
         let page = client.packages(token, start)?;
-        out.extend(page.iter().filter(|p| p.kind == kind).map(|p| Build {
-            id: p.id,
-            files: p.files,
-            bytes: p.bytes,
-            identity: p.identity,
-            folder: p.folder.into(),
-            title: p.title.into(),
-            areas: p.areas.into(),
-            target: p.target.into(),
-        }));
+        out.extend(
+            page.iter()
+                .map(|p| Build {
+                    id: p.id,
+                    kind: p.kind,
+                    files: p.files,
+                    bytes: p.bytes,
+                    identity: p.identity,
+                    folder: p.folder.into(),
+                    title: p.title.into(),
+                    areas: p.areas.into(),
+                    target: p.target.into(),
+                    version: p.version.into(),
+                })
+                .filter(|b| wanted(b)),
+        );
         next = page.next_start();
         if out.len() >= MAX_BUILDS {
             out.truncate(MAX_BUILDS);

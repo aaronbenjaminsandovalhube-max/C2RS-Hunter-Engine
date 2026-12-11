@@ -299,6 +299,10 @@ pub fn get_from_pc(
         heading: "No game yet".into(),
         detail,
         others: Vec::new(),
+        // The phone's app is updated by installing its APK.
+        app: None,
+        // The app runs one screen loop per process.
+        restart_to_play: true,
     };
     crate::app::run(Box::new(move |gpu| {
         let shared = Arc::new(Shared::default());

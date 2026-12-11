@@ -10,7 +10,8 @@
 //! The PC is not trusted: it cannot be told from another host that answered
 //! the discovery. A build can only write the files its kind is made of
 //! ([`Target`]), and nothing installed is touched until the whole replacement
-//! is on the card and its hashes match ([`install`]).
+//! is on the card and its hashes match ([`install`]). The same screens also
+//! replace the app itself ([`update`]).
 
 mod flow;
 mod install;
@@ -21,6 +22,7 @@ mod std_io;
 mod target;
 #[cfg(all(test, feature = "std"))]
 mod tests;
+mod update;
 mod view;
 
 use alloc::{string::String, vec::Vec};
@@ -32,6 +34,7 @@ pub use pairing::Address;
 #[cfg(feature = "std")]
 pub use std_io::{connect, discover, PollLink, StdCard};
 pub use target::Target;
+pub use update::{confirm, recover as recover_app, RunningApp};
 pub use view::{wrap, Input, Item, View, KEY_COLUMNS};
 
 /// What is at a path.
@@ -99,4 +102,9 @@ pub trait Platform {
     fn working(&mut self, view: &View) -> bool;
     /// The system wants the app gone.
     fn closing(&self) -> bool;
+    /// Installs a title from the `.cia` at `path` (a 3DS title updating
+    /// itself). The system keeps the old title until the new one is whole.
+    fn install_title(&mut self, _path: &str) -> Result<(), String> {
+        Err("this device cannot install apps".into())
+    }
 }

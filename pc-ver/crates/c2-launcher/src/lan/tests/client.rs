@@ -9,11 +9,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use c2_core::from_pc::{
-    self, Address, Card, Config, Found, Input, Link, Outcome, Platform, PollLink, StdCard, Target,
-    View,
+    self, Address, Card, Config, Found, Input, Link, Outcome, Platform, PollLink, RunningApp,
+    StdCard, Target, View,
 };
 
 use super::*;
+
+mod update;
 
 /// Presses a button on the screen with this title: the one with this label, or
 /// the first whose label starts with it.
@@ -34,6 +36,14 @@ struct Player {
     said: String,
     /// The furthest the progress bar got.
     reached: u64,
+    /// The total of the last download's progress bar.
+    total: u64,
+    /// The app the player is running, which the PC may update.
+    app: Option<RunningApp>,
+    /// What installing a title does: `None` works.
+    title_fails: Option<&'static str>,
+    /// The titles installed, by path.
+    titles: Vec<String>,
 }
 
 /// A connection that can be made to fail part way.
@@ -84,6 +94,10 @@ impl Player {
             drop_after: Rc::default(),
             said: String::new(),
             reached: 0,
+            total: 0,
+            app: None,
+            title_fails: None,
+            titles: Vec::new(),
         }
     }
 
@@ -122,6 +136,8 @@ impl Player {
             heading: "No compatible pack found".into(),
             detail: vec!["There is no game here yet.".into()],
             others: Vec::new(),
+            app: self.app.clone(),
+            restart_to_play: false,
         };
         let outcome = from_pc::run(self, &config);
         assert!(self.script.is_empty(), "unused: {:?}", self.script);
@@ -171,8 +187,9 @@ impl Platform for Player {
     }
 
     fn working(&mut self, view: &View) -> bool {
-        if let Some((done, _)) = view.progress {
+        if let Some((done, total)) = view.progress {
             if view.lines.first().is_some_and(|l| l == "Downloading") {
+                self.total = total;
                 self.reached = self.reached.max(done);
                 if self.stop_at.is_some_and(|at| done >= at) {
                     self.stop_at = None;
@@ -185,6 +202,11 @@ impl Platform for Player {
 
     fn closing(&self) -> bool {
         false
+    }
+
+    fn install_title(&mut self, path: &str) -> Result<(), String> {
+        self.titles.push(path.into());
+        self.title_fails.map_or(Ok(()), |why| Err(why.into()))
     }
 }
 

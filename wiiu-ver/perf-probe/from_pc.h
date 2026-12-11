@@ -9,8 +9,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-extern void c2_install_recover(const char *, size_t);
-extern uint32_t c2_get_game(const uint8_t *, uint32_t, const char *, size_t, int32_t, char *, uint32_t);
+extern void c2_install_recover(const char *, size_t, uint32_t);
+extern uint32_t c2_get_game(const uint8_t *, uint32_t, const char *, size_t, uint32_t, int32_t, char *, uint32_t);
 
 /* The card. Paths are as c2_sd_* take them ("card:" is the card's root). */
 
@@ -244,20 +244,26 @@ uint32_t c2_screen_input(float *x, float *y) {
     return buttons;
 }
 
-/* With no game in the app's folder: the screens that get one from the PC, or
- * pick another folder's. Takes GX2 from the loading console and gives it back.
- * 1: app_folder now names a game to open; 0: the player wants to leave. */
-static int get_game(int32_t why) {
+/* The screens (c2_get_game; why 0: asked for from the menu). `first`: GX2 is
+ * not running yet. 1: `folder` names a game to open. */
+static int get_screens(int32_t why, int first, char folder[sizeof(app_folder)]) {
     void *font = NULL; uint32_t font_size = 0;
     if (!OSGetSharedData(OS_SHAREDDATATYPE_FONT_STANDARD, 0, &font, &font_size)) { font = NULL; font_size = 0; }
-    menu_screen_open(&get_screen, 1);
+    menu_screen_open(&get_screen, first);
     KPADInit(); WPADEnableURCC(TRUE);
-    char folder[sizeof(app_folder)];
-    int got = c2_get_game(font, font_size, app_folder, strlen(app_folder), why, folder, sizeof(folder)) != 0;
+    int got = c2_get_game(font, font_size, app_folder, strlen(app_folder), app_bundled, why, folder, sizeof(app_folder)) != 0;
     if (!lifecycle_exiting) GX2DrawDone();
     c2_card_drop();
     menu_screen_close(&get_screen);
     KPADShutdown();
+    return got;
+}
+/* With no game in the app's folder: the screens that get one from the PC, or
+ * pick another folder's. Takes GX2 from the loading console and gives it back.
+ * 1: app_folder now names a game to open; 0: the player wants to leave. */
+static int get_game(int32_t why) {
+    char folder[sizeof(app_folder)];
+    int got = get_screens(why, 1, folder);
     WHBGfxShutdown();
     if (got) memcpy(app_folder, folder, sizeof(folder));
     return got;

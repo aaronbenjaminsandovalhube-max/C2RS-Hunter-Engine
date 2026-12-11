@@ -33,6 +33,7 @@ mod guide_draw;
 mod guide_layout;
 mod item_grid;
 mod listing;
+mod pc_entry;
 mod plan;
 mod settings_ui;
 mod terminal;
@@ -1699,10 +1700,9 @@ impl Menu {
                         label,
                     );
                 }
-                if let Some(m) = self.message.clone() {
-                    let m: String = m.chars().take(38).collect();
-                    c.text_c(gpu, 160.0, 224.0, 1.0, TEXT, &m);
-                }
+                let (line, hint) = self.title_line();
+                let col = if hint { DIMMED } else { TEXT };
+                c.text_c(gpu, 160.0, 224.0, 1.0, col, &line);
                 self.c = c;
                 return;
             }

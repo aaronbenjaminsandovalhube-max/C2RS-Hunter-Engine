@@ -1261,3 +1261,44 @@ fn a_picture_past_the_consoles_ceiling_is_not_shown() {
     assert!(ui::Image::from_tga(&rle_tga(4096, 4096)).is_some());
     assert!(ui::Image::from_tga(&rle_tga(4097, 4096)).is_none());
 }
+
+#[test]
+fn x_twice_on_the_title_leaves_for_the_pc() {
+    let mut m = Menu::new(font());
+    m.input(X);
+    assert_eq!(m.action, Action::None, "it asks first");
+    // Anything else takes the question back.
+    m.input(DOWN);
+    m.input(X);
+    assert_eq!(m.action, Action::None);
+    m.input(X);
+    assert_eq!(m.action, Action::FromPc);
+    // Only the title page offers it.
+    let mut m = Menu::new(font());
+    m.page = Page::Settings;
+    m.input(X);
+    m.input(X);
+    assert_eq!(m.action, Action::None);
+}
+
+#[test]
+fn the_question_redraws_its_own_line() {
+    let (w, h) = (854usize, 480usize);
+    let pitch = w.next_multiple_of(32);
+    let draw = |m: &Menu, pixels: &mut Vec<u8>| {
+        m.draw(&mut ui::Canvas::new(pixels, pitch, w, h), Surface::GamePad);
+    };
+    let mut m = Menu::new(font());
+    let mut kept = vec![0u8; pitch * h * 4];
+    draw(&m, &mut kept);
+    m.drawn();
+    let before = kept.clone();
+    m.input(X);
+    draw(&m, &mut kept);
+    let mut fresh = Menu::new(font());
+    fresh.input(X);
+    let mut full = vec![0u8; pitch * h * 4];
+    draw(&fresh, &mut full);
+    assert_ne!(kept, before);
+    assert!(kept == full, "a partial redraw differs from a full one");
+}

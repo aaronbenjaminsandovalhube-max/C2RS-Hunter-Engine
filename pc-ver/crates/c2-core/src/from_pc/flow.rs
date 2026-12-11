@@ -1,16 +1,18 @@
-//! The screens: no pack, find the PC, pair, choose a build, install it.
+//! The screens: no pack, find the PC, pair, choose a build, install it (or
+//! update the app itself, `flow/app.rs`).
 
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{Client, ErrorCode, Token, CODE_LEN, MAX_REPLY};
+use c2_formats::net::lan::{Client, ErrorCode, PackageKind, Token, CODE_LEN, MAX_REPLY};
 use c2_formats::net::PROTOCOL_VERSION;
 
 use super::pairing::{Address, Pairing};
 use super::remote::{self, mb, Build, Fail, MAX_FILES};
 use super::target::{join, Target};
 use super::view::{Act, View};
-use super::{Found, Platform};
+use super::{Found, Platform, RunningApp};
 
+mod app;
 mod transfer;
 
 /// Another game the app could play instead.
@@ -33,6 +35,10 @@ pub struct Config {
     pub detail: Vec<String>,
     /// "Play something else" is offered if there is anything.
     pub others: Vec<Other>,
+    /// The running app, if the PC's app for this install can replace it.
+    pub app: Option<RunningApp>,
+    /// The app cannot open a downloaded game without being started again.
+    pub restart_to_play: bool,
 }
 
 /// A build now on the card.
@@ -55,9 +61,12 @@ pub enum Outcome {
     /// Play this one of [`Config::others`] instead.
     Other(String),
     Installed(Installed),
+    /// The app was replaced: close it.
+    Updated,
 }
 
 const BACK: &str = "Back";
+const RETRY: &str = "Try again";
 const OTHER: &str = "Play something else";
 
 /// Waits for the player to press a button; `None` for Back, or when the app
@@ -102,7 +111,7 @@ pub fn run<P: Platform>(p: &mut P, config: &Config) -> Outcome {
         match chosen.as_deref() {
             Some(label) if label == connect => {
                 if let Some(done) = from_pc(p, config) {
-                    return Outcome::Installed(done);
+                    return done;
                 }
             }
             Some(OTHER) => {
@@ -129,8 +138,9 @@ pub fn run<P: Platform>(p: &mut P, config: &Config) -> Outcome {
     }
 }
 
-/// From choosing a PC to an installed build; `None` if the player backs out.
-fn from_pc<P: Platform>(p: &mut P, config: &Config) -> Option<Installed> {
+/// From choosing a PC to an installed build or app; `None` if the player
+/// backs out.
+fn from_pc<P: Platform>(p: &mut P, config: &Config) -> Option<Outcome> {
     let mut random = [0; 16];
     p.random(&mut random);
     let mut pairing = Pairing::load(p.card(), &config.pairing_file, |id| {
@@ -292,8 +302,7 @@ fn with_pc<P: Platform>(
     config: &Config,
     pairing: &mut Pairing,
     at: Address,
-) -> Option<Installed> {
-    const RETRY: &str = "Try again";
+) -> Option<Outcome> {
     let mut note = String::new();
     while !p.closing() {
         let Some(token) = pairing.token else {
@@ -326,8 +335,10 @@ fn with_pc<P: Platform>(
             continue;
         };
         let kind = config.target.kind();
+        let wanted =
+            |b: &Build| b.kind == kind || config.app.as_ref().is_some_and(|a| a.offered(b));
         let listed = connected(p, at, "Asking the PC...", |_, c| {
-            remote::builds(c, &token, kind)
+            remote::builds(c, &token, &wanted)
         });
         let builds = match listed {
             Ok(builds) => builds,
@@ -352,9 +363,18 @@ fn with_pc<P: Platform>(
         }
         match pick_build(p, config, &builds)? {
             None => {}
+            Some(build) if build.kind == PackageKind::ConsoleApp => {
+                let updated = config
+                    .app
+                    .as_ref()
+                    .is_some_and(|a| app::update(p, a, token, at, &build));
+                if updated {
+                    return Some(Outcome::Updated);
+                }
+            }
             Some(build) => {
                 if let Some(done) = install(p, config, token, at, &build) {
-                    return Some(done);
+                    return Some(Outcome::Installed(done));
                 }
             }
         }
@@ -377,10 +397,23 @@ fn remember<P: Platform>(p: &mut P, config: &Config, pairing: &Pairing) {
 fn pick_build<P: Platform>(p: &mut P, config: &Config, builds: &[Build]) -> Option<Option<Build>> {
     const REFRESH: &str = "Refresh";
     let mut view = View::new("Choose a game");
+    if let Some(running) = &config.app {
+        view = view.line(format!("This app: version {}.", running.version));
+        if !builds.iter().any(|b| running.offered(b)) {
+            view = view.line("The PC has no app for this install (build it again to send one).");
+        }
+    }
     if builds.is_empty() {
         view = view.line("The PC has nothing for this device. Build it in the launcher first.");
     }
-    for b in builds {
+    // The app first, then the games.
+    let mut listed: Vec<&Build> = builds.iter().collect();
+    listed.sort_by_key(|b| b.kind != PackageKind::ConsoleApp);
+    for b in &listed {
+        if let (PackageKind::ConsoleApp, Some(running)) = (b.kind, &config.app) {
+            view = view.button(app::label(running, b));
+            continue;
+        }
         let refused = config.target.refuses(b);
         let installed = config.target.installed(p.card(), b);
         let mark = match refused {
@@ -395,11 +428,28 @@ fn pick_build<P: Platform>(p: &mut P, config: &Config, builds: &[Build]) -> Opti
     }
     view = view.button(REFRESH).button(BACK);
     let i = choose(p, &mut view)?;
-    match builds.get(i) {
-        Some(b) => Some(Some(b.clone())),
+    match listed.get(i) {
+        Some(&b) => Some(Some(b.clone())),
         None if view.items[i].label == REFRESH => Some(None),
         None => None,
     }
+}
+
+/// Shows why a download stopped; `true` to try again.
+fn stopped<P: Platform>(p: &mut P, e: &Fail) -> bool {
+    let mut lines = alloc::vec![e.text()];
+    if matches!(e, Fail::Cancelled | Fail::Lost) {
+        lines.push("What arrived is kept; trying again continues from there.".into());
+    }
+    let title = if *e == Fail::Cancelled {
+        "Stopped"
+    } else {
+        "Not installed"
+    };
+    // Trying again cannot help when the list itself is stale.
+    let again = !matches!(e, Fail::Refused { .. });
+    let buttons: &[&str] = if again { &[RETRY, BACK] } else { &[BACK] };
+    ask(p, title, &lines, buttons).as_deref() == Some(RETRY)
 }
 
 fn place(config: &Config, build: &Build) -> String {
@@ -418,7 +468,6 @@ fn install<P: Platform>(
     build: &Build,
 ) -> Option<Installed> {
     const DOWNLOAD: &str = "Download";
-    const RETRY: &str = "Try again";
     let mut lines = alloc::vec![
         format!("Size: {}", mb(build.bytes)),
         format!("To: {}", place(config, build)),
@@ -455,27 +504,14 @@ fn install<P: Platform>(
                     name: build.folder.clone(),
                 };
                 let mut lines = alloc::vec![format!("{} is installed.", done.title)];
-                // An Android app cannot start a second screen loop.
-                if config.target == Target::Android {
+                if config.restart_to_play {
                     lines.push("Open the app again to play.".into());
                 }
                 ask(p, "Done", &lines, &["Continue"]);
                 return Some(done);
             }
             Err(e) => {
-                let mut lines = alloc::vec![e.text()];
-                if matches!(e, Fail::Cancelled | Fail::Lost) {
-                    lines.push("What arrived is kept; trying again continues from there.".into());
-                }
-                let title = if e == Fail::Cancelled {
-                    "Stopped"
-                } else {
-                    "Not installed"
-                };
-                // Trying again cannot help when the list itself is stale.
-                let again = !matches!(e, Fail::Refused { .. });
-                let buttons: &[&str] = if again { &[RETRY, BACK] } else { &[BACK] };
-                if ask(p, title, &lines, buttons).as_deref() != Some(RETRY) {
+                if !stopped(p, &e) {
                     return None;
                 }
             }

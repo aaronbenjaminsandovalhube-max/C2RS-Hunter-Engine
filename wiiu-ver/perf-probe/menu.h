@@ -23,7 +23,7 @@ static const char *profile_files[2] = {"trophy00.sav", "trophy00.rec"};
 enum { MENU_UP = 1, MENU_DOWN = 2, MENU_LEFT = 4, MENU_RIGHT = 8, MENU_A = 16, MENU_B = 32,
        MENU_PLUS = 64, MENU_L = 128, MENU_R = 256, MENU_X = 512, MENU_Y = 1024 };
 /* c2_menu_action (menu.rs `Action`). */
-enum { MENU_NONE = 0, MENU_HUNT = 1, MENU_EXIT = 2, MENU_RESTART = 3, MENU_MAIN = 4 };
+enum { MENU_NONE = 0, MENU_HUNT = 1, MENU_EXIT = 2, MENU_RESTART = 3, MENU_MAIN = 4, MENU_FROM_PC = 5 };
 extern void *c2_menu_new(const uint8_t *, uint32_t);
 extern int32_t c2_install_open(void *);
 extern void c2_menu_load_settings(void *, const uint8_t *, uint32_t);

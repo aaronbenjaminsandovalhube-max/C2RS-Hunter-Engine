@@ -1,9 +1,10 @@
-//! Getting a pack from the PC launcher over Wi-Fi: the shared screens
+//! Getting a pack, or a newer app, from the PC launcher over Wi-Fi: the shared screens
 //! (`c2_core::from_pc`) on the bottom screen's text console, with the D-Pad,
 //! A and B, or touch. The console's text is the one thing that can be drawn
 //! without a pack.
 
 use std::cell::Cell;
+use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::Path;
@@ -11,9 +12,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use c2_core::from_pc::{
-    self, wrap, Address, Card, Config, Found, Input, Other, Outcome, Platform, PollLink, StdCard,
-    Target, View, KEY_COLUMNS,
+    self, wrap, Address, Card, Config, Found, Input, Other, Outcome, Platform, PollLink,
+    RunningApp, StdCard, Target, View, KEY_COLUMNS,
 };
+use c2_formats::net::app::{AppForm, STAMP_3DS};
 use c2_formats::net::lan::DISCOVERY_PORT;
 use ctru::prelude::*;
 use ctru::services::soc::Soc;
@@ -49,6 +51,103 @@ fn target() -> Target {
     }
 }
 
+/// This app, for updating it: the `.3dsx` it was started from, or the
+/// installed title. `None` if it was sent over the network (`3dslink`).
+fn running_app() -> Option<RunningApp> {
+    let folder = app_folder();
+    let name = folder.rsplit('/').next().unwrap_or("");
+    let started = std::env::args().next().unwrap_or_default();
+    if started.to_ascii_lowercase().ends_with(".3dsx") {
+        let path = started.replace('\\', "/");
+        let path = path
+            .strip_prefix("sdmc:")
+            .unwrap_or(&path)
+            .strip_prefix('/')?;
+        let (dir, file) = path.rsplit_once('/')?;
+        return Some(RunningApp::from_file(
+            AppForm::Threedsx,
+            STAMP_3DS,
+            name,
+            dir,
+            file,
+        ));
+    }
+    if unsafe { ctru_sys::envIsHomebrew() } {
+        return None;
+    }
+    let mut title = 0;
+    let rc = unsafe { ctru_sys::APT_GetProgramID(&mut title) };
+    (rc >= 0).then(|| RunningApp::title(STAMP_3DS, name, &folder, title))
+}
+
+/// This version started and drew its menu: an update to it is done.
+pub fn confirm() {
+    if let Some(app) = running_app() {
+        from_pc::confirm(&mut StdCard::new(SD, free_space), &app);
+    }
+}
+
+/// Installs the `.cia` at `path` over this title. The system keeps the
+/// installed title until the new one is complete, so a failure or a power cut
+/// leaves the app as it was.
+fn install_cia(path: &Path) -> Result<(), String> {
+    let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut piece = vec![0; 32 << 10];
+    let failed = |what: &str, rc: ctru_sys::Result| format!("{what}: error 0x{:08X}", rc as u32);
+    let rc = unsafe { ctru_sys::amInit() };
+    if rc < 0 {
+        return Err(failed("no access to installing", rc));
+    }
+    let mut install = || {
+        let mut title = 0;
+        let rc = unsafe { ctru_sys::AM_StartCiaInstall(ctru_sys::MEDIATYPE_SD, &mut title) };
+        if rc < 0 {
+            return Err(failed("could not start", rc));
+        }
+        let mut at = 0u64;
+        let sent = loop {
+            let n = match file.read(&mut piece) {
+                Ok(0) => break Ok(()),
+                Ok(n) => n,
+                Err(e) => break Err(e.to_string()),
+            };
+            let mut wrote = 0;
+            let rc = unsafe {
+                ctru_sys::FSFILE_Write(
+                    title,
+                    &mut wrote,
+                    at,
+                    piece.as_ptr().cast(),
+                    n as u32,
+                    u32::from(ctru_sys::FS_WRITE_FLUSH),
+                )
+            };
+            if rc < 0 || wrote as usize != n {
+                break Err(failed("writing", rc));
+            }
+            at += n as u64;
+        };
+        if let Err(e) = sent {
+            // Nothing to do if even this fails: the old title is untouched.
+            let _ = unsafe { ctru_sys::AM_CancelCIAInstall(title) };
+            return Err(e);
+        }
+        let rc = unsafe { ctru_sys::AM_FinishCiaInstall(title) };
+        if rc < 0 {
+            return Err(failed("could not finish", rc));
+        }
+        Ok(())
+    };
+    // Leaving half way would only waste the download, but let it finish.
+    unsafe { ctru_sys::aptSetHomeAllowed(false) };
+    let done = install();
+    unsafe {
+        ctru_sys::aptSetHomeAllowed(true);
+        ctru_sys::amExit();
+    }
+    done
+}
+
 fn free_space(_: &Path) -> Option<u64> {
     let mut card = unsafe { std::mem::zeroed::<ctru_sys::FS_ArchiveResource>() };
     let rc = unsafe { ctru_sys::FSUSER_GetSdmcArchiveResource(&mut card) };
@@ -61,6 +160,11 @@ pub fn recover() {
     let mut card = StdCard::new(SD, free_space);
     if let Err(e) = from_pc::recover(&mut card, &target()) {
         println!("An unfinished download could not be installed:\n{e}");
+    }
+    if let Some(app) = running_app() {
+        if let Err(e) = from_pc::recover_app(&mut card, &app) {
+            println!("An unfinished update could not be finished:\n{e}");
+        }
     }
 }
 
@@ -340,6 +444,10 @@ impl Platform for Console3ds<'_> {
     fn closing(&self) -> bool {
         self.stop.closing.get()
     }
+
+    fn install_title(&mut self, path: &str) -> Result<(), String> {
+        install_cia(&on_card(path))
+    }
 }
 
 /// A TCP connection, given up after eight seconds or when the player stops
@@ -383,11 +491,13 @@ fn tcp(at: Address, stop: &Stop) -> Result<TcpStream, String> {
     }
 }
 
-/// Runs the screens. `Err`: there is no network to use.
+/// Runs the screens. `leaving`: the game has been left for them, so a new
+/// pack waits for the next start. `Err`: there is no network to use.
 pub fn offer(
     heading: &str,
     detail: Vec<String>,
     others: Vec<Other>,
+    leaving: bool,
     apt: &Apt,
     hid: &mut Hid,
     gfx: &Gfx,
@@ -400,6 +510,8 @@ pub fn offer(
         heading: heading.into(),
         detail,
         others,
+        app: running_app(),
+        restart_to_play: leaving,
     };
     let mut console = Console3ds {
         card: StdCard::new(SD, free_space),

@@ -80,6 +80,8 @@ pub(crate) struct Plan {
     /// What the files to fetch come to, and how much of it is already here.
     pub bytes: u64,
     pub have: u64,
+    /// What an earlier try downloaded whole, which is not fetched again.
+    pub ready: u64,
     /// The build's file paths, as listed.
     paths: Vec<String>,
     moves: Vec<Move>,
@@ -127,7 +129,7 @@ fn check_list(target: &Target, build: &Build, files: &[RemoteFile]) -> Result<()
     }
     let has = |name: &str| seen.contains(&name.to_ascii_lowercase());
     let whole = match target {
-        Target::N3ds { .. } => files.len() == 1,
+        Target::N3ds { .. } | Target::App(_) => files.len() == 1,
         Target::WiiU { .. } => has("INFO.TXT") && has("FILES.TXT"),
         Target::Android => {
             files.iter().any(|f| f.path == "game/C2RS/INFO.TXT")
@@ -227,6 +229,7 @@ pub(crate) fn plan(
         fetch: Vec::new(),
         bytes: 0,
         have: 0,
+        ready: 0,
         paths: files.iter().map(|f| f.path.clone()).collect(),
         moves: Vec::new(),
         deletes,
@@ -286,6 +289,7 @@ pub(crate) fn plan(
             .map_err(Fail::card)?
             == Kind::File(file.size)
         {
+            plan.ready += file.size;
             continue;
         }
         let part = fetch.part(&plan.stage);
@@ -415,6 +419,10 @@ impl Plan {
                 same(&info)
             }
             Target::Android => same(&read(card, "game/C2RS/INFO.TXT")?),
+            Target::App(app) => {
+                let path = self.new_version(&app.staged_name()).ok_or("no app")?;
+                app.check(card, &path)
+            }
         }
     }
 
@@ -546,6 +554,7 @@ pub fn recover(card: &mut dyn Card, target: &Target) -> Result<(), String> {
     let bases: Vec<String> = match target {
         Target::N3ds { dir, .. } => alloc::vec![dir.clone()],
         Target::Android => alloc::vec![String::new()],
+        Target::App(app) => alloc::vec![app.work()],
         Target::WiiU { .. } => card
             .list("wiiu/apps")?
             .into_iter()

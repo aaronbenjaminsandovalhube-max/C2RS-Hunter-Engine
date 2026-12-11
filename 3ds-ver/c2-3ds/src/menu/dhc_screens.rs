@@ -104,10 +104,9 @@ impl Menu {
             };
             Self::dhc_button(c, gpu, r, label, self.title_enabled(b), false);
         }
-        if let Some(m) = &self.message {
-            let m: String = m.chars().take(38).collect();
-            c.text_c(gpu, 160.0, 224.0, 1.0, AMBER, &m);
-        }
+        let (line, hint) = self.title_line();
+        let col = if hint { LO } else { AMBER };
+        c.text_c(gpu, 160.0, 224.0, 1.0, col, &line);
     }
 
     fn dhc_survival_pick(&mut self, c: &mut Canvas, gpu: &mut Gpu) {

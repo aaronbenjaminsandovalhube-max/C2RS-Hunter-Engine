@@ -355,6 +355,8 @@ static FSClient client;
  * .wuhb's bundled content (one .wuhb per game, each its own folder on the
  * SD card), else carnivores-probe. */
 static char app_folder[64] = "carnivores-probe";
+/* 1: running from a .wuhb with install.txt; 0: a plain .rpx. */
+static uint32_t app_bundled;
 static int app_path(char *out, size_t n, const char *name) {
     /* "card:PATH" (recovery copies, menu_profile.rs) is from the card's root. */
     if (!strncmp(name, "card:", 5)) return snprintf(out, n, "%s/%s", WHBGetSdCardMountPath(), name + 5) < (int)n;
@@ -378,6 +380,7 @@ static void app_folder_init(void) {
     if (n == 0 || name[0] == '.') return;
     name[n] = 0;
     memcpy(app_folder, name, (size_t)n + 1);
+    app_bundled = 1;
 }
 /* For Rust (lib.rs SdBackend): a file of the install by its path in the
  * app's folder; its size (-1 if missing), and its bytes into `out`. */
@@ -649,6 +652,10 @@ static uint32_t pro_menu_buttons(uint32_t t) {
     WPAD_PRO_BUTTON_ZL | WPAD_PRO_BUTTON_ZR | WPAD_PRO_BUTTON_PLUS | WPAD_PRO_BUTTON_MINUS | \
     WPAD_PRO_BUTTON_STICK_L | WPAD_PRO_BUTTON_STICK_R)
 #include "menu_screen.h"
+/* from_pc.rs: this version runs, so an update to it is done. */
+extern void c2_app_confirm(const char *, size_t, uint32_t);
+/* The menu was left with MENU_FROM_PC. */
+static int menu_left_for_pc;
 /* The title and hunt setup (death = 0, returns 1 to hunt) or the death
  * screen (returns HUNT_RESTART or HUNT_MAIN_MENU). Drawn by Rust into a
  * 1920x1080 TV texture and an 854x480 GamePad texture, redrawn on change. */
@@ -715,6 +722,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
         menu_screen_present(&screen);
         if (menu_frames == 0) startup_checkpoint("Menu: first frame presented PASS");
         ++menu_frames;
+        if (!death && menu_frames == 30) c2_app_confirm(app_folder, strlen(app_folder), app_bundled);
         if (menu_frames % 600 == 0) {
             char checkpoint[96];
             snprintf(checkpoint, sizeof(checkpoint), "Menu: frame %u returned", menu_frames);
@@ -735,6 +743,7 @@ static int run_menu(void *ui, int death, uint32_t shots, uint32_t kills) {
     /* Quit takes the HOME path: ProcUI's own EXITING cleanup. SYSLaunchMenu
      * here ran RELEASE_FOREGROUND against torn-down graphics and hung. */
     if (action == MENU_EXIT) lifecycle_request_exit();
+    menu_left_for_pc = action == MENU_FROM_PC;
     return action == MENU_HUNT;
 }
 static int32_t save_file(const char *name, const void *data, uint32_t len) {
@@ -809,7 +818,7 @@ static int run_session(void *ui) {
     if (!install_opened) {
         char checkpoint[128];
         /* A download the power cut short while moving into place. */
-        c2_install_recover(app_folder, strlen(app_folder));
+        c2_install_recover(app_folder, strlen(app_folder), app_bundled);
         for (;;) {
             snprintf(checkpoint, sizeof(checkpoint), "Install wiiu/apps/%s: opening...", app_folder);
             startup_checkpoint(checkpoint);
@@ -854,6 +863,14 @@ static int run_session(void *ui) {
         if (len && save_file("settings.txt", text, len)) startup_checkpoint("settings.txt: save FAIL");
     }
     graphics_ready = 1;
+    /* The PC screens, then the app closes: the new files are read at the
+     * next start. */
+    if (menu_left_for_pc && !lifecycle_exiting) {
+        char folder[sizeof(app_folder)];
+        get_screens(0, 0, folder);
+        if (!lifecycle_exiting) lifecycle_request_exit();
+        goto end_load;
+    }
     if (!start_hunt) goto end_load;
     int trophy_room = menu.mode == MODE_TROPHY;
     WHBLogPrint(trophy_room ? "Loading the trophy room..." : "Loading the hunt...");

@@ -56,11 +56,14 @@ pub(super) fn install<P: Platform>(
 ) -> Result<Option<String>, Fail> {
     // The launcher hashes the files before it first lists them.
     let waiting = "The PC is checking the files...";
-    let files = connected(p, at, waiting, |p, c| {
+    let mut files = connected(p, at, waiting, |p, c| {
         remote::files(c, &token, build, limit, &mut |_| {
             p.working(&View::new(waiting).button(STOP))
         })
     })?;
+    if let Target::App(app) = target {
+        app.rename_listed(build, &mut files)?;
+    }
     let mut buf: Vec<u8> = alloc::vec![0; CHUNK];
     let title = build.title.as_str();
     let plan = install::plan(&mut Screen { p, title }, target, build, &files, &mut buf)?;
@@ -80,7 +83,7 @@ fn on_card<P: Platform>(
     w: &mut Screen<P>,
     plan: &Plan,
     file: &Fetch,
-    done: u64,
+    (done, total): (u64, u64),
     buf: &mut [u8],
 ) -> Result<FileCheck, Fail> {
     let part = file.part(&plan.stage);
@@ -95,11 +98,7 @@ fn on_card<P: Platform>(
             break;
         }
         check.update(&buf[..n.min(buf.len())]);
-        if !w.step(
-            "Checking what already arrived",
-            done + check.len(),
-            plan.bytes,
-        ) {
+        if !w.step("Checking what already arrived", done + check.len(), total) {
             return Err(Fail::Cancelled);
         }
     }
@@ -116,8 +115,10 @@ fn download<P: Platform>(
 ) -> Result<(), Fail> {
     let mut message = Box::new([0; MAX_REPLY]);
     let mut next = 0;
-    // Bytes of the files that are finished.
-    let mut done = 0;
+    // Bytes of the files that are finished, those of an earlier try included
+    // so the total stays the same when a download is continued.
+    let mut done = plan.ready;
+    let total = plan.ready + plan.bytes;
     let mut drops = 0;
     let mut damaged = None;
     let mut ready = None;
@@ -126,14 +127,14 @@ fn download<P: Platform>(
         // connection's request.
         let check = match ready.take() {
             Some(c) => c,
-            None => on_card(w, plan, file, done, buf)?,
+            None => on_card(w, plan, file, (done, total), buf)?,
         };
         let before = check.len();
         let link = match w.p.connect(at) {
             Ok(link) => link,
             Err(_) => {
                 drops += 1;
-                if !w.step("Connecting again...", done + before, plan.bytes) {
+                if !w.step("Connecting again...", done + before, total) {
                     return Err(Fail::Cancelled);
                 }
                 if drops >= TRIES {
@@ -146,13 +147,14 @@ fn download<P: Platform>(
         let mut check = Some(check);
         // As many files as the connection lasts for.
         while let (Some(have), Some(file)) = (check.take(), plan.fetch.get(next)) {
-            match receive(w, &mut client, &token, build, plan, file, have, done, buf) {
+            let at = (done, total);
+            match receive(w, &mut client, &token, build, plan, file, have, at, buf) {
                 Ok(()) => {
                     done += file.size;
                     next += 1;
                     drops = 0;
                     if let Some(file) = plan.fetch.get(next) {
-                        let have = on_card(w, plan, file, done, buf)?;
+                        let have = on_card(w, plan, file, (done, total), buf)?;
                         if have.is_empty() {
                             check = Some(have);
                         } else {
@@ -164,11 +166,7 @@ fn download<P: Platform>(
                     let part = file.part(&plan.stage);
                     let arrived = file_len(w.card().kind(&part).map_err(Fail::card)?);
                     drops = if arrived > before { 1 } else { drops + 1 };
-                    if !w.step(
-                        "Connection lost; trying again...",
-                        done + arrived,
-                        plan.bytes,
-                    ) {
+                    if !w.step("Connection lost; trying again...", done + arrived, total) {
                         return Err(Fail::Cancelled);
                     }
                     if drops >= TRIES {
@@ -178,7 +176,7 @@ fn download<P: Platform>(
                 // A bad part is deleted; one fresh try.
                 Err(e @ Fail::Unusable(_)) if damaged != Some(next) => {
                     damaged = Some(next);
-                    if !w.step(&e.text(), done, plan.bytes) {
+                    if !w.step(&e.text(), done, total) {
                         return Err(Fail::Cancelled);
                     }
                 }
@@ -199,7 +197,7 @@ fn receive<P: Platform, L: Link>(
     plan: &Plan,
     file: &Fetch,
     have: FileCheck,
-    done: u64,
+    (done, total): (u64, u64),
     buf: &mut [u8],
 ) -> Result<(), Fail> {
     const WHAT: &str = "Downloading";
@@ -207,7 +205,7 @@ fn receive<P: Platform, L: Link>(
     let resume = !have.is_empty();
     let stopped = |w: &mut Screen<P>, e: Fail| {
         // A read the player cancelled looks like a lost connection.
-        if w.step(WHAT, done, plan.bytes) {
+        if w.step(WHAT, done, total) {
             e
         } else {
             Fail::Cancelled
@@ -236,7 +234,7 @@ fn receive<P: Platform, L: Link>(
         if n == 0 {
             break Ok(());
         }
-        if !w.step(WHAT, done + download.received(), plan.bytes) {
+        if !w.step(WHAT, done + download.received(), total) {
             break Err(Fail::Cancelled);
         }
     };

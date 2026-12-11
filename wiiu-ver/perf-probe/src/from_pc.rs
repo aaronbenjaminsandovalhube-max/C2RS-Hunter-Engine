@@ -1,4 +1,4 @@
-//! "Get from PC": the shared screens (`c2_core::from_pc`) on the TV and
+//! "Get from PC", for a game or a newer app: the shared screens (`c2_core::from_pc`) on the TV and
 //! GamePad, with the buttons or touch, over the card and sockets in
 //! `from_pc.h`.
 
@@ -7,9 +7,10 @@ use core::cell::Cell;
 use core::ffi::c_void;
 
 use c2_core::from_pc::{
-    self, Address, Card, Config, Found, Input, Kind, Link, Other, Outcome, Platform, Target, View,
-    KEY_COLUMNS,
+    self, Address, Card, Config, Found, Input, Kind, Link, Other, Outcome, Platform, RunningApp,
+    Target, View, KEY_COLUMNS,
 };
+use c2_formats::net::app::{AppForm, STAMP_WIIU};
 use c2_formats::net::lan::{decode_announce, encode_discover, DISCOVERY_PORT, DISCOVER_LEN};
 
 use crate::dhc_look::Theme;
@@ -541,13 +542,43 @@ unsafe fn text<'a>(text: *const u8, len: usize) -> &'a str {
     core::str::from_utf8(core::slice::from_raw_parts(text, len)).unwrap_or("")
 }
 
-/// Finishes a download that stopped while moving into place.
+/// This app, for updating it: the file in the install's folder that the
+/// launcher wrote, a `.wuhb` (`bundled`) or a `.rpx`. The system does not say
+/// which file was started, so a `-previous` copy looks the same.
+fn running_app(running: &str, bundled: u32) -> RunningApp {
+    let form = if bundled != 0 {
+        AppForm::Wuhb
+    } else {
+        AppForm::Rpx
+    };
+    RunningApp::from_file(
+        form,
+        STAMP_WIIU,
+        running,
+        &format!("wiiu/apps/{running}"),
+        &format!("{running}.{}", form.extension()),
+    )
+}
+
+/// Finishes a download or an app update that stopped while moving into place.
 #[no_mangle]
-pub extern "C" fn c2_install_recover(running: *const u8, len: usize) {
+pub extern "C" fn c2_install_recover(running: *const u8, len: usize, bundled: u32) {
     let running = unsafe { text(running, len) };
     if let Err(e) = from_pc::recover(&mut SdCard, &target(running)) {
         log(&format!("Unfinished download: {e}"));
     }
+    if let Err(e) = from_pc::recover_app(&mut SdCard, &running_app(running, bundled)) {
+        log(&format!("Unfinished app update: {e}"));
+    }
+    unsafe { c2_card_drop() };
+}
+
+/// This version started and drew its menu: an update to it is done.
+#[no_mangle]
+pub extern "C" fn c2_app_confirm(running: *const u8, len: usize, bundled: u32) {
+    let running = unsafe { text(running, len) };
+    from_pc::confirm(&mut SdCard, &running_app(running, bundled));
+    unsafe { c2_card_drop() };
 }
 
 /// Other folders under `wiiu/apps` that hold a game.
@@ -582,16 +613,18 @@ fn other_games(card: &mut SdCard, running: &str) -> Vec<Other> {
     games
 }
 
-/// With no game in `running`'s folder (`why`: `c2_install_open`'s answer):
-/// the screens. Returns 1 with the folder to open in `out` (nul-terminated),
-/// 0 if the player wants to leave. `font` is the system font, for the life of
-/// the app.
+/// The screens, either with no game in `running`'s folder (`why`:
+/// `c2_install_open`'s answer) or asked for from the menu (`why` 0), after
+/// which the app closes. Returns 1 with the folder to open in `out`
+/// (nul-terminated), 0 if the app should close. `font` is the system font, for
+/// the life of the app.
 #[no_mangle]
 pub extern "C" fn c2_get_game(
     font: *const c_void,
     font_len: u32,
     running: *const u8,
     running_len: usize,
+    bundled: u32,
     why: i32,
     out: *mut u8,
     capacity: u32,
@@ -599,10 +632,23 @@ pub extern "C" fn c2_get_game(
     let running = unsafe { text(running, running_len) };
     let font: Option<&'static [u8]> = (!font.is_null() && font_len > 0)
         .then(|| unsafe { core::slice::from_raw_parts(font.cast(), font_len as usize) });
-    let reason = if why == -1 {
-        format!("There is no game in wiiu/apps/{running}.")
-    } else {
-        format!("The game in wiiu/apps/{running} is incomplete.")
+    let from_menu = why == 0;
+    let (heading, detail) = match why {
+        0 => (
+            "Get from your PC",
+            alloc::vec![
+                "Update this app, or download a game.".into(),
+                "Going back closes the app.".into(),
+            ],
+        ),
+        -1 => (
+            "No compatible pack found",
+            alloc::vec![format!("There is no game in wiiu/apps/{running}.")],
+        ),
+        _ => (
+            "No compatible pack found",
+            alloc::vec![format!("The game in wiiu/apps/{running} is incomplete.")],
+        ),
     };
     let mut device = WiiU {
         card: SdCard,
@@ -616,14 +662,20 @@ pub extern "C" fn c2_get_game(
         target: target(running),
         device: "Wii U",
         pairing_file: PAIRING_FILE.into(),
-        heading: "No compatible pack found".into(),
-        detail: alloc::vec![reason],
-        others: other_games(&mut device.card, running),
+        heading: heading.into(),
+        detail,
+        others: if from_menu {
+            Vec::new()
+        } else {
+            other_games(&mut device.card, running)
+        },
+        app: Some(running_app(running, bundled)),
+        restart_to_play: from_menu,
     };
     let folder = match from_pc::run(&mut device, &config) {
-        Outcome::Installed(done) => done.name,
+        Outcome::Installed(done) if !from_menu => done.name,
         Outcome::Other(folder) => folder,
-        Outcome::Back | Outcome::Closed => return 0,
+        Outcome::Installed(_) | Outcome::Updated | Outcome::Back | Outcome::Closed => return 0,
     };
     if folder.len() >= capacity as usize {
         log("Install folder name is too long");

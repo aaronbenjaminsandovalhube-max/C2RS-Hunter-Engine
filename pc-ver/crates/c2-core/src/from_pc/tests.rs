@@ -7,13 +7,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use c2_formats::net::lan::FileCheck;
+use c2_formats::net::lan::{FileCheck, PackageKind};
 use c2_formats::net::{Fingerprint, PackIdentity};
 
 use super::install::{commit, plan, recover, Work};
 use super::remote::{Build, Fail, RemoteFile};
 use super::target::Target;
 use super::{Card, Kind, StdCard};
+
+mod update;
 
 /// SHA-256 by way of the transfer's own check (no direct dependency).
 fn sha(data: &[u8]) -> [u8; 32] {
@@ -141,6 +143,8 @@ fn build(folder: &str, version: u8, files: &Files) -> (Build, Vec<RemoteFile>) {
         .collect();
     let build = Build {
         id: [1; 8],
+        // The install engine does not look at it.
+        kind: PackageKind::WiiUInstall,
         files: listed.len() as u32,
         bytes: listed.iter().map(|f| f.size).sum(),
         identity: Some(identity(version)),
@@ -148,6 +152,7 @@ fn build(folder: &str, version: u8, files: &Files) -> (Build, Vec<RemoteFile>) {
         title: "Test".into(),
         areas: "AREA1".into(),
         target: String::new(),
+        version: String::new(),
     };
     (build, listed)
 }

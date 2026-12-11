@@ -108,6 +108,9 @@ mod lists;
 #[path = "menu_profile.rs"]
 pub mod profile;
 
+#[path = "menu_pc.rs"]
+mod pc;
+
 /// What the menu asks C to do.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,6 +120,8 @@ pub enum Action {
     Exit = 2,
     Restart = 3,
     MainMenu = 4,
+    /// Leave for the PC screens (`menu_pc.rs`).
+    FromPc = 5,
 }
 
 /// A list row's pick marker: several picks, or one.
@@ -192,6 +197,8 @@ pub struct Menu {
     pub action: Action,
     pub loading: bool,
     message: Option<&'static str>,
+    /// X was pressed once on the title.
+    pc_asked: bool,
     /// Shots, kills and (a survival) the wave reached.
     death: (u32, u32, u32),
     /// Said on the title after a hunt ("Trophies saved...").
@@ -356,6 +363,7 @@ impl Menu {
             action: Action::None,
             loading: false,
             message: None,
+            pc_asked: false,
             death: (0, 0, 0),
             notice: None,
             room: crate::hunt_setup::new_save(),
@@ -950,6 +958,9 @@ impl Menu {
                 self.dirty.push(r);
             }
         }
+        if now.page == Page::Title && now.message != before.message {
+            self.dirty.push(pc::LINE);
+        }
         if SETUP.contains(&now.page) {
             if self.list_geometry().is_some() && (now.focus != before.focus || now.scroll != before.scroll) {
                 // The TV's picks follow the focus, wherever it moved.
@@ -978,6 +989,9 @@ impl Menu {
         self.message = None;
         if self.page == Page::Guide {
             return self.guide_input(buttons);
+        }
+        if self.pc_input(buttons) {
+            return true;
         }
         if self.focus == Id::RunSpeed && buttons & (LEFT | RIGHT) != 0 {
             let step = if buttons & LEFT != 0 { -10 } else { 10 };
@@ -1494,6 +1508,7 @@ impl Menu {
             Some(n) => c.text(&self.font, 72.0, 660.0, 22.0, t.gold, n),
             None => c.text(&self.font, 72.0, 660.0, 20.0, t.dim, "A: select   D-pad: move   or tap the GamePad"),
         };
+        self.draw_pc_line(c);
     }
 
     /// A DHC OS button: a square frame and a left-aligned label.

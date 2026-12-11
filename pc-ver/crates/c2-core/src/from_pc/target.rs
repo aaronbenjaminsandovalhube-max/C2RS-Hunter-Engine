@@ -11,7 +11,7 @@ use c2_formats::net::{PackIdentity, INFO_PATH};
 
 use super::pairing::{read_exact, read_small};
 use super::remote::Build;
-use super::{Card, Kind};
+use super::{Card, Kind, RunningApp};
 
 /// The folder, inside the place a build goes, that a download is gathered in.
 pub(crate) const STAGE: &str = "c2rs-download";
@@ -38,6 +38,9 @@ pub enum Target {
     },
     /// Android: the card is the app's files folder.
     Android,
+    /// A console app's replacement, prepared beside the running one
+    /// (`update`).
+    App(RunningApp),
 }
 
 /// `path` inside `base`; either may be the card's root (empty).
@@ -101,12 +104,14 @@ impl Target {
             Self::N3ds { .. } => PackageKind::N3dsPack,
             Self::WiiU { .. } => PackageKind::WiiUInstall,
             Self::Android => PackageKind::AndroidGame,
+            Self::App(_) => PackageKind::ConsoleApp,
         }
     }
 
     /// Why this build cannot be used here, if it cannot.
     pub(crate) fn refuses(&self, build: &Build) -> Option<&'static str> {
         match self {
+            Self::App(_) => None,
             Self::N3ds {
                 new_model: false, ..
             } if build.target.eq_ignore_ascii_case("n3ds") => Some("New 3DS only"),
@@ -121,6 +126,7 @@ impl Target {
             Self::N3ds { dir, .. } => dir.clone(),
             Self::WiiU { .. } => format!("{WIIU_APPS}/{}", build.folder),
             Self::Android => String::new(),
+            Self::App(app) => app.work(),
         }
     }
 
@@ -141,6 +147,7 @@ impl Target {
             Self::Android => {
                 path.starts_with("game/") || path == "balance.toml" || path == "offer-survival"
             }
+            Self::App(app) => path == app.staged_name(),
         }
     }
 
@@ -152,8 +159,9 @@ impl Target {
                 .any(|e| path.eq_ignore_ascii_case(&format!("{}.{e}", build.folder)))
     }
 
-    /// Whether the app file at `path` is the one in use, which is left as it
-    /// is: the console may not allow replacing a running app.
+    /// Whether the app file at `path` is the one in use, which a game
+    /// download leaves as it is: the app is replaced only by its own update,
+    /// which can undo it.
     pub(crate) fn keeps_app_file(&self, card: &mut dyn Card, build: &Build, path: &str) -> bool {
         let Self::WiiU { running } = self else {
             return false;
@@ -166,7 +174,7 @@ impl Target {
     /// The file that says what is installed, among a build's own.
     pub(crate) fn info_file(&self) -> Option<&'static str> {
         match self {
-            Self::N3ds { .. } => None,
+            Self::N3ds { .. } | Self::App(_) => None,
             Self::WiiU { .. } => Some("INFO.TXT"),
             Self::Android => Some("game/C2RS/INFO.TXT"),
         }

@@ -2,25 +2,53 @@
 
 ## Unreleased
 
+## 0.10.0 — unreleased
+
+Games and app updates go from the PC to consoles and Android over your own network. Hunts gain the original
+game's object and animal shadows, sun flash and health bar, and more Modder's Edition data is honoured.
+Nothing in this release has been tested on console hardware yet. Notes: `docs/releases/v0.10.0.md`.
+
 ### Added
 
-- Every build records a content fingerprint and a network protocol version in `INFO.TXT`, the first step
-  towards multiplayer: the PC, Android, 3DS and Wii U builds of one recipe give the same fingerprint.
-- Launcher: Settings > Send games to consoles shares the built 3DS packs, Wii U installs and Android games on
-  the local network, with a 4-digit pairing code. Off until turned on. A paired console takes games and app
-  updates only from that PC (`docs/LAN.md`).
-- Get a game from the PC on the 3DS, Wii U and Android: **Connect to PC** (**Get from PC** on Android) finds
-  the launcher, pairs once with the code, and downloads and checks the game. A stopped download continues where
-  it left off, and saves are kept. The Android app now asks for the network permission.
-- Update the 3DS and Wii U apps from the PC launcher: press X twice on the title screen and pick **Update
-  this app**. Rebuild the install with the new app first; the launcher says when the app in its tools folder is
-  out of date. The old app stays usable if anything goes wrong. Not yet tested on real hardware
-  (`docs/LAN.md`).
+- Launcher: **Settings > Send games to consoles** shares the built 3DS packs, Wii U installs and Android games
+  on the local network. Off until turned on (`docs/LAN.md`).
+- 3DS, Wii U and Android: **Connect to PC** (**Get from PC** on Android) finds the launcher, pairs once with a
+  4-digit code, and downloads and checks the game. A stopped download continues where it left off, and saves
+  are kept. A paired device takes games and updates only from that PC.
+- 3DS and Wii U: update the app from the PC. Press X twice on the title screen and pick **Update this app**.
+  The old app stays usable if anything goes wrong.
 - A `.cia` now has the app's version, which FBI shows (it showed 0.0.0).
+- Map objects cast shadows on the ground, following the time of day (every platform).
+- PC and Android: animals and the hunter's body cast shadows, with a **3D shadows** video option.
+- PC and Android: looking into the sun washes out the screen, unless clouds, terrain, trees or animals cover it.
+- A health bar shows whenever the hunter is hurt, so poisonous fog is no longer a silent killer.
+- PC: **F12** saves a screenshot to the `screenshots` folder of the user data directory.
+- "Transportation cancelled." shows when death ends an evacuation.
+- 3DS: a benchmark install (launcher's 3DS page) that plays six fixed scenes and records frame times.
+- Every build records a content fingerprint and a network protocol version in `INFO.TXT`, groundwork for
+  multiplayer: the PC, Android, 3DS and Wii U builds of one recipe give the same fingerprint.
+
+### Changed
+
+- Modder's Edition: scope cross-hairs are drawn solid in each weapon's `croR`/`croG`/`croB` colour; a weapon
+  that sets none has black cross-hairs.
+- Modder's Edition: `HideBinoc` animals can't be identified through the binoculars, and `dontBend` models stay
+  straight through turns.
+- Modder's Edition: AI 28 is a flyer that takes off, glides and dives (it ran as a Ceratosaurus). Tested on a
+  synthetic animal only.
+- Modder's Edition: fish and Mosasaurus animations throw water spray and rings.
+- The ground is never drawn darker than in the original, so dawn and night are slightly lighter.
+- The Android app asks for the network permission.
 
 ### Fixed
 
+- Modder's Edition trophy rooms show each plaque where the room places it.
+- The weapon in hand no longer changes brightness in steps as you walk (PC, 3DS).
 - A balance file now applies over a recipe's species score answers on PC, as it already did on consoles.
+
+### Security
+
+- `serde_json` updated past published advisories.
 
 ## 0.9.0 — 2026-12-06
 

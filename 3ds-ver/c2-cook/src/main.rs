@@ -635,7 +635,7 @@ fn recipe_pack(
     bases: &[PathBuf],
     report: bool,
 ) -> Result<c2_mods::Pack> {
-    let game = &bases[..];
+    let game = bases;
     let vanilla = c2_mods::vanilla(game)?;
     let found = c2_mods::recipe::locate(recipe, &a.mods_dirs);
     for l in found.iter().filter(|l| !l.complete()) {

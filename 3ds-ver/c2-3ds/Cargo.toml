@@ -26,7 +26,7 @@ c2-vfs.workspace = true
 c2-core = { workspace = true, features = ["lan"] }
 font8x8.workspace = true
 libc = "0.2"
-glam = { version = "0.33", default-features = false, features = ["std"] }
+glam = { version = "0.34", default-features = false, features = ["std"] }
 # rust3ds crates are not on crates.io; Cargo.lock pins the commits.
 ctru-rs = { git = "https://github.com/rust3ds/ctru-rs" }
 ctru-sys = { git = "https://github.com/rust3ds/ctru-rs" }

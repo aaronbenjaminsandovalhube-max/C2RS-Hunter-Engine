@@ -50,6 +50,14 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 
 - `serde_json` updated past published advisories.
 
+### Dependencies
+
+- Replaced releases withdrawn from crates.io (yanked): `serde` 1.0.230, `pin-project-lite` 0.2.19 and
+  `sha2` 0.11.3.
+- Updated `toml` to 1.2.3; `zip` to 9.9.0 (3DS and Android); `glam` to 0.34.3 (3DS); `pollster` to 1.0.3
+  (Android); and the `ctru-rs`/`ctru-sys` 3DS bindings, which now leave the gyroscope and accelerometer alone
+  on exit unless the app turned them on.
+
 ## 0.9.0 — 2026-12-06
 
 Touch HUD parity with the mobile game, and a settings screen inside the hunt. The Android build can play a

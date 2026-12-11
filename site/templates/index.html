@@ -3,6 +3,7 @@
 {% block title %}{{ config.title }} — Rust rewrite of Carnivores 2{% endblock title %}
 
 {% block content %}
+{% set recipes_section = get_section(path="recipes/_index.md") %}
 {% set stats = load_data(path="data/stats.json", required=false) %}
 <section class="hero hero-grid-bg">
   <div class="wrap">
@@ -50,13 +51,13 @@
     </div>
     <div class="section-stat">
       <a class="btn btn-rust" href="{{ get_url(path='@/recipes/_index.md') }}">
-        {{ section.pages | length }} recipes →
+        {{ recipes_section.pages | length }} recipes →
       </a>
     </div>
   </div>
 
   <div class="home-cards">
-    {% set pages = section.pages %}
+    {% set pages = recipes_section.pages %}
     {% for r in pages %}
     {% if loop.index <= 6 %}
     <a class="recipe-card" href="{{ r.permalink }}">

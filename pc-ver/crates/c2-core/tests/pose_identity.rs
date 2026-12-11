@@ -9,6 +9,33 @@ use c2_core::rng::MsRand;
 use c2_formats::car::{Animation, Car};
 use c2_formats::model::{Mesh, Vertex};
 
+/// The same maths as the library: without `std` it uses `libm`, whose last
+/// bits differ from the platform's.
+#[cfg(feature = "std")]
+fn sin_cos(a: f32) -> (f32, f32) {
+    a.sin_cos()
+}
+#[cfg(not(feature = "std"))]
+fn sin_cos(a: f32) -> (f32, f32) {
+    libm::sincosf(a)
+}
+#[cfg(feature = "std")]
+fn sin(a: f32) -> f32 {
+    a.sin()
+}
+#[cfg(not(feature = "std"))]
+fn sin(a: f32) -> f32 {
+    libm::sinf(a)
+}
+#[cfg(feature = "std")]
+fn cos(a: f32) -> f32 {
+    a.cos()
+}
+#[cfg(not(feature = "std"))]
+fn cos(a: f32) -> f32 {
+    libm::cosf(a)
+}
+
 fn frame(car: &Car, phase: usize, ftime: i32) -> Option<(&[i16], usize, f32)> {
     let a = car.animations.get(phase)?;
     let vc = car.mesh.vertices.len();
@@ -48,8 +75,8 @@ fn reference(c: &Character, car: &Car, rig: Rig<'_>) -> Option<Vec<[f32; 3]>> {
 
     let scale = c.scale;
     let bend = if rig.dont_bend { 0.0 } else { c.bend };
-    let (sb, cb) = (c.beta.sin() * scale, c.beta.cos() * scale);
-    let (sg, cg) = c.gamma.sin_cos();
+    let (sb, cb) = (sin(c.beta) * scale, cos(c.beta) * scale);
+    let (sg, cg) = sin_cos(c.gamma);
     let vertex = |v| {
         let [mut x, mut y, mut z] = sample(data, f0, (frames, vc), k2, v);
         if let Some(((pd, pf0, pk2), pframes)) = prev {
@@ -66,7 +93,7 @@ fn reference(c: &Character, car: &Car, rig: Rig<'_>) -> Option<Vec<[f32; 3]>> {
         } else {
             (z / 380.0).max(-1.0)
         } * bend;
-        let (bs, bc) = fi.sin_cos();
+        let (bs, bc) = sin_cos(fi);
         let bx = bc * xx - bs * zz;
         let bz = bc * zz + bs * xx;
         zz = bz;

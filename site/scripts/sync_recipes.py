@@ -59,9 +59,6 @@ FEATURES = {
     "advanced_dhc_ui": ("Advanced DHC OS UI",
                         "Preparation screen for hunt setup with Worlds (map groups). PC and Android only.",
                         "yes", "no", "no", "yes"),
-    "hands": ("Weapon hand rules",
-              "Per-weapon hand rules. PC and Android only.",
-              "yes", "no", "no", "yes"),
 }
 APK_MOD_IDS = {"dinosaur-hunter", "ice-age", "titanis"}
 
@@ -164,6 +161,10 @@ def clean_command(cmd: str, file: str, stem: str) -> str:
     return cmd
 
 
+def platform_of(cmd: str) -> str:
+    return "3ds" if cmd.startswith("c2-cook") else "pc"
+
+
 def parse_commands(lines: list[str], file: str, stem: str) -> list[dict]:
     cmds, variables = [], {}
     for ln in lines:
@@ -173,11 +174,18 @@ def parse_commands(lines: list[str], file: str, stem: str) -> list[dict]:
             variables[m.group(1)] = s
         elif re.match(r"c2-(pc|cook|3ds)\b", s):
             c = clean_command(s, file, stem)
-            cmds.append({"kind": classify(c), "text": c})
+            cmds.append({"kind": classify(c), "text": c, "platform": platform_of(c)})
     cmds.sort(key=lambda c: KIND_RANK[c["kind"]])
     used = [v for name, v in variables.items()
             if any(f"${name}" in c["text"] or f"${{{name}}}" in c["text"] for c in cmds)]
-    return [{"kind": "env", "text": v} for v in used] + cmds
+    out = []
+    for plat in ("pc", "3ds"):
+        mine = [c for c in cmds if c["platform"] == plat]
+        out += [{"kind": "env", "text": v, "platform": plat} for v in used
+                if any(f"${n}" in c["text"] or f"${{{n}}}" in c["text"]
+                       for n, vv in variables.items() if vv == v for c in mine)]
+        out += mine
+    return out
 
 
 def header_links(lines: list[str]) -> list[dict]:
@@ -244,6 +252,7 @@ def parse(file: str, raw: str) -> dict:
         "base_game": base_game(recipe.get("base", "?"), links, recipe.get("name", stem) if not components else ""),
         "description": describe(head, free),
         "features": feats,
+        "hands_tweaked": "hands" in settings,
     }
 
 
@@ -351,6 +360,9 @@ def build_page(r: dict, sibling: str, weight: int) -> str:
           f"standalones = {n['standalones']}\n",
           f"apk_imports = {n['apk']}\n",
           f"file_count = {r['file_count']}\n",
+          f"cli_pc = {'true' if any(c['platform'] == 'pc' for c in r['commands']) else 'false'}\n",
+          f"cli_3ds = {'true' if any(c['platform'] == '3ds' for c in r['commands']) else 'false'}\n",
+          f"hands_tweaked = {'true' if r['hands_tweaked'] else 'false'}\n",
           f"cover = {ts(cover)}\n",
           f"search = {ts(' '.join([slug, r['name'], r['base']] + [c['id'] + ' ' + c['credit'] for c in r['components']]).lower())}\n\n"]
     bg = r["base_game"]
@@ -366,7 +378,7 @@ def build_page(r: dict, sibling: str, weight: int) -> str:
                   f"name = {ts(f['name'])}\nnote = {ts(f['note'])}\n"
                   f"pc = {ts(f['pc'])}\nwiiu = {ts(f['wiiu'])}\nn3ds = {ts(f['n3ds'])}\nandroid = {ts(f['android'])}\n\n")
     for c in r["commands"]:
-        fm.append(f"[[extra.commands]]\nkind = {ts(c['kind'])}\ntext = {ts(c['text'])}\n\n")
+        fm.append(f"[[extra.commands]]\nkind = {ts(c['kind'])}\nplatform = {ts(c['platform'])}\ntext = {ts(c['text'])}\n\n")
     for i, (title, text, visual) in enumerate(build_steps(r)):
         name = f"step-{i + 1}.webp"
         photo = name if (bundle / name).exists() else ""

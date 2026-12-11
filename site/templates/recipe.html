@@ -212,6 +212,9 @@
         <a href="{{ config.extra.docs_base }}/MODDING.md" target="_blank" rel="noopener noreferrer">Modding</a>);
         Settings not listed here are in
         <a href="{{ config.extra.docs_base }}/RECIPE-SETTINGS.md" target="_blank" rel="noopener noreferrer">Recipe settings</a>.</p>
+      <p class="hands-row"><b>Weapon hands tweaked for DHC OS 3D Menu:</b>
+        {% if page.extra.hands_tweaked %}<span class="ok">Yes</span>{% else %}<span class="dim">No</span>{% endif %}
+        <span class="dim">(PC and Android only)</span></p>
       <div class="legend mono">
         <span class="ok">● Supported</span>
         <span class="warn">◐ Partial or experimental</span>
@@ -246,9 +249,16 @@
   {# ---------- commands ---------- #}
   <details class="commands cli-details">
     <summary>If you hate GUIs... use the command line</summary>
+    {% for plat in ["pc", "3ds"] %}
+    {% if (plat == "pc" and page.extra.cli_pc) or (plat == "3ds" and page.extra.cli_3ds) %}
+    <h4 class="cli-platform">{% if plat == "pc" %}PC (Windows or Linux){% else %}Nintendo 3DS pack{% endif %}</h4>
     <div class="terminal">
-      {% for c in page.extra.commands %}{% if c.kind == "env" %}{{ c.text }}<br>{% else %}<span class="prompt">$</span> {{ c.text }}<br>{% endif %}{% endfor %}
+      {% for c in page.extra.commands %}{% if c.platform == plat %}{% if c.kind == "env" %}{{ c.text }}<br>{% else %}<span class="prompt">$</span> {{ c.text }}<br>{% endif %}{% endif %}{% endfor %}
     </div>
+    {% endif %}
+    {% endfor %}
+    <p class="photo-hint mono"><b>Wii U</b> and <b>Android</b> have no per-recipe command here: build them from the launcher's
+      <b>Build</b> button (see the platform cards in step 5).</p>
     <p class="photo-hint mono">Run these from the folder where you saved <code>{{ page.extra.file }}</code>;
       replace the paths with your own. Maps can be grouped into Worlds in the Advanced DHC OS UI
       (<a href="{{ config.extra.docs_base }}/MODDING.md#worlds-map-groups" target="_blank" rel="noopener noreferrer">docs</a>).

@@ -596,19 +596,6 @@ fn platform_support(r: &Recipe, p: Platform, warn: &mut impl FnMut(String, Strin
             ),
         );
     }
-    // `c2-cook` refuses recipe variant cards: their runtime is the PC
-    // game's. The species registry's links, rarity and skins cook
-    // (docs/SPECIES-VARIANTS.md P11).
-    if !r.variants.is_empty() && matches!(p, Platform::ThreeDs | Platform::WiiU) {
-        warn(
-            "variants".into(),
-            format!(
-                "variant cards need the PC runtime; a {} pack can't be cooked with them \
-                 (convert them to cross-mod links on the Add-ons page)",
-                p.name()
-            ),
-        );
-    }
 }
 
 #[cfg(test)]
@@ -1004,7 +991,7 @@ mod tests {
     }
 
     #[test]
-    fn variants_on_consoles() {
+    fn variant_cards_need_no_console_warning() {
         let mut r = parse("");
         r.variants.push(crate::variants::Group {
             id: "rex".into(),
@@ -1013,8 +1000,9 @@ mod tests {
         });
         assert!(keys(&r, Platform::Pc).is_empty());
         assert!(keys(&r, Platform::Android).is_empty());
-        assert_eq!(keys(&r, Platform::ThreeDs), ["variants"]);
-        assert_eq!(keys(&r, Platform::WiiU), ["variants"]);
+        // The cook converts cards to registry links (D50): no warning.
+        assert!(keys(&r, Platform::ThreeDs).is_empty());
+        assert!(keys(&r, Platform::WiiU).is_empty());
     }
 
     #[test]

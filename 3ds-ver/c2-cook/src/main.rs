@@ -383,9 +383,6 @@ fn parse_args() -> Result<Args> {
 /// content fingerprint of the merged game before anything added here.
 fn merged(a: &Args, game: &Path) -> Result<(Vfs, PackIdentity)> {
     let mut vfs = merged_game(a, game)?;
-    if vfs.resolve(c2_mods::variants::PATH).is_some() {
-        bail!("recipe variant cards require the PC runtime; 3DS and Wii U cooking is not supported (convert them to cross-mod links on the Add-ons page)");
-    }
     let identity =
         PackIdentity::new(c2_mods::fingerprint::compute(&vfs).context("fingerprinting the game")?);
     println!("content fingerprint {}", identity.fingerprint);
@@ -606,35 +603,14 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
                 &a.accept_overlays,
             )?);
         }
-        let game = &bases[..];
-        let vanilla = c2_mods::vanilla(game)?;
-        let found = c2_mods::recipe::locate(&recipe, &a.mods_dirs);
-        for l in found.iter().filter(|l| !l.complete()) {
-            eprintln!(
-                "mod '{}': {} missing, {} different — get it from {}",
-                l.id,
-                l.missing.len(),
-                l.mismatched.len(),
-                if l.url.is_empty() { "?" } else { &l.url }
-            );
+        let mut pack = recipe_pack(a, r, &recipe, &bases, true)?;
+        // The consoles have no variant-card runtime: each card cooks as the
+        // species-registry link it converts to (D50), in memory; the recipe
+        // file is not touched.
+        if pack.vfs.resolve(c2_mods::variants::PATH).is_some() {
+            let recipe = cards_as_links(&pack, recipe)?;
+            pack = recipe_pack(a, r, &recipe, &bases, false)?;
         }
-        let (sources, opts) = c2_mods::recipe::prepare(r, &recipe, &found, &vanilla)?;
-        let mut pack = c2_mods::build_with(game, sources, &opts)?;
-        // The recipe's settings, as `c2-pc recipe build` writes them (no
-        // standalones here, so no residents).
-        c2_mods::recipe::apply_settings(&mut pack, &recipe, &[])?;
-        // What looks wrong in the recipe's settings (warnings only).
-        use c2_mods::validate::{validate, Names, Platform};
-        let platform = if a.target.as_deref() == Some("wiiu") {
-            Platform::WiiU
-        } else {
-            Platform::ThreeDs
-        };
-        let names = Names::read(&pack.vfs).ok();
-        for w in validate(&recipe, names.as_ref(), platform) {
-            eprintln!("{}: {w}", r.display());
-        }
-        species_answers(&mut pack, &recipe, &bases, names.as_ref())?;
         return Ok(pack.vfs);
     }
     let game = &bases[..];
@@ -648,6 +624,88 @@ fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
         .map(|m| c2_mods::load_mod(&vanilla, m))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(c2_mods::build(game, mods)?.vfs)
+}
+
+/// The recipe's pack: mods merged, settings applied, species answers made.
+/// `report`: print what looks wrong in the settings (once per cook).
+fn recipe_pack(
+    a: &Args,
+    r: &Path,
+    recipe: &c2_mods::recipe::Recipe,
+    bases: &[PathBuf],
+    report: bool,
+) -> Result<c2_mods::Pack> {
+    let game = &bases[..];
+    let vanilla = c2_mods::vanilla(game)?;
+    let found = c2_mods::recipe::locate(recipe, &a.mods_dirs);
+    for l in found.iter().filter(|l| !l.complete()) {
+        eprintln!(
+            "mod '{}': {} missing, {} different — get it from {}",
+            l.id,
+            l.missing.len(),
+            l.mismatched.len(),
+            if l.url.is_empty() { "?" } else { &l.url }
+        );
+    }
+    let (sources, opts) = c2_mods::recipe::prepare(r, recipe, &found, &vanilla)?;
+    let mut pack = c2_mods::build_with(game, sources, &opts)?;
+    // The recipe's settings, as `c2-pc recipe build` writes them (no
+    // standalones here, so no residents).
+    c2_mods::recipe::apply_settings(&mut pack, recipe, &[])?;
+    // What looks wrong in the recipe's settings (warnings only).
+    use c2_mods::validate::{validate, Names, Platform};
+    let platform = if a.target.as_deref() == Some("wiiu") {
+        Platform::WiiU
+    } else {
+        Platform::ThreeDs
+    };
+    let names = Names::read(&pack.vfs).ok();
+    if report {
+        for w in validate(recipe, names.as_ref(), platform) {
+            eprintln!("{}: {w}", r.display());
+        }
+    }
+    species_answers(&mut pack, recipe, bases, names.as_ref())?;
+    Ok(pack)
+}
+
+/// `recipe` with each variant card replaced by the registry link it
+/// converts to, from `pack`'s own `VARIANTS.TOML` and `SPECIES.TOML`.
+fn cards_as_links(
+    pack: &c2_mods::Pack,
+    mut recipe: c2_mods::recipe::Recipe,
+) -> Result<c2_mods::recipe::Recipe> {
+    let text = |path: &str| -> Result<String> {
+        let b = pack
+            .vfs
+            .read(path)
+            .with_context(|| format!("reading {path}"))?;
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    };
+    let legacy = c2_mods::variants::Packed::parse(&text(c2_mods::variants::PATH)?)
+        .map_err(anyhow::Error::msg)
+        .context(c2_mods::variants::PATH)?;
+    let p = c2_mods::species::packed::Packed::parse(&text(c2_mods::species::packed::PATH)?)
+        .map_err(anyhow::Error::msg)
+        .context(c2_mods::species::packed::PATH)?;
+    if !p.active {
+        bail!("recipe variant cards cook as species-registry links, which need the registry on");
+    }
+    for card in std::mem::take(&mut recipe.variants) {
+        let c = c2_mods::species::convert::convert(
+            &card.id,
+            &legacy,
+            &p,
+            &recipe.settings.species.link,
+        )
+        .map_err(|e| anyhow::anyhow!("variant card '{}' can't cook for a console: {e}", card.id))?;
+        eprintln!(
+            "  variant card '{}' cooked as link '{}'",
+            card.id, c.link.id
+        );
+        recipe.settings.species.link.push(c.link);
+    }
+    Ok(recipe)
 }
 
 /// The recipe's species answers (identities, scores, radar dots, skins,

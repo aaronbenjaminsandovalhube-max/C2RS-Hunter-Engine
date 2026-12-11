@@ -795,9 +795,9 @@ decision table (D1-D54) is the full list. In force:
   its weight in the mod's own split. Links have per-map weights like rarity's. The launcher edits
   per-skin or per-morph weights, maps with their own, and a link's weights.
 - **Converting recipe cards (D50).** A `[[variants]]` card converts into a registry link on request
-  from the Balance page, from the last build that had it: weights, numbered maps and trophy tokens
+  from the Variant manager (Add-ons page), from the last build that had it: weights, numbered maps and trophy tokens
   carry over; the differences (skin stream, own scores, whole species, record names) are listed
-  before anything changes. Never automatic.
+  before anything changes. Never automatic in the recipe. A console cook (`c2-cook`, 3DS and Wii U) converts every card in memory the same way, from a first pass of the recipe's own build, and cooks the links; the recipe file is not changed and a card that can't convert (one species, a member the registry can't place) stops the cook with the reason.
 - **Encounter estimates (D51).** `c2-pc mod estimate` simulates a built game's hunts per map, time and
   pick, as a hunt places them (registry groups included), with the loop `c2-parity spawns` uses; the
   launcher's "Estimate encounters" shows each skin's share of simulated hunts, labelled an estimate.
@@ -806,7 +806,7 @@ decision table (D1-D54) is the full list. In force:
   reading a cooked `HUNTDAT/_SPECIES.TXT` that the PC game makes in memory and `c2-cook` writes into
   3DS packs and Wii U installs. Draws keep only the characters a console loaded; registry trophies
   follow their animal; `menuSlot = -2` animals are never offered as roamers. The Field Guide's skin
-  sets are not cooked; recipe variant cards still refuse to cook.
+  sets are not cooked; recipe variant cards cook as links (D50).
 - **Ambient and aquatic animals (D52, P12).** Registry species of their own kind, never given a menu
   identity. In the Field Guide an aquatic dinosaur is found like a secret one and counted on its map
   ("AQUATIC DINOS DISCOVERED: n OF m"); ambients, aquatic and on land, are listed from the start

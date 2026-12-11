@@ -27,6 +27,13 @@ pub struct Packed {
     pub groups: Vec<PackedGroup>,
 }
 
+impl Packed {
+    /// A built game's `HUNTDAT/VARIANTS.TOML`.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|e| e.to_string())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackedGroup {

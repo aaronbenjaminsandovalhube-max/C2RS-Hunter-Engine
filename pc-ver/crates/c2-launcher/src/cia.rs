@@ -432,28 +432,30 @@ pub fn steps(c: &Cia<'_>) -> Vec<Step> {
     if let Some(d) = c.out.parent() {
         steps.push(Step::Dir(d.to_path_buf()));
     }
+    let mut args = vec![
+        "-f".into(),
+        "cia".into(),
+        "-o".into(),
+        s(&c.out),
+        "-elf".into(),
+        s(&c.elf),
+        "-rsf".into(),
+        s(&w.join("app.rsf")),
+        "-icon".into(),
+        s(&w.join("icon.smdh")),
+        "-banner".into(),
+        s(&w.join("banner.bnr")),
+        "-exefslogo".into(),
+        "-DAPP_TITLE=C2RS".into(),
+        "-DAPP_PRODUCT_CODE=CTR-H-C2RS".into(),
+        format!("-DAPP_UNIQUE_ID=0x{:05X}", unique_id(c.name)),
+        format!("-DAPP_ROMFS={}", s(&w.join("romfs"))),
+        format!("-DAPP_SYSTEM_MODE_EXT={ext}"),
+    ];
+    args.extend(crate::console_app::title_version_args(&c.elf));
     steps.push(Step::Run {
         program: c.makerom.clone(),
-        args: vec![
-            "-f".into(),
-            "cia".into(),
-            "-o".into(),
-            s(&c.out),
-            "-elf".into(),
-            s(&c.elf),
-            "-rsf".into(),
-            s(&w.join("app.rsf")),
-            "-icon".into(),
-            s(&w.join("icon.smdh")),
-            "-banner".into(),
-            s(&w.join("banner.bnr")),
-            "-exefslogo".into(),
-            "-DAPP_TITLE=C2RS".into(),
-            "-DAPP_PRODUCT_CODE=CTR-H-C2RS".into(),
-            format!("-DAPP_UNIQUE_ID=0x{:05X}", unique_id(c.name)),
-            format!("-DAPP_ROMFS={}", s(&w.join("romfs"))),
-            format!("-DAPP_SYSTEM_MODE_EXT={ext}"),
-        ],
+        args,
     });
     steps.push(crate::console_app::record_step(
         c.elf.clone(),

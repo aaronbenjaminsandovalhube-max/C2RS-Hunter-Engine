@@ -48,7 +48,8 @@ Packs, games and saves are not touched.
 
 If the console will not take the new app, the screen says so and your app still works:
 
-- **`.cia`:** install `3ds/<name>/c2rs-app/<name>.cia` with FBI.
+- **`.cia`:** install `3ds/<name>/c2rs-app/<name>.cia` with FBI. The 3DS may refuse to install an older
+  version over a newer one; if FBI does too, delete the title first. Saves are on the SD card and stay.
 - **`.3dsx`, `.wuhb`, `.rpx`:** put the SD card in a PC and copy the file the screen names (ending `.new`) over
   the app file, keeping the app file's name.
 

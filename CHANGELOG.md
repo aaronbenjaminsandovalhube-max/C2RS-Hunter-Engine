@@ -15,6 +15,7 @@
   this app**. Rebuild the install with the new app first; the launcher says when the app in its tools folder is
   out of date. The old app stays usable if anything goes wrong. Not yet tested on real hardware
   (`docs/LAN.md`).
+- A `.cia` now has the app's version, which FBI shows (it showed 0.0.0).
 
 ### Fixed
 

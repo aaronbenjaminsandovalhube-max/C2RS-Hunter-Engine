@@ -63,6 +63,24 @@ fn packed_version(data: &[u8], platform: &str) -> Option<String> {
     None
 }
 
+/// `makerom`'s arguments giving a `.cia` built from `elf` the app's version,
+/// which installers such as FBI show; none for an app without one. A title
+/// version holds at most 63.63.15, so a larger part is capped.
+pub fn title_version_args(elf: &Path) -> Vec<String> {
+    let version = version_of(elf, AppForm::Cia.platform());
+    let Some((major, minor, patch)) = version.as_deref().and_then(parse_version) else {
+        return Vec::new();
+    };
+    [
+        ("-major", major.min(63)),
+        ("-minor", minor.min(63)),
+        ("-micro", patch.min(15)),
+    ]
+    .into_iter()
+    .flat_map(|(flag, n)| [flag.to_owned(), n.to_string()])
+    .collect()
+}
+
 /// Where a built app's version is written: beside it.
 fn record_file(built: &Path) -> PathBuf {
     let mut name = built.as_os_str().to_owned();

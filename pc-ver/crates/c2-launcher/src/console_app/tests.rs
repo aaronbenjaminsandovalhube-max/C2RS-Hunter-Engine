@@ -118,3 +118,20 @@ fn the_user_is_told_about_old_apps_and_old_installs() {
     assert_eq!(behind.len(), 1, "{behind:?}");
     assert!(behind[0].starts_with("mine was built"), "{behind:?}");
 }
+
+#[test]
+fn a_cia_takes_its_apps_version() {
+    let t = Temp::new("title-version");
+    let elf = t.0.join("c2-3ds.elf");
+    let args = |stamp: &str| {
+        std::fs::write(&elf, stamp).expect("write");
+        title_version_args(&elf).join(" ")
+    };
+    assert_eq!(args("C2RS-APP:3ds:0.9.1;"), "-major 0 -minor 9 -micro 1");
+    // The most a title version holds.
+    assert_eq!(
+        args("C2RS-APP:3ds:70.80.20;"),
+        "-major 63 -minor 63 -micro 15"
+    );
+    assert_eq!(args("an older app"), "");
+}

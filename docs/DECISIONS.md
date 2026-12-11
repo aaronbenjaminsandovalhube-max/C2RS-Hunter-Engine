@@ -19,8 +19,10 @@ update from the internet. How it works: `docs/LAN.md`. The original game has no 
   `-previous` and the new one renamed into place; the previous one stays startable until the new one has drawn
   its menu. If the console refuses any step, the app is left as it was and the player is told where the new
   file is. Whether real hardware allows a running `.wuhb` or title to be replaced is not yet tested.
-- **No title version is set in the `.cia`**, as before. Whether the system accepts reinstalling the same or an
-  older version over a title is part of the hardware test.
+- **A `.cia`'s title version is the app's version,** so FBI and other installers show it instead of 0.0.0. A
+  title version holds at most 63.63.15; a larger part is capped. A `.wuhb` has no version field (`wuhbtool`
+  takes only names, author and art). Whether the system accepts reinstalling the same or an older version over
+  a title is part of the hardware test.
 - **Entry point: X twice on the title screen.** The game is closed before the PC screens open (the pack file
   would otherwise be held open), and the app exits afterwards.
 - **Not authenticated.** The protocol cannot prove a PC is the player's launcher, and an app update is code the

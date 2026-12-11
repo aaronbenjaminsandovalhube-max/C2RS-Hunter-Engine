@@ -1,7 +1,8 @@
 # Sending games to consoles over the local network
 
 The PC launcher can send the 3DS packs, Wii U installs and Android games it built to a console or phone on the
-same network, and the 3DS, Wii U and Android apps can download them.
+same network, and the 3DS, Wii U and Android apps can download them. The 3DS and Wii U apps can also update
+themselves from it.
 
 ## For players
 
@@ -14,9 +15,12 @@ On the other device:
 
 | Device | Where "Connect to PC" is | Where the game goes |
 |---|---|---|
-| 3DS | Shown when there is no pack the app can play; with several packs, the last row of the list | The app's own folder; it starts at once |
-| Wii U | Shown when there is no game in the app's folder | `wiiu/apps/<folder>/`; it opens at once |
+| 3DS | X twice on the title screen. Also shown when there is no pack the app can play, and as the last row when there are several packs | The app's own folder |
+| Wii U | X twice on the title screen. Also shown when there is no game in the app's folder | `wiiu/apps/<folder>/` |
 | Android | **Get from PC**, shown when there is no game | The app's files folder; open the app again to play |
+
+A game fetched because there was none starts at once. After X on the title screen, the app closes when you
+leave; open it again to play.
 
 The app looks for the PC by itself; if it does not find it, type the address the launcher shows. A stopped or
 interrupted download continues where it left off. What is installed stays as it was until the whole download
@@ -29,6 +33,34 @@ has arrived and been checked, and saves are not touched.
 
 A pack is about 180–225 MB, an estimated five minutes to a 3DS.
 
+## Updating the console app
+
+Consoles update only from your own PC, never from the internet. The launcher does not come with the console
+apps, so first give it the new one:
+
+1. Put the new `c2-3ds.3dsx` (and `c2-3ds.elf` for `.cia` installs) or `c2-wiiu-perf-probe.rpx` in the tools
+   folder (**Settings > tools**). The launcher says when one of these is older than itself.
+2. **Build the install again** under the same name. The new build keeps its name, title ID and art.
+3. Turn sharing on. On the console, press X twice on the title screen, connect, and pick **Update this app**.
+4. When it says **Updated**, close the app and start it again.
+
+Packs, games and saves are not touched.
+
+If the console will not take the new app, the screen says so and your app still works:
+
+- **`.cia`:** install `3ds/<name>/c2rs-app/<name>.cia` with FBI.
+- **`.3dsx`, `.wuhb`, `.rpx`:** put the SD card in a PC and copy the file the screen names (ending `.new`) over
+  the app file, keeping the app file's name.
+
+After an update, the old app stays beside the new one as `<name>-previous` until the new one has started once;
+if the new one does not start, start the previous one and update again, or rename it back on a PC. It is then
+kept as `<name>.<ext>.old`, which can be deleted.
+
+**Updating on real hardware has not been tested yet** (it has been run in emulators). Keep a copy of the app you
+have on the PC.
+
+Apps older than this feature have no **Update this app**: copy the new app to the SD card by hand once.
+
 ## Code
 
 | | |
@@ -36,6 +68,8 @@ A pack is about 180–225 MB, an estimated five minutes to a 3DS.
 | Wire format and protocol client | `c2_formats::net::lan` (feature `lan`; no `std` needed, no allocation) |
 | The client's screens, download and install | `c2_core::from_pc` (feature `lan`; `no_std` with `alloc`) |
 | Server, pairing, file list | `pc-ver/crates/c2-launcher/src/lan/` |
+| Replacing the running app | `c2_core::from_pc` (`update.rs`), `c2_formats::net::app` |
+| The launcher reading app versions | `pc-ver/crates/c2-launcher/src/console_app.rs` |
 | 3DS, Wii U, Android platform code | `3ds-ver/c2-3ds/src/get.rs`, `wiiu-ver/perf-probe/src/from_pc.rs` and `from_pc.h`, `pc-ver/crates/c2-pc/src/from_pc.rs` |
 | End-to-end tests over loopback | `pc-ver/crates/c2-launcher/src/lan/tests.rs` and `tests/client.rs` (the whole client flow) |
 
@@ -84,13 +118,30 @@ until it is complete:
   `from_pc::recover`, called when an app starts, finishes them if the power went.
 - A build may only write the files its kind is made of: one `.c2pk`; `HUNTDAT/`, `FILES.TXT`, `INFO.TXT` and
   the app file; or `game/`, `balance.toml` and `offer-survival`. A Wii U install is refused if the folder holds
-  another app, and the app file of the running install is not replaced.
+  another app, and a game download does not replace the app file of the running install.
 - The pairing (client ID, token, last address) is in `3ds/c2rs-link.txt`, `wiiu/c2rs-link.txt`, or
   `c2rs-link.txt` in the Android app's files folder.
 
 Paths and folder names are checked by the decoder (relative, no `..`, nothing FAT or Windows reserves), so a
 host posing as the launcher cannot name a file outside the destination. A client still cannot tell that it is
 talking to the real launcher.
+
+### App updates
+
+A package of kind 4 is the app of the install named by `folder`: one file, `<folder>.<target>`, where `target`
+is `3dsx`, `cia`, `wuhb` or `rpx`, with its version in `version`. A client takes only the one for its own
+install and form, at most 64 MiB. It downloads into `c2rs-app/` beside the app, checks the SHA-256 and the
+file's magic (for a `.cia`, also that its title ID is the running one), and only then:
+
+- **`.cia`:** hands it to the system's installer (`Platform::install_title`).
+- **A file app:** renames `app.ext` to `app-previous.ext`, then `c2rs-app/app.ext.new` to `app.ext`.
+  `c2rs-app/UPDATE` holds the new version. `from_pc::recover_app`, called at every start, finishes a swap the
+  power cut short; `from_pc::confirm`, called once the new version has drawn its menu, renames the previous
+  one to `app.ext.old`.
+
+The version is the text in the app's stamp, `C2RS-APP:<3ds|wiiu>:<version>;`. The launcher reads it from the app
+a build uses (unpacking a `.rpx`'s compressed sections) and writes `<built file>.version`; a build without that
+file is not offered.
 
 ## Protocol, version 1
 
@@ -135,9 +186,11 @@ One reply per request; a connection takes any number in turn.
 A page is `u32` total, `u32` first, `u16` count, then `count` entries, each a `u16` length and that many bytes.
 A reader skips bytes after the fields it knows, so entries can grow. As many entries come as fit.
 
-- **Package entry:** `[8]` ID, `u8` kind (1: 3DS pack; 2: Wii U install; 3: Android game), `u8` flags (1: identity present),
-  `u32` file count, `u64` total bytes, `u32` gameplay protocol, `[32]` fingerprint, `str` folder (≤ 63), `str`
-  title (≤ 64), `str16` areas (≤ 1024), `str` target (≤ 8; `o3ds` or `n3ds` for a 3DS pack).
+- **Package entry:** `[8]` ID, `u8` kind (1: 3DS pack; 2: Wii U install; 3: Android game; 4: console app),
+  `u8` flags (1: identity present), `u32` file count, `u64` total bytes, `u32` gameplay protocol, `[32]`
+  fingerprint, `str` folder (≤ 63), `str` title (≤ 64), `str16` areas (≤ 1024), `str` target (≤ 8; `o3ds` or
+  `n3ds` for a 3DS pack, the file's extension for a console app), `str` version (≤ 16; a console app's, else
+  empty; absent from an older launcher).
 - **File entry:** `u64` size, `[32]` SHA-256, `str` path (≤ 200, `/`-separated).
 
 **Data** is `u64` offset and `u64` length; that many raw bytes of the file follow the message.
@@ -181,11 +234,14 @@ Kind `0xFF`: `u8` code, `u8` tries left (with code 6). The launcher closes the c
 - **Peers:** only addresses in that network's subnet are answered, and packets are sent with a TTL of 1. A
   router that translates addresses onto this network (another machine acting as a VPN gateway) is
   indistinguishable from a local device; it still needs pairing.
-- **Files:** `3ds/*/*.c2pk`; for each `wiiu/apps/*/` the files `FILES.TXT` lists under `HUNTDAT/`, that
+- **Files:** `3ds/*/*.c2pk`; the apps `3ds/<name>/<name>.3dsx`, `cia/<name>.cia` and
+  `wiiu/apps/<name>/<name>.wuhb` or `.rpx` that have a recorded version; for each `wiiu/apps/*/` the files `FILES.TXT` lists under `HUNTDAT/`, that
   list, the `.wuhb` or `.rpx` named like the folder, and `INFO.TXT`; and for each Android package the launcher
   made, `files/game/`, `files/balance.toml` and `files/offer-survival` (not the APK). Saves and logs are never
   listed. Links are not followed. A request names a file by number, never by path.
 - **No encryption.** Someone who can capture traffic on the network can read the files, the code and the token.
+- **No proof of the PC's identity.** A device on the network posing as the launcher could offer a paired console
+  an app, which the console would run if the player picked it. Update only on a network you trust.
 
 ## Later
 

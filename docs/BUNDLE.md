@@ -24,6 +24,10 @@ separately built console applications and third-party tools: `c2-3ds.3dsx` (and
 bundle; see the included platform guides. Android requires its separately built
 APK and Android SDK tools. The host builder executables alone do not supply these.
 
+A new desktop bundle therefore does not bring new console apps. To update a console, put the new app in the
+tools folder, build the install again and update from the console ([LAN.md](LAN.md)); the launcher says when
+the app in the tools folder is not its own version.
+
 `manifest.json` records the build revision and SHA-256 of every packaged file.
 Recipes contain credits, download links and hashes; download their content from
 the authors and select your own base game. The archive contains no `source/`,

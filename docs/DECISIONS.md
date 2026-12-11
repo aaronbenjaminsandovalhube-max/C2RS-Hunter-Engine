@@ -1,5 +1,33 @@
 # Decisions and deviations
 
+## 2026-12-10 — Updating the console apps from the PC (MP-6)
+
+A 3DS or Wii U app can replace itself with the app the PC launcher used to build that install. Consoles never
+update from the internet. How it works: `docs/LAN.md`. The original game has no counterpart.
+
+- **The console apps are not added to the desktop bundle.** Building them needs the devkitPro toolchains and
+  third-party packaging tools, which the release workflow does not have. A newer launcher therefore does not
+  bring newer apps: every app carries a version stamp, and the launcher says when the app in its tools folder
+  is older or newer than itself, and when an install was built with an older app than the one it now has.
+- **The launcher sends the app file an install was built with,** not the one in the tools folder. The name,
+  title ID and art are in that file, so updating means: replace the app in the tools folder, build the install
+  again, update on the console. The version is written beside the built file (`<file>.version`), because a
+  `.cia` or `.wuhb` holds the app compressed.
+- **One version number** for the launcher and both apps: the `pc-ver` workspace's.
+- **The running app is never overwritten.** The download is checked beside it first. A `.cia` goes through the
+  system's installer, which keeps the old title until the new one is complete. A file app is renamed to
+  `-previous` and the new one renamed into place; the previous one stays startable until the new one has drawn
+  its menu. If the console refuses any step, the app is left as it was and the player is told where the new
+  file is. Whether real hardware allows a running `.wuhb` or title to be replaced is not yet tested.
+- **No title version is set in the `.cia`**, as before. Whether the system accepts reinstalling the same or an
+  older version over a title is part of the hardware test.
+- **Entry point: X twice on the title screen.** The game is closed before the PC screens open (the pack file
+  would otherwise be held open), and the app exits afterwards.
+- **Not authenticated.** The protocol cannot prove a PC is the player's launcher, and an app update is code the
+  console will run. It happens only when picked and confirmed, the screen says to update only from your own PC,
+  and the file must have this install's name, the right format and, for a `.cia`, this title ID. Signed apps
+  would need a key in the release process and are not done.
+
 ## 2026-12-10 — Getting games from the PC on the 3DS, Wii U and Android (MP-3)
 
 The client side of MP-2 (`docs/LAN.md`). The original game has no counterpart.
@@ -15,7 +43,7 @@ The client side of MP-2 (`docs/LAN.md`). The original game has no counterpart.
   space for the changed files on top of the installed ones.
 - **The server is not trusted:** each kind of build may only write its own files, so no list can reach a save,
   another app or the app's settings.
-- **The running Wii U app file is not replaced.** Whether a running `.wuhb` can be replaced is for MP-6.
+- **A game download never replaces the running Wii U app file.** Updating the app is separate (MP-6, above).
 - **Android games are a third package kind** (3): the launcher's Android package `files/`, without the APK.
   The APK gains the `INTERNET` permission. After installing, the app asks to be opened again, because it runs
   one screen loop per process.

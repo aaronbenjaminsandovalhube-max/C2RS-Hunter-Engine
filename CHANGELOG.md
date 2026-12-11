@@ -11,6 +11,10 @@
 - Get a game from the PC on the 3DS, Wii U and Android: **Connect to PC** (**Get from PC** on Android) finds
   the launcher, pairs once with the code, and downloads and checks the game. A stopped download continues where
   it left off, and saves are kept. The Android app now asks for the network permission.
+- Update the 3DS and Wii U apps from the PC launcher: press X twice on the title screen and pick **Update
+  this app**. Rebuild the install with the new app first; the launcher says when the app in its tools folder is
+  out of date. The old app stays usable if anything goes wrong. Not yet tested on real hardware
+  (`docs/LAN.md`).
 
 ### Fixed
 

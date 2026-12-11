@@ -5,9 +5,14 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.9.0
+## Current milestone: v0.10.0 (unreleased)
 
-v0.9.0 brings the Android build's touch HUD nearer the mobile game (translucent panels, the compass with
+v0.10.0 sends built games and console app updates from the PC launcher to the 3DS, Wii U and Android over
+the local network, adds the original game's object and animal shadows, sun flash and health bar, honours more
+Modder's Edition data, and adds a console benchmark ([v0.10.0 draft notes](releases/v0.10.0.md)). Gameplay is
+verified on PC, Android, 3DS and Wii U; the transfers and app updates are not yet tried on hardware.
+
+v0.9.0 brought the Android build's touch HUD nearer the mobile game (translucent panels, the compass with
 its label, larger touch areas, an analogue stick, lefty layout, three fire modes, tap to jump, look speed
 and inversion), an options screen inside the hunt on the PC and Android, Hide HUD and a crosshair dot,
 the phone's menus and touch controls over a PC base or a standalone mod from a UI-only overlay of the

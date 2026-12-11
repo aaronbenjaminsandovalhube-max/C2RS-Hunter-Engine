@@ -6,7 +6,8 @@
 
 Games and app updates go from the PC to consoles and Android over your own network. Hunts gain the original
 game's object and animal shadows, sun flash and health bar, and more Modder's Edition data is honoured.
-Nothing in this release has been tested on console hardware yet. Notes: `docs/releases/v0.10.0.md`.
+Gameplay is verified on PC, Android, 3DS and Wii U; sending games and app updates from the PC has not been
+tried on hardware yet. Notes: `docs/releases/v0.10.0.md`.
 
 ### Added
 
@@ -34,7 +35,6 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 
 - Wii U: log and frame-time files are no longer written to the SD card unless **Enable logging** is turned on
   in Settings. A crash message is still saved to `crash.log`.
-
 - Modder's Edition: scope cross-hairs are drawn solid in each weapon's `croR`/`croG`/`croB` colour; a weapon
   that sets none has black cross-hairs.
 - Modder's Edition: `HideBinoc` animals can't be identified through the binoculars, and `dontBend` models stay
@@ -48,6 +48,8 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 ### Fixed
 
 - Modder's Edition trophy rooms show each plaque where the room places it.
+- PC and Android: with **Hide HUD** on, the scope and binocular views keep their mask and cross-hairs
+  (phone art). Only the zoom was left.
 - 3DS: animals outside the view are no longer processed, and drawing those in view costs less CPU, so crowds
   should run faster (not yet measured on hardware).
 - The weapon in hand no longer changes brightness in steps as you walk (PC, 3DS).

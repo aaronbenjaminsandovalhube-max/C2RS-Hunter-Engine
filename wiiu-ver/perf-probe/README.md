@@ -110,6 +110,9 @@ timers. Cemu FPS gains, touch readability and real hardware remain unverified.
 
 # Wii U stock Carnivores 2 roster probe
 
+Log files (`startup.log`, `lifecycle-*.log`, `exit.log`, `performance-*.csv`) are written only with **Enable
+logging** on in Settings (default off). Turn it on before following any step below that reads them.
+
 Run `build/c2-wiiu-perf-probe.rpx` in Cemu. Game data is not bundled: the app
 reads an install, a game cooked by `c2-cook --target wiiu` into
 `wiiu/apps/<name>/` (`FILES.TXT`, `INFO.TXT`, the `HUNTDAT` tree). A `.wuhb`

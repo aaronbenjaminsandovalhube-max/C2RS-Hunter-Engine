@@ -1302,3 +1302,42 @@ fn the_question_redraws_its_own_line() {
     assert_ne!(kept, before);
     assert!(kept == full, "a partial redraw differs from a full one");
 }
+
+#[test]
+fn logging_is_off_until_confirmed_and_is_saved() {
+    let mut m = Menu::new(font());
+    assert!(!m.logging());
+    m.page = Page::Settings;
+    m.focus = Id::Logging;
+    let row = m.items().into_iter().find(|(id, _)| *id == Id::Logging);
+    let rect = row.unwrap().1;
+    assert!(rect.y + rect.h <= 586.0, "must not overlap help or Back");
+
+    // Turning it on asks first, with Cancel picked and nothing else to pick.
+    m.input(A);
+    assert!(!m.logging());
+    assert_eq!(m.focus, Id::LoggingNo);
+    assert_eq!(m.items().len(), 2);
+    m.input(A);
+    assert!(!m.logging());
+    assert_eq!(m.focus, Id::Logging);
+    // B cancels too, and stays on the settings.
+    m.input(A);
+    m.input(B);
+    assert!(!m.logging());
+    assert_eq!((m.page, m.focus), (Page::Settings, Id::Logging));
+
+    m.input(A);
+    m.input(RIGHT);
+    assert_eq!(m.focus, Id::LoggingYes);
+    m.input(A);
+    assert!(m.logging());
+    let mut restored = Menu::new(font());
+    restored.load_settings(&m.settings_text());
+    assert!(restored.logging());
+
+    // Turning it off needs no question.
+    m.input(A);
+    assert!(!m.logging());
+    assert_eq!(m.focus, Id::Logging);
+}

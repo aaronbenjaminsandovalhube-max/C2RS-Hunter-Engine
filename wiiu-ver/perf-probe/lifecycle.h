@@ -8,6 +8,8 @@ static void *lifecycle_sim;
 static FSCmdBlock lifecycle_cmd;
 static FSFileHandle lifecycle_file;
 static int lifecycle_log_open;
+/* The "Enable logging" setting: off, no log file is opened. */
+static int logging_enabled;
 static uint32_t lifecycle_home_denied(void *context) {
     (void)context;
     lifecycle_exiting = 1;
@@ -23,6 +25,7 @@ static void lifecycle_checkpoint(const char *message) {
     if (wrote == n) FSFlushFile(&client, &lifecycle_cmd, lifecycle_file, FS_ERROR_FLAG_NONE);
 }
 static void lifecycle_trace_open(void) {
+    if (!logging_enabled || lifecycle_log_open) return;
     char path[256];
     char name[64]; snprintf(name, sizeof(name), "lifecycle-%llx.log", (unsigned long long)OSGetTime());
     app_path(path, sizeof(path), name);
@@ -78,8 +81,9 @@ static void exit_log_close(void) {
 static void exit_log_open(void) {
     char path[256], line[96];
     if (exit_log_is_open) return;
-    if (FSAddClient(&exit_client, FS_ERROR_FLAG_NONE) != FS_STATUS_OK) return;
+    if (!exit_client_added && FSAddClient(&exit_client, FS_ERROR_FLAG_NONE) != FS_STATUS_OK) return;
     exit_client_added = 1;
+    if (!logging_enabled) return;
     app_path(path, sizeof(path), "exit.log");
     FSInitCmdBlock(&exit_cmd);
     exit_log_is_open = FSOpenFile(&exit_client, &exit_cmd, path, exit_log_started ? "a" : "w", &exit_file, FS_ERROR_FLAG_NONE) == FS_STATUS_OK;

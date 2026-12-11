@@ -32,6 +32,9 @@ Nothing in this release has been tested on console hardware yet. Notes: `docs/re
 
 ### Changed
 
+- Wii U: log and frame-time files are no longer written to the SD card unless **Enable logging** is turned on
+  in Settings. A crash message is still saved to `crash.log`.
+
 - Modder's Edition: scope cross-hairs are drawn solid in each weapon's `croR`/`croG`/`croB` colour; a weapon
   that sets none has black cross-hairs.
 - Modder's Edition: `HideBinoc` animals can't be identified through the binoculars, and `dontBend` models stay

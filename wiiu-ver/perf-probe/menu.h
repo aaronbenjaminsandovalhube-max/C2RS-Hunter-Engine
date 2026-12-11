@@ -28,6 +28,8 @@ extern void *c2_menu_new(const uint8_t *, uint32_t);
 extern int32_t c2_install_open(void *);
 extern void c2_menu_load_settings(void *, const uint8_t *, uint32_t);
 extern uint32_t c2_menu_settings(void *, char *, uint32_t);
+extern uint32_t c2_menu_logging(void *);
+extern uint32_t c2_settings_logging(const uint8_t *, uint32_t);
 extern void c2_menu_open(void *, uint32_t, uint32_t, uint32_t);
 extern uint32_t c2_menu_input(void *, uint32_t);
 extern uint32_t c2_menu_touch(void *, float, float);

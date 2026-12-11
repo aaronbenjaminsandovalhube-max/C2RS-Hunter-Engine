@@ -482,6 +482,8 @@ void c2_move_panic(const char *message) {
     performance_flush();
     bench_panic(message);
     lifecycle_checkpoint(message);
+    /* Kept with logging off too: it costs nothing until the game stops. */
+    c2_sd_append("crash.log", 9, (const uint8_t *)message, strlen(message));
     OSFatal(message);
     for (;;) {}
 }
@@ -504,6 +506,7 @@ static void startup_checkpoint(const char *message) {
     }
 }
 static void startup_trace_open(void) {
+    if (!logging_enabled) return;
     char path[256];
     app_path(path, sizeof(path), "startup.log");
     FSInitCmdBlock(&startup_cmd);
@@ -515,6 +518,18 @@ static void startup_trace_close(void) {
     if (startup_open) {
         FSCloseFile(&client, &startup_cmd, startup_file, FS_ERROR_FLAG_NONE);
         startup_open = 0;
+    }
+}
+/* Applies the setting at once: opens the logs, or closes them. */
+static void set_logging(int on) {
+    logging_enabled = on;
+    if (on) {
+        lifecycle_trace_open();
+        exit_log_open();
+    } else {
+        startup_trace_close();
+        lifecycle_trace_close();
+        exit_log_close();
     }
 }
 static int32_t load_file(const char *name, uint8_t **data, uint32_t *len) {
@@ -831,6 +846,11 @@ static int run_session(void *ui) {
     added = 1;
     /* Which install this is (install.txt in the .wuhb), before any log. */
     app_folder_init();
+    {
+        uint8_t *data = NULL; uint32_t len = 0;
+        logging_enabled = !load_file("settings.txt", &data, &len) && c2_settings_logging(data, len);
+        free(data);
+    }
     startup_trace_open();
     lifecycle_trace_open();
     exit_log_open();
@@ -893,9 +913,10 @@ static int run_session(void *ui) {
     int start_hunt = run_menu(ui, 0, 0, 0);
     c2_menu_choice(ui, &menu);
     {
-        char text[512]; uint32_t len = c2_menu_settings(ui, text, sizeof(text));
+        char text[768]; uint32_t len = c2_menu_settings(ui, text, sizeof(text));
         if (len && save_file("settings.txt", text, len)) startup_checkpoint("settings.txt: save FAIL");
     }
+    set_logging(c2_menu_logging(ui));
     graphics_ready = 1;
     /* The PC screens, then the app closes: the new files are read at the
      * next start. */
@@ -1243,8 +1264,10 @@ end_load:
     /* The benchmark keeps its own figures: no per-frame capture. It takes
      * no input, and draws as with the GamePad in hand. */
     if (bench.running) gamepad_connected = 1;
-    else performance_open(&menu, hunt_seed, tiled_available, tv_target.available);
+    else if (logging_enabled) performance_open(&menu, hunt_seed, tiled_available, tv_target.available);
     lifecycle_checkpoint("hunt init: complete; entering hunt frame loop");
+    /* `perf.frames` restarts every 30 frames; this does not. */
+    uint32_t hunt_frames = 0;
     while (app_running()) {
         if (sim) {
             struct { uint32_t shots, kills; } death = {0};
@@ -1698,7 +1721,7 @@ end_load:
             }
             perf.map += OSGetTime() - mark;
             draw_start = OSGetTime();
-            if (perf.frames == 0) lifecycle_checkpoint("hunt frame 0: simulation done; WHBGfxBeginRender");
+            if (hunt_frames == 0) lifecycle_checkpoint("hunt frame 0: simulation done; WHBGfxBeginRender");
             OSTime begin_start = OSGetTime();
             WHBGfxBeginRender();
             bench.begin_wait = OSGetTime() - begin_start;
@@ -1871,10 +1894,10 @@ end_load:
             perf.draw += (uint64_t)(mark - draw_start) - draw_wait;
             /* WHBGfxFinishRender without its GX2DrawDone: the GPU draws this
              * frame while the CPU starts the next one. */
-            if (perf.frames == 0) lifecycle_checkpoint("hunt frame 0: draws submitted; swapping");
+            if (hunt_frames == 0) lifecycle_checkpoint("hunt frame 0: draws submitted; swapping");
             GX2SwapScanBuffers(); GX2Flush();
             GX2SetTVEnable(TRUE); GX2SetDRCEnable(TRUE);
-            if (perf.frames == 0) lifecycle_checkpoint("hunt frame 0: presented");
+            if (hunt_frames++ == 0) lifecycle_checkpoint("hunt frame 0: presented");
             perf.present += OSGetTime() - mark;
             perf.wait += frame_wait + draw_wait; perf.frame += OSGetTime() - frame_start; perf.frames++;
             performance_frame(&perf, &before, frame_start, hunt_seed, tv_map, gamepad_game,

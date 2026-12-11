@@ -183,6 +183,10 @@ pub enum Id {
     BoundedFlee,
     /// The DHC OS look (settings row).
     DhcTerminal,
+    Logging,
+    /// The answers to "Enable logging?".
+    LoggingYes,
+    LoggingNo,
     Restart,
     MainMenu,
 }
@@ -224,6 +228,10 @@ pub struct Menu {
     tranq_ask: bool,
     /// The DHC OS look is on (`settings.txt` `dhc_terminal`, default on).
     dhc_terminal: bool,
+    /// Log files go to the SD card (`settings.txt` `logging`, default off).
+    logging: bool,
+    /// "Enable logging?" is open over the settings.
+    logging_ask: bool,
     /// The first visible row of the area, animal and weapon lists (DHC OS look).
     pub scroll: [usize; 3],
     /// The DHC OS boot log and the frames it has run (`None`: not booting).
@@ -275,7 +283,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     })
 }
 
-const SETTINGS_ROWS: [Id; 15] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal];
+const SETTINGS_ROWS: [Id; 16] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal, Id::Logging];
 
 const SQRT3: f32 = 1.732_050_8;
 
@@ -379,6 +387,8 @@ impl Menu {
             dirty: Vec::new(),
             tranq_ask: false,
             dhc_terminal: true,
+            logging: false,
+            logging_ask: false,
             scroll: [0; 3],
             boot: None,
             guide: None,
@@ -575,6 +585,10 @@ impl Menu {
     }
 
     /// The DHC OS look is on: the hunt takes its screens (`debrief.rs`).
+    pub fn logging(&self) -> bool {
+        self.logging
+    }
+
     pub fn dhc_terminal(&self) -> bool {
         self.dhc_terminal
     }
@@ -634,9 +648,9 @@ impl Menu {
             None => shown,
         };
         format!(
-            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\n",
+            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\nlogging={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
-            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32
+            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.logging as u32
         )
     }
 
@@ -650,6 +664,10 @@ impl Menu {
                 if let Ok(v) = v.trim().parse::<u32>() {
                     self.dhc_terminal = v != 0;
                 }
+                continue;
+            }
+            if k.trim() == "logging" {
+                self.logging = v.trim() == "1";
                 continue;
             }
             if k.trim() == "animals" {
@@ -774,12 +792,18 @@ impl Menu {
                     v.push((id, rect(40.0 + (i % 2) as f32 * 376.0, 322.0 + (i / 2) as f32 * 60.0, 360.0, 50.0)));
                 }
             }
+            Page::Settings if self.logging_ask => {
+                // The question alone: nothing behind it can be picked.
+                v.push((Id::LoggingNo, rect(340.0, 420.0, 280.0, 64.0)));
+                v.push((Id::LoggingYes, rect(660.0, 420.0, 280.0, 64.0)));
+                return v;
+            }
             Page::Settings => {
                 // Settings the instance fixes aren't shown.
                 let rows = SETTINGS_ROWS.into_iter().filter(|&id| !lock_of(id).is_some_and(|l| self.inst().is_some_and(|r| r.is_locked(l))));
                 for (i, id) in rows.enumerate() {
-                    // Fifteen rows above the help line at 586.
-                    v.push((id, rect(200.0, 90.0 + i as f32 * 32.0, 880.0, 30.0)));
+                    // Sixteen rows above the help line at 586.
+                    v.push((id, rect(200.0, 90.0 + i as f32 * 31.0, 880.0, 29.0)));
                 }
             }
             Page::Death => {
@@ -1105,6 +1129,10 @@ impl Menu {
     }
 
     fn back(&mut self) {
+        if self.logging_ask {
+            self.ask_logging(false);
+            return;
+        }
         match self.page {
             Page::Area | Page::Settings | Page::Record => {
                 let from = match self.page {
@@ -1368,6 +1396,13 @@ impl Menu {
                 self.full = true;
             }
             Id::Hints => c.hints ^= 1,
+            Id::Logging if self.logging => self.logging = false,
+            Id::Logging => self.ask_logging(true),
+            Id::LoggingYes => {
+                self.logging = true;
+                self.ask_logging(false);
+            }
+            Id::LoggingNo => self.ask_logging(false),
             Id::SecretRadar => c.secret_radar ^= 1,
             Id::AllHuntable => {
                 c.all_huntable ^= 1;
@@ -1839,6 +1874,10 @@ impl Menu {
     fn draw_settings(&self, c: &mut Canvas) {
         let t = self.theme();
         self.header(c, "Settings");
+        if self.logging_ask {
+            self.draw_logging_ask(c);
+            return;
+        }
         let ch = &self.choice;
         for (id, r) in self.items() {
             let focused = self.focus == id;
@@ -1856,6 +1895,7 @@ impl Menu {
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
+                Id::Logging => ("Enable logging", String::from(flag(self.logging as u32)), "For developers: writes log and timing files to the SD card, which can cause stutters."),
                 Id::SecretRadar => ("Show secret dinosaurs on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
@@ -1875,6 +1915,27 @@ impl Menu {
         }
         c.fill(rect(0.0, 632.0, WIDTH, 2.0), t.edge);
         c.text_centered(&self.font, rect(250.0, 660.0, 780.0, 26.0), 18.0, t.dim, "A: change   Left/Right: run speed   B: back (settings are saved)");
+    }
+
+    /// Opens or closes "Enable logging?". No is picked first.
+    fn ask_logging(&mut self, open: bool) {
+        self.logging_ask = open;
+        self.focus = if open { Id::LoggingNo } else { Id::Logging };
+        self.full = true;
+    }
+
+    fn draw_logging_ask(&self, c: &mut Canvas) {
+        let t = self.theme();
+        let panel = rect(240.0, 180.0, 800.0, 340.0);
+        c.fill(panel, t.panel);
+        c.frame(panel, 3.0, t.gold);
+        c.text_centered(&self.font, rect(panel.x, 210.0, panel.w, 50.0), 40.0, t.gold, "Are you sure?");
+        c.text_centered(&self.font, rect(panel.x, 290.0, panel.w, 36.0), 28.0, t.white, "Logging is recommended for developers only.");
+        c.text_centered(&self.font, rect(panel.x, 336.0, panel.w, 30.0), 22.0, t.text, "It writes files to the SD card while you play and can cause stutters.");
+        for (id, r) in self.items() {
+            let label = if id == Id::LoggingYes { "Enable" } else { "Cancel" };
+            self.button(c, r, label, self.focus == id, true);
+        }
     }
 
     fn draw_record(&self, c: &mut Canvas) {

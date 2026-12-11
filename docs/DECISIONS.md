@@ -10824,3 +10824,13 @@ The 3DS benchmark (above) on the Wii U, to measure the current renderer before c
 - **No `gpu` row:** the console's GPU timestamps proved unreliable (`performance.h`). `wait` includes the wait
   for the previous frame's GPU work and for the display.
 - The renderer's existing log writes during a hunt are left in, as part of what is being measured.
+
+## 2026-12-10 — Wii U logging is opt-in
+
+`startup.log`, `lifecycle-*.log`, `exit.log` and the per-frame `performance-*.csv` are written only with **Enable logging** on (`settings.txt` `logging=1`, default off). Turning it on asks for confirmation.
+
+- The setting is read before the first log is opened, so a start-up fault can be traced by turning it on beforehand.
+- A panic appends its message to `crash.log` either way.
+- The benchmark install has no settings file, so it runs without logs; its own results are unaffected.
+- Fixed: the three "hunt frame 0" checkpoints repeated every 30 frames, because the counter they tested restarts there.
+

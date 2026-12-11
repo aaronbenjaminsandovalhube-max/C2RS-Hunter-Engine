@@ -1462,6 +1462,16 @@ pub extern "C" fn c2_menu_settings(ptr: *mut core::ffi::c_void, out: *mut u8, ca
     unsafe { core::ptr::copy_nonoverlapping(text.as_ptr(), out, text.len()); }
     text.len() as u32
 }
+/// 1 if the settings have logging on.
+#[no_mangle]
+pub extern "C" fn c2_menu_logging(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).logging() as u32 }
+/// The same, from a settings file's text, for before the menu exists.
+#[no_mangle]
+pub extern "C" fn c2_settings_logging(data: *const u8, len: u32) -> u32 {
+    if data.is_null() { return 0; }
+    let text = unsafe { core::slice::from_raw_parts(data, len as usize) };
+    u32::from(text.split(|&b| b == b'\n').any(|line| line.trim_ascii() == b"logging=1"))
+}
 /// Open the title (death = 0) or the death screen with its shots and kills.
 #[no_mangle]
 pub extern "C" fn c2_menu_open(ptr: *mut core::ffi::c_void, death: u32, shots: u32, kills: u32) {

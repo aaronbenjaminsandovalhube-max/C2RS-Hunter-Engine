@@ -69,6 +69,8 @@ static int FSCloseFile(int *c, int *cmd, int f, int flags) { (void)c; (void)cmd;
 #define SYSLaunchMenu_guard_off
 #include "../lifecycle.h"
 int main(void) {
+    lifecycle_trace_open(); assert(!lifecycle_log_open); /* logging is off by default */
+    logging_enabled = 1;
     lifecycle_trace_open(); assert(lifecycle_log_open);
     lifecycle_sim = &client;
     assert(app_running() && polls == 1);

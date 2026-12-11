@@ -68,6 +68,9 @@ pub struct Settings {
     /// a map, at most (0..=255, 0: none; the PC's "Total number of secret
     /// dinos on map"). Memory can allow fewer (`budget.rs`).
     pub secret_dinos: i32,
+    /// Basic shadows under the animals (off by default: more to draw in
+    /// big modded games). Turned on after a warning in the settings.
+    pub shadows: bool,
 }
 
 /// How the hunter crouches.
@@ -169,6 +172,7 @@ impl Default for Settings {
             free_observer: false,
             dhc_terminal: true,
             secret_dinos: 10,
+            shadows: false,
         }
     }
 }
@@ -215,6 +219,7 @@ impl Settings {
                 ("half_tranq", v) => s.half_tranq = v != "0",
                 ("advanced_observer", v) => s.free_observer = v != "0",
                 ("dhc_terminal", v) => s.dhc_terminal = v != "0",
+                ("shadows", v) => s.shadows = v != "0",
                 ("secret_dinos", v) => {
                     if let Ok(n) = v.parse::<i32>() {
                         s.secret_dinos = n.clamp(0, 255);
@@ -252,7 +257,7 @@ impl Settings {
                 "run_speed = {}\nambient = {}\nblood = {}\ndeath_animation = {}\n\
                  friendly = {}\nstealth_crouch = {}\nrandom_ambients = {}\ncrouch_button = {}\ngyro_aim = {}\n\
                  hunter = {}\nmap_mobile = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\n\
-                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\nsecret_dinos = {}\nsecret_radar = {}\n",
+                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\nsecret_dinos = {}\nsecret_radar = {}\nshadows = {}\n",
                 s.run_pct,
                 i32::from(s.ambient),
                 i32::from(s.blood),
@@ -275,7 +280,8 @@ impl Settings {
                 i32::from(s.bounded_flee),
                 i32::from(s.dhc_terminal),
                 s.secret_dinos,
-                i32::from(s.secret_radar)
+                i32::from(s.secret_radar),
+                i32::from(s.shadows)
             ),
         )
     }

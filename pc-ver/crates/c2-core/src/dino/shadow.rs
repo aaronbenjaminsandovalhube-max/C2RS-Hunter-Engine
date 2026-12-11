@@ -86,6 +86,46 @@ pub fn flatten<'a>(
     })
 }
 
+/// Sides of a [`blob`]'s rim.
+pub const BLOB_SIDES: usize = 8;
+/// A blob's corner count: a triangle fan's [`BLOB_SIDES`] triangles.
+pub const BLOB_VERTICES: usize = BLOB_SIDES * 3;
+
+/// A basic shadow for consoles that can't afford [`flatten`]'s posed model:
+/// a round patch under the character, as wide as about half its model's
+/// `reach` (`dino::reach::model_reach`) at its scale, shifted along the sun's
+/// slant by `sun_k` as a body's middle would be, with every corner laid on
+/// the ground. The same opacity rules apply ([`alpha`], [`in_range`]).
+/// Triangles, world space.
+pub fn blob(
+    c: &Character,
+    reach: f32,
+    sun_k: f32,
+    ground: impl Fn(f32, f32) -> f32,
+) -> [[f32; 3]; BLOB_VERTICES] {
+    let r = (reach * c.scale.abs() * BLOB_RADIUS).clamp(BLOB_MIN, BLOB_MAX);
+    let [x0, _, z0] = c.pos;
+    // The body's middle is about a radius up.
+    let (cx, cz) = (x0 + r * sun_k, z0 + r * sun_k);
+    let lay = |x: f32, z: f32| [x, ground(x, z), z];
+    let rim = |k: usize| {
+        let a = k as f32 / BLOB_SIDES as f32 * core::f32::consts::TAU;
+        lay(cx + a.cos() * r, cz + a.sin() * r)
+    };
+    let mid = lay(cx, cz);
+    let mut out = [mid; BLOB_VERTICES];
+    for k in 0..BLOB_SIDES {
+        out[k * 3 + 1] = rim(k);
+        out[k * 3 + 2] = rim(k + 1);
+    }
+    out
+}
+
+/// A blob's radius as a share of its model's reach, and its limits.
+const BLOB_RADIUS: f32 = 0.45;
+const BLOB_MIN: f32 = 24.0;
+const BLOB_MAX: f32 = 4.0 * crate::CELL;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +200,33 @@ mod tests {
             let top: Vec<_> = flatten(&c, &[[0.0, 100.0, 0.0]], 0.5, |_, _| 0.0).collect();
             close(top[0], [50.0, 0.0, 50.0]);
         }
+    }
+
+    #[test]
+    fn a_blob_is_a_fan_on_the_ground_slid_with_the_sun() {
+        let c = Character {
+            pos: [1000.0, 50.0, 2000.0],
+            scale: 1.0,
+            ..Default::default()
+        };
+        let ground = |_: f32, _: f32| 7.0;
+        let b = blob(&c, 200.0, 0.5, ground);
+        let r = 200.0 * BLOB_RADIUS;
+        // Every triangle starts at the middle, a radius up the slant.
+        for t in b.chunks(3) {
+            close(t[0], [1000.0 + r * 0.5, 7.0, 2000.0 + r * 0.5]);
+            let d = |p: [f32; 3]| ((p[0] - t[0][0]).powi(2) + (p[2] - t[0][2]).powi(2)).sqrt();
+            assert!((d(t[1]) - r).abs() < 0.01 && (d(t[2]) - r).abs() < 0.01);
+            assert_eq!(t[1][1], 7.0);
+        }
+        // The fan closes: the last rim point is the first one.
+        close(b[BLOB_VERTICES - 1], b[1]);
+        // The night's moon throws it the other way; tiny models keep a patch.
+        let night = blob(&c, 0.0, -0.7, ground);
+        close(
+            night[0],
+            [1000.0 - BLOB_MIN * 0.7, 7.0, 2000.0 - BLOB_MIN * 0.7],
+        );
     }
 
     #[test]

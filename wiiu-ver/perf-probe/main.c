@@ -74,6 +74,7 @@ extern int32_t c2_sound_clip(void *, uint32_t, uint32_t, const uint8_t **, uint3
 extern uint32_t c2_sound_kinds(void *);
 extern uint32_t c2_weapon_count(void *);
 extern uint32_t c2_weapon_transparent_start(void);
+extern uint32_t c2_shadow_start(void);
 extern int32_t c2_weapon_label(void *, uint32_t, char *, uint32_t);
 extern uint32_t c2_call_count(void *);
 extern uint32_t c2_call_page(void *);
@@ -1817,7 +1818,19 @@ end_load:
                     GX2SetPixelTexture(actor_tex, world.sampler);
                     GX2RSetAttributeBuffer(&actor_positions, 0, actor_positions.elemSize, 0);
                     GX2RSetAttributeBuffer(&actor_attrs, 1, actor_attrs.elemSize, 0);
-                    GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, actor_count, 0, 1);
+                    /* The animals, then (Show shadows) their shadows: blended over
+                     * the ground, no depth write. */
+                    const uint32_t actor_solid = c2_shadow_start() < actor_count ? c2_shadow_start() : actor_count;
+                    if (actor_solid) GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, actor_solid, 0, 1);
+                    if (actor_solid < actor_count) {
+                        GX2SetDepthOnlyControl(TRUE, FALSE, GX2_COMPARE_FUNC_LESS);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 1, FALSE, TRUE);
+                        GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD,
+                                           TRUE, GX2_BLEND_MODE_ZERO, GX2_BLEND_MODE_ONE, GX2_BLEND_COMBINE_MODE_ADD);
+                        GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, actor_count - actor_solid, actor_solid, 1);
+                        GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
+                        GX2SetDepthOnlyControl(TRUE, TRUE, GX2_COMPARE_FUNC_LESS);
+                    }
                 }
                 if (water_count) {
                     world_shader_use(&opaque, fog_color, terrain_fog);

@@ -176,6 +176,7 @@ fn setup(area: &str) -> Setup {
         hints: false,
         random_ambients: false,
         tree_sprites: false,
+        shadows: false,
         crouch_key: crate::settings::CrouchKey::Zl,
         gyro_k: 0.0,
         survival: None,

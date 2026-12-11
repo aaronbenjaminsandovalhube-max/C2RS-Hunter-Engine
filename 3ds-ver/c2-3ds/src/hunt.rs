@@ -51,6 +51,7 @@ impl PackInfo {
             object_view: self.object_view,
             terrain_count: num("terrain_count", 1),
             all_sprites: false,
+            shadows: false,
         }
     }
 }
@@ -109,6 +110,8 @@ pub struct Setup {
     pub random_ambients: bool,
     /// Hunt option: trees and plants drawn as their sprites, near too.
     pub tree_sprites: bool,
+    /// Setting: basic shadows under the animals.
+    pub shadows: bool,
     /// The crouch button (setting).
     pub crouch_key: crate::settings::CrouchKey,
     /// Gyro aim: view degrees per console degree (setting).
@@ -717,6 +720,7 @@ impl Game {
             prev_cam: hunt.camera().0,
             draw: DrawInfo {
                 all_sprites: setup.tree_sprites,
+                shadows: setup.shadows,
                 ..info.draw_info(vfs, &setup.area)
             },
             info,

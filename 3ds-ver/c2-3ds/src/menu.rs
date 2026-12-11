@@ -403,6 +403,8 @@ pub struct Menu {
     pub want_name: bool,
     /// Settings: "Remove unlocked trophies" tapped once.
     clear_armed: bool,
+    /// "Show shadows" is asking whether to turn on.
+    shadow_ask: bool,
     /// Settings: the tab shown (`settings_ui`).
     settings_tab: usize,
     /// Multi ammo's Half / Full tranq question is up on the gear page.
@@ -665,6 +667,7 @@ impl Menu {
             on_disk,
             want_name: false,
             clear_armed: false,
+            shadow_ask: false,
             tranq_ask: false,
             reload: false,
             record: crate::save::load_record(),
@@ -829,6 +832,7 @@ impl Menu {
             hints: self.settings.hints,
             random_ambients: false,
             tree_sprites: false,
+            shadows: false,
             crouch_key: self.settings.crouch_key,
             gyro_k: 0.0,
             survival: None,
@@ -872,6 +876,7 @@ impl Menu {
             hints: self.settings.hints,
             random_ambients: self.settings.random_ambients && self.random_ambients_offered(),
             tree_sprites: self.settings.tree_sprites,
+            shadows: self.settings.shadows,
             crouch_key: self.settings.crouch_key,
             gyro_k: self.settings.gyro_pct as f32 / 100.0,
             survival: self.survival.filter(|_| !self.observer),
@@ -1168,6 +1173,9 @@ impl Menu {
 
     /// Another page of this step's grid (`d` -1 or +1), if it has pages.
     pub fn flip_page(&mut self, d: i32) {
+        if self.shadow_ask {
+            return;
+        }
         if self.step == Step::Settings {
             self.settings_tab = (self.settings_tab as i32 + d).rem_euclid(3) as usize;
             self.clear_armed = false;
@@ -1206,6 +1214,10 @@ impl Menu {
     /// A tap at bottom-screen (x, y); `Some` = start this hunt.
     pub fn tap(&mut self, x: f32, y: f32) -> Option<Setup> {
         self.message = None;
+        if self.shadow_ask {
+            self.settings_tap(x, y);
+            return None;
+        }
         if inside(BACK, x, y) {
             self.back();
             return None;
@@ -1408,6 +1420,11 @@ impl Menu {
 
     /// B / the Back button.
     pub fn back(&mut self) {
+        // B answers "Show shadows" with No.
+        if self.shadow_ask {
+            self.answer_shadows(false);
+            return;
+        }
         if matches!(self.step, Step::Settings | Step::Options) {
             self.reload = self.settings.all_huntable != self.on_disk.0.all_huntable;
             self.store_settings();
@@ -1432,6 +1449,10 @@ impl Menu {
 
     /// START: back to the title, or quit from it.
     pub fn start_button(&mut self) {
+        if self.shadow_ask {
+            self.answer_shadows(false);
+            return;
+        }
         if self.step == Step::Title {
             self.quit = true;
         } else {
@@ -1442,6 +1463,11 @@ impl Menu {
 
     /// A / the Next (or Hunt) button.
     pub fn next(&mut self) -> Option<Setup> {
+        // A answers "Show shadows" with Yes.
+        if self.shadow_ask {
+            self.answer_shadows(true);
+            return None;
+        }
         match self.step {
             Step::Title => {
                 self.drop_hidden();

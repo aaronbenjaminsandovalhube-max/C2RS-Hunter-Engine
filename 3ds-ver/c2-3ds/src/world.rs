@@ -62,6 +62,8 @@ pub struct DrawInfo {
     /// Hunt option "Trees as sprites": every object with a far sprite drawn
     /// as it, near ones too (performance, for dense standalones).
     pub all_sprites: bool,
+    /// Setting "Show shadows": a basic shadow under each animal.
+    pub shadows: bool,
 }
 
 pub(crate) fn load_texture(vfs: &Vfs, path: &str) -> Option<Texture> {
@@ -327,6 +329,8 @@ pub struct World {
     flat_buf: Option<LinearBuf<FlatVertex>>,
     /// Snowflakes (their own buffer: the discs' is in use the same frame).
     snow_buf: Option<LinearBuf<FlatVertex>>,
+    /// "Show shadows": the animals' basic shadows.
+    shadows: crate::shadow::Shadows,
     /// Placements by chunk, with their light and their sprite's.
     placements: Vec<Vec<(Placement, f32, f32)>>,
     /// Far sprites (`RenderBMPModel`) per object: texture and quad corners
@@ -540,6 +544,7 @@ impl World {
             ring: Extra::load(vfs, "HUNTDAT/WCIRCLE2.CAR", "C2RS/RING.TX"),
             flat_buf: None,
             snow_buf: None,
+            shadows: Default::default(),
             placements,
             sprites,
             sprite_bufs: Vec::new(),
@@ -856,7 +861,7 @@ impl World {
         self.draw_sprites(gpu, view, fwd, &by_sprite);
 
         let frustum = Frustum::new(eye, fwd, fovy);
-        self.draw_animals(gpu, hunt, poser, view, eye, &frustum);
+        self.draw_animals(gpu, area, hunt, poser, view, eye, &frustum);
         if let Some(stands) = &mut self.stands {
             stands.draw(gpu, hunt, view, fwd);
         }
@@ -1082,9 +1087,11 @@ pub struct Poser<'a> {
 impl World {
     /// Every animal within the view distance and inside the view, posed
     /// from its `.CAR`.
+    #[allow(clippy::too_many_arguments)]
     fn draw_animals(
         &mut self,
         gpu: &mut Gpu,
+        area: &Area,
         hunt: &Hunt,
         poser: &Poser<'_>,
         view: &Mat4,
@@ -1097,6 +1104,10 @@ impl World {
             self.char_bufs.resize_with(herd.chars.len(), || None);
         }
         gpu.set_light(CHAR_LIGHT, None);
+        let shadows = self.info.shadows;
+        if shadows {
+            self.shadows.begin(area);
+        }
         for (i, c) in herd.chars.iter().enumerate() {
             let d = Vec3::from(c.pos) - eye;
             if d.x * d.x + d.z * d.z > max * max {
@@ -1139,6 +1150,12 @@ impl World {
                 skip(&mut self.skips, Skip::NoPose);
                 continue;
             };
+            if shadows {
+                if let Some(s) = herd.species.get(c.ctype) {
+                    self.shadows
+                        .add(area, c, s, model, hunt.opts.tranq, eye, max, view);
+                }
+            }
             let indexed = self.species_indexed.get(c.ctype).and_then(Option::as_ref);
             let count = indexed.map_or(sp.prepared.faces.len() * 3, Indexed::vertex_count);
             let slot = &mut self.char_bufs[i];
@@ -1162,6 +1179,9 @@ impl World {
                 Some(ix) => gpu.draw_indexed_faces(buf, &ix.indices, Lit::Signed, solid),
                 None => gpu.draw_faces(buf, Lit::Signed, solid, count),
             }
+        }
+        if shadows {
+            self.shadows.draw(gpu);
         }
     }
 

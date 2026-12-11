@@ -25,6 +25,11 @@ const CELL_W: f32 = 140.0;
 const CELL_H: f32 = 26.0;
 const COL_X: [f32; 2] = [16.0, 164.0];
 
+/// "Show shadows" asks before turning on: the panel and its buttons.
+const ASK_PANEL: [f32; 4] = [20.0, 56.0, 280.0, 140.0];
+const ASK_YES: [f32; 4] = [40.0, 154.0, 108.0, 30.0];
+const ASK_NO: [f32; 4] = [172.0, 154.0, 108.0, 30.0];
+
 /// A tab's rectangle.
 fn tab_rect(i: usize) -> [f32; 4] {
     [8.0 + 104.0 * i as f32, 4.0, 100.0, 24.0]
@@ -43,6 +48,7 @@ enum Tog {
     Test,
     MultiAmmo,
     FreeObserver,
+    Shadows,
 }
 
 impl Tog {
@@ -74,6 +80,7 @@ impl Tog {
             Tog::Test => "Test points",
             Tog::MultiAmmo => "Multi ammo",
             Tog::FreeObserver => "Adv observer",
+            Tog::Shadows => "Shadows",
         }
     }
 }
@@ -111,7 +118,7 @@ fn tab_items(tab: usize) -> Vec<Item> {
             Toggle(AllHuntable),
             Toggle(SecretRadar),
         ],
-        _ => vec![Toggle(Dhc), Toggle(Test), Clear],
+        _ => vec![Toggle(Dhc), Toggle(Shadows), Toggle(Test), Clear],
     }
 }
 
@@ -143,6 +150,14 @@ fn layout(tab: usize) -> Vec<(Item, [f32; 4])> {
 impl Menu {
     /// A tap at (x, y) on the settings screen.
     pub(super) fn settings_tap(&mut self, x: f32, y: f32) {
+        if self.shadow_ask {
+            if inside(ASK_YES, x, y) {
+                self.answer_shadows(true);
+            } else if inside(ASK_NO, x, y) {
+                self.answer_shadows(false);
+            }
+            return;
+        }
         if let Some(t) = (0..TABS.len()).find(|&t| inside(tab_rect(t), x, y)) {
             self.settings_tab = t;
             self.clear_armed = false;
@@ -188,6 +203,44 @@ impl Menu {
         }
     }
 
+    /// "Show shadows" asked: Yes turns them on, No leaves them off.
+    pub(super) fn answer_shadows(&mut self, yes: bool) {
+        self.shadow_ask = false;
+        self.settings.shadows = yes;
+        self.focus = Some(
+            if yes {
+                "Basic shadows under the animals"
+            } else {
+                "No shadows under the animals"
+            }
+            .into(),
+        );
+    }
+
+    /// The question over the settings (bottom screen).
+    fn draw_shadow_ask(&self, c: &mut Canvas, gpu: &mut Gpu, look: &Look) {
+        c.rect([0.0, 0.0, 320.0, 240.0], look.bg);
+        c.rect(ASK_PANEL, look.panel);
+        c.rect(ASK_YES, look.on);
+        c.rect(ASK_NO, look.panel);
+        c.flush(gpu);
+        let mid = ASK_PANEL[0] + ASK_PANEL[2] / 2.0;
+        c.text_c(gpu, mid, 72.0, 1.0, look.title, "Show shadows");
+        c.text_c(
+            gpu,
+            mid,
+            98.0,
+            1.0,
+            look.value,
+            "Can cause performance issues",
+        );
+        c.text_c(gpu, mid, 112.0, 1.0, look.value, "in larger modded games.");
+        c.text_c(gpu, mid, 132.0, 1.0, look.label, "Continue?");
+        for (r, t) in [(ASK_YES, "A: Yes"), (ASK_NO, "B: No")] {
+            c.text_c(gpu, r[0] + r[2] / 2.0, r[1] + 9.0, 1.0, look.value, t);
+        }
+    }
+
     fn toggle_setting(&mut self, t: Tog) {
         let s = &mut self.settings;
         let note = |on: bool, a: &str, b: &str| Some(if on { a } else { b }.to_string());
@@ -215,6 +268,12 @@ impl Menu {
             Tog::FreeObserver => {
                 s.free_observer = !s.free_observer;
                 self.focus = Some("Observe: teleport, fly, stop time".into());
+            }
+            // Turning shadows on asks first (`shadow_tap`).
+            Tog::Shadows if !s.shadows => self.shadow_ask = true,
+            Tog::Shadows => {
+                s.shadows = false;
+                self.focus = Some("No shadows under the animals".into());
             }
             Tog::Test => {
                 s.test_points = !s.test_points;
@@ -257,11 +316,16 @@ impl Menu {
             Tog::Test => s.test_points,
             Tog::MultiAmmo => s.multi_ammo,
             Tog::FreeObserver => s.free_observer,
+            Tog::Shadows => s.shadows,
         }
     }
 
     /// The settings screen (bottom).
     pub(super) fn draw_settings(&self, c: &mut Canvas, gpu: &mut Gpu, look: &Look) {
+        if self.shadow_ask {
+            self.draw_shadow_ask(c, gpu, look);
+            return;
+        }
         let tab = self.settings_tab;
         let items = layout(tab);
         let o = self.save.options;
@@ -384,6 +448,8 @@ impl Menu {
                 ("System", true),
                 ("DHC: the DinoHunt Corp terminal look", true),
                 ("  for the hunt setup.", false),
+                ("Shadows: a basic shadow under each animal;", true),
+                ("  can slow big modded games.", false),
                 ("Test points: unlimited points; the save", true),
                 ("  keeps its own score.", false),
                 ("Clear trophies: tap twice to remove every", true),

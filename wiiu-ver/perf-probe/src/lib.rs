@@ -15,6 +15,7 @@ mod hunt_end_ffi;
 mod sd_disk;
 mod bench_scene;
 mod benchmark;
+mod shadows;
 use static_scene::{TerrainCache, SceneryCandidates, visible_sphere};
 use alloc::{boxed::Box, vec::Vec};
 use c2_core::{
@@ -143,6 +144,8 @@ struct Simulation {
     actor_models: Vec<PreparedModel>,
     actor_radii: Vec<f32>,
     char_slot: Vec<Option<usize>>,
+    /// Setting "Show shadows".
+    shadows: bool,
     weapon_slot: Vec<usize>,
     calls: Vec<hunt_setup::Call>,
     fx_sounds: Vec<Vec<u8>>,
@@ -444,6 +447,7 @@ fn simulation(
         actor_models,
         actor_radii,
         char_slot,
+        shadows: m.shadows(),
         weapon_slot,
         calls: l.calls,
         fx_sounds: l.fx,
@@ -754,6 +758,7 @@ pub extern "C" fn c2_actor_atlas(ptr: *mut core::ffi::c_void, pixels: *mut u8, p
     let sim = unsafe { &*ptr.cast::<Simulation>() };
     if sim.actor_models.len() > hunt_setup::MODEL_SLOTS || pitch < ACTOR_ATLAS { return -1; }
     unsafe { core::ptr::copy_nonoverlapping([160u8, 8, 4, 255].as_ptr(), pixels.add((BLOOD_TEXEL.1 * pitch as usize + BLOOD_TEXEL.0) * 4), 4); }
+    unsafe { core::ptr::copy_nonoverlapping([0u8, 0, 0, 255].as_ptr(), pixels.add((shadows::TEXEL.1 * pitch as usize + shadows::TEXEL.0) * 4), 4); }
     for (i, model) in sim.actor_models.iter().enumerate() {
         for y in 0..256usize {
             unsafe { core::ptr::copy_nonoverlapping(model.texture_rgba.as_ptr().add(y * 1024), pixels.add(((y + i / 8 * 256) * pitch as usize + i % 8 * 256) * 4), 1024); }
@@ -948,8 +953,11 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
     };
     if mode != 0 { sim.aim.set(None); WEAPON_TRANSPARENT_START.store(0, core::sync::atomic::Ordering::Relaxed); }
     if mode != 0 && sim.hunt.health <= 0 { return 0; }
+    // "Show shadows": the animals' shadow triangles, drawn last.
+    let mut shadow_tris: Vec<[f32; 3]> = Vec::new();
     if mode == 0 {
         let (eye, yaw, pitch) = sim.hunt.camera();
+        let sun_k = c2_core::dino::shadow::sun_k(sim.area.time_weights());
         let distance = |ch: &dino::Character| (ch.pos[0]-eye[0])*(ch.pos[0]-eye[0]) + (ch.pos[1]-eye[1])*(ch.pos[1]-eye[1]) + (ch.pos[2]-eye[2])*(ch.pos[2]-eye[2]);
         let slot = |ch: &dino::Character| sim.char_slot.get(ch.ctype).copied().flatten();
         let mut visible: Vec<_> = sim.hunt.herd.chars.iter().filter(|ch| {
@@ -963,6 +971,7 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
             let angle = dino::pose::quarter_turns(ch) * core::f32::consts::FRAC_PI_2;
             let (s, c) = (libm::sinf(angle), libm::cosf(angle));
             emit(model, &posed, id, &|v| [ch.pos[0] + v[0]*c + v[2]*s, ch.pos[1] + v[1], ch.pos[2] - v[0]*s + v[2]*c, 1.0]);
+            if sim.shadows { shadows::collect(&mut shadow_tris, sim, ch, model, &posed, eye, sun_k); }
         }
     } else if let Some((slot, ftime)) = sim.hunt.weapons.pose().filter(|_| !masked(sim)) {
         let current = sim.hunt.weapons.current;
@@ -1028,6 +1037,18 @@ pub extern "C" fn c2_actor_vertices(ptr: *mut core::ffi::c_void, positions: *mut
         }
         for drop in &sim.hunt.effects.blood {
             diamond(drop.pos, 12.0 * (drop.life as f32 / 20000.0).clamp(0.0,1.0), true, 0.65);
+        }
+    }
+    if mode == 0 {
+        shadows::set_start(n);
+        let uv = [(shadows::TEXEL.0 as f32 + 0.5) / ACTOR_ATLAS as f32, (shadows::TEXEL.1 as f32 + 0.5) / ACTOR_ATLAS as f32, 1.0, shadows::BLENDED];
+        for tri in shadow_tris.chunks_exact(3) {
+            if n + 3 > cap { break; }
+            for p in tri {
+                let pos = [p[0], p[1], p[2], 1.0];
+                unsafe { core::ptr::copy_nonoverlapping(pos.as_ptr(), positions.add(n*4), 4); core::ptr::copy_nonoverlapping(uv.as_ptr(), attrs.add(n*4), 4); }
+                n += 1;
+            }
         }
     }
     n as u32

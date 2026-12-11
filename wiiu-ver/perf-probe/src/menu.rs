@@ -187,6 +187,10 @@ pub enum Id {
     /// The answers to "Enable logging?".
     LoggingYes,
     LoggingNo,
+    /// Show shadows (settings row) and the answers to its question.
+    Shadows,
+    ShadowsYes,
+    ShadowsNo,
     Restart,
     MainMenu,
 }
@@ -232,6 +236,10 @@ pub struct Menu {
     logging: bool,
     /// "Enable logging?" is open over the settings.
     logging_ask: bool,
+    /// Show shadows: a shadow under each animal (`settings.txt` `shadows`,
+    /// default off), and its "Continue?" is open over the settings.
+    shadows: bool,
+    shadows_ask: bool,
     /// The first visible row of the area, animal and weapon lists (DHC OS look).
     pub scroll: [usize; 3],
     /// The DHC OS boot log and the frames it has run (`None`: not booting).
@@ -283,7 +291,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     })
 }
 
-const SETTINGS_ROWS: [Id; 16] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal, Id::Logging];
+const SETTINGS_ROWS: [Id; 17] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal, Id::Shadows, Id::Logging];
 
 const SQRT3: f32 = 1.732_050_8;
 
@@ -389,6 +397,8 @@ impl Menu {
             dhc_terminal: true,
             logging: false,
             logging_ask: false,
+            shadows: false,
+            shadows_ask: false,
             scroll: [0; 3],
             boot: None,
             guide: None,
@@ -589,6 +599,11 @@ impl Menu {
         self.logging
     }
 
+    /// "Show shadows" is on.
+    pub fn shadows(&self) -> bool {
+        self.shadows
+    }
+
     pub fn dhc_terminal(&self) -> bool {
         self.dhc_terminal
     }
@@ -648,9 +663,9 @@ impl Menu {
             None => shown,
         };
         format!(
-            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\nlogging={}\n",
+            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\nlogging={}\nshadows={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
-            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.logging as u32
+            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.logging as u32, self.shadows as u32
         )
     }
 
@@ -668,6 +683,10 @@ impl Menu {
             }
             if k.trim() == "logging" {
                 self.logging = v.trim() == "1";
+                continue;
+            }
+            if k.trim() == "shadows" {
+                self.shadows = v.trim() == "1";
                 continue;
             }
             if k.trim() == "animals" {
@@ -792,6 +811,11 @@ impl Menu {
                     v.push((id, rect(40.0 + (i % 2) as f32 * 376.0, 322.0 + (i / 2) as f32 * 60.0, 360.0, 50.0)));
                 }
             }
+            Page::Settings if self.shadows_ask => {
+                v.push((Id::ShadowsNo, rect(340.0, 420.0, 280.0, 64.0)));
+                v.push((Id::ShadowsYes, rect(660.0, 420.0, 280.0, 64.0)));
+                return v;
+            }
             Page::Settings if self.logging_ask => {
                 // The question alone: nothing behind it can be picked.
                 v.push((Id::LoggingNo, rect(340.0, 420.0, 280.0, 64.0)));
@@ -802,8 +826,8 @@ impl Menu {
                 // Settings the instance fixes aren't shown.
                 let rows = SETTINGS_ROWS.into_iter().filter(|&id| !lock_of(id).is_some_and(|l| self.inst().is_some_and(|r| r.is_locked(l))));
                 for (i, id) in rows.enumerate() {
-                    // Sixteen rows above the help line at 586.
-                    v.push((id, rect(200.0, 90.0 + i as f32 * 31.0, 880.0, 29.0)));
+                    // Seventeen rows above the help line at 586.
+                    v.push((id, rect(200.0, 90.0 + i as f32 * 29.0, 880.0, 27.0)));
                 }
             }
             Page::Death => {
@@ -1129,6 +1153,10 @@ impl Menu {
     }
 
     fn back(&mut self) {
+        if self.shadows_ask {
+            self.ask_shadows(false);
+            return;
+        }
         if self.logging_ask {
             self.ask_logging(false);
             return;
@@ -1403,6 +1431,13 @@ impl Menu {
                 self.ask_logging(false);
             }
             Id::LoggingNo => self.ask_logging(false),
+            Id::Shadows if self.shadows => self.shadows = false,
+            Id::Shadows => self.ask_shadows(true),
+            Id::ShadowsYes => {
+                self.shadows = true;
+                self.ask_shadows(false);
+            }
+            Id::ShadowsNo => self.ask_shadows(false),
             Id::SecretRadar => c.secret_radar ^= 1,
             Id::AllHuntable => {
                 c.all_huntable ^= 1;
@@ -1874,6 +1909,10 @@ impl Menu {
     fn draw_settings(&self, c: &mut Canvas) {
         let t = self.theme();
         self.header(c, "Settings");
+        if self.shadows_ask {
+            self.draw_shadows_ask(c);
+            return;
+        }
         if self.logging_ask {
             self.draw_logging_ask(c);
             return;
@@ -1896,6 +1935,7 @@ impl Menu {
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
                 Id::Logging => ("Enable logging", String::from(flag(self.logging as u32)), "For developers: writes log and timing files to the SD card, which can cause stutters."),
+                Id::Shadows => ("Show shadows", String::from(flag(self.shadows as u32)), "A shadow under each animal, as on the PC. Can cause performance issues in larger modded games."),
                 Id::SecretRadar => ("Show secret dinosaurs on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),
                 Id::AllHuntable => ("All dinos huntable", String::from(flag(ch.all_huntable)), "Add-ons that only roam their own maps are in the animal list too."),
                 Id::Back => {
@@ -1922,6 +1962,27 @@ impl Menu {
         self.logging_ask = open;
         self.focus = if open { Id::LoggingNo } else { Id::Logging };
         self.full = true;
+    }
+
+    /// Opens or closes "Show shadows: continue?". No is picked first.
+    fn ask_shadows(&mut self, open: bool) {
+        self.shadows_ask = open;
+        self.focus = if open { Id::ShadowsNo } else { Id::Shadows };
+        self.full = true;
+    }
+
+    fn draw_shadows_ask(&self, c: &mut Canvas) {
+        let t = self.theme();
+        let panel = rect(240.0, 180.0, 800.0, 340.0);
+        c.fill(panel, t.panel);
+        c.frame(panel, 3.0, t.gold);
+        c.text_centered(&self.font, rect(panel.x, 210.0, panel.w, 50.0), 40.0, t.gold, "Show shadows");
+        c.text_centered(&self.font, rect(panel.x, 290.0, panel.w, 36.0), 28.0, t.white, "Can cause performance issues in larger modded games.");
+        c.text_centered(&self.font, rect(panel.x, 336.0, panel.w, 30.0), 22.0, t.text, "Continue?");
+        for (id, r) in self.items() {
+            let label = if id == Id::ShadowsYes { "Yes" } else { "No" };
+            self.button(c, r, label, self.focus == id, true);
+        }
     }
 
     fn draw_logging_ask(&self, c: &mut Canvas) {

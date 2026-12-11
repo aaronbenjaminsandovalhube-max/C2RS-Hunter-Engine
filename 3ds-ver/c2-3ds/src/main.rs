@@ -28,6 +28,7 @@ mod save;
 mod save_notice;
 mod script;
 mod settings;
+mod shadow;
 mod shot;
 mod sound;
 mod stands;

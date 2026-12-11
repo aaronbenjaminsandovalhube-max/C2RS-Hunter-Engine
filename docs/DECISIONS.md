@@ -10834,3 +10834,9 @@ The 3DS benchmark (above) on the Wii U, to measure the current renderer before c
 - The benchmark install has no settings file, so it runs without logs; its own results are unaffected.
 - Fixed: the three "hunt frame 0" checkpoints repeated every 30 frames, because the counter they tested restarts there.
 
+
+## 2026-12-11 — 3DS and Wii U: "Show shadows"
+- A settings toggle on both consoles, off by default, for the animals' shadows the PC and Android draw (`c2_core::dino::shadow`: opacity, view-range limit, the sun's slant by time of day, none for tranquilized or finished bodies). Turning it on asks "Can cause performance issues in larger modded games. Continue?" (Yes/No; No is the default and B). Turning it off asks nothing. Saved as `shadows` in each console's `settings.txt`.
+- **Wii U:** the same shadow as the PC: the posed model flattened onto the ground (`shadow::flatten`), drawn after the animals, blended, no depth write. It reads one black texel of the actor atlas through the shader's existing blended mode (alpha 0x70 of 255; the PC's is 0x60, and a dying animal's shadow does not fade, only ends). No shader change.
+- **3DS:** a basic shadow: `shadow::blob`, a round eight-triangle patch under each animal, about half its model's reach wide, slid along the sun's slant, every corner laid on the ground, at the PC's opacity (fading as the PC's does). The flattened model is too many triangles for a 3DS. The patch is round, not turned to the animal's heading.
+- The static object shadows in the terrain light maps are unchanged and always on.

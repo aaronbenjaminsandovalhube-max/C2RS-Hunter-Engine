@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.10.0 — unreleased
+## 0.10.0 — 2026-12-11
 
 Games and app updates go from the PC to consoles and Android over your own network. Hunts gain the original
 game's object and animal shadows, sun flash and health bar, and more Modder's Edition data is honoured.

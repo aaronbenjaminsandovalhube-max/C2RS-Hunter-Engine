@@ -5,11 +5,11 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
-## Current milestone: v0.10.0 (unreleased)
+## Current milestone: v0.10.0
 
 v0.10.0 sends built games and console app updates from the PC launcher to the 3DS, Wii U and Android over
 the local network, adds the original game's object and animal shadows, sun flash and health bar, honours more
-Modder's Edition data, and adds a console benchmark ([v0.10.0 draft notes](releases/v0.10.0.md)). Gameplay is
+Modder's Edition data, and adds a console benchmark ([v0.10.0 notes](releases/v0.10.0.md)). Gameplay is
 verified on PC, Android, 3DS and Wii U; the transfers and app updates are not yet tried on hardware.
 
 v0.9.0 brought the Android build's touch HUD nearer the mobile game (translucent panels, the compass with

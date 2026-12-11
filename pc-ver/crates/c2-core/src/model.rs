@@ -12,6 +12,9 @@ use c2_formats::rsc::ObjectAnimation;
 
 use crate::color::image_to_rgba8;
 
+mod indexed;
+pub use indexed::{Corner, IndexedFaces};
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreparedFace {
     pub v: [u32; 3],

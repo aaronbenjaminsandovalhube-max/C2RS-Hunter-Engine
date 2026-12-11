@@ -10797,3 +10797,12 @@ On an Old 3DS each extra animal in range cost about 2 ms of CPU per frame, wheth
 - PC and 3DS share the radius (`c2_core::dino::reach`): the farthest vertex of any animation frame (at least twice the rest pose's), times the animal's scale if above 1, plus a cell. It is deliberately wider than the original's, so nothing pops at the screen edges. The PC's earlier radius ignored scale.
 - `pose` is optimised without changing a bit of its output, because the hit tests use it (`c2-core/tests/pose_identity.rs`). No approximate trigonometry.
 - `LinearBuf` writes no longer flush the data cache one by one. `C3D_FrameEnd(0)` flushes the whole linear heap before it starts the GPU's command queue (checked in the linked citro3d), and these buffers are only read by a frame's draw calls. A buffer read any other way (a GX transfer outside a frame, or `C3D_FrameEnd` with `GX_CMDLIST_FLUSH`) would need its own flush.
+
+## 2026-12-10 — 3DS: animals are drawn by index
+
+Expanding every posed animal to three vertices a face wrote each vertex about three times a frame.
+
+- Each species' distinct corners (position index and texture coordinate, `c2_core::model::IndexedFaces`) and a `u16` index list are built once at load. Per frame only the distinct corners are written, and `C3D_DrawElements` draws them. Faces keep their order, so the solid and cut-out passes are the same ranges as before.
+- The index list is in linear memory and is flushed once when written. The per-animal vertex buffers shrink by more than the index lists take.
+- A model with more distinct corners than `u16` reaches, or whose index list does not fit in memory, is drawn corner by corner as before.
+- Animals only. Weapons, the ship and the other posed models are one or a few per frame and keep the old path.

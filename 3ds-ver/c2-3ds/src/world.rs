@@ -24,6 +24,7 @@ use glam::{Mat4, Vec3};
 
 use crate::draw_log::{DrawLog, Skip, Skipped};
 use crate::gpu::{Blend, FlatVertex, Gpu, LinearBuf, Lit, Texture, Vertex, TOP_H, TOP_W};
+use crate::indexed::Indexed;
 use crate::pack_info::WeaponModel;
 
 const CHUNK: usize = 16;
@@ -93,27 +94,31 @@ struct Model {
     tex: Option<Texture>,
 }
 
+/// One face corner: vertex `v` posed at `pos`, with `lights` (4 per vertex)
+/// as signed bytes.
+pub(crate) fn corner_vertex(pos: &[[f32; 3]], lights: &[[f32; 4]], v: u32, uv: [f32; 2]) -> Vertex {
+    let v = v as usize;
+    let lit = lights
+        .get(v)
+        .map_or([0; 4], |l| l.map(|x| x.clamp(-127.0, 127.0) as i8 as u8));
+    Vertex {
+        pos: pos.get(v).copied().unwrap_or([0.0; 3]),
+        uv,
+        lit,
+    }
+}
+
 /// Face corners of `p` (in its face order) posed at `pos` (or its rest
-/// pose), with `lights` (4 per vertex) as signed bytes.
+/// pose).
 fn face_corners<'a>(
     p: &'a PreparedModel,
     pos: Option<&'a [[f32; 3]]>,
     lights: &'a [[f32; 4]],
 ) -> impl Iterator<Item = Vertex> + 'a {
     let pos = pos.unwrap_or(&p.positions);
-    p.faces.iter().flat_map(move |f| {
-        [0, 1, 2].map(|k| {
-            let v = f.v[k] as usize;
-            let lit = lights
-                .get(v)
-                .map_or([0; 4], |l| l.map(|x| x.clamp(-127.0, 127.0) as i8 as u8));
-            Vertex {
-                pos: pos.get(v).copied().unwrap_or([0.0; 3]),
-                uv: [f.uv[k][0], f.uv[k][1]],
-                lit,
-            }
-        })
-    })
+    p.faces
+        .iter()
+        .flat_map(move |f| [0, 1, 2].map(|k| corner_vertex(pos, lights, f.v[k], f.uv[k])))
 }
 
 /// [`face_corners`], collected.
@@ -332,6 +337,8 @@ pub struct World {
     /// The low-memory trophy room's portrait cards (`stands.rs`).
     pub stands: Option<crate::stands::Stands>,
     species: Vec<Option<Posed>>,
+    /// Each species' faces by index; `None` draws it corner by corner.
+    species_indexed: Vec<Option<Indexed>>,
     /// Each species' model radius ([`reach::model_reach`]), for culling.
     reach: Vec<f32>,
     /// The animal being drawn, posed (reused between animals).
@@ -497,6 +504,13 @@ impl World {
                 })
                 .collect()
         };
+        let species = posed(cars, &|i| {
+            format!("C2RS/M/{}.TX", keys.get(i).map_or("", String::as_str))
+        });
+        let species_indexed = species
+            .iter()
+            .map(|s| Indexed::new(&s.as_ref()?.prepared))
+            .collect();
         let sky = area.sky_rgb().map(|c| c.clamp(0, 255) as u8);
         let water_alpha = area
             .rsc
@@ -530,9 +544,8 @@ impl World {
             sprites,
             sprite_bufs: Vec::new(),
             stands: None,
-            species: posed(cars, &|i| {
-                format!("C2RS/M/{}.TX", keys.get(i).map_or("", String::as_str))
-            }),
+            species,
+            species_indexed,
             reach: cars
                 .iter()
                 .map(|c| c.as_ref().map_or(0.0, reach::model_reach))
@@ -1126,7 +1139,8 @@ impl World {
                 skip(&mut self.skips, Skip::NoPose);
                 continue;
             };
-            let count = sp.prepared.faces.len() * 3;
+            let indexed = self.species_indexed.get(c.ctype).and_then(Option::as_ref);
+            let count = indexed.map_or(sp.prepared.faces.len() * 3, Indexed::vertex_count);
             let slot = &mut self.char_bufs[i];
             if slot.as_ref().is_none_or(|b| b.cap() < count) {
                 *slot = LinearBuf::new(count);
@@ -1135,12 +1149,19 @@ impl World {
                 skip(&mut self.skips, Skip::NoMemory);
                 continue;
             };
-            buf.write_iter(face_corners(&sp.prepared, Some(pos), &[]));
+            match indexed {
+                Some(ix) => buf.write_iter(ix.vertices(pos)),
+                None => buf.write_iter(face_corners(&sp.prepared, Some(pos), &[])),
+            }
             let a = pose::quarter_turns(c) * std::f32::consts::FRAC_PI_2;
             let mv = *view * Mat4::from_translation(Vec3::from(c.pos)) * Mat4::from_rotation_y(a);
             gpu.set_model_view(&mv);
             tex.bind();
-            gpu.draw_faces(buf, Lit::Signed, sp.passes.solid * 3, count);
+            let solid = sp.passes.solid * 3;
+            match indexed {
+                Some(ix) => gpu.draw_indexed_faces(buf, &ix.indices, Lit::Signed, solid),
+                None => gpu.draw_faces(buf, Lit::Signed, solid, count),
+            }
         }
     }
 

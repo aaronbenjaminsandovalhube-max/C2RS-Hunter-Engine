@@ -84,6 +84,13 @@ impl<T: Copy> LinearBuf<T> {
         self.len = len;
     }
 
+    /// Writes the contents out of the CPU cache now, for data written once
+    /// and drawn in later frames.
+    pub fn flush(&self) {
+        let bytes = (self.len * size_of::<T>()) as u32;
+        let _ = unsafe { sys::GSPGPU_FlushDataCache(self.ptr as *const c_void, bytes) };
+    }
+
     pub fn clear(&mut self) {
         self.len = 0;
     }
@@ -100,6 +107,27 @@ impl<T: Copy> LinearBuf<T> {
 impl<T: Copy> Drop for LinearBuf<T> {
     fn drop(&mut self) {
         unsafe { sys::linearFree(self.ptr as *mut c_void) };
+    }
+}
+
+/// Indices into a vertex buffer, written once, three per triangle.
+pub struct IndexBuf {
+    buf: LinearBuf<u16>,
+    /// How many vertices a vertex buffer needs to be drawn with these.
+    vertices: usize,
+}
+
+impl IndexBuf {
+    /// `None` if linear memory is short.
+    pub fn new(indices: &[u16]) -> Option<Self> {
+        let buf = LinearBuf::from_slice(indices)?;
+        buf.flush();
+        let vertices = indices.iter().max().map_or(0, |&i| usize::from(i) + 1);
+        Some(Self { buf, vertices })
+    }
+
+    pub fn len(&self) -> usize {
+        self.buf.len()
     }
 }
 
@@ -685,6 +713,35 @@ impl Gpu {
         if count == 0 || first + count > buf.len() {
             return;
         }
+        self.set_vertices(buf, lit);
+        unsafe { c3d::C3D_DrawArrays(sys::GPU_TRIANGLES, first as i32, count as i32) };
+    }
+
+    /// Draws the triangles of `count` indices from `first`, into `buf`.
+    fn draw_indexed(
+        &mut self,
+        buf: &LinearBuf<Vertex>,
+        indices: &IndexBuf,
+        lit: Lit,
+        first: usize,
+        count: usize,
+    ) {
+        if count == 0 || first + count > indices.len() || indices.vertices > buf.len() {
+            return;
+        }
+        self.set_vertices(buf, lit);
+        unsafe {
+            c3d::C3D_DrawElements(
+                sys::GPU_TRIANGLES,
+                count as i32,
+                i32::from(c3d::C3D_UNSIGNED_SHORT),
+                indices.buf.ptr.add(first) as *const c_void,
+            );
+        }
+    }
+
+    /// The layout and source of the next draw's vertices.
+    fn set_vertices(&mut self, buf: &LinearBuf<Vertex>, lit: Lit) {
         self.set_attrs(lit);
         unsafe {
             let bi = c3d::C3D_GetBufInfo();
@@ -696,7 +753,6 @@ impl Gpu {
                 3,
                 0x210,
             );
-            c3d::C3D_DrawArrays(sys::GPU_TRIANGLES, first as i32, count as i32);
         }
     }
 
@@ -705,12 +761,39 @@ impl Gpu {
     /// it (`renderd3d.cpp: d3dFlushBuffer` alpha-tests only that batch). For
     /// [`Blend::Cutout`] and [`Blend::Add`], whose alpha test it restores.
     pub fn draw_faces(&mut self, buf: &LinearBuf<Vertex>, lit: Lit, solid: usize, end: usize) {
+        self.solid_then_cutout(solid, end, |gpu, first, count| {
+            gpu.draw(buf, lit, first, count);
+        });
+    }
+
+    /// [`draw_faces`](Self::draw_faces) through `indices`: `solid` counts
+    /// indices, and all of them are drawn.
+    pub fn draw_indexed_faces(
+        &mut self,
+        buf: &LinearBuf<Vertex>,
+        indices: &IndexBuf,
+        lit: Lit,
+        solid: usize,
+    ) {
+        self.solid_then_cutout(solid, indices.len(), |gpu, first, count| {
+            gpu.draw_indexed(buf, indices, lit, first, count);
+        });
+    }
+
+    /// `draw(first, count)` for `0..solid` without the alpha test, then for
+    /// `solid..end` with it.
+    fn solid_then_cutout(
+        &mut self,
+        solid: usize,
+        end: usize,
+        mut draw: impl FnMut(&mut Self, usize, usize),
+    ) {
         if solid > 0 {
             alpha_test(false);
-            self.draw(buf, lit, 0, solid);
+            draw(self, 0, solid);
             alpha_test(true);
         }
-        self.draw(buf, lit, solid, end.saturating_sub(solid));
+        draw(self, solid, end.saturating_sub(solid));
     }
 
     /// Draws `count` vertices (triangles) of a flat-coloured buffer, blended

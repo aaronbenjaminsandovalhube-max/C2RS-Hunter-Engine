@@ -19,6 +19,7 @@ mod draw_log;
 mod get;
 mod gpu;
 mod hunt;
+mod indexed;
 mod instance_rules;
 mod menu;
 mod pack_info;

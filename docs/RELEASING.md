@@ -59,8 +59,9 @@ backfill from their own tagged revision; do not label current binaries as old on
 A release created with `GITHUB_TOKEN` may not trigger another workflow: use the
 manual workflow before publication in that case.
 
-For each archive, record the tag/revision, archive SHA-256, OS version, and results
-in the release notes and local validation queue:
+For each archive, record the tag/revision, OS version, and results in the release notes and
+local validation queue. The release page lists each archive's SHA-256 beside the download, so
+the notes and changelog do not repeat it:
 
 1. Extract on a clean machine/VM with no checkout, Rust, Cargo, Visual Studio,
    devkitPro or remembered c2rs settings. Use an extraction path containing spaces.

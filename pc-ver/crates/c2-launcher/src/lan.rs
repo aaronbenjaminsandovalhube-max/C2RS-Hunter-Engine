@@ -13,7 +13,7 @@ mod server;
 mod tests;
 
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub use catalog::{Library, Roots};
@@ -64,6 +64,8 @@ pub struct Share {
     pub looked: bool,
     /// The chosen one's address.
     pub chosen: Option<Ipv4Addr>,
+    /// What to say about the console apps, as of the last look.
+    pub app_advice: Vec<String>,
 }
 
 impl Share {
@@ -91,6 +93,25 @@ impl Share {
 
     pub fn library(&self) -> &Library {
         &self.library
+    }
+
+    /// Looks through the output folders again, and at the console apps in
+    /// the tools folder.
+    pub fn rescan(&mut self, tools: Option<&Path>) {
+        let builds = self.library.rescan();
+        let installs: Vec<_> = builds
+            .iter()
+            .filter(|b| !b.version.is_empty())
+            .map(|b| {
+                let platform = match b.target.as_str() {
+                    "wuhb" | "rpx" => "wiiu",
+                    _ => "3ds",
+                };
+                (platform, b.folder.as_str(), b.version.as_str())
+            })
+            .collect();
+        let apps = crate::console_app::tool_apps(|name| crate::find_tool(name, tools));
+        self.app_advice = crate::console_app::advice(&apps, &installs);
     }
 
     /// Looks the networks up once, for the choice shown before sharing.

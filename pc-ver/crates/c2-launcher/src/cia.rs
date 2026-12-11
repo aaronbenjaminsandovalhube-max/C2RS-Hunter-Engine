@@ -455,6 +455,11 @@ pub fn steps(c: &Cia<'_>) -> Vec<Step> {
             format!("-DAPP_SYSTEM_MODE_EXT={ext}"),
         ],
     });
+    steps.push(crate::console_app::record_step(
+        c.elf.clone(),
+        c.out.clone(),
+        c2_formats::net::app::AppForm::Cia,
+    ));
     steps
 }
 

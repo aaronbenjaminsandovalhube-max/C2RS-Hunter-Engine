@@ -6,6 +6,7 @@
 //! both values into the build's `INFO.TXT`; a client only reads them, so this
 //! module needs no `std` and no hashing.
 
+pub mod app;
 #[cfg(feature = "lan")]
 pub mod lan;
 

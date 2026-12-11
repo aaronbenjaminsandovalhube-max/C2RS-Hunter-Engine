@@ -137,10 +137,16 @@ impl Launcher {
                 });
             }
         }
+        let installed = dir.join(format!("{name}.3dsx"));
         steps.push(Step::Copy {
-            from: app,
-            to: dir.join(format!("{name}.3dsx")),
+            from: app.clone(),
+            to: installed.clone(),
         });
+        steps.push(crate::console_app::record_step(
+            app,
+            installed,
+            c2_formats::net::app::AppForm::Threedsx,
+        ));
         if t.cia {
             let (Some(elf), Some(makerom), Some(bannertool)) = (
                 find_tool("c2-3ds.elf", tools.as_deref()),

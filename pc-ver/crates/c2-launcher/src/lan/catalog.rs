@@ -1,5 +1,6 @@
 //! The builds the endpoint offers: the 3DS packs, Wii U installs and Android
-//! packages in the launcher's output folders. Only files that are part of a
+//! packages in the launcher's output folders, and each console install's app
+//! for updating it. Only files that are part of a
 //! build are offered, so the saves and logs a Wii U install keeps beside them
 //! stay private, and a device never names a path: it asks for file number N of
 //! a build.
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use c2_formats::cooked::{parse_pack_header, parse_pack_index, PACK_HEADER_LEN};
+use c2_formats::net::app::AppForm;
 use c2_formats::net::lan::{
     is_safe_name, is_safe_path, Package, PackageId, PackageKind, MAX_AREAS, MAX_FOLDER, MAX_TARGET,
     MAX_TITLE,
@@ -30,7 +32,8 @@ const MAX_PACKAGES: usize = 500;
 /// The SD cards or folders console builds are written to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Roots {
-    /// Each holds `3ds/<install>/<pack>.c2pk`.
+    /// Each holds `3ds/<install>/<pack>.c2pk` and `.3dsx`, and
+    /// `cia/<install>.cia`.
     pub three_ds: Vec<PathBuf>,
     /// Each holds `wiiu/apps/<install>/`.
     pub wiiu: Vec<PathBuf>,
@@ -55,6 +58,8 @@ pub struct Build {
     pub areas: String,
     pub target: String,
     pub identity: Option<PackIdentity>,
+    /// A console app's version; empty for a game.
+    pub version: String,
     pub files: Vec<File>,
 }
 
@@ -70,6 +75,7 @@ impl Build {
             title: &self.title,
             areas: &self.areas,
             target: &self.target,
+            version: &self.version,
         }
     }
 }
@@ -205,12 +211,23 @@ fn scan(roots: &Roots) -> Vec<Build> {
                     out.extend(n3ds_pack(&folder, &name, &path));
                 }
             }
+            let app = dir.join(format!("{folder}.3dsx"));
+            out.extend(console_app(&folder, &app, AppForm::Threedsx));
+        }
+        for (name, path, is_dir) in entries(&root.join("cia")) {
+            if let Some(install) = name.strip_suffix(".cia").filter(|_| !is_dir) {
+                out.extend(console_app(install, &path, AppForm::Cia));
+            }
         }
     }
     for root in &roots.wiiu {
         for (folder, dir, is_dir) in entries(&root.join("wiiu").join("apps")) {
             if is_dir {
                 out.extend(wiiu_install(&folder, &dir));
+                for form in [AppForm::Wuhb, AppForm::Rpx] {
+                    let app = dir.join(format!("{folder}.{}", form.extension()));
+                    out.extend(console_app(&folder, &app, form));
+                }
             }
         }
     }
@@ -231,6 +248,31 @@ fn fits(folder: &str) -> bool {
     folder.len() <= MAX_FOLDER && is_safe_name(folder)
 }
 
+/// The app of install `folder` as its last build left it, if that build
+/// recorded which version it is.
+fn console_app(folder: &str, path: &Path, form: AppForm) -> Option<Build> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !fits(folder) || !meta.is_file() {
+        return None;
+    }
+    let version = crate::console_app::recorded(path)?;
+    Some(Build {
+        id: build_id(PackageKind::ConsoleApp, path),
+        kind: PackageKind::ConsoleApp,
+        folder: folder.into(),
+        title: short(&format!("{folder} app"), MAX_TITLE),
+        areas: String::new(),
+        target: form.extension().into(),
+        identity: None,
+        version,
+        files: vec![File {
+            path: format!("{folder}.{}", form.extension()),
+            source: path.into(),
+            size: meta.len(),
+        }],
+    })
+}
+
 /// A `.c2pk`, if it reads as a pack.
 fn n3ds_pack(folder: &str, name: &str, path: &Path) -> Option<Build> {
     if !fits(folder) || !is_safe_path(name) {
@@ -247,6 +289,7 @@ fn n3ds_pack(folder: &str, name: &str, path: &Path) -> Option<Build> {
         areas: short(value(&info, "areas").unwrap_or(""), MAX_AREAS),
         target: short(value(&info, "target").unwrap_or(""), MAX_TARGET),
         identity: PackIdentity::parse(&info),
+        version: String::new(),
         files: vec![File {
             path: name.into(),
             source: path.into(),
@@ -344,6 +387,7 @@ fn wiiu_install(folder: &str, dir: &Path) -> Option<Build> {
         areas: short(value(&info, "areas").unwrap_or(""), MAX_AREAS),
         target: String::new(),
         identity: PackIdentity::parse(&info),
+        version: String::new(),
         files,
     })
 }
@@ -411,6 +455,7 @@ fn android_package(folder: &str, dir: &Path) -> Option<Build> {
         areas: short(&areas.join(","), MAX_AREAS),
         target: String::new(),
         identity: PackIdentity::parse(&info),
+        version: String::new(),
         files,
     })
 }

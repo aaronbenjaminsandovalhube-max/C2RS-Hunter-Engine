@@ -116,6 +116,7 @@ fn package(folder: &str) -> Package<'_> {
         title: "Carnivores 2",
         areas: "AREA1,AREA2,TROPHY",
         target: "o3ds",
+        version: "",
     }
 }
 
@@ -155,6 +156,7 @@ fn the_largest_package_fits_a_page() {
         title: &title,
         areas: &areas,
         target: "abcdefgh",
+        version: "100.100.100-abcd",
         ..package(&folder)
     };
     let mut b = [0; MAX_REPLY];
@@ -167,6 +169,25 @@ fn the_largest_package_fits_a_page() {
     };
     assert_eq!(list.iter().next(), Some(p));
     assert_eq!(list.next_start(), None);
+}
+
+/// A launcher from before app updates sends entries without a version.
+#[test]
+fn a_package_without_a_version_still_reads() {
+    let mut b = [0; MAX_REPLY];
+    let mut page = PageWriter::packages(&mut b, 1, 0).unwrap();
+    let p = package("a");
+    assert!(page.package(&p));
+    let len = page.finish();
+    let (kind, body) = split(&b[..len]);
+    // Drop the version (one length byte, no text) from the one entry.
+    let mut old = Vec::from(&body[..body.len() - 1]);
+    let entry = u16::from_le_bytes([old[10], old[11]]) - 1;
+    old[10..12].copy_from_slice(&entry.to_le_bytes());
+    let Some(Reply::Packages(list)) = Reply::decode(kind, &old) else {
+        panic!("a package list")
+    };
+    assert_eq!(list.iter().next(), Some(p));
 }
 
 /// A hostile launcher's names never reach the client.

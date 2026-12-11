@@ -11,6 +11,9 @@
 
 use std::path::{Path, PathBuf};
 
+use c2_formats::net::app::AppForm;
+
+use crate::console_app::record_step;
 use crate::jobs::Step;
 
 /// The Wii U app as the Wii U build makes it (`wiiu-ver/perf-probe`).
@@ -86,10 +89,12 @@ pub fn steps(i: &Install, t: &Tools, sd: &Path, work: &Path) -> Vec<Step> {
         },
     ];
     let Some(tool) = t.wuhbtool else {
+        let to = dir.join(format!("{name}.rpx"));
         steps.push(Step::Copy {
             from: t.app.to_path_buf(),
-            to: dir.join(format!("{name}.rpx")),
+            to: to.clone(),
         });
+        steps.push(record_step(t.app.to_path_buf(), to, AppForm::Rpx));
         return steps;
     };
     let content = work.join("content");
@@ -127,6 +132,11 @@ pub fn steps(i: &Install, t: &Tools, sd: &Path, work: &Path) -> Vec<Step> {
         program: tool.to_path_buf(),
         args,
     });
+    steps.push(record_step(
+        t.app.to_path_buf(),
+        dir.join(format!("{name}.wuhb")),
+        AppForm::Wuhb,
+    ));
     steps
 }
 
@@ -186,8 +196,9 @@ mod tests {
             (path.as_path(), bytes.as_slice()),
             (Path::new("w/content/install.txt"), &b"triassic\n"[..])
         );
-        let Step::Run { args, .. } = steps.last().unwrap() else {
-            panic!("wuhbtool last")
+        // The last step records the app's version.
+        let Step::Run { args, .. } = &steps[steps.len() - 2] else {
+            panic!("wuhbtool")
         };
         assert_eq!(args[1], dir.join("triassic.wuhb").display().to_string());
         assert!(args.contains(&"--name=Carnivores Triassic".to_string()));
@@ -203,7 +214,7 @@ mod tests {
             own_art: [None, None, None],
         };
         let steps = steps(&i, &tools(None), Path::new("sd"), Path::new("w"));
-        let Step::Copy { to, .. } = steps.last().unwrap() else {
+        let Step::Copy { to, .. } = &steps[steps.len() - 2] else {
             panic!("copy")
         };
         assert_eq!(
@@ -233,8 +244,8 @@ mod tests {
             Path::new("sd"),
             Path::new("w"),
         );
-        let Step::Run { args, .. } = steps.last().unwrap() else {
-            panic!("wuhbtool last")
+        let Step::Run { args, .. } = &steps[steps.len() - 2] else {
+            panic!("wuhbtool")
         };
         assert!(args.contains(&"--icon=my-icon.png".to_string()));
         assert!(args.contains(&"--drc-image=pad.png".to_string()));

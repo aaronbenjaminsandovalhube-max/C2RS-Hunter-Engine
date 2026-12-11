@@ -12,6 +12,7 @@ mod benchmark;
 mod cia;
 mod config;
 mod console;
+mod console_app;
 mod game_cfg;
 mod hands;
 mod instances;

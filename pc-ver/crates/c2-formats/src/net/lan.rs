@@ -77,6 +77,9 @@ pub enum PackageKind {
     /// An Android game: the files of the app's files folder (`game/`, with
     /// `balance.toml` and `offer-survival` if the build has them).
     AndroidGame,
+    /// The app of a console install, to update it: one file, `<folder>.` and
+    /// the package's `target` ([`AppForm`](super::app::AppForm)).
+    ConsoleApp,
     /// A kind from a newer launcher; leave it alone.
     Other(u8),
 }
@@ -87,6 +90,7 @@ impl PackageKind {
             Self::N3dsPack => 1,
             Self::WiiUInstall => 2,
             Self::AndroidGame => 3,
+            Self::ConsoleApp => 4,
             Self::Other(n) => n,
         }
     }
@@ -96,6 +100,7 @@ impl PackageKind {
             1 => Self::N3dsPack,
             2 => Self::WiiUInstall,
             3 => Self::AndroidGame,
+            4 => Self::ConsoleApp,
             n => Self::Other(n),
         }
     }

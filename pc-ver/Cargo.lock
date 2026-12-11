@@ -597,6 +597,7 @@ dependencies = [
  "c2-mods",
  "c2-vfs",
  "eframe",
+ "flate2",
  "getrandom 0.4.3",
  "if-addrs",
  "rfd",

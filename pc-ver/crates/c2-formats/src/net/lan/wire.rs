@@ -7,6 +7,7 @@ use super::{
     DISCOVER_LEN, HEADER_LEN, MAGIC, MAX_AREAS, MAX_FOLDER, MAX_NAME, MAX_PATH, MAX_TARGET,
     MAX_TITLE, VERSION,
 };
+use crate::net::app::MAX_VERSION;
 use crate::net::{Fingerprint, PackIdentity};
 
 const HELLO: u8 = 0x01;
@@ -352,8 +353,11 @@ pub struct Package<'a> {
     /// `INFO.TXT`'s `areas` line: a matching fingerprint does not mean a
     /// pack was cooked with every area.
     pub areas: &'a str,
-    /// A 3DS pack's `target` (`o3ds`, `n3ds`); empty otherwise.
+    /// A 3DS pack's `target` (`o3ds`, `n3ds`) or a console app's form
+    /// (`3dsx`, `cia`, `wuhb`, `rpx`); empty otherwise.
     pub target: &'a str,
+    /// A console app's version; empty otherwise, and from an older launcher.
+    pub version: &'a str,
 }
 
 impl<'a> Package<'a> {
@@ -376,6 +380,7 @@ impl<'a> Package<'a> {
         w.str(self.title, MAX_TITLE);
         w.long_str(self.areas, MAX_AREAS);
         w.str(self.target, MAX_TARGET);
+        w.str(self.version, MAX_VERSION);
     }
 
     fn read(c: &mut Cursor<'a>) -> Option<Self> {
@@ -400,6 +405,12 @@ impl<'a> Package<'a> {
             title: c.str(MAX_TITLE)?,
             areas: c.long_str(MAX_AREAS)?,
             target: c.str(MAX_TARGET)?,
+            // Added after the first launchers: absent from theirs.
+            version: if c.0.is_empty() {
+                ""
+            } else {
+                c.str(MAX_VERSION)?
+            },
         })
     }
 }

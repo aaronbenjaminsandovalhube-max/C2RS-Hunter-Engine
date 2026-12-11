@@ -62,7 +62,7 @@ impl Launcher {
                 ui,
                 "Lets a 3DS, Wii U or Android device on your own network download the 3DS, Wii U \
                  and Android games you built here (a build's SD card or folder has to be \
-                 connected). Off each time the launcher starts. Only your local network can reach it, never a VPN. The \
+                 connected), and update the 3DS and Wii U app of an install. Off each time the launcher starts. Only your local network can reach it, never a VPN. The \
                  transfer is not encrypted, so use a network you trust. Your system may ask to \
                  let the launcher through its firewall.",
             );
@@ -174,12 +174,13 @@ impl Launcher {
 
     /// The on switch, the network, and what is offered.
     fn lan_switch_ui(&mut self, ui: &mut egui::Ui, problem: &mut Option<String>) {
+        let tools = self.cfg.tools.clone();
         let share = &mut self.ui.lan;
         let mut on = share.running().is_some();
         if ui.checkbox(&mut on, "Share on my network").changed() {
             if on {
                 *problem = share.start().err();
-                share.library().rescan();
+                share.rescan(tools.as_deref());
             } else {
                 share.stop();
             }
@@ -233,19 +234,28 @@ impl Launcher {
             let kind = match b.kind {
                 PackageKind::WiiUInstall => "Wii U",
                 PackageKind::AndroidGame => "Android",
+                PackageKind::ConsoleApp if matches!(b.target.as_str(), "wuhb" | "rpx") => "Wii U",
                 _ => "3DS",
             };
-            help(
-                ui,
-                &format!(
+            let text = if b.kind == PackageKind::ConsoleApp {
+                format!(
+                    "{kind}: {} {} (.{}, for updating the console)",
+                    b.title, b.version, b.target
+                )
+            } else {
+                format!(
                     "{kind}: {} ({:.0} MB)",
                     b.title,
                     p.bytes as f64 / 1_000_000.0
-                ),
-            );
+                )
+            };
+            help(ui, &text);
+        }
+        for line in &share.app_advice {
+            ui.label(RichText::new(line).color(theme::warn()));
         }
         if ui.small_button("Look for builds again").clicked() {
-            share.library().rescan();
+            share.rescan(tools.as_deref());
         }
     }
 }

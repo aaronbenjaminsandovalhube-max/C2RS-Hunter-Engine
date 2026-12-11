@@ -20,6 +20,8 @@ rfd.workspace = true
 serde.workspace = true
 toml.workspace = true
 zip.workspace = true
+# The version stamp in a compressed `.rpx` (`src/console_app.rs`).
+flate2 = "1.1"
 # The LAN endpoint (`src/lan.rs`): transfer hashes, pairing secrets, and the
 # list of network interfaces to tell the local network from VPNs.
 sha2.workspace = true

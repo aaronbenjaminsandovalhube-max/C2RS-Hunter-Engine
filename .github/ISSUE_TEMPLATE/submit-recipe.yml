@@ -1,0 +1,90 @@
+name: Submit a Recipe
+description: Share a community recipe.toml. It is checked automatically; no git knowledge needed.
+labels: ["recipe-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A recipe lists credits, download pages and SHA-256 hashes. It never contains game or mod
+        files, and nothing here hosts or redistributes them: everyone who uses the recipe supplies
+        their own downloads. See [docs/RECIPES.md](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/docs/RECIPES.md).
+
+        When you submit, a workflow checks the TOML (syntax, required keys, hash format, unique id,
+        a credit and an https:// download link on every add-on, overlay and standalone game) and replies on this issue with
+        the result. Edit the issue to fix any errors and the reply updates. A maintainer reviews
+        every submission before it is added.
+  - type: input
+    id: title
+    attributes:
+      label: Recipe title
+      description: "For example: Carnivores Triassic, everything free"
+      placeholder: My recipe name
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Standalone Base
+        - Community Mods
+        - Combined Games
+        - Mobile Imports
+    validations:
+      required: true
+  - type: input
+    id: description
+    attributes:
+      label: Short description
+      description: 1 or 2 sentences for the recipe's card on the website.
+      placeholder: What does this recipe build?
+    validations:
+      required: true
+  - type: textarea
+    id: toml
+    attributes:
+      label: recipe.toml Contents
+      description: |
+        Paste the whole file. Required: `[recipe]` with `id` (lowercase letters, digits, `.`, `_`, `-`),
+        `name`, `version` (a quoted string) and `base`. Every `[[mods]]`, `[[overlays]]` and
+        `[[standalones]]` entry needs an `id`, a non-empty `credit`, an `https://` `url` (the download page) and its `files` hashes
+        (`sha256:` plus 64 hex digits). A missing credit or link, or a placeholder such as "to fill in", is refused; only an entry made from your own APK may use `url = "none: ..."`. Use `c2-pc recipe new` or the launcher's Export to write it.
+      placeholder: |
+        [recipe]
+        id = "my-recipe"
+        name = "My Recipe"
+        version = "0.1"
+        base = "c2-vanilla"
+      render: toml
+    validations:
+      required: true
+  - type: textarea
+    id: cover
+    attributes:
+      label: Screenshots / cover image
+      description: Drag up to 6 images into this box, the 16:9 cover first. Maintainers add them to the recipe's page when merging.
+    validations:
+      required: false
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Advanced features used
+      description: Tick what the recipe's settings use. Maintainers check this against the file.
+      options:
+        - label: Predation and carnivore fights
+        - label: Survival-mode offers
+        - label: Reworked species skins
+        - label: Everything-free economy
+        - label: Mobile animal imports
+        - label: Overlays or standalone games combined with the base
+        - label: Map groups (shown as Worlds in the DHC OS terminal)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Install notes
+      description: Where each download comes from, the base game it needs, and anything to know before playing.
+      placeholder: |
+        Needs your own Carnivores 2 install as the base.
+        Check it with: c2-pc recipe verify recipes/my-recipe.toml --base PATH/TO/GAME --mods DOWNLOADS
+    validations:
+      required: false

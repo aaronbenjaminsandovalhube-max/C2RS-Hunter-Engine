@@ -1,0 +1,117 @@
+{# ---------- home page (content/_index.md) ---------- #}
+{% extends "base.html" %}
+{% block title %}{{ config.title }} — Rust rewrite of Carnivores 2{% endblock title %}
+
+{% block content %}
+{% set stats = load_data(path="data/stats.json", required=false) %}
+<section class="hero hero-grid-bg">
+  <div class="wrap">
+    <div class="hero-grid-badge"><span class="dot-live"></span> RUST ENGINE • RECIPE.TOML MOD SYSTEM</div>
+    <h1 class="hero-title">C2RS-Hunter-Engine</h1>
+    <p class="hero-sub">
+      An unofficial Rust rewrite of Carnivores&nbsp;2 (1999) that also runs Ice Age, standalone
+      games and community mods, with mod support on PC, Nintendo&nbsp;3DS, Wii&nbsp;U and Android
+      (PC VR is an early first draft). A <code>recipe.toml</code> describes a modded game; recipes carry credits,
+      download pages and SHA-256 hashes only; bring your own game files.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-rust btn-lg" href="{{ get_url(path='@/recipes/_index.md') }}">Browse Recipes</a>
+      <a class="btn btn-ghost btn-lg" href="{% if stats and stats.latest_url %}{{ stats.latest_url }}{% else %}{{ config.extra.latest_release }}{% endif %}" target="_blank" rel="noopener noreferrer">
+        {% if stats and stats.latest_version %}Latest release <span class="badge-ver">{{ stats.latest_version }}</span>{% else %}Latest release{% endif %}
+      </a>
+      <a class="btn btn-ghost btn-lg" href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Read the docs</a>
+    </div>
+    {% if stats and stats.release_downloads_total %}
+    <div class="stat-strip mono">{{ stats.release_downloads_total }} release downloads in total</div>
+    {% endif %}
+
+    <div class="platform-strip">
+      <div class="platform-label">Platforms — the same recipe format; feature support varies by platform</div>
+      <div class="platform-grid">
+        {% for p in config.extra.platforms %}
+        <div class="platform-card">
+          <div class="platform-name">{{ p.name }}</div>
+          <div class="platform-note">{{ p.note }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head">
+    <div>
+      <div class="kicker">recipes/</div>
+      <h2>Recipe Directory</h2>
+      <p class="sub">Every recipe committed to the repository. Each page shows the mods and
+        credits it references, how many files are pinned by SHA-256 and the commands to verify
+        and play it.</p>
+    </div>
+    <div class="section-stat">
+      <a class="btn btn-rust" href="{{ get_url(path='@/recipes/_index.md') }}">
+        {{ section.pages | length }} recipes →
+      </a>
+    </div>
+  </div>
+
+  <div class="home-cards">
+    {% set pages = section.pages %}
+    {% for r in pages %}
+    {% if loop.index <= 6 %}
+    <a class="recipe-card" href="{{ r.permalink }}">
+      <div class="card-cover theme-{{ r.extra.theme }}">
+        {% if r.extra.cover %}<img src="{{ r.permalink }}{{ r.extra.cover }}" alt="{{ r.title }} cover" loading="lazy">
+        {% else %}<span class="cover-fallback">{{ r.title }}</span>{% endif %}
+        <div class="cover-overlay"></div>
+        <div class="card-tags">
+          <span>{{ r.extra.category }}</span>
+          {% if r.extra.free %}<span class="tag-free">everything free</span>{% endif %}
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>{{ r.title }}</h3>
+        <p class="card-desc">{{ r.extra.description }}</p>
+        <div class="card-meta">
+          {% if r.extra.mod_count > 0 %}<span class="pill pill-green">{{ r.extra.mod_count }} mods &amp; games</span>{% else %}<span class="pill pill-green">base game only</span>{% endif %}
+          <span class="pill">{{ r.extra.file_count }} hashed files</span>
+          <span class="card-link">How to Install →</span>
+        </div>
+      </div>
+    </a>
+    {% endif %}
+    {% endfor %}
+  </div>
+</section>
+<section class="wrap section">
+  <div class="section-head"><div>
+    <div class="kicker">features</div>
+    <h2>What the engine adds</h2>
+    <p class="sub">The core game is the original Carnivores&nbsp;2; the rest is optional.</p>
+  </div></div>
+  <ul class="feature-list">
+    <li><strong>Mods combined automatically:</strong> add-ons, Modder's Edition games, standalone games
+      and mobile-game animals in one install, checked against pinned hashes.
+      <a href="{{ config.extra.docs_base }}/MODDING.md#recipes" target="_blank" rel="noopener noreferrer">Modding guide</a></li>
+    <li><strong>Worlds (map groups):</strong> named sets of maps, usually one modpack's, with optional
+      per-World exclusive dinosaurs and guns, in the Advanced DHC OS UI on PC and Android.
+      <a href="{{ config.extra.docs_base }}/MODDING.md#worlds-map-groups" target="_blank" rel="noopener noreferrer">Worlds</a></li>
+    <li><strong>DHC OS terminal, dynamic time, survival and optional AI behaviour:</strong>
+      see the <a href="{{ config.extra.readme }}#features" target="_blank" rel="noopener noreferrer">feature list</a> and
+      <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">roadmap</a>.</li>
+    <li><strong>Handhelds and consoles:</strong>
+      <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">Nintendo 3DS</a> and
+      <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a> homebrew built from your own files.</li>
+  </ul>
+</section>
+
+<section class="wrap section">
+  <div class="kicker">why this exists</div>
+  <h2>A fan project</h2>
+  <p class="sub">Carnivores Classic is a favourite game, and C2RS is a way to show how much it is admired.
+    The goal is to make the game more accessible while staying faithful to it: the original behaviour is
+    the reference, and any difference is a bug or a documented choice. Carnivores&nbsp;2 and all mods
+    belong to their authors; this site hosts no game or mod files.
+    <a href="{{ config.extra.readme }}" target="_blank" rel="noopener noreferrer">Read the README</a>.</p>
+</section>
+{% endblock content %}

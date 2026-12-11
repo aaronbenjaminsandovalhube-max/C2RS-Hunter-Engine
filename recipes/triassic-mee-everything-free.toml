@@ -2,7 +2,7 @@
 # Triassic MEE: the standalone game on its own (no add-ons).
 #
 # Credits, download pages and file hashes only; no game or mod files.
-# Download page and credits: to fill in (see bases/triassic-mee.toml)
+# Download: https://www.moddb.com/mods/carnivores-triassic-mee/downloads/triassic-mee-v3
 # The game is the base: unpack it and use that folder as the game.
 #
 #   c2-pc recipe verify THIS.toml --base GAME

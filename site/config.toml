@@ -1,0 +1,32 @@
+# Zola configuration for the C2RS Hunter Engine site.
+# Built from the site/ directory (`zola --root site build`) and published on GitHub Pages
+# as a project site, so base_url includes the repository name.
+
+title = "C2RS Hunter Engine"
+description = "A Rust rewrite of Carnivores 2 (1999) with a recipe.toml mod system for PC, Nintendo 3DS, Wii U and Android."
+base_url = "https://isaiahboland-dotcom.github.io/C2RS-Hunter-Engine"
+generate_feeds = false
+compile_sass = false
+build_search_index = false
+default_language = "en"
+
+[markdown]
+render_emoji = false
+external_links_target_blank = true
+
+[extra]
+github_repo = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine"
+# Fallback release link; the stats file (data/stats.json, written by CI) overrides it.
+latest_release = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest"
+submit_issue = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/issues/new?template=submit-recipe.yml"
+# The repository's own documentation, on GitHub.
+docs_base = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/docs"
+repo_blob = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main"
+readme = "https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/README.md"
+platforms = [
+  { name = "PC", note = "Windows or Linux. Playable, feature-rich, MEE mods supported" },
+  { name = "Nintendo 3DS", note = "Playable homebrew, MEE mods supported" },
+  { name = "Wii U", note = "Playable homebrew (Aroma), MEE mods supported" },
+  { name = "Android", note = "Playable, feature-rich APK, MEE mods supported" },
+  { name = "PC VR", note = "Early first draft" },
+]

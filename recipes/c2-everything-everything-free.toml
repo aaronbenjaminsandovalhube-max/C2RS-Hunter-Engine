@@ -1,6 +1,6 @@
 # Everything free: a copy of c2-everything.toml in which every menu price is 0 (areas, animals and weapons of [settings.balance]; start and the rest unchanged).
-# Carnivores 2 + every add-on + Android: Carnivores 2 on the Modder's Edition with every add-on and both mobile
-# games' animals (from your APKs).
+# Carnivores 2 + tested add-ons modpack: Carnivores 2 on the Modder's Edition with the add-ons tested with this
+# project and both mobile games' animals (from your APKs).
 #
 # Credits, download pages and file hashes only; no game or mod files.
 # Download each mod from its page, unpack each into its own folder under
@@ -23,7 +23,7 @@
 
 [recipe]
 id = "c2-everything-everything-free"
-name = "Carnivores 2 + every add-on + Android - Everything free"
+name = "Carnivores 2 + tested add-ons modpack - Everything free"
 version = "0.1"
 base = "c2-vanilla"
 

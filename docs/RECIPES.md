@@ -35,8 +35,8 @@ c2-pc recipe verify recipes/my-pack.toml --base PATH/TO/GAME --mods downloads
 c2-pc recipe build  recipes/my-pack.toml --base PATH/TO/GAME --mods downloads --out my-pack-game
 ```
 
-`recipe new` leaves `credit` and `url` empty unless the mod has a `mod.toml` naming them: fill them in before
-sharing. It sets `base = "c2-vanilla"` unless you give `--base-id`. `--overlay DIR` and `--standalone DIR` pin
+`recipe new` leaves `credit` and `url` empty unless the mod has a `mod.toml` naming them: fill them in. The
+validator and CI refuse a recipe without them. It sets `base = "c2-vanilla"` unless you give `--base-id`. `--overlay DIR` and `--standalone DIR` pin
 those folders whole.
 
 `verify` checks the base game and the file hashes, then makes the game in memory as `build` does and stops at
@@ -55,7 +55,7 @@ base = "c2-vanilla"            # bases/c2-vanilla.toml; omit to allow any game
 
 [[mods]]
 id = "example-raptors"         # also matches a folder named "Example Raptors"
-credit = "Original Author"     # credit, url and folder are optional
+credit = "Original Author"     # credit and url are required; folder is optional
 url = "https://example.com/mod-page"
 
 [mods.files]                   # belongs to the [[mods]] above
@@ -143,7 +143,7 @@ and map groups. Other sections match the plain name, so one entry covers every a
 | `[[overlays]]` | a release copied over the base game as a whole folder (the Modder's Edition) |
 | `[[standalones]]` | whole games combined beside the base |
 | entry `id` | unique; the `ID=FOLDER` form needs no `/` |
-| entry `credit`, `url` | optional text shown by the launcher and `verify` |
+| entry `credit`, `url` | required: the author and an `https://` download page, shown by the launcher and `verify`. Placeholders ("to fill in") count as missing. Only an entry made from your own APK uses `url = "none: ..."` (with a credit) |
 | entry `folder` | optional folder-name hint |
 | entry `loose` | add-ons only: the files sit at the add-on's own folder |
 | entry `files` | map of path to `sha256:<hex>` |
@@ -155,6 +155,8 @@ and map groups. Other sections match the plain name, so one entry covers every a
 | `[[variants]]` | variant cards; `id`, `menu_owner`, `members` required ([EXPANSION.md](EXPANSION.md)) |
 
 Base files `bases/<id>.toml` hold `[base] id, note, credit, url, apk` and `[files]`, and need files or `apk`.
+A base of a downloadable mod or standalone game needs `credit` and `url` too; the stock bases (`c2-vanilla`,
+`ice-age` and the two APK bases) have no download page and may omit them.
 `c2-pc recipe base --base GAME --id ID` writes one.
 
 Every entry needs a non-empty `id` that no other add-on, overlay or standalone uses (case ignored) and at least

@@ -26,6 +26,7 @@ order = []
 menu = "mod"
 three_ds_target = "o3ds"
 ice_age_title = false
+offer_survival = true
 
 [[settings.species.skin]]
 id = "base:models/huntamb/rauisuchus2.car"
@@ -203,3 +204,9 @@ drop_pieces = [
 model = "sha256:ed2aebc4933ff59b7ca8ccfaec9325efd6370b0171ad6f4786bc451cf0fc1c52"
 note = 'HUNTDAT/WEAPONS/MODELS\sniper.car'
 menu_art = true
+
+[settings.rules]
+advanced_dhc_ui = true
+
+[settings.rules.survival]
+hardcore = true

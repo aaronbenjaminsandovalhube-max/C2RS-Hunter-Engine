@@ -55,6 +55,18 @@ jobs:
         shell: bash
         run: python ../tools/real_data_report.py | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Lints the committed recipes and hash lists (scripts/validate_recipe.py,
+  # standard library only). Errors fail, including a missing credit or
+  # download link; warnings are listed. Needs no Rust and no game files.
+  recipes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Recipes
+        run: git ls-files -z 'recipes/*.toml' ':!:recipes/bases/*' | xargs -0 python3 scripts/validate_recipe.py
+      - name: Base hash lists
+        run: git ls-files -z 'recipes/bases/*.toml' | xargs -0 python3 scripts/validate_recipe.py --base
+
   # Builds the PC workspace with the declared rust-version (pc-ver/Cargo.toml).
   msrv:
     runs-on: ubuntu-latest

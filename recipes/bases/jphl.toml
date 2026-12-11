@@ -1,7 +1,8 @@
 [base]
 id = "jphl"
 note = "SHA-256 of every HUNTDAT file of JPHL Special Edition, as downloaded. Other releases differ; verify only warns."
-# credit and url: to fill in (the game's authors and download page)
+url = "https://www.moddb.com/mods/jurassic-park-hunter-legends/downloads/jurassic-park-hunter-legends-special-edition"
+credit = "Tormer"
 
 [files]
 "HUNTDAT/AREAS/AREA1.map" = "sha256:9ceaf9f7e0170c4448edb297122608d5b4128741963348008195e388f6b721bd"
@@ -213,7 +214,7 @@ note = "SHA-256 of every HUNTDAT file of JPHL Special Edition, as downloaded. Ot
 "HUNTDAT/WEAPONS/UZI.car" = "sha256:0e7c05402a2d1c1cca6a9ee9d0bc0251bc74edc4d8ae429e9452c98482902928"
 "HUNTDAT/WIND.car" = "sha256:c28f2c12c6dff09dac215c6ff863091f6d3567f9918d687cc7b1ffa370f8fe04"
 "HUNTDAT/_MENU.TXT" = "sha256:aa93e4f695835fda95ec9b00eb717fa7065c6498d34069e267ee843fdc521582"
-"HUNTDAT/_RES.TXT" = "sha256:f83427583576df1fd104f70b2c7562786bf7e60b8444c7bb80b07f27d5bb6732"
+"HUNTDAT/_RES.TXT" = "sha256:aac7a4804b4addf2ea99d3adf05f0d4b0ed68ffe769d414bf0c1e786ad0822ba"
 "HUNTDAT/achillo.car" = "sha256:0ddebe3935a3855f9358d20b1f839a6d389379061a1e0df0744758f69acfdd34"
 "HUNTDAT/acro.car" = "sha256:4357a0125a35a776ee80c26a3bf4139d3c09488ce4ab3ac478d51e7f8f941006"
 "HUNTDAT/anky.car" = "sha256:b69313f0b01438fd7c974c1741daea67dd9816a287348f8e13b6b331ede15afa"

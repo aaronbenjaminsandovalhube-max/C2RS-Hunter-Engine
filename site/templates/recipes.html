@@ -1,0 +1,72 @@
+{# ---------- recipe directory (content/recipes/_index.md) ---------- #}
+{% extends "base.html" %}
+{% block title %}Recipe Directory — {{ config.title }}{% endblock title %}
+
+{% block content %}
+<section class="wrap section">
+  <div class="section-head">
+    <div>
+      <div class="kicker">recipes/</div>
+      <h2>Recipe Directory</h2>
+      <p class="sub">Every recipe committed to the repository. A recipe lists the mods and games it
+        combines with their credits, download pages and SHA-256 hashes; support for its optional
+        features varies by platform (see each page's Advanced Features tab). Recipes marked
+        <em>everything free</em> set every menu price to 0.
+        <a href="{{ config.extra.docs_base }}/RECIPES.md" target="_blank" rel="noopener noreferrer">Recipe format</a>.</p>
+    </div>
+    <div class="section-stat" id="recipe-count" data-total="{{ section.pages | length }}">
+      Showing {{ section.pages | length }} of {{ section.pages | length }} recipes
+    </div>
+  </div>
+
+  <div class="filterbar">
+    <input id="recipe-search" type="text" placeholder="Search recipes, mods or authors…"
+           aria-label="Search recipes">
+    <div class="cat-pills" id="cat-pills">
+      <button class="cat-pill active" data-cat="all">All</button>
+      {% for c in section.extra.categories %}
+      <button class="cat-pill" data-cat="{{ c }}">{{ c }}</button>
+      {% endfor %}
+      <button class="cat-pill" data-cat="everything-free">Everything-free</button>
+    </div>
+  </div>
+
+  <div class="directory-grid" id="recipe-grid">
+    {% for r in section.pages %}
+    <a class="recipe-card" href="{{ r.permalink }}"
+       data-name="{{ r.title | lower }}"
+       data-category="{{ r.extra.category }}"
+       data-free="{{ 'true' if r.extra.free else 'false' }}"
+       data-search="{{ r.extra.search }}">
+      <div class="card-cover theme-{{ r.extra.theme }}">
+        {% if r.extra.cover %}
+        <img src="{{ r.permalink }}{{ r.extra.cover }}" alt="{{ r.title }} cover" loading="lazy">
+        {% else %}
+        <span class="cover-fallback">{{ r.title }}</span>
+        {% endif %}
+        <div class="cover-overlay"></div>
+        <div class="card-tags">
+          <span>{{ r.extra.category }}</span>
+          {% if r.extra.free %}<span class="tag-free">everything free</span>{% endif %}
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>{{ r.title }}</h3>
+        <p class="card-desc">{{ r.extra.description }}</p>
+        <div class="card-meta">
+          {% if r.extra.mod_count > 0 %}<span class="pill pill-green">{{ r.extra.mod_count }} mods &amp; games</span>{% else %}<span class="pill pill-green">base game only</span>{% endif %}
+          <span class="pill">{{ r.extra.file_count }} hashed files</span>
+          <span class="pill pill-amber">base: {{ r.extra.base }}</span>
+          <span class="card-link">How to Install →</span>
+        </div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+
+  <div class="empty-state hidden" id="recipe-empty">
+    <p>No recipes match your current search or category filter.</p>
+    <button class="btn btn-ghost" id="reset-filters">Reset Filters</button>
+  </div>
+</section>
+{% endblock content %}

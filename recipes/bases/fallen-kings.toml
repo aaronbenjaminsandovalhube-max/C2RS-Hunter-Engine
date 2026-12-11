@@ -1,6 +1,8 @@
 [base]
 id = "fallen-kings"
 note = "SHA-256 of every HUNTDAT file of the base game"
+url = "https://www.moddb.com/mods/carnivores-fallen-kings/downloads/carnivores-fallen-kings-beta-33"
+credit = "molten_barry"
 
 [files]
 "HUNTDAT/ANIMALS/1PRIMARKIA/001AMBIENTS/COE/gigant.car" = "sha256:e8f2c65069779c2559e30e6c79a225e51b757557f7638508d3ba9b5b03bdaaf3"

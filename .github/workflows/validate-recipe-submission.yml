@@ -1,0 +1,72 @@
+name: Validate recipe submission
+
+# Checks the recipe pasted into a "Submit a Recipe" issue and keeps one
+# comment and one label (recipe-valid / recipe-needs-fix) current as the issue
+# is edited. The issue body is untrusted: it reaches the script as a file
+# written from an environment variable, never interpolated into a command.
+# Runs the validator from the default branch; nothing from the issue is executed.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: contains(github.event.issue.labels.*.name, 'recipe-submission')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: recipe-submission-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            recipes
+      - name: Validate
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/issue-body.md"
+          status=0
+          python3 scripts/validate_recipe.py \
+            --issue-body "$RUNNER_TEMP/issue-body.md" --recipes-dir recipes \
+            > "$RUNNER_TEMP/report.md" || status=$?
+          echo "VALIDATION_STATUS=$status" >> "$GITHUB_ENV"
+      - name: Comment and label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          marker='<!-- c2rs-recipe-validator -->'
+          report="$RUNNER_TEMP/report.md"
+          {
+            if [ "$VALIDATION_STATUS" = 0 ]; then
+              echo "Automatic check: **passed**. A maintainer will review the recipe; nothing is merged automatically."
+            else
+              echo "Automatic check: **needs changes**. Edit the issue to fix the errors below; this comment updates on every edit."
+            fi
+            echo
+            cat "$report"
+          } > "$RUNNER_TEMP/comment.md"
+          id=$(gh api "repos/$GH_REPO/issues/$NUMBER/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GH_REPO/issues/comments/$id" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh api --method POST "repos/$GH_REPO/issues/$NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          fi
+          gh label create recipe-valid --color 2da44e --description "Recipe submission passed the automatic check" 2>/dev/null || true
+          gh label create recipe-needs-fix --color d73a4a --description "Recipe submission failed the automatic check" 2>/dev/null || true
+          if [ "$VALIDATION_STATUS" = 0 ]; then
+            gh issue edit "$NUMBER" --add-label recipe-valid --remove-label recipe-needs-fix
+          else
+            gh issue edit "$NUMBER" --add-label recipe-needs-fix --remove-label recipe-valid
+          fi

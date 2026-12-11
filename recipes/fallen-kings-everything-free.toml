@@ -21,6 +21,7 @@ order = []
 menu = "mod"
 three_ds_target = "o3ds"
 ice_age_title = false
+offer_survival = true
 
 [settings.balance]
 start = 40
@@ -409,3 +410,6 @@ power = 20.0
 prec = 0.5
 rate = 1.2
 shots = 8.0
+
+[settings.rules.survival]
+hardcore = true

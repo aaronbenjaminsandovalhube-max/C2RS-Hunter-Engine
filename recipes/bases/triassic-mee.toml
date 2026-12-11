@@ -1,7 +1,8 @@
 [base]
 id = "triassic-mee"
 note = "SHA-256 of every HUNTDAT file of Triassic MEE, as downloaded. Other releases differ; verify only warns."
-# credit and url: to fill in (the game's authors and download page)
+url = "https://www.moddb.com/mods/carnivores-triassic-mee/downloads/triassic-mee-v3"
+credit = "1ZekromFan"
 
 [files]
 "HUNTDAT/AREAS/AREA9.map" = "sha256:14eff75b9fe64a7b68be44acdda855f5183772e5c36036c2d4330e683a335737"

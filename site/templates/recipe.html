@@ -1,0 +1,258 @@
+{# ---------- single recipe page (content/recipes/<slug>/index.md) ---------- #}
+{% extends "base.html" %}
+{% block title %}{{ page.title }} — {{ config.title }}{% endblock title %}
+
+{% block content %}{% set mods = page.extra.mods | default(value=[]) %}
+{% set adv = page.extra.advanced_features | default(value=[]) %}
+{% set steps = page.extra.steps | default(value=[]) %}
+
+
+{% set toml_raw = load_data(path="content/recipes/" ~ page.slug ~ "/recipe.toml", format="plain") %}
+{% set toml_size = toml_raw | trim | length %}
+<section class="wrap recipe-detail">
+  <a class="crumb" href="{{ get_url(path='@/recipes/_index.md') }}">← Back to Recipe Directory</a>
+
+  {# ---------- header banner ---------- #}
+  <div class="detail-banner">
+    <div class="detail-cover theme-{{ page.extra.theme }}">
+      {% if page.extra.cover %}
+      <img src="{{ page.permalink }}{{ page.extra.cover }}" alt="{{ page.title }} cover">
+      {% else %}
+      <span class="cover-fallback">{{ page.title }}</span>
+      {% endif %}
+      <div class="cover-overlay"></div>
+    </div>
+    <div class="detail-meta">
+      <div class="detail-tags">
+        <span class="tag">{{ page.extra.category }}</span>
+        {% if page.extra.free %}<span class="tag tag-free">everything free</span>{% endif %}
+        <span class="tag tag-amber">base: {{ page.extra.base }}</span>
+      </div>
+      <h1 class="detail-title">{{ page.title }}</h1>
+      <p class="detail-desc">{{ page.extra.description }}</p>
+      <div class="detail-foot">
+        <div class="universal"><span class="dot-live"></span> Same recipe format on PC · 3DS · Wii U · Android; feature support varies</div>
+        <div class="detail-actions">
+          <button class="btn btn-ghost btn-sm" data-copy-toml>Copy TOML</button>
+          <a class="btn btn-rust btn-sm" href="{{ page.permalink }}recipe.toml" download>Download recipe.toml</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if page.extra.sibling and page.extra.sibling != "" %}
+  <div class="variant-note">
+    {% if page.extra.free %}
+      This is the <strong>everything-free</strong> variant: every menu price in <code>[settings.balance]</code> is 0
+      (areas, animals and weapons). Regular variant: <a href="{{ get_url(path='recipes/' ~ page.extra.sibling ~ '/', trailing_slash=true) }}">{{ page.extra.sibling }}</a>
+    {% else %}
+      There is an <strong>everything-free</strong> variant of this recipe in which every menu price is 0 (areas, animals and weapons):
+      <a href="{{ get_url(path='recipes/' ~ page.extra.sibling ~ '/', trailing_slash=true) }}">{{ page.extra.sibling }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {# ---------- tabs ---------- #}
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="install">1. How to Install (Picture Guide)</button>
+    <button class="tab" data-tab="toml">2. recipe.toml</button>
+    <button class="tab" data-tab="mods">3. Mods &amp; Credits</button>
+    <button class="tab" data-tab="features">4. Advanced Features
+      <span class="tab-count">{{ adv | length }}</span>
+    </button>
+  </div>
+
+  {# ---------- TAB 1: picture guide ---------- #}
+  <div class="tab-panel" id="panel-install">
+    {% for s in steps %}
+    <div class="step">
+      <div class="step-visual">
+        {% if s.photo %}
+        <img src="{{ page.permalink }}{{ s.photo }}" alt="{{ s.title }}">
+        {% elif s.visual == "assets" %}
+        <div class="step-diagram mono">📁 DOWNLOADS/<br>&nbsp;&nbsp;├── 📁 mod-a/<br>&nbsp;&nbsp;├── 📁 mod-b/<br>&nbsp;&nbsp;└── 📁 …one folder per mod<br>📁 GAME/ ← your original data</div>
+        {% elif s.visual == "recipe" %}
+        <div class="step-diagram mono">recipes/{{ page.extra.file }}<br><span class="dim"># credits, download pages<br># and SHA-256 hashes only</span></div>
+        {% elif s.visual == "cook" %}
+        <div class="step-diagram mono">Launcher &gt; Import recipe...<br>✓ {{ page.extra.file_count }} files pinned<br><span class="ok">✓ checked on Play</span></div>
+        {% else %}
+        <div class="step-diagram mono">$ c2-pc play …<br><span class="ok">→ ready to hunt</span></div>
+        {% endif %}
+      </div>
+      <div class="step-text">
+        <div class="step-eyebrow"><span class="step-num">{{ loop.index }}</span> STEP {{ loop.index }} OF {{ page.extra.steps | length }}</div>
+        <h3>{{ s.title }}</h3>
+        <p>{{ s.text | safe }}</p>
+        {% if loop.index == 5 %}
+        <div class="plat-cards">
+          <details class="plat">
+            <summary>Android</summary>
+            <ul>
+              <li><b>(requires an Android APK as base game to work)</b>: the Android app needs your own Carnivores Android APK (Dinosaur Hunter or Ice Age) as the base game, or as a UI-only overlay when the base is your PC Carnivores 2 install. It is never shared.</li>
+              <li>A base game that is your PC Carnivores 2 install or one built from your own mobile APK. A PC base also needs your APK as a UI-only overlay (the Android tab's <b>Select Android APK now</b>).</li>
+              <li><code>c2rs.apk</code>, built by <code>android-ver/build-apk.sh</code>, in the launcher's tools folder. Android SDK build tools are used to name and sign the package when present.</li>
+              <li>Install over adb (USB debugging on), or turn on <b>Settings &gt; Send games to consoles</b> and use <b>Get from PC</b> in the app.</li>
+            </ul>
+            <p><a href="{{ config.extra.repo_blob }}/android-ver/README.md" target="_blank" rel="noopener noreferrer">Android guide</a> ·
+              <a href="{{ config.extra.docs_base }}/LAN.md" target="_blank" rel="noopener noreferrer">Sending games to consoles</a></p>
+          </details>
+          <details class="plat">
+            <summary>Wii U</summary>
+            <ul>
+              <li>The app <code>c2-wiiu-perf-probe.rpx</code> (built from <code>wiiu-ver/perf-probe</code>) in the launcher's tools folder.</li>
+              <li>For a WUHB (Aroma's Wii U Menu): <code>wuhbtool</code>, from devkitPro <code>wut-tools</code>. RPX runs from the Homebrew Launcher instead.</li>
+              <li>A console running Aroma, or Cemu. The game goes to <code>wiiu/apps/&lt;name&gt;/</code> on the SD card.</li>
+            </ul>
+            <p><a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U guide</a> ·
+              <a href="{{ config.extra.docs_base }}/BUNDLE.md" target="_blank" rel="noopener noreferrer">Console tools</a></p>
+          </details>
+          <details class="plat">
+            <summary>Nintendo 3DS</summary>
+            <ul>
+              <li>The app <code>c2-3ds.3dsx</code> in the launcher's tools folder; the build writes the packs to <code>3ds/&lt;name&gt;/</code> on the SD card. Start it from the Homebrew Launcher.</li>
+              <li>For a <code>.cia</code> (home menu entry): <code>makerom</code> (<a href="https://github.com/3DSGuy/Project_CTR/releases" target="_blank" rel="noopener noreferrer">Project_CTR</a>), <code>bannertool</code> (<a href="https://github.com/Steveice10/bannertool/releases" target="_blank" rel="noopener noreferrer">releases</a>) and <code>c2-3ds.elf</code>, then install it with FBI.</li>
+              <li>Choose Old 3DS / 2DS or New 3DS in the build options.</li>
+            </ul>
+            <p><a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">3DS guide</a> ·
+              <a href="{{ config.extra.docs_base }}/BUNDLE.md" target="_blank" rel="noopener noreferrer">Console tools</a></p>
+          </details>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <p class="photo-hint mono">Full guides:
+      <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Playing on PC</a> ·
+      <a href="{{ config.extra.docs_base }}/MODDING.md#recipes" target="_blank" rel="noopener noreferrer">Recipes and mods</a> ·
+      <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">3DS packs</a> ·
+      <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a></p>
+  </div>
+
+  {# ---------- TAB 2: recipe.toml (live from the repo file) ---------- #}
+  <div class="tab-panel hidden" id="panel-toml">
+    <div class="toml-box">
+      <div class="toml-head">
+        <div>
+          <span class="mono toml-filename">recipes/{{ page.extra.file }}</span>
+          <span class="toml-sync mono">committed copy from the repository</span>
+        </div>
+        <div class="toml-actions">
+          <button class="btn btn-ghost btn-sm" data-copy-toml>Copy TOML</button>
+          <a class="btn btn-rust btn-sm" href="{{ page.permalink }}recipe.toml" download>Download .toml</a>
+        </div>
+      </div>
+      <div class="toml-meta mono">
+        <span>{{ toml_size }} bytes</span>
+        {% set toml_lines = toml_raw | split(pat="\n") | length %}
+        <span>{{ toml_lines }} lines</span>
+        <span>{{ page.extra.file_count }} hashed files pinned</span>
+      </div>
+      <pre class="toml-code mono" data-raw-toml>{{ toml_raw }}</pre>
+    </div>
+    <p class="photo-hint mono">This is the committed <code>recipes/{{ page.extra.file }}</code>; the site rebuilds from the repository.
+      Format: <a href="{{ config.extra.docs_base }}/RECIPES.md" target="_blank" rel="noopener noreferrer">Recipe format</a> ·
+      <a href="{{ config.extra.docs_base }}/RECIPE-SETTINGS.md" target="_blank" rel="noopener noreferrer">Recipe settings</a></p>
+  </div>
+
+  {# ---------- TAB 3: mods & credits ---------- #}
+  <div class="tab-panel hidden" id="panel-mods">
+    {% set bg = page.extra.base_game | default(value=false) %}
+    {% if mods | length == 0 and not bg %}
+    <p class="sub">This recipe lists no add-ons, overlays or standalone games: it runs the base game on its own
+      (see step 1 for where to get it).</p>
+    {% else %}
+    {% if mods | length == 0 %}
+    <p class="sub">This recipe lists no add-ons, overlays or standalone games: it runs the base game below on its own.</p>
+    {% endif %}
+    <div class="mods-table-wrap">
+      <table class="mods-table">
+        <thead>
+          <tr><th>Mod or game</th><th>Type</th><th>Credit</th><th>Files</th><th>Download</th></tr>
+        </thead>
+        <tbody>
+          {% if bg %}
+          <tr>
+            <td class="mono">{{ bg.name }}</td>
+            <td>Base game</td>
+            <td>{% if bg.credit %}{{ bg.credit }}{% else %}<span class="dim">credit not recorded yet</span>{% endif %}</td>
+            <td class="mono">hash list</td>
+            <td>{% if bg.url %}<a href="{{ bg.url }}" target="_blank" rel="noopener noreferrer">game page ↗</a>{% else %}<span class="dim">no download page recorded</span>{% endif %}</td>
+          </tr>
+          {% endif %}
+          {% for m in mods %}
+          <tr>
+            <td class="mono">{{ m.id }}</td>
+            <td>{{ m.kind }}</td>
+            <td>{{ m.credit }}</td>
+            <td class="mono">{{ m.files }}</td>
+            <td>
+              {% if m.url %}
+              <a href="{{ m.url }}" target="_blank" rel="noopener noreferrer">mod page ↗</a>
+              {% else %}
+              <span class="dim">made from your own APK</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="photo-hint mono">Every file listed is pinned by SHA-256 in the recipe; the launcher checks your
+      downloads against it when you press Play. The base game is checked against its hash list in
+      <code>recipes/bases/</code>.</p>
+    {% endif %}
+  </div>
+
+  {# ---------- TAB 4: advanced features matrix ---------- #}
+  <div class="tab-panel hidden" id="panel-features">
+    <div class="features-note">
+      <p>Settings this recipe turns on, and where they apply. Support is taken from the project docs
+        (<a href="{{ config.extra.readme }}#features" target="_blank" rel="noopener noreferrer">README</a>, <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">3DS</a>,
+        <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a>,
+        <a href="{{ config.extra.docs_base }}/MODDING.md" target="_blank" rel="noopener noreferrer">Modding</a>);
+        Settings not listed here are in
+        <a href="{{ config.extra.docs_base }}/RECIPE-SETTINGS.md" target="_blank" rel="noopener noreferrer">Recipe settings</a>.</p>
+      <div class="legend mono">
+        <span class="ok">● Supported</span>
+        <span class="warn">◐ Partial or experimental</span>
+        <span class="dim">— Not on this platform</span>
+        <span class="dim">? See docs</span>
+      </div>
+    </div>
+    <div class="mods-table-wrap">
+      <table class="mods-table">
+        <thead>
+          <tr><th>Engine feature</th><th class="center">PC</th><th class="center">Wii U</th><th class="center">3DS</th><th class="center">Android</th><th>Technical note</th></tr>
+        </thead>
+        <tbody>
+          {% for f in adv %}
+          <tr>
+            <td>{{ f.name }}</td>
+            <td class="center">{% if f.pc == "yes" %}<span class="ok">●</span>{% elif f.pc == "partial" %}<span class="warn">◐</span>{% elif f.pc == "docs" %}<span class="dim">?</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+            <td class="center">{% if f.wiiu == "yes" %}<span class="ok">●</span>{% elif f.wiiu == "partial" %}<span class="warn">◐</span>{% elif f.wiiu == "docs" %}<span class="dim">?</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+            <td class="center">{% if f.n3ds == "yes" %}<span class="ok">●</span>{% elif f.n3ds == "partial" %}<span class="warn">◐</span>{% elif f.n3ds == "docs" %}<span class="dim">?</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+            <td class="center">{% if f.android == "yes" %}<span class="ok">●</span>{% elif f.android == "partial" %}<span class="warn">◐</span>{% elif f.android == "docs" %}<span class="dim">?</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+            <td class="dim">{{ f.note }}</td>
+          </tr>
+          {% endfor %}
+          {% if adv | length == 0 %}
+          <tr><td colspan="6" class="dim">This recipe sets no advanced features; it runs the game as shipped.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# ---------- commands ---------- #}
+  <details class="commands cli-details">
+    <summary>If you hate GUIs... use the command line</summary>
+    <div class="terminal">
+      {% for c in page.extra.commands %}{% if c.kind == "env" %}{{ c.text }}<br>{% else %}<span class="prompt">$</span> {{ c.text }}<br>{% endif %}{% endfor %}
+    </div>
+    <p class="photo-hint mono">Run these from the folder where you saved <code>{{ page.extra.file }}</code>;
+      replace the paths with your own. Maps can be grouped into Worlds in the Advanced DHC OS UI
+      (<a href="{{ config.extra.docs_base }}/MODDING.md#worlds-map-groups" target="_blank" rel="noopener noreferrer">docs</a>).
+      The launcher has no verify button: it checks the files when you press Play, while <code>recipe verify</code> here checks them from the command line. Command line reference: <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Playing on PC</a>.</p>
+  </details>
+</section>
+{% endblock content %}

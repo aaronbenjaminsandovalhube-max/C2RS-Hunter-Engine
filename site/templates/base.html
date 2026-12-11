@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ config.title }}{% endblock title %}</title>
+  <meta name="description" content="{{ config.description }}">
+  <link rel="stylesheet" href="{{ get_url(path='site.css') }}">
+  {%- if page %}
+  {%- if page.extra.og_description %}
+  <meta property="og:description" content="{{ page.extra.og_description }}">
+  {%- else %}
+  <meta property="og:description" content="{{ config.description }}">
+  {%- endif %}
+  <meta property="og:title" content="{{ page.title }}">
+  {%- endif %}
+</head>
+<body>
+{# ---------- sticky nav ---------- #}
+<header class="topbar">
+  <div class="bar-inner">
+    <a href="{{ get_url(path='/') }}" class="brand">
+      <span class="brand-chip">C2RS</span>
+      <span class="brand-name">Hunter Engine</span>
+    </a>
+    <nav class="topnav">
+      <a href="{{ get_url(path='@/recipes/_index.md') }}">Recipes</a>
+      <details class="docs-menu">
+        <summary>Docs</summary>
+        <div class="docs-list">
+          <a href="{{ config.extra.readme }}" target="_blank" rel="noopener noreferrer">README</a>
+          <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Playing on PC</a>
+          <a href="{{ config.extra.docs_base }}/MODDING.md" target="_blank" rel="noopener noreferrer">Modding</a>
+          <a href="{{ config.extra.docs_base }}/RECIPES.md" target="_blank" rel="noopener noreferrer">Recipe format</a>
+          <a href="{{ config.extra.docs_base }}/RECIPE-SETTINGS.md" target="_blank" rel="noopener noreferrer">Recipe settings</a>
+          <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">Nintendo 3DS</a>
+          <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a>
+          <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
+        </div>
+      </details>
+      <a href="{{ config.extra.github_repo }}" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      <a class="btn btn-rust" href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">
+        + Submit a Recipe
+      </a>
+    </nav>
+  </div>
+</header>
+
+{% block content %}{% endblock content %}
+
+{# ---------- footer ---------- #}
+<footer class="footer">
+  <div class="bar-inner footer-inner">
+    <div>Unofficial fan project — not affiliated with Action Forms, Tatem Games or mod authors.
+      No game or mod files hosted here; you must own the games.</div>
+    <div class="footer-links">
+      <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Docs</a>
+      <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
+      <a href="{{ config.extra.github_repo }}" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">Submit a Recipe</a>
+    </div>
+  </div>
+</footer>
+
+<script src="{{ get_url(path='site.js') }}"></script>
+</body>
+</html>

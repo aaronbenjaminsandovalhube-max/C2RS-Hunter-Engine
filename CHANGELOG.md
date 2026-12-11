@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.10.1 — 2026-12-11 (draft, unreleased)
+## 0.10.1 — 2026-12-11
 
 A quick follow-up to 0.10.0: recipe variant cards now cook for the 3DS and Wii U, both consoles get a
 **Show shadows** setting, the graphics libraries move to wgpu 31, and the recipes gain mandatory credits

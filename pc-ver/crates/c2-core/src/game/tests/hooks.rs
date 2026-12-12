@@ -137,8 +137,10 @@ fn huge_points_and_full_health_saturate() {
             *points = i32::MAX;
         }
     });
-    h.room.score = 10;
+    h.room.score = i32::MAX - 10;
     draw_and_fire(&mut h, &area, &car, &mut Vec::new());
+    // The kill is held at the most one is worth; the score saturates.
+    assert_eq!(h.kills[0].score, 1_000_000);
     assert_eq!(h.room.score, i32::MAX);
     // Full health as high as it goes: regeneration stops there.
     h.rules.max_health = i32::MAX;

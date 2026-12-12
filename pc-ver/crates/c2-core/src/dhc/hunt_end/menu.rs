@@ -66,7 +66,12 @@ pub fn countdown(hunt: &Hunt) -> Option<Countdown> {
 
 /// This hunt's kills and points so far.
 fn tally(hunt: &Hunt) -> (usize, i32) {
-    (hunt.kills.len(), hunt.kills.iter().map(|k| k.score).sum())
+    let points = hunt
+        .kills
+        .iter()
+        .map(|k| k.score)
+        .fold(0, i32::saturating_add);
+    (hunt.kills.len(), points)
 }
 
 fn kills(n: usize) -> String {

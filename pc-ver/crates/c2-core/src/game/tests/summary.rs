@@ -172,6 +172,33 @@ fn a_kills_trophy_says_what_became_of_it() {
 }
 
 #[test]
+fn huge_kills_are_held_in_range_and_their_sums_saturate() {
+    // Two kills worth far more than any game's: each is held at the most a
+    // kill is worth, so the summary's sums stay exact.
+    let (area, mut hunt) = bagged(1.0e12);
+    another(&mut hunt, &area);
+    assert_eq!(
+        (hunt.kills[0].score, hunt.kills[1].score),
+        (1_000_000, 1_000_000)
+    );
+    let s = hunt.summary(&end(true));
+    assert_eq!(
+        (s.points(), s.account, s.account_after()),
+        (2_000_000, 100, 2_000_100)
+    );
+    // Kills past that (a record kept by other means) saturate the sums.
+    for k in &mut hunt.kills {
+        k.score = i32::MAX;
+    }
+    hunt.room.score = -100;
+    let s = hunt.summary(&end(true));
+    assert_eq!(
+        (s.points(), s.account, s.account_after()),
+        (i32::MAX, i32::MIN, -1)
+    );
+}
+
+#[test]
 fn a_registry_id_is_never_shown_as_a_skin() {
     let (area, mut hunt) = bagged(1.0);
     hunt.herd.species[1].record_as = Some(crate::dino::variants::RecordAs {

@@ -85,7 +85,10 @@ pub struct HuntSummary {
 impl HuntSummary {
     /// The points this hunt's kills scored, banked or not.
     pub fn points(&self) -> i32 {
-        self.kills.iter().map(|k| k.points).sum()
+        self.kills
+            .iter()
+            .map(|k| k.points)
+            .fold(0, i32::saturating_add)
     }
 
     /// Whether the trophies and points are kept.
@@ -95,7 +98,8 @@ impl HuntSummary {
 
     /// The hunter's points after this hunt.
     pub fn account_after(&self) -> i32 {
-        self.account + if self.banked() { self.points() } else { 0 }
+        let points = if self.banked() { self.points() } else { 0 };
+        self.account.saturating_add(points)
     }
 }
 
@@ -119,7 +123,10 @@ impl Hunt {
         if self.survival.is_none() {
             return 0;
         }
-        self.kills.iter().map(|k| k.score).sum()
+        self.kills
+            .iter()
+            .map(|k| k.score)
+            .fold(0, i32::saturating_add)
     }
 
     /// The hunt as it stands, for the end screens. Read it before
@@ -181,7 +188,7 @@ impl Hunt {
                 .map(|s| s.info.name.clone())
                 .unwrap_or_default(),
         });
-        let points: i32 = kills.iter().map(|k| k.points).sum();
+        let points = kills.iter().map(|k| k.points).fold(0, i32::saturating_add);
         HuntSummary {
             ending,
             kind,
@@ -193,7 +200,7 @@ impl Hunt {
             score: self.survival_score(),
             best_score: end.best_score,
             death,
-            account: self.room.score - points,
+            account: self.room.score.saturating_sub(points),
             imperial: self.room.options.sys != 0,
         }
     }

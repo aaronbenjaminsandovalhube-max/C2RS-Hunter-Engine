@@ -12,6 +12,10 @@ use crate::dino::mee::mee_ai;
 use crate::ship::ShipEvent;
 use c2_formats::sav::TrophyItem;
 
+/// The most points one kill is worth, either way: however the factors or a
+/// frontend's hook made them, so that the hunt's sums stay in range.
+pub(crate) const MAX_KILL_POINTS: i32 = 1_000_000;
+
 impl Hunt {
     /// `RemoveCharacter`, fixing up every index that refers past it.
     pub fn remove_character(&mut self, index: usize) {
@@ -175,6 +179,7 @@ impl Hunt {
                 points = p;
             }
         }
+        let points = points.clamp(-MAX_KILL_POINTS, MAX_KILL_POINTS);
         self.room.score = self.room.score.saturating_add(points);
         let p = &self.player;
         let range = ((pos[0] - p.x).powi(2) + (pos[1] - p.y).powi(2) + (pos[2] - p.z).powi(2))

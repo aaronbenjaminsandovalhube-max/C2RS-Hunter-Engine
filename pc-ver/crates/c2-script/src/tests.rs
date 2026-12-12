@@ -709,9 +709,12 @@ fn mod_ids_are_safe_file_names() {
     assert_eq!(lines[0].text, "weird_name_");
     assert!(lines[1].error && lines[1].text.contains("another mod has the id weird_name_"));
 
-    // `Foo` and `foo` would share one folder where names ignore case.
+    // `Foo` and `foo` would share one folder where names ignore case. The two
+    // folders sit in different places here, so they exist apart on every system
+    // (on Windows and macOS, `twin` beside `Twin` would be the same folder).
     let upper = s.add_mod("Twin", &[("main.lua", "print('first')")]);
-    let lower = s.add_mod("twin", &[("main.lua", "print('second')")]);
+    let elsewhere = Scratch::new("ids-twin");
+    let lower = elsewhere.add_mod("twin", &[("main.lua", "print('second')")]);
     let mut rt = runtime(&s, vec![upper, lower]);
     rt.start(&mut Fake::default());
     let lines = rt.take_lines();

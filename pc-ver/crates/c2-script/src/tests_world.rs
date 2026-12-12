@@ -174,3 +174,22 @@ fn world_switches_traces_and_points() {
     assert_eq!(lines[7], "nil");
     assert!(game.world.invisible && game.world.frozen);
 }
+
+#[test]
+fn a_creatures_scale_and_skid_stay_in_range() {
+    let (lines, _) = run(
+        "creature-ranges",
+        r#"
+        local c = world.byId(1)
+        c.scale = 1e300
+        c.skid = {time = 1, x = 1e300, z = -5}
+        print(pcall(function() c.skid = {x = 0/0} end))
+        print(c.scale, c.skid.time, c.skid.x, c.skid.z)
+        "#,
+    );
+    assert!(
+        lines[0].starts_with("false") && lines[0].contains("finite"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[1], "100.0 1.0 1.0 -1.0");
+}

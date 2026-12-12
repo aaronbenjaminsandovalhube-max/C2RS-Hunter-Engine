@@ -314,7 +314,9 @@ How C2RS's rules meet the API:
   take finite numbers only, and so do creature and species fields. Other values are held in range
   as they reach the game: fog distances to 1,000,000 units, strike points and sound positions within
   four map widths, radii, carry heights and the follow camera's distance within one, HUD offsets to
-  100,000 pixels, a creature's sense factors to 100, its bleeding to an hour and a skid to a minute.
+  100,000 pixels, a creature's sense factors to 100, its bleeding to an hour, a skid to a minute and
+  its direction to -1..1 each way, a creature's `scale` to 100 (as `scaleMin`), and a kill camera's
+  heights and distances to 20,000 units.
 - Unloading or reloading also takes back a hunt's creatures from script control (their speed,
   senses, `tame`, `ai = false`), `world.invisible` and `world.frozen`, a locked wind, the weather,
   hidden or moved HUD parts, the ambient sounds' volume and the game's speed.

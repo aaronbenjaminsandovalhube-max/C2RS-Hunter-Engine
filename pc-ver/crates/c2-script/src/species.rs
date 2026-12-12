@@ -8,6 +8,9 @@ use crate::host::{KillCamera, SpeciesChange, SpeciesInfo};
 use crate::runtime::script_error;
 use crate::world::{resolve, shared, show, within, MAP_SIZE, MAX_HEALTH, MAX_SCALE};
 
+/// The farthest a kill camera's height or distance goes (units).
+const CAMERA_MAX: f64 = 20_000.0;
+
 /// `"#rrggbb"`, or nil.
 fn hex(lua: &Lua, c: Option<crate::host::Rgb>) -> mlua::Result<Value> {
     Ok(match c {
@@ -304,8 +307,14 @@ impl UserData for SpeciesRef {
                                 water_distance: 824.0,
                                 water_depth: 0.0,
                             });
+                            // Units, as far as the camera goes from the
+                            // body.
                             let get = |k: &str, d: f64| -> mlua::Result<f64> {
-                                Ok(t.get::<Option<f64>>(k)?.unwrap_or(d))
+                                Ok(within(
+                                    t.get::<Option<f64>>(k)?.unwrap_or(d),
+                                    0.0,
+                                    CAMERA_MAX,
+                                ))
                             };
                             let (height, distance) =
                                 (get("height", was.height)?, get("distance", was.distance)?);
@@ -314,7 +323,7 @@ impl UserData for SpeciesRef {
                                 distance,
                                 water_height: get("waterHeight", height)?,
                                 water_distance: get("waterDistance", distance)?,
-                                water_depth: get("waterDepth", was.water_depth)?.max(0.0),
+                                water_depth: get("waterDepth", was.water_depth)?,
                             })
                         }
                         _ => return Err(script_error(lua, "species.killCamera takes a table")),

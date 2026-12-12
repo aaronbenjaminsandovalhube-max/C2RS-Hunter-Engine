@@ -1005,7 +1005,7 @@ impl UserData for CreatureRef {
                         return Ok(());
                     }
                     "health" => CreatureChange::Health(num()?),
-                    "scale" => CreatureChange::Scale(num()?.max(0.01)),
+                    "scale" => CreatureChange::Scale(num()?.clamp(0.01, MAX_SCALE)),
                     "state" => CreatureChange::State(num()? as i64),
                     "afraid" => CreatureChange::Afraid(num()?.max(0.0)),
                     "targetX" => CreatureChange::Target {
@@ -1039,15 +1039,24 @@ impl UserData for CreatureRef {
                     "animSpeed" => CreatureChange::AnimSpeed(num()?.clamp(0.0, 10.0)),
                     "bleeding" => CreatureChange::Bleeding(within(num()?, 0.0, 3600.0)),
                     "skid" => match &value {
-                        Value::Table(t) => CreatureChange::Skid {
-                            time: within(
-                                t.get::<Option<f64>>("time")?.unwrap_or(c.skid.0),
-                                0.0,
-                                60.0,
-                            ),
-                            x: t.get::<Option<f64>>("x")?.unwrap_or(c.skid.1),
-                            z: t.get::<Option<f64>>("z")?.unwrap_or(c.skid.2),
-                        },
+                        Value::Table(t) => {
+                            let get = |k: &str, was: f64| -> mlua::Result<f64> {
+                                match t.get::<Option<f64>>(k)? {
+                                    Some(v) if !v.is_finite() => Err(script_error(
+                                        lua,
+                                        format!("c.skid's {k} takes a finite number"),
+                                    )),
+                                    v => Ok(v.unwrap_or(was)),
+                                }
+                            };
+                            // x and z are a direction (c2-core's slidex,
+                            // slidez): each within -1 to 1.
+                            CreatureChange::Skid {
+                                time: within(get("time", c.skid.0)?, 0.0, 60.0),
+                                x: get("x", c.skid.1)?.clamp(-1.0, 1.0),
+                                z: get("z", c.skid.2)?.clamp(-1.0, 1.0),
+                            }
+                        }
                         _ => return Err(script_error(lua, "c.skid takes {time, x, z}")),
                     },
                     "tint" => CreatureChange::Tint(match &value {

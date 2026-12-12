@@ -515,6 +515,7 @@ fn creatures_in_a_hunt() {
               print(c:kill(), c.alive, #killed, killed[1].creature == c, c:kill(), c.data.mine)
               c.health = 0
               print(#killed, world.count(), world.count({all = true}), world.nearest({dead = true}) == c)
+              print(pcall(function() c.target = c end))
               keep = c
             end)
             on("new_hunt", function()
@@ -538,8 +539,12 @@ fn creatures_in_a_hunt() {
     assert_eq!(t[4], "3000 0 270.0 2");
     assert_eq!(t[5], "true false 1 true false true");
     assert_eq!(t[6], "1 1 2 true");
-    assert!(t[7].starts_with("stale false false"), "{t:?}");
-    assert!(t[7].contains("creature #2 no longer exists"), "{t:?}");
+    assert!(
+        t[7].starts_with("false") && t[7].contains("itself"),
+        "{t:?}"
+    );
+    assert!(t[8].starts_with("stale false false"), "{t:?}");
+    assert!(t[8].contains("creature #2 no longer exists"), "{t:?}");
 }
 
 #[test]

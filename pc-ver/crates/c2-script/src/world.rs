@@ -902,7 +902,16 @@ impl UserData for CreatureRef {
                     },
                     "target" => CreatureChange::Chase(match &value {
                         Value::Nil => None,
-                        Value::UserData(u) => Some(u.borrow::<CreatureRef>()?.get(lua, &sh)?.id),
+                        Value::UserData(u) => {
+                            let t = u.borrow::<CreatureRef>()?.get(lua, &sh)?.id;
+                            if t == c.id {
+                                return Err(script_error(
+                                    lua,
+                                    "c.target cannot be the creature itself",
+                                ));
+                            }
+                            Some(t)
+                        }
                         _ => return Err(script_error(lua, "c.target takes a creature or nil")),
                     }),
                     "mood" => match &value {

@@ -832,7 +832,8 @@ impl Host for HuntHost<'_> {
             }
             CreatureChange::Chase(target) => {
                 let j = target.and_then(|t| self.index_of(t));
-                if target.is_some() && (j.is_none() || self.hunt.herd.predation.is_none()) {
+                let unfit = j.is_none() || j == Some(index) || self.hunt.herd.predation.is_none();
+                if target.is_some() && unfit {
                     return false;
                 }
                 self.hunt.herd.chars[index].predation.goal = j.map_or(Goal::None, Goal::Hunt);

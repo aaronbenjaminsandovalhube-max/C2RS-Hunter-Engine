@@ -303,8 +303,15 @@ How C2RS's rules meet the API:
   factor, `unlicensedScore` the share an animal that is not a target scores (the original's 0.5),
   `comboBonus` the 0.1 each earlier kill adds, and the `bonus*` rules the score changes with
   camouflage (-15 %), cover scent (-20 %) and the tranquilizer (+25 %); `bonusNoRadar` is how much
-  more a kill without the radar is worth (the radar takes 30 % away). Changed rules, species and
-  `player.maxHealth(n)` last until the scripts unload: later hunts start with them.
+  more a kill without the radar is worth (the radar takes 30 % away), at -99 % at least. Changed
+  rules, species and `player.maxHealth(n)` last until the scripts unload: later hunts start with
+  them. Unloading or reloading during a hunt undoes them in that hunt too, with fights, teams,
+  armor, `canKillHunter`, god mode and the call's species; credits, health and positions stay.
+- The game counts health in whole numbers, so `player.maxHealth(n)` and a species' `health` go up
+  to 1,000,000, and `scaleMin` and `scaleRange` to 100. `hunt.balance` and `hunt.rules` take finite
+  numbers only.
+- `player.addCredits(n)` returns the new total, or false where there are no credits to change (the
+  settings over a hunt: that save is the hunt's).
 - A kill scores at once, as in the original: `trophy` fires then (its `points` are the credits) and
   `hunt.trophies()` lists the hunt's scored kills. `hunt.credits()` are this hunt's.
 - There is no supply ship: `hunt.supply()` is always `none`, `hunt.resupplies()` a number scripts
@@ -312,8 +319,10 @@ How C2RS's rules meet the API:
   used. Teleports are not counted: `hunt.relocations()` is nil.
 - Creature fights (`world.fights`) are C2RS's predation: on, a hunt without its own predation
   settings gets carnivores hunting prey and cheaper carnivores; off, the game's own settings wait
-  aside. Creatures of two teams (`c.team`) fight whatever their species. A kill bite is
-  `creature_damage` with all the victim's health; less leaves it alive.
+  aside. Creatures of two teams (`c.team`) fight whatever their species, also on a map with one
+  species. A kill bite is `creature_damage` with all the victim's health; less leaves it alive.
+  While no script listens for `creature_damage` and no creature has armor, bites land in the herd's
+  step as without scripts (the kills are still counted). A creature cannot target itself.
 - Species writes (`health`, `mass`, `size`, `radius`, `score`, `smell`, `sight`, `hearing`,
   `scaleMin`, `scaleRange`, `dangerous`, `radar`, `scannable`) act on the hunt's species; `huntable`
   and `flyer` follow the species' AI.

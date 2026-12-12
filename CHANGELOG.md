@@ -10,7 +10,8 @@
 - Script mods: the events a script can change or cancel (`hit`, `creature_damage`, `player_damage`,
   `player_death`, `noise`, `call`, `weapon_change`, `trophy`) run inside the hunt's tick; the `hunt` namespace
   with `hunt.rules`, `player.addCredits`, creature fights and teams (on C2RS's predation), and writable species
-  fields. The conformance test `core_hunt_info` runs in CI.
+  fields; unloading the scripts undoes their changes, in a running hunt too. The conformance test
+  `core_hunt_info` runs in CI.
 
 ## 0.10.1 — 2026-12-11
 

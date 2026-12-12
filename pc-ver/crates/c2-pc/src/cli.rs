@@ -12,8 +12,9 @@ const USAGE: &str = "usage:
   c2-pc play  <GAME_DIR> [--overlay DIR]... [--standalone GAME_DIR]... [--mod MOD_DIR]... [--recipe RECIPE.toml --mods DIR... [--accept-base] [--accept-overlay ID]... [--classic] [--species-registry | --species-registry-active | --no-species-registry]] [--balance FILE] [--offer-survival] [--survival-waves FILE]
               [--screen main|stats|hunt|options|credits|register|quit|loading|terminal|terminal-hunt|terminal-prep|terminal-prep-hints|terminal-login|terminal-waiver|terminal-delete|terminal-options|terminal-quit|terminal-manual|terminal-manual-3d]
               [--script 'X,Y;'TEXT;enter;esc;up;down;left;right'] [--shot out.png] [--script-mod MOD_DIR]...
-  c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
-                                        (a script API conformance test, headless; exit code 1 when it fails)
+  c2-pc script-test <TEST_DIR> <GAME_DIR | --synthetic> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
+                                        (a script API conformance test, headless; exit code 1 when it fails;
+                                        --synthetic: on a small game it writes itself, no game files needed)
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
   c2-pc balance <GAME_DIR> [--overlay DIR]... [--mod MOD_DIR]...   (prints prices and scores as a balance file)
   c2-pc mobile <APK> --base <GAME_DIR> [--overlay DIR]... --out <DIR>   (the mobile game's animals as add-ons)
@@ -262,23 +263,33 @@ fn script_mods(o: &Opts, game: &std::path::Path) -> Result<()> {
 
 /// `c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt]`.
 fn script_test(o: &Opts) -> Result<()> {
-    let (Some(test), Some(game)) = (o.positional.first(), o.positional.get(1)) else {
-        bail!("c2-pc script-test <TEST_DIR> <GAME_DIR> [--hunt] [--timeout SECONDS] [--seed N]");
+    let synthetic = o.has("synthetic");
+    let (Some(test), game) = (o.positional.first(), o.positional.get(1)) else {
+        bail!("c2-pc script-test <TEST_DIR> <GAME_DIR | --synthetic> [--hunt] [--timeout SECONDS] [--seed N]");
     };
+    anyhow::ensure!(
+        synthetic != game.is_some(),
+        "script-test: give the game's folder or --synthetic, not both or neither"
+    );
     #[cfg(feature = "lua")]
     {
-        let mut rest = Opts {
-            positional: vec![game.clone()],
-            flags: o.flags.clone(),
-        };
-        rest.flags.retain(|(k, _)| k != "hunt");
         let args = crate::scripts::test_run::Args {
             test: PathBuf::from(test),
             hunt: o.has("hunt"),
             timeout_s: o.num("timeout", 60)?,
             seed: o.num("seed", 1)?,
         };
-        let passed = crate::scripts::test_run::run(&args, || game_dir(&rest, PathBuf::from(game)))?;
+        let passed = match game {
+            None => crate::scripts::test_run::run(&args, crate::scripts::test_run::synthetic_game)?,
+            Some(game) => {
+                let mut rest = Opts {
+                    positional: vec![game.clone()],
+                    flags: o.flags.clone(),
+                };
+                rest.flags.retain(|(k, _)| k != "hunt");
+                crate::scripts::test_run::run(&args, || game_dir(&rest, PathBuf::from(game)))?
+            }
+        };
         anyhow::ensure!(passed, "script test {test} failed");
         Ok(())
     }

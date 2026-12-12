@@ -71,6 +71,9 @@ fn problem(sh: &Shared, m: usize) -> Option<String> {
     if let Some(why) = info.unsupported() {
         return Some(why);
     }
+    if mods[..m].iter().any(|s| s.info.id == info.id) {
+        return Some(format!("another mod has the id {}", info.id));
+    }
     for dep in &info.requires {
         match mods.iter().find(|s| &s.info.id == dep) {
             None => return Some(format!("needs the mod {dep}, which is not enabled")),
@@ -167,11 +170,11 @@ fn run_main(lua: &Lua, sh: &Shared, m: usize, env: Table) {
         let Some(slot) = mods.get(m) else { return };
         (slot.info.dir.clone(), slot.info.main.clone())
     };
-    let Some(rel) = crate::paths::relative(&main) else {
+    let Some(file) = crate::paths::existing(&dir, &main).filter(|f| f.is_file()) else {
         sh.fail(m, &format!("{main}: not a file of the mod"));
         return;
     };
-    let code = match std::fs::read(dir.join(rel)) {
+    let code = match std::fs::read(file) {
         Ok(c) => c,
         Err(e) => {
             sh.fail(m, &format!("{main}: {e}"));
@@ -283,16 +286,17 @@ fn require(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Function> {
         let base = module.replace('.', "/");
         let found = [format!("{base}.lua"), format!("{base}/init.lua")]
             .into_iter()
-            .filter_map(|p| crate::paths::relative(&p).map(|rel| (p, rel)))
-            .find(|(_, rel)| dir.join(rel).is_file());
-        let Some((path, rel)) = found else {
+            .find_map(|p| {
+                let file = crate::paths::existing(&dir, &p).filter(|f| f.is_file())?;
+                Some((p, file))
+            });
+        let Some((path, file)) = found else {
             return Err(script_error(
                 lua,
                 format!("require {name:?}: no {base}.lua"),
             ));
         };
-        let code =
-            std::fs::read(dir.join(rel)).map_err(|e| script_error(lua, format!("{path}: {e}")))?;
+        let code = std::fs::read(file).map_err(|e| script_error(lua, format!("{path}: {e}")))?;
         let chunk = if owner == m {
             format!("@{path}")
         } else {

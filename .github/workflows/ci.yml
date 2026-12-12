@@ -43,6 +43,10 @@ jobs:
       # Feature-gated code (hunt-diagnostics and others) is linted too.
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      # Script mods (the `lua` feature): the shared script API conformance
+      # tests on a synthetic game the runner writes itself, no game files.
+      - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_basics --synthetic
+      - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_hunt --synthetic --hunt
       # The consoles' build of the game logic: no `std`, its own test imports.
       - run: cargo test --locked -p c2-core --no-default-features --features portable-hunt
       - run: cargo test --locked -p c2-core --no-default-features --features portable-load

@@ -278,7 +278,13 @@ script mod no Lua runs.
   or `dinohunter-apk`.
 - `mod.json`'s `games` is shown in the log but not enforced. `"api": N` (the HD edition's API
   numbers) runs up to 7; `"api": {"script": N}` up to 1.
-- Data a mod saves (`mod.save`, `mod.writeData`) goes to `moddata/` in the data directory.
+- Data a mod saves (`mod.save`, `mod.writeData`) goes to `moddata/` in the data directory: at most
+  16 MB a file, and 64 MB and 1000 files in a mod's data folder. The mod id is its folder's name, with
+  anything but letters, digits, `-`, `_` and `.` turned into `_` (at most 64 characters). A file a mod
+  names, and a link in its folders, must stay inside its own folder or its data folder.
+- The 3-second limit counts Lua instructions, so it cannot stop a single long call into Lua's C
+  library: a `string.find`, `match`, `gmatch` or `gsub` pattern that backtracks without end on a
+  long string freezes the game until it is done. Keep patterns simple on long or untrusted text.
 
 So far: the globals (`print`, `require`, `load`, `on`, `inspect`, `class`, `collectgarbage`) and the
 extras of `math`, `string` and `table`; `events`, `timer`, `json`, `mod`, `mods`, most of `game` and

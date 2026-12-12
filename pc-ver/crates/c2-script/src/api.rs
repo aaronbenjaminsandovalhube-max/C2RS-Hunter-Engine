@@ -1,7 +1,6 @@
 //! The API tables that need no hunt: `on`, `events`, `timer`, `json`,
 //! `mod`, `mods` and `game`.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use mlua::{Function, Lua, Table, Value};
@@ -10,8 +9,8 @@ use crate::host::Stage;
 use crate::manifest::SCRIPT_API;
 use crate::runtime::{script_error, Shared};
 
-/// Largest file `mod.writeData` writes.
-const MAX_DATA: usize = 16 << 20;
+/// Largest file `mod.writeData` (and `mod.save`) writes.
+const MAX_FILE: usize = 16 << 20;
 
 /// Adds the tables to mod `m`'s environment; its `mod` table.
 pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, m: usize, env: &Table) -> mlua::Result<Table> {
@@ -266,32 +265,39 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     let settings = lua.create_table()?;
     t.raw_set("settings", &settings)?;
 
-    let save_file = data_dir.join(format!("{}.json", info.id));
+    let save_name = format!("{}.json", info.id);
     let settings_file = data_dir.join(format!("{}.settings.json", info.id));
     let own_data = data_dir.join(&info.id);
     let dir = info.dir.clone();
 
-    let f = save_file.clone();
+    let (d, name) = (data_dir.clone(), save_name.clone());
     t.raw_set(
         "save",
         lua.create_function(move |lua, v: Value| {
             let text = crate::json::encode(&v, true)
                 .map_err(|e| script_error(lua, format!("mod.save: {e}")))?;
-            Ok(match write(&f, text.as_bytes()) {
-                Ok(()) => (Some(true), None),
-                Err(e) => (None, Some(e)),
-            })
+            if text.len() > MAX_FILE {
+                return Ok((None, Some("mod.save: larger than 16 MB".to_string())));
+            }
+            Ok(
+                match crate::paths::writable(&d, &name)
+                    .and_then(|f| std::fs::write(f, text).map_err(|e| e.to_string()))
+                {
+                    Ok(()) => (Some(true), None),
+                    Err(e) => (None, Some(format!("mod.save: {e}"))),
+                },
+            )
         })?,
     )?;
-    let f = save_file;
+    let (d, name) = (data_dir, save_name);
     t.raw_set(
         "load",
-        lua.create_function(move |lua, ()| match std::fs::read(&f) {
-            Ok(bytes) => match crate::json::parse(&String::from_utf8_lossy(&bytes)) {
-                Ok(v) => crate::json::to_lua(lua, &v),
-                Err(_) => Ok(Value::Nil),
-            },
-            Err(_) => Ok(Value::Nil),
+        lua.create_function(move |lua, ()| {
+            let bytes = crate::paths::existing(&d, &name).and_then(|f| std::fs::read(f).ok());
+            match bytes.map(|b| crate::json::parse(&String::from_utf8_lossy(&b))) {
+                Some(Ok(v)) => crate::json::to_lua(lua, &v),
+                _ => Ok(Value::Nil),
+            }
         })?,
     )?;
     let saved = std::fs::read(&settings_file)
@@ -317,10 +323,10 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     t.raw_set(
         "read",
         lua.create_function(move |lua, path: String| {
-            let Some(rel) = crate::paths::relative(&path) else {
-                return Ok((None, Some(format!("{path}: not a file of the mod"))));
+            let Some(file) = crate::paths::existing(&d, &path).filter(|f| f.is_file()) else {
+                return Ok((None, Some(format!("{path}: no such file in the mod"))));
             };
-            match std::fs::read(d.join(rel)) {
+            match std::fs::read(file) {
                 Ok(bytes) => Ok((Some(lua.create_string(bytes)?), None)),
                 Err(e) => Ok((None, Some(format!("{path}: {e}")))),
             }
@@ -329,34 +335,26 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     let d = dir.clone();
     t.raw_set(
         "exists",
-        lua.create_function(move |_, path: String| {
-            Ok(crate::paths::relative(&path).is_some_and(|rel| d.join(rel).exists()))
-        })?,
+        lua.create_function(
+            move |_, path: String| Ok(crate::paths::existing(&d, &path).is_some()),
+        )?,
     )?;
     let d = dir;
     t.raw_set(
         "files",
         lua.create_function(move |lua, folder: Option<String>| {
-            let at = match folder.as_deref() {
-                None | Some("") | Some(".") => Some(d.clone()),
-                Some(f) => crate::paths::relative(f).map(|rel| d.join(rel)),
-            };
-            lua.create_sequence_from(at.map(|p| crate::paths::list(&p)).unwrap_or_default())
+            let folder = folder.filter(|f| !f.is_empty() && f != ".");
+            lua.create_sequence_from(crate::paths::list(&d, folder.as_deref()))
         })?,
     )?;
     let d = own_data.clone();
+    let limits = (sh.config.data_bytes, sh.config.data_files);
     t.raw_set(
         "writeData",
         lua.create_function(move |_, (name, text): (String, mlua::LuaString)| {
-            let Some(rel) = crate::paths::relative(&name) else {
-                return Ok((None, Some(format!("{name}: not a name in the data folder"))));
-            };
-            if text.as_bytes().len() > MAX_DATA {
-                return Ok((None, Some(format!("{name}: larger than 16 MB"))));
-            }
-            Ok(match write(&d.join(rel), &text.as_bytes()) {
+            Ok(match write_data(&d, &name, &text.as_bytes(), limits) {
                 Ok(()) => (Some(true), None),
-                Err(e) => (None, Some(e)),
+                Err(e) => (None, Some(format!("{name}: {e}"))),
             })
         })?,
     )?;
@@ -364,7 +362,7 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     t.raw_set(
         "readData",
         lua.create_function(move |lua, name: String| {
-            match crate::paths::relative(&name).and_then(|rel| std::fs::read(d.join(rel)).ok()) {
+            match crate::paths::existing(&d, &name).and_then(|f| std::fs::read(f).ok()) {
                 Some(bytes) => Ok(Some(lua.create_string(bytes)?)),
                 None => Ok(None),
             }
@@ -374,8 +372,7 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     t.raw_set(
         "deleteData",
         lua.create_function(move |_, name: String| {
-            Ok(crate::paths::relative(&name)
-                .is_some_and(|rel| std::fs::remove_file(d.join(rel)).is_ok()))
+            Ok(crate::paths::deletable(&d, &name).is_some_and(|f| std::fs::remove_file(f).is_ok()))
         })?,
     )?;
     let d = own_data;
@@ -386,12 +383,41 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     Ok(t)
 }
 
-/// Writes a file, making its folders.
-fn write(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+/// `mod.writeData`: one file of the mod's data folder, within the limits:
+/// [`MAX_FILE`] a file, and `(bytes, files)` the whole folder
+/// ([`crate::Config::data_bytes`], [`crate::Config::data_files`]).
+fn write_data(
+    dir: &std::path::Path,
+    name: &str,
+    bytes: &[u8],
+    (max_bytes, max_files): (u64, usize),
+) -> Result<(), String> {
+    if bytes.len() > MAX_FILE {
+        return Err("larger than 16 MB".into());
     }
-    std::fs::write(path, bytes).map_err(|e| e.to_string())
+    let file = crate::paths::writable(dir, name)?;
+    let own = crate::paths::relative(name).map(|r| {
+        r.components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/")
+    });
+    let others: Vec<(String, u64)> = crate::paths::list_all_sized(dir)
+        .into_iter()
+        .filter(|(n, _)| Some(n) != own.as_ref())
+        .collect();
+    if others.len() >= max_files {
+        return Err(format!(
+            "the mod's data folder has {max_files} files already"
+        ));
+    }
+    let used: u64 = others.iter().map(|(_, size)| size).sum();
+    if used + bytes.len() as u64 > max_bytes {
+        return Err(format!(
+            "the mod's data folder would pass {max_bytes} bytes"
+        ));
+    }
+    std::fs::write(file, bytes).map_err(|e| e.to_string())
 }
 
 /// A saved setting is kept only while it has its default's type.

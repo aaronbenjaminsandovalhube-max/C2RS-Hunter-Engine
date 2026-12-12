@@ -9,6 +9,7 @@
 //! right after the tick they happened in.
 
 mod hunt_host;
+mod synthetic;
 pub mod test_run;
 
 use std::cell::RefCell;

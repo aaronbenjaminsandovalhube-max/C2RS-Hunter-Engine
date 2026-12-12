@@ -30,6 +30,10 @@ pub const WATCHDOG: Duration = Duration::from_secs(3);
 /// Lua memory for all mods together.
 pub const MEMORY_LIMIT: usize = 128 << 20;
 
+/// Most a mod's data folder (`mod.writeData`) holds: bytes, and files.
+pub const DATA_BYTES: u64 = 64 << 20;
+pub const DATA_FILES: usize = 1000;
+
 /// Printed lines kept for the game to collect, at most.
 const MAX_LINES: usize = 10_000;
 
@@ -40,6 +44,9 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub memory_limit: usize,
     pub watchdog: Duration,
+    /// Each mod's data folder: at most this many bytes and files.
+    pub data_bytes: u64,
+    pub data_files: usize,
     /// `math.random`'s seed when the scripts start.
     pub seed: i64,
 }
@@ -50,6 +57,8 @@ impl Config {
             data_dir,
             memory_limit: MEMORY_LIMIT,
             watchdog: WATCHDOG,
+            data_bytes: DATA_BYTES,
+            data_files: DATA_FILES,
             seed,
         }
     }
@@ -472,9 +481,13 @@ impl Runtime {
             | StdLib::UTF8
             | StdLib::MATH;
         let lua = Lua::new_with(libs, LuaOptions::new())?;
+        // One limit for the whole state: every mod together.
         lua.set_memory_limit(sh.config.memory_limit)?;
         let watch = Rc::clone(sh);
-        // The global hook, so coroutines the scripts make inherit it.
+        // The global hook, so coroutines the scripts make inherit it. It
+        // counts Lua instructions, so it cannot stop one long call into C:
+        // a pattern of `string.find`, `match`, `gmatch` or `gsub` that
+        // backtracks without end on a long string runs until it is done.
         lua.set_global_hook(
             HookTriggers::new().every_nth_instruction(10_000),
             move |_, debug| match watch.deadline.get() {

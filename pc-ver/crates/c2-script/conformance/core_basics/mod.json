@@ -1,0 +1,8 @@
+{
+  "name": "Conformance: core_basics",
+  "version": "1",
+  "author": "The Herbivores Project",
+  "description": "Conformance test of the shared script API (core_basics). Prints TEST PASS / TEST FAIL lines and TEST DONE.",
+  "games": ["dinohunter", "iceage"],
+  "api": 7
+}

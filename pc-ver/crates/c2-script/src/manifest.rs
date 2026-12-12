@@ -23,6 +23,30 @@ pub enum ModError {
     NoMain(PathBuf, String),
     #[error("{0}: {1}")]
     Io(PathBuf, std::io::Error),
+    #[error("{0}: the folder's name makes no mod id (letters, digits, `-`, `_` or `.`, not starting with `.`)")]
+    BadId(PathBuf),
+}
+
+/// Longest mod id, in characters.
+pub const MAX_ID: usize = 64;
+
+/// A mod's id from its folder's name, safe in file names (its data goes to
+/// `moddata/<id>.json`): letters, digits, `-`, `_` and `.` are kept and
+/// anything else becomes `_`, cut to [`MAX_ID`] characters. `None` for a
+/// name that is empty or starts with `.` (also `.` and `..`).
+pub fn mod_id(name: &str) -> Option<String> {
+    let id: String = name
+        .chars()
+        .take(MAX_ID)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    (!id.is_empty() && !id.starts_with('.')).then_some(id)
 }
 
 /// What a mod asks for in `"api"`.
@@ -63,10 +87,12 @@ impl ScriptMod {
         if !dir.is_dir() {
             return Err(ModError::NotAFolder(dir.to_path_buf()));
         }
-        let id = dir
+        // The folder's own name, also when given as `.` or through a link.
+        let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        let id = real
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .and_then(|n| mod_id(&n.to_string_lossy()))
+            .ok_or_else(|| ModError::BadId(dir.to_path_buf()))?;
         let json = match std::fs::read(dir.join("mod.json")) {
             Ok(bytes) => crate::json::parse(&String::from_utf8_lossy(&bytes))
                 .map_err(|e| ModError::Json(dir.to_path_buf(), e))?,
@@ -94,7 +120,7 @@ impl ScriptMod {
             _ => ApiLevel::Any,
         };
         let main = text("main").unwrap_or_else(|| "main.lua".into());
-        if crate::paths::relative(&main).is_none_or(|p| !dir.join(p).is_file()) {
+        if crate::paths::existing(dir, &main).is_none_or(|p| !p.is_file()) {
             return Err(ModError::NoMain(dir.to_path_buf(), main));
         }
         Ok(Self {

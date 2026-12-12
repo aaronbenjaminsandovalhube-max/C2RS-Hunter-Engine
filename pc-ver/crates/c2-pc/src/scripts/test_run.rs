@@ -57,8 +57,19 @@ pub fn run(a: &Args, game: impl FnOnce() -> Result<PathBuf>) -> Result<bool> {
     // Nothing of the player's own data is read or written.
     crate::save::isolate(data.0.clone());
     let game = game()?;
+    run_in(a, &data.0, &game)
+}
 
-    let mut s = Scripts::new(std::slice::from_ref(&a.test), &game, &data.0, Output::Print)?;
+/// A synthetic game in the run's (fresh) data folder (`--synthetic`).
+pub fn synthetic_game() -> Result<PathBuf> {
+    let dir = crate::save::data_dir().join("synthetic-game");
+    super::synthetic::write(&dir)?;
+    Ok(dir)
+}
+
+/// [`run`] with its data folder and game folder given.
+fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
+    let mut s = Scripts::new(std::slice::from_ref(&a.test), game, data, Output::Print)?;
     let limit = a.timeout_s.saturating_mul(1000) / TICK_MS as u32;
     let mut done_at: Option<u32> = None;
     let dt = TICK_MS as f32 / 1000.0;
@@ -73,7 +84,7 @@ pub fn run(a: &Args, game: impl FnOnce() -> Result<PathBuf>) -> Result<bool> {
     // The menus come first, as when a player starts the game.
     s.menu_frame(Stage::MenuMain, dt);
     if a.hunt {
-        let mut h = HeadlessHunt::load(&game, a.seed)?;
+        let mut h = HeadlessHunt::load(game, a.seed)?;
         println!(
             "script-test: hunt on {} ({} animals)",
             h.area_name,
@@ -218,4 +229,34 @@ fn first_area(game_dir: &Path) -> Option<String> {
         .collect();
     names.sort_by_key(|n| (n.len(), n.clone()));
     names.into_iter().next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The conformance tests C2RS keeps (`c2-script/conformance`).
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../c2-script/conformance")
+            .join(name)
+    }
+
+    #[test]
+    fn the_conformance_tests_pass_on_the_synthetic_game() {
+        let scratch = crate::test_support::Scratch::new("script-test");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        for (name, hunt) in [("core_basics", false), ("core_hunt", true)] {
+            let data = scratch.path().join(name);
+            std::fs::create_dir_all(&data).unwrap();
+            let a = Args {
+                test: fixture(name),
+                hunt,
+                timeout_s: 60,
+                seed: 1,
+            };
+            assert!(run_in(&a, &data, &game).unwrap(), "{name}");
+        }
+    }
 }

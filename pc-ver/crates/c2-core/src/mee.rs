@@ -262,13 +262,19 @@ fn for_map_of(raw: &Block, h: &Hunt) -> Block {
 fn map_model_hunt(b: &Block, header: &str, h: &Hunt) -> Option<Hunt> {
     b.subs.iter().find_map(|s| {
         let header = format!("{header} {}", s.name);
+        // A block that names a placeholder file (`blank.car`) brings no
+        // model, whatever health it gives: it is a trophy-room override
+        // (Fallen Kings' `overwrite area9`, a name with no hunt map) and the
+        // animal stays on its own placeholder, as in the original.
         let own = s.name.contains("area")
-            && (s.block.get(&["file"]).is_some_and(|f| {
-                !f.trim()
+            && match s.block.get(&["file"]) {
+                Some(f) => !f
+                    .trim()
                     .trim_matches('\'')
                     .to_ascii_lowercase()
-                    .ends_with("blank.car")
-            }) || s.block.get(&["health"]).is_some_and(|v| c_atoi(v) > 0));
+                    .ends_with("blank.car"),
+                None => s.block.get(&["health"]).is_some_and(|v| c_atoi(v) > 0),
+            };
         if own {
             let num = |tag: &str| {
                 header
@@ -851,6 +857,37 @@ mod tests {
         // Not picked: stays the placeholder, as before.
         let off = per_map_hunt(1, 0);
         assert_eq!(off.res.characters[1].health, Some(0));
+    }
+
+    #[test]
+    fn a_placeholder_whose_only_map_block_names_a_placeholder_stays_on_its_own_file() {
+        // Fallen Kings' `?` animal: `blank.car`, and one `overwrite area9`
+        // (no hunt map) with a missing placeholder path and a health.
+        let res = ResTxt::parse(
+            "spawntable {\n spawngroup {\n  spawnmax = 4\n }\n}\n\
+             characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n name = '?'\n file = 'blank.car'\n ai = 17\n callNo = -5 1\n health = 0\n\
+             overwrite area9 {\n  file = 'MISSING/x.car'\n  health = 20\n }\n}\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let h = Hunt {
+            area: Some(1),
+            time: 1,
+            picked: c2_formats::bits::Bits::bit(1),
+        };
+        let m = read_picked_anywhere(&res, &h, &[]);
+        assert_eq!(m.res.characters[1].file.as_deref(), Some("blank.car"));
+        // The same block naming no file still counts for its health.
+        let res = ResTxt::parse(
+            "spawntable {\n spawngroup {\n  spawnmax = 4\n }\n}\n\
+             characters {\n{\n name = 'Hunter'\n ai = 0\n}\n\
+             {\n name = '?'\n file = 'blank.car'\n ai = 17\n callNo = -5 1\n health = 0\n\
+             overwrite area3 {\n  file = 'blank.car'\n  health = 20\n }\n}\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let m = read_picked_anywhere(&res, &h, &[]);
+        assert_eq!(m.res.characters[1].file.as_deref(), Some("blank.car"));
+        assert_eq!(m.res.characters[1].health, Some(0));
     }
 
     #[test]

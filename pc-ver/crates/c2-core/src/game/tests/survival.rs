@@ -420,6 +420,62 @@ fn stock_five(hunt: &mut Hunt, car: &Car) {
     }
 }
 
+/// Ice Age's five stock animals, the ones that stand in for Carnivores 2's.
+fn ice_age_five(hunt: &mut Hunt, car: &Car) {
+    for (name, file, ai_id) in [
+        ("Wooly rhinoceros", "rhino.car", ai::CHASM),
+        ("Smilodon", "smilo.car", ai::ALLO),
+        ("Wolf", "wolf.car", ai::VELO),
+        ("Bear", "bear.car", ai::SPINO),
+        ("Diatryma", "diatr.car", ai::CERAT),
+    ] {
+        let mut i = info(ai_id);
+        i.name = name.into();
+        i.file = file.into();
+        let mut sp = Species::new(i, car);
+        sp.hunt_price = Some(10);
+        hunt.herd.species.push(sp);
+    }
+}
+
+#[test]
+fn classic_survival_sends_ice_age_stand_ins_only_where_the_animal_is_missing() {
+    // Ice Age: no Carnivores 2 animal, so the built-in list is the stand-ins'.
+    let (_, mut ice, car) = setup(false);
+    ice_age_five(&mut ice, &car);
+    let o = SurvivalOptions::pick(&ice, SurvivalKind::Classic, 8);
+    assert!(o.budget_ready(), "Classic offered implies a script");
+    assert_eq!(o.script.len(), 20);
+    // Wave 1 is two Chasmosaurus: two rhinoceroses.
+    assert_eq!(o.script[0], [2, 2]);
+    // Wave 5: two Chasmosaurus, Allosaurus, Velociraptor.
+    assert_eq!(o.script[4], [2, 2, 3, 4]);
+    // Stock Carnivores 2 resolves by name, as before.
+    let (_, mut c2, car) = setup(false);
+    stock_five(&mut c2, &car);
+    let o = SurvivalOptions::pick(&c2, SurvivalKind::Classic, 8);
+    assert_eq!(o.script[0], [2, 2]);
+    assert_eq!(o.script[4], [2, 2, 3, 4]);
+    // A pack with only some of the Carnivores 2 animals keeps those and
+    // takes a stand-in just for the missing one.
+    let (_, mut mixed, car) = setup(false);
+    stock_five(&mut mixed, &car);
+    mixed.herd.species.truncate(4);
+    ice_age_five(&mut mixed, &car);
+    let o = SurvivalOptions::pick(&mixed, SurvivalKind::Classic, 8);
+    // Spinosaurus is missing: the bear (index 7).
+    assert_eq!(o.script[8], [2, 3, 3, 7]);
+    // Neither the animal nor its stand-in: still nothing, still not ready.
+    let (_, mut none, car) = setup(false);
+    let mut i = info(ai::TREX);
+    (i.name, i.file) = ("T-Rex".into(), "tirex.car".into());
+    let mut sp = Species::new(i, &car);
+    sp.hunt_price = Some(10);
+    none.herd.species.push(sp);
+    let o = SurvivalOptions::pick(&none, SurvivalKind::Classic, 8);
+    assert!(o.script.is_empty() && !o.budget_ready());
+}
+
 #[test]
 fn the_fixed_wave_list_comes_in_order_and_its_bodies_sink_away() {
     let (area, mut hunt, car) = setup(false);

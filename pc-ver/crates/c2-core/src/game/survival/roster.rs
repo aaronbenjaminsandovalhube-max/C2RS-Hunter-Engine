@@ -4,6 +4,7 @@ use super::script::{self, WaveSetup};
 use super::{Arena, SurvivalKind, SurvivalOptions, WaveList};
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
+use c2_formats::mobile_arcade::STAND_INS;
 use c2_formats::rules::{SurvivalAnimals, SurvivalWaves};
 
 use crate::{
@@ -158,11 +159,24 @@ impl SurvivalOptions {
                         &builtin
                     }
                 };
-                let find = |name: &str| {
+                // The built-in list names Carnivores 2 animals. A roster
+                // that lacks one (Ice Age) sends its stand-in instead; a
+                // roster that has the animal never uses one. A custom list
+                // names its animals itself.
+                let stand_ins = setup.script.is_none() || classic;
+                let by_name = |name: &str| {
                     roster.iter().map(|&(i, _)| i).find(|&i| {
                         species
                             .get(i)
                             .is_some_and(|sp| sp.info.name.trim().eq_ignore_ascii_case(name))
+                    })
+                };
+                let find = |name: &str| {
+                    by_name(name).or_else(|| {
+                        let (_, to) = STAND_INS
+                            .iter()
+                            .find(|(from, _)| stand_ins && from.eq_ignore_ascii_case(name))?;
+                        by_name(to)
                     })
                 };
                 let mut unknown = Vec::new();

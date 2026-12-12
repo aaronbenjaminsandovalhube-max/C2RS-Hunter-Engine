@@ -12,6 +12,13 @@
   with `hunt.rules`, `player.addCredits`, creature fights and teams (on C2RS's predation), and writable species
   fields; unloading the scripts undoes their changes, in a running hunt too. The conformance test
   `core_hunt_info` runs in CI.
+- Script mods: the rest of script API 1, so every function, field, method and event of it is there: the weather
+  (presets and fades, rain, snow, fog, the cloud cover, lightning and thunder, `world.weather`, `world.wind`), the
+  HUD's parts and the hunt's menu, sounds (a mod's own WAV files and the game's, ambience), keys and the `key`
+  event, `game.timeScale`, `game.project` and `game.edition()`, and the creature, species and world parts that
+  need the renderer or the AI (tints, the follow camera, a creature's own speed and senses, tame creatures, script
+  control, jumps, roars, bites, species speeds and calls, `world.trace`, `world.frozen` ...). The conformance tests
+  `core_weather` and `core_misc` run in CI.
 
 ## 0.10.1 — 2026-12-11
 

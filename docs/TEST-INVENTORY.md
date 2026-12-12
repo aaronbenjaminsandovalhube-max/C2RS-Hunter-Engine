@@ -16,7 +16,7 @@ emulators and no Wine. "Audit" is `tools/regression_audit.py` with the steps of
 | PC workspace tests | `cargo test --locked --workspace --all-features` (`pc-ver`) | ALSA and udev headers; some tests draw off screen | Linux; Windows runs them without `--all-features` | Yes |
 | Portable core | `cargo test --locked -p c2-core --no-default-features --features portable-hunt` (`pc-ver`) | – | Yes | Yes |
 | Portable loader | the same with `portable-load` | – | Yes | No |
-| Script conformance | `cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/NAME GAME [--hunt]` (`pc-ver`): `core_basics`, `core_hunt` and `core_hunt_info` (`--hunt` for the last two) | A game, or `--synthetic` for a made-up one | Yes, `--synthetic` | No |
+| Script conformance | `cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/NAME GAME [--hunt]` (`pc-ver`): `core_basics`, `core_hunt`, `core_hunt_info`, `core_weather` and `core_misc` (`--hunt` for the second to the fourth) | A game, or `--synthetic` for a made-up one | Yes, `--synthetic` | No |
 | 3DS cooker and app logic | `cargo +stable test --locked -p c2-cook` (`3ds-ver`) | – | Yes | Yes |
 | Android host | `cargo test --locked` (`android-ver`) | ALSA and udev headers; no SDK or NDK | Yes | No |
 | Wii U portable C | `cc -std=c11 -UNDEBUG tests/NAME_test.c -lm` (`wiiu-ver/perf-probe`), 7 files | C compiler | Yes | Yes, also the legacy upload build |

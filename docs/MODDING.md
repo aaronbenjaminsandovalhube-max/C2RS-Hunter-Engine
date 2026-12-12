@@ -281,10 +281,11 @@ script mod no Lua runs.
 - Positions and headings are in the shared world frame: `x` from 0 to 262144, `z` from 0 to -262144,
   128 units to a metre, yaw in degrees with 0 along -z and 90 along +x.
 - Species ids are the game's `_RES.TXT` names in its namespace: `c2:t-rex`, `c2:velociraptor` (Ice
-  Age: `iapc:`); bare names work too. `world.species()` lists them. `game.id()` is `c2`, `iceage-pc`
-  or `dinohunter-apk`.
+  Age: `iapc:`); bare names work too. `world.species()` lists them. `game.id()` is `c2`, `iceage-pc`,
+  `dinohunter-apk` or `iceage-apk` (the mobile games, built from an APK); `game.edition()` is
+  `classic` (the HD edition's is `hd`).
 - `mod.json`'s `games` is shown in the log but not enforced. `"api": N` (the HD edition's API
-  numbers) runs up to 7; `"api": {"script": N}` up to 1.
+  numbers) runs up to 8; `"api": {"script": N}` up to 1.
 - Each mod keeps its data in a folder of its own, `moddata/<id>/` in the data directory: `save.json`
   (`mod.save`), `settings.json` (`mod.setting`) and `data/` (`mod.writeData`): at most 16 MB a file,
   and 64 MB and 1000 files in `data/`. The mod id is its folder's name, with anything but letters,
@@ -310,7 +311,13 @@ How C2RS's rules meet the API:
 - The game counts health and points in whole numbers, so `player.maxHealth(n)` and a species'
   `health` go up to 1,000,000, `scaleMin` and `scaleRange` to 100, and a kill is worth at most
   1,000,000 points either way (a `trophy` handler's `points` too). `hunt.balance` and `hunt.rules`
-  take finite numbers only.
+  take finite numbers only, and so do creature and species fields. Other values are held in range
+  as they reach the game: fog distances to 1,000,000 units, strike points and sound positions within
+  four map widths, radii, carry heights and the follow camera's distance within one, HUD offsets to
+  100,000 pixels, a creature's sense factors to 100, its bleeding to an hour and a skid to a minute.
+- Unloading or reloading also takes back a hunt's creatures from script control (their speed,
+  senses, `tame`, `ai = false`), `world.invisible` and `world.frozen`, a locked wind, the weather,
+  hidden or moved HUD parts, the ambient sounds' volume and the game's speed.
 - `player.addCredits(n)` returns the new total, or false where there are no credits to change (the
   settings over a hunt: that save is the hunt's).
 - A kill scores at once, as in the original: `trophy` fires then (its `points` are the credits) and
@@ -328,12 +335,44 @@ How C2RS's rules meet the API:
   `scaleMin`, `scaleRange`, `dangerous`, `radar`, `scannable`) act on the hunt's species; `huntable`
   and `flyer` follow the species' AI.
 
-So far: the globals (`print`, `require`, `load`, `on`, `inspect`, `class`, `collectgarbage`) and the
-extras of `math`, `string` and `table`; `events`, `timer`, `json`, `mod`, `mods`, most of `game`,
-`player`, `hunt` with `hunt.rules`, most of `world` (with `fights`, `clearTeams` and `god`), most of
-creature handles and species handles; every core event but `key`. Not yet: `hud`, `sound`, `keys`,
-`weather`, and the creature and species parts that need the renderer or new AI (`tint`, `c:screen`,
-`c:roar`, `c:jump`, animation names, trophy poses ...).
+- The weather belongs to the hunt's map, and nothing changes until a script calls `weather.*`.
+  The presets are made from the map's own sky, so a night map stays a night map; fades and random
+  lightning count game time. C2RS's maps have no fog distances of their own: the map's `fogStart`
+  and `fogEnd` are where the view's fog is (VIEW RANGE), `viewDistance` how far it draws. C2RS has
+  no sun colour: the map's `sunColor` is a light by the time of day, and `sunColor`, `shadowColor`,
+  `skyPlaneColor` and `cloudsSpeed` act as factors on the game's own lighting, creature shadows,
+  sky and clouds. Rain, snow, the cloud cover, bolts and thunder are drawn and heard for scripts
+  only; a mod's `rain.wav` and `thunder.wav` replace the sounds the game makes for them. A fog
+  volume made poisonous hurts as the map's own do. The wind has no target in C2RS (`targetYaw`
+  and `targetSpeed` are where it is), and `world.wind.locked` lasts for the hunt.
+- `hud` knows the HD edition's parts (`menu`, `health`, `ammo`, `credits`, `compass`, `trophy`,
+  `survive`, `evacuation`, `keyhints`, `binoculars`) and C2RS's own (`wind`, `map`, `call`,
+  `crosshair`, `breath`, `kill`, `hardcore`, `touch`, `lights`); `hud.elements()` lists them.
+  `credits` has no part here. `hud.openMenu()` opens the exit prompt, as Esc does.
+- `sound.play("x.wav")` finds the file by name in the mod's folder (any subfolder), then in the
+  other script mods', then among the game's `HUNTDAT/SOUNDFX`; 8- or 16-bit PCM WAV files.
+  `sound.ambience` changes the area's ambient loop and its random sounds only.
+- Keys have SDL's names (`A`, `F5`, `Space`, `Return`, `Left Shift`, `Keypad 0`, `Up`). Scripts
+  see a key before the game: one a `key` handler cancels, or that a `keys.bind` function takes
+  (anything but `return false`), the game does not see until it is released. Controller buttons
+  do not come as keys. `keys.binding` gives the player's keys for `forward`, `back`, `left`,
+  `right`, `run`, `jump`, `fire`, `binoculars`, `weapon`, `call`, `map`, `zoom`, `slot1`-`slot6`,
+  and C2RS's `strafe`, `crouch` and `nextcall`.
+- `game.timeScale` speeds up or slows the hunt (and its game-time timers), not the menus. C2RS
+  has no table of its texts: `game.text` returns what scripts set with `game.setText`, and the
+  screen keeps the game's own.
+- Creatures: `speed`, `moveSpeed`, `turnSpeed`, `animSpeed`, `sight`, `smell`, `hearing`, `tame`
+  and `ai = false` change what C2RS's AI does for that creature; `tint`, `visible`,
+  `cameraDistance`, `c:follow` and `c:screen` come from the drawing; `fightMode` is predation's
+  (`attack`, `charge`, `flee`); `locked` is always false. Species fields C2RS has no use for
+  (`bloodColor`, `trophyPose`, `animSets`, `hunterModel`, `charge`, `chargeWhen`) are kept and
+  read back; the T-Rex AI keeps its own speeds.
+- `world.trace` inside a tick event (`hit` ...) sees the ground, water and objects, not the
+  creatures. `world.randomPoint` with a `zone` finds nothing (C2RS has no zones).
+
+All of script API 1 is there: every function, field, method and event of
+`crates/c2-script/conformance/script-api-1.json`, which `cargo test -p c2-script api_coverage`
+checks.
 
 A conformance test (a script mod that prints `TEST PASS` / `TEST FAIL` lines and then `TEST DONE`)
 runs headless, alone and with a fresh save folder, from the main menu or (`--hunt`) in a hunt on the

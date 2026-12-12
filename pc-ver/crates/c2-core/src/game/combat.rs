@@ -341,7 +341,7 @@ impl Hunt {
                 && self.rules.flyer_credits != 0
                 && crate::dino::mee::is_flyer(self.herd.chars[index].ai)
             {
-                self.room.score += self.rules.flyer_credits;
+                self.room.score = self.room.score.saturating_add(self.rules.flyer_credits);
             }
             if self.survival.is_some() || self.herd.chars[index].wave > 0 {
                 // Survival populations are controlled exclusively by waves.

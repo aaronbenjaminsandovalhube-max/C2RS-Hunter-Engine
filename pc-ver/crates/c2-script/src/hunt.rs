@@ -243,6 +243,12 @@ fn hunt(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
                     Value::Nil => s.host(move |h| field.get(&h.game_rules()))?,
                     other => f64::from_lua(other, lua)?,
                 };
+                if !value.is_finite() {
+                    return Err(script_error(
+                        lua,
+                        format!("hunt.balance({key}, value): a finite number"),
+                    ));
+                }
                 s.host(move |h| {
                     let mut r = h.rules();
                     field.set(&mut r, value);

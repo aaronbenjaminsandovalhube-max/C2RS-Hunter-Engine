@@ -12,6 +12,13 @@ use crate::host::{
 };
 use crate::runtime::{script_error, Kill, Shared};
 
+/// The most health a script may give the hunter (`player.maxHealth`) or a
+/// species: the game counts health in whole numbers (the hunter's in
+/// thousandths), and its sums must stay in range.
+pub(crate) const MAX_HEALTH: f64 = 1_000_000.0;
+/// The largest `scaleMin` and `scaleRange` (in thousandths in the game).
+pub(crate) const MAX_SCALE: f64 = 100.0;
+
 pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, env: &Table) -> mlua::Result<()> {
     env.raw_set("player", player(lua, sh)?)?;
     env.raw_set("world", world(lua, sh)?)?;
@@ -97,7 +104,7 @@ fn player(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
                 if !(n.is_finite() && n > 0.0) {
                     return Err(script_error(lua, "player.maxHealth(n): n above 0"));
                 }
-                s.host(move |h| h.set_max_health(n))?;
+                s.host(move |h| h.set_max_health(n.min(MAX_HEALTH)))?;
             }
             s.host(|h| h.player().map_or(128.0, |p| p.max_health))
         })?,
@@ -1197,7 +1204,7 @@ impl UserData for SpeciesRef {
                     }
                 };
                 let change = match key.as_str() {
-                    "health" => SpeciesChange::Health(num()?.max(1.0)),
+                    "health" => SpeciesChange::Health(num()?.clamp(1.0, MAX_HEALTH)),
                     "mass" => SpeciesChange::Mass(num()?.max(0.0)),
                     "size" => SpeciesChange::Size(num()?.max(0.0)),
                     "radius" => SpeciesChange::Radius(num()?.max(0.0)),
@@ -1205,8 +1212,8 @@ impl UserData for SpeciesRef {
                     "smell" => SpeciesChange::Smell(num()?.max(0.01)),
                     "sight" => SpeciesChange::Sight(num()?.max(0.01)),
                     "hearing" => SpeciesChange::Hearing(num()?.max(0.0)),
-                    "scaleMin" => SpeciesChange::ScaleMin(num()?.max(0.01)),
-                    "scaleRange" => SpeciesChange::ScaleRange(num()?.max(0.0)),
+                    "scaleMin" => SpeciesChange::ScaleMin(num()?.clamp(0.01, MAX_SCALE)),
+                    "scaleRange" => SpeciesChange::ScaleRange(num()?.clamp(0.0, MAX_SCALE)),
                     "dangerous" | "huntable" | "flyer" => {
                         let Value::Boolean(b) = value else {
                             return Err(script_error(

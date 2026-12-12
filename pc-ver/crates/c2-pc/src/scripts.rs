@@ -485,7 +485,9 @@ impl Host for MenuHost<'_> {
 
     fn add_credits(&mut self, n: i64) -> Option<i64> {
         let c = self.credits.as_deref_mut()?;
-        let after = (i64::from(*c) + n).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+        let after = i64::from(*c)
+            .saturating_add(n)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX));
         *c = after as i32;
         self.changed = true;
         Some(after)

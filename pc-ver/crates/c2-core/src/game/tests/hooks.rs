@@ -130,6 +130,25 @@ fn a_kills_points_are_what_the_trophy_hook_says() {
 }
 
 #[test]
+fn huge_points_and_full_health_saturate() {
+    let (area, mut h, car) = setup(true);
+    hook(&mut h, &[], |hook| {
+        if let Hook::Trophy { points, .. } = hook {
+            *points = i32::MAX;
+        }
+    });
+    h.room.score = 10;
+    draw_and_fire(&mut h, &area, &car, &mut Vec::new());
+    assert_eq!(h.room.score, i32::MAX);
+    // Full health as high as it goes: regeneration stops there.
+    h.rules.max_health = i32::MAX;
+    h.health = i32::MAX - 1;
+    let cars = [Some(&car), Some(&car)];
+    h.tick(&area, &cars, &HuntInput::default(), 10, &mut Vec::new());
+    assert_eq!(h.health, i32::MAX);
+}
+
+#[test]
 fn a_cancelled_weapon_change_keeps_the_weapon_away() {
     let (area, mut h, car) = setup(false);
     hook(&mut h, &["weapon_change"], |_| {});

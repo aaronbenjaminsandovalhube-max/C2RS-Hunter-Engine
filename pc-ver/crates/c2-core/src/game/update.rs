@@ -43,7 +43,8 @@ impl Hunt {
         // ProcessSyncro: health recovers 4 per ms while alive.
         if self.health > 0 {
             let full = self.rules.max_health;
-            self.health = (self.health + dt * super::scuba::HEALTH_REGEN).min(full);
+            let regen = dt * super::scuba::HEALTH_REGEN;
+            self.health = self.health.saturating_add(regen).min(full);
         }
 
         if let Some(d) = self.death {

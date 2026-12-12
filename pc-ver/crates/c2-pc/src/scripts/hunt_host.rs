@@ -180,7 +180,8 @@ pub(super) fn core_rules(r: &mut HuntRules, old: &Rules, new: &Rules) {
         r.tranq_k = k(new.bonus_tranquilizer);
     }
     if new.bonus_no_radar != old.bonus_no_radar {
-        r.radar_k = 1.0 / k(new.bonus_no_radar).max(f32::MIN_POSITIVE);
+        // At -99 % at least: the radar's factor stays at 100 at most.
+        r.radar_k = 1.0 / k(new.bonus_no_radar.max(-99.0));
     }
 }
 
@@ -984,7 +985,7 @@ impl Host for HuntHost<'_> {
         let ms = |s: f64| (s * 1000.0).round().min(f64::from(i32::MAX)) as i32;
         match change {
             HuntChange::Credits(n) => {
-                h.room.score = clamp(i64::from(self.census.credits_base) + n);
+                h.room.score = clamp(i64::from(self.census.credits_base).saturating_add(n));
             }
             HuntChange::RelocateCooldown(s) => h.teleport.cooldown = ms(s),
             HuntChange::Resupplies(n) => self.census.resupplies = n,
@@ -1033,9 +1034,12 @@ impl Host for HuntHost<'_> {
 
     fn add_credits(&mut self, n: i64) -> Option<i64> {
         let room = &mut self.hunt.room;
-        let score = (i64::from(room.score) + n).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+        let score = i64::from(room.score)
+            .saturating_add(n)
+            .clamp(i64::from(i32::MIN), i64::from(i32::MAX));
         // Not this hunt's credits: the base moves along.
-        self.census.credits_base += score as i32 - room.score;
+        let moved = (score as i32).saturating_sub(room.score);
+        self.census.credits_base = self.census.credits_base.saturating_add(moved);
         room.score = score as i32;
         Some(score)
     }
@@ -1210,5 +1214,10 @@ mod tests {
         core_rules(&mut r, &before, &more);
         let after = api_rules(&r, 1.0, &extra);
         assert!((after.bonus_no_radar - more.bonus_no_radar).abs() < 1e-3);
+        // A kill without the radar worth nothing: held at -99 %.
+        let mut none = after;
+        none.bonus_no_radar = -100.0;
+        core_rules(&mut r, &after, &none);
+        assert!((r.radar_k - 100.0).abs() < 1e-3, "{}", r.radar_k);
     }
 }

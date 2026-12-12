@@ -56,6 +56,8 @@ struct Fake {
     credits: i64,
     hunt_credits: i64,
     rules: Option<Rules>,
+    /// `player.maxHealth` and species writes, as the game got them.
+    edits: Vec<String>,
 }
 
 impl Fake {
@@ -168,6 +170,14 @@ impl Host for Fake {
     }
     fn set_rules(&mut self, rules: Rules) {
         self.rules = Some(rules);
+    }
+    fn set_max_health(&mut self, health: f64) -> bool {
+        self.edits.push(format!("maxHealth {health}"));
+        true
+    }
+    fn set_species(&mut self, i: usize, change: SpeciesChange) -> bool {
+        self.edits.push(format!("{i} {change:?}"));
+        true
     }
     fn change_creature(&mut self, id: u32, change: CreatureChange) -> bool {
         let Some(i) = self.creatures.iter().position(|c| c.id == id) else {
@@ -601,6 +611,51 @@ fn tick_events_change_what_happens_and_cancel_it() {
     let t = texts(&rt.take_lines());
     assert_eq!(t[0], "hit c2:t-rex 0 4.0 false");
     assert_eq!(t[2], "death environment nil");
+}
+
+#[test]
+fn huge_values_stay_in_the_games_range() {
+    let s = Scratch::new("huge-values");
+    let m = s.add_mod(
+        "t",
+        &[(
+            "main.lua",
+            r#"
+            on("hunt_start", function()
+              player.maxHealth(1e7)
+              local sp = world.species("c2:moshops")
+              sp.health = 1e10
+              sp.scaleMin = 1e7
+              sp.scaleRange = 1e7
+              print(pcall(hunt.balance, "SCORE_BONUS_NO_RADAR", 0/0))
+              print(pcall(hunt.balance, "SCORE_BONUS_NO_RADAR", math.huge))
+            end)
+            "#,
+        )],
+    );
+    let mut rt = runtime(&s, vec![m]);
+    let mut game = Fake::hunt();
+    rt.start(&mut game);
+    rt.new_hunt(&mut game, 1);
+    rt.hunt_start(&mut game);
+    assert_eq!(
+        game.edits,
+        [
+            "maxHealth 1000000",
+            "0 Health(1000000.0)",
+            "0 ScaleMin(100.0)",
+            "0 ScaleRange(100.0)"
+        ]
+    );
+    let t = texts(&rt.take_lines());
+    assert_eq!(t.len(), 2, "{t:?}");
+    for line in &t {
+        assert!(
+            line.starts_with("false") && line.contains("finite"),
+            "{t:?}"
+        );
+    }
+    assert_eq!(game.rules, None, "no balance was set");
 }
 
 #[test]

@@ -175,7 +175,7 @@ impl Hunt {
                 points = p;
             }
         }
-        self.room.score += points;
+        self.room.score = self.room.score.saturating_add(points);
         let p = &self.player;
         let range = ((pos[0] - p.x).powi(2) + (pos[1] - p.y).powi(2) + (pos[2] - p.z).powi(2))
             .sqrt()

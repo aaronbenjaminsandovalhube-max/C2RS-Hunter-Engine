@@ -659,7 +659,9 @@ impl Predators {
     /// Lands a strike the hunt held for its hooks ([`Self::held`]):
     /// `damage` of the victim's health, all of it a kill as without hooks;
     /// `None` when a hook called it off. Short of a kill, the attacker
-    /// rests as after one.
+    /// rests as after one. Whether it killed: a strike that can no longer
+    /// land (a hook killed the attacker or the victim, or turned the
+    /// attacker away) kills nothing.
     #[allow(clippy::too_many_arguments)]
     pub fn land(
         &self,
@@ -669,13 +671,13 @@ impl Predators {
         species: &[Species],
         area: &Area,
         damage: Option<i32>,
-    ) {
+    ) -> bool {
         if !Self::can_land(i, j, chars) {
-            return;
+            return false;
         }
         if damage.is_some_and(|d| d >= chars[j].health) {
             self.strike(i, j, chars, species, area);
-            return;
+            return true;
         }
         if let Some(d) = damage {
             chars[j].health -= d.max(0);
@@ -686,6 +688,7 @@ impl Predators {
             _ => HUNT_REST_MS,
         };
         c.predation.goal = Goal::None;
+        false
     }
 }
 

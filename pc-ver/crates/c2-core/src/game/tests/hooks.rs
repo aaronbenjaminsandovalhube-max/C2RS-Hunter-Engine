@@ -204,11 +204,19 @@ fn a_second_held_bite_at_a_victim_already_dead_goes_unheard() {
     // The first bite kills; the second can no longer land.
     assert_eq!(
         *heard.borrow(),
-        [Hook::CreatureDamage {
-            index: 2,
-            attacker: 0,
-            damage: health as f32
-        }]
+        [
+            Hook::CreatureDamage {
+                index: 2,
+                attacker: 0,
+                damage: health as f32
+            },
+            Hook::CreatureKill {
+                index: 2,
+                attacker: 0,
+                health,
+                struck: true
+            }
+        ]
     );
     assert_eq!(h.herd.chars[2].health, 0);
     assert!(h.herd.chars[2].predation.killed_by_animal);
@@ -226,11 +234,19 @@ fn a_held_bite_of_an_attacker_killed_first_goes_unheard() {
     h.land_strikes(&area);
     assert_eq!(
         *heard.borrow(),
-        [Hook::CreatureDamage {
-            index: 1,
-            attacker: 0,
-            damage: health as f32
-        }]
+        [
+            Hook::CreatureDamage {
+                index: 1,
+                attacker: 0,
+                damage: health as f32
+            },
+            Hook::CreatureKill {
+                index: 1,
+                attacker: 0,
+                health,
+                struck: true
+            }
+        ]
     );
     assert_eq!(h.herd.chars[1].health, 0);
     assert!(
@@ -249,8 +265,49 @@ fn kills_that_landed_at_once_are_heard_after_the_step() {
         [Hook::CreatureKill {
             index: 2,
             attacker: 0,
-            health: 40
+            health: 40,
+            struck: false
         }]
     );
     assert_eq!(h.herd.predation.as_deref().unwrap().landed, None);
+}
+
+/// Hooks whose `creature_damage` handler kills the attacker.
+struct KillsTheAttacker(Rc<RefCell<Vec<Hook>>>);
+
+impl Hooks for KillsTheAttacker {
+    fn wants(&self, _: &str) -> bool {
+        true
+    }
+
+    fn run(&mut self, hunt: &mut Hunt, _: &Area, hook: &mut Hook) -> bool {
+        self.0.borrow_mut().push(*hook);
+        if let Hook::CreatureDamage { attacker, .. } = *hook {
+            hunt.herd.chars[attacker].health = 0;
+        }
+        false
+    }
+}
+
+#[test]
+fn a_held_bite_counts_as_a_kill_only_once_it_lands() {
+    use crate::dino::predation::Goal;
+    let (area, mut h, _) = predation_hunt();
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    h.hooks = Some(Box::new(KillsTheAttacker(Rc::clone(&heard))));
+    let health = h.herd.chars[2].health;
+    h.herd.chars[0].predation.goal = Goal::Hunt(2);
+    h.herd.predation.as_deref_mut().unwrap().held = Some(vec![(0, 2)]);
+    h.land_strikes(&area);
+    // The handler killed the attacker: the bite never lands, and no kill
+    // is heard.
+    assert_eq!(
+        *heard.borrow(),
+        [Hook::CreatureDamage {
+            index: 2,
+            attacker: 0,
+            damage: health as f32
+        }]
+    );
+    assert_eq!(h.herd.chars[2].health, health);
 }

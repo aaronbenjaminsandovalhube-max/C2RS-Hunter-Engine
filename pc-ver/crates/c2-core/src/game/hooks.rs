@@ -36,14 +36,17 @@ pub enum Hook {
         attacker: usize,
         damage: f32,
     },
-    /// Character `attacker` killed character `index` in the herd's step
-    /// (predation, while nothing hooks `creature_damage`), which had
-    /// `health`. Heard after the step, for the frontend's counts: nothing
-    /// to change, and no script event.
+    /// Character `attacker` killed character `index`, which had `health`:
+    /// in the herd's step (predation, while nothing hooks
+    /// `creature_damage`), or with a held strike that landed (`struck`:
+    /// its `creature_damage` came first, with the damage). Heard after the
+    /// step, for the frontend's counts, which count a kill here only:
+    /// nothing to change, and no script event.
     CreatureKill {
         index: usize,
         attacker: usize,
         health: i32,
+        struck: bool,
     },
     /// The hunter loses `amount` health ([`super::MAX_HEALTH`] is full) this
     /// tick. Writable: `amount`.
@@ -110,8 +113,9 @@ impl Hunt {
     /// After the herd's step: the hooks hear of the kills predation
     /// landed at once, and land the strikes it held for them, each after
     /// its `creature_damage` (a kill bite's damage is all the victim's
-    /// health). A held strike that can no longer land (one before it
-    /// killed its victim or its attacker) goes unheard.
+    /// health), and of each kill one of them made (`CreatureKill`). A held
+    /// strike that can no longer land (one before it killed its victim or
+    /// its attacker) goes unheard.
     pub(super) fn land_strikes(&mut self, area: &Area) {
         let Some(p) = self.herd.predation.as_deref_mut() else {
             return;
@@ -122,6 +126,7 @@ impl Hunt {
                 index,
                 attacker,
                 health,
+                struck: false,
             };
             self.hook(area, &mut hook);
         }
@@ -129,19 +134,31 @@ impl Hunt {
             if !Predators::can_land(attacker, index, &self.herd.chars) {
                 continue;
             }
+            let health = self.herd.chars[index].health;
             let mut hook = Hook::CreatureDamage {
                 index,
                 attacker,
-                damage: self.herd.chars[index].health as f32,
+                damage: health as f32,
             };
             let cancelled = self.hook(area, &mut hook);
             let damage = match hook {
                 Hook::CreatureDamage { damage, .. } if !cancelled => Some(damage as i32),
                 _ => None,
             };
-            if let Some(p) = self.herd.predation.as_deref() {
-                let (chars, species) = (&mut self.herd.chars, &self.herd.species);
-                p.land(attacker, index, chars, species, area, damage);
+            let Some(p) = self.herd.predation.as_deref() else {
+                continue;
+            };
+            let (chars, species) = (&mut self.herd.chars, &self.herd.species);
+            // A kill counts once it has landed: a hook may have killed
+            // either of them, or turned the attacker away.
+            if p.land(attacker, index, chars, species, area, damage) {
+                let mut hook = Hook::CreatureKill {
+                    index,
+                    attacker,
+                    health,
+                    struck: true,
+                };
+                self.hook(area, &mut hook);
             }
         }
     }

@@ -330,7 +330,9 @@ How C2RS's rules meet the API:
   aside. Creatures of two teams (`c.team`) fight whatever their species, also on a map with one
   species. A kill bite is `creature_damage` with all the victim's health; less leaves it alive.
   While no script listens for `creature_damage` and no creature has armor, bites land in the herd's
-  step as without scripts (the kills are still counted). A creature cannot target itself.
+  step as without scripts (the kills are still counted). A creature cannot target itself. A bite's
+  kill counts (`c.kills`, the `kill` event's killer) once it has landed: a `creature_damage` handler
+  that kills the attacker, turns it away or turns fights off leaves the victim alive and no kill.
 - Species writes (`health`, `mass`, `size`, `radius`, `score`, `smell`, `sight`, `hearing`,
   `scaleMin`, `scaleRange`, `dangerous`, `radar`, `scannable`) act on the hunt's species; `huntable`
   and `flyer` follow the species' AI.

@@ -256,6 +256,77 @@ mod tests {
     }
 
     #[test]
+    fn a_fight_kill_counts_only_once_it_has_landed() {
+        use c2_core::game::Hook;
+        let scratch = crate::test_support::Scratch::new("script-fight-kill");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("fight");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        // The first animal's bite is answered by its death.
+        let main = r#"
+            on("creature_damage", function(e)
+              if e.attacker.index == 0 then e.attacker:die() end
+            end)
+            on("kill", function(e) print("kill", e.creature.index, e.killer and e.killer.index) end)
+            on("frame", function()
+              local a, b = world.get(0), world.get(2)
+              if not done then
+                print("counts", a.kills, b.kills, b.damageDealt, world.get(3).damageTaken)
+                done = true
+              end
+            end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(&[m], &game, &data, Output::Print).unwrap();
+        let mut h = HeadlessHunt::load(&game, 1).unwrap();
+        let mut message = None;
+        s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &[], &mut message);
+        let mut hooks = h.hunt.hooks.take().expect("the hunt's hooks");
+        let (hunt, area) = (&mut h.hunt, &h.game.area);
+        let health = |hunt: &Hunt, i: usize| hunt.herd.chars[i].health;
+        // A kill bite whose handler kills the attacker: it never lands, so
+        // the hunt hears no kill of it.
+        let mut bite = Hook::CreatureDamage {
+            index: 1,
+            attacker: 0,
+            damage: health(hunt, 1) as f32,
+        };
+        assert!(!hooks.run(hunt, area, &mut bite));
+        // A kill bite that lands: its damage at `creature_damage`, its
+        // kill once.
+        let full = health(hunt, 3);
+        let mut bite = Hook::CreatureDamage {
+            index: 3,
+            attacker: 2,
+            damage: full as f32,
+        };
+        assert!(!hooks.run(hunt, area, &mut bite));
+        let mut kill = Hook::CreatureKill {
+            index: 3,
+            attacker: 2,
+            health: full,
+            struck: true,
+        };
+        assert!(!hooks.run(hunt, area, &mut kill));
+        h.hunt.hooks = Some(hooks);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &[], &mut message);
+        s.hunt_frame(&mut h.hunt, &h.game.area, &[], 0.01, &mut message);
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        let dealt = f64::from(full);
+        assert_eq!(
+            t,
+            [
+                "kill 0 nil".to_string(),
+                format!("counts 0 1 {dealt:?} {dealt:?}")
+            ]
+        );
+    }
+
+    #[test]
     fn the_hunts_tick_reaches_the_scripts_through_its_hooks() {
         use c2_core::game::{Harm, Hook};
         let scratch = crate::test_support::Scratch::new("script-hooks");

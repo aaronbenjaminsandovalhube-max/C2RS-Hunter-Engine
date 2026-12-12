@@ -65,7 +65,6 @@ pub(in crate::scripts) fn run_hook(
             damage,
         } => {
             let (id, by) = (host.uid(index), host.uid(attacker));
-            let health = host.hunt.herd.chars[index].health;
             let armor = host.census.armor.get(&id).copied().unwrap_or(1.0);
             let mut ev = TickEvent::CreatureDamage {
                 creature: id,
@@ -79,9 +78,10 @@ pub(in crate::scripts) fn run_hook(
             if let Hook::CreatureDamage { damage, .. } = hook {
                 *damage = d as f32;
             }
+            // Its damage; a kill counts once the strike has landed
+            // (`CreatureKill`), as a handler may kill either of them.
             if !cancelled {
-                host.census
-                    .fought(by, id, d, health > 0 && d >= f64::from(health));
+                host.census.fought(by, id, d, false);
             }
             cancelled
         }
@@ -89,9 +89,12 @@ pub(in crate::scripts) fn run_hook(
             index,
             attacker,
             health,
+            struck,
         } => {
             let (id, by) = (host.uid(index), host.uid(attacker));
-            host.census.fought(by, id, f64::from(health), true);
+            // A struck kill's damage was counted at its `creature_damage`.
+            let damage = if struck { 0.0 } else { f64::from(health) };
+            host.census.fought(by, id, damage, true);
             false
         }
         Hook::PlayerDamage { amount, cause } => {

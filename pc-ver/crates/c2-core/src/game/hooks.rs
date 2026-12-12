@@ -12,7 +12,7 @@ use alloc::boxed::Box;
 
 use super::Hunt;
 use crate::area::Area;
-use crate::dino::predation::run::Predators;
+use crate::dino::predation::run::{Landed, Predators};
 
 /// A moment of the tick a hook hears of. Fields a handler may change are
 /// read back after it.
@@ -38,15 +38,21 @@ pub enum Hook {
     },
     /// Character `attacker` killed character `index`, which had `health`:
     /// in the herd's step (predation, while nothing hooks
-    /// `creature_damage`), or with a held strike that landed (`struck`:
-    /// its `creature_damage` came first, with the damage). Heard after the
-    /// step, for the frontend's counts, which count a kill here only:
-    /// nothing to change, and no script event.
+    /// `creature_damage`), or with a held strike that landed. Heard after
+    /// the step, for the frontend's counts, which count kills and their
+    /// damage here only: nothing to change, and no script event.
     CreatureKill {
         index: usize,
         attacker: usize,
         health: i32,
-        struck: bool,
+    },
+    /// A held strike of character `attacker` landed on character `index`
+    /// and took `damage` of its health, not all of it. Heard as
+    /// `CreatureKill` is, for the frontend's counts of damage.
+    CreatureHurt {
+        index: usize,
+        attacker: usize,
+        damage: i32,
     },
     /// The hunter loses `amount` health ([`super::MAX_HEALTH`] is full) this
     /// tick. Writable: `amount`.
@@ -67,13 +73,15 @@ pub enum Hook {
 }
 
 impl Hook {
-    /// The script event it is (`creature_kill`: the frontend's alone).
+    /// The script event it is (`creature_kill` and `creature_hurt`: the
+    /// frontend's alone).
     pub fn name(&self) -> &'static str {
         match self {
             Hook::Shot { .. } => "shot",
             Hook::Hit { .. } => "hit",
             Hook::CreatureDamage { .. } => "creature_damage",
             Hook::CreatureKill { .. } => "creature_kill",
+            Hook::CreatureHurt { .. } => "creature_hurt",
             Hook::PlayerDamage { .. } => "player_damage",
             Hook::PlayerDeath { .. } => "player_death",
             Hook::WeaponChange { .. } => "weapon_change",
@@ -113,9 +121,9 @@ impl Hunt {
     /// After the herd's step: the hooks hear of the kills predation
     /// landed at once, and land the strikes it held for them, each after
     /// its `creature_damage` (a kill bite's damage is all the victim's
-    /// health), and of each kill one of them made (`CreatureKill`). A held
-    /// strike that can no longer land (one before it killed its victim or
-    /// its attacker) goes unheard.
+    /// health), and of what each one did once it landed (`CreatureKill`,
+    /// `CreatureHurt`). A held strike that can no longer land (one before
+    /// it killed its victim or its attacker) goes unheard.
     pub(super) fn land_strikes(&mut self, area: &Area) {
         let Some(p) = self.herd.predation.as_deref_mut() else {
             return;
@@ -126,7 +134,6 @@ impl Hunt {
                 index,
                 attacker,
                 health,
-                struck: false,
             };
             self.hook(area, &mut hook);
         }
@@ -149,17 +156,22 @@ impl Hunt {
                 continue;
             };
             let (chars, species) = (&mut self.herd.chars, &self.herd.species);
-            // A kill counts once it has landed: a hook may have killed
-            // either of them, or turned the attacker away.
-            if p.land(attacker, index, chars, species, area, damage) {
-                let mut hook = Hook::CreatureKill {
+            // What it did counts once it has landed: a hook may have
+            // killed either of them, or turned the attacker away.
+            let mut hook = match p.land(attacker, index, chars, species, area, damage) {
+                Landed::Killed => Hook::CreatureKill {
                     index,
                     attacker,
                     health,
-                    struck: true,
-                };
-                self.hook(area, &mut hook);
-            }
+                },
+                Landed::Hurt(damage) if damage > 0 => Hook::CreatureHurt {
+                    index,
+                    attacker,
+                    damage,
+                },
+                _ => continue,
+            };
+            self.hook(area, &mut hook);
         }
     }
 

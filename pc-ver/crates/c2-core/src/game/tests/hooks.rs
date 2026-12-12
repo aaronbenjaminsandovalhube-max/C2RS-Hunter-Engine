@@ -213,8 +213,7 @@ fn a_second_held_bite_at_a_victim_already_dead_goes_unheard() {
             Hook::CreatureKill {
                 index: 2,
                 attacker: 0,
-                health,
-                struck: true
+                health
             }
         ]
     );
@@ -243,8 +242,7 @@ fn a_held_bite_of_an_attacker_killed_first_goes_unheard() {
             Hook::CreatureKill {
                 index: 1,
                 attacker: 0,
-                health,
-                struck: true
+                health
             }
         ]
     );
@@ -265,8 +263,7 @@ fn kills_that_landed_at_once_are_heard_after_the_step() {
         [Hook::CreatureKill {
             index: 2,
             attacker: 0,
-            health: 40,
-            struck: false
+            health: 40
         }]
     );
     assert_eq!(h.herd.predation.as_deref().unwrap().landed, None);
@@ -310,4 +307,36 @@ fn a_held_bite_counts_as_a_kill_only_once_it_lands() {
         }]
     );
     assert_eq!(h.herd.chars[2].health, health);
+}
+
+#[test]
+fn a_held_bite_short_of_a_kill_is_heard_with_the_damage_it_did() {
+    use crate::dino::predation::Goal;
+    let (area, mut h, _) = predation_hunt();
+    // Every bite takes 3 health.
+    let heard = hook(&mut h, &[], |hook| {
+        if let Hook::CreatureDamage { damage, .. } = hook {
+            *damage = 3.0;
+        }
+    });
+    let health = h.herd.chars[2].health;
+    h.herd.chars[0].predation.goal = Goal::Hunt(2);
+    h.herd.predation.as_deref_mut().unwrap().held = Some(vec![(0, 2)]);
+    h.land_strikes(&area);
+    assert_eq!(
+        *heard.borrow(),
+        [
+            Hook::CreatureDamage {
+                index: 2,
+                attacker: 0,
+                damage: 3.0
+            },
+            Hook::CreatureHurt {
+                index: 2,
+                attacker: 0,
+                damage: 3
+            }
+        ]
+    );
+    assert_eq!(h.herd.chars[2].health, health - 3);
 }

@@ -274,7 +274,7 @@ mod tests {
             on("frame", function()
               local a, b = world.get(0), world.get(2)
               if not done then
-                print("counts", a.kills, b.kills, b.damageDealt, world.get(3).damageTaken)
+                print("counts", a.kills, a.damageDealt, b.kills, b.damageDealt, world.get(3).damageTaken)
                 done = true
               end
             end)
@@ -309,7 +309,6 @@ mod tests {
             index: 3,
             attacker: 2,
             health: full,
-            struck: true,
         };
         assert!(!hooks.run(hunt, area, &mut kill));
         h.hunt.hooks = Some(hooks);
@@ -321,7 +320,7 @@ mod tests {
             t,
             [
                 "kill 0 nil".to_string(),
-                format!("counts 0 1 {dealt:?} {dealt:?}")
+                format!("counts 0 0.0 1 {dealt:?} {dealt:?}")
             ]
         );
     }

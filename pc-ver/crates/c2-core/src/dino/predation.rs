@@ -42,7 +42,7 @@ pub mod step;
 pub(crate) mod tests;
 pub mod water;
 
-pub use run::{Goal, Track};
+pub use run::{Goal, Landed, Track};
 
 /// The settings file's `bytes` resolved for `species` (whose menu prices
 /// must be set, `game::price_species`). `None` when it changes nothing.

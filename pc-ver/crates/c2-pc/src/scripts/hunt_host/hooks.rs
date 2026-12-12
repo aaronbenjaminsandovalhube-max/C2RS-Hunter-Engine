@@ -18,7 +18,7 @@ pub(in crate::scripts) fn wants(
     name: &str,
 ) -> bool {
     match name {
-        "creature_kill" => true,
+        "creature_kill" | "creature_hurt" => true,
         "creature_damage" | "hit" => rt.listens(name) || !census.armor.is_empty(),
         "player_damage" => rt.listens(name) || session.god,
         "player_death" => rt.listens(name) || session.god || !census.harmless.is_empty(),
@@ -78,23 +78,27 @@ pub(in crate::scripts) fn run_hook(
             if let Hook::CreatureDamage { damage, .. } = hook {
                 *damage = d as f32;
             }
-            // Its damage; a kill counts once the strike has landed
-            // (`CreatureKill`), as a handler may kill either of them.
-            if !cancelled {
-                host.census.fought(by, id, d, false);
-            }
+            // Its damage and a kill count once the strike has landed
+            // (`CreatureHurt`, `CreatureKill`), as a handler may kill
+            // either of them.
             cancelled
         }
         Hook::CreatureKill {
             index,
             attacker,
             health,
-            struck,
         } => {
             let (id, by) = (host.uid(index), host.uid(attacker));
-            // A struck kill's damage was counted at its `creature_damage`.
-            let damage = if struck { 0.0 } else { f64::from(health) };
-            host.census.fought(by, id, damage, true);
+            host.census.fought(by, id, f64::from(health), true);
+            false
+        }
+        Hook::CreatureHurt {
+            index,
+            attacker,
+            damage,
+        } => {
+            let (id, by) = (host.uid(index), host.uid(attacker));
+            host.census.fought(by, id, f64::from(damage), false);
             false
         }
         Hook::PlayerDamage { amount, cause } => {

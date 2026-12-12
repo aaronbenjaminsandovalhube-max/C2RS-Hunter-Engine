@@ -5,7 +5,7 @@ use alloc::{boxed::Box, string::String, vec, vec::Vec};
 use c2_formats::car::{Animation, Car};
 use c2_formats::predation::{Animal, Diet, Predation, Priority};
 
-use super::run::{feed_phase, Goal, Predators};
+use super::run::{feed_phase, Goal, Landed, Predators};
 use super::{Rel, Role, Rules};
 use crate::area::Area;
 use crate::dino::mee::{KillType, MeeInfo};
@@ -510,15 +510,21 @@ fn a_strike_held_for_the_hooks_lands_as_they_say() {
     assert_eq!(p.held.as_deref(), Some(&[(0, 1)][..]));
     assert_eq!(h.chars[1].health, health);
     // A bite for less than its health: it lives, the raptor rests.
-    p.land(0, 1, &mut h.chars, &h.species, &area, Some(1));
+    let hurt = p.land(0, 1, &mut h.chars, &h.species, &area, Some(1));
+    assert_eq!(hurt, Landed::Hurt(1));
     assert_eq!(h.chars[1].health, health - 1);
     assert_eq!(h.chars[0].predation.goal, Goal::None);
     assert!(h.chars[0].predation.rest > 0);
     // All its health: the kill, as without hooks.
     h.chars[0].predation.goal = Goal::Hunt(1);
     let full = h.chars[1].health;
-    p.land(0, 1, &mut h.chars, &h.species, &area, Some(full));
+    let kill = p.land(0, 1, &mut h.chars, &h.species, &area, Some(full));
+    assert_eq!(kill, Landed::Killed);
     assert_eq!(h.chars[1].health, 0);
+    // Its victim dead: the next one misses.
+    h.chars[0].predation.goal = Goal::Hunt(1);
+    let again = p.land(0, 1, &mut h.chars, &h.species, &area, Some(full));
+    assert_eq!(again, Landed::Missed);
     assert!(h.chars[1].predation.killed_by_animal);
 }
 

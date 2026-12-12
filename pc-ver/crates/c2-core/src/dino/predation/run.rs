@@ -659,9 +659,9 @@ impl Predators {
     /// Lands a strike the hunt held for its hooks ([`Self::held`]):
     /// `damage` of the victim's health, all of it a kill as without hooks;
     /// `None` when a hook called it off. Short of a kill, the attacker
-    /// rests as after one. Whether it killed: a strike that can no longer
-    /// land (a hook killed the attacker or the victim, or turned the
-    /// attacker away) kills nothing.
+    /// rests as after one. What it did: a strike that can no longer land (a
+    /// hook killed the attacker or the victim, or turned the attacker away)
+    /// misses.
     #[allow(clippy::too_many_arguments)]
     pub fn land(
         &self,
@@ -671,25 +671,36 @@ impl Predators {
         species: &[Species],
         area: &Area,
         damage: Option<i32>,
-    ) -> bool {
+    ) -> Landed {
         if !Self::can_land(i, j, chars) {
-            return false;
+            return Landed::Missed;
         }
         if damage.is_some_and(|d| d >= chars[j].health) {
             self.strike(i, j, chars, species, area);
-            return true;
+            return Landed::Killed;
         }
-        if let Some(d) = damage {
-            chars[j].health -= d.max(0);
-        }
+        let hurt = damage.map_or(0, |d| d.max(0));
+        chars[j].health -= hurt;
         let c = &mut chars[i];
         c.predation.rest = match c.predation.goal {
             Goal::Charge(_) => CHARGE_REST_MS,
             _ => HUNT_REST_MS,
         };
         c.predation.goal = Goal::None;
-        false
+        Landed::Hurt(hurt)
     }
+}
+
+/// What a held strike did when it landed ([`Predators::land`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Landed {
+    /// It could no longer land.
+    Missed,
+    /// It took this much of the victim's health (0 when a hook called it
+    /// off), not all of it.
+    Hurt(i32),
+    /// It killed.
+    Killed,
 }
 
 /// How close predator `x` must be for character `i` to run from it: any

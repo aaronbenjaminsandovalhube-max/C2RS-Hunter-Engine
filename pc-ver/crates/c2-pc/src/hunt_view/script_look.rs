@@ -40,6 +40,8 @@ const RAIN_GAIN: f32 = 0.5;
 const RAIN_UNDERWATER: f32 = 0.25;
 /// Script sounds kept ready to play (by their samples).
 const CLIP_CACHE: usize = 32;
+/// The most bytes of clips kept (8 a frame).
+const CLIP_BYTES: usize = 128 << 20;
 
 /// A water as a sky changes it: a factor on its texture's colour and the
 /// depth coefficient to draw it with (`TerrainRenderer::set_waters`);
@@ -80,22 +82,28 @@ pub(super) struct ScriptLook {
     pub(super) following: bool,
     streaks: Option<StreakRenderer>,
     discs: Option<DiscRenderer>,
-    /// Sounds: the scripts' (by their samples), the made rain.
-    clips: Vec<(Arc<[i16]>, Clip)>,
+    /// Sounds: the scripts' (by their samples, with their size), the made
+    /// rain.
+    clips: Vec<(Arc<[i16]>, Clip, usize)>,
+    clip_bytes: usize,
     made_rain: Option<Clip>,
 }
 
 impl ScriptLook {
     /// A script sound's clip, made once per sample buffer.
     fn clip(&mut self, samples: &Arc<[i16]>, rate: u32, channels: u16) -> Option<Clip> {
-        if let Some((_, c)) = self.clips.iter().find(|(s, _)| Arc::ptr_eq(s, samples)) {
+        if let Some((_, c, _)) = self.clips.iter().find(|(s, ..)| Arc::ptr_eq(s, samples)) {
             return Some(c.clone());
         }
         let c = Clip::from_samples(samples, rate, channels)?;
-        if self.clips.len() >= CLIP_CACHE {
-            self.clips.remove(0);
+        let size = samples.len() / usize::from(channels.max(1)) * 8;
+        while !self.clips.is_empty()
+            && (self.clips.len() >= CLIP_CACHE || self.clip_bytes + size > CLIP_BYTES)
+        {
+            self.clip_bytes -= self.clips.remove(0).2;
         }
-        self.clips.push((samples.clone(), c.clone()));
+        self.clip_bytes += size;
+        self.clips.push((samples.clone(), c.clone(), size));
         Some(c)
     }
 }

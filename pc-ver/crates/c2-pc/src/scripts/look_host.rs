@@ -3,7 +3,7 @@
 //! screen (`game.project`), through [`crate::look`].
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,6 +23,55 @@ use crate::look::{self, Sky, Sound};
 thread_local! {
     /// The game's sound files by lower-case name.
     static GAME_SOUNDS: RefCell<HashMap<String, PathBuf>> = RefCell::default();
+    /// The sounds scripts played, decoded.
+    static DECODED: RefCell<Decoded> = RefCell::new(Decoded::new(DECODED_BYTES));
+}
+
+/// The most bytes of decoded sounds kept between plays.
+const DECODED_BYTES: usize = 64 << 20;
+
+/// 16-bit samples, the rate and the channels.
+type Samples = (Arc<[i16]>, u32, u16);
+
+/// Sounds decoded once, by the file's real path (`None`: not a sound this
+/// edition plays), the oldest first out past the byte limit.
+struct Decoded {
+    by_path: HashMap<PathBuf, Option<Samples>>,
+    order: VecDeque<PathBuf>,
+    bytes: usize,
+    limit: usize,
+}
+
+impl Decoded {
+    fn new(limit: usize) -> Self {
+        Self {
+            by_path: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+            limit,
+        }
+    }
+
+    /// The sound at `path`, decoded by `decode` the first time.
+    fn get(&mut self, path: &Path, decode: impl FnOnce() -> Option<Samples>) -> Option<Samples> {
+        if let Some(d) = self.by_path.get(path) {
+            return d.clone();
+        }
+        let d = decode();
+        let size = d.as_ref().map_or(0, |d| d.0.len() * 2);
+        while self.bytes + size > self.limit {
+            let Some(old) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(Some(o)) = self.by_path.remove(&old) {
+                self.bytes -= o.0.len() * 2;
+            }
+        }
+        self.bytes += size;
+        self.order.push_back(path.to_path_buf());
+        self.by_path.insert(path.to_path_buf(), d.clone());
+        d
+    }
 }
 
 /// Where the hunt view's fog starts, a fraction of how far it draws, when
@@ -90,7 +139,7 @@ fn read_inside(dir: &Path, name: &str) -> Option<Vec<u8>> {
 
 /// 16-bit samples, the rate and the channels of a WAV file (integer PCM,
 /// 8 or 16 bits, mono or stereo); `None` for anything else.
-pub(super) fn decode(bytes: &[u8]) -> Option<(Arc<[i16]>, u32, u16)> {
+pub(super) fn decode(bytes: &[u8]) -> Option<Samples> {
     let w = c2_formats::wav::parse(bytes).ok()?;
     let f = w.format?;
     if f.tag != 1 || !(1..=2).contains(&f.channels) || f.sample_rate == 0 {
@@ -110,7 +159,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<(Arc<[i16]>, u32, u16)> {
     (!samples.is_empty()).then_some((samples, f.sample_rate, f.channels))
 }
 
-fn sound(s: (Arc<[i16]>, u32, u16), at: Option<[f32; 3]>, volume: f32, radius: f32) -> Sound {
+fn sound(s: Samples, at: Option<[f32; 3]>, volume: f32, radius: f32) -> Sound {
     Sound {
         samples: s.0,
         rate: s.1,
@@ -122,13 +171,17 @@ fn sound(s: (Arc<[i16]>, u32, u16), at: Option<[f32; 3]>, volume: f32, radius: f
 }
 
 /// Plays a script's sound: the mod's file, or one of the game's by name.
+/// Each file is decoded once.
 pub(super) fn play_sound(s: &SoundPlay) -> bool {
-    let decoded = match &s.wav {
-        Some(bytes) => decode(bytes),
-        None => {
+    let decoded = match (&s.path, &s.wav) {
+        (Some(path), Some(bytes)) => DECODED.with_borrow_mut(|d| d.get(path, || decode(bytes))),
+        (_, Some(bytes)) => decode(bytes),
+        (_, None) => {
             let path = GAME_SOUNDS.with_borrow(|g| g.get(&s.name.to_ascii_lowercase()).cloned());
-            path.and_then(|p| std::fs::read(p).ok())
-                .and_then(|b| decode(&b))
+            path.and_then(|p| {
+                let read = || std::fs::read(&p).ok().and_then(|b| decode(&b));
+                DECODED.with_borrow_mut(|d| d.get(&p, read))
+            })
         }
     };
     let Some(d) = decoded else {
@@ -147,13 +200,16 @@ pub(super) fn play_sound(s: &SoundPlay) -> bool {
     true
 }
 
-/// The scripts unload: what they gave creatures to look like goes (the
-/// rest of the look they undo themselves, through the host).
+/// The scripts unload: what they gave creatures to look like goes, and the
+/// sounds decoded for them (the rest of the look they undo themselves,
+/// through the host).
 pub(super) fn unload() {
     look::with(|l| {
         l.tints.clear();
         l.follow = None;
     });
+    // A reload reads the mods' sounds again.
+    DECODED.with_borrow_mut(|d| *d = Decoded::new(DECODED_BYTES));
 }
 
 pub(super) fn set_ambience(factor: f64) {
@@ -606,6 +662,7 @@ mod tests {
         };
         let play = SoundPlay {
             name: "beep.wav".into(),
+            path: Some("/mods/a/beep.wav".into()),
             wav: Some(wav(&[0, 1000, -1000]).into()),
             at: None,
             volume: 1.0,
@@ -624,5 +681,31 @@ mod tests {
             lens
         });
         assert_eq!(lens, (FRAME_BOLTS, FRAME_THUNDER, FRAME_SOUNDS));
+    }
+
+    #[test]
+    fn a_sound_is_decoded_once_and_the_decoded_stay_under_the_limit() {
+        let play = |path: &str, samples: &[i16]| SoundPlay {
+            name: "x.wav".into(),
+            path: Some(path.into()),
+            wav: Some(wav(samples).into()),
+            at: None,
+            volume: 1.0,
+            radius: 1000.0,
+        };
+        assert!(play_sound(&play("/mods/a/x.wav", &[1, 2, 3])));
+        // The same file again, its bytes read anew: decoded once.
+        assert!(play_sound(&play("/mods/a/x.wav", &[1, 2, 3])));
+        let sounds = look::with(|l| std::mem::take(&mut l.sounds));
+        assert!(Arc::ptr_eq(&sounds[0].samples, &sounds[1].samples));
+        // 100 bytes kept at most: 3 sounds of 40 bytes, the oldest goes.
+        let mut d = Decoded::new(100);
+        for i in 0..3_i16 {
+            let path = PathBuf::from(format!("/mods/a/{i}.wav"));
+            let bytes = wav(&[i; 20]);
+            assert!(d.get(&path, || decode(&bytes)).is_some());
+        }
+        assert_eq!((d.by_path.len(), d.bytes), (2, 80));
+        assert!(!d.by_path.contains_key(Path::new("/mods/a/0.wav")));
     }
 }

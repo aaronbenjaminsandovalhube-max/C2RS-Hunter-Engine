@@ -2,6 +2,7 @@
 //! scratch folder, run, and judged by what they print.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -1283,6 +1284,28 @@ fn random_lightning_is_the_same_in_every_run() {
     let b = run_hunt(main, 6000).1.strikes;
     assert!(a.len() > 30 && a.len() < 100, "{}", a.len());
     assert_eq!(a, b);
+}
+
+#[test]
+fn a_sound_file_is_read_once_whatever_name_finds_it() {
+    let (t, game) = run_hunt(
+        r##"
+        on("hunt_start", function()
+          print(sound.play("beep.wav"), sound.play("./beep.wav"), sound.play("././beep.wav"))
+        end)
+        "##,
+        0,
+    );
+    assert_eq!(t, ["true true true"]);
+    let [a, b, c] = &game.sounds[..] else {
+        panic!("{:?}", game.sounds.len());
+    };
+    assert!(a.path.is_some() && a.path == b.path && b.path == c.path);
+    let same = |x: &SoundPlay, y: &SoundPlay| match (&x.wav, &y.wav) {
+        (Some(x), Some(y)) => Rc::ptr_eq(x, y),
+        _ => false,
+    };
+    assert!(same(a, b) && same(b, c), "one copy of the file");
 }
 
 #[test]

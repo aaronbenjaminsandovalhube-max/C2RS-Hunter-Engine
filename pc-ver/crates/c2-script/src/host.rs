@@ -1087,8 +1087,11 @@ impl Default for HudLook {
 pub struct SoundPlay {
     /// The file name a script gave.
     pub name: String,
-    /// The file's bytes when it is the mod's own; `None`: one of the
-    /// game's sounds, by name.
+    /// The file's real path when it is a mod's own: the same file has the
+    /// same path, whatever name found it.
+    pub path: Option<std::path::PathBuf>,
+    /// The file's bytes when it is a mod's own; `None`: one of the game's
+    /// sounds, by name.
     pub wav: Option<std::rc::Rc<[u8]>>,
     /// Where in the world; `None`: for the hunter, not positioned.
     pub at: Option<[f64; 3]>,

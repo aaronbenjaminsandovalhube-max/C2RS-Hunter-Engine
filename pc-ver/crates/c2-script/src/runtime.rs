@@ -135,9 +135,6 @@ pub(crate) struct Timer {
     pub(crate) func: Function,
 }
 
-/// Sound files found for a mod, by mod and name (`None`: no mod has it).
-pub(crate) type SoundFiles = HashMap<(usize, String), Option<Rc<[u8]>>>;
-
 /// What every API function shares.
 pub(crate) struct Shared {
     pub(crate) config: Config,
@@ -174,8 +171,8 @@ pub(crate) struct Shared {
     pub(crate) wind_locked: Cell<bool>,
     /// HUD parts scripts changed.
     pub(crate) hud: RefCell<std::collections::BTreeMap<String, crate::host::HudLook>>,
-    /// Sound files found for a mod, by mod and name (`None`: no mod has it).
-    pub(crate) sounds: RefCell<SoundFiles>,
+    /// The sound files scripts played.
+    pub(crate) sounds: RefCell<crate::sound::SoundFiles>,
     /// `sound.ambience`; `None`: the game's.
     pub(crate) ambience: Cell<Option<f64>>,
     /// The game's speed a script set.

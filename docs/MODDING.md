@@ -357,7 +357,9 @@ How C2RS's rules meet the API:
   `crosshair`, `breath`, `kill`, `hardcore`, `touch`, `lights`); `hud.elements()` lists them.
   `credits` has no part here. `hud.openMenu()` opens the exit prompt, as Esc does.
 - `sound.play("x.wav")` finds the file by name in the mod's folder (any subfolder), then in the
-  other script mods', then among the game's `HUNTDAT/SOUNDFX`; 8- or 16-bit PCM WAV files.
+  other script mods', then among the game's `HUNTDAT/SOUNDFX`; 8- or 16-bit PCM WAV files. A file
+  is read and decoded once, whatever name found it (64 MB of files and of decoded sounds are kept,
+  the oldest go first), and again after a reload.
   `sound.ambience` changes the area's ambient loop and its random sounds only.
 - Keys have SDL's names (`A`, `F5`, `Space`, `Return`, `Left Shift`, `Keypad 0`, `Up`). Scripts
   see a key before the game: one a `key` handler cancels, or that a `keys.bind` function takes

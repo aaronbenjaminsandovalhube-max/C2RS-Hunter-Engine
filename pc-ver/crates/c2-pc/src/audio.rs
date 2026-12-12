@@ -190,6 +190,13 @@ impl Audio {
         }
     }
 
+    /// Whether every voice is busy, so a sound played now is dropped.
+    pub fn voices_full(&mut self) -> bool {
+        self.voices
+            .retain(|v| v.handle.state() != PlaybackState::Stopped);
+        self.voices.len() >= MAX_VOICES
+    }
+
     /// A script mod's sound: volume 0..=256, at `pos` (`None`: the
     /// hunter's own), silent `radius` out ([`script_gains`]). Dropped as
     /// [`Audio::play`] drops sounds.

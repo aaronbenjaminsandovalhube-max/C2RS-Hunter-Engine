@@ -1286,6 +1286,32 @@ fn random_lightning_is_the_same_in_every_run() {
 }
 
 #[test]
+fn a_loop_of_strikes_stays_bounded() {
+    // 100,000 strikes, 1,000 a tick for 100 ticks, 3 km away: their
+    // thunder comes 8.75 seconds later.
+    let (t, game) = run_hunt(
+        r##"
+        local tries, struck = 0, 0
+        on("hunt_start", function()
+          timer.every(0.01, function()
+            for i = 1, 1000 do
+              if tries < 100000 then
+                tries = tries + 1
+                if weather.strike(385000, -1000) then struck = struck + 1 end
+              end
+            end
+          end)
+          timer.after(2, function() print(tries, struck) end)
+        end)
+        "##,
+        1200,
+    );
+    assert_eq!(t, ["100000 400"], "4 strikes a tick");
+    assert_eq!(game.strikes.len(), 400);
+    assert_eq!(game.thunder.len(), 256, "the thunder on its way is held");
+}
+
+#[test]
 fn the_wind() {
     let (t, game) = run_hunt(
         r##"

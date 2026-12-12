@@ -44,6 +44,12 @@ const VIEW_MAX: f64 = 58368.0;
 const STRIKE_NEAR: f64 = 12_800.0;
 const STRIKE_FAR: f64 = 384_000.0;
 
+/// The most strikes in one tick: more are refused, so a loop of strikes
+/// cannot flood the game's drawing and sound.
+const MAX_STRIKES: u32 = 4;
+/// The most thunder on its way; a strike past that is not heard.
+const MAX_THUNDER: usize = 256;
+
 fn to_array(v: &WeatherValues) -> [f64; N] {
     let mut a = [0.0; N];
     a[0] = v.fog_start;
@@ -287,6 +293,8 @@ pub(crate) struct State {
     flash: Option<(u64, f64)>,
     /// Thunder on its way: when it is heard.
     thunder: Vec<(u64, Strike)>,
+    /// The tick of the last strike and how many it had.
+    strikes: (u64, u32),
     rng: u64,
 }
 
@@ -304,6 +312,7 @@ impl State {
             active: false,
             flash: None,
             thunder: Vec::new(),
+            strikes: (0, 0),
             // Never zero, the same for the same hunt.
             rng: (seed as u64 ^ 0x9E37_79B9_7F4A_7C15) | 1,
         }
@@ -416,7 +425,8 @@ impl Shared {
     }
 
     /// A strike at `x`, `z` now: its flash, its bolt, and its thunder
-    /// after the sound's way.
+    /// after the sound's way. `None` outside a hunt, or past
+    /// [`MAX_STRIKES`] this tick.
     fn strike(&self, x: f64, z: f64) -> mlua::Result<Option<Strike>> {
         let Some(p) = self.host(|h| h.player())? else {
             return Ok(None);
@@ -428,10 +438,17 @@ impl Shared {
             let Some(mut w) = self.weather_state()? else {
                 return Ok(None);
             };
+            let n = if w.strikes.0 == now { w.strikes.1 } else { 0 };
+            if n >= MAX_STRIKES {
+                return Ok(None);
+            }
+            w.strikes = (now, n + 1);
             let strength = (1.2 - distance / 150_000.0).clamp(0.25, 1.0);
             w.flash = Some((now, strength));
             let delay = ((distance / SOUND_SPEED) * 1000.0).round() as u64;
-            w.thunder.push((now.saturating_add(delay.max(TICK_MS)), s));
+            if w.thunder.len() < MAX_THUNDER {
+                w.thunder.push((now.saturating_add(delay.max(TICK_MS)), s));
+            }
             w.active = true;
         }
         self.host(move |h| h.strike(s))?;
@@ -762,15 +779,16 @@ fn weather(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
                     (p.pos[0] + d * yaw.sin(), p.pos[2] - d * yaw.cos())
                 }
             };
+            // nil: more strikes this tick than the game takes.
             let Some(st) = s.strike(x, z)? else {
-                return Err(not_in_hunt(lua, "weather.strike"));
+                return Ok(Value::Nil);
             };
             let t = lua.create_table()?;
             t.raw_set("x", st.x)?;
             t.raw_set("z", st.z)?;
             t.raw_set("distance", st.distance)?;
             t.raw_set("delay", st.distance / SOUND_SPEED)?;
-            Ok(t)
+            Ok(Value::Table(t))
         })?,
     )?;
     Ok(t)

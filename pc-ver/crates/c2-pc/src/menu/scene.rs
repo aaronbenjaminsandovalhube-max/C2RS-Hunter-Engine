@@ -18,6 +18,9 @@ impl Menu {
             .script_audio
             .get_or_insert_with(crate::audio::Audio::new);
         for s in sounds {
+            if audio.voices_full() {
+                break;
+            }
             if let Some(c) = crate::audio::Clip::from_samples(&s.samples, s.rate, s.channels) {
                 audio.play_script(&c, None, s.volume.clamp(0.0, 1.0) * 256.0, s.radius);
             }

@@ -117,13 +117,20 @@ impl HuntView {
                     l.follow,
                 )
             });
+        // No clip is made for a sound with no voice left to play it.
         for s in &sounds {
+            if self.audio.voices_full() {
+                break;
+            }
             if let Some(c) = self.look.clip(&s.samples, s.rate, s.channels) {
                 let volume = s.volume.clamp(0.0, 1.0) * 256.0;
                 self.audio.play_script(&c, s.at, volume, s.radius);
             }
         }
         for d in thunder {
+            if self.audio.voices_full() {
+                break;
+            }
             self.look.strikes = self.look.strikes.wrapping_add(1);
             let gain = crate::made_sounds::thunder_gain(d);
             let (clip, volume) = match &thunder_sound {

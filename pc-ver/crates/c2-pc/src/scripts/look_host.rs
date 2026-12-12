@@ -32,6 +32,12 @@ const FOG_START: f32 = 0.6;
 /// The largest sound file read.
 const MAX_SOUND: u64 = 16 << 20;
 
+/// The most bolts, thunder and script sounds one frame takes; more wait
+/// for no frame and are dropped.
+const FRAME_BOLTS: usize = 16;
+const FRAME_THUNDER: usize = 16;
+const FRAME_SOUNDS: usize = 64;
+
 /// Finds the game's sounds (every `.wav` under `HUNTDAT/SOUNDFX`) and the
 /// script mods' own `rain.wav` and `thunder.wav`.
 pub(super) fn index_sounds(game_dir: &Path, mods: &[PathBuf]) {
@@ -133,7 +139,11 @@ pub(super) fn play_sound(s: &SoundPlay) -> bool {
         [x, p[1] as f32, z]
     });
     let snd = sound(d, at, s.volume as f32, s.radius as f32);
-    look::with(|l| l.sounds.push(snd));
+    look::with(|l| {
+        if l.sounds.len() < FRAME_SOUNDS {
+            l.sounds.push(snd);
+        }
+    });
     true
 }
 
@@ -271,11 +281,19 @@ pub(super) fn draw_weather(hunt: &Hunt, area: &Area, sky: Option<&WeatherDraw>) 
 
 pub(super) fn strike(s: Strike) {
     let (x, z) = local(s.x, s.z);
-    look::with(|l| l.bolts.push([x, z]));
+    look::with(|l| {
+        if l.bolts.len() < FRAME_BOLTS {
+            l.bolts.push([x, z]);
+        }
+    });
 }
 
 pub(super) fn thunder(s: Strike) {
-    look::with(|l| l.thunder.push(s.distance as f32));
+    look::with(|l| {
+        if l.thunder.len() < FRAME_THUNDER {
+            l.thunder.push(s.distance as f32);
+        }
+    });
 }
 
 /// The wind in the shared frame (the hunter's heading convention: C2RS's
@@ -553,4 +571,58 @@ pub(super) fn mouse() -> (f64, f64, bool, bool, bool) {
             h.middle,
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A WAV file of 16-bit mono samples.
+    fn wav(samples: &[i16]) -> Vec<u8> {
+        let data: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let mut b = Vec::new();
+        b.extend_from_slice(b"RIFF");
+        b.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        b.extend_from_slice(b"WAVEfmt ");
+        b.extend_from_slice(&16u32.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&22_050u32.to_le_bytes());
+        b.extend_from_slice(&44_100u32.to_le_bytes());
+        b.extend_from_slice(&2u16.to_le_bytes());
+        b.extend_from_slice(&16u16.to_le_bytes());
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        b.extend_from_slice(&data);
+        b
+    }
+
+    #[test]
+    fn a_frame_takes_a_bounded_number_of_bolts_thunder_and_sounds() {
+        let s = Strike {
+            x: 1000.0,
+            z: -1000.0,
+            distance: 3000.0,
+        };
+        let play = SoundPlay {
+            name: "beep.wav".into(),
+            wav: Some(wav(&[0, 1000, -1000]).into()),
+            at: None,
+            volume: 1.0,
+            radius: 1000.0,
+        };
+        for _ in 0..100_000 {
+            strike(s);
+            thunder(s);
+            assert!(play_sound(&play));
+        }
+        let lens = look::with(|l| {
+            let lens = (l.bolts.len(), l.thunder.len(), l.sounds.len());
+            l.bolts.clear();
+            l.thunder.clear();
+            l.sounds.clear();
+            lens
+        });
+        assert_eq!(lens, (FRAME_BOLTS, FRAME_THUNDER, FRAME_SOUNDS));
+    }
 }

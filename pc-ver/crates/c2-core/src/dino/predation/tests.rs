@@ -537,6 +537,19 @@ fn two_teams_fight_whatever_their_species() {
 }
 
 #[test]
+fn rival_teams_of_one_species_fight_rather_than_run() {
+    let area = Area::flat(10);
+    let mut h = herd(&fights(), &area, &[(RAPTOR, 0.0), (RAPTOR, 1500.0)]);
+    h.chars[0].team = 1;
+    h.chars[1].team = 2;
+    run(&mut h, &area, 30_000, |h| {
+        h.chars.iter().any(|c| c.health == 0)
+    });
+    let dead = h.chars.iter().filter(|c| c.health == 0).count();
+    assert_eq!(dead, 1, "one raptor killed the other");
+}
+
+#[test]
 fn a_charging_herbivore_gores_without_its_kill_clip() {
     let area = Area::flat(10);
     let mut h = herd(

@@ -9,6 +9,7 @@ use c2_core::area::{Area, TimeOfDay};
 use c2_core::dino::predation::{self, run::Predators, Goal};
 use c2_core::dino::{ai, mee, Species};
 use c2_core::game::{GameEvent, Harm, Hook, Hunt, HuntRules, WeaponState, MAX_CALL};
+use c2_formats::predation::Predation;
 use c2_script::{
     CreatureChange, CreatureInfo, GameInfo, Host, HuntChange, HuntInfo, HuntStats, Kill,
     PlayerChange, PlayerInfo, Rules, Runtime, ShipInfo, SpeciesChange, SpeciesInfo, Stage,
@@ -1126,7 +1127,8 @@ pub(super) fn apply_to_living(hunt: &mut Hunt, living: &mut [(i32, f32)], i: usi
 }
 
 /// Creature fights on or off: the game's own predation, kept aside while
-/// off, else carnivores hunting prey and cheaper carnivores.
+/// off, else carnivores hunting prey and cheaper carnivores (and teams,
+/// even where no species hunts another).
 pub(super) fn fights(hunt: &mut Hunt, stash: &mut Option<Box<Predators>>, on: bool) {
     let herd = &mut hunt.herd;
     if !on {
@@ -1134,9 +1136,14 @@ pub(super) fn fights(hunt: &mut Hunt, stash: &mut Option<Box<Predators>>, on: bo
             *stash = Some(p);
         }
     } else if herd.predation.is_none() {
-        herd.predation = stash
-            .take()
-            .or_else(|| predation::load(b"fights 1\n", &herd.species));
+        let p = stash.take().unwrap_or_else(|| {
+            let fights = Predation::parse(b"fights 1\n");
+            Box::new(Predators::new(predation::Rules::new(
+                &fights,
+                &herd.species,
+            )))
+        });
+        herd.predation = Some(p);
     }
 }
 

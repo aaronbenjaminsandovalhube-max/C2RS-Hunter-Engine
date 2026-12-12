@@ -91,8 +91,11 @@ impl Scan {
             if alive {
                 let m = menace(i, t);
                 let rel = team_rel(rules, c, t);
-                // It hunts this animal, or this animal is a foe it runs from.
-                predator = (team_rel(rules, t, c) == Rel::Hunts || rel == Rel::Flees) && d2 < m * m;
+                // It hunts this animal, or this animal is a foe it runs from
+                // (not a rival team's animal it hunts itself).
+                let rival = c.team != 0 && t.team != 0 && rel == Rel::Hunts;
+                let hunted = team_rel(rules, t, c) == Rel::Hunts && !rival;
+                predator = (hunted || rel == Rel::Flees) && d2 < m * m;
                 yielder = rel == Rel::Yields;
                 charged = wants.charged && rel == Rel::Charges;
                 prey = wants.prey && rel == Rel::Hunts;

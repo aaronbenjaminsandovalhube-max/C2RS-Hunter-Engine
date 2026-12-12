@@ -297,6 +297,19 @@ impl Census {
     }
 }
 
+impl Census {
+    /// Creature `by` dealt `damage` to `id`; `kill`: `id` died of it.
+    fn fought(&mut self, by: u32, id: u32, damage: f64, kill: bool) {
+        let f = self.fights.entry(by).or_default();
+        f.dealt += damage;
+        if kill {
+            f.kills += 1;
+            self.killers.insert(id, by);
+        }
+        self.fights.entry(id).or_default().taken += damage;
+    }
+}
+
 fn avg_scale(s: &Species) -> f32 {
     (s.info.scale0 as f32 + s.info.scale_a.max(0) as f32 / 2.0) / 1000.0
 }
@@ -451,14 +464,15 @@ impl HuntHost<'_> {
     }
 }
 
-/// Whether the scripts handle tick hook `name`. Creature fights always go
-/// through them (their kills, damage and killers are kept), hits while a
+/// Whether the scripts handle tick hook `name`. Creature fights' kills are
+/// always heard (their kills, damage and killers are kept); their bites
+/// and the hunter's hits wait for the scripts only while one listens or a
 /// creature has armor, harm and deaths while god mode or a harmless
 /// creature spares the hunter.
 pub(super) fn wants(rt: &Runtime, census: &Census, session: &Session, name: &str) -> bool {
     match name {
-        "creature_damage" => true,
-        "hit" => rt.listens(name) || !census.armor.is_empty(),
+        "creature_kill" => true,
+        "creature_damage" | "hit" => rt.listens(name) || !census.armor.is_empty(),
         "player_damage" => rt.listens(name) || session.god,
         "player_death" => rt.listens(name) || session.god || !census.harmless.is_empty(),
         _ => rt.listens(name),
@@ -515,15 +529,19 @@ pub(super) fn run_hook(rt: &mut Runtime, host: &mut HuntHost<'_>, hook: &mut Hoo
                 *damage = d as f32;
             }
             if !cancelled {
-                let f = host.census.fights.entry(by).or_default();
-                f.dealt += d;
-                if d >= f64::from(health) {
-                    f.kills += 1;
-                    host.census.killers.insert(id, by);
-                }
-                host.census.fights.entry(id).or_default().taken += d;
+                host.census
+                    .fought(by, id, d, health > 0 && d >= f64::from(health));
             }
             cancelled
+        }
+        Hook::CreatureKill {
+            index,
+            attacker,
+            health,
+        } => {
+            let (id, by) = (host.uid(index), host.uid(attacker));
+            host.census.fought(by, id, f64::from(health), true);
+            false
         }
         Hook::PlayerDamage { amount, cause } => {
             if host.session.god {

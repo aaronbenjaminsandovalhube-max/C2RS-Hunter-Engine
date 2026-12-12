@@ -295,6 +295,84 @@ mod tests {
         assert_eq!(t, ["noise 100.0", "hit 0.5 2.0", "call c2:synthosaurus"]);
     }
 
+    /// Creatures 0 and 1 of `h`, raptors now, on two teams side by side,
+    /// with fights on: they go for each other.
+    fn fight(h: &mut Hunt) {
+        for sp in &mut h.herd.species {
+            sp.info.ai = c2_core::dino::ai::VELO;
+        }
+        super::super::hunt_host::fights(h, &mut None, true);
+        let c = &mut h.herd.chars;
+        assert!(c.len() >= 2, "the synthetic hunt has two creatures");
+        c[1].pos = [c[0].pos[0] + 150.0, c[0].pos[1], c[0].pos[2]];
+        c[0].team = 1;
+        c[1].team = 2;
+    }
+
+    #[test]
+    fn a_mod_that_leaves_creatures_alone_leaves_predation_timing_alone() {
+        let scratch = crate::test_support::Scratch::new("script-predation");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("hud");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        // Reads what happened and nothing more, like a mod with a HUD.
+        let main = r#"
+            on("tick", function() end)
+            on("kill", function(e)
+                if e.killer then print("kill", e.killer.kills, e.creature.damageTaken > 0) end
+            end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(&[m], &game, &data, Output::Print).unwrap();
+        let (mut plain, mut modded) = (
+            HeadlessHunt::load(&game, 1).unwrap(),
+            HeadlessHunt::load(&game, 1).unwrap(),
+        );
+        let mut message = None;
+        s.hunt_new(&mut modded.hunt, &modded.game.area, 1, &mut message);
+        fight(&mut plain.hunt);
+        fight(&mut modded.hunt);
+        let look = |h: &Hunt| -> Vec<String> {
+            h.herd
+                .chars
+                .iter()
+                .map(|c| format!("{} {:?} {:?}", c.health, c.pos, c.predation.goal))
+                .collect()
+        };
+        let mut events = Vec::new();
+        for tick in 0..3000 {
+            for h in [&mut plain, &mut modded] {
+                let cars: Vec<Option<&c2_formats::car::Car>> =
+                    h.game.cars.iter().map(Option::as_ref).collect();
+                h.hunt.tick(
+                    &h.game.area,
+                    &cars,
+                    &HuntInput::default(),
+                    TICK_MS,
+                    &mut events,
+                );
+            }
+            s.hunt_tick(&mut modded.hunt, &modded.game.area, &events, &mut message);
+            events.clear();
+            assert_eq!(look(&plain.hunt), look(&modded.hunt), "tick {tick}");
+        }
+        assert!(
+            plain
+                .hunt
+                .herd
+                .chars
+                .iter()
+                .any(|c| c.predation.killed_by_animal),
+            "a creature killed another"
+        );
+        s.hunt_end(&mut modded.hunt, &modded.game.area, &mut message);
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(t, ["kill 1 true"], "the kill is counted for its killer");
+    }
+
     #[test]
     fn the_conformance_tests_pass_on_the_synthetic_game() {
         let scratch = crate::test_support::Scratch::new("script-test");

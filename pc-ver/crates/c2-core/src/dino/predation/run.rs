@@ -154,6 +154,10 @@ pub struct Predators {
     /// them ([`Self::land`]) after the herd's step; `None`: they land at
     /// once.
     pub held: Option<Vec<(usize, usize)>>,
+    /// Kills (attacker, victim, the health it had) that landed at once,
+    /// for the hunt's hooks to hear of after the herd's step; `None`: not
+    /// kept.
+    pub landed: Option<Vec<(usize, usize, i32)>>,
 }
 
 /// The clip a carnivore eats a kill with: the ground-feeding one the
@@ -217,6 +221,7 @@ impl Predators {
             since: 0,
             allies: Vec::new(),
             held: None,
+            landed: None,
         }
     }
 
@@ -560,6 +565,9 @@ impl Predators {
                     held.push((i, j));
                     return;
                 }
+                if let Some(landed) = &mut self.landed {
+                    landed.push((i, j, t.health));
+                }
                 self.strike(i, j, chars, species, area);
             }
             Goal::Charge(_) if c.predation.until == 0 => {
@@ -638,6 +646,16 @@ impl Predators {
         }
     }
 
+    /// Whether character `i`'s held strike at `j` ([`Self::held`]) can
+    /// still land: both alive and `i` still after `j` (a strike before it
+    /// this tick may have killed either, or a hook moved `i` on).
+    pub fn can_land(i: usize, j: usize, chars: &[Character]) -> bool {
+        let (Some(c), Some(t)) = (chars.get(i), chars.get(j)) else {
+            return false;
+        };
+        c.health > 0 && t.health > 0 && c.predation.goal.target() == Some(j)
+    }
+
     /// Lands a strike the hunt held for its hooks ([`Self::held`]):
     /// `damage` of the victim's health, all of it a kill as without hooks;
     /// `None` when a hook called it off. Short of a kill, the attacker
@@ -652,13 +670,10 @@ impl Predators {
         area: &Area,
         damage: Option<i32>,
     ) {
-        let (Some(c), Some(t)) = (chars.get(i), chars.get(j)) else {
-            return;
-        };
-        if c.health == 0 || t.health == 0 || c.predation.goal.target() != Some(j) {
+        if !Self::can_land(i, j, chars) {
             return;
         }
-        if damage.is_some_and(|d| d >= t.health) {
+        if damage.is_some_and(|d| d >= chars[j].health) {
             self.strike(i, j, chars, species, area);
             return;
         }

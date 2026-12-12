@@ -138,10 +138,14 @@ impl Hunt {
 
         let mut dev = Vec::new();
         let hv = self.hunter_view();
-        // Predation's strikes wait for the hooks (`land_strikes`).
-        let ask = self.hooked("creature_damage");
+        // Predation's strikes wait for the hooks when they may change
+        // them (`land_strikes`); else they land at once, and the hooks
+        // hear of the kills after the herd's step.
+        let hold = self.hooked("creature_damage");
+        let tell = !hold && self.hooked("creature_kill");
         if let Some(p) = self.herd.predation.as_deref_mut() {
-            p.held = ask.then(Vec::new);
+            p.held = hold.then(Vec::new);
+            p.landed = tell.then(Vec::new);
         }
         let mut ctx = Ctx {
             area,

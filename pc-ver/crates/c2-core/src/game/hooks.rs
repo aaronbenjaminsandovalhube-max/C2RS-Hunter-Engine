@@ -12,6 +12,7 @@ use alloc::boxed::Box;
 
 use super::Hunt;
 use crate::area::Area;
+use crate::dino::predation::run::Predators;
 
 /// A moment of the tick a hook hears of. Fields a handler may change are
 /// read back after it.
@@ -35,6 +36,15 @@ pub enum Hook {
         attacker: usize,
         damage: f32,
     },
+    /// Character `attacker` killed character `index` in the herd's step
+    /// (predation, while nothing hooks `creature_damage`), which had
+    /// `health`. Heard after the step, for the frontend's counts: nothing
+    /// to change, and no script event.
+    CreatureKill {
+        index: usize,
+        attacker: usize,
+        health: i32,
+    },
     /// The hunter loses `amount` health ([`super::MAX_HEALTH`] is full) this
     /// tick. Writable: `amount`.
     PlayerDamage { amount: i32, cause: Harm },
@@ -54,12 +64,13 @@ pub enum Hook {
 }
 
 impl Hook {
-    /// The script event it is.
+    /// The script event it is (`creature_kill`: the frontend's alone).
     pub fn name(&self) -> &'static str {
         match self {
             Hook::Shot { .. } => "shot",
             Hook::Hit { .. } => "hit",
             Hook::CreatureDamage { .. } => "creature_damage",
+            Hook::CreatureKill { .. } => "creature_kill",
             Hook::PlayerDamage { .. } => "player_damage",
             Hook::PlayerDeath { .. } => "player_death",
             Hook::WeaponChange { .. } => "weapon_change",
@@ -96,26 +107,32 @@ impl Hunt {
         self.hooks.as_ref().is_some_and(|h| h.wants(name))
     }
 
-    /// Lands the strikes predation held for the hooks this tick, each
-    /// after its `creature_damage` (a kill bite's damage is all the
-    /// victim's health).
+    /// After the herd's step: the hooks hear of the kills predation
+    /// landed at once, and land the strikes it held for them, each after
+    /// its `creature_damage` (a kill bite's damage is all the victim's
+    /// health). A held strike that can no longer land (one before it
+    /// killed its victim or its attacker) goes unheard.
     pub(super) fn land_strikes(&mut self, area: &Area) {
-        let Some(held) = self
-            .herd
-            .predation
-            .as_deref_mut()
-            .and_then(|p| p.held.take())
-        else {
+        let Some(p) = self.herd.predation.as_deref_mut() else {
             return;
         };
-        for (attacker, index) in held {
-            let Some(health) = self.herd.chars.get(index).map(|c| c.health) else {
-                continue;
+        let (landed, held) = (p.landed.take(), p.held.take());
+        for (attacker, index, health) in landed.into_iter().flatten() {
+            let mut hook = Hook::CreatureKill {
+                index,
+                attacker,
+                health,
             };
+            self.hook(area, &mut hook);
+        }
+        for (attacker, index) in held.into_iter().flatten() {
+            if !Predators::can_land(attacker, index, &self.herd.chars) {
+                continue;
+            }
             let mut hook = Hook::CreatureDamage {
                 index,
                 attacker,
-                damage: health as f32,
+                damage: self.herd.chars[index].health as f32,
             };
             let cancelled = self.hook(area, &mut hook);
             let damage = match hook {

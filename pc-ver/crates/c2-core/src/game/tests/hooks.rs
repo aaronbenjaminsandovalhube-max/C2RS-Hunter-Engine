@@ -1,7 +1,7 @@
 use super::support::{setup, weapon_ticks};
 use crate::area::Area;
 use crate::game::{GameEvent, Hook, Hooks, Hunt, HuntInput, WeaponState};
-use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use alloc::{boxed::Box, rc::Rc, vec, vec::Vec};
 use c2_formats::car::Car;
 use core::cell::RefCell;
 
@@ -158,4 +158,78 @@ fn without_hooks_nothing_is_asked() {
     let health = h.herd.chars[0].health;
     draw_and_fire(&mut h, &area, &car, &mut Vec::new());
     assert_eq!(h.herd.chars[0].health, health - 4);
+}
+
+/// A hunt whose herd is two raptors and a stegosaurus side by side, with
+/// predation on, and hooks that hear everything.
+fn predation_hunt() -> (Area, Hunt, Rc<RefCell<Vec<Hook>>>) {
+    use crate::dino::predation::tests::{herd, RAPTOR, STEGO};
+    let (area, mut h, _) = setup(false);
+    let p = c2_formats::predation::Predation::default();
+    h.herd = herd(&p, &area, &[(RAPTOR, 0.0), (RAPTOR, 50.0), (STEGO, 100.0)]);
+    let heard = hook(&mut h, &[], |_| {});
+    (area, h, heard)
+}
+
+#[test]
+fn a_second_held_bite_at_a_victim_already_dead_goes_unheard() {
+    use crate::dino::predation::Goal;
+    let (area, mut h, heard) = predation_hunt();
+    let health = h.herd.chars[2].health;
+    h.herd.chars[0].predation.goal = Goal::Hunt(2);
+    h.herd.chars[1].predation.goal = Goal::Hunt(2);
+    h.herd.predation.as_deref_mut().unwrap().held = Some(vec![(0, 2), (1, 2)]);
+    h.land_strikes(&area);
+    // The first bite kills; the second can no longer land.
+    assert_eq!(
+        *heard.borrow(),
+        [Hook::CreatureDamage {
+            index: 2,
+            attacker: 0,
+            damage: health as f32
+        }]
+    );
+    assert_eq!(h.herd.chars[2].health, 0);
+    assert!(h.herd.chars[2].predation.killed_by_animal);
+}
+
+#[test]
+fn a_held_bite_of_an_attacker_killed_first_goes_unheard() {
+    use crate::dino::predation::Goal;
+    let (area, mut h, heard) = predation_hunt();
+    let health = h.herd.chars[1].health;
+    // Two raptors strike each other in one step: the first bite kills.
+    h.herd.chars[0].predation.goal = Goal::Hunt(1);
+    h.herd.chars[1].predation.goal = Goal::Hunt(0);
+    h.herd.predation.as_deref_mut().unwrap().held = Some(vec![(0, 1), (1, 0)]);
+    h.land_strikes(&area);
+    assert_eq!(
+        *heard.borrow(),
+        [Hook::CreatureDamage {
+            index: 1,
+            attacker: 0,
+            damage: health as f32
+        }]
+    );
+    assert_eq!(h.herd.chars[1].health, 0);
+    assert!(
+        h.herd.chars[0].health > 0,
+        "the dead raptor's bite never landed"
+    );
+}
+
+#[test]
+fn kills_that_landed_at_once_are_heard_after_the_step() {
+    let (area, mut h, heard) = predation_hunt();
+    h.herd.predation.as_deref_mut().unwrap().landed = Some(vec![(0, 2, 40)]);
+    h.land_strikes(&area);
+    assert_eq!(
+        *heard.borrow(),
+        [Hook::CreatureKill {
+            index: 2,
+            attacker: 0,
+            health: 40
+        }]
+    );
+    assert_eq!(h.herd.predation.as_deref().unwrap().landed, None);
 }

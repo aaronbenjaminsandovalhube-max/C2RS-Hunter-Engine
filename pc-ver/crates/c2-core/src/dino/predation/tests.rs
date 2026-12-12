@@ -72,8 +72,8 @@ fn roster() -> Vec<Species> {
     ]
 }
 
-const RAPTOR: usize = 0;
-const STEGO: usize = 1;
+pub(crate) const RAPTOR: usize = 0;
+pub(crate) const STEGO: usize = 1;
 const ALLO: usize = 2;
 const SPINO: usize = 3;
 const REX: usize = 4;
@@ -182,7 +182,7 @@ fn hunter(area: &Area) -> HunterView {
     }
 }
 
-fn herd(p: &Predation, area: &Area, at: &[(usize, f32)]) -> Herd {
+pub(crate) fn herd(p: &Predation, area: &Area, at: &[(usize, f32)]) -> Herd {
     herd_of(roster(), p, area, at)
 }
 
@@ -520,6 +520,24 @@ fn a_strike_held_for_the_hooks_lands_as_they_say() {
     p.land(0, 1, &mut h.chars, &h.species, &area, Some(full));
     assert_eq!(h.chars[1].health, 0);
     assert!(h.chars[1].predation.killed_by_animal);
+}
+
+#[test]
+fn a_kill_that_lands_at_once_is_kept_for_the_hooks_to_hear() {
+    let area = Area::flat(10);
+    let mut h = herd(
+        &Predation::default(),
+        &area,
+        &[(RAPTOR, 0.0), (STEGO, 100.0)],
+    );
+    let health = h.chars[1].health;
+    h.chars[0].predation.goal = Goal::Hunt(1);
+    let p = h.predation.as_deref_mut().unwrap();
+    p.landed = Some(Vec::new());
+    p.settle(0, &mut h.chars, &h.species, &area, true);
+    // Landed in the step, as without hooks; kept with the health it took.
+    assert_eq!(h.chars[1].health, 0);
+    assert_eq!(p.landed.as_deref(), Some(&[(0, 1, health)][..]));
 }
 
 #[test]

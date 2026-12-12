@@ -93,9 +93,6 @@ pub(crate) struct Sky {
     pub flash: f32,
     /// How far the world is drawn (units); `None`: the player's option.
     pub view_distance: Option<f32>,
-    /// The map's fog volumes (`rsc.fogs`, in order): the top's world
-    /// height, poisonous.
-    pub fogs: Vec<(f32, bool)>,
     /// The map's water types (`rsc.waters`, in order): colour (0 to 1)
     /// and opacity (0 to 1).
     pub waters: Vec<([f32; 3], f32)>,

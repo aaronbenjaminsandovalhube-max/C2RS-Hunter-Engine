@@ -138,6 +138,10 @@ pub struct Hunt {
     /// smell, his shots' noise); `world.frozen`: every animal stands still.
     pub invisible: bool,
     pub frozen: bool,
+    /// Script mods' fog volumes (`rsc.fogs` by index: the top in height
+    /// units, as `Fog::y_begin`, and whether it is poisonous); `None`: the
+    /// map's own. The poison check reads them each tick; a view draws them.
+    pub fogs: Option<Vec<(f32, bool)>>,
     /// Events a frontend's scripts caused between ticks (a creature's
     /// sound), handed out at the start of the next tick.
     pub queued: Vec<GameEvent>,
@@ -226,6 +230,7 @@ impl Hunt {
             rules: Default::default(),
             invisible: false,
             frozen: false,
+            fogs: None,
             queued: Vec::new(),
             player,
             herd,

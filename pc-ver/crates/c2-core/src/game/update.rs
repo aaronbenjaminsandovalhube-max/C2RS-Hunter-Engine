@@ -332,7 +332,12 @@ impl Hunt {
         if self.health <= 0 || self.player.underwater {
             return;
         }
-        let zones = crate::fog::Zones::new(&area.map, &area.rsc.fogs);
+        // The fog volumes as scripts gave them, else the map's.
+        let given = self
+            .fogs
+            .as_deref()
+            .map(|g| crate::fog::with_given(&area.rsc.fogs, g));
+        let zones = crate::fog::Zones::new(&area.map, given.as_deref().unwrap_or(&area.rsc.fogs));
         let Some(zone) = zones.camera_zone(self.player.eye()) else {
             return;
         };

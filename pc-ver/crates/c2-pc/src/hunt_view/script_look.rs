@@ -51,9 +51,8 @@ type WaterLook = Option<([f32; 3], f32)>;
 /// The hunt view's side of the scripts' look.
 #[derive(Default)]
 pub(super) struct ScriptLook {
-    /// The map's own fog volumes (`y_begin`, `mortal`) while a sky changes
-    /// them.
-    own_fogs: Option<Vec<(f32, i32)>>,
+    /// The fog volumes last put on the view (`Hunt::fogs`).
+    fogs: Option<Vec<(f32, bool)>>,
     /// The map's own waters ([`crate::look::map_water`]), once a sky gave
     /// waters, and what was last uploaded in their place (empty: theirs).
     own_waters: Option<Vec<WaterLook>>,
@@ -249,7 +248,7 @@ impl HuntView {
                     self.view.radius = own;
                 }
             }
-            self.fogs_on_view(gpu, None);
+            self.fogs_on_view(gpu);
             self.waters_on_view(gpu, None);
             return;
         };
@@ -287,51 +286,21 @@ impl HuntView {
                 }
             }
         }
-        self.fogs_on_view(gpu, Some(&s.fogs));
+        self.fogs_on_view(gpu);
         self.waters_on_view(gpu, Some(&s.waters));
     }
 
-    /// The map's fog volumes as a sky gives them (top, poisonous), or their
-    /// own: in `area.rsc.fogs`, so the game's poison check follows.
-    fn fogs_on_view(&mut self, gpu: &Gpu, fogs: Option<&[(f32, bool)]>) {
-        let fogs = fogs.filter(|f| !f.is_empty());
-        if fogs.is_none() && self.look.own_fogs.is_none() {
+    /// The fog volumes as the hunt has them (a script's weather, which the
+    /// poison check reads at tick time), or the map's own: drawn only, the
+    /// area stays as loaded.
+    fn fogs_on_view(&mut self, gpu: &Gpu) {
+        let given = self.hunt.fogs.as_deref().filter(|f| !f.is_empty());
+        if given == self.look.fogs.as_deref() {
             return;
         }
-        let area = &mut self.view.area;
-        let own = self.look.own_fogs.get_or_insert_with(|| {
-            area.rsc
-                .fogs
-                .iter()
-                .map(|f| (f.y_begin, f.mortal))
-                .collect()
-        });
-        let mut changed = false;
-        for (i, f) in area.rsc.fogs.iter_mut().enumerate() {
-            let (y0, m0) = own.get(i).copied().unwrap_or((f.y_begin, f.mortal));
-            let (y, m) = match fogs.and_then(|v| v.get(i)) {
-                Some(&(top, poison)) => {
-                    let m = match (poison, m0 != 0) {
-                        (true, true) | (false, false) => m0,
-                        (true, false) => 1,
-                        (false, true) => 0,
-                    };
-                    (top / c2_core::H_SCALE, m)
-                }
-                None => (y0, m0),
-            };
-            if f.y_begin != y || f.mortal != m {
-                f.y_begin = y;
-                f.mortal = m;
-                changed = true;
-            }
-        }
-        if fogs.is_none() {
-            self.look.own_fogs = None;
-        }
-        if changed {
-            self.view.write_fog_tops(gpu);
-        }
+        self.look.fogs = given.map(<[_]>::to_vec);
+        self.view.look_fogs = given.map(|g| c2_core::fog::with_given(&self.view.area.rsc.fogs, g));
+        self.view.write_fog_tops(gpu);
     }
 
     /// The map's waters as a sky gives them (colour, opacity), or their own.

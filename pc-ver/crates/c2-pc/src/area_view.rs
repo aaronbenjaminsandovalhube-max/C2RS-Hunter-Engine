@@ -174,6 +174,10 @@ pub struct AreaView {
     /// water's fog still wins. `None`: the map's.
     pub look_fog: Option<(f32, f32)>,
     pub look_clear: Option<[f32; 3]>,
+    /// The fog volumes as a script's weather gives them (`Hunt::fogs`), in
+    /// place of the area's own; the area itself is the hunt's and stays as
+    /// loaded.
+    pub(crate) look_fogs: Option<Vec<c2_formats::rsc::Fog>>,
     /// The script's weather as the shaders have it ([`AreaView::set_look`]).
     look_globals: crate::render::LookGlobals,
     start: Instant,
@@ -446,6 +450,7 @@ impl AreaView {
             brightness: 1.0,
             look_fog: None,
             look_clear: None,
+            look_fogs: None,
             look_globals: Default::default(),
             start: Instant::now(),
             capture: None,
@@ -488,9 +493,15 @@ impl AreaView {
         self.terrain.set_waters(gpu, looks);
     }
 
-    /// The fog zones' tops and colours again, after `area.rsc.fogs` changed.
+    /// The fog volumes drawn: a script's, or the area's own.
+    pub(crate) fn fogs(&self) -> &[c2_formats::rsc::Fog] {
+        self.look_fogs.as_deref().unwrap_or(&self.area.rsc.fogs)
+    }
+
+    /// The fog zones' tops and colours again, after [`AreaView::fogs`]
+    /// changed.
     pub(crate) fn write_fog_tops(&self, gpu: &Gpu) {
-        self.globals.write_fog_tops(gpu, &self.area.rsc.fogs);
+        self.globals.write_fog_tops(gpu, self.fogs());
     }
 
     pub fn name(&self) -> &str {

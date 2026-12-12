@@ -238,7 +238,7 @@ impl AreaView {
         let zones_on = self.fog_zones && self.underwater_fog.is_none();
         let camera_zone = zones_on
             .then(|| {
-                c2_core::fog::Zones::new(&self.area.map, &self.area.rsc.fogs)
+                c2_core::fog::Zones::new(&self.area.map, self.fogs())
                     .camera_zone(shot.eye.to_array())
             })
             .flatten();

@@ -11,10 +11,34 @@
 #[cfg_attr(test, allow(unused_imports))]
 use crate::portable_math::FloatMath;
 
+use alloc::vec::Vec;
+
 use c2_formats::map::{Map, HALF_SIZE, MAP_SIZE};
 use c2_formats::rsc::Fog;
 
 use crate::H_SCALE;
+
+/// `fogs` with the tops and poison a frontend gave them (`given[i]`: the
+/// top of `fogs[i]` in height units, as `Fog::y_begin`, and whether it is
+/// poisonous); the others as they are.
+pub fn with_given(fogs: &[Fog], given: &[(f32, bool)]) -> Vec<Fog> {
+    fogs.iter()
+        .enumerate()
+        .map(|(i, &f)| match given.get(i) {
+            Some(&(y_begin, poisonous)) => Fog {
+                y_begin,
+                // A fog that stays poisonous keeps the map's own mark.
+                mortal: if poisonous == (f.mortal != 0) {
+                    f.mortal
+                } else {
+                    i32::from(poisonous)
+                },
+                ..f
+            },
+            None => f,
+        })
+        .collect()
+}
 
 /// `Resources.cpp: LoadMap`: when the first fog zone starts above height 1,
 /// every zone-less `FogsMap` entry with any of its 3x3 height samples below
@@ -207,6 +231,18 @@ mod tests {
             transp: 512.0,
             f_limit: 200.0,
         }
+    }
+
+    #[test]
+    fn given_fogs_change_only_their_tops_and_poison() {
+        let mut own = vec![fog(20.0), fog(30.0)];
+        own[1].mortal = 2;
+        let f = with_given(&own, &[(40.0, true)]);
+        assert_eq!((f[0].y_begin, f[0].mortal, f[0].rgb), (40.0, 1, own[0].rgb));
+        assert_eq!(f[1], own[1], "not given: as it is");
+        let f = with_given(&own, &[(20.0, false), (30.0, true)]);
+        assert_eq!(f, own, "the map's own values: the map's own marks");
+        assert_eq!(with_given(&own, &[(0.0, false); 2])[1].mortal, 0);
     }
 
     fn map_with(fill: u8, height: u8) -> Map {

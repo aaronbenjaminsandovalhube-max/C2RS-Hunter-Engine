@@ -304,7 +304,14 @@ fn ratio(a: f64, b: f64) -> f32 {
 }
 
 /// What the hunt view draws: the weather scripts made, against the map's.
-pub(super) fn draw_weather(hunt: &Hunt, area: &Area, sky: Option<&WeatherDraw>) {
+/// The fog volumes go to the hunt, whose poison check reads them each tick.
+pub(super) fn draw_weather(hunt: &mut Hunt, area: &Area, sky: Option<&WeatherDraw>) {
+    hunt.fogs = sky.map(|d| {
+        d.fogs
+            .iter()
+            .map(|f| (f.altitude as f32 / H_SCALE, f.poisonous))
+            .collect()
+    });
     let sky = sky.map(|d| {
         let map = map_values(hunt, area).0;
         let (v, m) = (&d.values, &map);
@@ -320,11 +327,6 @@ pub(super) fn draw_weather(hunt: &Hunt, area: &Area, sky: Option<&WeatherDraw>) 
             snow: v.snow as f32,
             flash: d.flash as f32,
             view_distance: d.view_distance.map(|v| v as f32),
-            fogs: d
-                .fogs
-                .iter()
-                .map(|f| (f.altitude as f32, f.poisonous))
-                .collect(),
             waters: d
                 .waters
                 .iter()

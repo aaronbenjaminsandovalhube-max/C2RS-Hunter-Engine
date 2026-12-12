@@ -1262,6 +1262,7 @@ pub(super) fn undo(hunt: &mut Hunt, census: &mut Census) {
     }
     hunt.invisible = false;
     hunt.frozen = false;
+    hunt.fogs = None;
 }
 
 #[cfg(test)]

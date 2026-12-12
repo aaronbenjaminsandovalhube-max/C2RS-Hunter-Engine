@@ -327,6 +327,60 @@ mod tests {
     }
 
     #[test]
+    fn a_fog_a_script_makes_poisonous_hurts_on_the_hunts_tick() {
+        let scratch = crate::test_support::Scratch::new("script-poison-fog");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("fog");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        // Half a second in, the map's one fog volume rises over the hunter
+        // and turns poisonous.
+        let main = r#"
+            on("hunt_start", function()
+              timer.after(0.5, function() world.weather:setFog(1, 100000, true) end)
+            end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(&[m], &game, &data, Output::Print).unwrap();
+        let mut h = HeadlessHunt::load(&game, 1).unwrap();
+        // The whole map is in that volume, which is not poisonous.
+        h.game.area.map.fogs.fill(1);
+        let mut message = None;
+        let mut events = Vec::new();
+        s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
+        let full = h.hunt.health;
+        let mut tick = |h: &mut HeadlessHunt, s: &mut Scripts| {
+            h.hunt.tick(
+                &h.game.area,
+                &[],
+                &HuntInput::default(),
+                TICK_MS,
+                &mut events,
+            );
+            s.hunt_tick(&mut h.hunt, &h.game.area, &[], &events, &mut message);
+            events.clear();
+        };
+        for _ in 0..40 {
+            tick(&mut h, &mut s);
+        }
+        assert_eq!(h.hunt.fogs, None, "the map's own fog");
+        assert_eq!(h.hunt.health, full);
+        // No frame is drawn: the hunt's tick alone applies it.
+        for _ in 0..60 {
+            tick(&mut h, &mut s);
+        }
+        assert_eq!(
+            h.hunt.fogs,
+            Some(vec![(100_000.0 / c2_core::H_SCALE, true)])
+        );
+        assert!(h.hunt.health < full, "{} of {full}", h.hunt.health);
+        assert_eq!(h.game.area.rsc.fogs[0].mortal, 0, "the map stays as loaded");
+        assert!(s.lines.is_empty(), "{:?}", s.lines);
+    }
+
+    #[test]
     fn the_hunts_tick_reaches_the_scripts_through_its_hooks() {
         use c2_core::game::{Harm, Hook};
         let scratch = crate::test_support::Scratch::new("script-hooks");
@@ -494,6 +548,7 @@ mod tests {
                 world.frozen(true)
                 world.wind.locked = true
                 weather.set("storm")
+                world.weather:setFog(1, 100000, true)
                 hud.hide("compass")
                 sound.ambience(0)
                 game.timeScale(0.5)
@@ -526,6 +581,7 @@ mod tests {
         assert!(hunt.herd.predation.is_none(), "the hunt had no fights");
         assert!(hunt.herd.chars.iter().all(|c| c.control.is_none()));
         assert!(!hunt.invisible && !hunt.frozen && !hunt.wind.locked);
+        assert_eq!(hunt.fogs, None, "the map's own fog volumes");
         crate::look::with(|l| {
             assert!(l.sky.is_none());
             assert!(l.hud.is_empty());

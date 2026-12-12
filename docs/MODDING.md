@@ -347,7 +347,7 @@ How C2RS's rules meet the API:
   `skyPlaneColor` and `cloudsSpeed` act as factors on the game's own lighting, creature shadows,
   sky and clouds. Rain, snow, the cloud cover, bolts and thunder are drawn and heard for scripts
   only; a mod's `rain.wav` and `thunder.wav` replace the sounds the game makes for them. A fog
-  volume made poisonous hurts as the map's own do. The wind has no target in C2RS (`targetYaw`
+  volume made poisonous hurts as the map's own do, from the hunt's next tick. The wind has no target in C2RS (`targetYaw`
   and `targetSpeed` are where it is), and `world.wind.locked` lasts for the hunt.
 - A tick takes at most 4 strikes (`weather.strike` returns nil for more) and 256 thunders on
   their way; a frame draws at most 16 new bolts and plays at most 16 thunders and 64 script

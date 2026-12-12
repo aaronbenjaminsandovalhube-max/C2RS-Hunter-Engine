@@ -5,7 +5,7 @@
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::{GameEvent, Hunt, HuntInput, MAX_HEALTH};
+use super::{GameEvent, Hunt, HuntInput};
 use crate::area::Area;
 
 impl Hunt {
@@ -42,7 +42,7 @@ impl Hunt {
         }
         self.exit_step(dt);
         self.teleport_step(area, dt, out);
-        self.health = MAX_HEALTH;
+        self.health = self.rules.max_health;
     }
 
     /// The hunter's own movement this tick; true if he flew (and the

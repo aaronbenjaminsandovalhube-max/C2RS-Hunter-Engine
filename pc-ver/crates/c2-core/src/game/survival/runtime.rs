@@ -6,7 +6,7 @@ use alloc::{format, vec::Vec};
 use super::options::{SurvivalOptions, WaveList};
 use super::{tuning, Arena};
 use crate::area::Area;
-use crate::game::{GameEvent, Hunt, WeaponState, MAX_HEALTH};
+use crate::game::{GameEvent, Hunt, WeaponState};
 
 #[derive(Debug, Clone, Default)]
 pub struct Survival {
@@ -203,7 +203,7 @@ impl Hunt {
             ));
             return;
         }
-        self.health = MAX_HEALTH;
+        self.health = self.rules.max_health;
         self.weapons.resupply();
         out.push(GameEvent::Message(match s.opts.waves {
             WaveList::Budget => format!("Wave {n} ({} points)", s.opts.wave_budget(n)),

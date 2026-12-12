@@ -301,15 +301,15 @@ pub(super) fn after_step(c: &mut Character, sp: &Species, b: Before) {
     }
 }
 
-/// An angle in 0 to 2 pi.
-fn wrap(mut a: f32) -> f32 {
-    while a < 0.0 {
-        a += 2.0 * PI;
+/// An angle in 0 to 2 pi (one that is not finite: not a number).
+fn wrap(a: f32) -> f32 {
+    let r = a.rem_euclid(2.0 * PI);
+    // A tiny negative angle rounds up to 2 pi.
+    if r >= 2.0 * PI {
+        0.0
+    } else {
+        r
     }
-    while a >= 2.0 * PI {
-        a -= 2.0 * PI;
-    }
-    a
 }
 
 /// The shortest turn from `from` to `to`, -pi to pi.
@@ -319,5 +319,19 @@ fn turn(from: f32, to: f32) -> f32 {
         d - 2.0 * PI
     } else {
         d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrap_holds_any_angle() {
+        assert_eq!(wrap(-1e-9), 0.0);
+        assert_eq!(wrap(2.0 * PI), 0.0);
+        assert!((wrap(-PI / 2.0) - 1.5 * PI).abs() < 1e-6);
+        assert!((0.0..2.0 * PI).contains(&wrap(1e30)));
+        assert!(wrap(f32::INFINITY).is_nan() && wrap(f32::NAN).is_nan());
     }
 }

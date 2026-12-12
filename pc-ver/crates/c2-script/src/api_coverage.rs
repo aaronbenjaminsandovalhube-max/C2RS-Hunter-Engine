@@ -1,7 +1,9 @@
 //! Script API 1 against what this edition registers: every function,
-//! field, method and event of `conformance/script-api-1.json` (the frozen
-//! file, copied unchanged) is looked up in a running mod, in a hunt with a
-//! creature.
+//! field and method of `conformance/script-api-1.json` (the frozen file,
+//! copied unchanged) is looked up in a running mod, in a hunt with a
+//! creature; each event's name is checked against the events the runtime
+//! fires ([`EVENTS`], a list kept by hand). The counts are script API 1's,
+//! so a file of another shape fails rather than finding nothing.
 //!
 //! `cargo test -p c2-script api_coverage -- --nocapture` prints the count
 //! per kind and each entry that is missing.
@@ -215,4 +217,15 @@ fn api_coverage() {
         println!("{line}");
     }
     assert!(missing.is_empty(), "{} entries missing", missing.len());
+    let count = |kind: &str| entries.iter().filter(|e| e.kind == kind).count();
+    assert_eq!(
+        (
+            count("function"),
+            count("field"),
+            count("method"),
+            events.len()
+        ),
+        (160, 152, 34, 18),
+        "script API 1's functions, fields, methods and events"
+    );
 }

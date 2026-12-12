@@ -13,6 +13,7 @@ pub(crate) trait FloatMath {
     fn floor(self) -> f32;
     fn round(self) -> f32;
     fn powi(self, exponent: i32) -> f32;
+    fn rem_euclid(self, rhs: f32) -> f32;
 }
 impl FloatMath for f32 {
     fn sin_cos(self) -> (f32, f32) {
@@ -50,6 +51,15 @@ impl FloatMath for f32 {
             self * self
         } else {
             libm::powf(self, exponent as f32)
+        }
+    }
+    fn rem_euclid(self, rhs: f32) -> f32 {
+        // As the standard library's: `%` is `fmodf`.
+        let r = libm::fmodf(self, rhs);
+        if r < 0.0 {
+            r + rhs.abs()
+        } else {
+            r
         }
     }
 }

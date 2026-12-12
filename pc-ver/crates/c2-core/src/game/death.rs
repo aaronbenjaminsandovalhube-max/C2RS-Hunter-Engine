@@ -53,6 +53,14 @@ pub fn death_cam_view(
     let Some((c, sp)) = killer else {
         return (base, lift);
     };
+    // A script mod's camera for this species' kills.
+    if let Some(k) = sp.tuning.kill_camera {
+        return if in_water {
+            (k.water_distance, k.water_height)
+        } else {
+            (k.distance, k.height)
+        };
+    }
     if let Some(m) = &sp.mee {
         let (b, y) = if in_water {
             (m.cam_base_water, m.cam_y_water)

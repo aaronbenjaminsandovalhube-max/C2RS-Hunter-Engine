@@ -12,7 +12,7 @@ use c2_formats::mee::SpawnGroup;
 use crate::rng::MsRand;
 
 use super::{
-    ai, brachi, carnivore, dead, eco, flee, flyer, herbivore, huntable, mee, mee_ambient,
+    ai, brachi, carnivore, control, dead, eco, flee, flyer, herbivore, huntable, mee, mee_ambient,
     mee_brachi, mee_fish, mee_flyer, mee_icth, mee_titan, mee_trex, predation, small, trex,
     CarnivoreParams, Character, Ctx, DinoEvent, HerbivoreParams, HunterView, SmallParams, Species,
     Target, TargetKind,
@@ -275,6 +275,13 @@ impl Herd {
                 continue;
             }
             ctx.dt = core::mem::take(&mut c.pending_ai_ms);
+            // A script's time factor (0 freezes it).
+            if let Some(k) = c.control.as_deref_mut() {
+                ctx.dt = k.scale_time(ctx.dt);
+                if ctx.dt <= 0 {
+                    continue;
+                }
+            }
             c.tgtime += ctx.dt;
             let group = c.spawn_group.and_then(|g| self.groups.get(g));
             // The dialect's Ichthyornis: a minute on the ground ends in a
@@ -313,6 +320,10 @@ impl Herd {
             if c.afraid_time <= 0 {
                 c.aware_hunter = false;
                 c.heard_shot = false;
+            }
+            // A script drives it, or it roars for one.
+            if c.control.is_some() && control::instead_of_ai(c, sp, ctx.dt) {
+                continue;
             }
             if predation::water::biting(c, i, sp, ctx) || predation::step::feeding(c, sp, ctx.dt) {
                 continue;
@@ -366,7 +377,11 @@ impl Herd {
             };
             let before = self.eco.as_ref().map(|e| e.before(c));
             let height = c.pos[1];
+            let start = control::before(c, sp);
             animate(c, i, sp, ctx, pack, leader, group, carrier);
+            if let Some(b) = start {
+                control::after_step(c, sp, b);
+            }
             if c.direct_wave && c.health == 0 {
                 c.count_dead_time(ctx.dt);
             }

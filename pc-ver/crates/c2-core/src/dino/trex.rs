@@ -25,7 +25,7 @@ use super::{
 // REX_*
 const RUN: usize = 0;
 const WALK: usize = 1;
-const SCREAM: usize = 2;
+pub(super) const SCREAM: usize = 2;
 pub(super) const SWIM: usize = 3;
 const SEE: usize = 4;
 const SEE1: usize = 5;

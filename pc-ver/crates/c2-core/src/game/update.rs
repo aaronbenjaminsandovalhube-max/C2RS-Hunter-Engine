@@ -23,6 +23,9 @@ impl Hunt {
         dt: i32,
         out: &mut Vec<GameEvent>,
     ) {
+        if !self.queued.is_empty() {
+            out.append(&mut self.queued);
+        }
         // The main loop skips processing while paused, unless dead.
         if self.paused && self.health > 0 {
             return;
@@ -165,11 +168,13 @@ impl Hunt {
             eco: None,
             events: &mut dev,
         };
-        if !self.opts.trophy {
+        if !self.opts.trophy && !self.frozen {
             self.herd.step_scheduled(&mut ctx, self.opts.distant_every);
             self.retry_replacements(area, dt);
         }
-        self.step_aquatics(area, dt);
+        if !self.frozen {
+            self.step_aquatics(area, dt);
+        }
         self.prof.mark(2);
         for e in dev {
             match e {
@@ -180,7 +185,7 @@ impl Hunt {
                 } => {
                     // An observer is never a kill, whatever reached him.
                     // Nor does a strike land mid-dodge (hardcore hunt).
-                    if !self.opts.observer && !self.dodging() {
+                    if !self.opts.observer && !self.dodging() && !self.spared(index) {
                         self.kill_hunter(area, Some(index), kind, scream, out);
                     }
                 }
@@ -268,10 +273,16 @@ impl Hunt {
 
         // AnimateProcesses: wind drifts every other frame.
         if self.takt & 1 != 0 {
-            self.wind.alpha += self.rng.si_rand(16) as f32 / 4096.0;
-            self.wind.speed += self.rng.si_rand(400) as f32 / 6400.0;
+            let turn = self.rng.si_rand(16) as f32 / 4096.0;
+            let gust = self.rng.si_rand(400) as f32 / 6400.0;
+            if !self.wind.locked {
+                self.wind.alpha += turn;
+                self.wind.speed += gust;
+            }
         }
-        self.wind.speed = self.wind.speed.clamp(4.0, 18.0);
+        if !self.wind.locked {
+            self.wind.speed = self.wind.speed.clamp(4.0, 18.0);
+        }
         let every = self.opts.afraid_every.max(1);
         if self.takt.is_multiple_of(every) {
             self.check_afraid(area, dt * every as i32);

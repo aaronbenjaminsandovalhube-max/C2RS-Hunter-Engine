@@ -7,7 +7,8 @@ use crate::portable_math::FloatMath;
 use alloc::vec::Vec;
 
 use super::{
-    Bullet, DeathCam, HuntKill, HuntOptions, Outcome, Survival, Teleport, Weapons, MAX_CALL,
+    Bullet, DeathCam, GameEvent, HuntKill, HuntOptions, Outcome, Survival, Teleport, Weapons,
+    MAX_CALL,
 };
 use crate::area::Area;
 use crate::dino::{Herd, HunterView, PI};
@@ -23,6 +24,10 @@ pub const MAX_HEALTH: i32 = 128_000;
 pub struct Wind {
     pub alpha: f32,
     pub speed: f32,
+    /// Held where it is (script mods): it neither drifts nor is kept in
+    /// the game's 4 to 18. The drift's random numbers are drawn all the
+    /// same, so the rest of the hunt runs as it would.
+    pub locked: bool,
 }
 
 impl Wind {
@@ -129,6 +134,13 @@ pub struct Hunt {
     pub hooks: Option<super::hooks::BoxedHooks>,
     /// The rules a frontend may change; the game's by default.
     pub rules: super::HuntTuning,
+    /// Script mods' `world.invisible`: no animal notices the hunter (sight,
+    /// smell, his shots' noise); `world.frozen`: every animal stands still.
+    pub invisible: bool,
+    pub frozen: bool,
+    /// Events a frontend's scripts caused between ticks (a creature's
+    /// sound), handed out at the start of the next tick.
+    pub queued: Vec<GameEvent>,
 }
 
 impl Hunt {
@@ -144,6 +156,7 @@ impl Hunt {
         let wind = Wind {
             alpha: rng.r_rand(1024) as f32 * 2.0 * PI / 1024.0,
             speed: 10.0,
+            locked: false,
         };
         let opts = opts.for_hunt();
         let ship = Ship::new(area, (player.x, player.z));
@@ -211,6 +224,9 @@ impl Hunt {
             hardcore: None,
             hooks: None,
             rules: Default::default(),
+            invisible: false,
+            frozen: false,
+            queued: Vec::new(),
             player,
             herd,
             weapons,

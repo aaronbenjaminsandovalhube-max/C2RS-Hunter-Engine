@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use super::Hunt;
 use crate::area::Area;
+use crate::dino::control::Told;
 use crate::dino::eco::{Deferred, Spawn};
 use crate::dino::{ai, Character};
 use crate::trace::trace_look;
@@ -95,14 +96,20 @@ impl Hunt {
     /// `2 * hearK` times as far, only start an alarm if calm, and remember
     /// the shot (`heardShot`).
     pub fn make_noise(&mut self, pos: [f32; 3], range: f32) {
+        // Script mods: the hunter no one notices.
+        if self.invisible {
+            return;
+        }
         let flee = self.herd.flee.as_deref();
         // Creature behavior's hearing (a setting; `None`: the original's).
         let behavior = self.herd.behavior.as_deref();
         let heard = |ctype: usize, r: f32| behavior.map_or(r, |b| b.senses(ctype).heard_within(r));
         for c in &mut self.herd.chars {
-            if c.health == 0 {
+            if c.health == 0 || c.tame() {
                 continue;
             }
+            // A script's hearing factor (1: exactly the game's range).
+            let range = range * c.senses()[2];
             let l = ((c.pos[0] - pos[0]).powi(2)
                 + (c.pos[1] - pos[1]).powi(2)
                 + (c.pos[2] - pos[2]).powi(2))
@@ -117,6 +124,7 @@ impl Hunt {
                         c.state = 2;
                         c.aware_hunter = true;
                         c.heard_shot = true;
+                        c.told = Some(Told::Shot);
                     }
                     continue;
                 }
@@ -134,6 +142,7 @@ impl Hunt {
                 c.no_find_cnt = 0;
                 c.aware_hunter = true;
                 c.heard_shot = true;
+                c.told = Some(Told::Shot);
                 continue;
             }
             if l > heard(c.ctype, range) {
@@ -152,6 +161,7 @@ impl Hunt {
                 c.no_find_cnt = 0;
                 // Read only by predation's hunter-first priority.
                 c.aware_hunter = true;
+                c.told = Some(Told::Shot);
             }
         }
         // The hunter relationship (a setting): a shot an animal hears is a
@@ -168,7 +178,7 @@ impl Hunt {
                     .get(c.ctype)
                     .filter(|s| s.mee.is_some())
                     .map_or(1.0, |s| s.info.hear_k * 2.0);
-                if c.health != 0 && l <= heard(c.ctype, range * k) {
+                if c.health != 0 && !c.tame() && l <= heard(c.ctype, range * k * c.senses()[2]) {
                     t.threat(i, c);
                 }
             }
@@ -185,7 +195,8 @@ impl Hunt {
                 let k = sp
                     .filter(|s| s.mee.is_some())
                     .map_or(1.0, |s| s.info.hear_k * 2.0);
-                if c.health != 0 && c.state != 0 && l <= heard(c.ctype, range * k) {
+                let k = k * c.senses()[2];
+                if c.health != 0 && c.state != 0 && !c.tame() && l <= heard(c.ctype, range * k) {
                     c.aware.heard(pos[0], pos[2]);
                 }
             }
@@ -195,7 +206,12 @@ impl Hunt {
     /// `CheckAfraid`: can each big animal see or smell the hunter? `dt` is
     /// the time since the last check, ms (awareness's timers).
     pub(super) fn check_afraid(&mut self, area: &Area, dt: i32) {
-        if self.health <= 0 || self.opts.trophy || self.opts.observer || self.player.underwater {
+        if self.health <= 0
+            || self.opts.trophy
+            || self.opts.observer
+            || self.player.underwater
+            || self.invisible
+        {
             return;
         }
         let hunter = (self.player.x, self.player.z);
@@ -236,11 +252,12 @@ impl Hunt {
             let skip = skip || (locked && self.herd.awareness.is_none());
             // The hunter relationship (a setting): a trusted or friendly
             // animal is not alarmed by the sight or smell of him.
-            let calm = self
-                .herd
-                .trust
-                .as_deref()
-                .is_some_and(|t| t.calm_toward(i, c, self.player.head_y));
+            let calm = c.tame()
+                || self
+                    .herd
+                    .trust
+                    .as_deref()
+                    .is_some_and(|t| t.calm_toward(i, c, self.player.head_y));
             let noticed = if skip || calm {
                 None
             } else {
@@ -262,6 +279,11 @@ impl Hunt {
                     }
                     c.no_find_cnt = 0;
                 }
+                c.told = Some(if k_look <= k_smell {
+                    Told::Sight
+                } else {
+                    Told::Smell
+                });
             }
             // Awareness (a setting): what the animal makes of that.
             if self.herd.awareness.is_some() {
@@ -324,6 +346,9 @@ impl Hunt {
             k_look *= 2.0;
         }
         k_look /= sp.info.look_k.max(1e-3);
+        // A script's sight and smell factors (1: the game's).
+        let [sight, smell, _] = c.senses();
+        k_look /= sight.max(1e-3);
         // Creature behavior's sight and smell (a setting).
         let senses = self.herd.senses(c.ctype);
         k_look = senses.sight_k(k_look, rl);
@@ -352,6 +377,7 @@ impl Hunt {
             k_smell *= 2.0;
         }
         k_smell /= sp.info.smell_k.max(1e-3);
+        k_smell /= smell.max(1e-3);
         k_smell = senses.smell_k(k_smell, rl);
         // The hunter relationship: a hostile animal notices him sooner.
         if self.herd.trust.as_deref().is_some_and(|t| t.hostile(i)) {
@@ -391,7 +417,12 @@ impl Hunt {
     /// flyer or fish: its `callNo` is 0 when not given, which would make it
     /// the first menu animal (green on the radar when that one is hunted).
     pub fn call_bit(&self, c: &crate::dino::Character) -> Option<i32> {
-        let sp = self.herd.species.get(c.ctype)?;
+        self.species_call(c.ctype)
+    }
+
+    /// [`Self::call_bit`] of species `s`.
+    pub fn species_call(&self, s: usize) -> Option<i32> {
+        let sp = self.herd.species.get(s)?;
         if let Some(slot) = sp.tuning.menu_slot {
             return (slot >= 0).then_some(10 + slot);
         }

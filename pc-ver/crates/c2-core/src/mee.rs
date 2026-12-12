@@ -443,6 +443,7 @@ pub fn tuning(b: &Block) -> Tuning {
         // Bound across the tables, not by the block: [`tune`] sets it.
         trophy_spot: false,
         dont_bend: flag(b, "dontBend") == Some(true),
+        ..Default::default()
     }
 }
 
@@ -712,6 +713,9 @@ mod tests {
                 stock_ai: None,
                 size: 0.0,
                 bites: Default::default(),
+                names: Vec::new(),
+                sounds: 0,
+                height: 0.0,
             })
             .collect();
         tune(&mut species, &m.tables);

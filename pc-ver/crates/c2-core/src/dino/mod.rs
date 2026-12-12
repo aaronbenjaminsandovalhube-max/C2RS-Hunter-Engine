@@ -25,6 +25,9 @@ mod brachi;
 mod carnivore;
 mod character;
 mod collide;
+pub mod control;
+#[cfg(test)]
+mod control_tests;
 mod dead;
 pub mod eco;
 #[cfg(test)]
@@ -85,7 +88,7 @@ pub use herd::{Herd, Pack};
 pub(crate) use place::Habitat;
 pub use place::PlaceOptions;
 pub use small::SmallParams;
-pub use species::{anim, index_named, stock_ai, DinoInfo, Species, Tuning};
+pub use species::{anim, index_named, stock_ai, DinoInfo, KillCamera, Species, Tuning};
 
 /// `PMORPHTIME`: ms over which a previous animation blends out.
 pub const PMORPH_TIME: i32 = 256;
@@ -247,6 +250,11 @@ pub struct Character {
     /// none: with predation on, animals of two teams fight, whatever their
     /// species.
     pub team: u8,
+    /// Script mods' control of it ([`control`]); `None`: the game's own.
+    pub control: Option<Box<control::Control>>,
+    /// What last told it of the hunter (script mods' `c:awareOfHunter`;
+    /// no rule reads it).
+    pub told: Option<control::Told>,
 }
 
 /// What the AI sees of the hunter.

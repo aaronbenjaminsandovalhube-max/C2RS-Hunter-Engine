@@ -73,10 +73,12 @@ impl Hunt {
     ) {
         self.call_lock = (self.call_lock - dt).max(0);
         self.call_icon_time = (self.call_icon_time - dt).max(0);
+        let answer_variants = self.answer.map(|a| i32::from(self.call_variants(a.2)));
         if let Some((t, pos, call)) = &mut self.answer {
             *t -= dt;
             if *t <= 0 {
-                let variant = (self.rng.r_rand(128) % 3) as usize;
+                let n = answer_variants.unwrap_or(3);
+                let variant = (self.rng.r_rand(128) % n) as usize;
                 out.push(GameEvent::Call {
                     call: *call,
                     variant,
@@ -118,7 +120,8 @@ impl Hunt {
         if let Some(t) = self.herd.trust.as_deref_mut() {
             t.note_call();
         }
-        self.next_call = (self.next_call + (self.real_time % 2) + 1) % 3;
+        let n = i32::from(self.call_variants(call));
+        self.next_call = (self.next_call + (self.real_time % 2) + 1) % n;
         out.push(GameEvent::Call {
             call: self.target_call,
             variant: self.next_call as usize,
@@ -136,7 +139,9 @@ impl Hunt {
         let range = self.opts.view_r as f32 * 400.0;
         let slot = self.target_call - 10;
         for i in 0..self.herd.chars.len() {
-            if danger && self.herd.chars[i].ai < 10 {
+            // Script mods' species rules: the calls it answers and fears.
+            let (answers_to, fears) = self.call_rules(i, call);
+            if danger && self.herd.chars[i].ai < 10 && fears.is_none() {
                 let t = (10 + self.rng.r_rand(5)) * 1024;
                 let lim = self.herd.flee_limits(self.herd.chars[i].ctype);
                 let c = &mut self.herd.chars[i];
@@ -156,14 +161,21 @@ impl Hunt {
                 .species
                 .get(c.ctype)
                 .and_then(|s| s.mee.as_ref().map(|m| (m, s.info.hear_k)));
+            // A script's hearing factor (1: the game's range).
+            let k = c.senses()[2];
             let (answers, hears) = match mee {
                 Some((m, hear_k)) => {
-                    let hears = d < range * hear_k * 2.0;
+                    let hears = d < range * hear_k * 2.0 * k;
                     let flier = matches!(
                         m.ai,
                         ai::DIMOR | ai::PTERA | crate::dino::mee::mee_ai::BRACH
                     );
-                    if c.health != 0 && hears && !flier && m.fear_calls.contains(&slot) {
+                    if c.health != 0
+                        && hears
+                        && !flier
+                        && fears.is_none()
+                        && m.fear_calls.contains(&slot)
+                    {
                         let t = (10 + self.rng.r_rand(5)) * 1024;
                         let lim = self.herd.flee_limits(self.herd.chars[i].ctype);
                         let c = &mut self.herd.chars[i];
@@ -171,12 +183,24 @@ impl Hunt {
                             c.state = 2;
                         }
                     }
-                    (m.call_no == slot, hears)
+                    (answers_to.unwrap_or(m.call_no == slot), hears)
                 }
                 // By its species' AI: a patched exe's extra slot runs as
                 // another (`Species::stock_ai`).
-                None => (self.call_bit(c) == Some(self.target_call), d < range),
+                None => (
+                    answers_to.unwrap_or(self.call_bit(c) == Some(self.target_call)),
+                    d < range * k,
+                ),
             };
+            if fears == Some(true) && hears && self.herd.chars[i].health != 0 {
+                let t = (10 + self.rng.r_rand(5)) * 1024;
+                let lim = self.herd.flee_limits(self.herd.chars[i].ctype);
+                let c = &mut self.herd.chars[i];
+                if c.scare(t, lim) {
+                    c.state = 2;
+                    c.told = Some(crate::dino::control::Told::Hearing);
+                }
+            }
             let c = &self.herd.chars[i];
             if !answers || c.health == 0 || c.afraid_time != 0 || c.state != 0 {
                 continue;
@@ -204,5 +228,33 @@ impl Hunt {
             ];
             self.answer = Some((2000 + self.rng.r_rand(2000), pos, self.target_call));
         }
+    }
+
+    /// How many call variants call `call` plays: its species' script
+    /// setting, else the game's three.
+    fn call_variants(&self, call: i32) -> u8 {
+        (0..self.herd.species.len())
+            .find(|&s| self.species_call(s) == Some(call))
+            .and_then(|s| self.herd.species[s].tuning.call_variants)
+            .map_or(3, |n| n.clamp(1, 3))
+    }
+
+    /// Character `i`'s script rules for call `call`: whether it answers it
+    /// and whether it fears it (`None`: the game's rule).
+    fn call_rules(&self, i: usize, call: i32) -> (Option<bool>, Option<bool>) {
+        let Some(t) = self
+            .herd
+            .chars
+            .get(i)
+            .and_then(|c| self.herd.species.get(c.ctype))
+            .map(|s| &s.tuning)
+        else {
+            return (None, None);
+        };
+        let calls = |list: &Option<Vec<usize>>| {
+            list.as_ref()
+                .map(|l| l.iter().any(|&s| self.species_call(s) == Some(call)))
+        };
+        (calls(&t.answers_calls), calls(&t.fears_calls))
     }
 }

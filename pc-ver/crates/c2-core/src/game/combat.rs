@@ -455,6 +455,7 @@ impl Hunt {
 /// minute and bleeds (`dialect`: its species runs the dialect's AI).
 pub(super) fn wound(c: &mut crate::dino::Character, dialect: bool) {
     c.aware_hunter = true;
+    c.told = Some(crate::dino::control::Told::Hurt);
     c.afraid_time = 60 * 1000;
     if c.ai != ai::TREX || c.state == 0 {
         c.state = 2;

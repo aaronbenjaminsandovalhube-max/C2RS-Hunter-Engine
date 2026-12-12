@@ -126,8 +126,8 @@ pub fn animate(c: &mut Character, index: usize, sp: &Species, ctx: &mut Ctx<'_>)
     c.lookx = c.alpha.cos();
     c.lookz = c.alpha.sin();
     let mut curspeed = match c.phase {
-        FLY => 1.5,
-        FLYP => 1.3,
+        FLY => sp.tuning.fly_speed.unwrap_or(1.5),
+        FLYP => sp.tuning.glide_speed.unwrap_or(1.3),
         _ => 0.0,
     };
     if drspd > PI / 2.0 {

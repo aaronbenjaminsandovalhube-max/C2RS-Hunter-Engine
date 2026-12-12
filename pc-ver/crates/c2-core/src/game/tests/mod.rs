@@ -13,6 +13,7 @@ mod hardcore;
 mod hooks;
 mod hunt_record;
 mod hunt_screens;
+mod scripted;
 mod scuba;
 mod session;
 mod spawn_rules;

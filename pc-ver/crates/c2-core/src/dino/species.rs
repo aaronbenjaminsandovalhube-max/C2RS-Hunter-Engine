@@ -127,6 +127,35 @@ pub struct Tuning {
     /// `dontBend = TRUE`: the model doesn't bend as the animal turns
     /// ([`Rig::dont_bend`]).
     pub dont_bend: bool,
+    // Script mods' species changes (c2-pc's `lua` feature); `None`: the
+    // game's own.
+    /// The original flyers' flying and gliding speeds (units per ms, times
+    /// the size; their AI's 1.5 and 1.3).
+    pub fly_speed: Option<f32>,
+    pub glide_speed: Option<f32>,
+    /// A factor on its AI's turning while it is alarmed.
+    pub flee_turn: Option<f32>,
+    /// How close its attack reaches the hunter (units): the carnivores'
+    /// kill distance; 0: no AI's strike reaches him.
+    pub kill_radius: Option<f32>,
+    /// The species (indices) whose hunting call it answers, and those whose
+    /// call alarms it, in place of the game's rule.
+    pub answers_calls: Option<Vec<usize>>,
+    pub fears_calls: Option<Vec<usize>>,
+    /// How many of the three call variants its call plays (1 to 3).
+    pub call_variants: Option<u8>,
+    /// The death camera of its kills.
+    pub kill_camera: Option<KillCamera>,
+}
+
+/// The death camera over a species' kills (script mods' `killCamera`):
+/// how far it circles and how high it looks, on land and in water (units).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KillCamera {
+    pub distance: f32,
+    pub height: f32,
+    pub water_distance: f32,
+    pub water_height: f32,
 }
 
 impl Tuning {
@@ -162,6 +191,7 @@ impl Tuning {
         p.walk_speed = self.walk_speed.unwrap_or(p.walk_speed);
         p.swim_speed = self.swim_speed.unwrap_or(p.swim_speed);
         p.jump_speed = self.jump_speed.unwrap_or(p.jump_speed);
+        p.eat_dist = self.kill_radius.unwrap_or(p.eat_dist);
         p
     }
 
@@ -218,6 +248,11 @@ pub struct Species {
     pub size: f32,
     /// The model's clips a swimming kill can be shown with.
     pub bites: super::predation::water::BiteClips,
+    /// The model's animation names, its sound count, and its height
+    /// (world units, at scale 1): for script mods.
+    pub names: Vec<String>,
+    pub sounds: usize,
+    pub height: f32,
 }
 
 impl Species {
@@ -237,6 +272,12 @@ impl Species {
             .iter()
             .map(|v| 2.0 * (v.x * v.x + v.y * v.y + v.z * v.z).sqrt())
             .fold(0.0, f32::max);
+        let height = car
+            .mesh
+            .vertices
+            .iter()
+            .map(|v| 2.0 * v.y)
+            .fold(0.0, f32::max);
         Self {
             info,
             variant: None,
@@ -253,6 +294,9 @@ impl Species {
             stock_ai,
             size,
             bites: super::predation::water::BiteClips::read(car),
+            names: car.animations.iter().map(|a| a.name()).collect(),
+            sounds: car.sounds.len(),
+            height,
         }
     }
 

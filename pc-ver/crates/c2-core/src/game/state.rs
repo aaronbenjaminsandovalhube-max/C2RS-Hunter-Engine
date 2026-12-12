@@ -128,7 +128,7 @@ pub struct Hunt {
     /// none, the game as it is).
     pub hooks: Option<super::hooks::BoxedHooks>,
     /// The rules a frontend may change; the game's by default.
-    pub rules: super::HuntRules,
+    pub rules: super::HuntTuning,
 }
 
 impl Hunt {

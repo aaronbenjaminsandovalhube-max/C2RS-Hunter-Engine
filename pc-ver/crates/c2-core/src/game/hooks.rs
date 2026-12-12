@@ -4,8 +4,8 @@
 //! ([`Hunt::hooks`] is `None`, as always without script mods) nothing here
 //! runs and the hunt is exactly the game's.
 //!
-//! [`HuntRules`] are the hunt's rules a frontend may change; their defaults
-//! are the game's own numbers.
+//! [`HuntTuning`] holds the hunt's rules a frontend may change; its
+//! defaults are the game's own numbers.
 
 #[cfg(not(feature = "std"))]
 use alloc::boxed::Box;
@@ -157,10 +157,10 @@ impl Hunt {
     }
 }
 
-/// A hunt's rules a frontend may change (script mods' `hunt.rules`). The
-/// defaults are the game's.
+/// A hunt's rules a frontend may change (script mods' `hunt.rules`, a
+/// `HuntRules` there). The defaults are the game's.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct HuntRules {
+pub struct HuntTuning {
     /// From one teleport until the next may start, ms
     /// ([`super::TELEPORT_COOLDOWN_MS`]).
     pub teleport_cooldown_ms: i32,
@@ -183,7 +183,7 @@ pub struct HuntRules {
     pub max_health: i32,
 }
 
-impl Default for HuntRules {
+impl Default for HuntTuning {
     fn default() -> Self {
         Self {
             teleport_cooldown_ms: super::TELEPORT_COOLDOWN_MS,

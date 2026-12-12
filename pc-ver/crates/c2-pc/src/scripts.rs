@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use c2_core::area::Area;
-use c2_core::game::{GameEvent, Hook, Hooks, Hunt, HuntRules};
+use c2_core::game::{GameEvent, Hook, Hooks, Hunt, HuntTuning};
 use c2_script::{
     Config, GameInfo, Host, Line, Rules, Runtime, ScriptMod, SpeciesChange, SpeciesInfo, Stage,
 };
@@ -446,7 +446,7 @@ struct MenuHost<'a> {
 
 impl MenuHost<'_> {
     /// The session's rules (the game's until a script changes them).
-    fn hunt_rules(&self) -> HuntRules {
+    fn hunt_rules(&self) -> HuntTuning {
         self.session.rules.unwrap_or_default()
     }
 }
@@ -501,7 +501,7 @@ impl Host for MenuHost<'_> {
     }
 
     fn game_rules(&self) -> Rules {
-        hunt_host::api_rules(&HuntRules::default(), 1.0, &Extra::default())
+        hunt_host::api_rules(&HuntTuning::default(), 1.0, &Extra::default())
     }
 
     fn set_rules(&mut self, rules: Rules) {

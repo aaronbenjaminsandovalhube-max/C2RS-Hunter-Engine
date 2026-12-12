@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use c2_core::area::{Area, TimeOfDay};
 use c2_core::dino::predation::{self, run::Predators, Goal};
 use c2_core::dino::{ai, mee, Species};
-use c2_core::game::{GameEvent, Harm, Hook, Hunt, HuntRules, WeaponState, MAX_CALL};
+use c2_core::game::{GameEvent, Harm, Hook, Hunt, HuntTuning, WeaponState, MAX_CALL};
 use c2_formats::predation::Predation;
 use c2_script::{
     CreatureChange, CreatureInfo, GameInfo, Host, HuntChange, HuntInfo, HuntStats, Kill,
@@ -130,7 +130,7 @@ pub(super) fn edit_info(sp: &mut SpeciesInfo, change: SpeciesChange) {
 
 /// The game's rules in the API's units. `extra`: what the game itself has
 /// no rule for (no supply ship in this edition).
-pub(super) fn api_rules(r: &HuntRules, score_factor: f32, extra: &Extra) -> Rules {
+pub(super) fn api_rules(r: &HuntTuning, score_factor: f32, extra: &Extra) -> Rules {
     let pct = |k: f32| (f64::from(k) - 1.0) * 100.0;
     Rules {
         relocate_delay: f64::from(r.teleport_cooldown_ms) / 1000.0,
@@ -152,7 +152,7 @@ pub(super) fn api_rules(r: &HuntRules, score_factor: f32, extra: &Extra) -> Rule
 
 /// `new` over the game's rules `r`: only what changed from `old` is
 /// converted, so the rest keeps the game's exact numbers.
-pub(super) fn core_rules(r: &mut HuntRules, old: &Rules, new: &Rules) {
+pub(super) fn core_rules(r: &mut HuntTuning, old: &Rules, new: &Rules) {
     let ms = |s: f64| (s * 1000.0).round().clamp(0.0, f64::from(i32::MAX)) as i32;
     let k = |pct: f64| (1.0 + pct / 100.0).max(0.0) as f32;
     if new.relocate_delay != old.relocate_delay {
@@ -206,7 +206,7 @@ impl Default for Extra {
 #[derive(Default)]
 pub(super) struct Session {
     /// `hunt.rules`, once a script changed them.
-    pub(super) rules: Option<HuntRules>,
+    pub(super) rules: Option<HuntTuning>,
     pub(super) score_factor: Option<f32>,
     pub(super) extra: Extra,
     /// Species edits by species id, in order (one of each kind).
@@ -1021,7 +1021,7 @@ impl Host for HuntHost<'_> {
     }
 
     fn game_rules(&self) -> Rules {
-        api_rules(&HuntRules::default(), 1.0, &Extra::default())
+        api_rules(&HuntTuning::default(), 1.0, &Extra::default())
     }
 
     fn set_rules(&mut self, rules: Rules) {
@@ -1159,7 +1159,7 @@ pub(super) fn apply_to_living(hunt: &mut Hunt, living: &mut [(i32, f32)], i: usi
 /// living ones made over to them), its fights its own; armor, harmless
 /// creatures, teams and the species the call imitates are dropped.
 pub(super) fn undo(hunt: &mut Hunt, census: &mut Census) {
-    hunt.rules = HuntRules::default();
+    hunt.rules = HuntTuning::default();
     hunt.health = hunt.health.min(hunt.rules.max_health);
     hunt.opts.score_factor = census.score_factor;
     for i in 0..hunt.herd.species.len() {
@@ -1224,7 +1224,7 @@ mod tests {
 
     #[test]
     fn the_rules_keep_the_games_numbers_until_a_script_changes_one() {
-        let game = HuntRules::default();
+        let game = HuntTuning::default();
         let extra = Extra::default();
         let api = api_rules(&game, 1.0, &extra);
         assert!((api.bonus_camouflage + 15.0).abs() < 1e-4);
@@ -1236,7 +1236,7 @@ mod tests {
         new.relocate_delay = 30.0;
         core_rules(&mut r, &api, &new);
         assert_eq!(r.teleport_cooldown_ms, 30_000);
-        let back = HuntRules {
+        let back = HuntTuning {
             teleport_cooldown_ms: game.teleport_cooldown_ms,
             ..r
         };

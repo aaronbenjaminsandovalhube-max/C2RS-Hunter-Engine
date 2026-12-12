@@ -48,7 +48,7 @@ pub use hardcore::Hardcore;
 pub use health_bar::{
     HealthBar, HealthBarRects, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK, HEALTH_BAR_FULL,
 };
-pub use hooks::{Harm, Hook, Hooks, HuntRules};
+pub use hooks::{Harm, Hook, Hooks, HuntTuning};
 pub use hunt_record::{HuntEnd, HuntRecord};
 pub use mee_weapon::{Aqua, MeeWeapon};
 pub use options::{HuntInput, HuntOptions, MAX_CALL};

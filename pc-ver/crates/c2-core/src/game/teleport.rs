@@ -24,7 +24,7 @@ use crate::CELL;
 /// From picking a spot to being there.
 pub const DELAY_MS: i32 = 5_000;
 /// After a teleport, until the next (the default of
-/// [`HuntRules::teleport_cooldown_ms`](super::HuntRules)).
+/// [`HuntTuning::teleport_cooldown_ms`](super::HuntTuning)).
 pub const COOLDOWN_MS: i32 = 60_000;
 
 /// A teleport under way or cooling down.

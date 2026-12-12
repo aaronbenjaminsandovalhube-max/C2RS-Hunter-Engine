@@ -374,6 +374,37 @@ mod tests {
     }
 
     #[test]
+    fn credits_go_to_the_signed_in_player_and_nowhere_else() {
+        let scratch = crate::test_support::Scratch::new("script-credits");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("credits");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let main = r#"
+            local n = 0
+            on("frame", function()
+                n = n + 1
+                if n == 1 then print(player.addCredits(5)) end
+                if n == 2 then print(player.addCredits(5), player.credits()) end
+                if n == 3 then print(player.addCredits(math.maxinteger)) end
+            end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(&[m], &game, &data, Output::Print).unwrap();
+        // Over a hunt's settings the menus have no credits to give.
+        assert!(!s.menu_frame(Stage::MenuOptions, 0.01, None));
+        let mut credits = 100;
+        assert!(s.menu_frame(Stage::MenuMain, 0.01, Some(&mut credits)));
+        assert_eq!(credits, 105);
+        s.menu_frame(Stage::MenuMain, 0.01, Some(&mut credits));
+        assert_eq!(credits, i32::MAX);
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(t, ["false", "105 105", "2147483647"]);
+    }
+
+    #[test]
     fn the_conformance_tests_pass_on_the_synthetic_game() {
         let scratch = crate::test_support::Scratch::new("script-test");
         let game = scratch.path().join("game");

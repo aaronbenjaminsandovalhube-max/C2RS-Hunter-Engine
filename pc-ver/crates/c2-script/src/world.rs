@@ -178,7 +178,13 @@ fn player(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
     let s = Rc::clone(sh);
     t.raw_set(
         "addCredits",
-        lua.create_function(move |_, n: i64| s.host(move |h| h.add_credits(n)))?,
+        lua.create_function(move |_, n: i64| {
+            // false: no credits to add to here (over a hunt's settings).
+            s.host(move |h| {
+                h.add_credits(n)
+                    .map_or(Value::Boolean(false), Value::Integer)
+            })
+        })?,
     )?;
     Ok(t)
 }

@@ -36,8 +36,13 @@ impl Scene for Menu {
                 Screen::Loading => c2_script::Stage::Loading,
                 _ => c2_script::Stage::Other,
             };
-            // Scripts may give the signed-in player credits: kept with the save.
-            let me = self.me_mut();
+            // Scripts may give the signed-in player credits: kept with the
+            // save. Not over a hunt's settings: that save is the hunt's.
+            let me = if self.settings_only {
+                None
+            } else {
+                self.me_mut()
+            };
             if crate::scripts::menu_frame(stage, dt, me.map(|p| &mut p.score)) {
                 self.store_me();
             }

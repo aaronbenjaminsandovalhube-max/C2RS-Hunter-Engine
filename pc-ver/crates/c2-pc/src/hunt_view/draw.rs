@@ -394,7 +394,8 @@ impl HuntView {
         if !self.hunt.player.underwater || self.hunt.health <= 0 {
             return;
         }
-        let left = (self.hunt.health as f32 / c2_core::game::MAX_HEALTH as f32).clamp(0.0, 1.0);
+        let full = self.hunt.rules.max_health.max(1);
+        let left = (self.hunt.health as f32 / full as f32).clamp(0.0, 1.0);
         let alpha = (left / BREATH_FADE_BELOW).min(1.0);
         let (w, h) = (screen.0 as f32 * 0.25, 6.0 * scale);
         let (x, y) = ((screen.0 as f32 - w) / 2.0, screen.1 as f32 * 0.9);

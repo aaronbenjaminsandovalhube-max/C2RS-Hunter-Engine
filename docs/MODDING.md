@@ -363,8 +363,10 @@ How C2RS's rules meet the API:
   `sound.ambience` changes the area's ambient loop and its random sounds only.
 - Keys have SDL's names (`A`, `F5`, `Space`, `Return`, `Left Shift`, `Keypad 0`, `Up`). Scripts
   see a key before the game: one a `key` handler cancels, or that a `keys.bind` function takes
-  (anything but `return false`), the game does not see until it is released. Controller buttons
-  do not come as keys. `keys.binding` gives the player's keys for `forward`, `back`, `left`,
+  (anything but `return false`), the game does not see until it is released. Escape is the
+  exception: scripts see it, but the game always does too (pause, the exit prompt and the settings
+  from it, back in the menus; C2RS has no settings key of its own). Controller buttons do not come
+  as keys. `keys.binding` gives the player's keys for `forward`, `back`, `left`,
   `right`, `run`, `jump`, `fire`, `binoculars`, `weapon`, `call`, `map`, `zoom`, `slot1`-`slot6`,
   and C2RS's `strafe`, `crouch` and `nextcall`.
 - `game.timeScale` speeds up or slows the hunt (and its game-time timers), not the menus. C2RS

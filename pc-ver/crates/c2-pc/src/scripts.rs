@@ -39,6 +39,11 @@ thread_local! {
     static SCRIPTS: RefCell<Option<Scripts>> = const { RefCell::new(None) };
 }
 
+/// Keys scripts see but cannot take from the game: Escape pauses, brings
+/// the exit prompt (and from it the settings; C2RS has no settings key of
+/// its own) and goes back in the menus, also as a phone's Back.
+const RESERVED_KEYS: &[winit::keyboard::KeyCode] = &[winit::keyboard::KeyCode::Escape];
+
 /// Where printed lines go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Output {
@@ -404,7 +409,7 @@ impl Scripts {
         let mut taken = Vec::new();
         let mut run = |rt: &mut Runtime, host: &mut dyn Host| {
             for (k, name, code, down) in events {
-                if rt.key(host, name, *code, *down) && *down {
+                if rt.key(host, name, *code, *down) && *down && !RESERVED_KEYS.contains(k) {
                     taken.push(*k);
                 }
             }
@@ -793,5 +798,34 @@ mod tests {
         assert_eq!(game("ia", "mamm.car", false), ("iceage-pc", "iapc"));
         assert_eq!(game("dh", "par2.car", true), ("dinohunter-apk", "dh"));
         assert_eq!(game("iam", "mamm.car", true), ("iceage-apk", "ia"));
+    }
+
+    #[test]
+    fn a_cancelled_escape_still_reaches_the_game() {
+        use winit::keyboard::KeyCode;
+        let scratch = crate::test_support::Scratch::new("escape-kept");
+        let game = scratch.path().join("game");
+        super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("keys");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let main = r#"
+            on("key", function(e) print("key", e.key, e.down); e.cancelled = true end)
+            keys.bind("Escape", function() print("bound") end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = super::Scripts::new(&[m], &game, &data, super::Output::Print).unwrap();
+        s.menu_frame(c2_script::Stage::MenuMain, 0.01, None);
+        super::SCRIPTS.with_borrow_mut(|slot| *slot = Some(s));
+        let mut input = crate::input::Input::default();
+        input.key(KeyCode::Escape, true);
+        input.key(KeyCode::KeyA, true);
+        super::input(&mut input, None);
+        assert!(input.pressed(KeyCode::Escape), "Escape stays the game's");
+        assert!(!input.pressed(KeyCode::KeyA), "a script took A");
+        let s = super::SCRIPTS.with_borrow_mut(Option::take).unwrap();
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(t, ["key Escape true", "bound", "key A true"]);
     }
 }

@@ -271,6 +271,9 @@ script mod no Lua runs.
   the menus and in hunts, none while the game is paused. A timer fires on the tick its time is
   reached. The `spawn`, `kill` and `shot` events fire right after the tick they happened in, and
   `math.random` is seeded from each hunt's seed.
+- `world` in the script API is the API's own namespace for the hunt's creatures and species (`world.spawn`,
+  `world.count`, `world.species` ...). It is not `HUNTDAT/_WORLD.TXT` (the per-map rules) and not a
+  [World](#worlds-map-groups) (a map group).
 - Positions and headings are in the shared world frame: `x` from 0 to 262144, `z` from 0 to -262144,
   128 units to a metre, yaw in degrees with 0 along -z and 90 along +x.
 - Species ids are the game's `_RES.TXT` names in its namespace: `c2:t-rex`, `c2:velociraptor` (Ice

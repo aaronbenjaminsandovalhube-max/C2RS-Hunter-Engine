@@ -10848,7 +10848,7 @@ The 3DS benchmark (above) on the Wii U, to measure the current renderer before c
 
 ## 2026-12-12 — Script mods (Lua)
 
-Lua script mods of script API 1, the frozen core of The Herbivores Project's scripting API (its `script-api-1.json`: 159 functions, 18 events, 5 classes), written for C2RS from that file and the HD edition's public modding guide. No code comes from the HD engine. The project agreed on it as an optional feature, for PC and Android only (2026-12-10 and 2026-12-12).
+Lua script mods of script API 1, the frozen core of The Herbivores Project's scripting API (its `script-api-1.json`, the project's own description of the API: 159 functions, 18 events, 5 classes; the file is not copied into this repository), written for C2RS from that file and the HD edition's public modding guide. No code comes from the HD engine. The project agreed on it as an optional feature, for PC and Android only (2026-12-10 and 2026-12-12).
 
 - **A crate of its own** (`c2-script`: `mlua` 0.12 with a vendored Lua 5.4) behind an optional `lua` feature of `c2-pc`, on for the PC release builds and in `c2-android`. The 3DS and Wii U builds do not use `c2-pc` and are unchanged; their launcher builders should later refuse an instance with script mods. No Lua state exists without a script mod (`play` or `hunt` with `--script-mod DIR`, Android's `scripts/` folder).
 - **The game is a `Host`:** `c2-script` knows the game only through that trait, which `c2-pc` implements for the menus and for a running hunt (`scripts/`). During each call from the game, the API functions reach it through a scoped bridge function, so no game state is held or shared between calls, and nothing is `unsafe`.

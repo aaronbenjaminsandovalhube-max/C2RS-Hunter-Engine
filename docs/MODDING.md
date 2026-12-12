@@ -307,9 +307,10 @@ How C2RS's rules meet the API:
   rules, species and `player.maxHealth(n)` last until the scripts unload: later hunts start with
   them. Unloading or reloading during a hunt undoes them in that hunt too, with fights, teams,
   armor, `canKillHunter`, god mode and the call's species; credits, health and positions stay.
-- The game counts health in whole numbers, so `player.maxHealth(n)` and a species' `health` go up
-  to 1,000,000, and `scaleMin` and `scaleRange` to 100. `hunt.balance` and `hunt.rules` take finite
-  numbers only.
+- The game counts health and points in whole numbers, so `player.maxHealth(n)` and a species'
+  `health` go up to 1,000,000, `scaleMin` and `scaleRange` to 100, and a kill is worth at most
+  1,000,000 points either way (a `trophy` handler's `points` too). `hunt.balance` and `hunt.rules`
+  take finite numbers only.
 - `player.addCredits(n)` returns the new total, or false where there are no credits to change (the
   settings over a hunt: that save is the hunt's).
 - A kill scores at once, as in the original: `trophy` fires then (its `points` are the credits) and

@@ -395,7 +395,8 @@ fn write_data(
     if bytes.len() > MAX_FILE {
         return Err("larger than 16 MB".into());
     }
-    let file = crate::paths::writable(dir, name)?;
+    // The limits come first: a refused write must not leave the folders it
+    // would have made behind.
     let own = crate::paths::relative(name).map(|r| {
         r.components()
             .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -417,6 +418,7 @@ fn write_data(
             "the mod's data folder would pass {max_bytes} bytes"
         ));
     }
+    let file = crate::paths::writable(dir, name)?;
     std::fs::write(file, bytes).map_err(|e| e.to_string())
 }
 

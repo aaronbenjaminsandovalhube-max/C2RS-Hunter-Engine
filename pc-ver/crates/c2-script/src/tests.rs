@@ -584,8 +584,35 @@ fn the_data_folder_has_limits() {
     );
 }
 
+#[test]
+fn a_refused_write_leaves_the_data_folder_unchanged() {
+    let s = Scratch::new("quota-folders");
+    let m = s.add_mod(
+        "t",
+        &[(
+            "main.lua",
+            r#"
+            print(mod.writeData("a.txt", "1"))
+            print(mod.writeData("new/deeper/b.txt", "123456789"))
+            "#,
+        )],
+    );
+    let mut config = Config::new(s.data(), 1);
+    config.data_bytes = 5;
+    let mut rt = Runtime::new(vec![m], config).unwrap();
+    rt.start(&mut Fake::default());
+    assert_eq!(
+        texts(&rt.take_lines()),
+        vec![
+            "true nil",
+            "nil new/deeper/b.txt: the mod's data folder would pass 5 bytes",
+        ]
+    );
+    assert!(!s.data().join("t").join("new").exists());
+}
+
 /// Links inside a mod's folder, or its data folder, that lead out of them
-/// are not followed.
+/// are not followed. Unix only: making links on Windows needs extra rights.
 #[cfg(unix)]
 #[test]
 fn links_cannot_lead_out_of_a_mod() {

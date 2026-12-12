@@ -7,7 +7,9 @@ use mlua::{
     AnyUserData, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods, Value, Variadic,
 };
 
-use crate::host::{CreatureChange, CreatureInfo, PlayerChange, SpeciesInfo};
+use crate::host::{
+    CreatureChange, CreatureInfo, PlayerChange, SpeciesChange, SpeciesInfo, TickEvent,
+};
 use crate::runtime::{script_error, Kill, Shared};
 
 pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, env: &Table) -> mlua::Result<()> {
@@ -16,7 +18,7 @@ pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, env: &Table) -> mlua::Result<(
     Ok(())
 }
 
-fn shared(lua: &Lua) -> mlua::Result<Rc<Shared>> {
+pub(crate) fn shared(lua: &Lua) -> mlua::Result<Rc<Shared>> {
     lua.app_data_ref::<Rc<Shared>>()
         .map(|s| Rc::clone(&s))
         .ok_or_else(|| mlua::Error::runtime("no scripts"))
@@ -91,11 +93,11 @@ fn player(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
     t.raw_set(
         "maxHealth",
         lua.create_function(move |lua, set: Option<f64>| {
-            if set.is_some() {
-                return Err(script_error(
-                    lua,
-                    "player.maxHealth(n): changing it is not available in this edition yet",
-                ));
+            if let Some(n) = set {
+                if !(n.is_finite() && n > 0.0) {
+                    return Err(script_error(lua, "player.maxHealth(n): n above 0"));
+                }
+                s.host(move |h| h.set_max_health(n))?;
             }
             s.host(|h| h.player().map_or(128.0, |p| p.max_health))
         })?,
@@ -166,6 +168,11 @@ fn player(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
         "credits",
         lua.create_function(move |_, ()| s.host(|h| h.credits()))?,
     )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "addCredits",
+        lua.create_function(move |_, n: i64| s.host(move |h| h.add_credits(n)))?,
+    )?;
     Ok(t)
 }
 
@@ -216,7 +223,7 @@ impl Filter {
             .into_iter()
             .filter(|c| self.all || c.alive != self.dead)
             .filter(|c| self.species.is_none_or(|s| s == Some(c.species)))
-            .filter(|_| self.team.is_none_or(|t| t == 0))
+            .filter(|c| self.team.is_none_or(|t| t == c.team))
             .map(|c| (dist(&c), c))
             .filter(|(d, _)| match (self.radius, d) {
                 (Some(r), Some(d)) => *d <= r,
@@ -232,7 +239,7 @@ impl Filter {
 
 /// A species named by id (namespaced or bare, any case), name, type
 /// number or handle.
-fn resolve(v: &Value, species: &[SpeciesInfo]) -> Option<usize> {
+pub(crate) fn resolve(v: &Value, species: &[SpeciesInfo]) -> Option<usize> {
     match v {
         Value::Integer(n) => species.iter().position(|s| s.kind == *n),
         Value::Number(n) => species.iter().position(|s| s.kind as f64 == *n),
@@ -386,6 +393,36 @@ fn world(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
             })?,
         )?;
     }
+    for (name, toggle) in [
+        (
+            "fights",
+            (|h, on| h.fights(on)) as fn(&mut dyn crate::Host, Option<bool>) -> bool,
+        ),
+        ("god", |h, on| h.god(on)),
+    ] {
+        let s = Rc::clone(sh);
+        t.raw_set(
+            name,
+            lua.create_function(move |_, on: Option<bool>| s.host(move |h| toggle(h, on)))?,
+        )?;
+    }
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "clearTeams",
+        lua.create_function(move |_, ()| {
+            s.host(|h| {
+                let ids: Vec<u32> = h
+                    .creatures()
+                    .iter()
+                    .filter(|c| c.team != 0)
+                    .map(|c| c.id)
+                    .collect();
+                for id in ids {
+                    h.change_creature(id, CreatureChange::Team(0));
+                }
+            })
+        })?,
+    )?;
     let s = Rc::clone(sh);
     t.raw_set(
         "ground",
@@ -534,6 +571,104 @@ pub(crate) fn emit_kill(lua: &Lua, sh: &Shared, k: &Kill) {
     }
 }
 
+/// Fires a moment of the hunt's tick ([`crate::Runtime::hook`]) and reads
+/// its writable fields back; whether a handler cancelled it.
+pub(crate) fn emit_tick(lua: &Lua, sh: &Shared, ev: &mut TickEvent) -> bool {
+    let r = (|| -> mlua::Result<bool> {
+        let e = lua.create_table()?;
+        match &*ev {
+            TickEvent::Shot { weapon } => e.raw_set("weapon", *weapon)?,
+            TickEvent::Hit {
+                creature,
+                weapon,
+                damage,
+                mortal,
+            } => {
+                e.raw_set("creature", handle(lua, sh, *creature)?)?;
+                e.raw_set("weapon", *weapon)?;
+                e.raw_set("damage", *damage)?;
+                e.raw_set("mortal", *mortal)?;
+            }
+            TickEvent::CreatureDamage {
+                creature,
+                attacker,
+                damage,
+            } => {
+                e.raw_set("creature", handle(lua, sh, *creature)?)?;
+                e.raw_set("attacker", handle(lua, sh, *attacker)?)?;
+                e.raw_set("damage", *damage)?;
+            }
+            TickEvent::PlayerDamage { amount, cause } => {
+                e.raw_set("amount", *amount)?;
+                e.raw_set("cause", *cause)?;
+            }
+            TickEvent::PlayerDeath { killer } => {
+                if let Some(k) = killer {
+                    e.raw_set("killer", handle(lua, sh, *k)?)?;
+                }
+                let cause = if killer.is_some() {
+                    "creature"
+                } else {
+                    "environment"
+                };
+                e.raw_set("cause", cause)?;
+            }
+            TickEvent::WeaponChange { from, to } => {
+                e.raw_set("from", *from)?;
+                e.raw_set("to", *to)?;
+            }
+            TickEvent::Trophy { creature, points } => {
+                e.raw_set("creature", handle(lua, sh, *creature)?)?;
+                e.raw_set("points", *points)?;
+            }
+            TickEvent::Call { species } => e.raw_set("species", species.as_str())?,
+            TickEvent::Noise { pos, radius } => {
+                e.raw_set("x", pos[0])?;
+                e.raw_set("y", pos[1])?;
+                e.raw_set("z", pos[2])?;
+                e.raw_set("radius", *radius)?;
+            }
+        }
+        sh.emit(ev.name(), &e)?;
+        let number = |key: &str| -> mlua::Result<Option<f64>> {
+            Ok(match e.raw_get::<Value>(key)? {
+                Value::Integer(i) => Some(i as f64),
+                Value::Number(n) if n.is_finite() => Some(n),
+                _ => None,
+            })
+        };
+        match ev {
+            TickEvent::Hit { damage, .. } | TickEvent::CreatureDamage { damage, .. } => {
+                if let Some(d) = number("damage")? {
+                    *damage = d.max(0.0);
+                }
+            }
+            TickEvent::PlayerDamage { amount, .. } => {
+                if let Some(a) = number("amount")? {
+                    *amount = a.max(0.0);
+                }
+            }
+            TickEvent::Trophy { points, .. } => {
+                if let Some(p) = number("points")? {
+                    *points = p.round() as i64;
+                }
+            }
+            TickEvent::Noise { radius, .. } => {
+                if let Some(r) = number("radius")? {
+                    *radius = r.max(0.0);
+                }
+            }
+            _ => {}
+        }
+        let cancellable = !matches!(ev, TickEvent::Shot { .. } | TickEvent::Trophy { .. });
+        Ok(cancellable && matches!(e.raw_get::<Value>("cancelled")?, Value::Boolean(true)))
+    })();
+    r.unwrap_or_else(|e| {
+        tracing::warn!("scripts: {}: {}", ev.name(), crate::runtime::describe(&e));
+        false
+    })
+}
+
 /// `c:kill()`: it dies, and `kill` fires (no killer).
 fn kill(lua: &Lua, sh: &Shared, id: u32) -> mlua::Result<bool> {
     let done = sh.host(move |h| h.change_creature(id, CreatureChange::Kill))?;
@@ -610,7 +745,63 @@ impl UserData for CreatureRef {
                 "distance" => hunter.map_or(Value::Nil, |p| {
                     Value::Number((c.pos[0] - p[0]).hypot(c.pos[2] - p[2]))
                 }),
-                "team" => Value::Integer(0),
+                "team" => Value::Integer(c.team),
+                "pitch" => Value::Number(c.pitch),
+                "roll" => Value::Number(c.roll),
+                "targetYaw" => Value::Number(c.target_yaw),
+                "velocity" => Value::Number(c.velocity),
+                "turnRate" => Value::Number(c.turn_rate),
+                "stuck" => Value::Integer(c.stuck),
+                "targetTime" => Value::Number(c.target_time),
+                "animLength" => Value::Number(c.anim_length),
+                "blend" => {
+                    let (anim, time, t) = c.blend;
+                    let b = lua.create_table()?;
+                    b.raw_set("anim", anim)?;
+                    b.raw_set("time", time)?;
+                    b.raw_set("t", t)?;
+                    b.raw_set("active", t < 0.25)?;
+                    Value::Table(b)
+                }
+                "skid" => {
+                    let (time, x, z) = c.skid;
+                    let b = lua.create_table()?;
+                    b.raw_set("time", time)?;
+                    b.raw_set("x", x)?;
+                    b.raw_set("z", z)?;
+                    Value::Table(b)
+                }
+                "alerted" => Value::Boolean(c.alerted),
+                "huntingPlayer" => Value::Boolean(c.hunting_player),
+                "target" => match c.chasing {
+                    Some(id) => Value::UserData(handle(lua, &sh, id)?),
+                    None => Value::Nil,
+                },
+                "chaser" => {
+                    let (me, at) = (c.id, (c.pos[0], c.pos[2]));
+                    let chaser = sh.host(move |h| {
+                        h.creatures()
+                            .into_iter()
+                            .filter(|o| o.alive && o.chasing == Some(me))
+                            .min_by(|a, b| {
+                                let d = |o: &CreatureInfo| (o.pos[0] - at.0).hypot(o.pos[2] - at.1);
+                                d(a).total_cmp(&d(b))
+                            })
+                            .map(|o| o.id)
+                    })?;
+                    match chaser {
+                        Some(id) => Value::UserData(handle(lua, &sh, id)?),
+                        None => Value::Nil,
+                    }
+                }
+                "attacking" => Value::Boolean(c.attacking),
+                "fleeing" => Value::Boolean(c.fleeing),
+                "kills" => Value::Integer(c.kills),
+                "damageDealt" => Value::Number(c.damage_dealt),
+                "damageTaken" => Value::Number(c.damage_taken),
+                "armor" => Value::Number(c.armor),
+                "canKillHunter" => Value::Boolean(c.can_kill_hunter),
+                "mood" => Value::String(lua.create_string(mood(&c, sp.predator))?),
                 "state" => Value::Integer(c.state),
                 "afraid" => Value::Number(c.afraid),
                 "targetX" => Value::Number(c.target.0),
@@ -686,6 +877,33 @@ impl UserData for CreatureRef {
                     "targetZ" => CreatureChange::Target {
                         x: c.target.0,
                         z: num()?,
+                    },
+                    "anim" => CreatureChange::Anim(num()? as i64),
+                    "animTime" => CreatureChange::AnimTime(num()?.max(0.0)),
+                    "targetTime" => CreatureChange::TargetTime(num()?.max(0.0)),
+                    "team" => CreatureChange::Team(num()?.clamp(0.0, 255.0) as i64),
+                    "armor" => CreatureChange::Armor(num()?.max(0.0)),
+                    "canKillHunter" => match value {
+                        Value::Boolean(b) => CreatureChange::CanKillHunter(b),
+                        _ => return Err(script_error(lua, "c.canKillHunter takes a boolean")),
+                    },
+                    "target" => CreatureChange::Chase(match &value {
+                        Value::Nil => None,
+                        Value::UserData(u) => Some(u.borrow::<CreatureRef>()?.get(lua, &sh)?.id),
+                        _ => return Err(script_error(lua, "c.target takes a creature or nil")),
+                    }),
+                    "mood" => match &value {
+                        Value::String(m) => match &*m.to_str()? {
+                            "calm" => CreatureChange::Calm,
+                            "alert" | "hunt" | "flee" => CreatureChange::Alert(60.0),
+                            other => {
+                                return Err(script_error(
+                                    lua,
+                                    format!("c.mood cannot be {other:?} in this edition"),
+                                ))
+                            }
+                        },
+                        _ => return Err(script_error(lua, "c.mood takes a string")),
                     },
                     "data" => {
                         match value {
@@ -776,6 +994,101 @@ impl UserData for CreatureRef {
                 Ok((c.pos[0] - x).hypot(c.pos[2] - z))
             },
         );
+        methods.add_method("move", |lua, this, (distance, yaw): (f64, Option<f64>)| {
+            let sh = shared(lua)?;
+            let c = this.get(lua, &sh)?;
+            let (fx, fz) = forward(yaw.unwrap_or(c.yaw));
+            let (x, z) = (c.pos[0] + fx * distance, c.pos[2] + fz * distance);
+            this.change(lua, &sh, CreatureChange::Pos { x, y: None, z })
+                .map(|_| ())
+        });
+        methods.add_method("alert", |lua, this, seconds: Option<f64>| {
+            let sh = shared(lua)?;
+            let s = seconds.unwrap_or(20.0).max(0.0);
+            this.change(lua, &sh, CreatureChange::Alert(s)).map(|_| ())
+        });
+        methods.add_method("hurt", |lua, this, (amount, opts): (f64, Option<Table>)| {
+            let sh = shared(lua)?;
+            let c = this.get(lua, &sh)?;
+            if !c.alive {
+                return Ok(0.0);
+            }
+            let flag = |key: &str, default: bool| -> mlua::Result<bool> {
+                Ok(match &opts {
+                    Some(t) => t.get::<Option<bool>>(key)?.unwrap_or(default),
+                    None => default,
+                })
+            };
+            let damage = amount.max(0.0) * c.armor;
+            let change = CreatureChange::Hurt {
+                damage,
+                calm: flag("calm", false)?,
+                bleed: flag("bleed", true)?,
+                by_hunter: flag("byHunter", false)?,
+            };
+            this.change(lua, &sh, change)?;
+            // The game rounds the damage: whether it died is the game's word.
+            let id = c.id;
+            let died = sh.host(move |h| h.creature(id).is_some_and(|c| !c.alive))?;
+            if died && sh.has("kill") {
+                let killer = match &opts {
+                    Some(t) => match t.get::<Value>("attacker")? {
+                        Value::UserData(u) => Some(u.borrow::<CreatureRef>()?.id),
+                        _ => None,
+                    },
+                    None => None,
+                };
+                let by_hunter = flag("byHunter", false)?;
+                emit_kill(
+                    lua,
+                    &sh,
+                    &Kill {
+                        id: c.id,
+                        killer,
+                        by_hunter,
+                        tranquilized: false,
+                    },
+                );
+            }
+            Ok(damage)
+        });
+        methods.add_method("die", |lua, this, opts: Option<Table>| {
+            let sh = shared(lua)?;
+            let c = this.get(lua, &sh)?;
+            if !c.alive {
+                return Ok(false);
+            }
+            let (killer, by_hunter) = match &opts {
+                Some(t) => (
+                    match t.get::<Value>("killer")? {
+                        Value::UserData(u) => Some(u.borrow::<CreatureRef>()?.id),
+                        _ => None,
+                    },
+                    t.get::<Option<bool>>("byHunter")?.unwrap_or(false)
+                        || t.get::<Option<bool>>("trophy")?.unwrap_or(false),
+                ),
+                None => (None, false),
+            };
+            let change = if by_hunter {
+                CreatureChange::DieByHunter
+            } else {
+                CreatureChange::Kill
+            };
+            let done = this.change(lua, &sh, change)?;
+            if done && sh.has("kill") {
+                emit_kill(
+                    lua,
+                    &sh,
+                    &Kill {
+                        id: c.id,
+                        killer,
+                        by_hunter,
+                        tranquilized: false,
+                    },
+                );
+            }
+            Ok(done)
+        });
         methods.add_method("nearby", |lua, this, (radius, filter): (f64, Value)| {
             let sh = shared(lua)?;
             let c = this.get(lua, &sh)?;
@@ -794,7 +1107,23 @@ impl UserData for CreatureRef {
     }
 }
 
-/// A species handle (`SpeciesHandle`): read-only in this edition so far.
+/// `c.mood`: what it is up to as far as the hunter is concerned.
+fn mood(c: &CreatureInfo, predator: bool) -> &'static str {
+    if !c.alive {
+        "dead"
+    } else if c.hunting_player {
+        "hunt"
+    } else if c.fleeing || (c.afraid > 0.0 && !predator) {
+        "flee"
+    } else if c.alerted {
+        "alert"
+    } else {
+        "calm"
+    }
+}
+
+/// A species handle (`SpeciesHandle`). Writes last for the session (until
+/// the scripts unload): later hunts keep them.
 pub(crate) struct SpeciesRef(usize);
 
 impl UserData for SpeciesRef {
@@ -817,18 +1146,112 @@ impl UserData for SpeciesRef {
                 "health" => Value::Number(sp.health),
                 "animCount" => Value::Integer(sp.anim_count),
                 "soundCount" => Value::Integer(sp.sound_count),
+                "mass" => Value::Number(sp.mass),
+                "size" => Value::Number(sp.size),
+                "radius" => Value::Number(sp.radius),
+                "score" => Value::Number(sp.score),
+                "smell" => Value::Number(sp.smell),
+                "sight" => Value::Number(sp.sight),
+                "hearing" => Value::Number(sp.hearing),
+                "scaleMin" => Value::Number(sp.scale_min),
+                "scaleRange" => Value::Number(sp.scale_range),
+                "flags" => Value::Integer(
+                    i64::from(sp.huntable)
+                        | i64::from(sp.dangerous) << 1
+                        | i64::from(sp.flyer) << 2,
+                ),
+                "radar" => sp.radar.map_or(Value::Nil, Value::Boolean),
+                "scannable" => Value::Boolean(sp.scannable),
                 _ => Value::Nil,
             })
         });
         methods.add_meta_method(
             MetaMethod::NewIndex,
-            |lua, _, (key, _): (String, Value)| -> mlua::Result<()> {
-                Err(script_error(
-                    lua,
-                    format!("species.{key} cannot be changed in this edition yet"),
-                ))
+            |lua, this, (key, value): (String, Value)| -> mlua::Result<()> {
+                let sh = shared(lua)?;
+                let i = this.0;
+                let Some(sp) = sh.host(move |h| h.species_at(i))? else {
+                    return Ok(());
+                };
+                let num = || -> mlua::Result<f64> {
+                    match &value {
+                        Value::Integer(n) => Ok(*n as f64),
+                        Value::Number(n) if n.is_finite() => Ok(*n),
+                        other => Err(script_error(
+                            lua,
+                            format!("species.{key} takes a number, not {other:?}"),
+                        )),
+                    }
+                };
+                let flag = |want: bool, what: &str| -> mlua::Result<()> {
+                    match what {
+                        "huntable" if want != sp.huntable => Err(script_error(
+                            lua,
+                            "species.huntable follows the species' AI in this edition",
+                        )),
+                        "flyer" if want != sp.flyer => Err(script_error(
+                            lua,
+                            "species.flyer follows the species' AI in this edition",
+                        )),
+                        _ => Ok(()),
+                    }
+                };
+                let change = match key.as_str() {
+                    "health" => SpeciesChange::Health(num()?.max(1.0)),
+                    "mass" => SpeciesChange::Mass(num()?.max(0.0)),
+                    "size" => SpeciesChange::Size(num()?.max(0.0)),
+                    "radius" => SpeciesChange::Radius(num()?.max(0.0)),
+                    "score" => SpeciesChange::Score(num()?),
+                    "smell" => SpeciesChange::Smell(num()?.max(0.01)),
+                    "sight" => SpeciesChange::Sight(num()?.max(0.01)),
+                    "hearing" => SpeciesChange::Hearing(num()?.max(0.0)),
+                    "scaleMin" => SpeciesChange::ScaleMin(num()?.max(0.01)),
+                    "scaleRange" => SpeciesChange::ScaleRange(num()?.max(0.0)),
+                    "dangerous" | "huntable" | "flyer" => {
+                        let Value::Boolean(b) = value else {
+                            return Err(script_error(
+                                lua,
+                                format!("species.{key} takes a boolean"),
+                            ));
+                        };
+                        flag(b, &key)?;
+                        SpeciesChange::Dangerous(if key == "dangerous" { b } else { sp.dangerous })
+                    }
+                    "flags" => {
+                        let f = num()? as i64;
+                        flag(f & 1 != 0, "huntable")?;
+                        flag(f & 4 != 0, "flyer")?;
+                        SpeciesChange::Dangerous(f & 2 != 0)
+                    }
+                    "radar" => SpeciesChange::Radar(match value {
+                        Value::Nil => None,
+                        Value::Boolean(b) => Some(b),
+                        _ => return Err(script_error(lua, "species.radar takes a boolean or nil")),
+                    }),
+                    "scannable" => match value {
+                        Value::Boolean(b) => SpeciesChange::Scannable(b),
+                        _ => return Err(script_error(lua, "species.scannable takes a boolean")),
+                    },
+                    _ => {
+                        return Err(script_error(
+                            lua,
+                            format!("species.{key} cannot be changed in this edition yet"),
+                        ))
+                    }
+                };
+                sh.host(move |h| h.set_species(i, change)).map(|_| ())
             },
         );
+        methods.add_method("applyToLiving", |lua, this, ()| {
+            let sh = shared(lua)?;
+            let i = this.0;
+            sh.host(move |h| h.apply_species(i))
+        });
+        methods.add_method("reset", |lua, this, ()| {
+            let sh = shared(lua)?;
+            let i = this.0;
+            sh.host(move |h| h.reset_species(i))
+        });
         methods.add_meta_method(MetaMethod::Eq, |_, this, other: Value| {
             Ok(match other {
                 Value::UserData(u) => u.borrow::<SpeciesRef>().is_ok_and(|o| o.0 == this.0),

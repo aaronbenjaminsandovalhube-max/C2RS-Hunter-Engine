@@ -53,6 +53,9 @@ struct Fake {
     creatures: Vec<CreatureInfo>,
     next_id: u32,
     messages: Vec<String>,
+    credits: i64,
+    hunt_credits: i64,
+    rules: Option<Rules>,
 }
 
 impl Fake {
@@ -139,6 +142,32 @@ impl Host for Fake {
             ..Default::default()
         });
         Some(self.next_id)
+    }
+    fn credits(&self) -> i64 {
+        self.credits
+    }
+    fn add_credits(&mut self, n: i64) -> Option<i64> {
+        self.credits += n;
+        Some(self.credits)
+    }
+    fn hunt(&self) -> Option<HuntInfo> {
+        self.in_hunt.then(|| HuntInfo {
+            credits: self.hunt_credits,
+            ..Default::default()
+        })
+    }
+    fn set_hunt(&mut self, change: HuntChange) -> bool {
+        match change {
+            HuntChange::Credits(n) if self.in_hunt => self.hunt_credits = n,
+            _ => return false,
+        }
+        true
+    }
+    fn rules(&self) -> Rules {
+        self.rules.unwrap_or_default()
+    }
+    fn set_rules(&mut self, rules: Rules) {
+        self.rules = Some(rules);
     }
     fn change_creature(&mut self, id: u32, change: CreatureChange) -> bool {
         let Some(i) = self.creatures.iter().position(|c| c.id == id) else {
@@ -498,6 +527,120 @@ fn creatures_in_a_hunt() {
     assert_eq!(t[6], "1 1 2 true");
     assert!(t[7].starts_with("stale false false"), "{t:?}");
     assert!(t[7].contains("creature #2 no longer exists"), "{t:?}");
+}
+
+#[test]
+fn tick_events_change_what_happens_and_cancel_it() {
+    let s = Scratch::new("tick");
+    let m = s.add_mod(
+        "t",
+        &[(
+            "main.lua",
+            r#"
+            on("hit", function(e)
+              print("hit", e.creature.species, e.weapon, e.damage, e.mortal)
+              e.damage = e.damage * 2
+              e.cancelled = e.weapon == 1
+            end)
+            on("trophy", function(e) e.points = 99; e.cancelled = true end)
+            on("player_death", function(e) print("death", e.cause, e.killer); e.cancelled = true end)
+            on("noise", function(e) e.radius = "far" end)
+            "#,
+        )],
+    );
+    let mut rt = runtime(&s, vec![m]);
+    let mut game = Fake::hunt();
+    rt.start(&mut game);
+    rt.new_hunt(&mut game, 1);
+    rt.hunt_start(&mut game);
+    let id = game.spawn(1, 0.0, 0.0, 0.0).unwrap();
+    let mut hit = TickEvent::Hit {
+        creature: id,
+        weapon: 0,
+        damage: 4.0,
+        mortal: false,
+    };
+    assert!(!rt.hook(&mut game, &mut hit));
+    assert!(matches!(hit, TickEvent::Hit { damage, .. } if damage == 8.0));
+    let mut hit = TickEvent::Hit {
+        creature: id,
+        weapon: 1,
+        damage: 4.0,
+        mortal: false,
+    };
+    assert!(rt.hook(&mut game, &mut hit), "cancelled");
+    // `trophy` cannot be cancelled; its points are written back.
+    let mut trophy = TickEvent::Trophy {
+        creature: id,
+        points: 10,
+    };
+    assert!(!rt.hook(&mut game, &mut trophy));
+    assert_eq!(
+        trophy,
+        TickEvent::Trophy {
+            creature: id,
+            points: 99
+        }
+    );
+    assert!(rt.hook(&mut game, &mut TickEvent::PlayerDeath { killer: None }));
+    // Not a number: the radius stays.
+    let mut noise = TickEvent::Noise {
+        pos: [0.0; 3],
+        radius: 500.0,
+    };
+    assert!(!rt.hook(&mut game, &mut noise));
+    assert!(matches!(noise, TickEvent::Noise { radius, .. } if radius == 500.0));
+    // Nobody listens: nothing runs.
+    let mut call = TickEvent::Call {
+        species: "c2:t-rex".into(),
+    };
+    assert!(!rt.hook(&mut game, &mut call));
+    let t = texts(&rt.take_lines());
+    assert_eq!(t[0], "hit c2:t-rex 0 4.0 false");
+    assert_eq!(t[2], "death environment nil");
+}
+
+#[test]
+fn hunt_counters_rules_and_balance() {
+    let s = Scratch::new("hunt-api");
+    let m = s.add_mod(
+        "t",
+        &[(
+            "main.lua",
+            r#"
+            print(hunt.credits(), hunt.rules.relocateDelay)
+            hunt.rules.scoreMultiplier = 3
+            on("hunt_start", function()
+              print(hunt.credits(), hunt.credits(5), hunt.credits())
+              local r = hunt.rules
+              print(r.relocateDelay, r.resupplyInWater, math.type(r.flyerCredits), r.scoreMultiplier)
+              r.relocateDelay = 30
+              print(r.relocateDelay, tostring(r))
+              print(hunt.balance("SCORE_BONUS_CAMOUFLAGE", 7), r.bonusCamouflage,
+                hunt.balance("SCORE_BONUS_CAMOUFLAGE", nil), hunt.balance("NO_SUCH_KEY"))
+              print(pcall(function() r.noSuchRule = 1 end))
+              print(player.addCredits(10), player.credits())
+            end)
+            "#,
+        )],
+    );
+    let mut rt = runtime(&s, vec![m]);
+    let mut game = Fake::default();
+    rt.start(&mut game);
+    game.in_hunt = true;
+    rt.new_hunt(&mut game, 1);
+    rt.hunt_start(&mut game);
+    let t = texts(&rt.take_lines());
+    assert_eq!(t[0], "nil 60.0");
+    assert_eq!(t[1], "0 5 5");
+    assert_eq!(t[2], "60.0 false integer 3.0");
+    assert_eq!(t[3], "30.0 HuntRules");
+    assert_eq!(t[4], "7.0 7.0 0.0 nil");
+    assert!(
+        t[5].starts_with("false") && t[5].contains("no rule noSuchRule"),
+        "{t:?}"
+    );
+    assert_eq!(t[6], "10 10");
 }
 
 #[test]

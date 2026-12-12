@@ -18,7 +18,7 @@ use mlua::{
     VmState,
 };
 
-use crate::host::Host;
+use crate::host::{Host, TickEvent};
 use crate::manifest::ScriptMod;
 
 /// Game time a tick adds: C2RS's fixed simulation step.
@@ -626,6 +626,22 @@ impl Runtime {
     /// The hunter fired weapon slot `weapon`.
     pub fn shot(&mut self, host: &mut dyn Host, weapon: i64) {
         self.event(host, "shot", move |e| e.raw_set("weapon", weapon));
+    }
+
+    /// A moment inside the hunt's tick: `event`'s handlers run (they may
+    /// change its writable fields); whether one cancelled it (`shot` and
+    /// `trophy` cannot be).
+    pub fn hook(&mut self, host: &mut dyn Host, event: &mut TickEvent) -> bool {
+        if !self.sh.has(event.name()) {
+            return false;
+        }
+        match self.enter(host, |lua, sh| crate::world::emit_tick(lua, sh, event)) {
+            Ok(cancelled) => cancelled,
+            Err(e) => {
+                self.report(Err(e));
+                false
+            }
+        }
     }
 
     /// `unload`, before the scripts are dropped (the game quits, or

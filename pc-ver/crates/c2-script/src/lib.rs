@@ -20,6 +20,7 @@
 
 mod api;
 pub mod host;
+mod hunt;
 pub mod json;
 pub mod manifest;
 mod paths;
@@ -31,7 +32,9 @@ mod world;
 mod tests;
 
 pub use host::{
-    CreatureChange, CreatureInfo, GameInfo, Host, PlayerChange, PlayerInfo, SpeciesInfo, Stage,
+    CreatureChange, CreatureInfo, GameInfo, Host, HuntChange, HuntInfo, HuntStats, PlayerChange,
+    PlayerInfo, Rules, ShipInfo, SpeciesChange, SpeciesInfo, Stage, SurviveInfo, TickEvent,
+    TrophyInfo,
 };
 pub use manifest::{ScriptMod, HD_API, SCRIPT_API};
 pub use runtime::{Config, Kill, Line, Runtime};

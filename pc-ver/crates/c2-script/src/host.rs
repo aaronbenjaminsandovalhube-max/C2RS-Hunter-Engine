@@ -67,6 +67,43 @@ pub struct SpeciesInfo {
     pub health: f64,
     pub anim_count: i64,
     pub sound_count: i64,
+    /// Tons.
+    pub mass: f64,
+    /// Metres (the trophy's length).
+    pub size: f64,
+    /// Body radius, units.
+    pub radius: f64,
+    /// Trophy points.
+    pub score: f64,
+    /// How well it smells, sees and hears the hunter (1 = normal).
+    pub smell: f64,
+    pub sight: f64,
+    pub hearing: f64,
+    /// Sizes of new ones: from `scale_min` to `scale_min + scale_range`.
+    pub scale_min: f64,
+    pub scale_range: f64,
+    /// On the radar: always, never, or `None` by the game's rule.
+    pub radar: Option<bool>,
+    /// The binoculars show it.
+    pub scannable: bool,
+}
+
+/// A change a script makes to a species ([`Host::set_species`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SpeciesChange {
+    Health(f64),
+    Mass(f64),
+    Size(f64),
+    Radius(f64),
+    Score(f64),
+    Smell(f64),
+    Sight(f64),
+    Hearing(f64),
+    ScaleMin(f64),
+    ScaleRange(f64),
+    Dangerous(bool),
+    Radar(Option<bool>),
+    Scannable(bool),
 }
 
 /// The hunter in a hunt.
@@ -139,6 +176,42 @@ pub struct CreatureInfo {
     pub swimming: bool,
     /// Seconds of bleeding left.
     pub bleeding: f64,
+    /// Body pitch and roll, degrees.
+    pub pitch: f64,
+    pub roll: f64,
+    /// The heading its AI turns to, degrees.
+    pub target_yaw: f64,
+    /// Units per second forward; degrees per second turning.
+    pub velocity: f64,
+    pub turn_rate: f64,
+    /// Its blocked-path counter.
+    pub stuck: i64,
+    /// Seconds on its walk target.
+    pub target_time: f64,
+    /// Seconds the animation playing lasts.
+    pub anim_length: f64,
+    /// The animation it blends from: (animation, its time, the blend's
+    /// time), seconds.
+    pub blend: (i64, f64, f64),
+    /// The skid after a hard turn: seconds, and its direction.
+    pub skid: (f64, f64, f64),
+    /// It knows about the hunter; it chases him.
+    pub alerted: bool,
+    pub hunting_player: bool,
+    /// Creature fights: its team, the creature it goes for, whether it
+    /// attacks or flees right now.
+    pub team: i64,
+    pub chasing: Option<u32>,
+    pub attacking: bool,
+    pub fleeing: bool,
+    /// Creature fights: its kills, the damage it dealt and took.
+    pub kills: i64,
+    pub damage_dealt: f64,
+    pub damage_taken: f64,
+    /// The share of every damage it takes (1 = all).
+    pub armor: f64,
+    /// Its attacks on the hunter kill him.
+    pub can_kill_hunter: bool,
 }
 
 /// A change a script makes to a creature.
@@ -164,6 +237,220 @@ pub enum CreatureChange {
     },
     Afraid(f64),
     State(i64),
+    /// Plays animation `n` (blending into it).
+    Anim(i64),
+    /// Seconds into the animation playing.
+    AnimTime(f64),
+    TargetTime(f64),
+    /// Its team for creature fights (0 = none).
+    Team(i64),
+    /// It goes after creature `id` (creature fights), or stops.
+    Chase(Option<u32>),
+    /// It notices danger for that many seconds (flees or attacks).
+    Alert(f64),
+    /// It is calm again: no fear, unaware of the hunter.
+    Calm,
+    /// It takes `damage` as from a shot: unless `calm` the alarm, if
+    /// `bleed` a blood trail; at 0 health the death path (the hunter's
+    /// kill when `by_hunter`).
+    Hurt {
+        damage: f64,
+        calm: bool,
+        bleed: bool,
+        by_hunter: bool,
+    },
+    /// It dies through the game's path as the hunter's kill: score,
+    /// trophy and the drop ship.
+    DieByHunter,
+    /// The share of every damage it takes (1 = all).
+    Armor(f64),
+    /// Whether its attacks on the hunter kill him.
+    CanKillHunter(bool),
+}
+
+/// The hunt's counters a script reads (`hunt.*`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HuntInfo {
+    /// Credits earned this hunt.
+    pub credits: i64,
+    /// Seconds before the next relocation (teleport).
+    pub relocate_cooldown: f64,
+    pub resupplies: i64,
+    /// `None`: not counted.
+    pub relocations: Option<i64>,
+    /// The species the call imitates (an index into [`Host::species`]).
+    pub call: Option<usize>,
+    pub call_cooldown: f64,
+    pub trophies: Vec<TrophyInfo>,
+    pub stats: HuntStats,
+    /// The species licensed for this hunt.
+    pub licensed: Vec<usize>,
+    pub ship: ShipInfo,
+    /// The waves of a survival, when it is one.
+    pub survive: Option<SurviveInfo>,
+}
+
+/// A trophy of this hunt.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrophyInfo {
+    pub species: usize,
+    pub weapon: i64,
+    pub pose: i64,
+    pub points: i64,
+    pub scale: f64,
+    /// Units.
+    pub distance: f64,
+}
+
+/// This hunt's statistics.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HuntStats {
+    pub shots: i64,
+    pub hits: i64,
+    pub hunted: i64,
+    pub map_opened: i64,
+    pub binoculars: i64,
+    pub calls: i64,
+    pub relocations: i64,
+    pub resupplies: i64,
+    /// Seconds.
+    pub time_alive: f64,
+    /// Units.
+    pub distance_walked: f64,
+    pub distance_swum: f64,
+    /// Per weapon slot: (shots, hits).
+    pub weapons: Vec<(i64, i64)>,
+    /// Kills per species (an index into [`Host::species`]).
+    pub by_species: Vec<(usize, i64)>,
+}
+
+/// The trophy drop ship.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShipInfo {
+    /// `idle`, `approaching`, `lowering`, `lifting` or `leaving`.
+    pub state: &'static str,
+    pub carrying: Option<u32>,
+    pub queue: i64,
+    pub pos: [f64; 3],
+}
+
+/// A survival's waves.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SurviveInfo {
+    pub wave: i64,
+    pub score: i64,
+    pub kills: i64,
+    pub time: f64,
+}
+
+/// A change a script makes to the hunt's counters.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HuntChange {
+    Credits(i64),
+    RelocateCooldown(f64),
+    Resupplies(i64),
+    Relocations(i64),
+    /// The call imitates this species (an index into [`Host::species`]).
+    Call(usize),
+    CallCooldown(f64),
+}
+
+/// The session's rules (`hunt.rules`), in the API's units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rules {
+    pub relocate_delay: f64,
+    pub evacuate_delay: f64,
+    pub resupply_threshold: f64,
+    pub resupply_in_water: bool,
+    pub score_multiplier: f64,
+    pub unlicensed_score: f64,
+    pub combo_bonus: f64,
+    pub flyer_credits: i64,
+    /// Score bonuses in percent.
+    pub bonus_camouflage: f64,
+    pub bonus_scent: f64,
+    pub bonus_tranquilizer: f64,
+    pub bonus_no_radar: f64,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            relocate_delay: 60.0,
+            evacuate_delay: 4.0,
+            resupply_threshold: 0.67,
+            resupply_in_water: false,
+            score_multiplier: 1.0,
+            unlicensed_score: 0.5,
+            combo_bonus: 0.1,
+            flyer_credits: 0,
+            bonus_camouflage: 0.0,
+            bonus_scent: 0.0,
+            bonus_tranquilizer: 0.0,
+            bonus_no_radar: 0.0,
+        }
+    }
+}
+
+/// A moment inside the hunt's tick that scripts may change or cancel
+/// ([`crate::Runtime::hook`]), in the API's terms. Writable fields are read
+/// back after the handlers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TickEvent {
+    Shot {
+        weapon: i64,
+    },
+    Hit {
+        creature: u32,
+        weapon: i64,
+        damage: f64,
+        mortal: bool,
+    },
+    CreatureDamage {
+        creature: u32,
+        attacker: u32,
+        damage: f64,
+    },
+    PlayerDamage {
+        amount: f64,
+        /// `fog`, `drowning` or `creature`.
+        cause: &'static str,
+    },
+    PlayerDeath {
+        killer: Option<u32>,
+    },
+    WeaponChange {
+        from: i64,
+        to: i64,
+    },
+    Trophy {
+        creature: u32,
+        points: i64,
+    },
+    Call {
+        species: String,
+    },
+    Noise {
+        pos: [f64; 3],
+        radius: f64,
+    },
+}
+
+impl TickEvent {
+    /// Its event's name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            TickEvent::Shot { .. } => "shot",
+            TickEvent::Hit { .. } => "hit",
+            TickEvent::CreatureDamage { .. } => "creature_damage",
+            TickEvent::PlayerDamage { .. } => "player_damage",
+            TickEvent::PlayerDeath { .. } => "player_death",
+            TickEvent::WeaponChange { .. } => "weapon_change",
+            TickEvent::Trophy { .. } => "trophy",
+            TickEvent::Call { .. } => "call",
+            TickEvent::Noise { .. } => "noise",
+        }
+    }
 }
 
 /// The game, as the scripts reach it. Methods for things that exist only
@@ -239,6 +526,54 @@ pub trait Host {
     /// Whether the change was made (the creature exists, and for
     /// [`CreatureChange::Kill`] was alive).
     fn change_creature(&mut self, _id: u32, _change: CreatureChange) -> bool {
+        false
+    }
+    /// The hunt's counters, in a hunt.
+    fn hunt(&self) -> Option<HuntInfo> {
+        None
+    }
+    /// Whether the change was made (outside a hunt it is not).
+    fn set_hunt(&mut self, _change: HuntChange) -> bool {
+        false
+    }
+    /// The session's rules, and the game's own.
+    fn rules(&self) -> Rules {
+        Rules::default()
+    }
+    fn game_rules(&self) -> Rules {
+        Rules::default()
+    }
+    /// Sets the session's rules (the running hunt's too).
+    fn set_rules(&mut self, _rules: Rules) {}
+    /// Gives (or takes) the player credits, kept with the game's save; his
+    /// credits after, `None` when there is no player to give them to.
+    fn add_credits(&mut self, _n: i64) -> Option<i64> {
+        None
+    }
+    /// Sets the hunter's full health (from the next hunt on, and in this
+    /// one); whether it was set.
+    fn set_max_health(&mut self, _health: f64) -> bool {
+        false
+    }
+    /// Changes species `i` (this session's: later hunts keep it); whether
+    /// it was changed.
+    fn set_species(&mut self, _i: usize, _change: SpeciesChange) -> bool {
+        false
+    }
+    /// The game's values again for everything scripts changed on species
+    /// `i`.
+    fn reset_species(&mut self, _i: usize) {}
+    /// The living creatures of species `i` take its current health and
+    /// size; how many.
+    fn apply_species(&mut self, _i: usize) -> i64 {
+        0
+    }
+    /// Creature fights: whether they are on; `on` turns them on or off.
+    fn fights(&mut self, _on: Option<bool>) -> bool {
+        false
+    }
+    /// God mode: the hunter takes no damage and cannot die.
+    fn god(&mut self, _on: Option<bool>) -> bool {
         false
     }
 }

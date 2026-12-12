@@ -82,7 +82,7 @@ fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
     };
 
     // The menus come first, as when a player starts the game.
-    s.menu_frame(Stage::MenuMain, dt);
+    s.menu_frame(Stage::MenuMain, dt, None);
     if a.hunt {
         let mut h = HeadlessHunt::load(game, a.seed)?;
         println!(
@@ -116,7 +116,7 @@ fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
         s.hunt_end(&mut h.hunt, &h.game.area, &mut message);
     } else {
         for tick in 0..limit {
-            s.menu_frame(Stage::MenuMain, dt);
+            s.menu_frame(Stage::MenuMain, dt, None);
             if stop(&s, tick) {
                 break;
             }
@@ -240,6 +240,59 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../c2-script/conformance")
             .join(name)
+    }
+
+    #[test]
+    fn the_hunts_tick_reaches_the_scripts_through_its_hooks() {
+        use c2_core::game::{Harm, Hook};
+        let scratch = crate::test_support::Scratch::new("script-hooks");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("hooks");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let main = r#"
+            on("noise", function(e) print("noise", e.radius); e.radius = 7 end)
+            on("hit", function(e) print("hit", e.creature.armor, e.damage) end)
+            on("call", function(e) print("call", e.species); e.cancelled = true end)
+            on("hunt_start", function() world.god(true); world.get(0).armor = 0.5 end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(&[m], &game, &data, Output::Print).unwrap();
+        let mut h = HeadlessHunt::load(&game, 1).unwrap();
+        let mut message = None;
+        s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        let mut hooks = h.hunt.hooks.take().expect("the hunt's hooks");
+        let (hunt, area) = (&mut h.hunt, &h.game.area);
+        let mut noise = Hook::Noise {
+            pos: [0.0; 3],
+            radius: 100.0,
+        };
+        assert!(!hooks.run(hunt, area, &mut noise));
+        assert!(matches!(noise, Hook::Noise { radius, .. } if radius == 7.0));
+        let mut hit = Hook::Hit {
+            index: 0,
+            weapon: 0,
+            damage: 4.0,
+            mortal: false,
+        };
+        assert!(!hooks.run(hunt, area, &mut hit));
+        assert!(matches!(hit, Hook::Hit { damage, .. } if damage == 2.0));
+        // God mode spares the hunter, listened to or not.
+        assert!(hooks.wants("player_damage") && !hooks.wants("trophy"));
+        let mut fog = Hook::PlayerDamage {
+            amount: 640,
+            cause: Harm::Fog,
+        };
+        assert!(hooks.run(hunt, area, &mut fog));
+        let ai = hunt.herd.species[0].info.ai;
+        assert!(hooks.run(hunt, area, &mut Hook::Call { call: ai }));
+        h.hunt.hooks = Some(hooks);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(t, ["noise 100.0", "hit 0.5 2.0", "call c2:synthosaurus"]);
     }
 
     #[test]

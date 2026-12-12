@@ -11,6 +11,7 @@
 //! after the tick they happened in.
 
 mod hunt_host;
+mod look_host;
 mod synthetic;
 pub mod test_run;
 
@@ -20,6 +21,7 @@ use std::rc::Rc;
 
 use c2_core::area::Area;
 use c2_core::game::{GameEvent, Hook, Hooks, Hunt, HuntTuning};
+use c2_formats::car::Car;
 use c2_script::{
     Config, GameInfo, Host, Line, Rules, Runtime, ScriptMod, SpeciesChange, SpeciesInfo, Stage,
 };
@@ -68,6 +70,7 @@ impl State {
         &'a mut self,
         hunt: &'a mut Hunt,
         area: &'a Area,
+        cars: &'a [Option<&'a Car>],
         message: Option<&'a mut Option<(String, f32)>>,
         dt: f64,
     ) -> (&'a mut Runtime, HuntHost<'a>) {
@@ -85,6 +88,7 @@ impl State {
                 message: message.unwrap_or(&mut self.message),
                 dt,
                 in_tick,
+                cars,
             },
         )
     }
@@ -105,10 +109,19 @@ impl Hooks for TickHooks {
         let Ok(mut st) = self.0.try_borrow_mut() else {
             return false;
         };
-        let (rt, mut host) = st.host(hunt, area, None, f64::from(TICK_MS) / 1000.0);
+        let (rt, mut host) = st.host(hunt, area, &[], None, f64::from(TICK_MS) / 1000.0);
         hunt_host::run_hook(rt, &mut host, hook)
     }
 }
+
+/// A hunt's frame as the scripts' host sees it: the hunt, its map, the
+/// creatures' models and the hunt screen's message.
+type HuntParts<'a, 'c> = (
+    &'a mut Hunt,
+    &'a Area,
+    &'a [Option<&'c Car>],
+    &'a mut Option<(String, f32)>,
+);
 
 /// The scripts of this run, and what they know of the game.
 pub(crate) struct Scripts {
@@ -120,18 +133,22 @@ pub(crate) struct Scripts {
     in_hunt: bool,
     /// `hunt_start` has fired for it.
     started: bool,
+    /// The menu screen of the last menu frame.
+    menu_stage: Stage,
     output: Output,
     pub(crate) lines: Vec<Line>,
 }
 
-/// The base game's id (MOD-FORMAT section 5) and content namespace.
+/// The base game's id (MOD-FORMAT section 5) and content namespace. The
+/// mobile games are the ones built from an APK (`HUNTDAT/MOBILE`), Ice
+/// Age's too.
 fn game_id(game_dir: &Path) -> (&'static str, &'static str) {
-    if crate::mods_cli::is_ice_age(game_dir) {
-        ("iceage-pc", "iapc")
-    } else if crate::area_view::find_file(game_dir, "HUNTDAT/MOBILE").is_some() {
-        ("dinohunter-apk", "dh")
-    } else {
-        ("c2", "c2")
+    let mobile = crate::area_view::find_file(game_dir, "HUNTDAT/MOBILE").is_some();
+    match (crate::mods_cli::is_ice_age(game_dir), mobile) {
+        (true, true) => ("iceage-apk", "ia"),
+        (true, false) => ("iceage-pc", "iapc"),
+        (false, true) => ("dinohunter-apk", "dh"),
+        (false, false) => ("c2", "c2"),
     }
 }
 
@@ -170,6 +187,7 @@ impl Scripts {
             language: "en".into(),
         };
         let species = menu_species(game_dir, ns);
+        look_host::index_sounds(game_dir, dirs);
         let rt = Runtime::new(mods, Config::new(data_dir.to_path_buf(), START_SEED))
             .map_err(|e| anyhow::anyhow!("starting Lua: {e}"))?;
         let s = Self {
@@ -186,6 +204,7 @@ impl Scripts {
             acc_ms: 0.0,
             in_hunt: false,
             started: false,
+            menu_stage: Stage::MenuMain,
             output,
             lines: Vec::new(),
         };
@@ -224,6 +243,7 @@ impl Scripts {
             if st.rt.reload_requested() {
                 // Unloading undoes what the scripts changed.
                 *host.session = Session::default();
+                look_host::unload();
                 if let Err(e) = st.rt.reload(&mut host) {
                     tracing::warn!("scripts: reloading: {e}");
                 }
@@ -237,6 +257,7 @@ impl Scripts {
     /// A frame in the menus: their ticks of game time, then `frame`.
     /// `credits`: the signed-in player's; whether scripts changed them.
     pub(crate) fn menu_frame(&mut self, stage: Stage, dt: f32, credits: Option<&mut i32>) -> bool {
+        self.menu_stage = stage;
         self.acc_ms = (self.acc_ms + dt * 1000.0).min(250.0);
         let mut ticks = 0;
         while self.acc_ms >= TICK_MS {
@@ -256,6 +277,7 @@ impl Scripts {
         &mut self,
         hunt: &mut Hunt,
         area: &Area,
+        cars: &[Option<&Car>],
         message: &mut Option<(String, f32)>,
         dt: f64,
         f: impl FnOnce(&mut Runtime, &mut HuntHost<'_>),
@@ -265,12 +287,13 @@ impl Scripts {
             if let Some(m) = st.message.take() {
                 *message = Some(m);
             }
-            let (rt, mut host) = st.host(hunt, area, Some(message), dt);
+            let (rt, mut host) = st.host(hunt, area, cars, Some(message), dt);
             f(rt, &mut host);
             if rt.reload_requested() {
                 // Unloading undoes what the scripts changed, in this hunt too.
                 *host.session = Session::default();
                 hunt_host::undo(host.hunt, host.census);
+                look_host::unload();
                 if let Err(e) = rt.reload(&mut host) {
                     tracing::warn!("scripts: reloading: {e}");
                 }
@@ -299,7 +322,7 @@ impl Scripts {
             hunt_host::census(hunt, &mut st.census, &mut st.next_id, &[]).0
         };
         hunt.hooks = Some(Box::new(TickHooks(Rc::clone(&self.st))));
-        self.in_hunt(hunt, area, message, 0.0, |rt, host| {
+        self.in_hunt(hunt, area, &[], message, 0.0, |rt, host| {
             rt.new_hunt(host, i64::from(seed));
             rt.spawned(host, &placed);
         });
@@ -312,6 +335,7 @@ impl Scripts {
         &mut self,
         hunt: &mut Hunt,
         area: &Area,
+        cars: &[Option<&Car>],
         events: &[GameEvent],
         message: &mut Option<(String, f32)>,
     ) {
@@ -332,6 +356,7 @@ impl Scripts {
         self.in_hunt(
             hunt,
             area,
+            cars,
             message,
             f64::from(TICK_MS) / 1000.0,
             |rt, host| {
@@ -352,6 +377,7 @@ impl Scripts {
         &mut self,
         hunt: &mut Hunt,
         area: &Area,
+        cars: &[Option<&Car>],
         dt: f32,
         message: &mut Option<(String, f32)>,
     ) {
@@ -363,7 +389,36 @@ impl Scripts {
             self.menu(Stage::Other, dt, None, |rt, host| rt.frame(host, dt));
             return;
         }
-        self.in_hunt(hunt, area, message, dt, |rt, host| rt.frame(host, dt));
+        self.in_hunt(hunt, area, cars, message, dt, |rt, host| rt.frame(host, dt));
+    }
+
+    /// Key events for the scripts (`key`); the keys they took.
+    fn keys(
+        &mut self,
+        events: &[(winit::keyboard::KeyCode, String, i64, bool)],
+        hunt: Option<HuntParts<'_, '_>>,
+    ) -> Vec<winit::keyboard::KeyCode> {
+        if !self.st.borrow().rt.listens("key") {
+            return Vec::new();
+        }
+        let mut taken = Vec::new();
+        let mut run = |rt: &mut Runtime, host: &mut dyn Host| {
+            for (k, name, code, down) in events {
+                if rt.key(host, name, *code, *down) && *down {
+                    taken.push(*k);
+                }
+            }
+        };
+        match hunt {
+            Some((hunt, area, cars, message)) if self.in_hunt => {
+                self.in_hunt(hunt, area, cars, message, 0.0, |rt, host| run(rt, host));
+            }
+            _ => {
+                let stage = self.menu_stage;
+                self.menu(stage, 0.0, None, |rt, host| run(rt, host));
+            }
+        }
+        taken
     }
 
     /// The hunt is over (`hunt_end`); its tick has no hooks any more.
@@ -377,12 +432,13 @@ impl Scripts {
         if !std::mem::take(&mut self.in_hunt) {
             return;
         }
-        self.in_hunt(hunt, area, message, 0.0, |rt, host| rt.hunt_end(host));
+        self.in_hunt(hunt, area, &[], message, 0.0, |rt, host| rt.hunt_end(host));
     }
 
     /// The game quits (`unload`).
     pub(crate) fn quit(&mut self) {
         self.menu(Stage::Other, 0.0, None, |rt, host| rt.unload(host));
+        look_host::unload();
     }
 
     fn flush(&mut self) {
@@ -473,7 +529,7 @@ impl Host for MenuHost<'_> {
             .iter()
             .map(|s| {
                 let mut s = s.clone();
-                for &e in self.session.species.get(&s.id).into_iter().flatten() {
+                for e in self.session.species.get(&s.id).into_iter().flatten() {
                     hunt_host::edit_info(&mut s, e);
                 }
                 s
@@ -552,6 +608,45 @@ impl Host for MenuHost<'_> {
         }
         self.session.god
     }
+
+    fn hud_parts(&self) -> Vec<c2_script::HudPart> {
+        look_host::hud_parts()
+    }
+
+    fn set_hud(&mut self, name: &str, look: c2_script::HudLook) {
+        look_host::set_hud(name, look);
+    }
+
+    fn play_sound(&mut self, sound: &c2_script::SoundPlay) -> bool {
+        look_host::play_sound(sound)
+    }
+
+    fn set_ambience(&mut self, factor: f64) {
+        look_host::set_ambience(factor);
+    }
+
+    fn key_down(&self, key: &str) -> bool {
+        look_host::key_down(key)
+    }
+
+    fn mouse(&self) -> (f64, f64, bool, bool, bool) {
+        look_host::mouse()
+    }
+
+    fn binding(&self, action: &str) -> (Option<String>, Option<String>) {
+        look_host::binding(&look_host::default_keys(), action)
+    }
+
+    fn time_scale(&mut self, factor: Option<f64>) -> f64 {
+        look_host::time_scale(factor)
+    }
+
+    fn next_time(&mut self, t: Option<Option<&'static str>>) -> Option<&'static str> {
+        if let Some(t) = t {
+            self.session.next_time = t;
+        }
+        self.session.next_time
+    }
 }
 
 /// A script mod's folder as it is, or each script mod in a folder of them
@@ -610,26 +705,93 @@ pub(crate) fn hunt_new(
 pub(crate) fn hunt_tick(
     hunt: &mut Hunt,
     area: &Area,
+    cars: &[Option<&Car>],
     events: &[GameEvent],
     message: &mut Option<(String, f32)>,
 ) {
-    with(|s| s.hunt_tick(hunt, area, events, message));
+    with(|s| s.hunt_tick(hunt, area, cars, events, message));
 }
 
 pub(crate) fn hunt_frame(
     hunt: &mut Hunt,
     area: &Area,
+    cars: &[Option<&Car>],
     dt: f32,
     message: &mut Option<(String, f32)>,
 ) {
-    with(|s| s.hunt_frame(hunt, area, dt, message));
+    with(|s| s.hunt_frame(hunt, area, cars, dt, message));
+}
+
+/// The time of day scripts chose for the next hunt (`world.nextTime`).
+pub(crate) fn next_time() -> Option<c2_core::area::TimeOfDay> {
+    use c2_core::area::TimeOfDay;
+    let t = with(|s| s.st.borrow().session.next_time);
+    t.map(|t| match t {
+        "dawn" => TimeOfDay::Dusk,
+        "night" => TimeOfDay::Night,
+        _ => TimeOfDay::Day,
+    })
 }
 
 pub(crate) fn hunt_end(hunt: &mut Hunt, area: &Area, message: &mut Option<(String, f32)>) {
     with(|s| s.hunt_end(hunt, area, message));
 }
 
+/// The frame's keys go to the scripts first (the `key` event): a key a
+/// script takes, the game does not see. Also what the player holds, for
+/// `keys.down` and `keys.mouse`. `hunt`: a hunt's frame.
+pub(crate) fn input(input: &mut crate::input::Input, hunt: Option<HuntParts<'_, '_>>) {
+    let held = crate::look::Held {
+        keys: input
+            .held_keys()
+            .filter_map(look_host::key_name)
+            .map(|(n, _)| n)
+            .collect(),
+        mouse: input.cursor.unwrap_or((0.0, 0.0)),
+        left: input.mouse_down,
+        right: input.right_down,
+        middle: false,
+    };
+    crate::look::with(|l| l.held = held);
+    let events: Vec<_> = input
+        .key_events
+        .iter()
+        .filter_map(|&(k, down)| look_host::key_name(k).map(|(n, code)| (k, n, code, down)))
+        .collect();
+    if events.is_empty() {
+        return;
+    }
+    let taken = with(|s| s.keys(&events, hunt));
+    for k in taken {
+        input.forget(k);
+    }
+}
+
 /// The app is closing: `unload`, so mods can save.
 pub fn quit() {
     with(Scripts::quit);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn each_base_game_has_its_shared_id() {
+        let scratch = crate::test_support::Scratch::new("game-ids");
+        let game = |name: &str, animal: &str, mobile: bool| {
+            let dir = scratch.path().join(name);
+            let huntdat = dir.join("HUNTDAT");
+            std::fs::create_dir_all(&huntdat).unwrap();
+            let res =
+                format!("characters {{\n{{\n name = 'A'\n file = '{animal}'\n ai = 17\n}}\n}}\n");
+            std::fs::write(huntdat.join("_RES.TXT"), res).unwrap();
+            if mobile {
+                std::fs::create_dir_all(huntdat.join("MOBILE")).unwrap();
+            }
+            super::game_id(&dir)
+        };
+        assert_eq!(game("c2", "par2.car", false), ("c2", "c2"));
+        assert_eq!(game("ia", "mamm.car", false), ("iceage-pc", "iapc"));
+        assert_eq!(game("dh", "par2.car", true), ("dinohunter-apk", "dh"));
+        assert_eq!(game("iam", "mamm.car", true), ("iceage-apk", "ia"));
+    }
 }

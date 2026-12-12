@@ -190,6 +190,8 @@ impl AreaView {
                 fog_rgb: self.clear_color().map(|c| c as f32),
                 fog: if self.underwater_fog.is_some() && !self.original_underwater_fog {
                     (0.0, self.underwater_fog_end())
+                } else if let Some(f) = self.look_fog.filter(|_| self.underwater_fog.is_none()) {
+                    f
                 } else {
                     (far * self.fog_start, far)
                 },

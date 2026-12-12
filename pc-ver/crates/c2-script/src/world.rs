@@ -7,8 +7,10 @@ use mlua::{
     AnyUserData, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods, Value, Variadic,
 };
 
+use crate::color;
 use crate::host::{
-    CreatureChange, CreatureInfo, PlayerChange, SpeciesChange, SpeciesInfo, TickEvent,
+    CreatureChange, CreatureInfo, KillCamera, PlayerChange, PointQuery, SpeciesChange, SpeciesInfo,
+    TickEvent,
 };
 use crate::runtime::{script_error, Kill, Shared};
 
@@ -18,6 +20,17 @@ use crate::runtime::{script_error, Kill, Shared};
 pub(crate) const MAX_HEALTH: f64 = 1_000_000.0;
 /// The largest `scaleMin` and `scaleRange` (in thousandths in the game).
 pub(crate) const MAX_SCALE: f64 = 100.0;
+/// A map's side (units): the largest distance or radius a script gives.
+pub(crate) const MAP_SIZE: f64 = 262_144.0;
+
+/// `v` held in `lo` to `hi` (not a number: `lo`), where it enters the game.
+pub(crate) fn within(v: f64, lo: f64, hi: f64) -> f64 {
+    if v.is_nan() {
+        lo
+    } else {
+        v.clamp(lo, hi)
+    }
+}
 
 pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, env: &Table) -> mlua::Result<()> {
     env.raw_set("player", player(lua, sh)?)?;
@@ -479,6 +492,98 @@ fn world(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
         "time",
         lua.create_function(move |_, ()| s.host(|h| h.time_of_day()))?,
     )?;
+    for (name, toggle) in [
+        (
+            "invisible",
+            (|h, on| h.invisible(on)) as fn(&mut dyn crate::Host, Option<bool>) -> bool,
+        ),
+        ("frozen", |h, on| h.frozen(on)),
+    ] {
+        let s = Rc::clone(sh);
+        t.raw_set(
+            name,
+            lua.create_function(move |_, on: Option<bool>| s.host(move |h| toggle(h, on)))?,
+        )?;
+    }
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "trace",
+        lua.create_function(
+            move |lua, (x1, y1, z1, x2, y2, z2): (f64, f64, f64, f64, f64, f64)| {
+                let Some(hit) = s.host(move |h| h.trace([x1, y1, z1], [x2, y2, z2]))? else {
+                    return Ok(none());
+                };
+                let creature = match hit.creature {
+                    Some(id) => Value::UserData(handle(lua, &s, id)?),
+                    None => Value::Nil,
+                };
+                let [x, y, z] = hit.pos;
+                use mlua::IntoLuaMulti;
+                (hit.what, x, y, z, creature).into_lua_multi(lua)
+            },
+        )?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "nextTime",
+        lua.create_function(move |lua, args: MultiValue| {
+            let set = match args.front() {
+                None => None,
+                Some(Value::Nil) => Some(None),
+                Some(Value::String(t)) => match &*t.to_str()? {
+                    "dawn" => Some(Some("dawn")),
+                    "day" => Some(Some("day")),
+                    "night" => Some(Some("night")),
+                    other => {
+                        return Err(script_error(
+                            lua,
+                            format!("world.nextTime: no time {other:?} (dawn, day, night)"),
+                        ))
+                    }
+                },
+                Some(other) => {
+                    return Err(script_error(
+                        lua,
+                        format!("world.nextTime takes a text, not {}", show(other)),
+                    ))
+                }
+            };
+            s.host(move |h| h.next_time(set))
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "randomPoint",
+        lua.create_function(move |lua, opts: Option<Table>| {
+            let mut q = PointQuery::default();
+            if let Some(o) = &opts {
+                // This edition has no zones: no point lies in one.
+                if !o.get::<Value>("zone")?.is_nil() {
+                    return Ok(none());
+                }
+                q.water = o.get::<Option<bool>>("water")?.unwrap_or(false);
+                q.near_water = o.get("nearWater")?;
+                q.away_from_water = o.get("awayFromWater")?;
+                q.min_height = o.get("minHeight")?;
+                q.max_height = o.get("maxHeight")?;
+                q.max_slope = o.get("maxSlope")?;
+                q.min_hunter_distance = o.get("minHunterDistance")?;
+                q.max_hunter_distance = o.get("maxHunterDistance")?;
+                let species = o.get::<Value>("species")?;
+                if !species.is_nil() {
+                    let list = s.host(|h| h.species())?;
+                    q.species = Some(resolve(&species, &list).ok_or_else(|| {
+                        script_error(lua, format!("no species {}", show(&species)))
+                    })?);
+                }
+            }
+            use mlua::IntoLuaMulti;
+            match s.host(move |h| h.random_point(&q))? {
+                Some((x, z)) => (x, z).into_lua_multi(lua),
+                None => Ok(none()),
+            }
+        })?,
+    )?;
     let s = Rc::clone(sh);
     t.raw_set(
         "species",
@@ -819,7 +924,29 @@ impl UserData for CreatureRef {
                 "afraid" => Value::Number(c.afraid),
                 "targetX" => Value::Number(c.target.0),
                 "targetZ" => Value::Number(c.target.1),
-                "ai" => Value::Boolean(true),
+                "ai" => Value::Boolean(c.ai),
+                "height" => Value::Number(c.height),
+                "animName" => Value::String(lua.create_string(&c.anim_name)?),
+                "tint" => match c.tint {
+                    Some(t) => Value::Table(color::to_table(lua, t)?),
+                    None => Value::Nil,
+                },
+                "speed" => Value::Number(c.speed),
+                "sight" => Value::Number(c.sight),
+                "smell" => Value::Number(c.smell),
+                "hearing" => Value::Number(c.hearing),
+                "tame" => Value::Boolean(c.tame),
+                "moveSpeed" => Value::Number(c.move_speed),
+                "turnSpeed" => Value::Number(c.turn_speed),
+                "animSpeed" => Value::Number(c.anim_speed),
+                "visible" => Value::Boolean(c.visible),
+                "cameraDistance" => Value::Number(c.camera_distance),
+                "locked" => Value::Boolean(c.locked),
+                "fightMode" => match c.fight_mode {
+                    Some(m) => Value::String(lua.create_string(m)?),
+                    None => Value::Nil,
+                },
+                "jumping" => Value::Boolean(c.jumping),
                 "predator" => Value::Boolean(sp.predator),
                 "huntable" => Value::Boolean(sp.huntable),
                 "dangerous" => Value::Boolean(sp.dangerous),
@@ -849,7 +976,7 @@ impl UserData for CreatureRef {
                 let num = || -> mlua::Result<f64> {
                     match &value {
                         Value::Integer(i) => Ok(*i as f64),
-                        Value::Number(n) => Ok(*n),
+                        Value::Number(n) if n.is_finite() => Ok(*n),
                         other => Err(script_error(
                             lua,
                             format!("c.{key} takes a number, not a {}", other.type_name()),
@@ -900,6 +1027,37 @@ impl UserData for CreatureRef {
                         Value::Boolean(b) => CreatureChange::CanKillHunter(b),
                         _ => return Err(script_error(lua, "c.canKillHunter takes a boolean")),
                     },
+                    "ai" | "tame" => match value {
+                        Value::Boolean(b) if key == "ai" => CreatureChange::Ai(b),
+                        Value::Boolean(b) => CreatureChange::Tame(b),
+                        _ => return Err(script_error(lua, format!("c.{key} takes a boolean"))),
+                    },
+                    "speed" => CreatureChange::Speed(num()?.clamp(0.0, 10.0)),
+                    "sight" => CreatureChange::Sight(within(num()?, 0.0, 100.0)),
+                    "smell" => CreatureChange::Smell(within(num()?, 0.0, 100.0)),
+                    "hearing" => CreatureChange::Hearing(within(num()?, 0.0, 100.0)),
+                    "moveSpeed" => CreatureChange::MoveSpeed(num()?.clamp(0.0, 10.0)),
+                    "turnSpeed" => CreatureChange::TurnSpeed(num()?.clamp(0.0, 10.0)),
+                    "animSpeed" => CreatureChange::AnimSpeed(num()?.clamp(0.0, 10.0)),
+                    "bleeding" => CreatureChange::Bleeding(within(num()?, 0.0, 3600.0)),
+                    "skid" => match &value {
+                        Value::Table(t) => CreatureChange::Skid {
+                            time: within(
+                                t.get::<Option<f64>>("time")?.unwrap_or(c.skid.0),
+                                0.0,
+                                60.0,
+                            ),
+                            x: t.get::<Option<f64>>("x")?.unwrap_or(c.skid.1),
+                            z: t.get::<Option<f64>>("z")?.unwrap_or(c.skid.2),
+                        },
+                        _ => return Err(script_error(lua, "c.skid takes {time, x, z}")),
+                    },
+                    "tint" => CreatureChange::Tint(match &value {
+                        Value::Nil => None,
+                        v => Some(color::read(v).ok_or_else(|| {
+                            script_error(lua, format!("c.tint takes a colour, not {}", show(v)))
+                        })?),
+                    }),
                     "target" => CreatureChange::Chase(match &value {
                         Value::Nil => None,
                         Value::UserData(u) => {
@@ -1126,7 +1284,243 @@ impl UserData for CreatureRef {
                 .collect::<mlua::Result<_>>()?;
             lua.create_sequence_from(found)
         });
+        creature_actions(methods);
     }
+}
+
+/// The creature's animations, sounds, camera and the game's actions.
+fn creature_actions<M: UserDataMethods<CreatureRef>>(methods: &mut M) {
+    methods.add_method("animate", |lua, this, dt: Option<f64>| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let id = this.id;
+        sh.host(move |h| {
+            let dt = within(dt.unwrap_or_else(|| h.dt()), 0.0, 60.0);
+            h.animate(id, dt)
+        })
+    });
+    methods.add_method("anims", |lua, this, ()| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        let anims = sh.host(move |h| h.species_anims(c.species))?;
+        lua.create_sequence_from(anims.into_iter().map(|a| a.name))
+    });
+    methods.add_method("findAnim", |lua, this, name: String| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        let anims = sh.host(move |h| h.species_anims(c.species))?;
+        let name = name.to_lowercase();
+        Ok(anims
+            .iter()
+            .position(|a| a.name.to_lowercase().contains(&name))
+            .map(|i| i as i64))
+    });
+    methods.add_method("follow", |lua, this, distance: Option<f64>| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let id = this.id;
+        let d = within(distance.unwrap_or(800.0), 0.0, 100_000.0);
+        sh.host(move |h| h.follow(Some(id), d))
+    });
+    methods.add_method("sound", |lua, this, (n, volume): (i64, Option<f64>)| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let id = this.id;
+        let volume = volume.unwrap_or(1.0).clamp(0.0, 1.0);
+        if let Ok(n) = usize::try_from(n) {
+            sh.host(move |h| h.creature_sound(id, n, volume))?;
+        }
+        Ok(())
+    });
+    methods.add_method("screen", |lua, this, ()| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        let head = [c.pos[0], c.pos[1] + c.height, c.pos[2]];
+        let at = sh.host(move |h| h.project(head))?;
+        use mlua::IntoLuaMulti;
+        match at {
+            Some((x, y)) => (x, y).into_lua_multi(lua),
+            None => Ok(none()),
+        }
+    });
+    methods.add_method("attackHunter", |lua, this, force: Option<bool>| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        let id = c.id;
+        let force = force.unwrap_or(false);
+        if !c.alive || !sh.host(move |h| h.attack_hunter(id, force))? {
+            return Ok(false);
+        }
+        let mut ev = TickEvent::PlayerDeath { killer: Some(id) };
+        let spared = sh.has("player_death") && emit_tick(lua, &sh, &mut ev);
+        if !spared {
+            sh.host(move |h| h.kill_hunter(id))?;
+        }
+        Ok(true)
+    });
+    methods.add_method(
+        "bite",
+        |lua, this, (other, damage): (AnyUserData, Option<f64>)| {
+            let sh = shared(lua)?;
+            let c = this.get(lua, &sh)?;
+            let victim = other.borrow::<CreatureRef>()?.get(lua, &sh)?;
+            let (id, vid) = (c.id, victim.id);
+            if !c.alive || !victim.alive || !sh.host(move |h| h.bite(id, vid))? {
+                return Ok(false);
+            }
+            // A strong bite: half its species' full health.
+            let sp_index = c.species;
+            let strong =
+                sh.host(move |h| h.species_at(sp_index).map_or(1.0, |s| s.health / 2.0))?;
+            let mut ev = TickEvent::CreatureDamage {
+                creature: vid,
+                attacker: id,
+                damage: within(damage.unwrap_or(strong), 0.0, MAX_HEALTH),
+            };
+            if sh.has("creature_damage") && emit_tick(lua, &sh, &mut ev) {
+                return Ok(true);
+            }
+            let TickEvent::CreatureDamage { damage, .. } = ev else {
+                return Ok(true);
+            };
+            let hurt = CreatureChange::Hurt {
+                damage: damage.max(0.0) * victim.armor,
+                calm: false,
+                bleed: true,
+                by_hunter: false,
+            };
+            sh.host(move |h| h.change_creature(vid, hurt))?;
+            let died = sh.host(move |h| h.creature(vid).is_some_and(|v| !v.alive))?;
+            if died && sh.has("kill") {
+                emit_kill(
+                    lua,
+                    &sh,
+                    &Kill {
+                        id: vid,
+                        killer: Some(id),
+                        by_hunter: false,
+                        tranquilized: false,
+                    },
+                );
+            }
+            Ok(true)
+        },
+    );
+    methods.add_method("wander", |lua, this, radius: Option<f64>| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let id = this.id;
+        let r = within(radius.unwrap_or(8048.0), 0.0, MAP_SIZE);
+        use mlua::IntoLuaMulti;
+        match sh.host(move |h| h.wander(id, r))? {
+            Some((x, z)) => (x, z).into_lua_multi(lua),
+            None => Ok(none()),
+        }
+    });
+    methods.add_method("jump", |lua, this, ()| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let id = this.id;
+        sh.host(move |h| h.jump(id))
+    });
+    methods.add_method("roar", |lua, this, face: Option<AnyUserData>| {
+        let sh = shared(lua)?;
+        this.get(lua, &sh)?;
+        let face = match face {
+            Some(u) => {
+                let o = u.borrow::<CreatureRef>()?.get(lua, &sh)?;
+                Some((o.pos[0], o.pos[2]))
+            }
+            None => None,
+        };
+        let id = this.id;
+        sh.host(move |h| h.roar(id, face))
+    });
+    methods.add_method("threat", |lua, this, ()| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        let sp_index = c.species;
+        let (sp, hunter) = sh.host(move |h| (h.species_at(sp_index), h.player()))?;
+        let sp = sp.unwrap_or_default();
+        let t = lua.create_table()?;
+        t.raw_set("predator", sp.predator)?;
+        t.raw_set(
+            "attacks",
+            c.alive && !c.tame && c.can_kill_hunter && (sp.predator || sp.dangerous),
+        )?;
+        t.raw_set("hunting", c.hunting_player)?;
+        t.raw_set("alerted", c.alerted)?;
+        t.raw_set("mood", mood(&c, sp.predator))?;
+        if let Some(p) = hunter {
+            let (dx, dz) = (p.pos[0] - c.pos[0], p.pos[2] - c.pos[2]);
+            let distance = dx.hypot(dz);
+            let (fx, fz) = forward(c.yaw);
+            let heading = if distance > 0.0 {
+                (fx * dx + fz * dz) / distance
+            } else {
+                1.0
+            };
+            let closing = c.velocity * heading;
+            t.raw_set("distance", distance)?;
+            t.raw_set("heading", heading)?;
+            t.raw_set("closing", closing)?;
+            if closing > 0.0 {
+                t.raw_set("eta", distance / closing)?;
+            }
+        }
+        Ok(t)
+    });
+    methods.add_method("awareOfHunter", |lua, this, ()| {
+        let sh = shared(lua)?;
+        let c = this.get(lua, &sh)?;
+        Ok(c.alerted.then(|| c.aware.unwrap_or("unknown")))
+    });
+}
+
+/// `"#rrggbb"`, or nil.
+fn hex(lua: &Lua, c: Option<crate::host::Rgb>) -> mlua::Result<Value> {
+    Ok(match c {
+        Some(c) => Value::String(lua.create_string(color::hex(c))?),
+        None => Value::Nil,
+    })
+}
+
+fn json(lua: &Lua, v: Option<&serde_json::Value>) -> mlua::Result<Value> {
+    v.map_or(Ok(Value::Nil), |v| crate::json::to_lua(lua, v))
+}
+
+/// A list of species ids, or nil.
+fn ids(lua: &Lua, list: Option<&[String]>) -> mlua::Result<Value> {
+    match list {
+        Some(l) => Ok(Value::Table(
+            lua.create_sequence_from(l.iter().map(String::as_str))?,
+        )),
+        None => Ok(Value::Nil),
+    }
+}
+
+/// Species ids from a script: one species, a list of them, or nil.
+fn read_ids(
+    lua: &Lua,
+    v: &Value,
+    species: &[SpeciesInfo],
+    key: &str,
+) -> mlua::Result<Option<Vec<String>>> {
+    let one = |v: &Value| -> mlua::Result<String> {
+        resolve(v, species)
+            .map(|i| species[i].id.clone())
+            .ok_or_else(|| script_error(lua, format!("species.{key}: no species {}", show(v))))
+    };
+    Ok(match v {
+        Value::Nil => None,
+        Value::Table(t) => Some(
+            t.clone()
+                .sequence_values::<Value>()
+                .map(|v| one(&v?))
+                .collect::<mlua::Result<_>>()?,
+        ),
+        v => Some(vec![one(v)?]),
+    })
 }
 
 /// `c.mood`: what it is up to as far as the hunter is concerned.
@@ -1184,6 +1578,41 @@ impl UserData for SpeciesRef {
                 ),
                 "radar" => sp.radar.map_or(Value::Nil, Value::Boolean),
                 "scannable" => Value::Boolean(sp.scannable),
+                "carryHeight" => Value::Number(sp.carry_height),
+                "callVariants" => Value::Integer(sp.call_variants),
+                "bloodColor" => hex(lua, sp.blood_color)?,
+                "radarColor" => hex(lua, sp.radar_color)?,
+                "radarMark" => match &sp.radar_mark {
+                    Some(m) => Value::String(lua.create_string(m)?),
+                    None => Value::Nil,
+                },
+                "trophyPose" => json(lua, sp.trophy_pose.as_ref())?,
+                "animSets" => json(lua, sp.anim_sets.as_ref())?,
+                "walkSpeed" => sp.walk_speed.map_or(Value::Nil, Value::Number),
+                "runSpeed" => sp.run_speed.map_or(Value::Nil, Value::Number),
+                "jumpSpeed" => sp.jump_speed.map_or(Value::Nil, Value::Number),
+                "swimSpeed" => sp.swim_speed.map_or(Value::Nil, Value::Number),
+                "flySpeed" => sp.fly_speed.map_or(Value::Nil, Value::Number),
+                "glideSpeed" => sp.glide_speed.map_or(Value::Nil, Value::Number),
+                "fleeTurnSpeed" => Value::Number(sp.flee_turn_speed),
+                "killRadius" => sp.kill_radius.map_or(Value::Nil, Value::Number),
+                "answersCalls" => ids(lua, sp.answers_calls.as_deref())?,
+                "fearsCalls" => ids(lua, sp.fears_calls.as_deref())?,
+                "charge" => sp.charge.map_or(Value::Nil, Value::Number),
+                "chargeWhen" => Value::String(lua.create_string(&sp.charge_when)?),
+                "killCamera" => match sp.kill_camera {
+                    Some(k) => {
+                        let t = lua.create_table()?;
+                        t.raw_set("height", k.height)?;
+                        t.raw_set("distance", k.distance)?;
+                        t.raw_set("waterHeight", k.water_height)?;
+                        t.raw_set("waterDistance", k.water_distance)?;
+                        t.raw_set("waterDepth", k.water_depth)?;
+                        Value::Table(t)
+                    }
+                    None => Value::Nil,
+                },
+                "hunterModel" => ids(lua, sp.hunter_model.as_deref())?,
                 _ => Value::Nil,
             })
         });
@@ -1254,6 +1683,126 @@ impl UserData for SpeciesRef {
                         Value::Boolean(b) => SpeciesChange::Scannable(b),
                         _ => return Err(script_error(lua, "species.scannable takes a boolean")),
                     },
+                    "carryHeight" => {
+                        SpeciesChange::CarryHeight(within(num()?, -MAP_SIZE, MAP_SIZE))
+                    }
+                    "callVariants" => SpeciesChange::CallVariants(num()?.clamp(1.0, 3.0) as i64),
+                    "bloodColor" | "radarColor" => {
+                        let c = match &value {
+                            Value::Nil => None,
+                            v => Some(color::read(v).ok_or_else(|| {
+                                script_error(lua, format!("species.{key} takes a colour or nil"))
+                            })?),
+                        }
+                        .map(|c| [c[0], c[1], c[2]]);
+                        if key == "bloodColor" {
+                            SpeciesChange::BloodColor(c)
+                        } else {
+                            SpeciesChange::RadarColor(c)
+                        }
+                    }
+                    "radarMark" => SpeciesChange::RadarMark(match &value {
+                        Value::Nil => None,
+                        Value::String(m) => Some(m.to_str()?.to_string()),
+                        _ => {
+                            return Err(script_error(lua, "species.radarMark takes a text or nil"))
+                        }
+                    }),
+                    "trophyPose" | "animSets" => {
+                        let v = match &value {
+                            Value::Nil => None,
+                            Value::Table(_) => {
+                                Some(crate::json::from_lua(&value).map_err(|e| {
+                                    script_error(lua, format!("species.{key}: {e}"))
+                                })?)
+                            }
+                            _ => {
+                                return Err(script_error(
+                                    lua,
+                                    format!("species.{key} takes a table"),
+                                ))
+                            }
+                        };
+                        if key == "trophyPose" {
+                            SpeciesChange::TrophyPose(v)
+                        } else {
+                            SpeciesChange::AnimSets(v)
+                        }
+                    }
+                    "walkSpeed" | "runSpeed" | "jumpSpeed" | "swimSpeed" | "flySpeed"
+                    | "glideSpeed" => {
+                        let v = match value {
+                            Value::Nil => None,
+                            _ => Some(num()?.clamp(0.0, 100.0)),
+                        };
+                        match key.as_str() {
+                            "walkSpeed" => SpeciesChange::WalkSpeed(v),
+                            "runSpeed" => SpeciesChange::RunSpeed(v),
+                            "jumpSpeed" => SpeciesChange::JumpSpeed(v),
+                            "swimSpeed" => SpeciesChange::SwimSpeed(v),
+                            "flySpeed" => SpeciesChange::FlySpeed(v),
+                            _ => SpeciesChange::GlideSpeed(v),
+                        }
+                    }
+                    "fleeTurnSpeed" => SpeciesChange::FleeTurnSpeed(num()?.clamp(0.0, 10.0)),
+                    "killRadius" | "charge" => {
+                        let v = match value {
+                            Value::Nil => None,
+                            _ => Some(within(num()?, 0.0, MAP_SIZE)),
+                        };
+                        if key == "killRadius" {
+                            SpeciesChange::KillRadius(v)
+                        } else {
+                            SpeciesChange::Charge(v)
+                        }
+                    }
+                    "chargeWhen" => match &value {
+                        Value::String(w)
+                            if matches!(&*w.to_str()?, "always" | "hurt" | "unhurt") =>
+                        {
+                            SpeciesChange::ChargeWhen(w.to_str()?.to_string())
+                        }
+                        _ => {
+                            return Err(script_error(
+                                lua,
+                                "species.chargeWhen is \"always\", \"hurt\" or \"unhurt\"",
+                            ))
+                        }
+                    },
+                    "answersCalls" | "fearsCalls" | "hunterModel" => {
+                        let list = sh.host(|h| h.species())?;
+                        let v = read_ids(lua, &value, &list, &key)?;
+                        match key.as_str() {
+                            "answersCalls" => SpeciesChange::AnswersCalls(v),
+                            "fearsCalls" => SpeciesChange::FearsCalls(v),
+                            _ => SpeciesChange::HunterModel(v),
+                        }
+                    }
+                    "killCamera" => SpeciesChange::KillCamera(match &value {
+                        Value::Nil => None,
+                        Value::Table(t) => {
+                            let was = sp.kill_camera.unwrap_or(KillCamera {
+                                height: 512.0,
+                                distance: 824.0,
+                                water_height: 512.0,
+                                water_distance: 824.0,
+                                water_depth: 0.0,
+                            });
+                            let get = |k: &str, d: f64| -> mlua::Result<f64> {
+                                Ok(t.get::<Option<f64>>(k)?.unwrap_or(d))
+                            };
+                            let (height, distance) =
+                                (get("height", was.height)?, get("distance", was.distance)?);
+                            Some(KillCamera {
+                                height,
+                                distance,
+                                water_height: get("waterHeight", height)?,
+                                water_distance: get("waterDistance", distance)?,
+                                water_depth: get("waterDepth", was.water_depth)?.max(0.0),
+                            })
+                        }
+                        _ => return Err(script_error(lua, "species.killCamera takes a table")),
+                    }),
                     _ => {
                         return Err(script_error(
                             lua,
@@ -1262,6 +1811,46 @@ impl UserData for SpeciesRef {
                     }
                 };
                 sh.host(move |h| h.set_species(i, change)).map(|_| ())
+            },
+        );
+        methods.add_method("anims", |lua, this, ()| {
+            let sh = shared(lua)?;
+            let i = this.0;
+            let list = sh.host(move |h| h.species_anims(i))?;
+            let out = lua.create_table()?;
+            for (n, a) in list.into_iter().enumerate() {
+                let t = lua.create_table()?;
+                t.raw_set("index", n)?;
+                t.raw_set("name", a.name)?;
+                t.raw_set("fps", a.fps)?;
+                t.raw_set("frames", a.frames)?;
+                t.raw_set("length", a.length)?;
+                t.raw_set("sound", a.sound)?;
+                out.raw_set(n + 1, t)?;
+            }
+            Ok(out)
+        });
+        methods.add_method("animFps", |lua, this, (n, fps): (usize, Option<f64>)| {
+            let sh = shared(lua)?;
+            let i = this.0;
+            if let Some(fps) = fps {
+                let change = SpeciesChange::AnimFps(n, fps.clamp(1.0, 1000.0));
+                sh.host(move |h| h.set_species(i, change))?;
+            }
+            let a = sh.host(move |h| h.species_anims(i).into_iter().nth(n))?;
+            Ok(a.map(|a| a.fps.round() as i64))
+        });
+        methods.add_method(
+            "animSound",
+            |lua, this, (n, sound): (usize, Option<i64>)| {
+                let sh = shared(lua)?;
+                let i = this.0;
+                if let Some(sound) = sound {
+                    let change = SpeciesChange::AnimSound(n, sound.max(-1));
+                    sh.host(move |h| h.set_species(i, change))?;
+                }
+                let a = sh.host(move |h| h.species_anims(i).into_iter().nth(n))?;
+                Ok(a.map(|a| a.sound))
             },
         );
         methods.add_method("applyToLiving", |lua, this, ()| {

@@ -8,9 +8,13 @@ use super::terrain::TERRAIN_WGSL;
 use super::*;
 
 /// Every source `shader()` builds, by label.
-fn world_shaders() -> [(&'static str, String); 5] {
+fn world_shaders() -> [(&'static str, String); 6] {
     [
         ("shadows", shader_source(SHADOW_WGSL)),
+        (
+            "streaks",
+            shader_source(include_str!("shaders/streaks.wgsl")),
+        ),
         ("terrain", shader_source(TERRAIN_WGSL)),
         ("model", shader_source(MODEL_WGSL)),
         ("sky", shader_source(include_str!("shaders/sky.wgsl"))),

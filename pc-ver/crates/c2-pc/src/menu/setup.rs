@@ -375,6 +375,9 @@ impl Menu {
             c.time = crate::instance_rules::get().allowed_time(c.time);
         }
         let time = [TimeOfDay::Dusk, TimeOfDay::Day, TimeOfDay::Night][c.time];
+        // Script mods may pick the time of the hunts from now on.
+        #[cfg(feature = "lua")]
+        let time = crate::scripts::next_time().unwrap_or(time);
         // An observer's picked animals are placed and shown on the radar;
         // with none picked, the original's random mix.
         let targets = c.dinos.up(10);

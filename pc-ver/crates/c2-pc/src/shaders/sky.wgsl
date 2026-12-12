@@ -79,7 +79,11 @@ fn sky_glow(direction: vec3<f32>, clear: f32) -> vec3<f32> {
 fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
     // Texture space: 0.002 texels per world unit, scrolled by
     // (RealTime & 0x1FFFF) / 512 texels (wraps after exactly one texture).
-    let ms = g.misc.y * 1000.0;
+    var ms = g.misc.y * 1000.0;
+    if (look_on()) {
+        // A script's clouds, at their own speed.
+        ms = g.look.x;
+    }
     let dtt = (ms - floor(ms / 131072.0) * 131072.0) / 512.0;
     let uv = vec2<f32>(i.world.x * 0.002 + dtt, i.world.z * 0.002 - dtt) / 256.0;
     let c = textureSample(sky_tex, samp, uv, 0) * g.daylight.x
@@ -97,6 +101,11 @@ fn fs_sky(i: SkyOut) -> @location(0) vec4<f32> {
         // The zenith a little darker than the horizon (1 to 0.92), then the
         // glow: light, like the stars, so the night's dimming leaves it.
         sky = sky * (1.0 - 0.08 * max(direction.y, 0.0)) + grade_texel(sky_glow(direction, a));
+    }
+    if (look_on()) {
+        // A script's sky plane, and its clouds over the whole sky in the
+        // fog's colour.
+        return vec4<f32>(mix(sky * g.sky_k.rgb, g.fog_color.rgb, g.shade.w), a * g.sky_k.a);
     }
     return vec4<f32>(sky, a);
 }
@@ -131,5 +140,9 @@ fn vs_sun(v: SunIn) -> SunOut {
 fn fs_sun(i: SunOut) -> @location(0) vec4<f32> {
     let c = textureSample(sky_tex, samp, i.uv, i.layer);
     // Alpha 200 (SkyTraceK = 1: nothing in front of the sun yet).
+    if (look_on()) {
+        // Behind a script's clouds over the whole sky.
+        return vec4<f32>(grade_texel(c.rgb) * (200.0 / 255.0) * i.alpha * (1.0 - g.shade.w), 1.0);
+    }
     return vec4<f32>(grade_texel(c.rgb) * (200.0 / 255.0) * i.alpha, 1.0);
 }

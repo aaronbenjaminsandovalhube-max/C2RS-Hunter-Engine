@@ -37,6 +37,8 @@ pub struct DinoAssets {
     /// ([`reach::model_reach`]); the ship's.
     reach: Vec<f32>,
     ship_reach: f32,
+    /// Whether the last draw drew each character (script mods' `seen`).
+    drawn: Vec<bool>,
 }
 
 /// Reads `HUNTDAT/_RES.TXT`.
@@ -145,7 +147,13 @@ impl DinoAssets {
             pose: Vec::new(),
             reach,
             ship_reach,
+            drawn: Vec::new(),
         }
+    }
+
+    /// Whether the last [`DinoAssets::draw`] drew character `i`.
+    pub fn drawn(&self, i: usize) -> bool {
+        self.drawn.get(i).copied().unwrap_or(false)
     }
 
     pub fn ship_car(&self) -> Option<&Car> {
@@ -197,6 +205,8 @@ impl DinoAssets {
         let mut insts: Vec<[Instance; 1]> = Vec::new();
         let mut models: Vec<&GpuModel> = Vec::new();
         let mut outlined: Vec<(usize, Outline)> = Vec::new();
+        self.drawn.clear();
+        self.drawn.resize(herd.chars.len(), false);
         for (i, c) in herd.chars.iter().enumerate() {
             let (Some(Some((_, m))), Some(Some((car, _)))) =
                 (self.models.get(i), self.cars.get(c.ctype))
@@ -235,8 +245,13 @@ impl DinoAssets {
             if let Some(t) = (seen.outline)(i) {
                 outlined.push((insts.len(), t));
             }
-            insts.push([instance(c)]);
+            let mut inst = instance(c);
+            if let Some(&t) = seen.tints.get(&c.uid).filter(|_| c.uid != 0) {
+                inst.layer = tinted_layer(inst.layer, t);
+            }
+            insts.push([inst]);
             models.push(m);
+            self.drawn[i] = true;
         }
         // The ship: landing animation at FTime, light 240 (RenderShip).
         if let Some(((car, _), m)) = &self.ship {
@@ -302,6 +317,8 @@ pub struct Seen<'a> {
     pub max: f32,
     pub frustum: &'a Frustum,
     pub outline: &'a dyn Fn(usize) -> Option<Outline>,
+    /// Script mods' tints by character uid ([`crate::look::Look::tints`]).
+    pub tints: &'a std::collections::HashMap<u32, [f32; 4]>,
 }
 
 impl Seen<'_> {
@@ -313,6 +330,18 @@ impl Seen<'_> {
     }
 }
 
+/// A character's texture `layer` with a script mod's tint `[r, g, b,
+/// strength]` packed in (`layer_tint` in model.wgsl); no strength (or a
+/// layer past 12 bits): the layer as it is.
+fn tinted_layer(layer: u32, [r, g, b, a]: [f32; 4]) -> u32 {
+    let a = (a.clamp(0.0, 1.0) * 127.0).round() as u32;
+    if a == 0 || layer > 0xfff {
+        return layer;
+    }
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 15.0).round() as u32;
+    0x8000_0000 | a << 24 | q(b) << 20 | q(g) << 16 | q(r) << 12 | layer
+}
+
 fn instance(c: &Character) -> Instance {
     Instance {
         dither: 0.0,
@@ -320,5 +349,23 @@ fn instance(c: &Character) -> Instance {
         turns: pose::quarter_turns(c),
         light: CHAR_LIGHT,
         layer: c.ctype as u32,
+    }
+}
+
+#[cfg(test)]
+mod tint_tests {
+    use super::tinted_layer;
+
+    #[test]
+    fn a_tint_packs_into_the_layer_as_the_shader_reads_it() {
+        let l = tinted_layer(7, [1.0, 0.0, 0.5, 1.0]);
+        assert_eq!(l & 0xfff, 7);
+        assert_ne!(l & 0x8000_0000, 0);
+        assert_eq!((l >> 12) & 15, 15);
+        assert_eq!((l >> 16) & 15, 0);
+        assert_eq!((l >> 20) & 15, 8);
+        assert_eq!((l >> 24) & 127, 127);
+        // No strength: no tint at all.
+        assert_eq!(tinted_layer(7, [1.0, 0.0, 0.0, 0.0]), 7);
     }
 }

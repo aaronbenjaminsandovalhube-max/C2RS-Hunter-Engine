@@ -28,6 +28,8 @@ mod hunt_view;
 mod input;
 mod instance_rules;
 mod keys;
+mod look;
+mod made_sounds;
 mod menu;
 mod mips;
 mod model_view;

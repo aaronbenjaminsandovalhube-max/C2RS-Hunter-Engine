@@ -251,6 +251,29 @@ impl Gpu {
         width: u32,
         data: &[u8],
     ) -> wgpu::TextureView {
+        self.data_texture_with(label, format, width, data, wgpu::TextureUsages::empty())
+    }
+
+    /// A [`Gpu::data_texture`] that can be written again (`write_texture`
+    /// on its view's texture).
+    pub fn writable_data_texture(
+        &self,
+        label: &str,
+        format: wgpu::TextureFormat,
+        width: u32,
+        data: &[u8],
+    ) -> wgpu::TextureView {
+        self.data_texture_with(label, format, width, data, wgpu::TextureUsages::COPY_DST)
+    }
+
+    fn data_texture_with(
+        &self,
+        label: &str,
+        format: wgpu::TextureFormat,
+        width: u32,
+        data: &[u8],
+        usage: wgpu::TextureUsages,
+    ) -> wgpu::TextureView {
         use wgpu::util::DeviceExt as _;
         // Uncompressed colour formats only, which all have a texel size.
         let texel = format.block_copy_size(None).unwrap_or(4) as usize;
@@ -272,7 +295,7 @@ impl Gpu {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | usage,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             },

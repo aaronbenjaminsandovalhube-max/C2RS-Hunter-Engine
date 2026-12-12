@@ -103,9 +103,10 @@ fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
                 TICK_MS,
                 &mut events,
             );
-            s.hunt_tick(&mut h.hunt, &h.game.area, &events, &mut message);
+            s.hunt_tick(&mut h.hunt, &h.game.area, &cars, &events, &mut message);
             events.clear();
-            s.hunt_frame(&mut h.hunt, &h.game.area, dt, &mut message);
+            s.hunt_frame(&mut h.hunt, &h.game.area, &cars, dt, &mut message);
+            silent_frame();
             if let Some((m, _)) = message.take() {
                 println!("script-test: message: {m}");
             }
@@ -117,6 +118,7 @@ fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
     } else {
         for tick in 0..limit {
             s.menu_frame(Stage::MenuMain, dt, None);
+            silent_frame();
             if stop(&s, tick) {
                 break;
             }
@@ -124,6 +126,17 @@ fn run_in(a: &Args, data: &Path, game: &Path) -> Result<bool> {
     }
     s.quit();
     Ok(verdict(&a.test, &s))
+}
+
+/// A frame with no screen and a silent sound device: what scripts gave
+/// the game to draw and play is taken and dropped, as a real frame takes
+/// it.
+fn silent_frame() {
+    crate::look::with(|l| {
+        l.sounds.clear();
+        l.bolts.clear();
+        l.thunder.clear();
+    });
 }
 
 /// Prints the result; whether the test passed.
@@ -263,7 +276,7 @@ mod tests {
         let mut h = HeadlessHunt::load(&game, 1).unwrap();
         let mut message = None;
         s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
-        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &[], &mut message);
         let mut hooks = h.hunt.hooks.take().expect("the hunt's hooks");
         let (hunt, area) = (&mut h.hunt, &h.game.area);
         let mut noise = Hook::Noise {
@@ -290,7 +303,7 @@ mod tests {
         let ai = hunt.herd.species[0].info.ai;
         assert!(hooks.run(hunt, area, &mut Hook::Call { call: ai }));
         h.hunt.hooks = Some(hooks);
-        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &[], &mut message);
         let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
         assert_eq!(t, ["noise 100.0", "hit 0.5 2.0", "call c2:synthosaurus"]);
     }
@@ -355,7 +368,13 @@ mod tests {
                     &mut events,
                 );
             }
-            s.hunt_tick(&mut modded.hunt, &modded.game.area, &events, &mut message);
+            s.hunt_tick(
+                &mut modded.hunt,
+                &modded.game.area,
+                &[],
+                &events,
+                &mut message,
+            );
             events.clear();
             assert_eq!(look(&plain.hunt), look(&modded.hunt), "tick {tick}");
         }
@@ -398,6 +417,15 @@ mod tests {
                 world.fights(true)
                 world.god(true)
                 hunt.call("c2:synthosaurus")
+                c.speed = 2
+                c.tame = true
+                world.invisible(true)
+                world.frozen(true)
+                world.wind.locked = true
+                weather.set("storm")
+                hud.hide("compass")
+                sound.ambience(0)
+                game.timeScale(0.5)
                 mods.reload()
             end)
         "#;
@@ -411,7 +439,7 @@ mod tests {
         s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
         // What runs after the reload changes nothing.
         std::fs::write(m.join("main.lua"), r#"print("reloaded")"#).unwrap();
-        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &[], &mut message);
         let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
         assert_eq!(t, ["reloaded"]);
         let hunt = &h.hunt;
@@ -425,6 +453,13 @@ mod tests {
         assert!((c.scale - scale).abs() < 1e-4, "{} {scale}", c.scale);
         assert!(hunt.herd.chars.iter().all(|c| c.team == 0));
         assert!(hunt.herd.predation.is_none(), "the hunt had no fights");
+        assert!(hunt.herd.chars.iter().all(|c| c.control.is_none()));
+        assert!(!hunt.invisible && !hunt.frozen && !hunt.wind.locked);
+        crate::look::with(|l| {
+            assert!(l.sky.is_none());
+            assert!(l.hud.is_empty());
+            assert_eq!((l.ambience, l.time_scale), (1.0, 1.0));
+        });
         // No armor, harmless creature or god mode left to ask the scripts for.
         let hooks = hunt.hooks.as_ref().expect("the hunt's hooks");
         for name in ["hit", "creature_damage", "player_damage", "player_death"] {
@@ -472,6 +507,8 @@ mod tests {
             ("core_basics", false),
             ("core_hunt", true),
             ("core_hunt_info", true),
+            ("core_weather", true),
+            ("core_misc", false),
         ] {
             let data = scratch.path().join(name);
             std::fs::create_dir_all(&data).unwrap();

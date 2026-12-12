@@ -38,7 +38,8 @@ fn globals_match_the_shader_field_for_field() {
         };
     }
     let ours = fields!(
-        view_proj, proj, cam_pos, fog_color, fog, misc, daylight, torch, water, sun, moon, reflect
+        view_proj, proj, cam_pos, fog_color, fog, misc, daylight, torch, water, sun, moon, reflect,
+        lit, shade, sky_k, look
     );
     let module = parse(COMMON);
     let (members, span) = module
@@ -74,6 +75,10 @@ fn globals_match_the_shader_field_for_field() {
         &mut g.sun,
         &mut g.moon,
         &mut g.reflect,
+        &mut g.lit,
+        &mut g.shade,
+        &mut g.sky_k,
+        &mut g.look,
     ]
     .into_iter()
     .enumerate()
@@ -129,6 +134,8 @@ fn a_hunts_globals_have_the_optional_effects_off() {
         assert_eq!(g.torch, [0.0, 0.0, -1.0, 0.0]);
         assert_eq!(g.water, [1.0, 1.0, 1.0, 0.0]);
         assert_eq!(g.reflect, [0.0; 4]);
+        // No script mod's weather: off.
+        assert_eq!([g.lit, g.shade, g.sky_k, g.look], [[0.0; 4]; 4]);
         for (v, from) in [(g.sun, time), (g.moon, TimeOfDay::Night)] {
             let d = Vec3::from(from.sun_pos()).normalize();
             assert_eq!(v, d.extend(0.0).to_array());

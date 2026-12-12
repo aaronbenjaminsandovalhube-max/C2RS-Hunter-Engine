@@ -45,6 +45,7 @@ impl HuntView {
         self.view.water_depth = depth.unwrap_or(0.0);
         if !self.blacked_out() {
             self.draw_world(gpu, pass, aspect);
+            self.draw_weather(gpu, pass);
             if let Some(drops) = self
                 .wet
                 .drops()
@@ -67,6 +68,7 @@ impl HuntView {
                     .rect(0.0, 0.0, screen.0 as f32, screen.1 as f32, tint),
             );
         }
+        self.look_seen(screen, aspect);
         self.draw_glare(screen, &mut sprites);
         if self.hud_hidden() {
             self.draw_bare_hud(screen, scale, aspect, &mut sprites);
@@ -84,38 +86,61 @@ impl HuntView {
         aspect: f32,
         sprites: &mut Vec<Sprite>,
     ) {
+        // Script mods' HUD: each part hidden, moved or scaled after it
+        // draws (`hud_look`); none changed, all as drawn.
+        let mut part = hud_look::Placer::new(screen, sprites);
         self.draw_breath(screen, scale, sprites);
+        part.part("breath", &self.hud, sprites);
         self.draw_optics(screen, sprites);
+        part.part("binoculars", &self.hud, sprites);
         let ammo_start = sprites.len();
         // A survival's ammunition never runs out: nothing to show.
         if !self.ammo_as_count() && self.hunt.survival.is_none() {
             sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
         }
+        part.part("ammo", &self.hud, sprites);
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
         if !self.dialog_open() {
             self.draw_kill_notice(screen, scale, sprites);
         }
+        part.part("kill", &self.hud, sprites);
         self.draw_survival(sprites, ammo_end, screen, scale);
+        part.part("survive", &self.hud, sprites);
         self.draw_teleport_countdown(screen, scale, sprites);
+        part.part("evacuation", &self.hud, sprites);
         self.draw_hardcore(screen, scale, sprites);
+        part.part("hardcore", &self.hud, sprites);
         self.draw_life_info(screen, scale, sprites);
         self.draw_scope_cross(screen, scale, aspect, sprites);
+        part.part("binoculars", &self.hud, sprites);
         self.draw_map(screen, scale, sprites);
+        part.part("map", &self.hud, sprites);
         self.draw_call_icon(screen, scale, sprites);
+        part.part("call", &self.hud, sprites);
         self.draw_trophy_banner(screen, scale, sprites);
         self.draw_plaque(screen, scale, sprites);
+        part.part("trophy", &self.hud, sprites);
         // The buttons' backs, under the compass and the buttons.
         self.draw_touch_panels(sprites);
-        self.draw_kit_hud(screen, sprites);
+        part.part("touch", &self.hud, sprites);
+        self.draw_kit_hud(screen, sprites, part.parts());
+        part.skip(sprites);
         self.draw_picker(screen, scale, sprites);
         self.draw_picker_hint(screen, scale, sprites);
+        part.part("keyhints", &self.hud, sprites);
         self.draw_trophy_prompt(screen, scale, sprites);
-        self.draw_prompts(screen, scale, sprites);
+        part.skip(sprites);
+        self.draw_prompts(screen, scale, sprites, part.parts());
+        part.skip(sprites);
         self.draw_touch(sprites);
+        part.part("touch", &self.hud, sprites);
         self.draw_lights(sprites, scale);
+        part.part("lights", &self.hud, sprites);
         // Over the map and the call icon, as the original draws it last.
         self.draw_health_bar(screen, sprites);
+        part.part("health", &self.hud, sprites);
         self.draw_crosshair_dot(screen, sprites);
+        part.part("crosshair", &self.hud, sprites);
         self.draw_dialog(screen, sprites);
     }
 
@@ -139,21 +164,30 @@ impl HuntView {
         aspect: f32,
         sprites: &mut Vec<Sprite>,
     ) {
+        let mut part = hud_look::Placer::new(screen, sprites);
         self.draw_optics(screen, sprites);
         self.draw_scope_cross(screen, scale, aspect, sprites);
+        part.part("binoculars", &self.hud, sprites);
         if self.hunt.map_mode {
             self.draw_map(screen, scale, sprites);
         }
+        part.part("map", &self.hud, sprites);
         // The exit prompt's forfeit warning (the rest of it hides too).
         self.draw_hardcore(screen, scale, sprites);
-        self.draw_kit_hud(screen, sprites);
+        part.part("hardcore", &self.hud, sprites);
+        self.draw_kit_hud(screen, sprites, part.parts());
+        part.skip(sprites);
         self.draw_picker(screen, scale, sprites);
         self.draw_picker_hint(screen, scale, sprites);
+        part.part("keyhints", &self.hud, sprites);
         self.draw_trophy_prompt(screen, scale, sprites);
-        self.draw_prompts(screen, scale, sprites);
+        part.skip(sprites);
+        self.draw_prompts(screen, scale, sprites, part.parts());
+        part.skip(sprites);
         if self.hunt.map_mode {
             self.draw_touch(sprites);
         }
+        part.part("touch", &self.hud, sprites);
         self.draw_dialog(screen, sprites);
     }
 
@@ -197,7 +231,7 @@ impl HuntView {
         if self.blacked_out() || self.hunt.player.underwater {
             return;
         }
-        let (dinos, hunt) = (&mut self.dinos, &self.hunt);
+        let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
         let eye = self.view.cam.pos.to_array();
         let max = self.view.radius as f32 * c2_core::CELL;
         self.view
@@ -209,6 +243,7 @@ impl HuntView {
                     max,
                     frustum,
                     outline: &|_| None,
+                    tints,
                 };
                 // No shadows: they lie on ground the mirror cuts away
                 // or hides under water.
@@ -227,8 +262,17 @@ impl HuntView {
             &self.hunt,
             &mut self.effects,
         );
-        let shown = gauges::Gauges::shown(hunt, self.gauges_hidden) && self.setup.pc.hide_hud == 0;
+        let (tints, snow_shown) = (&self.look.tints, self.look.snow_shown);
+        // A followed creature's camera: no hands, no gauges.
+        let first_person = !self.look.following;
+        let shown = gauges::Gauges::shown(hunt, self.gauges_hidden)
+            && self.setup.pc.hide_hud == 0
+            && first_person;
         let mut gauges = self.gauges.as_mut().filter(|_| shown);
+        let gauge_looks = crate::look::with(|l| {
+            ["wind", "compass"].map(|n| Some(l.hud(n)).filter(|h| *h != Default::default()))
+        });
+        let screen = self.screen;
         let eye = self.view.cam.pos.to_array();
         let view = self.view.cam.view();
         let max = self.view.radius as f32 * c2_core::CELL;
@@ -245,18 +289,29 @@ impl HuntView {
                     max,
                     frustum,
                     outline: &outline,
+                    tints,
                 };
                 let shadows = shadows.then_some(crate::dinos::Shadows {
                     area,
                     tranq: hunt.opts.tranq,
                 });
                 dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, shadows);
-                effects.draw(gpu, pass, globals, &hunt.effects);
+                effects.draw(gpu, pass, globals, &hunt.effects, snow_shown);
                 weapons.draw_rounds(gpu, pass, globals, hunt);
                 if let Some(g) = gauges.as_mut() {
-                    g.draw(gpu, pass, globals, hunt, view, aspect);
+                    g.draw(
+                        gpu,
+                        pass,
+                        globals,
+                        hunt,
+                        view,
+                        aspect,
+                        (screen, gauge_looks),
+                    );
                 }
-                weapons.draw(gpu, pass, globals, hunt, view, light, aspect);
+                if first_person {
+                    weapons.draw(gpu, pass, globals, hunt, view, light, aspect);
+                }
             },
         );
     }
@@ -451,7 +506,7 @@ impl HuntView {
 
     /// The phone kit's hunt screen: its buttons (with the ammo count and
     /// heading), the hexagon of a call or weapon just picked, and a notice.
-    fn draw_kit_hud(&self, screen: (u32, u32), out: &mut Vec<Sprite>) {
+    fn draw_kit_hud(&self, screen: (u32, u32), out: &mut Vec<Sprite>, parts: &hud_look::Parts) {
         let Some(k) = &self.kit else {
             return;
         };
@@ -471,7 +526,18 @@ impl HuntView {
                 touch: self.touch.on.then(|| self.touch_geom()),
                 menu_only: bare,
             };
-            k.buttons(&self.hud, screen, st, out);
+            let start = out.len();
+            let [ammo, compass] = k.buttons(&self.hud, screen, st, out);
+            // Script mods' HUD, last part first (each hides by truncating).
+            if !parts.is_empty() {
+                hud_look::place(parts, "menu", &self.hud, screen, out, compass);
+                let tail = out.split_off(compass);
+                hud_look::place(parts, "compass", &self.hud, screen, out, ammo);
+                let mid = out.split_off(ammo);
+                hud_look::place(parts, "ammo", &self.hud, screen, out, start);
+                out.extend(mid);
+                out.extend(tail);
+            }
         }
         if bare {
             return;

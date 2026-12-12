@@ -265,6 +265,7 @@ impl Menu {
             quit: false,
             screen_size: (800, 600),
             cursor: None,
+            script_audio: None,
         };
         if settings_only {
             m.screen = Screen::Options;

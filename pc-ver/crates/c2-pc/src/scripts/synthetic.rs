@@ -1,7 +1,9 @@
 //! `c2-pc script-test --synthetic`: a small game made by our own writers,
 //! so the conformance tests run where there are no game files (CI). One
 //! flat, dry map, one weapon and one plant eater with the Parasaurolophus'
-//! AI; its model is a single point with enough animations for any AI.
+//! AI; its model is a single point with enough animations for any AI. The
+//! map has a fog volume and a water type for the weather's tests, which no
+//! cell uses.
 
 use std::path::Path;
 
@@ -79,7 +81,8 @@ fn model() -> Vec<u8> {
     })
 }
 
-/// A flat map with no water and no objects.
+/// A flat map with no water and no objects; one fog volume and one water
+/// type that no cell has.
 fn area() -> (Vec<u8>, Vec<u8>) {
     let map = Map {
         height: vec![10; CELLS],
@@ -88,7 +91,7 @@ fn area() -> (Vec<u8>, Vec<u8>) {
         objects: vec![c2_core::area::NO_OBJECT; CELLS],
         flags: vec![0; CELLS],
         light: [vec![128; CELLS], vec![128; CELLS], vec![128; CELLS]],
-        water: vec![0; CELLS],
+        water: vec![c2_core::area::NO_WATER; CELLS],
         object_height: vec![0; CELLS],
         fogs: vec![0; HALF_CELLS],
         ambient: vec![0; HALF_CELLS],
@@ -100,10 +103,21 @@ fn area() -> (Vec<u8>, Vec<u8>) {
         objects: vec![],
         skies: [vec![0; 256 * 256], vec![0; 256 * 256], vec![0; 256 * 256]],
         sky_map: vec![0; 128 * 128],
-        fogs: vec![],
+        fogs: vec![rsc::Fog {
+            rgb: 0x0080_8080,
+            y_begin: 20.0,
+            mortal: 0,
+            transp: 0.5,
+            f_limit: 100.0,
+        }],
         random_sounds: vec![],
         ambients: vec![],
-        waters: vec![],
+        waters: vec![rsc::Water {
+            texture_index: 0,
+            level: 5,
+            transp: 0.5,
+            fog_rgb: 0,
+        }],
     };
     (map::write(&map), rsc::write(&rsc))
 }

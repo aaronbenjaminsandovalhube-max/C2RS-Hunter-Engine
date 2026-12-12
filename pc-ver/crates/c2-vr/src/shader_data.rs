@@ -30,6 +30,11 @@ pub(crate) struct Globals {
     pub moon: [f32; 4],
     /// The water's mirror: level, on, one over the frame's size.
     pub reflect: [f32; 4],
+    /// Script mods' weather (the PC's `LookGlobals`): zero, so off.
+    pub lit: [f32; 4],
+    pub shade: [f32; 4],
+    pub sky_k: [f32; 4],
+    pub look: [f32; 4],
 }
 
 impl Globals {
@@ -68,6 +73,10 @@ impl Globals {
             sun: towards(area.time.sun_pos()),
             moon: towards(TimeOfDay::Night.sun_pos()),
             reflect: [0.0; 4],
+            lit: [0.0; 4],
+            shade: [0.0; 4],
+            sky_k: [0.0; 4],
+            look: [0.0; 4],
         }
     }
 
@@ -85,6 +94,10 @@ impl Globals {
             &self.sun,
             &self.moon,
             &self.reflect,
+            &self.lit,
+            &self.shade,
+            &self.sky_k,
+            &self.look,
         ] {
             v.extend(floats(a));
         }

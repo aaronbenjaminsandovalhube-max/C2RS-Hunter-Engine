@@ -113,6 +113,12 @@ pub fn pressed(input: &Input, vk: i32) -> bool {
     }
 }
 
+/// The key bound to a VK code (the first, for Shift / Ctrl / Alt).
+#[cfg(feature = "lua")]
+pub fn key_of(vk: i32) -> Option<KeyCode> {
+    TABLE.iter().find(|&&(v, _, _)| v == vk).map(|&(_, k, _)| k)
+}
+
 /// The VK code of a key, if it can be bound.
 pub fn vk_of(k: KeyCode) -> Option<i32> {
     TABLE.iter().find(|&&(_, c, _)| c == k).map(|&(v, _, _)| v)

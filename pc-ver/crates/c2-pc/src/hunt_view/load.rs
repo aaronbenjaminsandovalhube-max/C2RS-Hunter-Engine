@@ -239,6 +239,7 @@ impl HuntView {
             wet: Default::default(),
             droplets: crate::render::DropletRenderer::new(gpu),
             glare: Default::default(),
+            look: Default::default(),
         };
         #[cfg(feature = "lua")]
         if !loaded.setup.trophy() {
@@ -497,6 +498,8 @@ pub(super) fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     };
     view.brightness = (hunt.room.options.brightness + 128) as f32 / 256.0;
     view.sprite_cells = setup.pc.model_cells(view.radius as i32);
+    let reach = (view.radius as f32 * c2_core::CELL, view.fog_start);
+    crate::look::with(|l| l.view = Some(reach));
 }
 
 #[cfg(test)]

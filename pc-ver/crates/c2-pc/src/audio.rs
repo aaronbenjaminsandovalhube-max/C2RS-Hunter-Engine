@@ -49,6 +49,13 @@ impl Clip {
         }))
     }
 
+    /// From 16-bit samples (`channels` interleaved), as script mods give
+    /// them.
+    pub fn from_samples(samples: &[i16], sample_rate: u32, channels: u16) -> Option<Self> {
+        let pcm: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        Self::from_pcm(&pcm, sample_rate, channels)
+    }
+
     /// Loads a `.WAV` file (honouring its format header).
     pub fn from_wav(path: &std::path::Path) -> Option<Self> {
         let data = std::fs::read(path).ok()?;
@@ -75,6 +82,27 @@ struct Voice {
     handle: StaticSoundHandle,
     pos: Option<[f32; 3]>,
     volume: f32,
+    /// A script mod's sound: silent this far out ([`script_gains`]).
+    radius: Option<f32>,
+}
+
+/// A script mod's sound at `pos` (`None`: the hunter's own) with volume `v0`
+/// (0..=256), heard from `cam` facing `alpha`: the game's curve
+/// ([`lr_gains`]) with distances scaled so that it falls silent `radius`
+/// out, where the game's own sounds do at 10000 past `MIN_RADIUS`.
+pub fn script_gains(
+    v0: f32,
+    pos: Option<[f32; 3]>,
+    radius: f32,
+    cam: [f32; 3],
+    alpha: f32,
+) -> (f32, f32) {
+    let Some(p) = pos else {
+        return lr_gains(v0, None, cam, alpha);
+    };
+    let k = (10000.0 + c2_core::sound::MIN_RADIUS) / radius.max(1.0);
+    let at = core::array::from_fn(|i| cam[i] + (p[i] - cam[i]) * k);
+    lr_gains(v0, Some(at), cam, alpha)
 }
 
 pub struct Audio {
@@ -86,6 +114,10 @@ pub struct Audio {
     engine: Option<(StaticSoundHandle, [f32; 3])>,
     cam: [f32; 3],
     alpha: f32,
+    /// Script mods: a factor on the ambient loop's volume, and the rain's
+    /// loop with its gain.
+    ambient_k: f32,
+    rain: Option<(StaticSoundHandle, f32)>,
 }
 
 impl Audio {
@@ -106,6 +138,8 @@ impl Audio {
             engine: None,
             cam: [0.0; 3],
             alpha: 0.0,
+            ambient_k: 1.0,
+            rain: None,
         }
     }
 
@@ -120,6 +154,8 @@ impl Audio {
             engine: None,
             cam: [0.0; 3],
             alpha: 0.0,
+            ambient_k: 1.0,
+            rain: None,
         }
     }
 
@@ -149,7 +185,73 @@ impl Audio {
                 handle,
                 pos,
                 volume,
+                radius: None,
             });
+        }
+    }
+
+    /// A script mod's sound: volume 0..=256, at `pos` (`None`: the
+    /// hunter's own), silent `radius` out ([`script_gains`]). Dropped as
+    /// [`Audio::play`] drops sounds.
+    pub fn play_script(&mut self, clip: &Clip, pos: Option<[f32; 3]>, volume: f32, radius: f32) {
+        self.voices
+            .retain(|v| v.handle.state() != PlaybackState::Stopped);
+        if self.voices.len() >= MAX_VOICES {
+            return;
+        }
+        let gains = script_gains(volume, pos, radius, self.cam, self.alpha);
+        if let Some(handle) = self.start(clip, gains, false) {
+            self.voices.push(Voice {
+                handle,
+                pos,
+                volume,
+                radius: Some(radius),
+            });
+        }
+    }
+
+    /// Script mods' ambience: a factor on the ambient loop's volume, now
+    /// and for the loops to come (1: as the game plays them).
+    pub fn set_ambient_factor(&mut self, k: f32) {
+        if k == self.ambient_k {
+            return;
+        }
+        self.ambient_k = k;
+        if let Some(h) = &mut self.ambient {
+            let (vol, _) = volume_pan(self.ambient_volume * k, self.ambient_volume * k);
+            h.set_volume(vol, Tween::default());
+        }
+    }
+
+    /// Script mods' rain: its loop at `gain` (a linear amplitude; 0 fades
+    /// it out). `clip` starts it when it is not playing.
+    pub fn set_rain(&mut self, clip: Option<&Clip>, gain: f32) {
+        let fade = Tween {
+            duration: std::time::Duration::from_millis(300),
+            ..Default::default()
+        };
+        if gain <= 0.0 {
+            if let Some((mut h, _)) = self.rain.take() {
+                h.stop(fade);
+            }
+            return;
+        }
+        match &mut self.rain {
+            Some((h, g)) => {
+                if (*g - gain).abs() > 1e-4 {
+                    let (vol, _) = volume_pan(gain, gain);
+                    h.set_volume(vol, fade);
+                    *g = gain;
+                }
+            }
+            None => {
+                let Some(clip) = clip else { return };
+                if let Some(mut h) = self.start(clip, (0.0, 0.0), true) {
+                    let (vol, _) = volume_pan(gain, gain);
+                    h.set_volume(vol, fade);
+                    self.rain = Some((h, gain));
+                }
+            }
         }
     }
 
@@ -166,7 +268,13 @@ impl Audio {
         self.ambient_volume = ambient_gain(avolume);
         let Some(clip) = clip else { return };
         if let Some(mut h) = self.start(clip, (0.0, 0.0), true) {
-            let (vol, _) = volume_pan(self.ambient_volume, self.ambient_volume);
+            let k = self.ambient_k;
+            let gain = if k == 1.0 {
+                self.ambient_volume
+            } else {
+                self.ambient_volume * k
+            };
+            let (vol, _) = volume_pan(gain, gain);
             h.set_volume(vol, fade);
             self.ambient = Some(h);
         }
@@ -203,7 +311,10 @@ impl Audio {
         let (cam, a) = (self.cam, self.alpha);
         for v in &mut self.voices {
             if v.pos.is_some() {
-                let (gl, gr) = lr_gains(v.volume, v.pos, cam, a);
+                let (gl, gr) = match v.radius {
+                    Some(r) => script_gains(v.volume, v.pos, r, cam, a),
+                    None => lr_gains(v.volume, v.pos, cam, a),
+                };
                 let (vol, pan) = volume_pan(gl, gr);
                 v.handle.set_volume(vol, tween);
                 v.handle.set_panning(pan, tween);
@@ -225,12 +336,33 @@ impl Audio {
         self.voices.clear();
         self.set_ambient(None, 0);
         self.set_engine(None, None);
+        self.set_rain(None, 0.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_script_sound_falls_silent_at_its_radius() {
+        let cam = [0.0; 3];
+        let at = |d: f32| Some([0.0, 0.0, -d]);
+        let near = script_gains(256.0, at(1000.0), 3000.0, cam, 0.0);
+        assert!(near.0 > 0.0);
+        assert_eq!(
+            script_gains(256.0, at(3000.0), 3000.0, cam, 0.0),
+            (0.0, 0.0)
+        );
+        // A larger radius carries farther.
+        let far = script_gains(256.0, at(2500.0), 8000.0, cam, 0.0);
+        assert!(far.0 > script_gains(256.0, at(2500.0), 3000.0, cam, 0.0).0);
+        // The hunter's own: as the game's.
+        assert_eq!(
+            script_gains(256.0, None, 3000.0, cam, 0.0),
+            lr_gains(256.0, None, cam, 0.0)
+        );
+    }
 
     #[test]
     fn volume_pan_reproduces_gains() {

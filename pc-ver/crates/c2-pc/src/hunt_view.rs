@@ -46,6 +46,7 @@ mod glare;
 mod hardcore;
 mod health_bar;
 mod hide_key;
+mod hud_look;
 mod lights;
 pub(crate) use lights::bought as lights_bought;
 #[cfg(test)]
@@ -61,6 +62,7 @@ mod picker;
 mod prompts;
 mod regress;
 mod screens;
+mod script_look;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
@@ -261,6 +263,8 @@ pub struct HuntView {
     /// The hunter's options as the settings last left them, for the next
     /// hunt on this view (its save is read from disk).
     kept_options: Option<c2_formats::sav::Options>,
+    /// What script mods change of the look and sound (`crate::look`).
+    look: script_look::ScriptLook,
 }
 
 impl HuntView {
@@ -314,11 +318,27 @@ impl Scene for HuntView {
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
         self.open_settings(gpu);
         if self.settings_open() {
-            return self.update_settings(gpu, dt, input);
+            self.update_settings(gpu, dt, input);
+            return self.look_update(true);
         }
         self.update_hunt(gpu, dt, input);
         #[cfg(feature = "lua")]
-        crate::scripts::hunt_frame(&mut self.hunt, self.view.area(), dt, &mut self.message);
+        {
+            let cars: Vec<_> = self
+                .dinos
+                .cars
+                .iter()
+                .map(|c| c.as_ref().map(|(c, _)| c))
+                .collect();
+            crate::scripts::hunt_frame(
+                &mut self.hunt,
+                self.view.area(),
+                &cars,
+                dt,
+                &mut self.message,
+            );
+        }
+        self.look_update(false);
     }
 
     fn clear_color(&self) -> [f64; 3] {
@@ -330,6 +350,7 @@ impl Scene for HuntView {
 
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
         if !self.settings_open() {
+            self.look_view(gpu);
             self.draw_mirror(gpu, screen);
         }
     }
@@ -343,6 +364,20 @@ impl Scene for HuntView {
     }
 
     fn before_update(&mut self, input: &mut Input) {
+        // Script mods see the keys first (not while the settings are open).
+        #[cfg(feature = "lua")]
+        if !self.settings_open() {
+            let cars: Vec<_> = self
+                .dinos
+                .cars
+                .iter()
+                .map(|c| c.as_ref().map(|(c, _)| c))
+                .collect();
+            crate::scripts::input(
+                input,
+                Some((&mut self.hunt, self.view.area(), &cars, &mut self.message)),
+            );
+        }
         if !self.settings_input(input) {
             self.touch_input(input);
         }

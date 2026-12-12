@@ -4,13 +4,25 @@
 use super::*;
 
 impl HuntView {
-    /// The pause and exit prompts and the one hint bar that fits.
-    pub(super) fn draw_prompts(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+    /// The pause and exit prompts and the one hint bar that fits; a
+    /// script mod may have moved or hidden the hint bars ("keyhints").
+    pub(super) fn draw_prompts(
+        &self,
+        screen: (u32, u32),
+        scale: f32,
+        out: &mut Vec<Sprite>,
+        parts: &hud_look::Parts,
+    ) {
+        let bars = |out: &mut Vec<Sprite>| {
+            let at = out.len();
+            self.draw_bars(screen, scale, out);
+            hud_look::place(parts, "keyhints", &self.hud, screen, out, at);
+        };
         if self.dhc() {
             // Its screens take the place of the pause and exit prompts.
             self.draw_dhc_overlay(screen, out);
             if !self.hunt.paused && !self.hunt.show_exit() && !self.dialog_open() {
-                self.draw_bars(screen, scale, out);
+                bars(out);
             }
             return;
         }
@@ -35,7 +47,7 @@ impl HuntView {
             });
             self.hint_bar(out, screen, scale, below + 8.0 * scale, true, &hint);
         } else {
-            self.draw_bars(screen, scale, out);
+            bars(out);
         }
     }
 

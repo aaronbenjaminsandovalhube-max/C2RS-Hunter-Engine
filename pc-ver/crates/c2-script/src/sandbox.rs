@@ -159,6 +159,7 @@ fn environment(lua: &Lua, sh: &Rc<Shared>, m: usize, prelude: &Table) -> mlua::R
     let api = crate::api::install(lua, sh, m, &env)?;
     crate::world::install(lua, sh, &env)?;
     crate::hunt::install(lua, sh, &env)?;
+    crate::weather::install(lua, sh, &env)?;
     if let Some(slot) = sh.mods.borrow_mut().get_mut(m) {
         slot.env = Some(env.clone());
         slot.api = Some(api);

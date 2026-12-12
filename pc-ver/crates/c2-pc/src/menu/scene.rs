@@ -2,6 +2,29 @@
 
 use super::*;
 
+impl Menu {
+    /// Script mods' sounds (`crate::look::Look::sounds`), for the player:
+    /// the menus have no world, so where a sound is placed is not heard.
+    /// Over a hunt (its settings) the hunt's audio plays them.
+    fn script_sounds(&mut self) {
+        if self.settings_only {
+            return;
+        }
+        let sounds = crate::look::with(|l| std::mem::take(&mut l.sounds));
+        if sounds.is_empty() {
+            return;
+        }
+        let audio = self
+            .script_audio
+            .get_or_insert_with(crate::audio::Audio::new);
+        for s in sounds {
+            if let Some(c) = crate::audio::Clip::from_samples(&s.samples, s.rate, s.channels) {
+                audio.play_script(&c, None, s.volume.clamp(0.0, 1.0) * 256.0, s.radius);
+            }
+        }
+    }
+}
+
 impl Scene for Menu {
     fn title(&self) -> String {
         "Carnivores 2 (c2rs)".into()
@@ -23,6 +46,9 @@ impl Scene for Menu {
     fn before_update(&mut self, input: &mut Input) {
         // The terminal is driven by the D-pad, not by a pointer arrow.
         input.pad_nav = self.terminal_style();
+        // Script mods see the keys first.
+        #[cfg(feature = "lua")]
+        crate::scripts::input(input, None);
     }
 
     fn update(&mut self, gpu: &Gpu, dt: f32, input: &Input) {
@@ -47,6 +73,7 @@ impl Scene for Menu {
                 self.store_me();
             }
         }
+        self.script_sounds();
         self.refresh_metrics();
         if input.pad.active() || input.from_pad {
             self.pad_used = true;

@@ -300,6 +300,9 @@ pub struct Menu {
     /// `settings_done` instead of going to the main menu.
     settings_only: bool,
     settings_done: bool,
+    /// Script mods' sounds in the menus: an output made when the first
+    /// comes (the menus play nothing else).
+    script_audio: Option<crate::audio::Audio>,
 }
 
 /// Menu style (`--menu-art`): a game folder whose menu frames, hit maps

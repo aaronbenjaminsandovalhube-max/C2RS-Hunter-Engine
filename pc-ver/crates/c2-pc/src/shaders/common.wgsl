@@ -23,7 +23,21 @@ struct Globals {
     // The water's mirror (PC option `modern_reflections`). x: the water
     // level mirrored, y: on, zw: one over the frame's size in pixels.
     reflect: vec4<f32>,
+    // Script mods' weather (c2-pc look.rs), all zero without one.
+    // xyz: the sun's light on the world, a factor; w: on (1).
+    lit: vec4<f32>,
+    // xyz: the shadows', a factor; w: clouds over the whole sky, 0..1.
+    shade: vec4<f32>,
+    // The sky plane's colour and opacity, factors.
+    sky_k: vec4<f32>,
+    // x: the clouds' scroll in ms (0..131072), in place of the clock's.
+    look: vec4<f32>,
 };
+
+// A script mod's weather is on (`g.lit` and the fields after it).
+fn look_on() -> bool {
+    return g.lit.w > 0.5;
+}
 
 @group(0) @binding(0) var<uniform> g: Globals;
 
@@ -65,5 +79,10 @@ fn surface_light(c: vec3<f32>, light: f32, world: vec3<f32>) -> vec3<f32> {
     let cone = smoothstep(select(0.88, 0.97, narrow), select(0.98, 0.995, narrow), facing);
     let falloff = 1.0 - smoothstep(select(1024.0, 2048.0, narrow), select(5120.0, 10240.0, narrow), dist);
     let beam = min(g.torch.w, 1.0) * cone * falloff;
-    return grade_texel(c) * max(light * g.misc.w, beam);
+    let lit = grade_texel(c) * max(light * g.misc.w, beam);
+    if (look_on()) {
+        // A script's sun on everything lit.
+        return lit * g.lit.xyz;
+    }
+    return lit;
 }

@@ -85,6 +85,7 @@ impl HuntView {
         crate::scripts::hunt_tick(
             &mut self.hunt,
             self.view.area(),
+            &cars,
             &self.events[seen..],
             &mut self.message,
         );
@@ -281,8 +282,19 @@ impl HuntView {
 
     /// Plays the sounds for this frame's events (`AddVoice*` call sites).
     pub(super) fn play_sounds(&mut self) {
+        // Script mods' ambience: the area's random sounds (the loop's in
+        // `look_update`).
+        let ambience = crate::look::with(|l| l.ambience);
         for c in c2_core::sound::commands(&self.events, &self.hunt) {
             match c {
+                SoundCmd::Play {
+                    id: id @ c2_core::sound::SoundId::Random(_),
+                    pos,
+                    volume,
+                } if ambience != 1.0 => {
+                    let volume = (volume as f32 * ambience.max(0.0)).round() as i32;
+                    self.audio.play(self.sounds.clip(id), pos, volume)
+                }
                 SoundCmd::Play { id, pos, volume } => {
                     self.audio.play(self.sounds.clip(id), pos, volume)
                 }
@@ -574,6 +586,13 @@ impl HuntView {
     /// The fixed ticks this frame's time owes; one-shot inputs apply to
     /// the first only.
     pub(super) fn run_ticks(&mut self, mut hin: HuntInput, dt: f32) {
+        // Script mods' game speed: more or fewer ticks a real second.
+        let speed = crate::look::with(|l| l.time_scale);
+        let dt = if speed != 1.0 {
+            dt * speed.clamp(0.05, 4.0)
+        } else {
+            dt
+        };
         self.acc_ms = (self.acc_ms + dt * 1000.0).min(250.0);
         while self.acc_ms >= TICK_MS as f32 {
             if let Some(weapon) = self.empty_reload {

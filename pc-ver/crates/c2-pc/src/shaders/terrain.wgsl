@@ -62,7 +62,22 @@ struct VOut {
     @location(5) world: vec3<f32>,
     // Zone fog (fog_zones.wgsl: zone_fog), the ground only.
     @location(6) zone: vec4<f32>,
+    // A script mod's colour of the water (`water_colour`), its texture's
+    // times rgb when w is 1; the water only.
+    @location(7) @interpolate(flat) colour: vec4<f32>,
 };
+
+// A water's colour from a script mod (c2-pc render/terrain.rs:
+// `set_waters`): 0 none, else 1 + r + g * 256 + b * 65536 in its fourth
+// value, each a factor on its texture's colour times 64 (0..255).
+fn water_colour(packed: f32) -> vec4<f32> {
+    if (packed < 0.5) {
+        return vec4<f32>(0.0);
+    }
+    let k = u32(packed - 1.0 + 0.5);
+    let rgb = vec3<f32>(vec3<u32>(k, k >> 8u, k >> 16u) & vec3<u32>(255u)) / 64.0;
+    return vec4<f32>(rgb, 1.0);
+}
 
 fn degenerate() -> VOut {
     var o: VOut;
@@ -93,7 +108,12 @@ fn rotate_uv(d: vec2<f32>, dir: u32) -> vec2<f32> {
 // Hunt2.cpp: cloud shadow for map vertex (x, y). The cloud map scrolls one
 // cell every 512 ms diagonally, interpolated with kx = ky = SKYDTime & 255.
 fn cloud_shadow(x: i32, y: i32) -> i32 {
-    let t = i32(params.time_ms >> 1u);
+    var ms = params.time_ms;
+    if (look_on()) {
+        // A script's clouds, at their own speed.
+        ms = u32(g.look.x);
+    }
+    let t = i32(ms >> 1u);
     let k = t & 255;
     let dt = t >> 8;
     let sx = x + dt;
@@ -276,6 +296,7 @@ fn vs_water(@builtin(vertex_index) vid: u32, @location(0) chunk: vec4<i32>) -> V
     o.layer = min(u32(wt.y), params.layers - 1u);
     o.dist = distance(p, g.cam_pos.xyz);
     o.alpha = water_alpha(v, wt, o.dist, wdelta);
+    o.colour = water_colour(wt.w);
     return o;
 }
 
@@ -387,7 +408,10 @@ fn mirror_uv(frag: vec2<f32>, world: vec3<f32>, dist: f32) -> vec2<f32> {
 // water level; water at another level reflects the fog's colour.
 @fragment
 fn fs_water(i: VOut) -> @location(0) vec4<f32> {
-    let c = textureSample(tex, samp, i.uv, i.layer);
+    var c = textureSample(tex, samp, i.uv, i.layer);
+    if (i.colour.w > 0.5) {
+        c = vec4<f32>(c.rgb * i.colour.rgb, c.a);
+    }
     let own = fogged(surface_light(c.rgb, i.light, i.world), i.dist);
     if (g.reflect.y < 0.5 || g.cam_pos.y <= i.world.y) {
         return vec4<f32>(own, i.alpha);

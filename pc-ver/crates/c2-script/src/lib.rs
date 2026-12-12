@@ -19,22 +19,32 @@
 //!   scripts reach it only during a call from it.
 
 mod api;
+#[cfg(test)]
+mod api_coverage;
+mod color;
 pub mod host;
+mod hud;
 mod hunt;
 pub mod json;
+mod keys;
 pub mod manifest;
 mod paths;
 pub mod runtime;
 mod sandbox;
+mod sound;
+mod weather;
 mod world;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_world;
 
 pub use host::{
-    CreatureChange, CreatureInfo, GameInfo, Host, HuntChange, HuntInfo, HuntStats, PlayerChange,
-    PlayerInfo, Rules, ShipInfo, SpeciesChange, SpeciesInfo, Stage, SurviveInfo, TickEvent,
-    TrophyInfo,
+    CreatureChange, CreatureInfo, FogVolume, GameInfo, Host, HudLook, HudPart, HuntChange,
+    HuntInfo, HuntStats, MapWeather, PlayerChange, PlayerInfo, Rgb, Rules, ShipInfo, SoundPlay,
+    SpeciesChange, SpeciesInfo, Stage, Strike, SurviveInfo, TickEvent, TrophyInfo, WaterInfo,
+    WeatherDraw, WeatherValues, WindChange, WindInfo,
 };
-pub use manifest::{ScriptMod, HD_API, SCRIPT_API};
+pub use manifest::{ScriptMod, EDITION, HD_API, SCRIPT_API};
 pub use runtime::{Config, Kill, Line, Runtime};

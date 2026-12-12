@@ -86,10 +86,139 @@ pub struct SpeciesInfo {
     pub radar: Option<bool>,
     /// The binoculars show it.
     pub scannable: bool,
+    /// The drop ship's hover height over its body (units).
+    pub carry_height: f64,
+    /// How many of the three call variants its call plays (1 to 3).
+    pub call_variants: i64,
+    /// Its blood trail's colour, its radar dot's colour and the mark the
+    /// radar draws for it (`None`: the game's).
+    pub blood_color: Option<Rgb>,
+    pub radar_color: Option<Rgb>,
+    pub radar_mark: Option<String>,
+    /// Its trophy-room poses and animation sets, as a script set them.
+    pub trophy_pose: Option<serde_json::Value>,
+    pub anim_sets: Option<serde_json::Value>,
+    /// Units per ms (times its size) while it walks, runs, leaps, swims,
+    /// flies and glides: its own, else its AI's (`None`: no such gait).
+    pub walk_speed: Option<f64>,
+    pub run_speed: Option<f64>,
+    pub jump_speed: Option<f64>,
+    pub swim_speed: Option<f64>,
+    pub fly_speed: Option<f64>,
+    pub glide_speed: Option<f64>,
+    /// A factor on its turning while alarmed.
+    pub flee_turn_speed: f64,
+    /// How close its attack reaches the hunter (`None`: its AI's own).
+    pub kill_radius: Option<f64>,
+    /// Species ids whose call it answers, and whose call alarms it
+    /// (`None`: the game's rule).
+    pub answers_calls: Option<Vec<String>>,
+    pub fears_calls: Option<Vec<String>>,
+    /// A fleeing plant eater runs at the hunter this close instead, and
+    /// when ("always", "hurt", "unhurt").
+    pub charge: Option<f64>,
+    pub charge_when: String,
+    /// The death camera of its kills.
+    pub kill_camera: Option<KillCamera>,
+    /// Species ids whose model the hunter's body has in its kills.
+    pub hunter_model: Option<Vec<String>>,
+}
+
+impl SpeciesInfo {
+    /// Takes a script's change (as the game makes it); animations are not
+    /// part of it. Whether it was one of its parts.
+    pub fn edit(&mut self, change: &SpeciesChange) -> bool {
+        use SpeciesChange as C;
+        match change.clone() {
+            C::Health(v) => self.health = v.round(),
+            C::Mass(v) => self.mass = v,
+            C::Size(v) => self.size = v,
+            C::Radius(v) => self.radius = v,
+            C::Score(v) => self.score = v,
+            C::Smell(v) => self.smell = v,
+            C::Sight(v) => self.sight = v,
+            C::Hearing(v) => self.hearing = v,
+            C::ScaleMin(v) => self.scale_min = v,
+            C::ScaleRange(v) => self.scale_range = v,
+            C::Dangerous(b) => self.dangerous = b,
+            C::Radar(r) => self.radar = r,
+            C::Scannable(b) => self.scannable = b,
+            C::CarryHeight(v) => self.carry_height = v,
+            C::CallVariants(n) => self.call_variants = n,
+            C::BloodColor(c) => self.blood_color = c,
+            C::RadarColor(c) => self.radar_color = c,
+            C::RadarMark(m) => self.radar_mark = m,
+            C::TrophyPose(v) => self.trophy_pose = v,
+            C::AnimSets(v) => self.anim_sets = v,
+            C::WalkSpeed(v) => self.walk_speed = v,
+            C::RunSpeed(v) => self.run_speed = v,
+            C::JumpSpeed(v) => self.jump_speed = v,
+            C::SwimSpeed(v) => self.swim_speed = v,
+            C::FlySpeed(v) => self.fly_speed = v,
+            C::GlideSpeed(v) => self.glide_speed = v,
+            C::FleeTurnSpeed(v) => self.flee_turn_speed = v,
+            C::KillRadius(v) => self.kill_radius = v,
+            C::AnswersCalls(v) => self.answers_calls = v,
+            C::FearsCalls(v) => self.fears_calls = v,
+            C::Charge(v) => self.charge = v,
+            C::ChargeWhen(w) => self.charge_when = w,
+            C::KillCamera(k) => self.kill_camera = k,
+            C::HunterModel(v) => self.hunter_model = v,
+            _ => return false,
+        }
+        true
+    }
+}
+
+/// The death camera of a species' kills (`killCamera`), units.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct KillCamera {
+    pub height: f64,
+    pub distance: f64,
+    pub water_height: f64,
+    pub water_distance: f64,
+    pub water_depth: f64,
+}
+
+/// One animation of a species' model (`s:anims()`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AnimInfo {
+    pub name: String,
+    pub fps: f64,
+    pub frames: i64,
+    /// Seconds.
+    pub length: f64,
+    /// The sound it plays, -1 = none.
+    pub sound: i64,
+}
+
+/// What `world.trace` hit first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TraceHit {
+    /// "terrain", "water", "object" or "creature".
+    pub what: &'static str,
+    pub pos: [f64; 3],
+    pub creature: Option<u32>,
+}
+
+/// The conditions of `world.randomPoint`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PointQuery {
+    /// In water (else on land).
+    pub water: bool,
+    pub near_water: Option<f64>,
+    pub away_from_water: Option<f64>,
+    pub min_height: Option<f64>,
+    pub max_height: Option<f64>,
+    pub max_slope: Option<f64>,
+    pub min_hunter_distance: Option<f64>,
+    pub max_hunter_distance: Option<f64>,
+    /// A place this species can stand on.
+    pub species: Option<usize>,
 }
 
 /// A change a script makes to a species ([`Host::set_species`]).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SpeciesChange {
     Health(f64),
     Mass(f64),
@@ -104,6 +233,31 @@ pub enum SpeciesChange {
     Dangerous(bool),
     Radar(Option<bool>),
     Scannable(bool),
+    CarryHeight(f64),
+    CallVariants(i64),
+    BloodColor(Option<Rgb>),
+    RadarColor(Option<Rgb>),
+    RadarMark(Option<String>),
+    TrophyPose(Option<serde_json::Value>),
+    AnimSets(Option<serde_json::Value>),
+    /// `None`: its definition's again.
+    WalkSpeed(Option<f64>),
+    RunSpeed(Option<f64>),
+    JumpSpeed(Option<f64>),
+    SwimSpeed(Option<f64>),
+    FlySpeed(Option<f64>),
+    GlideSpeed(Option<f64>),
+    FleeTurnSpeed(f64),
+    KillRadius(Option<f64>),
+    AnswersCalls(Option<Vec<String>>),
+    FearsCalls(Option<Vec<String>>),
+    Charge(Option<f64>),
+    ChargeWhen(String),
+    KillCamera(Option<KillCamera>),
+    HunterModel(Option<Vec<String>>),
+    /// Animation `anim`'s frames per second, and its sound (-1 = none).
+    AnimFps(usize, f64),
+    AnimSound(usize, i64),
 }
 
 /// The hunter in a hunt.
@@ -212,6 +366,36 @@ pub struct CreatureInfo {
     pub armor: f64,
     /// Its attacks on the hunter kill him.
     pub can_kill_hunter: bool,
+    /// Its model's height at its scale (units), and the name of the
+    /// animation playing.
+    pub height: f64,
+    pub anim_name: String,
+    /// A colour over its model: r, g, b and strength, 0 to 1.
+    pub tint: Option<[f64; 4]>,
+    /// Scripts' control: its AI runs, its time factor, its senses'
+    /// factors, it ignores the hunter, factors on its AI's moving, turning
+    /// and animations.
+    pub ai: bool,
+    pub speed: f64,
+    pub sight: f64,
+    pub smell: f64,
+    pub hearing: f64,
+    pub tame: bool,
+    pub move_speed: f64,
+    pub turn_speed: f64,
+    pub anim_speed: f64,
+    /// Drawn in the last frame, and its distance to the camera then.
+    pub visible: bool,
+    pub camera_distance: f64,
+    /// A trophy room's locked trophy.
+    pub locked: bool,
+    /// This frame's fight plan: "attack", "charge", "flank", "flee" or
+    /// "watch".
+    pub fight_mode: Option<&'static str>,
+    /// Its jump plays.
+    pub jumping: bool,
+    /// What told it of the hunter, while it knows of him.
+    pub aware: Option<&'static str>,
 }
 
 /// A change a script makes to a creature.
@@ -266,6 +450,27 @@ pub enum CreatureChange {
     Armor(f64),
     /// Whether its attacks on the hunter kill him.
     CanKillHunter(bool),
+    /// Whether its AI runs (false: scripts move and animate it).
+    Ai(bool),
+    /// Its time factor (0 freezes it).
+    Speed(f64),
+    Sight(f64),
+    Smell(f64),
+    Hearing(f64),
+    Tame(bool),
+    MoveSpeed(f64),
+    TurnSpeed(f64),
+    AnimSpeed(f64),
+    /// Seconds of bleeding left.
+    Bleeding(f64),
+    /// The skid: seconds, and its direction.
+    Skid {
+        time: f64,
+        x: f64,
+        z: f64,
+    },
+    /// A colour over its model (r, g, b, strength), or none.
+    Tint(Option<[f64; 4]>),
 }
 
 /// The hunt's counters a script reads (`hunt.*`).
@@ -568,6 +773,90 @@ pub trait Host {
     fn apply_species(&mut self, _i: usize) -> i64 {
         0
     }
+
+    // Creatures' and species' further parts.
+
+    /// Species `i`'s animations, index 0 first.
+    fn species_anims(&self, _i: usize) -> Vec<AnimInfo> {
+        Vec::new()
+    }
+
+    /// Creature `id` plays its animation on by `dt` seconds; whether it
+    /// wrapped around.
+    fn animate(&mut self, _id: u32, _dt: f64) -> bool {
+        false
+    }
+
+    /// Creature `id` plays its model's sound `n` where it stands.
+    fn creature_sound(&mut self, _id: u32, _n: usize, _volume: f64) -> bool {
+        false
+    }
+
+    /// The camera follows creature `id` from `distance` behind; `None`:
+    /// the hunter's own again.
+    fn follow(&mut self, _id: Option<u32>, _distance: f64) {}
+
+    /// Creature `id` attacks the hunter: within its reach (anywhere with
+    /// `force`) it turns to him and plays its attack. Whether it reached
+    /// him; [`Host::kill_hunter`] kills him.
+    fn attack_hunter(&mut self, _id: u32, _force: bool) -> bool {
+        false
+    }
+
+    /// The hunter dies to creature `id`, unless god mode or its
+    /// `canKillHunter` spares him. Whether he died.
+    fn kill_hunter(&mut self, _id: u32) -> bool {
+        false
+    }
+
+    /// Creature `id` turns to `victim` and plays its attack; whether the
+    /// victim was within reach of its mouth.
+    fn bite(&mut self, _id: u32, _victim: u32) -> bool {
+        false
+    }
+
+    /// A new walk target for creature `id` within `radius`, as its AI
+    /// picks one.
+    fn wander(&mut self, _id: u32, _radius: f64) -> Option<(f64, f64)> {
+        None
+    }
+
+    /// Creature `id` jumps; false when its species has no jump.
+    fn jump(&mut self, _id: u32) -> bool {
+        false
+    }
+
+    /// Creature `id` roars (turning to `face`); false without a roar or a
+    /// sound.
+    fn roar(&mut self, _id: u32, _face: Option<(f64, f64)>) -> bool {
+        false
+    }
+
+    /// `world.invisible` and `world.frozen`: switched when `on` is given;
+    /// whether on.
+    fn invisible(&mut self, _on: Option<bool>) -> bool {
+        false
+    }
+
+    fn frozen(&mut self, _on: Option<bool>) -> bool {
+        false
+    }
+
+    /// What the straight line from `from` to `to` hits first.
+    fn trace(&self, _from: [f64; 3], _to: [f64; 3]) -> Option<TraceHit> {
+        None
+    }
+
+    /// The time of day of the hunts loaded from now on: set when `t` is
+    /// given (`Some(None)`: the menu's choice again).
+    fn next_time(&mut self, _t: Option<Option<&'static str>>) -> Option<&'static str> {
+        None
+    }
+
+    /// A random point of the map that meets `q` (x, z).
+    fn random_point(&mut self, _q: &PointQuery) -> Option<(f64, f64)> {
+        None
+    }
     /// Creature fights: whether they are on; `on` turns them on or off.
     fn fights(&mut self, _on: Option<bool>) -> bool {
         false
@@ -576,4 +865,235 @@ pub trait Host {
     fn god(&mut self, _on: Option<bool>) -> bool {
         false
     }
+
+    // The weather (`weather`, `world.weather`, `world.wind`).
+
+    /// The loaded map's own weather, as it was before any script changed
+    /// it; `None` outside a hunt.
+    fn map_weather(&self) -> Option<MapWeather> {
+        None
+    }
+    /// What the game draws from now on; `None`: the map's own again.
+    fn draw_weather(&mut self, _sky: Option<&WeatherDraw>) {}
+    /// A lightning strike now: its bolt (the flash comes with
+    /// [`WeatherDraw::flash`]).
+    fn strike(&mut self, _strike: Strike) {}
+    /// A strike's thunder, now (its delay has passed).
+    fn thunder(&mut self, _strike: Strike) {}
+    /// The wind; `None` outside a hunt.
+    fn wind(&self) -> Option<WindInfo> {
+        None
+    }
+    /// Changes the wind; false outside a hunt.
+    fn set_wind(&mut self, _change: WindChange) -> bool {
+        false
+    }
+
+    // The HUD (`hud`).
+
+    /// The parts of this edition's HUD.
+    fn hud_parts(&self) -> Vec<HudPart> {
+        Vec::new()
+    }
+    /// How part `name` is drawn from now on (also for hunts to come).
+    fn set_hud(&mut self, _name: &str, _look: HudLook) {}
+    /// Whether the hunt's menu is open; `open` opens or closes it first
+    /// (when the game allows it).
+    fn hunt_menu(&mut self, _open: Option<bool>) -> bool {
+        false
+    }
+
+    // Sounds (`sound`).
+
+    /// Plays a sound; false when it cannot (no such sound, not a sound
+    /// the game can play).
+    fn play_sound(&mut self, _sound: &SoundPlay) -> bool {
+        false
+    }
+    /// The map's ambient sounds' volume, a factor of the game's own.
+    fn set_ambience(&mut self, _factor: f64) {}
+
+    // Input (`keys`).
+
+    /// Whether a key or a controller's button is held (`key`: its name,
+    /// as the `key` event gives it).
+    fn key_down(&self, _key: &str) -> bool {
+        false
+    }
+    /// The mouse: x, y (pixels), left, right, middle.
+    fn mouse(&self) -> (f64, f64, bool, bool, bool) {
+        (0.0, 0.0, false, false, false)
+    }
+    /// The player's keys for one of the game's actions (`fire` ...).
+    fn binding(&self, _action: &str) -> (Option<String>, Option<String>) {
+        (None, None)
+    }
+
+    // The rest of `game`.
+
+    /// The game's speed: `factor` sets it first (0.05 to 4).
+    fn time_scale(&mut self, _factor: Option<f64>) -> f64 {
+        1.0
+    }
+    /// One of the game's texts by key, in `language` (or the game's).
+    fn text(&self, _key: &str, _language: Option<&str>) -> Option<String> {
+        None
+    }
+    /// Replaces one of the game's texts (`None`: its own again).
+    fn set_text(&mut self, _key: &str, _text: Option<&str>) {}
+    /// Where a world point is on the screen (pixels); `None` behind the
+    /// camera or outside a hunt.
+    fn project(&self, _pos: [f64; 3]) -> Option<(f64, f64)> {
+        None
+    }
+}
+
+/// A colour, each part 0 to 1.
+pub type Rgb = [f64; 3];
+
+/// The weather's values: what `weather.current()`, its `target` and the
+/// presets hold.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WeatherValues {
+    /// Where the distance fog starts and where it is complete (units).
+    pub fog_start: f64,
+    pub fog_end: f64,
+    /// The sky's colour: the clear colour and the fog's.
+    pub sky: Rgb,
+    /// The sun's light and the shadows' (the map's own are the game's).
+    pub sun: Rgb,
+    pub shadow: Rgb,
+    /// The sky plane's colour and opacity.
+    pub sky_plane: [f64; 4],
+    /// The clouds' speed, a factor (the map's: 1).
+    pub clouds_speed: f64,
+    /// Clouds over the whole sky, 0 to 1 (1: the sky is the fog's colour).
+    pub cover: f64,
+    /// Rain and snowfall, 0 to 1.
+    pub rain: f64,
+    pub snow: f64,
+    /// Random lightning strikes a minute, 0 to 60.
+    pub lightning: f64,
+}
+
+/// One of the map's fog volumes.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FogVolume {
+    /// The height its top reaches (units).
+    pub altitude: f64,
+    /// It hurts the hunter inside it.
+    pub poisonous: bool,
+}
+
+/// One of the map's water types.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WaterInfo {
+    /// Its surface's height (units; fixed: collision and the AI use it).
+    pub level: f64,
+    pub color: Rgb,
+    /// 0 clear to 1 opaque.
+    pub opacity: f64,
+}
+
+/// The loaded map's own weather.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapWeather {
+    /// With no rain, cover or lightning; the map's snow.
+    pub values: WeatherValues,
+    /// How far the world is drawn (the player's option; units).
+    pub view_distance: f64,
+    pub fogs: Vec<FogVolume>,
+    pub waters: Vec<WaterInfo>,
+}
+
+/// What the game draws: the weather's values with the rain's light and a
+/// lightning flash on top, the view distance, fog volumes and waters.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WeatherDraw {
+    pub values: WeatherValues,
+    /// `None`: the player's option.
+    pub view_distance: Option<f64>,
+    pub fogs: Vec<FogVolume>,
+    pub waters: Vec<WaterInfo>,
+    /// A lightning flash, 0 (none) to 1 (a close strike's first moment);
+    /// already in `values`' colours.
+    pub flash: f64,
+}
+
+/// A lightning strike.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Strike {
+    pub x: f64,
+    pub z: f64,
+    /// From the hunter, along the ground (units).
+    pub distance: f64,
+}
+
+/// The wind.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WindInfo {
+    /// The direction it blows towards (a heading, degrees).
+    pub yaw: f64,
+    /// Its speed (the game keeps it in 4 to 18 unless locked; 0 to 100).
+    pub speed: f64,
+    /// The game's changes of it stop.
+    pub locked: bool,
+    /// Where it turns and changes to.
+    pub target_yaw: f64,
+    pub target_speed: f64,
+}
+
+/// A change of the wind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WindChange {
+    Yaw(f64),
+    Speed(f64),
+    Locked(bool),
+}
+
+/// A part of the HUD.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HudPart {
+    pub name: &'static str,
+    pub description: &'static str,
+    /// It can be moved and scaled.
+    pub movable: bool,
+}
+
+/// How a HUD part is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HudLook {
+    pub shown: bool,
+    /// Pixels from its own place, x right and y down.
+    pub dx: f64,
+    pub dy: f64,
+    /// 1: its own size (0.25 to 4).
+    pub scale: f64,
+}
+
+impl Default for HudLook {
+    fn default() -> Self {
+        Self {
+            shown: true,
+            dx: 0.0,
+            dy: 0.0,
+            scale: 1.0,
+        }
+    }
+}
+
+/// A sound to play.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SoundPlay {
+    /// The file name a script gave.
+    pub name: String,
+    /// The file's bytes when it is the mod's own; `None`: one of the
+    /// game's sounds, by name.
+    pub wav: Option<std::rc::Rc<[u8]>>,
+    /// Where in the world; `None`: for the hunter, not positioned.
+    pub at: Option<[f64; 3]>,
+    /// 0 to 1.
+    pub volume: f64,
+    /// How far it carries (units).
+    pub radius: f64,
 }

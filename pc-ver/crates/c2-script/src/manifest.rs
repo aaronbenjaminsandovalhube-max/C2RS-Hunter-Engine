@@ -9,9 +9,13 @@ use serde_json::Value;
 /// The script API this runtime implements (`Herbivores/api/script-api-1.json`).
 pub const SCRIPT_API: i64 = 1;
 
+/// The edition of The Herbivores Project this is (`game.edition()`; the
+/// HD edition's is `hd`).
+pub const EDITION: &str = "classic";
+
 /// The HD edition's API whose core script API 1 is (`from_hd_api`): a
 /// `mod.json` asking for this or less runs if it keeps to the core.
-pub const HD_API: i64 = 7;
+pub const HD_API: i64 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ModError {

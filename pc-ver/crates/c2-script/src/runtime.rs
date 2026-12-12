@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use mlua::{
     AnyUserData, Function, HookTriggers, IntoLuaMulti, Lua, LuaOptions, MultiValue, StdLib, Table,
-    VmState,
+    Value, VmState,
 };
 
 use crate::host::{Host, TickEvent};
@@ -23,6 +23,29 @@ use crate::manifest::ScriptMod;
 
 /// Game time a tick adds: C2RS's fixed simulation step.
 pub const TICK_MS: u64 = 10;
+
+/// The events of script API 1 this edition fires (a mod's own events,
+/// `"mymod:thing"`, come through `events.emit`).
+pub const EVENTS: &[&str] = &[
+    "mods_loaded",
+    "unload",
+    "frame",
+    "new_hunt",
+    "hunt_start",
+    "hunt_end",
+    "spawn",
+    "shot",
+    "hit",
+    "creature_damage",
+    "kill",
+    "player_death",
+    "noise",
+    "trophy",
+    "call",
+    "weapon_change",
+    "player_damage",
+    "key",
+];
 
 /// How long one call into the scripts may run.
 pub const WATCHDOG: Duration = Duration::from_secs(3);
@@ -112,6 +135,9 @@ pub(crate) struct Timer {
     pub(crate) func: Function,
 }
 
+/// Sound files found for a mod, by mod and name (`None`: no mod has it).
+pub(crate) type SoundFiles = HashMap<(usize, String), Option<Rc<[u8]>>>;
+
 /// What every API function shares.
 pub(crate) struct Shared {
     pub(crate) config: Config,
@@ -138,6 +164,24 @@ pub(crate) struct Shared {
     pub(crate) reload: Cell<bool>,
     /// The frame event's `dt`, for `game.dt()` outside it.
     pub(crate) bridge: Bridge,
+    /// The hunt's seed, for the weather's random strikes.
+    pub(crate) hunt_seed: Cell<i64>,
+    /// This hunt's weather, once a script asked for it.
+    pub(crate) weather: RefCell<Option<crate::weather::State>>,
+    /// `world.weather.viewDistance` (lasts for later hunts).
+    pub(crate) view_distance: Cell<Option<f64>>,
+    /// A script locked the wind.
+    pub(crate) wind_locked: Cell<bool>,
+    /// HUD parts scripts changed.
+    pub(crate) hud: RefCell<std::collections::BTreeMap<String, crate::host::HudLook>>,
+    /// Sound files found for a mod, by mod and name (`None`: no mod has it).
+    pub(crate) sounds: RefCell<SoundFiles>,
+    /// `sound.ambience`; `None`: the game's.
+    pub(crate) ambience: Cell<Option<f64>>,
+    /// The game's speed a script set.
+    pub(crate) time_scale: Cell<Option<f64>>,
+    /// The game's texts scripts replaced.
+    pub(crate) texts: RefCell<std::collections::BTreeMap<String, String>>,
 }
 
 type Job = Box<dyn FnOnce(&mut dyn Host) -> Box<dyn Any>>;
@@ -462,6 +506,15 @@ impl Runtime {
             depth: Cell::new(0),
             reload: Cell::new(false),
             bridge: Bridge::default(),
+            hunt_seed: Cell::new(0),
+            weather: RefCell::default(),
+            view_distance: Cell::new(None),
+            wind_locked: Cell::new(false),
+            hud: RefCell::default(),
+            sounds: RefCell::default(),
+            ambience: Cell::new(None),
+            time_scale: Cell::new(None),
+            texts: RefCell::default(),
         });
         let lua = Self::state(&sh)?;
         Ok(Self {
@@ -557,11 +610,44 @@ impl Runtime {
     /// it while paused.
     pub fn tick(&mut self, host: &mut dyn Host) {
         self.sh.clock_ms.set(self.sh.clock_ms.get() + TICK_MS);
-        if self.sh.timers.borrow().is_empty() {
+        let weather = self.sh.weather_active();
+        if self.sh.timers.borrow().is_empty() && !weather {
             return;
         }
-        let r = self.enter(host, |_, sh| sh.fire_timers());
+        let r = self.enter(host, |_, sh| {
+            if weather {
+                if let Err(e) = sh.weather_tick() {
+                    tracing::warn!("scripts: the weather: {}", describe(&e));
+                }
+            }
+            sh.fire_timers();
+        });
         self.report(r);
+    }
+
+    /// A key or a controller's button went down or up (`key` as the `key`
+    /// event names it, `scancode` SDL's); whether a script took it, so
+    /// the game should not see it.
+    pub fn key(&mut self, host: &mut dyn Host, key: &str, scancode: i64, down: bool) -> bool {
+        if !self.sh.has("key") {
+            return false;
+        }
+        let r = self.enter(host, |lua, sh| -> mlua::Result<bool> {
+            let e = lua.create_table()?;
+            e.raw_set("key", key)?;
+            e.raw_set("scancode", scancode)?;
+            e.raw_set("down", down)?;
+            sh.emit("key", &e)?;
+            let cancelled: Value = e.raw_get("cancelled")?;
+            Ok(!matches!(cancelled, Value::Nil | Value::Boolean(false)))
+        });
+        match r.and_then(|r| r) {
+            Ok(taken) => taken,
+            Err(e) => {
+                self.report(Err(e));
+                false
+            }
+        }
     }
 
     /// The `frame` event (`dt`: real seconds since the last frame).
@@ -577,8 +663,16 @@ impl Runtime {
         self.sh.handles.borrow_mut().clear();
         self.sh.data.borrow_mut().clear();
         self.sh.setup.set(true);
+        self.sh.hunt_seed.set(seed);
         if let Err(e) = seed_random(&self.lua, seed) {
             tracing::warn!("scripts: seeding math.random: {e}");
+        }
+        // The weather belongs to the map; a view distance a script set
+        // lasts.
+        let old = self.sh.weather.borrow_mut().take();
+        if old.is_some() || self.sh.view_distance.get().is_some() {
+            let r = self.enter(host, |_, sh| sh.weather_new_hunt());
+            self.report(r.and_then(|r| r));
         }
         self.event(host, "new_hunt", |_| Ok(()));
     }
@@ -650,6 +744,10 @@ impl Runtime {
         if self.started {
             self.event(host, "unload", |_| Ok(()));
         }
+        // What the scripts changed of the game's look, sound and speed
+        // ends with them.
+        let r = self.enter(host, |_, sh| sh.undo());
+        self.report(r.and_then(|r| r));
     }
 
     /// A mod asked for `mods.reload()`.

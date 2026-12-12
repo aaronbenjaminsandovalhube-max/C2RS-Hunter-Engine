@@ -3,10 +3,10 @@
 
 use std::rc::Rc;
 
-use mlua::{Function, Lua, Table, Value};
+use mlua::{Function, IntoLuaMulti, Lua, MultiValue, Table, Value};
 
 use crate::host::Stage;
-use crate::manifest::SCRIPT_API;
+use crate::manifest::{EDITION, SCRIPT_API};
 use crate::runtime::{script_error, Shared};
 
 /// Largest file `mod.writeData` (and `mod.save`) writes.
@@ -23,6 +23,9 @@ pub(crate) fn install(lua: &Lua, sh: &Rc<Shared>, m: usize, env: &Table) -> mlua
     env.raw_set("game", game(lua, sh)?)?;
     let api = mod_table(lua, sh, m)?;
     env.raw_set("mod", &api)?;
+    crate::hud::install(lua, sh, env)?;
+    crate::sound::install(lua, sh, m, env)?;
+    crate::keys::install(lua, sh, m, env)?;
     Ok(api)
 }
 
@@ -198,6 +201,7 @@ fn game(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
         lua.create_function(move |_, ()| s.host(|h| h.game().language))?,
     )?;
     t.raw_set("apiVersion", lua.create_function(|_, ()| Ok(SCRIPT_API))?)?;
+    t.raw_set("edition", lua.create_function(|_, ()| Ok(EDITION))?)?;
     let s = Rc::clone(sh);
     t.raw_set(
         "stage",
@@ -244,7 +248,87 @@ fn game(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
         "changes",
         lua.create_function(|lua, ()| lua.create_table())?,
     )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "timeScale",
+        lua.create_function(move |lua, factor: Option<f64>| {
+            let factor = match factor {
+                Some(f) if !f.is_finite() => {
+                    return Err(script_error(lua, "game.timeScale takes a number"))
+                }
+                Some(f) => Some(f.clamp(0.05, 4.0)),
+                None => None,
+            };
+            if let Some(f) = factor {
+                s.time_scale.set(Some(f));
+            }
+            s.host(move |h| h.time_scale(factor))
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "text",
+        lua.create_function(move |_, (key, language): (String, Option<String>)| {
+            if language.is_none() {
+                if let Some(t) = s.texts.borrow().get(&key) {
+                    return Ok(Some(t.clone()));
+                }
+            }
+            s.host(move |h| h.text(&key, language.as_deref()))
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "setText",
+        lua.create_function(move |_, (key, text): (String, Option<String>)| {
+            // The game's fonts have Latin-1 only.
+            let text = text.map(|t| {
+                t.chars()
+                    .map(|c| if u32::from(c) < 256 { c } else { '?' })
+                    .collect::<String>()
+            });
+            match &text {
+                Some(t) => s.texts.borrow_mut().insert(key.clone(), t.clone()),
+                None => s.texts.borrow_mut().remove(&key),
+            };
+            s.host(move |h| h.set_text(&key, text.as_deref()))
+        })?,
+    )?;
+    let s = Rc::clone(sh);
+    t.raw_set(
+        "project",
+        lua.create_function(move |lua, (x, y, z): (f64, f64, f64)| {
+            if ![x, y, z].iter().all(|v| v.is_finite()) {
+                return Ok(MultiValue::new());
+            }
+            match s.host(move |h| h.project([x, y, z]))? {
+                Some((sx, sy)) => (sx, sy).into_lua_multi(lua),
+                None => Ok(MultiValue::new()),
+            }
+        })?,
+    )?;
     Ok(t)
+}
+
+impl Shared {
+    /// Undoes what scripts changed of the game's look, sound, speed and
+    /// texts (they unload).
+    pub(crate) fn undo(&self) -> mlua::Result<()> {
+        self.weather_undo()?;
+        self.hud_undo()?;
+        self.ambience_undo()?;
+        if self.time_scale.take().is_some() {
+            self.host(|h| h.time_scale(Some(1.0)))?;
+        }
+        if self.wind_locked.take() {
+            self.host(|h| h.set_wind(crate::host::WindChange::Locked(false)))?;
+        }
+        let texts = std::mem::take(&mut *self.texts.borrow_mut());
+        for key in texts.into_keys() {
+            self.host(move |h| h.set_text(&key, None))?;
+        }
+        Ok(())
+    }
 }
 
 /// Mod `m`'s `mod` table.

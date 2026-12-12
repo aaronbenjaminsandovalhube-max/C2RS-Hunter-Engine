@@ -168,6 +168,14 @@ pub struct AreaView {
     /// How deep the camera is in that water, 0..1 (`water_tint`), with the
     /// depth tint on: the ground loses colour by it. 0: no tint.
     pub water_depth: f32,
+    /// A script mod's sky (`crate::look::Sky`), set by the hunt: where the
+    /// distance fog starts and ends (units), and the clear and fog colour
+    /// (0..1, before brightness), in place of the map's; under water the
+    /// water's fog still wins. `None`: the map's.
+    pub look_fog: Option<(f32, f32)>,
+    pub look_clear: Option<[f32; 3]>,
+    /// The script's weather as the shaders have it ([`AreaView::set_look`]).
+    look_globals: crate::render::LookGlobals,
     start: Instant,
     /// A fixed render clock in milliseconds in place of the wall clock
     /// (regression runs and renderer diagnostics), and whether to draw the
@@ -436,6 +444,9 @@ impl AreaView {
             underwater_cells: None,
             water_depth: 0.0,
             brightness: 1.0,
+            look_fog: None,
+            look_clear: None,
+            look_globals: Default::default(),
             start: Instant::now(),
             capture: None,
             fps: 0.0,
@@ -462,6 +473,24 @@ impl AreaView {
 
     pub fn area(&self) -> &Area {
         &self.area
+    }
+
+    /// A script mod's weather for the shaders (the default: none).
+    pub(crate) fn set_look(&mut self, gpu: &Gpu, l: crate::render::LookGlobals) {
+        if l != self.look_globals {
+            self.globals.write_look(gpu, &l);
+            self.look_globals = l;
+        }
+    }
+
+    /// Script mods' waters ([`TerrainRenderer::set_waters`]).
+    pub(crate) fn set_waters(&self, gpu: &Gpu, looks: &[Option<([f32; 3], f32)>]) {
+        self.terrain.set_waters(gpu, looks);
+    }
+
+    /// The fog zones' tops and colours again, after `area.rsc.fogs` changed.
+    pub(crate) fn write_fog_tops(&self, gpu: &Gpu) {
+        self.globals.write_fog_tops(gpu, &self.area.rsc.fogs);
     }
 
     pub fn name(&self) -> &str {
@@ -546,6 +575,10 @@ impl Scene for AreaView {
     fn clear_color(&self) -> [f64; 3] {
         if let Some(c) = self.underwater_fog {
             return c.map(|v| f64::from((v * self.brightness).clamp(0.0, 1.0)));
+        }
+        if let Some(c) = self.look_clear {
+            let k = self.brightness * self.ambient();
+            return c.map(|v| f64::from((v * k).clamp(0.0, 1.0)));
         }
         if self.area.cycle.is_some() {
             let weights = self.area.time_weights();

@@ -53,7 +53,30 @@ struct VOut {
     @location(5) @interpolate(flat) dither: f32,
     // Zone fog (fog_zones.wgsl: zone_fog).
     @location(6) zone: vec4<f32>,
+    // A script mod's tint (rgb, strength; `layer_tint`).
+    @location(7) @interpolate(flat) tint: vec4<f32>,
 };
+
+// A character's tint from a script mod (c2-pc dinos.rs: `tinted_layer`),
+// packed into its layer: bit 31 set, the layer in bits 0..11, red, green and
+// blue in 4 bits each from bit 12, the strength in 7 bits from bit 24.
+const TINTED: u32 = 0x80000000u;
+
+fn layer_tint(layer: u32) -> vec4<f32> {
+    if (layer < TINTED) {
+        return vec4<f32>(0.0);
+    }
+    let rgb = vec3<f32>(vec3<u32>(layer >> 12u, layer >> 16u, layer >> 20u) & vec3<u32>(15u)) / 15.0;
+    return vec4<f32>(rgb, f32((layer >> 24u) & 127u) / 127.0);
+}
+
+// The texel mixed toward a tint (none: as it is).
+fn tinted(c: vec4<f32>, tint: vec4<f32>) -> vec4<f32> {
+    if (tint.a > 0.0) {
+        return vec4<f32>(mix(c.rgb, tint.rgb, tint.a), c.a);
+    }
+    return c;
+}
 
 fn transform(v: VIn) -> VOut {
     let a = v.turns * 1.5707964;
@@ -73,6 +96,10 @@ fn transform(v: VIn) -> VOut {
         o.light = clamp(v.light + v.vlight[vt] / 255.0, 0.0, 1.0);
     }
     o.layer = v.layer;
+    o.tint = layer_tint(v.layer);
+    if (v.layer >= TINTED) {
+        o.layer = v.layer & 0xfffu;
+    }
     o.dither = v.dither;
     o.dist = distance(p, g.cam_pos.xyz);
     return o;
@@ -161,7 +188,7 @@ fn dithered_out(i: VOut) -> bool {
 // through unflagged solid faces (e.g. the Genesis Dilophosaurus crest).
 @fragment
 fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
-    let c = textureSample(tex, samp, i.uv, i.layer);
+    let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
     if (dithered_out(i)) {
         discard;
     }
@@ -170,7 +197,7 @@ fn fs_opaque(i: VOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
-    let c = textureSample(tex, samp, i.uv, i.layer);
+    let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
     if (c.a < 0.5 || dithered_out(i)) {
         discard;
     }
@@ -182,7 +209,7 @@ fn fs_cutout(i: VOut) -> @location(0) vec4<f32> {
 // path used 0x80).
 @fragment
 fn fs_blend(i: VOut) -> @location(0) vec4<f32> {
-    let c = textureSample(tex, samp, i.uv, i.layer);
+    let c = tinted(textureSample(tex, samp, i.uv, i.layer), i.tint);
     if (dithered_out(i)) {
         discard;
     }

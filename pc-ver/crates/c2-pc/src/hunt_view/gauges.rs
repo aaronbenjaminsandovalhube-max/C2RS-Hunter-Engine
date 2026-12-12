@@ -15,6 +15,7 @@ use crate::area_view::find_file;
 use crate::camera;
 use crate::dinos::LoadedCar;
 use crate::gpu::Gpu;
+use crate::look::HudLook;
 use crate::render::{Globals, GpuModel, Instance, ModelRenderer};
 
 /// `RenderNearModel(.., light = 192, ..)`.
@@ -93,7 +94,10 @@ impl Gauges {
             && hunt.death.is_none()
     }
 
-    /// Draws both, in camera space moved into the world (`view`).
+    /// Draws both, in camera space moved into the world (`view`). `looks`:
+    /// the screen, and the wind indicator's and the compass's looks from a
+    /// script mod (hidden, moved, scaled), `None` as the game draws them.
+    #[allow(clippy::too_many_arguments)] // The frame's, passed through.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -102,7 +106,9 @@ impl Gauges {
         hunt: &Hunt,
         view: Mat4,
         aspect: f32,
+        looks: ((u32, u32), [Option<HudLook>; 2]),
     ) {
+        let (screen, [wind_look, compass_look]) = looks;
         let inv = view.inverse();
         let (_, camera_alpha, _) = hunt.camera();
         let mut batches: Vec<(&GpuModel, [Instance; 1])> = Vec::new();
@@ -113,25 +119,36 @@ impl Gauges {
         } = self;
         // VideoCX = WinW / 5, VideoCY = WinH - WinH * 10 / 23;
         // CreateMorphedModel(.., Wind.speed * 50); RenderNearModel(-10, -37, -96, al = CameraAlpha - Wind.alpha).
-        if let Some(((c, _), m)) = wind.as_ref() {
+        let shown = |l: Option<HudLook>| l.is_none_or(|l| l.shown);
+        if let Some(((c, _), m)) = wind.as_ref().filter(|_| shown(wind_look)) {
             let n = c.mesh.vertices.len();
             let t = (hunt.wind.speed * 50.0).max(0.0) as u32;
             if let Some(v) = c.animations.first().and_then(|a| pose_car(a, n, t)) {
                 let a = camera_alpha - hunt.wind.alpha;
-                m.set_pose(gpu, &place(&v, (-10.0, -37.0, -96.0), a, 0.2, &inv, aspect));
+                let at = (-10.0, -37.0, -96.0);
+                let world = match wind_look {
+                    Some(l) => scripted(&v, at, a, 0.2, &inv, aspect, (screen, l)),
+                    None => place(&v, at, a, 0.2, &inv, aspect),
+                };
+                m.set_pose(gpu, &world);
                 batches.push((m, inst(1)));
             }
         }
         // VideoCX = WinW - WinW / 5; RenderNearModel(+8, -38, -96, al = CameraAlpha).
-        if let Some((p, m)) = compass.as_ref() {
-            let world = place(
-                &p.positions,
-                (8.0, -38.0, -96.0),
-                camera_alpha,
-                0.8,
-                &inv,
-                aspect,
-            );
+        if let Some((p, m)) = compass.as_ref().filter(|_| shown(compass_look)) {
+            let at = (8.0, -38.0, -96.0);
+            let world = match compass_look {
+                Some(l) => scripted(
+                    &p.positions,
+                    at,
+                    camera_alpha,
+                    0.8,
+                    &inv,
+                    aspect,
+                    (screen, l),
+                ),
+                None => place(&p.positions, at, camera_alpha, 0.8, &inv, aspect),
+            };
             m.set_pose(gpu, &world);
             batches.push((m, inst(0)));
         }
@@ -155,6 +172,62 @@ fn inst(layer: u32) -> [Instance; 1] {
 /// across, 13/23 of the height down.
 fn centre_ndc(cx: f32) -> (f32, f32) {
     (cx * 2.0 - 1.0, 1.0 - 2.0 * 13.0 / 23.0)
+}
+
+/// [`place`] with a script mod's look: scaled about its corner of the
+/// screen (the one nearer the screen's, `hud_look::anchor`) and moved by
+/// whole pixels.
+fn scripted(
+    verts: &[[f32; 3]],
+    at: (f32, f32, f32),
+    al: f32,
+    cx: f32,
+    inv: &Mat4,
+    aspect: f32,
+    (screen, look): ((u32, u32), HudLook),
+) -> Vec<[f32; 3]> {
+    let proj = camera::projection(aspect, 1.0e4, 1.0);
+    let view = inv.inverse();
+    let (w, h) = (screen.0.max(1) as f32, screen.1.max(1) as f32);
+    // Where the plain model lies on the screen, in pixels.
+    let plain = place(verts, at, al, cx, inv, aspect);
+    let pixel = |p: &[f32; 3]| {
+        let c = proj * view * glam::Vec4::new(p[0], p[1], p[2], 1.0);
+        let w_ = c.w.max(1e-6);
+        Vec3::new((c.x / w_ + 1.0) * 0.5 * w, (1.0 - c.y / w_) * 0.5 * h, 0.0)
+    };
+    let (lo, hi) = plain.iter().map(pixel).fold(
+        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+        |(lo, hi), p| (lo.min(p), hi.max(p)),
+    );
+    if !lo.x.is_finite() {
+        return plain;
+    }
+    let k = look.scale.clamp(0.25, 4.0);
+    let anchor = super::hud_look::anchor([lo.x, lo.y], [hi.x, hi.y], screen);
+    let anchor = Vec3::new(anchor[0], anchor[1], 0.0);
+    // The model's origin moves so that the anchor stays put as it is
+    // scaled about it, then by the script's pixels.
+    let origin = pixel(&place(&[[0.0; 3]], at, al, cx, inv, aspect)[0]);
+    let target = anchor + (origin - anchor) * k + Vec3::new(look.dx, look.dy, 0.0);
+    let (dx, dy) = centre_ndc(cx);
+    let ndc = (
+        dx + (target.x - origin.x) / w * 2.0,
+        dy - (target.y - origin.y) / h * 2.0,
+    );
+    let (sx, sy) = (proj.x_axis.x, proj.y_axis.y);
+    let (sa, ca) = al.sin_cos();
+    verts
+        .iter()
+        .map(|v| {
+            let x = (v[0] * ca + v[2] * sa) * k + at.0;
+            let y = v[1] * k + at.1;
+            let z = (v[2] * ca - v[0] * sa) * k + at.2;
+            let x = x - ndc.0 * z / sx;
+            let y = y - ndc.1 * z / sy;
+            inv.transform_point3(Vec3::new(x, y, z)).to_array()
+        })
+        .collect()
 }
 
 /// `RenderNearModel`: turned by `al` about the vertical, moved to `at`, then

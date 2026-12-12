@@ -333,12 +333,21 @@ impl HuntKit {
     /// layout (`st.touch`) the compass is at its place in the phone's
     /// (`Geom::compass`, with its "AREA MAP" label), and the menu tab
     /// shows.
-    pub fn buttons(&self, hud: &Hud, screen: (u32, u32), st: Buttons, out: &mut Vec<Sprite>) {
+    /// Returns where in `out` the ammunition's sprites end and the
+    /// compass's (with its label) end: the menu tab's follow.
+    pub fn buttons(
+        &self,
+        hud: &Hud,
+        screen: (u32, u32),
+        st: Buttons,
+        out: &mut Vec<Sprite>,
+    ) -> [usize; 2] {
         let sh = screen.1 as f32;
         if let (Some(f), Some(n), false) = (&self.kit.body, &st.ammo, st.menu_only) {
             let px = (sh * 0.035).round();
             Self::outlined(f, out, (12.0, 12.0), px, LIGHT, n);
         }
+        let ammo = out.len();
         // The compass: its face seen from above the hunter, the needle
         // where he looks.
         let (cx, cy, rw, rh) = match &st.touch {
@@ -380,6 +389,7 @@ impl HuntKit {
                 out,
             );
         }
+        let compass = out.len();
         // The menu tab (Esc): a touch button, so hidden while keys or a pad
         // play (the heading face is its lettering).
         if let (Some(g), Some(f)) = (&st.touch, &self.kit.heading) {
@@ -396,6 +406,7 @@ impl HuntKit {
                 t,
             );
         }
+        [ammo, compass]
     }
 
     /// A box wider at the top: each side comes in `slant` of the width by

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use c2_core::effects::Effects;
+use c2_core::effects::{Effects, Snowfall};
 use c2_core::model::{pose_car, PreparedModel};
 use c2_formats::car::{self, Car};
 
@@ -30,6 +30,20 @@ fn rgba(c: [u8; 4]) -> [f32; 4] {
     ]
 }
 
+/// A snowfall's flakes as discs: soft dots, fading while they lie.
+pub fn snow_discs(s: &Snowfall) -> impl Iterator<Item = Disc> + '_ {
+    let [r, g, b, _] = s.kind.rgba.map(|c| f32::from(c) / 255.0);
+    s.flakes.iter().map(move |f| {
+        let a = s.alpha(f);
+        Disc {
+            center: f.pos,
+            radius: 8.0 * s.kind.rad * RADIUS_K,
+            c0: [r, g, b, a],
+            c1: [r / 2.0, g / 2.0, b / 2.0, a / 7.0],
+        }
+    })
+}
+
 impl EffectsView {
     pub fn new(gpu: &Gpu, globals: &Globals, huntdat: &Path) -> Self {
         let ring = find_file(huntdat, "WCIRCLE2.CAR")
@@ -52,6 +66,7 @@ impl EffectsView {
         pass: &mut wgpu::RenderPass<'_>,
         globals: &Globals,
         fx: &Effects,
+        snow_shown: Option<usize>,
     ) {
         let mut discs = Vec::new();
         for b in &fx.bursts {
@@ -74,17 +89,12 @@ impl EffectsView {
                 c1: [r2, 0.0, 0.0, a2],
             });
         }
-        // Snow: soft dots, fading while they lie.
+        // Snow: soft dots, fading while they lie; a script's sky may thin
+        // it (`snow_shown` of its flakes).
         if let Some(s) = &fx.snow {
-            let [r, g, b, _] = s.kind.rgba.map(|c| f32::from(c) / 255.0);
-            for f in &s.flakes {
-                let a = s.alpha(f);
-                discs.push(Disc {
-                    center: f.pos,
-                    radius: 8.0 * s.kind.rad * RADIUS_K,
-                    c0: [r, g, b, a],
-                    c1: [r / 2.0, g / 2.0, b / 2.0, a / 7.0],
-                });
+            match snow_shown {
+                Some(n) => discs.extend(snow_discs(s).take(n)),
+                None => discs.extend(snow_discs(s)),
             }
         }
         self.discs.draw(gpu, pass, globals, &discs);
@@ -181,7 +191,7 @@ mod tests {
                         mirror: None,
                     },
                 );
-                self.renderer.draw(gpu, pass, &self.globals, &self.fx);
+                self.renderer.draw(gpu, pass, &self.globals, &self.fx, None);
             }
         }
         let (gpu, target) = Gpu::offscreen((128, 128))?;

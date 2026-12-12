@@ -203,6 +203,13 @@ fn random(area: &c2_core::area::Area, x: usize, y: usize) -> u32 {
     r.unwrap_or(0).clamp(0, 1023) as u32
 }
 
+/// A colour factor (each 0 to 4) for `water_colour` in terrain.wgsl: 1 +
+/// r + g * 256 + b * 65536, each a 64th, so 1 is exact.
+fn packed_colour(k: [f32; 3]) -> f32 {
+    let [r, g, b] = k.map(|v| (v * 64.0).round().clamp(0.0, 255.0) as u32);
+    (1 + r + (g << 8) + (b << 16)) as f32
+}
+
 /// `terrain.wgsl` with its map data (`terrain_data.wgsl`).
 pub(super) const TERRAIN_WGSL: &str = concat!(
     include_str!("../shaders/terrain_data.wgsl"),
@@ -223,6 +230,10 @@ pub struct TerrainRenderer {
     capacity: usize,
     /// The mirror the water's shader reads (PC option `modern_reflections`).
     pub reflection: Reflection,
+    /// The RSC's waters as uploaded (`water_at` in terrain.wgsl), and the
+    /// texture holding them, which script mods' waters rewrite.
+    waters: Vec<[f32; 4]>,
+    waters_view: wgpu::TextureView,
 }
 
 impl TerrainRenderer {
@@ -284,7 +295,13 @@ impl TerrainRenderer {
         let size = c2_formats::map::MAP_SIZE as u32;
         let cells = gpu.data_texture("cells", F::Rgba32Uint, size, bytemuck::cast_slice(&cells));
         let n = waters.len() as u32;
-        let waters = gpu.data_texture("waters", F::Rgba32Float, n, bytemuck::cast_slice(&waters));
+        let own_waters = waters;
+        let waters = gpu.writable_data_texture(
+            "waters",
+            F::Rgba32Float,
+            n,
+            bytemuck::cast_slice(&own_waters),
+        );
         let sky_map = gpu.data_texture("sky map", F::R8Uint, 128, &sky_map);
         let params = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("terrain params"),
@@ -378,7 +395,40 @@ impl TerrainRenderer {
             instances: Self::instance_buffer(gpu, capacity),
             capacity,
             reflection,
+            waters: own_waters,
+            waters_view: waters,
         }
+    }
+
+    /// Script mods' waters: per RSC water, `None` as the map has it, or a
+    /// factor on its texture's colour (0 to 4) and its depth coefficient
+    /// in place of the RSC's. All `None` (or none given) is the map's own
+    /// upload again.
+    pub fn set_waters(&self, gpu: &Gpu, looks: &[Option<([f32; 3], f32)>]) {
+        let data: Vec<[f32; 4]> = self
+            .waters
+            .iter()
+            .enumerate()
+            .map(|(i, &w)| match looks.get(i).copied().flatten() {
+                Some((k, transp)) => [w[0], w[1], transp.max(0.0), packed_colour(k)],
+                None => w,
+            })
+            .collect();
+        let tex = self.waters_view.texture();
+        gpu.queue.write_texture(
+            tex.as_image_copy(),
+            bytemuck::cast_slice(&data),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(std::mem::size_of_val(data.as_slice()) as u32),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: data.len() as u32,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     fn instance_buffer(gpu: &Gpu, n: usize) -> wgpu::Buffer {
@@ -504,6 +554,16 @@ impl TerrainRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_water_colour_factor_packs_into_one_exact_float() {
+        let p = packed_colour([1.0, 0.5, 2.0]);
+        let k = (p - 1.0).round() as u32;
+        let unpack = |s: u32| ((k >> s) & 255) as f32 / 64.0;
+        assert_eq!([unpack(0), unpack(8), unpack(16)], [1.0, 0.5, 2.0]);
+        // Black still reads as a colour (0 is none).
+        assert_eq!(packed_colour([0.0; 3]), 1.0);
+    }
 
     #[test]
     fn one_full_level_unless_asked() {

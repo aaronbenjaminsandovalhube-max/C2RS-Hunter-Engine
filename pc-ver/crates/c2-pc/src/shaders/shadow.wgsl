@@ -30,9 +30,19 @@ fn vs(v: VIn) -> VOut {
     return o;
 }
 
+// A script mod's shadows (c2-pc look.rs): what is left of the ground
+// under one is that times their factor (its mean), their colour times it.
+fn look_left(a: f32) -> f32 {
+    let k = dot(g.shade.xyz, vec3<f32>(1.0 / 3.0));
+    return clamp((1.0 - a) * k, 0.0, 1.0);
+}
+
 // First pass, alpha only: what is to be left of the ground.
 @fragment
 fn fs_mark(i: VOut) -> @location(0) vec4<f32> {
+    if (look_on()) {
+        return vec4<f32>(0.0, 0.0, 0.0, look_left(i.color.a));
+    }
     return vec4<f32>(0.0, 0.0, 0.0, 1.0 - i.color.a);
 }
 
@@ -40,11 +50,17 @@ fn fs_mark(i: VOut) -> @location(0) vec4<f32> {
 // so a pixel's later triangles change nothing.
 @fragment
 fn fs_apply(i: VOut) -> @location(0) vec4<f32> {
+    if (look_on()) {
+        return vec4<f32>(texel(i.color.rgb) * TINT * g.shade.xyz, 1.0);
+    }
     return vec4<f32>(texel(i.color.rgb) * TINT, 1.0);
 }
 
 // For a frame without a usable alpha channel: one ordinary blended pass.
 @fragment
 fn fs_plain(i: VOut) -> @location(0) vec4<f32> {
+    if (look_on()) {
+        return vec4<f32>(texel(i.color.rgb) * TINT * g.shade.xyz, 1.0 - look_left(i.color.a));
+    }
     return vec4<f32>(texel(i.color.rgb) * TINT, i.color.a);
 }

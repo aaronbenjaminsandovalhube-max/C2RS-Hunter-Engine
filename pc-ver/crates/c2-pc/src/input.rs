@@ -6,6 +6,8 @@ use winit::keyboard::KeyCode;
 pub struct Input {
     held: HashSet<KeyCode>,
     pressed: HashSet<KeyCode>,
+    /// Keys a script mod took: the game sees none of them until released.
+    taken: HashSet<KeyCode>,
     /// Raw mouse motion this frame, while dragging or while the cursor is grabbed.
     pub mouse_delta: (f32, f32),
     pub scroll: f32,
@@ -27,6 +29,9 @@ pub struct Input {
     pub typed: String,
     /// The last key that went down this frame (key binding).
     pub last_pressed: Option<KeyCode>,
+    /// Keys that went down (true) or up this frame, in order (script mods'
+    /// `key` event).
+    pub key_events: Vec<(KeyCode, bool)>,
     /// The gamepads this frame (`c2_pad`; the hunt reads them).
     pub pad: c2_pad::Frame,
     /// Fingers on the screen now, in the order they came down.
@@ -143,6 +148,17 @@ impl Input {
         if down && k != KeyCode::Escape {
             self.touch_mode = false;
         }
+        if self.taken.contains(&k) {
+            if !down {
+                self.taken.remove(&k);
+                self.key_events.push((k, false));
+            }
+            return;
+        }
+        // Repeats of a held key are not events of their own.
+        if down != self.held.contains(&k) {
+            self.key_events.push((k, down));
+        }
         if down {
             if self.held.insert(k) {
                 self.pressed.insert(k);
@@ -155,6 +171,7 @@ impl Input {
 
     pub fn end_frame(&mut self) {
         self.pressed.clear();
+        self.key_events.clear();
         self.mouse_delta = (0.0, 0.0);
         self.scroll = 0.0;
         self.clicked = false;
@@ -175,9 +192,29 @@ impl Input {
         !self.taps.is_empty() || !self.fingers.is_empty() || !self.lifted.is_empty()
     }
 
+    /// The keys held now.
+    #[cfg(feature = "lua")]
+    pub fn held_keys(&self) -> impl Iterator<Item = KeyCode> + '_ {
+        self.held.iter().copied()
+    }
+
+    /// The game does not see key `k` this frame, nor while it stays held
+    /// (a script mod took it).
+    #[cfg(feature = "lua")]
+    pub fn forget(&mut self, k: KeyCode) {
+        if self.held.remove(&k) {
+            self.taken.insert(k);
+        }
+        self.pressed.remove(&k);
+        if self.last_pressed == Some(k) {
+            self.last_pressed = None;
+        }
+    }
+
     /// Forget held keys (after switching scenes).
     pub fn release_all(&mut self) {
         self.held.clear();
+        self.taken.clear();
         self.pressed.clear();
         self.mouse_down = false;
         self.right_down = false;

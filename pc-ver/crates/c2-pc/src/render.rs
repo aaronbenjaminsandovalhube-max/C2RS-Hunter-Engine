@@ -57,6 +57,22 @@ pub struct GlobalsData {
     pub reflect: [f32; 4],
 }
 
+/// Script mods' weather (`crate::look::Sky`) in the globals, after
+/// [`GlobalsData`]: `common.wgsl`'s `lit`, `shade`, `sky_k` and `look`. All
+/// zero, and off, unless a script's sky is on ([`Globals::write_look`]).
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable, Default, PartialEq, Debug)]
+pub struct LookGlobals {
+    /// xyz: the sun's light on the world, a factor; w: 1 when on.
+    pub lit: [f32; 4],
+    /// xyz: the shadows', a factor; w: clouds over the whole sky, 0..1.
+    pub shade: [f32; 4],
+    /// The sky plane's colour and opacity, factors.
+    pub sky: [f32; 4],
+    /// x: the clouds' scroll in ms (0..131072), in place of the clock's.
+    pub clouds: [f32; 4],
+}
+
 /// Per-frame values shared by every shader.
 pub struct FrameParams {
     pub view: Mat4,
@@ -119,7 +135,7 @@ impl Globals {
     pub fn with_fog_zones(gpu: &Gpu, map: &[u8], fogs: &[c2_formats::rsc::Fog]) -> Self {
         let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
-            size: std::mem::size_of::<GlobalsData>() as u64,
+            size: (std::mem::size_of::<GlobalsData>() + std::mem::size_of::<LookGlobals>()) as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -170,6 +186,25 @@ impl Globals {
             layout,
             group,
         }
+    }
+
+    /// Script mods' weather ([`LookGlobals`]; the default turns it off).
+    pub fn write_look(&self, gpu: &Gpu, l: &LookGlobals) {
+        let at = std::mem::size_of::<GlobalsData>() as u64;
+        gpu.queue.write_buffer(&self.buf, at, bytemuck::bytes_of(l));
+    }
+
+    /// The map's fog zones again after a change of their tops (script
+    /// mods' fog volumes): colours and tops, as [`Globals::with_fog_zones`].
+    pub fn write_fog_tops(&self, gpu: &Gpu, fogs: &[c2_formats::rsc::Fog]) {
+        let n = fogs.len().min(FOG_ZONE_SLOTS - 1);
+        if n == 0 {
+            return;
+        }
+        let d = fog_zone_data(fogs);
+        let vec4 = std::mem::size_of::<[f32; 4]>() as u64;
+        gpu.queue
+            .write_buffer(&self.zones, 2 * vec4, bytemuck::cast_slice(&d[2..2 + n]));
     }
 
     /// The frame's side of the fog zones (`fog_zones.wgsl`).
@@ -1009,6 +1044,8 @@ mod sky;
 pub use sky::SkyRenderer;
 mod droplets;
 pub use droplets::{DropletRenderer, Wet, DROPLETS_ENABLED};
+mod streaks;
+pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
 
 // ---------------------------------------------------------------- particles

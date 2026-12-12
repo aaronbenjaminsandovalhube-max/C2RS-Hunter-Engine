@@ -71,7 +71,9 @@ fn problem(sh: &Shared, m: usize) -> Option<String> {
     if let Some(why) = info.unsupported() {
         return Some(why);
     }
-    if mods[..m].iter().any(|s| s.info.id == info.id) {
+    // One folder on Windows and macOS, whose file names ignore case.
+    let id = info.id.to_lowercase();
+    if mods[..m].iter().any(|s| s.info.id.to_lowercase() == id) {
         return Some(format!("another mod has the id {}", info.id));
     }
     for dep in &info.requires {

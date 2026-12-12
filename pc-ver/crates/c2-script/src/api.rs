@@ -249,14 +249,12 @@ fn game(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
 
 /// Mod `m`'s `mod` table.
 fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
-    let (info, data_dir) = {
-        let mods = sh.mods.borrow();
-        let info = mods
-            .get(m)
-            .map(|s| s.info.clone())
-            .ok_or_else(|| mlua::Error::runtime("no such mod"))?;
-        (info, sh.config.data_dir.join("moddata"))
-    };
+    let info = sh
+        .mods
+        .borrow()
+        .get(m)
+        .map(|s| s.info.clone())
+        .ok_or_else(|| mlua::Error::runtime("no such mod"))?;
     let t = lua.create_table()?;
     t.raw_set("id", info.id.as_str())?;
     t.raw_set("name", info.name.as_str())?;
@@ -265,12 +263,16 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     let settings = lua.create_table()?;
     t.raw_set("settings", &settings)?;
 
-    let save_name = format!("{}.json", info.id);
-    let settings_file = data_dir.join(format!("{}.settings.json", info.id));
-    let own_data = data_dir.join(&info.id);
+    // Everything of the mod's in a folder of its own: `moddata/<id>/` holds
+    // `save.json` (`mod.save`), `settings.json` and `data/`
+    // (`mod.writeData`), so no two mods' names can meet.
+    let own = sh.config.data_dir.join("moddata").join(&info.id);
+    let save_name = "save.json";
+    let settings_file = own.join("settings.json");
+    let own_data = own.join("data");
     let dir = info.dir.clone();
 
-    let (d, name) = (data_dir.clone(), save_name.clone());
+    let d = own.clone();
     t.raw_set(
         "save",
         lua.create_function(move |lua, v: Value| {
@@ -280,7 +282,7 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
                 return Ok((None, Some("mod.save: larger than 16 MB".to_string())));
             }
             Ok(
-                match crate::paths::writable(&d, &name)
+                match crate::paths::writable(&d, save_name)
                     .and_then(|f| std::fs::write(f, text).map_err(|e| e.to_string()))
                 {
                     Ok(()) => (Some(true), None),
@@ -289,11 +291,11 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
             )
         })?,
     )?;
-    let (d, name) = (data_dir, save_name);
+    let d = own;
     t.raw_set(
         "load",
         lua.create_function(move |lua, ()| {
-            let bytes = crate::paths::existing(&d, &name).and_then(|f| std::fs::read(f).ok());
+            let bytes = crate::paths::existing(&d, save_name).and_then(|f| std::fs::read(f).ok());
             match bytes.map(|b| crate::json::parse(&String::from_utf8_lossy(&b))) {
                 Some(Ok(v)) => crate::json::to_lua(lua, &v),
                 _ => Ok(Value::Nil),

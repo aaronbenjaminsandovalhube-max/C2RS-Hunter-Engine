@@ -285,10 +285,14 @@ script mod no Lua runs.
   or `dinohunter-apk`.
 - `mod.json`'s `games` is shown in the log but not enforced. `"api": N` (the HD edition's API
   numbers) runs up to 7; `"api": {"script": N}` up to 1.
-- Data a mod saves (`mod.save`, `mod.writeData`) goes to `moddata/` in the data directory: at most
-  16 MB a file, and 64 MB and 1000 files in a mod's data folder. The mod id is its folder's name, with
-  anything but letters, digits, `-`, `_` and `.` turned into `_` (at most 64 characters). A file a mod
-  names, and a link in its folders, must stay inside its own folder or its data folder.
+- Each mod keeps its data in a folder of its own, `moddata/<id>/` in the data directory: `save.json`
+  (`mod.save`), `settings.json` (`mod.setting`) and `data/` (`mod.writeData`): at most 16 MB a file,
+  and 64 MB and 1000 files in `data/`. The mod id is its folder's name, with anything but letters,
+  digits, `-`, `_` and `.` turned into `_` (at most 64 characters), trailing dots dropped, and a `_` in
+  front of a name Windows reserves (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, also
+  before a dot). Two mods whose ids differ only in case are the same mod (one folder on Windows and
+  macOS): the second does not run. A file a mod names, and a link in its folders, must stay inside its
+  own folder or its data folder.
 - The 3-second limit counts Lua instructions, so it cannot stop a single long call into Lua's C
   library: a `string.find`, `match`, `gmatch` or `gsub` pattern that backtracks without end on a
   long string freezes the game until it is done. Keep patterns simple on long or untrusted text.

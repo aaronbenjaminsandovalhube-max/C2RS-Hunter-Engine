@@ -40,7 +40,7 @@ const MAX_LINES: usize = 10_000;
 /// Where and how scripts run.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// The save folder: mods keep their data in `moddata/` there.
+    /// The save folder: each mod keeps its data in `moddata/<id>/` there.
     pub data_dir: PathBuf,
     pub memory_limit: usize,
     pub watchdog: Duration,

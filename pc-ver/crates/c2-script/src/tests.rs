@@ -444,7 +444,10 @@ fn json_and_mod_data() {
     assert_eq!(t[3], "true nil nil ../x: not a name in the data folder");
     assert_eq!(t[4], r#"string nil true {"main.lua"}"#);
     assert_eq!(t[5], "true true t t");
-    assert!(s.data().join("moddata").join("t.json").is_file());
+    // Everything of a mod's in its own folder.
+    let own = s.data().join("moddata").join("t");
+    assert!(own.join("save.json").is_file());
+    assert!(own.join("data").join("dir").is_dir());
 }
 
 #[test]
@@ -677,6 +680,19 @@ fn mod_ids_are_safe_file_names() {
         assert_eq!(mod_id(bad), None, "{bad:?}");
     }
     assert_eq!(mod_id(&"x".repeat(300)).map(|s| s.len()), Some(MAX_ID));
+    // Names Windows cannot have: trailing dots go, device names get a `_`.
+    assert_eq!(mod_id("mod...").as_deref(), Some("mod"));
+    for (name, id) in [
+        ("CON", "_CON"),
+        ("nul.txt", "_nul.txt"),
+        ("Com7", "_Com7"),
+        ("lpt1.mod.", "_lpt1.mod"),
+        ("aux_mod", "aux_mod"),
+        ("COM0", "COM0"),
+        ("console", "console"),
+    ] {
+        assert_eq!(mod_id(name).as_deref(), Some(id), "{name:?}");
+    }
 
     let s = Scratch::new("ids");
     let odd = s.add_mod("weird name!", &[("main.lua", "print(mod.id)")]);
@@ -692,6 +708,15 @@ fn mod_ids_are_safe_file_names() {
     let lines = rt.take_lines();
     assert_eq!(lines[0].text, "weird_name_");
     assert!(lines[1].error && lines[1].text.contains("another mod has the id weird_name_"));
+
+    // `Foo` and `foo` would share one folder where names ignore case.
+    let upper = s.add_mod("Twin", &[("main.lua", "print('first')")]);
+    let lower = s.add_mod("twin", &[("main.lua", "print('second')")]);
+    let mut rt = runtime(&s, vec![upper, lower]);
+    rt.start(&mut Fake::default());
+    let lines = rt.take_lines();
+    assert_eq!(lines[0].text, "first");
+    assert!(lines[1].error && lines[1].text.contains("another mod has the id twin"));
 }
 
 #[test]
@@ -751,7 +776,9 @@ fn a_refused_write_leaves_the_data_folder_unchanged() {
             "nil new/deeper/b.txt: the mod's data folder would pass 5 bytes",
         ]
     );
-    assert!(!s.data().join("t").join("new").exists());
+    let data = s.data().join("moddata").join("t").join("data");
+    assert!(data.join("a.txt").is_file());
+    assert!(!data.join("new").exists());
 }
 
 /// Links inside a mod's folder, or its data folder, that lead out of them
@@ -778,7 +805,7 @@ fn links_cannot_lead_out_of_a_mod() {
     );
     symlink(outside.join("secret.lua"), m.dir.join("secret.lua")).unwrap();
     symlink(&outside, m.dir.join("out")).unwrap();
-    let data = s.data().join("moddata").join("t");
+    let data = s.data().join("moddata").join("t").join("data");
     std::fs::create_dir_all(&data).unwrap();
     symlink(&outside, data.join("out")).unwrap();
     let mut rt = runtime(&s, vec![m]);

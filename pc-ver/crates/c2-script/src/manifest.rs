@@ -30,23 +30,45 @@ pub enum ModError {
 /// Longest mod id, in characters.
 pub const MAX_ID: usize = 64;
 
-/// A mod's id from its folder's name, safe in file names (its data goes to
-/// `moddata/<id>.json`): letters, digits, `-`, `_` and `.` are kept and
-/// anything else becomes `_`, cut to [`MAX_ID`] characters. `None` for a
-/// name that is empty or starts with `.` (also `.` and `..`).
+/// A mod's id from its folder's name, safe as a folder name on every
+/// system (its data goes to `moddata/<id>/`): letters, digits, `-`, `_` and
+/// `.` are kept and anything else becomes `_`, cut to [`MAX_ID`]
+/// characters. Trailing dots go (Windows drops them), and a name Windows
+/// reserves for a device before its first dot (`CON`, `nul.txt`, `COM1` ...)
+/// gets a `_` in front. `None` for a name that is empty or starts with `.`
+/// (also `.` and `..`).
 pub fn mod_id(name: &str) -> Option<String> {
-    let id: String = name
-        .chars()
-        .take(MAX_ID)
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
+    let safe = |s: &str| -> String {
+        let cut: String = s.chars().take(MAX_ID).collect();
+        cut.trim_end_matches(['.', ' ']).to_string()
+    };
+    let mut id = safe(
+        &name
+            .chars()
+            .take(MAX_ID)
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>(),
+    );
+    if reserved(id.split('.').next().unwrap_or_default()) {
+        id = safe(&format!("_{id}"));
+    }
     (!id.is_empty() && !id.starts_with('.')).then_some(id)
+}
+
+/// A device name Windows reserves, in any case: no file or folder may have
+/// it (with or without an extension).
+fn reserved(stem: &str) -> bool {
+    let s = stem.to_ascii_uppercase();
+    matches!(s.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((s.starts_with("COM") || s.starts_with("LPT"))
+            && s.len() == 4
+            && matches!(s.as_bytes()[3], b'1'..=b'9'))
 }
 
 /// What a mod asks for in `"api"`.

@@ -382,8 +382,9 @@ How C2RS's rules meet the API:
   creatures. `world.randomPoint` with a `zone` finds nothing (C2RS has no zones).
 
 All of script API 1 is there: every function, field, method and event of
-`crates/c2-script/conformance/script-api-1.json`, which `cargo test -p c2-script api_coverage`
-checks.
+`crates/c2-script/conformance/script-api-1.json`. `cargo test -p c2-script api_coverage` looks up
+each function, field and method in a running mod, checks each event's name against the events the
+runtime fires, and checks the counts (160, 152, 34 and 18).
 
 A conformance test (a script mod that prints `TEST PASS` / `TEST FAIL` lines and then `TEST DONE`)
 runs headless, alone and with a fresh save folder, from the main menu or (`--hunt`) in a hunt on the

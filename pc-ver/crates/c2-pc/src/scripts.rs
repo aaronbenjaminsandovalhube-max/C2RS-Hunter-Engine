@@ -268,7 +268,9 @@ impl Scripts {
             let (rt, mut host) = st.host(hunt, area, Some(message), dt);
             f(rt, &mut host);
             if rt.reload_requested() {
+                // Unloading undoes what the scripts changed, in this hunt too.
                 *host.session = Session::default();
+                hunt_host::undo(host.hunt, host.census);
                 if let Err(e) = rt.reload(&mut host) {
                     tracing::warn!("scripts: reloading: {e}");
                 }

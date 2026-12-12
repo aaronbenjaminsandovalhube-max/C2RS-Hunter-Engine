@@ -374,6 +374,65 @@ mod tests {
     }
 
     #[test]
+    fn a_reload_in_the_hunt_undoes_what_the_scripts_changed() {
+        let scratch = crate::test_support::Scratch::new("script-reload");
+        let game = scratch.path().join("game");
+        super::super::synthetic::write(&game).unwrap();
+        let m = scratch.path().join("changes");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let main = r#"
+            on("hunt_start", function()
+                hunt.rules.relocateDelay = 5
+                hunt.rules.scoreMultiplier = 3
+                player.maxHealth(500)
+                local sp = world.species("c2:synthosaurus")
+                sp.health = 500
+                sp.scaleMin = 2
+                sp:applyToLiving()
+                local c = world.get(0)
+                c.armor = 0.5
+                c.canKillHunter = false
+                c.team = 1
+                world.fights(true)
+                world.god(true)
+                hunt.call("c2:synthosaurus")
+                mods.reload()
+            end)
+        "#;
+        std::fs::write(m.join("main.lua"), main).unwrap();
+        let mut s = Scripts::new(std::slice::from_ref(&m), &game, &data, Output::Print).unwrap();
+        let mut h = HeadlessHunt::load(&game, 1).unwrap();
+        let species = h.hunt.herd.species[0].info.clone();
+        let (health, scale) = (h.hunt.herd.chars[0].health, h.hunt.herd.chars[0].scale);
+        let (rules, k) = (h.hunt.rules, h.hunt.opts.score_factor);
+        let mut message = None;
+        s.hunt_new(&mut h.hunt, &h.game.area, 1, &mut message);
+        // What runs after the reload changes nothing.
+        std::fs::write(m.join("main.lua"), r#"print("reloaded")"#).unwrap();
+        s.hunt_tick(&mut h.hunt, &h.game.area, &[], &mut message);
+        let t: Vec<&str> = s.lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(t, ["reloaded"]);
+        let hunt = &h.hunt;
+        assert_eq!(hunt.rules, rules);
+        assert_eq!(hunt.opts.score_factor, k);
+        assert!(hunt.health <= rules.max_health);
+        let sp = &hunt.herd.species[0].info;
+        assert_eq!((sp.health0, sp.scale0), (species.health0, species.scale0));
+        let c = &hunt.herd.chars[0];
+        assert_eq!(c.health, health);
+        assert!((c.scale - scale).abs() < 1e-4, "{} {scale}", c.scale);
+        assert!(hunt.herd.chars.iter().all(|c| c.team == 0));
+        assert!(hunt.herd.predation.is_none(), "the hunt had no fights");
+        // No armor, harmless creature or god mode left to ask the scripts for.
+        let hooks = hunt.hooks.as_ref().expect("the hunt's hooks");
+        for name in ["hit", "creature_damage", "player_damage", "player_death"] {
+            assert!(!hooks.wants(name), "{name}");
+        }
+    }
+
+    #[test]
     fn credits_go_to_the_signed_in_player_and_nowhere_else() {
         let scratch = crate::test_support::Scratch::new("script-credits");
         let game = scratch.path().join("game");

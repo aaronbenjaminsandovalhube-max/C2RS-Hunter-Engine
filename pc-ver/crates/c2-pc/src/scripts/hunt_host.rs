@@ -276,6 +276,9 @@ pub(super) struct Census {
     removals: Vec<u32>,
     /// The game's own predation while a script turned fights off.
     stash: Option<Box<Predators>>,
+    /// Whether the hunt had predation of its own, and its score factor.
+    own_fights: bool,
+    score_factor: f32,
     /// The species as the game loaded them, and the health and average
     /// size the living ones were made with.
     original: Vec<(c2_core::dino::DinoInfo, Option<bool>, bool)>,
@@ -288,6 +291,8 @@ impl Census {
         let sp = &hunt.herd.species;
         Self {
             credits_base: hunt.room.score,
+            own_fights: hunt.herd.predation.is_some(),
+            score_factor: hunt.opts.score_factor,
             original: sp
                 .iter()
                 .map(|s| (s.info.clone(), s.tuning.radar, s.tuning.hide_binoc))
@@ -1146,6 +1151,34 @@ pub(super) fn apply_to_living(hunt: &mut Hunt, living: &mut [(i32, f32)], i: usi
     }
     *was = now;
     n
+}
+
+/// Unloading the scripts undoes what they changed of the running hunt: its
+/// rules and score factor are the game's again, its species as loaded (the
+/// living ones made over to them), its fights its own; armor, harmless
+/// creatures, teams and the species the call imitates are dropped.
+pub(super) fn undo(hunt: &mut Hunt, census: &mut Census) {
+    hunt.rules = HuntRules::default();
+    hunt.health = hunt.health.min(hunt.rules.max_health);
+    hunt.opts.score_factor = census.score_factor;
+    for i in 0..hunt.herd.species.len() {
+        let Some((info, radar, hide)) = census.original.get(i).cloned() else {
+            continue;
+        };
+        let sp = &mut hunt.herd.species[i];
+        sp.info = info;
+        sp.tuning.radar = radar;
+        sp.tuning.hide_binoc = hide;
+        apply_to_living(hunt, &mut census.living, i);
+    }
+    fights(hunt, &mut census.stash, census.own_fights);
+    census.stash = None;
+    census.armor.clear();
+    census.harmless.clear();
+    census.call = None;
+    for c in &mut hunt.herd.chars {
+        c.team = 0;
+    }
 }
 
 /// Creature fights on or off: the game's own predation, kept aside while

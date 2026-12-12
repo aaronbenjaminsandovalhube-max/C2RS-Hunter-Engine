@@ -6,7 +6,7 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::{GameEvent, Hunt, HuntInput, WeaponState, MAX_HEALTH};
+use super::{GameEvent, Harm, Hook, Hunt, HuntInput, WeaponState};
 use crate::area::Area;
 use crate::dino::{hunt, Ctx, DinoEvent, PI};
 use crate::player::PlayerEvent;
@@ -42,7 +42,8 @@ impl Hunt {
         self.takt = self.takt.wrapping_add(1);
         // ProcessSyncro: health recovers 4 per ms while alive.
         if self.health > 0 {
-            self.health = (self.health + dt * super::scuba::HEALTH_REGEN).min(MAX_HEALTH);
+            let full = self.rules.max_health;
+            self.health = (self.health + dt * super::scuba::HEALTH_REGEN).min(full);
         }
 
         if let Some(d) = self.death {
@@ -92,7 +93,8 @@ impl Hunt {
             self.prof.mark(0);
             if self.player.underwater && self.health > 0 {
                 // Drowning (slower with scuba gear's oxygen tank).
-                self.health -= dt * self.drown_rate();
+                let loss = self.harm(area, dt * self.drown_rate(), Harm::Drowning);
+                self.health -= loss.unwrap_or(0);
                 if self.health <= 0 {
                     self.kill_hunter(area, None, hunt::BREATH, true, out);
                 }
@@ -111,7 +113,7 @@ impl Hunt {
             self.note_scan(area);
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);
-            self.calls(input, dt, out);
+            self.calls(area, input, dt, out);
             #[cfg(feature = "hunt-diagnostics")]
             self.prof.mark(0);
             self.map_input(input, out);
@@ -136,6 +138,11 @@ impl Hunt {
 
         let mut dev = Vec::new();
         let hv = self.hunter_view();
+        // Predation's strikes wait for the hooks (`land_strikes`).
+        let ask = self.hooked("creature_damage");
+        if let Some(p) = self.herd.predation.as_deref_mut() {
+            p.held = ask.then(Vec::new);
+        }
         let mut ctx = Ctx {
             area,
             rng: &mut self.rng,
@@ -217,6 +224,7 @@ impl Hunt {
             }
             out.push(GameEvent::Dino(e));
         }
+        self.land_strikes(area);
         self.sync_killed_body(area);
         self.prof.mark(3);
         // AnimateProcesses: now and then, bubbles rise in deep water ahead.
@@ -278,7 +286,7 @@ impl Hunt {
         self.teleport_step(area, dt, out);
         self.hardcore_step(area, dt, out);
         if (self.opts.observer || self.opts.trophy) && self.health > 0 {
-            self.health = MAX_HEALTH;
+            self.health = self.rules.max_health;
         }
 
         let mut sev = Vec::new();
@@ -315,9 +323,28 @@ impl Hunt {
         if !zones.is_mortal(zone) {
             return;
         }
-        self.health = self.health.min(100_000) - dt * 64;
+        let Some(loss) = self.harm(area, dt * 64, Harm::Fog) else {
+            return;
+        };
+        self.health = self.health.min(100_000) - loss;
         if self.health <= 0 {
             self.kill_hunter(area, None, hunt::EAT, true, out);
+        }
+    }
+
+    /// The health the hunter loses to `cause` this tick, `amount` unless a
+    /// hook changes it; `None` when a hook spares him.
+    fn harm(&mut self, area: &Area, amount: i32, cause: Harm) -> Option<i32> {
+        if !self.hooked("player_damage") {
+            return Some(amount);
+        }
+        let mut hook = Hook::PlayerDamage { amount, cause };
+        if self.hook(area, &mut hook) {
+            return None;
+        }
+        match hook {
+            Hook::PlayerDamage { amount, .. } => Some(amount.max(0)),
+            _ => Some(amount),
         }
     }
 

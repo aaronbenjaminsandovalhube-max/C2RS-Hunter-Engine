@@ -90,10 +90,9 @@ impl Scan {
                 (false, false, false, false, false);
             if alive {
                 let m = menace(i, t);
-                let rel = rules.rel(c.ctype, t.ctype);
+                let rel = team_rel(rules, c, t);
                 // It hunts this animal, or this animal is a foe it runs from.
-                predator =
-                    (rules.rel(t.ctype, c.ctype) == Rel::Hunts || rel == Rel::Flees) && d2 < m * m;
+                predator = (team_rel(rules, t, c) == Rel::Hunts || rel == Rel::Flees) && d2 < m * m;
                 yielder = rel == Rel::Yields;
                 charged = wants.charged && rel == Rel::Charges;
                 prey = wants.prey && rel == Rel::Hunts;
@@ -152,6 +151,22 @@ impl Wants {
             prey: k.role == Role::Carnivore && !busy,
             body: k.scavenger && !busy,
         }
+    }
+}
+
+/// How `c` treats `t`: as its species treats `t`'s, unless both are on
+/// teams (a frontend's script mods set [`Character::team`]): another
+/// team's animal is prey to a carnivore and a foe a herbivore charges, its
+/// own team's is left alone.
+pub(super) fn team_rel(rules: &Rules, c: &Character, t: &Character) -> Rel {
+    match (c.team, t.team) {
+        (0, _) | (_, 0) => rules.rel(c.ctype, t.ctype),
+        (a, b) if a == b => Rel::Ignore,
+        _ => match rules.kind(c.ctype).role {
+            Role::Carnivore => Rel::Hunts,
+            Role::Herbivore => Rel::Charges,
+            Role::None => Rel::Ignore,
+        },
     }
 }
 

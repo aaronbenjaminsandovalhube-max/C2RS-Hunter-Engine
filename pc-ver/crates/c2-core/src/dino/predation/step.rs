@@ -51,7 +51,7 @@ impl Predators {
     /// the animal it was steered at; then [`settle`](Predators::settle)s
     /// its goal.
     pub fn finish(
-        &self,
+        &mut self,
         i: usize,
         chars: &mut [Character],
         species: &[Species],

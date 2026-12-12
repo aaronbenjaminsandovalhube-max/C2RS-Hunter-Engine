@@ -7,7 +7,7 @@ use crate::portable_math::FloatMath;
 use alloc::vec::Vec;
 
 use super::survival::tuning;
-use super::{weapon_anim, Bullet, GameEvent, Hunt, WeaponInfo, WeaponState};
+use super::{weapon_anim, Bullet, GameEvent, Hook, Hunt, WeaponInfo, WeaponState};
 use crate::area::Area;
 use crate::dino::{ai, PI};
 use crate::trace::{trace_shot_world, Hit};
@@ -57,6 +57,9 @@ impl Hunt {
         self.weapon_sound(weapon_anim::FIRE, out);
         self.shots_made += 1;
         let shot = self.tally.fire(cur);
+        if self.hooked("shot") {
+            self.hook(area, &mut Hook::Shot { weapon: cur });
+        }
 
         let info = self.weapons.info[cur].clone();
         let dart = info.allow_tranq && (self.opts.tranq || self.weapons.fires_darts(cur));
@@ -135,10 +138,19 @@ impl Hunt {
             } else {
                 1.0
             };
-            self.make_noise(
-                [self.player.x, self.player.y, self.player.z],
-                self.opts.view_r as f32 * 200.0 * info.loud * hush,
-            );
+            let pos = [self.player.x, self.player.y, self.player.z];
+            let mut radius = self.opts.view_r as f32 * 200.0 * info.loud * hush;
+            let mut heard = true;
+            if self.hooked("noise") {
+                let mut hook = Hook::Noise { pos, radius };
+                heard = !self.hook(area, &mut hook);
+                if let Hook::Noise { radius: r, .. } = hook {
+                    radius = r;
+                }
+            }
+            if heard {
+                self.make_noise(pos, radius);
+            }
         }
         // Classic survival's shotgun spends no shells.
         if !self.classic_hunter() {
@@ -262,12 +274,31 @@ impl Hunt {
             return;
         }
         // Classic survival's shotgun: three times as hard.
-        let damage = if self.classic_hunter() {
+        let mut damage = if self.classic_hunter() {
             power * tuning::DAMAGE_K
         } else {
             power
         };
         self.tally.hit(weapon, shot);
+        let mut mortal = mortal && !info.mee.as_ref().is_some_and(|m| m.cannot_mortal);
+        if self.hooked("hit") {
+            let health = self.herd.chars[index].health as f32;
+            let mut hook = Hook::Hit {
+                index,
+                weapon,
+                damage: if mortal { health } else { damage },
+                mortal,
+            };
+            // A handler may have killed it meanwhile.
+            if self.hook(area, &mut hook) || self.herd.chars[index].health == 0 {
+                return;
+            }
+            if let Hook::Hit { damage: d, .. } = hook {
+                // A deadly spot hit for less than all its health.
+                mortal &= d >= health;
+                damage = d.max(0.0);
+            }
+        }
         // The hunter relationship: hitting an animal makes it and its herd
         // hostile (scoring is unchanged).
         if let Some(t) = self.herd.trust.as_deref_mut() {
@@ -282,7 +313,6 @@ impl Hunt {
         if let Some((rgb, ms)) = info.mee.as_ref().and_then(|m| m.radar) {
             c.tracked = Some((rgb, (ms > 0).then_some(ms)));
         }
-        let mortal = mortal && !info.mee.as_ref().is_some_and(|m| m.cannot_mortal);
         if mortal {
             c.health = 0;
         } else {
@@ -305,6 +335,13 @@ impl Hunt {
                 // Ambient wildlife: no trophy or score, but met, so the
                 // Field Guide finds it (P12); not counted as a kill.
                 self.tally.scan(ct);
+            }
+            // A flyer shot down: credits, when a frontend's rules give any.
+            if !trophy
+                && self.rules.flyer_credits != 0
+                && crate::dino::mee::is_flyer(self.herd.chars[index].ai)
+            {
+                self.room.score += self.rules.flyer_credits;
             }
             if self.survival.is_some() || self.herd.chars[index].wave > 0 {
                 // Survival populations are controlled exclusively by waves.

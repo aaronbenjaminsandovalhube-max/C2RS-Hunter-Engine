@@ -10,6 +10,7 @@ mod console_end;
 mod death;
 mod ecosystem;
 mod hardcore;
+mod hooks;
 mod hunt_record;
 mod hunt_screens;
 mod scuba;

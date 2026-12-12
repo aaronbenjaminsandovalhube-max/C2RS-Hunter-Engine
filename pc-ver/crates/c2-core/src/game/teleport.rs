@@ -23,7 +23,8 @@ use crate::CELL;
 
 /// From picking a spot to being there.
 pub const DELAY_MS: i32 = 5_000;
-/// After a teleport, until the next.
+/// After a teleport, until the next (the default of
+/// [`HuntRules::teleport_cooldown_ms`](super::HuntRules)).
 pub const COOLDOWN_MS: i32 = 60_000;
 
 /// A teleport under way or cooling down.
@@ -89,7 +90,7 @@ impl Hunt {
         }
         t.pending = None;
         if !self.opts.free_observer {
-            t.cooldown = COOLDOWN_MS;
+            t.cooldown = self.rules.teleport_cooldown_ms;
         }
         let (alpha, beta) = (self.player.alpha, self.player.beta);
         let cell = |v: f32| (v / CELL) as u16;

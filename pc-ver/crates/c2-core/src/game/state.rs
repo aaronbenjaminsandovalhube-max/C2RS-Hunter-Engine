@@ -124,6 +124,11 @@ pub struct Hunt {
     /// The hardcore hunt ruleset, when the instance turns it on
     /// ([`Hunt::start_hardcore`]; `None`: a regular hunt).
     pub hardcore: Option<alloc::boxed::Box<super::hardcore::Hardcore>>,
+    /// A frontend's script hooks inside the tick ([`super::Hooks`]; `None`:
+    /// none, the game as it is).
+    pub hooks: Option<super::hooks::BoxedHooks>,
+    /// The rules a frontend may change; the game's by default.
+    pub rules: super::HuntRules,
 }
 
 impl Hunt {
@@ -204,6 +209,8 @@ impl Hunt {
             flying: false,
             time_stopped: false,
             hardcore: None,
+            hooks: None,
+            rules: Default::default(),
             player,
             herd,
             weapons,

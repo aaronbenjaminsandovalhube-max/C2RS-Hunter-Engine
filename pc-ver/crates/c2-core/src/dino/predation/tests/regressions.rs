@@ -169,7 +169,7 @@ fn a_dead_animal_neither_kills_nor_eats() {
     );
     h.chars[0].health = 0;
     h.chars[0].predation.goal = Goal::Hunt(1);
-    let p = h.predation.take().unwrap();
+    let mut p = h.predation.take().unwrap();
     p.settle(0, &mut h.chars, &h.species, &area, true);
     assert_ne!(h.chars[1].health, 0, "a dead raptor killed the stego");
     assert_eq!(h.chars[0].predation.eat_phase, None);

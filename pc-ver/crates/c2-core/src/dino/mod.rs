@@ -243,6 +243,10 @@ pub struct Character {
     /// mods (c2-pc's `lua` feature) know creatures by it; the simulation
     /// never reads it.
     pub uid: u32,
+    /// A frontend's team for creature fights (script mods' `c.team`), 0 =
+    /// none: with predation on, animals of two teams fight, whatever their
+    /// species.
+    pub team: u8,
 }
 
 /// What the AI sees of the hunter.

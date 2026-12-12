@@ -83,6 +83,13 @@ impl Hunt {
         if self.death.is_some() {
             return;
         }
+        if self.hooked("player_death")
+            && self.hook(area, &mut super::Hook::PlayerDeath { killer: by })
+        {
+            // Spared: drowning or a fog leaves him the least health.
+            self.health = self.health.max(1);
+            return;
+        }
         self.health = 0;
         // `AddDeadBody`: a pending evacuation is cancelled; the death runs
         // its course.

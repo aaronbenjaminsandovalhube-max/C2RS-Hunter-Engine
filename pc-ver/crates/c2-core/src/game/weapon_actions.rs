@@ -23,7 +23,7 @@ impl Hunt {
             if self.weapons.ftime == 0 {
                 if self.weapons.rounds(w) == 0 {
                     out.push(GameEvent::Message("No weapon".into()));
-                } else {
+                } else if !self.weapon_change(area, w) {
                     self.weapons.target = w;
                     if self.weapons.state == WeaponState::Hidden {
                         self.weapons.current = w;
@@ -32,7 +32,11 @@ impl Hunt {
                 }
             }
         }
-        if input.toggle_weapon {
+        // Drawing the weapon takes it; putting it away changes nothing.
+        if input.toggle_weapon
+            && (self.weapons.state != WeaponState::Hidden
+                || !self.weapon_change(area, self.weapons.current))
+        {
             self.hide_weapon(out);
         }
         // A dialect weapon fires once per pull unless in its full-auto mode;
@@ -57,6 +61,15 @@ impl Hunt {
                 self.reload(out);
             }
         }
+    }
+
+    /// The hunter takes weapon slot `to`: whether a hook cancelled it.
+    fn weapon_change(&mut self, area: &Area, to: usize) -> bool {
+        if !self.hooked("weapon_change") {
+            return false;
+        }
+        let from = (self.weapons.state != WeaponState::Hidden).then_some(self.weapons.current);
+        self.hook(area, &mut super::Hook::WeaponChange { from, to })
     }
 
     /// The current weapon's sound for a [`weapon_anim`] slot: its

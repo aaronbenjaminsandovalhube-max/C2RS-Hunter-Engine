@@ -129,14 +129,14 @@ impl Hunt {
         let base = rules.map_or(0.0, |s| s.info.base_score);
         let mut score = base;
         if self.successes > 1 {
-            score *= 1.0 + self.successes as f32 / 10.0;
+            score *= 1.0 + self.successes as f32 / self.rules.combo_div;
         }
         // The original halves a kill that isn't a target; the Modder's
         // Edition doesn't (`SubmitDinoScore`: the line is commented out).
         let dialect = rules.is_some_and(|s| s.tuning.mee_ai.is_some());
         let off_target = !dialect && !self.is_target(c);
         if off_target {
-            score /= 2.0;
+            score *= self.rules.off_target_k;
         }
         let no_call = self
             .call_bit(c)
@@ -149,12 +149,12 @@ impl Hunt {
         };
         // Dynamic hunts reward the time of the kill, never the starting selection.
         for (on, k) in [
-            (tranq, 1.25),
+            (tranq, self.rules.tranq_k),
             (night_bonus != 0, 1.0 + night_bonus as f32 / 100.0),
             (no_call, 1.10),
-            (self.opts.radar, 0.70),
-            (self.opts.scent, 0.80),
-            (self.opts.camo, 0.85),
+            (self.opts.radar, self.rules.radar_k),
+            (self.opts.scent, self.rules.scent_k),
+            (self.opts.camo, self.rules.camo_k),
             (
                 self.opts.advanced_binoculars,
                 super::ADVANCED_BINOCULARS_SCORE,
@@ -166,14 +166,23 @@ impl Hunt {
             }
         }
         score *= self.opts.score_factor;
-        self.room.score += score as i32;
+        let mut points = score as i32;
+        let (ctype, scale, pos) = (c.ctype, c.scale, c.pos);
+        if self.hooked("trophy") {
+            let mut hook = super::Hook::Trophy { index, points };
+            self.hook(area, &mut hook);
+            if let super::Hook::Trophy { points: p, .. } = hook {
+                points = p;
+            }
+        }
+        self.room.score += points;
         let p = &self.player;
-        let range =
-            ((c.pos[0] - p.x).powi(2) + (c.pos[1] - p.y).powi(2) + (c.pos[2] - p.z).powi(2)).sqrt()
-                / 64.0;
+        let range = ((pos[0] - p.x).powi(2) + (pos[1] - p.y).powi(2) + (pos[2] - p.z).powi(2))
+            .sqrt()
+            / 64.0;
         out.push(GameEvent::Scored {
-            ctype: c.ctype,
-            score: score as i32,
+            ctype,
+            score: points,
             range,
             tranq,
             night_bonus,
@@ -186,11 +195,11 @@ impl Hunt {
             Some(t) => TrophyFate::Stand(t as u8),
         };
         self.kills.push(HuntKill {
-            ctype: c.ctype,
-            score: score as i32,
+            ctype,
+            score: points,
             range,
             weapon,
-            scale: c.scale,
+            scale,
             tranq,
             off_target,
             trophy,
@@ -198,10 +207,10 @@ impl Hunt {
         if let (true, Some(t)) = (kept, t) {
             let (y, mo, d, h, mi) = self.clock;
             self.room.bodies[t] = TrophyItem {
-                ctype: c.ctype as i32,
-                scale: c.scale,
+                ctype: ctype as i32,
+                scale,
                 weapon: weapon as i32,
-                score: score as i32,
+                score: points,
                 phase: self.real_time & 3,
                 time: (h << 10) + mi,
                 date: (y << 20) + (mo << 10) + d,
@@ -209,7 +218,7 @@ impl Hunt {
                 ..Default::default()
             };
             self.room.bodies[t].set_area(self.area_no);
-            let sp = &self.herd.species[c.ctype];
+            let sp = &self.herd.species[ctype];
             if let Some(v) = sp.variant.as_ref().filter(|v| !v.registry) {
                 self.room.bodies[t].set_variant_token(v.token);
             } else if let Some(id) = sp.trophy_id.as_ref() {
@@ -219,7 +228,7 @@ impl Hunt {
             self.trophy_body = Some(t);
             out.push(GameEvent::Trophy {
                 slot: t,
-                score: score as i32,
+                score: points,
             });
         }
     }

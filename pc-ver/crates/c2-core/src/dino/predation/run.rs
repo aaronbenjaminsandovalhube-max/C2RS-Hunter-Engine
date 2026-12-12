@@ -150,6 +150,10 @@ pub struct Predators {
     /// herd and flank angle. Packmates share prey instead of contesting it
     /// and close in from their own sides ([`super::super::herding`]).
     allies: Vec<Option<(usize, f32)>>,
+    /// Strikes (attacker, victim) held for the hunt's hooks, which land
+    /// them ([`Self::land`]) after the herd's step; `None`: they land at
+    /// once.
+    pub held: Option<Vec<(usize, usize)>>,
 }
 
 /// The clip a carnivore eats a kill with: the ground-feeding one the
@@ -212,6 +216,7 @@ impl Predators {
             rules,
             since: 0,
             allies: Vec::new(),
+            held: None,
         }
     }
 
@@ -514,7 +519,7 @@ impl Predators {
     /// on, as the original's Chasmosaurus does (their AIs play no kill clip
     /// for an animal).
     pub fn settle(
-        &self,
+        &mut self,
         i: usize,
         chars: &mut [Character],
         species: &[Species],
@@ -550,37 +555,12 @@ impl Predators {
         let reached = struck || dist2(&chars[i], t) < reach * reach;
         match goal {
             Goal::Hunt(_) | Goal::Charge(_) if reached && t.health != 0 => {
-                let sp = species.get(chars[i].ctype);
-                let swims = matches!(goal, Goal::Hunt(_))
-                    && sp.is_some_and(|s| water::swimming(&chars[i], s, area));
-                let at = t.pos;
-                let sunk = swims && area.land_up_h(at[0], at[2]) > area.land_height(at[0], at[2]);
-                let tp = &mut chars[j];
-                tp.health = 0;
-                tp.blood_ttime = 0;
-                tp.predation = Track {
-                    killed_by_animal: true,
-                    respawn: BODY_MS,
-                    sunk,
-                    ..Track::default()
-                };
-                let c = &mut chars[i];
-                c.state = 0;
-                c.afraid_time = 0;
-                c.predation.goal = Goal::None;
-                if matches!(goal, Goal::Hunt(_)) {
-                    c.predation.rest = HUNT_REST_MS;
-                    if let Some(sp) = sp.filter(|_| swims) {
-                        water::bite(c, sp);
-                    } else {
-                        feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
-                        if c.predation.eat_phase.is_some() {
-                            c.predation.eat_ms = FEED_MS;
-                        }
-                    }
-                } else {
-                    c.predation.rest = CHARGE_REST_MS;
+                if let Some(held) = &mut self.held {
+                    // The hunt's hooks hear of it first ([`Self::land`]).
+                    held.push((i, j));
+                    return;
                 }
+                self.strike(i, j, chars, species, area);
             }
             Goal::Charge(_) if c.predation.until == 0 => {
                 let c = &mut chars[i];
@@ -612,6 +592,85 @@ impl Predators {
             }
             _ => {}
         }
+    }
+    /// Character `i` strikes `j`, the animal its goal names: a hunt kills
+    /// it (and eats, or bites once when swimming), a charge gores it.
+    fn strike(
+        &self,
+        i: usize,
+        j: usize,
+        chars: &mut [Character],
+        species: &[Species],
+        area: &Area,
+    ) {
+        let goal = chars[i].predation.goal;
+        let t = &chars[j];
+        let sp = species.get(chars[i].ctype);
+        let swims = matches!(goal, Goal::Hunt(_))
+            && sp.is_some_and(|s| water::swimming(&chars[i], s, area));
+        let at = t.pos;
+        let sunk = swims && area.land_up_h(at[0], at[2]) > area.land_height(at[0], at[2]);
+        let tp = &mut chars[j];
+        tp.health = 0;
+        tp.blood_ttime = 0;
+        tp.predation = Track {
+            killed_by_animal: true,
+            respawn: BODY_MS,
+            sunk,
+            ..Track::default()
+        };
+        let c = &mut chars[i];
+        c.state = 0;
+        c.afraid_time = 0;
+        c.predation.goal = Goal::None;
+        if matches!(goal, Goal::Hunt(_)) {
+            c.predation.rest = HUNT_REST_MS;
+            if let Some(sp) = sp.filter(|_| swims) {
+                water::bite(c, sp);
+            } else {
+                feed(c, sp.and_then(|s| feed_phase(s, c.kill_type)));
+                if c.predation.eat_phase.is_some() {
+                    c.predation.eat_ms = FEED_MS;
+                }
+            }
+        } else {
+            c.predation.rest = CHARGE_REST_MS;
+        }
+    }
+
+    /// Lands a strike the hunt held for its hooks ([`Self::held`]):
+    /// `damage` of the victim's health, all of it a kill as without hooks;
+    /// `None` when a hook called it off. Short of a kill, the attacker
+    /// rests as after one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn land(
+        &self,
+        i: usize,
+        j: usize,
+        chars: &mut [Character],
+        species: &[Species],
+        area: &Area,
+        damage: Option<i32>,
+    ) {
+        let (Some(c), Some(t)) = (chars.get(i), chars.get(j)) else {
+            return;
+        };
+        if c.health == 0 || t.health == 0 || c.predation.goal.target() != Some(j) {
+            return;
+        }
+        if damage.is_some_and(|d| d >= t.health) {
+            self.strike(i, j, chars, species, area);
+            return;
+        }
+        if let Some(d) = damage {
+            chars[j].health -= d.max(0);
+        }
+        let c = &mut chars[i];
+        c.predation.rest = match c.predation.goal {
+            Goal::Charge(_) => CHARGE_REST_MS,
+            _ => HUNT_REST_MS,
+        };
+        c.predation.goal = Goal::None;
     }
 }
 

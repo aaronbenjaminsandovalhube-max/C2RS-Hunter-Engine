@@ -494,6 +494,49 @@ fn dialect_carnivores_skip_kills_staged_for_the_hunter() {
 }
 
 #[test]
+fn a_strike_held_for_the_hooks_lands_as_they_say() {
+    let area = Area::flat(10);
+    let mut h = herd(
+        &Predation::default(),
+        &area,
+        &[(RAPTOR, 0.0), (STEGO, 100.0)],
+    );
+    let health = h.chars[1].health;
+    h.chars[0].predation.goal = Goal::Hunt(1);
+    let p = h.predation.as_deref_mut().unwrap();
+    p.held = Some(Vec::new());
+    p.settle(0, &mut h.chars, &h.species, &area, true);
+    // Held: nothing happened yet.
+    assert_eq!(p.held.as_deref(), Some(&[(0, 1)][..]));
+    assert_eq!(h.chars[1].health, health);
+    // A bite for less than its health: it lives, the raptor rests.
+    p.land(0, 1, &mut h.chars, &h.species, &area, Some(1));
+    assert_eq!(h.chars[1].health, health - 1);
+    assert_eq!(h.chars[0].predation.goal, Goal::None);
+    assert!(h.chars[0].predation.rest > 0);
+    // All its health: the kill, as without hooks.
+    h.chars[0].predation.goal = Goal::Hunt(1);
+    let full = h.chars[1].health;
+    p.land(0, 1, &mut h.chars, &h.species, &area, Some(full));
+    assert_eq!(h.chars[1].health, 0);
+    assert!(h.chars[1].predation.killed_by_animal);
+}
+
+#[test]
+fn two_teams_fight_whatever_their_species() {
+    let area = Area::flat(10);
+    let mut h = herd(&fights(), &area, &[(RAPTOR, 0.0), (RAPTOR, 100.0)]);
+    let rules = &h.predation.as_deref().unwrap().rules;
+    let rel = |c: &Character, t: &Character| super::scan::team_rel(rules, c, t);
+    assert_eq!(rel(&h.chars[0], &h.chars[1]), rules.rel(RAPTOR, RAPTOR));
+    h.chars[0].team = 1;
+    h.chars[1].team = 2;
+    assert_eq!(rel(&h.chars[0], &h.chars[1]), Rel::Hunts);
+    h.chars[1].team = 1;
+    assert_eq!(rel(&h.chars[0], &h.chars[1]), Rel::Ignore);
+}
+
+#[test]
 fn a_charging_herbivore_gores_without_its_kill_clip() {
     let area = Area::flat(10);
     let mut h = herd(
@@ -504,7 +547,7 @@ fn a_charging_herbivore_gores_without_its_kill_clip() {
     h.chars[1].predation.goal = Goal::Charge(0);
     let run_clip = h.chars[1].phase;
     // Its AI struck the animal (no kill clip: that is for the hunter).
-    let p = h.predation.as_deref().unwrap();
+    let p = h.predation.as_deref_mut().unwrap();
     p.settle(1, &mut h.chars, &h.species, &area, true);
     assert_eq!(h.chars[0].health, 0);
     assert_eq!(h.chars[1].phase, run_clip);

@@ -6,7 +6,7 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::{GameEvent, Hunt, HuntInput, MAX_CALL};
+use super::{GameEvent, Hook, Hunt, HuntInput, MAX_CALL};
 use crate::area::Area;
 use crate::dino::ai;
 
@@ -64,7 +64,13 @@ impl Hunt {
     }
 
     /// `MakeCall`, `ChangeCall` and the delayed answer (`AnimateProcesses`).
-    pub(super) fn calls(&mut self, input: &HuntInput, dt: i32, out: &mut Vec<GameEvent>) {
+    pub(super) fn calls(
+        &mut self,
+        area: &Area,
+        input: &HuntInput,
+        dt: i32,
+        out: &mut Vec<GameEvent>,
+    ) {
         self.call_lock = (self.call_lock - dt).max(0);
         self.call_icon_time = (self.call_icon_time - dt).max(0);
         if let Some((t, pos, call)) = &mut self.answer {
@@ -101,6 +107,10 @@ impl Hunt {
             || self.opts.trophy
             || self.call_lock > 0
         {
+            return;
+        }
+        let call = self.target_call;
+        if self.hooked("call") && self.hook(area, &mut Hook::Call { call }) {
             return;
         }
         self.call_lock = 1024 * 3;

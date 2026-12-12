@@ -374,7 +374,7 @@ impl Herd {
             if let (Some(e), Some(b)) = (self.eco.as_ref(), before) {
                 e.after_step(i, b, &mut self.chars, ctx.rng);
             }
-            if let Some(p) = self.predation.as_deref() {
+            if let Some(p) = self.predation.as_deref_mut() {
                 p.finish(i, &mut self.chars, &self.species, ctx.area, ctx.struck);
             }
         }

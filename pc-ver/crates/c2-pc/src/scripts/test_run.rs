@@ -300,7 +300,11 @@ mod tests {
         let scratch = crate::test_support::Scratch::new("script-test");
         let game = scratch.path().join("game");
         super::super::synthetic::write(&game).unwrap();
-        for (name, hunt) in [("core_basics", false), ("core_hunt", true)] {
+        for (name, hunt) in [
+            ("core_basics", false),
+            ("core_hunt", true),
+            ("core_hunt_info", true),
+        ] {
             let data = scratch.path().join(name);
             std::fs::create_dir_all(&data).unwrap();
             let a = Args {

@@ -32,6 +32,7 @@ mod paths;
 pub mod runtime;
 mod sandbox;
 mod sound;
+mod species;
 mod weather;
 mod world;
 

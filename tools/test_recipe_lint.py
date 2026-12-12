@@ -46,6 +46,28 @@ class RecipeLintTests(unittest.TestCase):
             r = check((ROOT / f).read_text(encoding='utf-8'))
             self.assertEqual(r.errors, [], f)
 
+    def test_mobile_import_pins_state_their_import_base(self):
+        # An imported mod's hashes depend on the game it was imported over
+        # (the same APK over Carnivores 2 and over Ice Age gives other
+        # files), so the header must carry the `c2-pc mobile ... --base`
+        # command that produced the pinned files.
+        import tomllib
+        out = subprocess.run(['git', 'ls-files', 'recipes/*.toml'], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout.split()
+        found = 0
+        for f in (f for f in out if '/bases/' not in f):
+            text = (ROOT / f).read_text(encoding='utf-8')
+            mods = tomllib.loads(text).get('mods', [])
+            if not any(str(m.get('url', '')).startswith('none: made from your own APK')
+                       for m in mods):
+                continue
+            found += 1
+            header = [l for l in text.splitlines() if l.startswith('#')]
+            self.assertTrue(
+                any(re.search(r'c2-pc mobile\s', l) and '--base' in l for l in header),
+                f'{f}: no `c2-pc mobile APK --base GAME` command in the header')
+        self.assertTrue(found)
+
     def test_good_submission_passes(self):
         r = check(GOOD, submission=True)
         self.assertEqual((r.errors, r.warnings), ([], []))

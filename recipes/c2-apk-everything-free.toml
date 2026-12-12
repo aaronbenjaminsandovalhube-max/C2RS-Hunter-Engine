@@ -10,6 +10,13 @@
 #   c2-pc recipe verify THIS.toml --base GAME
 #   c2-pc play GAME
 #
+# The Titanis files are the mobile Ice Age's animal, imported from your own Ice Age APK over
+# Carnivores 2 with the Modder's Edition 1.1.1 (not over the Ice Age game, and not with
+# Modder's Edition 1.2: those give other files and verify reports the hash difference):
+#   ME="PATH/Carnivores Modders Edition 1.1.1 Standalone/Carnivores 2"
+#   c2-pc mobile Carnivores_+Ice+Age_2.0.1.apk --base C2 --overlay "$ME" --out IMPORT
+#   c2-pc recipe verify THIS.toml --base GAME --mods titanis=IMPORT/Titanis
+#
 # 3DS pack (Old 3DS: --target o3ds), into sdmc:/3ds/<install>/:
 #   c2-cook --game GAME --mobile-survival GAME/mobile-survival.txt --target o3ds --out c2-apk.c2pk
 #

@@ -9,6 +9,9 @@ HUNTDAT/
 *.[rR][sS][cC]
 *.[tT][gG][aA]
 *.[wW][aA][vV]
+# Except the shared script conformance suite's own test beep (a made tone,
+# not game data; see pc-ver/crates/c2-script/conformance/README.md).
+!pc-ver/crates/c2-script/conformance/core_misc/conformance_beep.wav
 *.[rR][aA][wW]
 *.[sS][aA][vV]
 *.[eE][xX][eE]

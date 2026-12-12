@@ -48,6 +48,8 @@ jobs:
       - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_basics --synthetic
       - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_hunt --synthetic --hunt
       - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_hunt_info --synthetic --hunt
+      - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_weather --synthetic --hunt
+      - run: cargo run --locked -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_misc --synthetic
       # The consoles' build of the game logic: no `std`, its own test imports.
       - run: cargo test --locked -p c2-core --no-default-features --features portable-hunt
       - run: cargo test --locked -p c2-core --no-default-features --features portable-load

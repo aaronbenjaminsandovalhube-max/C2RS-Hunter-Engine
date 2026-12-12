@@ -1,10 +1,14 @@
 # Script API conformance tests
 
-Three tests of the shared script API 1, copied unchanged from The Herbivores Project's conformance suite
-(`tests/script/<name>` in its `Herbivores` repository; MIT License, Copyright (c) 2026 The Herbivores Project
-contributors): `core_basics` and `core_hunt` from revision 030c239, `core_hunt_info` from revision 3750b5b (both
-2026-12-10; the same files in 3de3317, where script API 1 was frozen). The same files run in the HD edition, which
-is why their `mod.json` names its games and API number.
+Five tests of the shared script API 1, copied unchanged from The Herbivores Project's conformance suite
+(`tests/script/<name>` in its `Herbivores` repository, revision ceb2b24; MIT License, Copyright (c) 2026 The
+Herbivores Project contributors): `core_basics`, `core_hunt`, `core_hunt_info`, `core_weather` and `core_misc`
+(with its `conformance_beep.wav`, a made tone). The same files run in the HD edition, which is why their `mod.json`
+names every base game and the HD edition's API number.
+
+`script-api-1.json` is script API 1 itself, copied unchanged from the same revision (`api/script-api-1.json`). The
+`api_coverage` test of `c2-script` reads it and looks up every function, field, method and event in a running mod:
+`cargo test -p c2-script api_coverage -- --nocapture` prints the counts and anything missing.
 
 Each is a script mod that prints one `TEST PASS` / `TEST FAIL` / `TEST SKIP` line per check, then `TEST DONE`.
 `c2-pc script-test` runs one ([MODDING.md](../../../../docs/MODDING.md#script-mods-lua)):
@@ -13,6 +17,8 @@ Each is a script mod that prints one `TEST PASS` / `TEST FAIL` / `TEST SKIP` lin
 cargo run -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_basics GAME
 cargo run -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_hunt GAME --hunt
 cargo run -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_hunt_info GAME --hunt
+cargo run -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_weather GAME --hunt
+cargo run -p c2-pc --features lua -- script-test crates/c2-script/conformance/core_misc GAME
 ```
 
 `--synthetic` in place of `GAME` runs them on a small game the runner writes itself (one map, one species, one

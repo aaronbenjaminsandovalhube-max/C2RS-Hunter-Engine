@@ -269,8 +269,12 @@ script mod no Lua runs.
   game keeps running.
 - `timer.after`, `timer.every` and `timer.now` count game time: 10 ms per tick of the simulation, in
   the menus and in hunts, none while the game is paused. A timer fires on the tick its time is
-  reached. The `spawn`, `kill` and `shot` events fire right after the tick they happened in, and
-  `math.random` is seeded from each hunt's seed.
+  reached, and `math.random` is seeded from each hunt's seed.
+- The events a script may change or cancel (`hit`, `creature_damage`, `player_damage`,
+  `player_death`, `noise`, `call`, `weapon_change`), and `shot` and `trophy`, run inside the tick at
+  the moment the game decides them; the game reads their writable fields and `e.cancelled` back.
+  `spawn` and `kill` fire right after the tick they happened in. A creature a handler removes stays
+  in place until the tick is over.
 - `world` in the script API is the API's own namespace for the hunt's creatures and species (`world.spawn`,
   `world.count`, `world.species` ...). It is not `HUNTDAT/_WORLD.TXT` (the per-map rules) and not a
   [World](#worlds-map-groups) (a map group).
@@ -289,12 +293,33 @@ script mod no Lua runs.
   library: a `string.find`, `match`, `gmatch` or `gsub` pattern that backtracks without end on a
   long string freezes the game until it is done. Keep patterns simple on long or untrusted text.
 
+How C2RS's rules meet the API:
+- `hunt.rules` and `hunt.balance` change the game's own numbers: `relocateDelay` is the teleport's
+  cooldown, `evacuateDelay` the wait after confirming the exit, `scoreMultiplier` the hunt's score
+  factor, `unlicensedScore` the share an animal that is not a target scores (the original's 0.5),
+  `comboBonus` the 0.1 each earlier kill adds, and the `bonus*` rules the score changes with
+  camouflage (-15 %), cover scent (-20 %) and the tranquilizer (+25 %); `bonusNoRadar` is how much
+  more a kill without the radar is worth (the radar takes 30 % away). Changed rules, species and
+  `player.maxHealth(n)` last until the scripts unload: later hunts start with them.
+- A kill scores at once, as in the original: `trophy` fires then (its `points` are the credits) and
+  `hunt.trophies()` lists the hunt's scored kills. `hunt.credits()` are this hunt's.
+- There is no supply ship: `hunt.supply()` is always `none`, `hunt.resupplies()` a number scripts
+  may keep (0 at the start of a hunt) that nothing spends, and the resupply rules are kept but not
+  used. Teleports are not counted: `hunt.relocations()` is nil.
+- Creature fights (`world.fights`) are C2RS's predation: on, a hunt without its own predation
+  settings gets carnivores hunting prey and cheaper carnivores; off, the game's own settings wait
+  aside. Creatures of two teams (`c.team`) fight whatever their species. A kill bite is
+  `creature_damage` with all the victim's health; less leaves it alive.
+- Species writes (`health`, `mass`, `size`, `radius`, `score`, `smell`, `sight`, `hearing`,
+  `scaleMin`, `scaleRange`, `dangerous`, `radar`, `scannable`) act on the hunt's species; `huntable`
+  and `flyer` follow the species' AI.
+
 So far: the globals (`print`, `require`, `load`, `on`, `inspect`, `class`, `collectgarbage`) and the
-extras of `math`, `string` and `table`; `events`, `timer`, `json`, `mod`, `mods`, most of `game` and
-`player`, most of `world` and of creature handles, and read-only species handles; the events
-`mods_loaded`, `unload`, `frame`, `new_hunt`, `hunt_start`, `hunt_end`, `spawn`, `kill` and `shot`.
-Not yet: `hud`, `sound`, `keys`, `hunt`, `weather`, `player.addCredits`, changing species, creature
-fights, and the events a script can change or cancel (`hit`, `player_death` ...).
+extras of `math`, `string` and `table`; `events`, `timer`, `json`, `mod`, `mods`, most of `game`,
+`player`, `hunt` with `hunt.rules`, most of `world` (with `fights`, `clearTeams` and `god`), most of
+creature handles and species handles; every core event but `key`. Not yet: `hud`, `sound`, `keys`,
+`weather`, and the creature and species parts that need the renderer or new AI (`tint`, `c:screen`,
+`c:roar`, `c:jump`, animation names, trophy poses ...).
 
 A conformance test (a script mod that prints `TEST PASS` / `TEST FAIL` lines and then `TEST DONE`)
 runs headless, alone and with a fresh save folder, from the main menu or (`--hunt`) in a hunt on the

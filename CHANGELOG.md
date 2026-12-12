@@ -7,6 +7,10 @@
 - PC and Android: Lua script mods of The Herbivores Project's shared script API 1 (`play --script-mod DIR`,
   Android's `scripts/` folder), and `c2-pc script-test` for its conformance tests. Behind the `lua` feature,
   which the release builds and the Android app turn on; no Lua runs without a script mod.
+- Script mods: the events a script can change or cancel (`hit`, `creature_damage`, `player_damage`,
+  `player_death`, `noise`, `call`, `weapon_change`, `trophy`) run inside the hunt's tick; the `hunt` namespace
+  with `hunt.rules`, `player.addCredits`, creature fights and teams (on C2RS's predation), and writable species
+  fields. The conformance test `core_hunt_info` runs in CI.
 
 ## 0.10.1 — 2026-12-11
 

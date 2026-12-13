@@ -168,6 +168,7 @@ pub(crate) fn style(ctx: &egui::Context) {
         }
     });
     screen::scroll_style(ctx);
+    screen::touch_style(ctx);
 }
 
 pub(crate) use screen::steam_game_mode;
@@ -734,10 +735,12 @@ impl Launcher {
                 ui.add_space(12.0);
                 let mut t = vec![(Tab::BaseGame, "Base game"), (Tab::AddOns, "Add-ons")];
                 // The Wii U reads the game's files as they are: no balance yet.
-                if self.ui.mode != Mode::WiiU {
+                // The phone leaves the wide tables (the balance and the
+                // Advanced page's grids) to the PC: their recipes keep them.
+                if !matches!(self.ui.mode, Mode::WiiU | Mode::Phone) {
                     t.push((Tab::Balance, "Balance"));
                 }
-                if self.cfg.show_advanced {
+                if self.cfg.show_advanced && self.ui.mode != Mode::Phone {
                     t.push((Tab::Advanced, "Advanced"));
                 }
                 t

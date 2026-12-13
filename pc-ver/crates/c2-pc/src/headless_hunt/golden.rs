@@ -1,6 +1,6 @@
 //! A guard on the simulation: the synthetic game's hunt, run headless for a
 //! fixed number of ticks, must end in the state pinned here. The game files
-//! are written by [`synthetic`](super::super::synthetic), so it runs in CI.
+//! are written by [`synthetic`](crate::synthetic), so it runs in CI.
 //!
 //! The pinned values were taken from the tree before the multiplayer work.
 //! A change in them means the single-player simulation changed: if that is
@@ -9,9 +9,9 @@
 use std::path::Path;
 
 use c2_core::game::{GameEvent, HuntInput};
-use c2_core::scenario::{state_hash, STATE_HASH_VERSION};
+use c2_core::scenario::{state_hash, STATE_HASH_VERSION, TICK_MS};
 
-use super::{HeadlessHunt, TICK_MS};
+use super::HeadlessHunt;
 
 /// Ticks of each run (60 s of game time).
 const TICKS: u32 = 6000;
@@ -65,7 +65,7 @@ fn the_synthetic_hunt_ends_in_the_pinned_state() {
     );
     let scratch = crate::test_support::Scratch::new("golden-hash");
     let game = scratch.path().join("game");
-    super::super::synthetic::write(&game).unwrap();
+    crate::synthetic::write(&game).unwrap();
     for (seed, pinned) in PINNED {
         let hashes = run(&game, seed, &CHECKPOINTS);
         // The same run again must agree (nothing but the seed decides it).

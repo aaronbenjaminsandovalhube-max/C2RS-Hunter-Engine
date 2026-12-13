@@ -11,14 +11,11 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use c2_core::dino::{Herd, PlaceOptions};
-use c2_core::game::{GameEvent, Hunt, HuntInput, HuntOptions, Weapons};
-use c2_core::player::Player;
-use c2_core::rng::MsRand;
-use c2_formats::bits::Bits;
+use c2_core::game::{GameEvent, HuntInput};
 use c2_script::Stage;
 
 use super::{Output, Scripts};
+use crate::headless_hunt::HeadlessHunt;
 
 /// Ticks a frame, as the hunt's (and the menus') tick.
 const TICK_MS: i32 = c2_script::runtime::TICK_MS as i32;
@@ -63,7 +60,7 @@ pub fn run(a: &Args, game: impl FnOnce() -> Result<PathBuf>) -> Result<bool> {
 /// A synthetic game in the run's (fresh) data folder (`--synthetic`).
 pub fn synthetic_game() -> Result<PathBuf> {
     let dir = crate::save::data_dir().join("synthetic-game");
-    super::synthetic::write(&dir)?;
+    crate::synthetic::write(&dir)?;
     Ok(dir)
 }
 
@@ -170,86 +167,10 @@ fn verdict(test: &Path, s: &Scripts) -> bool {
     ok
 }
 
-/// A hunt without a window: the game's first map, its own animals placed
-/// for the first species of the hunt menu, the first weapon.
-struct HeadlessHunt {
-    area_name: String,
-    game: c2_regress::game::Game,
-    hunt: Hunt,
-}
-
-impl HeadlessHunt {
-    fn load(game_dir: &Path, seed: u32) -> Result<Self> {
-        let area_name = first_area(game_dir).context("the game has no HUNTDAT/AREAS/AREA*.MAP")?;
-        let game = c2_regress::game::Game::load(game_dir, &area_name)?;
-        let area = &game.area;
-        let mut rng = MsRand::new(seed);
-        let cell = area
-            .landings
-            .get(seed as usize % area.landings.len().max(1))
-            .copied()
-            .unwrap_or((512, 512));
-        let player = Player::new(area, cell);
-        let mut targets = Bits::NONE;
-        if let Some(first) = game.species.iter().map(|s| s.info.ai).find(|&ai| ai >= 10) {
-            targets.set(first as usize);
-        }
-        let mut herd = Herd {
-            species: game.species.clone(),
-            ..Default::default()
-        };
-        herd.place(
-            area,
-            (player.x, player.z),
-            &mut rng,
-            PlaceOptions {
-                density: 128,
-                opt_agres: 128,
-                targets,
-                max_ambient: None,
-            },
-        );
-        let infos = game.weapons.iter().map(|w| w.info.clone()).collect();
-        let anims = game.weapons.iter().map(|w| w.anims).collect();
-        let weapons = Weapons::new(infos, anims, Bits::first(1), false);
-        let opts = HuntOptions {
-            targets,
-            ..Default::default()
-        };
-        let room = c2_core::profile::new_player("script-test", 0, 0);
-        let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
-        hunt.area_no = c2_formats::mee::area_of(&area_name).map_or(0, |n| n as i32);
-        Ok(Self {
-            area_name,
-            game,
-            hunt,
-        })
-    }
-}
-
-/// `AREA1`, or the game's first `AREA*.MAP` by name.
-fn first_area(game_dir: &Path) -> Option<String> {
-    let areas = crate::area_view::find_file(game_dir, "HUNTDAT/AREAS")?;
-    let mut names: Vec<String> = std::fs::read_dir(areas)
-        .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let p = e.path();
-            let ext = p.extension()?.to_string_lossy().to_ascii_uppercase();
-            let stem = p.file_stem()?.to_string_lossy().to_ascii_uppercase();
-            (ext == "MAP" && stem.starts_with("AREA")).then_some(stem)
-        })
-        .collect();
-    names.sort_by_key(|n| (n.len(), n.clone()));
-    names.into_iter().next()
-}
-
-#[cfg(test)]
-mod golden;
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use c2_core::game::Hunt;
 
     /// The conformance tests C2RS keeps (`c2-script/conformance`).
     fn fixture(name: &str) -> PathBuf {
@@ -263,7 +184,7 @@ mod tests {
         use c2_core::game::Hook;
         let scratch = crate::test_support::Scratch::new("script-fight-kill");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("fight");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -332,7 +253,7 @@ mod tests {
     fn a_fog_a_script_makes_poisonous_hurts_on_the_hunts_tick() {
         let scratch = crate::test_support::Scratch::new("script-poison-fog");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("fog");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -387,7 +308,7 @@ mod tests {
         use c2_core::game::{Harm, Hook};
         let scratch = crate::test_support::Scratch::new("script-hooks");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("hooks");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -453,7 +374,7 @@ mod tests {
     fn a_mod_that_leaves_creatures_alone_leaves_predation_timing_alone() {
         let scratch = crate::test_support::Scratch::new("script-predation");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("hud");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -523,7 +444,7 @@ mod tests {
     fn a_reload_in_the_hunt_undoes_what_the_scripts_changed() {
         let scratch = crate::test_support::Scratch::new("script-reload");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("changes");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -600,7 +521,7 @@ mod tests {
     fn credits_go_to_the_signed_in_player_and_nowhere_else() {
         let scratch = crate::test_support::Scratch::new("script-credits");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("credits");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();
@@ -631,7 +552,7 @@ mod tests {
     fn the_conformance_tests_pass_on_the_synthetic_game() {
         let scratch = crate::test_support::Scratch::new("script-test");
         let game = scratch.path().join("game");
-        super::super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         for (name, hunt) in [
             ("core_basics", false),
             ("core_hunt", true),

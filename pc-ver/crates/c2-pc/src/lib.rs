@@ -22,6 +22,7 @@ mod fingerprint_tests;
 mod from_pc;
 mod gpu;
 mod hands_edit;
+pub mod headless_hunt;
 mod hud;
 mod hunt_kit;
 mod hunt_view;
@@ -64,6 +65,7 @@ mod species_identity_tests;
 mod species_menu_tests;
 mod species_play;
 mod survival_setup;
+pub mod synthetic;
 #[cfg(test)]
 mod test_support;
 mod texture_review;

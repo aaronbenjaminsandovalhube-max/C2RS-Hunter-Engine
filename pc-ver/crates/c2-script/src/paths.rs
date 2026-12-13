@@ -3,6 +3,7 @@
 //! what it leads to on disk is resolved (`canonicalize`), so a link inside
 //! the folder cannot lead out of it.
 
+#[cfg(feature = "runtime")]
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -37,6 +38,7 @@ pub fn existing(root: &Path, path: &str) -> Option<PathBuf> {
 /// Where to write the file `path` names in `root`: its folders are made
 /// one at a time (`root` too), and none of them, nor a file already there,
 /// may be a link or lead outside `root`.
+#[cfg(feature = "runtime")]
 pub fn writable(root: &Path, path: &str) -> Result<PathBuf, String> {
     let rel = relative(path).ok_or("not a name in the data folder")?;
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
@@ -64,6 +66,7 @@ pub fn writable(root: &Path, path: &str) -> Result<PathBuf, String> {
 
 /// The file `path` names in `root`, to delete: the entry itself (a link is
 /// removed, not what it points to), if its folder lies inside `root`.
+#[cfg(feature = "runtime")]
 pub fn deletable(root: &Path, path: &str) -> Option<PathBuf> {
     let base = std::fs::canonicalize(root).ok()?;
     let at = root.join(relative(path)?);
@@ -75,6 +78,7 @@ pub fn deletable(root: &Path, path: &str) -> Option<PathBuf> {
 /// The names in the folder `path` names in `root` (`None`: `root`
 /// itself), sorted; folders end in `/`. Entries leading outside `root`
 /// are left out.
+#[cfg(feature = "runtime")]
 pub fn list(root: &Path, path: Option<&str>) -> Vec<String> {
     let Ok(base) = std::fs::canonicalize(root) else {
         return Vec::new();
@@ -110,6 +114,7 @@ pub fn list(root: &Path, path: Option<&str>) -> Vec<String> {
 
 /// Every file under `root`, with its folders (`maps/a.json`), sorted, and
 /// their sizes. Entries leading outside `root` are left out.
+#[cfg(feature = "runtime")]
 pub fn list_all_sized(root: &Path) -> Vec<(String, u64)> {
     fn walk(
         base: &Path,
@@ -148,6 +153,7 @@ pub fn list_all_sized(root: &Path) -> Vec<(String, u64)> {
 }
 
 /// [`list_all_sized`] without the sizes.
+#[cfg(feature = "runtime")]
 pub fn list_all(root: &Path) -> Vec<String> {
     list_all_sized(root).into_iter().map(|(n, _)| n).collect()
 }
@@ -167,7 +173,7 @@ mod tests {
     }
 
     /// Links inside a folder that lead out of it are not followed.
-    #[cfg(unix)]
+    #[cfg(all(unix, feature = "runtime"))]
     #[test]
     fn links_out_of_the_folder_are_refused() {
         use std::os::unix::fs::symlink;

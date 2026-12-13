@@ -731,11 +731,11 @@ impl Host for HuntHost<'_> {
     // (`look_host`).
 
     fn map_weather(&self) -> Option<MapWeather> {
-        Some(look_host::map_weather(self.hunt, self.area))
+        Some(crate::look::map_weather(self.hunt, self.area))
     }
 
     fn draw_weather(&mut self, sky: Option<&WeatherDraw>) {
-        look_host::draw_weather(self.hunt, self.area, sky);
+        crate::look::draw_weather(self.hunt, self.area, sky);
     }
 
     fn strike(&mut self, strike: Strike) {

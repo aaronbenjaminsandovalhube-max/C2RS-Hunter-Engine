@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- c2rs for Android: a NativeActivity running libc2_android.so (no Java). -->
+<!-- c2rs for Android: two NativeActivities running libc2_android.so: the launcher and the game. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.c2rs"
     android:versionCode="1001"
@@ -10,23 +10,37 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="c2rs"
-        android:hasCode="false"
         android:extractNativeLibs="false"
         android:appCategory="game"
         android:isGame="true">
         <!-- Lets simpleperf sample the game from adb (Android 10+); nothing else. -->
         <profileable android:shell="true" />
+        <!-- The launcher: the app's icon. A process of its own, because a winit
+             event loop runs once per process; it starts the game activity.
+             The class is a bare NativeActivity subclass (java/), as two
+             components cannot share one class name. -->
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="io.github.c2rs.LauncherActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape"
+            android:process=":launcher"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <meta-data android:name="android.app.lib_name" android:value="c2_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <!-- The game, started by the launcher (files/launch-args.txt) or as the
+             installed game. Not an icon of its own. -->
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="c2_android" />
         </activity>
     </application>
 </manifest>

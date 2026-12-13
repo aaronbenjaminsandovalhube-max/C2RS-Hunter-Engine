@@ -38,6 +38,9 @@ impl Launcher {
             return;
         }
         let busy = self.busy();
+        if self.ui.mode == Mode::Phone {
+            self.phone_game_ui(ui, busy);
+        }
         match self.ui.instances.ui(ui, &self.cfg, self.ui.mode, busy) {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),

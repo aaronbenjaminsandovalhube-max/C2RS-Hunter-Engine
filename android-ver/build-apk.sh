@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds, packages and signs the Android app: target/c2rs.apk (arm64).
-# Needs the Android SDK (build-tools, a platform) and the NDK, and
+# Needs the Android SDK (build-tools, a platform), the NDK, a JDK (javac), and
 # `rustup target add aarch64-linux-android`. No game data goes in the APK.
 #
 #   ANDROID_HOME=~/Android/Sdk ./build-apk.sh [--debug]
@@ -34,6 +34,14 @@ mkdir -p "$OUT/lib/arm64-v8a"
 cp "target/aarch64-linux-android/$PROFILE/libc2_android.so" "$OUT/lib/arm64-v8a/"
 "$TC/llvm-strip" --strip-debug "$OUT/lib/arm64-v8a/libc2_android.so"
 
+# The launcher activity's class (java/): the one piece of Java, built to a dex.
+JAVA_SRC=$(find java -name '*.java')
+mkdir -p "$OUT/classes" "$OUT/dex"
+# shellcheck disable=SC2086
+javac --release 8 -Xlint:-options -classpath "$PLATFORM/android.jar" -d "$OUT/classes" $JAVA_SRC
+"$BT/d8" --min-api "$API" --lib "$PLATFORM/android.jar" --output "$OUT/dex" \
+    $(find "$OUT/classes" -name '*.class')
+
 "$BT/aapt2" link -o "$OUT/unsigned.apk" --manifest AndroidManifest.xml -I "$PLATFORM/android.jar"
 # Native libraries stored (not deflated) and 16 KiB aligned, so Android maps
 # them straight from the APK (extractNativeLibs="false").
@@ -41,6 +49,7 @@ python3 -I - "$OUT/unsigned.apk" "$OUT" <<'PY'
 import os, sys, zipfile
 apk, root = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(apk, "a") as z:
+    z.write(os.path.join(root, "dex", "classes.dex"), "classes.dex")
     for d, _, files in os.walk(os.path.join(root, "lib")):
         for f in files:
             p = os.path.join(d, f)

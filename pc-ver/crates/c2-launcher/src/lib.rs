@@ -18,6 +18,7 @@ mod hands;
 mod instances;
 mod jobs;
 mod lan;
+mod phone;
 mod pick;
 mod publish;
 mod recipe_edit;
@@ -28,6 +29,8 @@ mod source_strings;
 mod storage;
 mod wiiu;
 mod windows;
+
+pub use phone::PhoneHost;
 
 use std::path::PathBuf;
 
@@ -455,7 +458,8 @@ pub fn run(mode: Mode) -> eframe::Result {
 
 /// The Android app's launcher: the whole screen of the activity `app`.
 #[cfg(target_os = "android")]
-pub fn run_android(app: android_activity::AndroidApp) -> eframe::Result {
+pub fn run_android(app: android_activity::AndroidApp, host: phone::PhoneHost) -> eframe::Result {
+    phone::set_host(host);
     start(
         Mode::Phone,
         eframe::NativeOptions {

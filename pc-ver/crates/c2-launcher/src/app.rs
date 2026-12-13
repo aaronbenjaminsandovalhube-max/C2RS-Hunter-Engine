@@ -33,6 +33,7 @@ mod home;
 mod lan;
 mod menu;
 mod new_instance;
+mod phone;
 mod play;
 mod recipes;
 mod screen;

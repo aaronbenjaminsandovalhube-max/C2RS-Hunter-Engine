@@ -434,8 +434,13 @@ pub fn is_phone_game(dir: &Path) -> bool {
 
 /// The recipes folder (instances, any folder deep): beside the launcher,
 /// or (working from the source tree) the tree's `recipes/`; a new one is
-/// made beside the launcher.
+/// made beside the launcher. On Android: `recipes/` in the app's data folder.
 pub fn recipes_dir() -> PathBuf {
+    // The app's own folder on a phone is read-only (os error 30 on creating
+    // an instance): recipes live in the app's data folder instead.
+    if cfg!(target_os = "android") {
+        return data_dir().join("recipes");
+    }
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf))

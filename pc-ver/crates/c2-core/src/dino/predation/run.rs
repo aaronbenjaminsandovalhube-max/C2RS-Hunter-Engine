@@ -267,7 +267,11 @@ impl Predators {
         self.since = 0;
         let mut next: Vec<Goal> = chars.iter().map(|c| c.predation.goal).collect();
         for (i, g) in next.iter_mut().enumerate() {
-            *g = self.pick(i, chars, species, ctx);
+            *g = if chars[i].puppet {
+                Goal::None
+            } else {
+                self.pick(i, chars, species, ctx)
+            };
         }
         // Two predators after one prey: the clearly higher one, else the
         // closer one, keeps it.

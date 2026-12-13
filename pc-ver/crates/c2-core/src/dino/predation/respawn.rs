@@ -35,6 +35,7 @@ impl Herd {
             let c = &self.chars[i];
             let t = &c.predation;
             if c.health != 0
+                || c.puppet
                 || !t.killed_by_animal
                 || t.respawn > 0
                 || seen(c.pos, ctx.hunter, sight)

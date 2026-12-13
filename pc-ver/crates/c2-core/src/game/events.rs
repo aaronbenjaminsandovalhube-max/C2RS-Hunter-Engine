@@ -22,6 +22,16 @@ pub enum GameEvent {
     Collect(usize),
     Player(PlayerEvent),
     Dino(DinoEvent),
+    /// A round hit puppet `index` (a character another machine drives): no
+    /// damage was done here; `damage` is what a hit of its weapon does
+    /// (`mortal`: a deadly spot), for the one whose simulation owns it.
+    PuppetHit {
+        index: usize,
+        weapon: usize,
+        damage: f32,
+        mortal: bool,
+        dart: bool,
+    },
     /// A bullet impact (`AddElements`).
     Impact {
         hit: Hit,

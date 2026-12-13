@@ -105,7 +105,7 @@ impl Hunt {
         let behavior = self.herd.behavior.as_deref();
         let heard = |ctype: usize, r: f32| behavior.map_or(r, |b| b.senses(ctype).heard_within(r));
         for c in &mut self.herd.chars {
-            if c.health == 0 || c.tame() {
+            if c.health == 0 || c.tame() || c.puppet {
                 continue;
             }
             // A script's hearing factor (1: exactly the game's range).

@@ -56,6 +56,8 @@ mod mee_trex;
 mod place;
 pub mod pose;
 pub mod predation;
+#[cfg(test)]
+mod puppet_tests;
 pub mod reach;
 pub mod registry;
 pub mod shadow;
@@ -246,6 +248,12 @@ pub struct Character {
     /// mods (c2-pc's `lua` feature) know creatures by it; the simulation
     /// never reads it.
     pub uid: u32,
+    /// Another machine's simulation drives it (a multiplayer session): its
+    /// pose and health are set from outside and the AI never steps it. It
+    /// makes no random draw, is never re-placed, replaced or capped, and a
+    /// hit on it is an event ([`crate::game::GameEvent::PuppetHit`]) rather
+    /// than damage. `false` in every single-player hunt.
+    pub puppet: bool,
     /// A frontend's team for creature fights (script mods' `c.team`), 0 =
     /// none: with predation on, animals of two teams fight, whatever their
     /// species.

@@ -10945,3 +10945,13 @@ Multiplayer plays C2RS with the shared network library's protocol. This entry re
 - **Release:** it ships with the Lua script mods in the next release only if the library is published by then; otherwise the groundwork phases (ungated conversion, puppet flag, uids, ungated look and synthetic writer) ship alone, or the release waits. Decided when the library's state is known.
 - **Terminology:** "World" stays the user-facing name of a map group. The protocol and its library use "world" for other things (a setting class, the weather record, `world_at`); the adapter maps them, and no C2RS identifier or UI text calls them worlds. `_WORLD.TXT` and `c2_formats::world` keep their names.
 - **Guard:** `c2-pc`'s `scripts/test_run/golden.rs` runs the synthetic game's hunt headless for 1000, 3000 and 6000 ticks on two seeds and compares `scenario::state_hash` with values pinned from the tree before this work. It needs no game files, so CI runs it. Every later phase must leave it unchanged when no session is on; a change of the pins needs its own note here. (The scenario regression `--same-state` needs the player's game files and does not run in CI, and `c2-pc regress` bypasses `run_ticks`, so this test is the one check in CI of the single-player simulation as a whole.)
+
+## 2026-12-13 - Multiplayer P2: the puppet flag
+
+`Character::puppet` marks a character another machine's simulation drives. Nothing sets it yet (no session exists), so every hunt behaves as before; the synthetic golden hash is unchanged.
+
+- **The AI never steps a puppet:** the per-character loop of `Herd::step_scheduled` skips it first, before `predation.tick` and `flee_tick`, so no timer, retarget or blood-trail draw touches it. Predation's goal pick gives it `Goal::None`, so the goal-change draw never happens for it either.
+- **Never re-placed or replaced:** `respawn_kills`, `cap_placed` and `cap_population` pass over puppets; the eco `after_step` that undoes a jump is inside the skipped step. `make_noise` does not alarm one.
+- **A hit becomes an event:** a round that hits a puppet adds `GameEvent::PuppetHit { index, weapon, damage, mortal, dart }` after the impact effects, and changes nothing else (no health, tally, score, hook or random draw). `damage` includes the classic survival multiplier, so the machine that owns the animal applies the same hit.
+- **Left for later phases:** other characters may still pick a puppet as prey, and the single `Ctx::hunter` is still the only hunter the AI reads (P7).
+- **Cost:** one `bool` per character and one branch per character per tick; the consoles compile it and do the same work otherwise (an old-3DS frame-rate spot check is pending).

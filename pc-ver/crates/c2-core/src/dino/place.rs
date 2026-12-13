@@ -177,7 +177,11 @@ impl Herd {
     /// 20 fps on a 3DS). Right after placing (packs' leaders renumbered).
     pub fn cap_placed(&mut self, max: usize, counted: impl Fn(usize) -> bool) {
         let alone: Vec<usize> = (0..self.chars.len())
-            .filter(|&i| counted(self.chars[i].ctype) && self.chars[i].pack.is_none())
+            .filter(|&i| {
+                counted(self.chars[i].ctype)
+                    && self.chars[i].pack.is_none()
+                    && !self.chars[i].puppet
+            })
             .collect();
         let in_packs = (0..self.chars.len())
             .filter(|&i| counted(self.chars[i].ctype) && self.chars[i].pack.is_some())
@@ -201,7 +205,7 @@ impl Herd {
         let mut old = 0;
         let mut next = 0;
         self.chars.retain(|c| {
-            let keep = if counted(c.ctype) {
+            let keep = if counted(c.ctype) && !c.puppet {
                 if remaining == 0 {
                     false
                 } else {

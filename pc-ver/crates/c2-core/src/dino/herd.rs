@@ -208,6 +208,11 @@ impl Herd {
             t.think(&mut self.chars, hunter, self.herding.as_deref(), base_dt);
         }
         for i in 0..self.chars.len() {
+            // A puppet is posed from outside: nothing of the AI, not even
+            // its timers, touches it (before predation and fleeing).
+            if self.chars[i].puppet {
+                continue;
+            }
             ctx.dt = base_dt;
             ctx.run_k = base_run_k;
             self.chars[i].predation.tick(base_dt);

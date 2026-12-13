@@ -15,11 +15,7 @@ impl Launcher {
                     "The game copied or downloaded into the app's folder, played as it is.",
                 );
             } else {
-                help(
-                    ui,
-                    "No game there yet. Build your game for Android in the PC launcher, turn on \
-                     Share on my network, and get it here; or copy it into the app's folder.",
-                );
+                help(ui, crate::touch::NO_GAME_YET.get());
             }
             let label = if installed {
                 "Play the installed game"

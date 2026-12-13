@@ -509,7 +509,7 @@ impl Editor {
                 "Mobile card layout: six maps, dinosaurs or weapons per page",
             );
             ui.label("perfect for the modded dinosaurs that includes dinosaur summaries in the artwork png's!");
-            ui.small("Keeps full artwork, daylight and equipment options. Rebuild the Android package to apply.");
+            ui.small(crate::touch::MOBILE_LAYOUT_NOTE.get());
         });
         for section in [rules::times_ui, rules::locks_ui, rules::gear_ui] {
             ui.add_space(6.0);

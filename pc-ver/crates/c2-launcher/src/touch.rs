@@ -42,7 +42,30 @@ pub(crate) const INSTANCES_HELP: Text = Text {
     desktop: "Each instance is a whole game: a base game, its add-ons and its choices. Play it, \
               build it for another platform, or use Options (or right click) to edit it.",
     phone: "Each instance is a whole game: a base game, its add-ons and its choices. Tap Play \
-            to hunt it, or Options (or long-press the instance) to edit it.",
+            to hunt it, or More to edit it.",
+};
+
+pub(crate) const MOBILE_LAYOUT_NOTE: Text = Text {
+    desktop: "Keeps full artwork, daylight and equipment options. Rebuild the Android package \
+              to apply.",
+    phone: "Keeps full artwork, daylight and equipment options.",
+};
+
+pub(crate) const DHC_ADVANCED_HELP: Text = Text {
+    desktop: "Forces the game's Advanced DHC OS UI on for this instance and fixes its in-game \
+              switch (Options > DHC OS). The look only: it turns on no advanced AI, hardcore \
+              hunt, mission or other rule. Applies only while the DHC OS terminal is on. PC and \
+              Android; Windows and Android packages keep it.",
+    phone: "Forces the game's Advanced DHC OS UI on for this instance and fixes its in-game \
+            switch (Options > DHC OS). The look only: it turns on no advanced AI, hardcore \
+            hunt, mission or other rule. Applies only while the DHC OS terminal is on.",
+};
+
+pub(crate) const NO_GAME_YET: Text = Text {
+    desktop: "No game there yet. Build your game for Android in the PC launcher, turn on \
+              Share on my network, and get it here; or copy it into the app's folder.",
+    phone: "No game there yet. Turn on Share on my network in the PC launcher and get it \
+            here; or copy it into the app's folder.",
 };
 
 pub(crate) const FOOTER_HINT: Text = Text {
@@ -95,6 +118,9 @@ pub(crate) const SCALE_HELP: Text = Text {
 #[cfg(test)]
 const ALL: &[&Text] = &[
     &INSTANCES_HELP,
+    &MOBILE_LAYOUT_NOTE,
+    &DHC_ADVANCED_HELP,
+    &NO_GAME_YET,
     &FOOTER_HINT,
     &ADDONS_DROP,
     &ENTRY_FOLDERS,
@@ -137,6 +163,18 @@ mod tests {
                     low.contains(b.as_str())
                 };
                 assert!(!hit, "{b:?} in the phone text {:?}", t.phone);
+            }
+        }
+    }
+
+    /// The phone builds nothing, so no phone text talks about building for
+    /// another platform.
+    #[test]
+    fn phone_texts_do_not_mention_builds() {
+        for t in ALL {
+            let low = t.phone.to_lowercase();
+            for w in ["build", "package", "another platform"] {
+                assert!(!low.contains(w), "{w:?} in {:?}", t.phone);
             }
         }
     }

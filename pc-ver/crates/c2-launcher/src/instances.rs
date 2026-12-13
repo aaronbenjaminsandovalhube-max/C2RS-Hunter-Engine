@@ -20,6 +20,7 @@ mod copy;
 mod grid;
 
 pub use copy::{copy_recipe, CopyMode};
+pub(crate) use grid::more_menu;
 
 pub struct Item {
     pub path: PathBuf,
@@ -106,6 +107,8 @@ pub enum Ask {
     WeaponHands(PathBuf),
     Build(PathBuf),
     Edit(PathBuf),
+    /// The phone's More menu for the instance.
+    More(PathBuf),
     Clone(PathBuf),
     Delete(PathBuf),
     FixMissing(PathBuf),

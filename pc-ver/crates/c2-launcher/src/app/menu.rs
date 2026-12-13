@@ -156,13 +156,7 @@ impl Launcher {
                 "Advanced DHC OS UI: Always On",
             )
             .changed();
-        help(
-            ui,
-            "Forces the game's Advanced DHC OS UI on for this instance and fixes its in-game \
-             switch (Options > DHC OS). The look only: it turns on no advanced AI, hardcore hunt, \
-             mission or other rule. Applies only while the DHC OS terminal is on. PC and \
-             Android; Windows and Android packages keep it.",
-        );
+        help(ui, crate::touch::DHC_ADVANCED_HELP.get());
         changed
     }
 

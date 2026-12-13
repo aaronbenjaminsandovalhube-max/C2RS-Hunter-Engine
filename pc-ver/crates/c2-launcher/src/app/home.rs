@@ -14,6 +14,8 @@ pub(super) enum Dialog {
     /// A name for a copy of the instance.
     Clone(PathBuf, String),
     Delete(PathBuf),
+    /// The phone's More menu of the instance.
+    More(PathBuf),
     /// An imported recipe's advanced sections, to keep or take out.
     Review(PathBuf),
     /// The DHC OS terminal recommended before the instance's first Play
@@ -41,7 +43,12 @@ impl Launcher {
         if self.ui.mode == Mode::Phone {
             self.phone_game_ui(ui, busy);
         }
-        match self.ui.instances.ui(ui, &self.cfg, self.ui.mode, busy) {
+        let ask = self.ui.instances.ui(ui, &self.cfg, self.ui.mode, busy);
+        self.handle_ask(ask);
+    }
+
+    fn handle_ask(&mut self, ask: Ask) {
+        match ask {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),
             Ask::PlayVr(p) => self.start(p, Destination::PlayVr),
@@ -65,6 +72,7 @@ impl Launcher {
                 }
             }
             Ask::Edit(p) => self.edit_recipe(&p),
+            Ask::More(p) => self.ui.dialog = Some(Dialog::More(p)),
             Ask::Clone(p) => {
                 let name = Recipe::load(&p)
                     .map(|r| format!("{} copy", crate::instances::display_name(&r)))
@@ -216,6 +224,34 @@ impl Launcher {
             return;
         };
         let mut done = false;
+        if let Dialog::More(p) = &d {
+            let item = self.ui.instances.items.iter().find(|i| &i.path == p);
+            let mut ask = Ask::Nothing;
+            let mut close = false;
+            egui::Modal::new(egui::Id::unique("more-dialog")).show(ctx, |ui| {
+                ui.set_width(420.0);
+                match item {
+                    Some(it) => {
+                        ui.label(
+                            RichText::new(crate::instances::display_name(&it.recipe))
+                                .color(theme::sand())
+                                .strong(),
+                        );
+                        crate::instances::more_menu(ui, it, &mut ask);
+                    }
+                    None => close = true,
+                }
+                let cancel =
+                    egui::Button::new("Close").min_size(egui::vec2(ui.available_width(), 48.0));
+                close |= ui.add(cancel).clicked();
+            });
+            if matches!(ask, Ask::Nothing) && !close {
+                self.ui.dialog = Some(d);
+            } else {
+                self.handle_ask(ask);
+            }
+            return;
+        }
         if let Dialog::Review(p) = &d {
             let p = p.clone();
             let mut done = false;
@@ -231,7 +267,7 @@ impl Launcher {
         egui::Modal::new(egui::Id::unique("instance-dialog")).show(ctx, |ui| {
             ui.set_width(420.0);
             match &mut d {
-                Dialog::Review(_) => done = true,
+                Dialog::Review(_) | Dialog::More(_) => done = true,
                 Dialog::Dhc(p) => {
                     if let Some(on) = Self::dhc_hint_ui(ui, "Turn on and play", "Play as it is") {
                         let p = p.clone();
@@ -320,7 +356,7 @@ impl Launcher {
             Dialog::Clone(from, name) => self.clone_recipe(&from, &name),
             Dialog::Delete(p) if !p.as_os_str().is_empty() => self.delete_instance(&p),
             Dialog::Dhc(_) => self.launch_game(false),
-            Dialog::Delete(_) | Dialog::Review(_) => {}
+            Dialog::Delete(_) | Dialog::Review(_) | Dialog::More(_) => {}
         }
     }
 

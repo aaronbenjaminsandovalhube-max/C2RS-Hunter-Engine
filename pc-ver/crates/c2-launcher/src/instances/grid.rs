@@ -10,7 +10,103 @@ use super::*;
 /// The narrowest a box gets, and every box's height (points).
 const MIN_W: f32 = 250.0;
 const H: f32 = 132.0;
+/// A phone's box is taller: its buttons are finger-sized.
+const PHONE_H: f32 = 200.0;
 const GAP: f32 = 8.0;
+/// A finger-sized target (points).
+const TOUCH: f32 = 48.0;
+
+/// A button on an instance's box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CardButton {
+    Play,
+    Build,
+    /// The desktop's Options menu.
+    Options,
+    /// The phone's menu of the other actions.
+    More,
+}
+
+/// The buttons an instance's box shows. The phone has Play and More and
+/// nothing to build for.
+pub(super) fn card_buttons(mode: crate::Mode) -> Vec<CardButton> {
+    if mode == crate::Mode::Phone {
+        return vec![CardButton::Play, CardButton::More];
+    }
+    let mut v = Vec::new();
+    if mode.plays() {
+        v.push(CardButton::Play);
+    }
+    if !super::Destination::builds(mode).is_empty() {
+        v.push(CardButton::Build);
+    }
+    v.push(CardButton::Options);
+    v
+}
+
+/// An entry of the phone's More menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MoreEntry {
+    PlayVanilla,
+    Edit,
+    Duplicate,
+    FixMissing,
+    Delete,
+}
+
+impl MoreEntry {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::PlayVanilla => "Play Vanilla",
+            Self::Edit => "Edit",
+            Self::Duplicate => "Duplicate",
+            Self::FixMissing => "Fix missing",
+            Self::Delete => "Delete",
+        }
+    }
+
+    fn ask(self, path: PathBuf) -> Ask {
+        match self {
+            Self::PlayVanilla => Ask::PlayVanilla(path),
+            Self::Edit => Ask::Edit(path),
+            Self::Duplicate => Ask::Clone(path),
+            Self::FixMissing => Ask::FixMissing(path),
+            Self::Delete => Ask::Delete(path),
+        }
+    }
+}
+
+/// What the More menu lists: what works on a phone (no file dialogs to
+/// export with, no VR, nothing to build).
+pub(super) fn more_entries(it: &Item) -> Vec<MoreEntry> {
+    let mut v = Vec::new();
+    if !c2_mods::classic::advanced_summary(&it.recipe).is_empty() {
+        v.push(MoreEntry::PlayVanilla);
+    }
+    v.extend([
+        MoreEntry::Edit,
+        MoreEntry::Duplicate,
+        MoreEntry::FixMissing,
+        MoreEntry::Delete,
+    ]);
+    v
+}
+
+/// The More menu: a full-width, finger-sized button per entry.
+pub(crate) fn more_menu(ui: &mut egui::Ui, it: &Item, ask: &mut Ask) {
+    for e in more_entries(it) {
+        let text = if e == MoreEntry::Delete {
+            RichText::new(e.label()).color(theme::red())
+        } else {
+            RichText::new(e.label())
+        };
+        let b =
+            egui::Button::new(text.size(18.0)).min_size(egui::vec2(ui.available_width(), TOUCH));
+        if ui.add(b).clicked() {
+            *ask = e.ask(it.path.clone());
+        }
+    }
+}
 
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -24,11 +120,16 @@ pub(super) fn show(
     let cols = (((avail + GAP) / (MIN_W + GAP)).floor() as usize).max(1);
     let w = ((avail - GAP * (cols - 1) as f32) / cols as f32).floor();
     let n = items.len() + 1;
+    let h = if mode == crate::Mode::Phone {
+        PHONE_H
+    } else {
+        H
+    };
     for row in 0..n.div_ceil(cols) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for i in row * cols..((row + 1) * cols).min(n) {
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, H), egui::Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
                 let using = items
                     .get(i)
                     .is_some_and(|it| Some(it.path.as_path()) == in_use);
@@ -115,25 +216,36 @@ fn instance_box(
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        if mode.plays()
-            && ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(RichText::new("Play").color(theme::bg()).strong())
-                        .fill(theme::yellow()),
-                )
-                .clicked()
-        {
-            *ask = Ask::Play(it.path.clone());
+        for b in card_buttons(mode) {
+            match b {
+                CardButton::Play => {
+                    let label = RichText::new("Play").color(theme::bg()).strong();
+                    let mut button = egui::Button::new(label).fill(theme::yellow());
+                    if mode == crate::Mode::Phone {
+                        button = button.min_size(egui::vec2(120.0, TOUCH));
+                    }
+                    if ui.add_enabled(!busy, button).clicked() {
+                        *ask = Ask::Play(it.path.clone());
+                    }
+                }
+                CardButton::Build => {
+                    if ui.add_enabled(!busy, egui::Button::new("Build")).clicked() {
+                        *ask = Ask::Build(it.path.clone());
+                    }
+                }
+                CardButton::Options => {
+                    ui.add_enabled_ui(!busy, |ui| {
+                        ui.menu_button("Options", |ui| options_menu(ui, it, mode, ask));
+                    });
+                }
+                CardButton::More => {
+                    let button = egui::Button::new("More").min_size(egui::vec2(96.0, TOUCH));
+                    if ui.add_enabled(!busy, button).clicked() {
+                        *ask = Ask::More(it.path.clone());
+                    }
+                }
+            }
         }
-        if !super::Destination::builds(mode).is_empty()
-            && ui.add_enabled(!busy, egui::Button::new("Build")).clicked()
-        {
-            *ask = Ask::Build(it.path.clone());
-        }
-        ui.add_enabled_ui(!busy, |ui| {
-            ui.menu_button("Options", |ui| options_menu(ui, it, mode, ask));
-        });
     });
 }
 
@@ -316,6 +428,39 @@ mod tests {
         assert!(found.contains("play"), "{found:?}");
         assert!(found.contains("build"), "{found:?}");
         assert!(menu, "right click opens Options");
+    }
+
+    #[test]
+    fn the_phone_card_has_play_and_more() {
+        assert_eq!(
+            card_buttons(crate::Mode::Phone),
+            [CardButton::Play, CardButton::More]
+        );
+    }
+
+    #[test]
+    fn the_desktop_card_is_unchanged() {
+        assert_eq!(
+            card_buttons(crate::Mode::Full),
+            [CardButton::Play, CardButton::Build, CardButton::Options]
+        );
+        assert_eq!(
+            card_buttons(crate::Mode::ThreeDs),
+            [CardButton::Build, CardButton::Options]
+        );
+    }
+
+    #[test]
+    fn the_more_menu_edits_and_builds_nothing() {
+        let labels: Vec<_> = more_entries(&item()).iter().map(|e| e.label()).collect();
+        assert!(labels.contains(&"Edit"), "{labels:?}");
+        assert!(labels.contains(&"Delete"), "{labels:?}");
+        for l in &labels {
+            let l = l.to_lowercase();
+            assert!(!l.contains("build") && !l.contains("export"), "{l}");
+        }
+        let ask = MoreEntry::Edit.ask("x.toml".into());
+        assert!(matches!(ask, Ask::Edit(_)));
     }
 
     /// Owner's report 2026-11-05: in a small window the boxes past the

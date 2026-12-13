@@ -139,6 +139,10 @@ impl Hunt {
         let range = self.opts.view_r as f32 * 400.0;
         let slot = self.target_call - 10;
         for i in 0..self.herd.chars.len() {
+            // A puppet is another machine's: no draw, no state, no target.
+            if self.herd.chars[i].puppet {
+                continue;
+            }
             // Script mods' species rules: the calls it answers and fears.
             let (answers_to, fears) = self.call_rules(i, call);
             if danger && self.herd.chars[i].ai < 10 && fears.is_none() {

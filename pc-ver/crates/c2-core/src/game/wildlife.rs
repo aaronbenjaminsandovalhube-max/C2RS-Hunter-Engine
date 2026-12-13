@@ -167,7 +167,13 @@ impl Hunt {
         // The hunter relationship (a setting): a shot an animal hears is a
         // threat action.
         if let Some(t) = self.herd.trust.as_deref_mut() {
-            for (i, c) in self.herd.chars.iter().enumerate() {
+            for (i, c) in self
+                .herd
+                .chars
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.puppet)
+            {
                 let l = ((c.pos[0] - pos[0]).powi(2)
                     + (c.pos[1] - pos[1]).powi(2)
                     + (c.pos[2] - pos[2]).powi(2))
@@ -186,7 +192,7 @@ impl Hunt {
         // Awareness (a setting): an alarmed animal in earshot takes the
         // hunter to be where the noise came from.
         if self.herd.awareness.is_some() {
-            for c in &mut self.herd.chars {
+            for c in self.herd.chars.iter_mut().filter(|c| !c.puppet) {
                 let l = ((c.pos[0] - pos[0]).powi(2)
                     + (c.pos[1] - pos[1]).powi(2)
                     + (c.pos[2] - pos[2]).powi(2))
@@ -217,6 +223,10 @@ impl Hunt {
         let hunter = (self.player.x, self.player.z);
         for i in 0..self.herd.chars.len() {
             let c = &self.herd.chars[i];
+            // A puppet's senses are its owner's machine's.
+            if c.puppet {
+                continue;
+            }
             let Some(sp) = self.herd.species.get(c.ctype) else {
                 continue;
             };

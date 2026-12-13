@@ -173,7 +173,10 @@ impl Hunt {
         let kinds = roam.kinds.clone();
         let away = |p: &[f32; 3]| ((p[0] - px).powi(2) + (p[2] - pz).powi(2)).sqrt();
         let far = self.herd.chars.iter().position(|c| {
-            c.health > 0 && kinds.iter().any(|k| k.0 == c.ctype) && away(&c.pos) > FAR_M * METRE
+            c.health > 0
+                && !c.puppet
+                && kinds.iter().any(|k| k.0 == c.ctype)
+                && away(&c.pos) > FAR_M * METRE
         });
         let Some(i) = far else {
             return;

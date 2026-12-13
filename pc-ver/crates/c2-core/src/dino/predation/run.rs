@@ -300,6 +300,9 @@ impl Predators {
         }
         self.flee_as_packs(chars, &mut next);
         for (i, g) in next.into_iter().enumerate() {
+            if chars[i].puppet {
+                continue;
+            }
             let t = &mut chars[i].predation;
             if t.goal == g {
                 continue;
@@ -333,6 +336,7 @@ impl Predators {
             for k in 0..chars.len() {
                 let m = &chars[k];
                 if k != j
+                    && !m.puppet
                     && next[k] == Goal::None
                     && m.pack == Some(pack)
                     && !Self::idle(m)

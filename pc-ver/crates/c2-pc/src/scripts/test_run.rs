@@ -245,6 +245,9 @@ fn first_area(game_dir: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
+mod golden;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

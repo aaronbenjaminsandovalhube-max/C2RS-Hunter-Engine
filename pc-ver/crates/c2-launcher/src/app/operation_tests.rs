@@ -436,6 +436,28 @@ mod play_vanilla {
     }
 
     #[test]
+    fn a_phone_runs_the_script_mods_in_the_apps_files_folder() {
+        let t = crate::publish::tests::Temp::new();
+        let mod_dir = t.0.join("files").join("scripts").join("good");
+        std::fs::create_dir_all(&mod_dir).unwrap();
+        std::fs::write(mod_dir.join("main.lua"), "print('hi')").unwrap();
+        let mut app = launcher();
+        app.ui.mode = Mode::Phone;
+        assert!(app.ui.mode.plays());
+        app.ui.scripts_dir = t.0.join("files").join("scripts");
+        let args = app.game_args(false);
+        let at = args.iter().position(|a| a == "--script-mod").expect("mod");
+        assert_eq!(args[at + 1], mod_dir.display().to_string());
+        // The panel lists it.
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.script_mods_ui(ui));
+        out.textures_delta.clear();
+        let mods = app.ui.scripts.expect("read");
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].problem, None);
+    }
+
+    #[test]
     fn the_button_is_enabled_only_for_an_instance_with_advanced_rules() {
         let plain = Recipe::parse("[recipe]\nid = 'p'\n[settings.balance]\nstart = 5\n").unwrap();
         assert!(advanced_summary(&plain).is_empty());

@@ -15,6 +15,8 @@ pub struct PhoneHost {
     /// The app's files folder: the installed game (`game/`), add-ons and
     /// the saves' parent folder.
     pub files: PathBuf,
+    /// The script mods' folder, `files/scripts`: the one the game reads.
+    pub scripts: PathBuf,
     /// Starts the game activity. `Some(args)`: a hunt with these `c2-pc`
     /// arguments (`play <game> --overlay .. --mod ..`). `None`: the installed
     /// game as it is, or the screen that gets one from the PC when none is.
@@ -112,6 +114,7 @@ mod tests {
     fn the_host_is_asked_with_the_arguments_or_none() {
         set_host(PhoneHost {
             files: std::env::temp_dir().join("c2-no-such-files-folder"),
+            scripts: std::env::temp_dir().join("c2-no-such-files-folder/scripts"),
             start_game: Box::new(|a| {
                 SEEN.lock().map_err(|e| e.to_string())?.push(a);
                 Ok(())

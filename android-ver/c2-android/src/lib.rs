@@ -43,6 +43,12 @@ pub const MAX_PICKS: usize = 8;
 pub const GAME_DIR: &str = "game";
 pub const ADDONS_DIR: &str = "addons";
 pub const SCRIPTS_DIR: &str = "scripts";
+
+/// The script mods' folder in the app's files folder `root`.
+pub fn scripts_dir(root: &Path) -> PathBuf {
+    root.join(SCRIPTS_DIR)
+}
+
 pub const BALANCE_FILE: &str = "balance.toml";
 /// Empty marker file: the instance offers survival (`--offer-survival`);
 /// the launcher's Android package writes it.
@@ -77,7 +83,7 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     if has_entries(&addons) {
         args.extend(["--mod".into(), path_arg(&addons)]);
     }
-    let scripts = root.join(SCRIPTS_DIR);
+    let scripts = scripts_dir(root);
     if has_entries(&scripts) {
         args.extend(["--script-mod".into(), path_arg(&scripts)]);
     }
@@ -294,6 +300,7 @@ fn run_launcher(app: winit::platform::android::activity::AndroidApp, root: PathB
     let starter = app.clone();
     let files = root.clone();
     let host = c2_launcher::PhoneHost {
+        scripts: scripts_dir(&root),
         files: root,
         start_game: Box::new(move |args| phone::start_game(&starter, &files, args)),
     };

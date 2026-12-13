@@ -87,7 +87,7 @@ impl Launcher {
         }
         ui.add_space(8.0);
         self.search_dirs_ui(ui);
-        if self.ui.mode == Mode::Full {
+        if self.ui.mode.plays() {
             ui.add_space(8.0);
             self.script_mods_ui(ui);
         }
@@ -170,12 +170,7 @@ impl Launcher {
         let dir = self.ui.scripts_dir.clone();
         panel(ui, |ui| {
             ui.label(RichText::new("Script mods (Lua)").color(theme::section()));
-            help(
-                ui,
-                "Play runs the script mods in this folder with every instance (Play Vanilla \
-                 does not): one folder each, with its main.lua and mod.json. What they print \
-                 goes to the game's log.",
-            );
+            help(ui, crate::touch::SCRIPT_MODS_HELP.get());
             ui.horizontal(|ui| {
                 ui.label(RichText::new(dir.display().to_string()).color(theme::path()));
                 if ui.small_button("Refresh").clicked() {

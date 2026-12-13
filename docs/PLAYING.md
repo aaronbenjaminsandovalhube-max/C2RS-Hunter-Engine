@@ -84,6 +84,8 @@ is the only other tab.
   `~/Library/Application Support/c2rs/scripts` on macOS), one folder each. **Settings** lists them
   with their version and whether each loads, or why not. **Play Vanilla** runs none, and neither
   does **Play in VR**: the VR app has no script mods ([script mods](MODDING.md#script-mods-lua)).
+  In the Android app the folder is the app's own `files/scripts/` (beside `game/` and `addons/`),
+  the one the game reads; copy mods there and tap **Refresh** in **Settings**.
 - After **Import recipe...**, a recipe with enhanced rules lists them, each with **Remove** (taken
   out of the instance) and, for predation and custom flee limits, **Restore defaults** (kept on,
   with the built-in values). Both save the recipe the way **Edit** does, keeping its comments.

@@ -128,6 +128,16 @@ pub(crate) const SCALE_HELP: Text = Text {
     phone: "Auto makes the launcher smaller when the screen can't show a whole page.",
 };
 
+pub(crate) const SCRIPT_MODS_HELP: Text = Text {
+    desktop: "Play runs the script mods in this folder with every instance (Play Vanilla \
+              does not): one folder each, with its main.lua and mod.json. What they print \
+              goes to the game's log.",
+    phone: "Play runs the script mods in this folder with every instance (Play Vanilla \
+            does not): one folder each, with its main.lua and mod.json. Copy mods into the \
+            app's scripts folder shown here, then tap Refresh. What they print goes to the \
+            game's log.",
+};
+
 /// Every text with a phone variant.
 #[cfg(test)]
 const ALL: &[&Text] = &[
@@ -144,6 +154,7 @@ const ALL: &[&Text] = &[
     &BASE_GAME_HELP,
     &HANDS_UNSAVED,
     &SCALE_HELP,
+    &SCRIPT_MODS_HELP,
 ];
 
 #[cfg(test)]

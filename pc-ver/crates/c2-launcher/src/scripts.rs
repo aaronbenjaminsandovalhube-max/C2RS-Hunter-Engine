@@ -18,9 +18,18 @@ pub struct ScriptEntry {
     pub problem: Option<String>,
 }
 
-/// The script mods' folder.
+/// The script mods' folder: the one place that decides it.
 pub fn dir() -> PathBuf {
-    crate::config::data_dir().join("scripts")
+    dir_in(crate::phone::host())
+}
+
+/// The folder for `host`: on the phone the app's `scripts` folder, the one
+/// the game reads (`c2-android`), else `scripts` in the data folder.
+fn dir_in(host: Option<&crate::phone::PhoneHost>) -> PathBuf {
+    match host {
+        Some(h) => h.scripts.clone(),
+        None => crate::config::data_dir().join("scripts"),
+    }
 }
 
 /// The folders in `dir` by name (not those starting with `.`), and whether
@@ -81,6 +90,18 @@ mod tests {
         if main {
             std::fs::write(d.join("main.lua"), "print('hi')").unwrap();
         }
+    }
+
+    #[test]
+    fn the_folder_is_the_apps_on_the_phone_and_the_data_folders_on_desktop() {
+        assert_eq!(dir_in(None), crate::config::data_dir().join("scripts"));
+        let scripts = std::env::temp_dir().join("c2-phone-files").join("scripts");
+        let host = crate::phone::PhoneHost {
+            files: scripts.parent().unwrap().to_path_buf(),
+            scripts: scripts.clone(),
+            start_game: Box::new(|_| Ok(())),
+        };
+        assert_eq!(dir_in(Some(&host)), scripts);
     }
 
     #[test]

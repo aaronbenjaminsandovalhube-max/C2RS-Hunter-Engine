@@ -26,6 +26,7 @@ mod publish;
 mod recipe_edit;
 mod recipe_page;
 mod safe_file;
+mod scripts;
 #[cfg(test)]
 mod source_strings;
 mod storage;

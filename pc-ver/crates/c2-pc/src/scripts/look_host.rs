@@ -18,7 +18,7 @@ use c2_script::{
 use winit::keyboard::KeyCode;
 
 use crate::look::{self, Sky, Sound};
-use c2_core::frame::local;
+use c2_core::frame::{local, wind_alpha, wind_yaw};
 
 thread_local! {
     /// The game's sound files by lower-case name.
@@ -369,7 +369,7 @@ pub(super) fn thunder(s: Strike) {
 /// wind blows along `[sin a, 0, -cos a]`). C2RS's wind drifts at random,
 /// with no target: the targets are where it is.
 pub(super) fn wind(hunt: &Hunt) -> WindInfo {
-    let yaw = (f64::from(hunt.wind.alpha).to_degrees() - 90.0).rem_euclid(360.0);
+    let yaw = wind_yaw(hunt.wind.alpha);
     let speed = f64::from(hunt.wind.speed);
     WindInfo {
         yaw,
@@ -382,7 +382,7 @@ pub(super) fn wind(hunt: &Hunt) -> WindInfo {
 
 pub(super) fn set_wind(hunt: &mut Hunt, change: WindChange) {
     match change {
-        WindChange::Yaw(y) => hunt.wind.alpha = (y + 90.0).to_radians() as f32,
+        WindChange::Yaw(y) => hunt.wind.alpha = wind_alpha(y),
         WindChange::Speed(s) => hunt.wind.speed = s as f32,
         WindChange::Locked(l) => hunt.wind.locked = l,
     }

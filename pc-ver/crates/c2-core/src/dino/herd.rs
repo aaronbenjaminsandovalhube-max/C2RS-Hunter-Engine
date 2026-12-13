@@ -84,7 +84,7 @@ pub struct Herd {
     /// is the same with or without them. Set from the hunt's seed.
     pub skin_rng: Option<crate::rng::MsRand>,
     /// The last [`Character::uid`] issued ([`Herd::new_uid`]).
-    pub next_uid: u32,
+    pub next_uid: super::uid::Uid,
 }
 
 impl Herd {

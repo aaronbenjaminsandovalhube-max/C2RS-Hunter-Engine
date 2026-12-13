@@ -284,7 +284,7 @@ impl Hunt {
         // nothing (no score, no hooks, no random draw).
         if self.herd.chars[index].puppet {
             out.push(GameEvent::PuppetHit {
-                index,
+                uid: self.herd.uid_of(index),
                 weapon,
                 damage,
                 mortal,

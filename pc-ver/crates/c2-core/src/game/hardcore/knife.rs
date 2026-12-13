@@ -117,6 +117,18 @@ impl Hunt {
             }
         }
         let Some((index, _)) = best else { return };
+        // A puppet's health is another machine's: report the stab, change
+        // nothing (no damage, no blood, no random draw).
+        if self.herd.chars[index].puppet {
+            out.push(GameEvent::PuppetHit {
+                uid: self.herd.uid_of(index),
+                weapon: self.weapons.current,
+                damage: POWER as f32,
+                mortal: false,
+                dart: false,
+            });
+            return;
+        }
         let dialect = self
             .herd
             .species

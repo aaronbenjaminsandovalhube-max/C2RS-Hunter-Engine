@@ -105,7 +105,7 @@ fn body_hit_wounds_and_alarms() {
 fn a_hit_on_a_puppet_is_an_event_and_changes_nothing() {
     let (area, mut h, car) = setup(true);
     let cars = [Some(&car), Some(&car)];
-    h.herd.chars[0].puppet = true;
+    h.herd.set_puppet_uid(0, 7).unwrap();
     let health = h.herd.chars[0].health;
     let mut ev = Vec::new();
     let toggle = HuntInput {
@@ -127,12 +127,12 @@ fn a_hit_on_a_puppet_is_an_event_and_changes_nothing() {
     assert!(matches!(
         hits[0],
         GameEvent::PuppetHit {
-            index: 0,
+            uid,
             weapon: 0,
             mortal: true,
             dart: false,
             ..
-        }
+        } if *uid == crate::dino::PUPPET_UID | 7
     ));
     // The target's health, score and record are another machine's.
     assert_eq!(h.herd.chars[0].health, health);

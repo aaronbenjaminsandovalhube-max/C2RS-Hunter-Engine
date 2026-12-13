@@ -246,7 +246,7 @@ impl DinoAssets {
                 outlined.push((insts.len(), t));
             }
             let mut inst = instance(c);
-            if let Some(&t) = seen.tints.get(&c.uid).filter(|_| c.uid != 0) {
+            if let Some(&t) = seen.tints.get(&c.uid()).filter(|_| c.uid() != 0) {
                 inst.layer = tinted_layer(inst.layer, t);
             }
             insts.push([inst]);

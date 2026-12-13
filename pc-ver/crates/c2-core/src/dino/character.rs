@@ -18,6 +18,11 @@ use crate::area::Area;
 use crate::rng::MsRand;
 
 impl Character {
+    /// The herd's number for it, 0 = none issued yet (`Herd::uid_of`).
+    pub fn uid(&self) -> u32 {
+        self.uid.get()
+    }
+
     /// Recorded shots override the legacy hunt-wide tranq option.
     pub fn tranquilized(&self, global_tranq: bool) -> bool {
         self.darted || (global_tranq && self.hit_weapon.is_none())

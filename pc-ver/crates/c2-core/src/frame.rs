@@ -27,6 +27,40 @@ pub fn hunter_alpha(yaw: f64) -> f32 {
     (yaw + 90.0).to_radians() as f32
 }
 
+/// The wind's heading (radians, C2RS) as a shared yaw in degrees, 0 to 360:
+/// the same turn as the hunter's.
+pub fn wind_yaw(alpha: f32) -> f64 {
+    hunter_yaw(alpha)
+}
+
+/// A shared wind yaw in degrees as the wind's heading in radians (C2RS).
+pub fn wind_alpha(yaw: f64) -> f32 {
+    hunter_alpha(yaw)
+}
+
+/// A creature's heading (radians, C2RS) as a shared yaw in degrees, 0 to
+/// 360. A creature's 0 looks along C2RS +x, as shared yaw 0 does (it is
+/// not turned, as the hunter's is).
+pub fn creature_yaw(alpha: f32) -> f64 {
+    f64::from(alpha).to_degrees().rem_euclid(360.0)
+}
+
+/// A shared yaw in degrees as a creature's heading in radians (C2RS).
+pub fn creature_alpha(yaw: f64) -> f32 {
+    yaw.to_radians() as f32
+}
+
+/// The hunter's pitch (`beta`, radians, C2RS: positive looks down) as a
+/// shared pitch in degrees (positive looks up).
+pub fn hunter_pitch(beta: f32) -> f64 {
+    -f64::from(beta).to_degrees()
+}
+
+/// A shared pitch in degrees as the hunter's `beta` in radians (C2RS).
+pub fn hunter_beta(pitch: f64) -> f32 {
+    -(pitch.to_radians() as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,6 +101,44 @@ mod tests {
         assert!((f64::from(hunter_alpha(270.0)) - std::f64::consts::TAU).abs() < 1e-5);
         // A quarter turn (alpha pi/2, along C2RS +x) is shared yaw 0.
         assert!(hunter_yaw(std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_wind_turns_as_the_hunter_does() {
+        for a in [0.0f32, 1.0, -2.0, 6.5] {
+            assert_eq!(wind_yaw(a), hunter_yaw(a));
+            assert_eq!(wind_alpha(f64::from(a)), hunter_alpha(f64::from(a)));
+        }
+        assert!((wind_yaw(0.0) - 270.0).abs() < 1e-6);
+        assert!((0.0..360.0).contains(&wind_yaw(-100.0)));
+    }
+
+    #[test]
+    fn a_creature_looks_along_plus_x_at_yaw_zero_and_is_not_turned() {
+        assert_eq!(creature_yaw(0.0), 0.0);
+        assert!((creature_yaw(std::f32::consts::FRAC_PI_2) - 90.0).abs() < 1e-4);
+        assert!((creature_yaw(-std::f32::consts::FRAC_PI_2) - 270.0).abs() < 1e-4);
+        assert!((0.0..360.0).contains(&creature_yaw(-0.001)));
+        for yaw in [0.0, 45.0, 180.0, 359.0] {
+            let back = creature_yaw(creature_alpha(yaw));
+            assert!((back - yaw).abs() < 1e-3, "{yaw}: {back}");
+        }
+        // A creature and the hunter facing the same way differ by a quarter.
+        let alpha = 0.7f32;
+        let d = (creature_yaw(alpha) - hunter_yaw(alpha)).rem_euclid(360.0);
+        assert!((d - 90.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_pitch_is_flipped_so_up_is_positive() {
+        // `beta` positive looks down: shared pitch is negative.
+        assert!((hunter_pitch(0.5) + 0.5f64.to_degrees()).abs() < 1e-4);
+        assert_eq!(hunter_pitch(0.0), 0.0);
+        for pitch in [-60.0, -1.0, 0.0, 30.0, 85.0] {
+            let back = hunter_pitch(hunter_beta(pitch));
+            assert!((back - pitch).abs() < 1e-3, "{pitch}: {back}");
+        }
+        assert!(hunter_beta(10.0) < 0.0);
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl Host for HuntHost<'_> {
             pos: shared([p.x, p.y, p.z]),
             eye: shared(p.eye()),
             yaw: hunter_yaw(p.alpha),
-            pitch: -f64::from(p.beta).to_degrees(),
+            pitch: hunter_pitch(p.beta),
             health: f64::from(h.health) / 1000.0,
             max_health: f64::from(h.rules.max_health) / 1000.0,
             alive: h.health > 0 && h.death.is_none(),
@@ -95,7 +95,7 @@ impl Host for HuntHost<'_> {
                 p.y = y.map_or_else(|| self.area.land_height(px, pz), |y| y as f32);
             }
             PlayerChange::Yaw(yaw) => p.alpha = hunter_alpha(yaw),
-            PlayerChange::Pitch(pitch) => p.beta = -(pitch.to_radians() as f32),
+            PlayerChange::Pitch(pitch) => p.beta = hunter_beta(pitch),
             PlayerChange::Health(health) => {
                 let full = self.hunt.rules.max_health.max(1);
                 self.hunt.health = ((health * 1000.0) as i32).clamp(1, full);
@@ -146,8 +146,8 @@ impl Host for HuntHost<'_> {
         let index = self
             .hunt
             .add_character(self.area, species, px, pz, yaw.to_radians() as f32)?;
-        *self.next_id = self.hunt.herd.next_uid;
-        let id = self.hunt.herd.chars[index].uid;
+        *self.next_id = self.hunt.herd.last_uid();
+        let id = self.hunt.herd.chars[index].uid();
         self.census.alive.insert(id, true);
         Some(id)
     }
@@ -243,7 +243,7 @@ impl Host for HuntHost<'_> {
                 ];
             }
             CreatureChange::Yaw(yaw) => {
-                c.alpha = yaw.to_radians() as f32;
+                c.alpha = creature_alpha(yaw);
                 c.tgalpha = c.alpha;
                 c.lookx = c.alpha.cos();
                 c.lookz = c.alpha.sin();
@@ -396,7 +396,7 @@ impl Host for HuntHost<'_> {
                 carrying: ship
                     .cindex
                     .and_then(|i| h.herd.chars.get(i))
-                    .map(|c| c.uid)
+                    .map(|c| c.uid())
                     .filter(|&u| u != 0),
                 queue: ship.tasks.len() as i64,
                 pos: shared(ship.pos),
@@ -647,7 +647,7 @@ impl Host for HuntHost<'_> {
             Hit::Model => ("object", None),
             Hit::Character { index, .. } => (
                 "creature",
-                herd.chars.get(index).map(|c| c.uid).filter(|&u| u != 0),
+                herd.chars.get(index).map(|c| c.uid()).filter(|&u| u != 0),
             ),
         };
         Some(TraceHit {

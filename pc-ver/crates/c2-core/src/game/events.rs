@@ -22,11 +22,13 @@ pub enum GameEvent {
     Collect(usize),
     Player(PlayerEvent),
     Dino(DinoEvent),
-    /// A round hit puppet `index` (a character another machine drives): no
-    /// damage was done here; `damage` is what a hit of its weapon does
-    /// (`mortal`: a deadly spot), for the one whose simulation owns it.
+    /// A round hit the puppet numbered `uid` ([`crate::dino::Character::uid`];
+    /// a character another machine drives): no damage was done here;
+    /// `damage` is what a hit of its weapon does (`mortal`: a deadly spot),
+    /// for the one whose simulation owns it. A number, not a herd index,
+    /// because a removal later in the same tick moves the indices.
     PuppetHit {
-        index: usize,
+        uid: u32,
         weapon: usize,
         damage: f32,
         mortal: bool,

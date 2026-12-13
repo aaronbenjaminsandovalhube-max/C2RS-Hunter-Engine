@@ -92,6 +92,7 @@ pub(crate) use place::Habitat;
 pub use place::PlaceOptions;
 pub use small::SmallParams;
 pub use species::{anim, index_named, stock_ai, DinoInfo, KillCamera, Species, Tuning};
+pub use uid::{is_puppet_uid, Uid, PUPPET_UID};
 
 /// `PMORPHTIME`: ms over which a previous animation blends out.
 pub const PMORPH_TIME: i32 = 256;
@@ -248,8 +249,11 @@ pub struct Character {
     /// The herd's number for this character, 0 = none issued yet
     /// ([`Herd::uid_of`], [`Herd::assign_uids`]); stable while it lives,
     /// whatever is removed before it. Script mods (c2-pc's `lua` feature)
-    /// know creatures by it; the simulation never reads it.
-    pub uid: u32,
+    /// know creatures by it; the simulation never reads it. A puppet's is
+    /// in the puppets' namespace ([`Herd::set_puppet_uid`]). Read it with
+    /// [`Character::uid`]; only the herd can issue one ([`uid::Uid`] cannot
+    /// be built outside it).
+    pub uid: uid::Uid,
     /// Another machine's simulation drives it (a multiplayer session): its
     /// pose and health are set from outside and the AI never steps it. It
     /// makes no random draw, is never re-placed, replaced or capped, and a

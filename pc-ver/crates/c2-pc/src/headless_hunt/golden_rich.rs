@@ -19,6 +19,7 @@ use std::path::Path;
 
 use c2_core::dino::{ai, Character, PUPPET_UID};
 use c2_core::game::{GameEvent, HuntInput};
+use c2_core::player::Controls;
 use c2_core::rng::MsRand;
 use c2_core::scenario::{state_hash, TICK_MS};
 use c2_formats::car::{Animation, Car};
@@ -92,6 +93,7 @@ const WORLD: &str = "area area1\nzone all polygon 0 0 1024 0 1024 1024 0 1024\ne
 /// The synthetic hunt with three species (the plant eater, a raptor made
 /// from it and a third no real animal has), every optional system on and
 /// two raptors near the hunter.
+#[allow(clippy::field_reassign_with_default)]
 fn build(game: &Path, seed: u32) -> HeadlessHunt {
     use c2_core::dino::{aware, behave, herding, predation, trust};
     let mut h = HeadlessHunt::load(game, seed).unwrap();
@@ -128,6 +130,7 @@ fn build(game: &Path, seed: u32) -> HeadlessHunt {
     );
     hunt.opts.distant_every = 2;
     hunt.opts.afraid_every = 2;
+    // Its other fields are the game's own (private), so it is not built whole.
     let mut roam = c2_core::game::AquaticRoam::default();
     roam.kinds = vec![(2, 1)];
     hunt.aquatic = Some(roam);
@@ -176,15 +179,20 @@ fn add_puppets(h: &mut HeadlessHunt, which: Puppets) {
 /// The scripted input of `tick`: draw the weapon, fire the pistol dry,
 /// call now and then, walk and turn later.
 fn input(tick: u32) -> HuntInput {
-    let mut i = HuntInput::default();
-    i.toggle_weapon = tick == 5;
-    i.fire = (100..700).contains(&tick) && tick % 40 < 2;
-    i.fire |= (KNIFE_FROM..KNIFE_FROM + 400).contains(&tick) && tick % 60 < 2;
-    i.call = tick % 400 == 250;
-    i.change_call = tick == 2000;
-    i.controls.forward = tick >= 1500 && tick % 900 < 700;
-    i.controls.turn_left = tick >= 1600 && tick % 300 < 60;
-    i
+    let fire = ((100..700).contains(&tick) && tick % 40 < 2)
+        || ((KNIFE_FROM..KNIFE_FROM + 400).contains(&tick) && tick % 60 < 2);
+    HuntInput {
+        toggle_weapon: tick == 5,
+        fire,
+        call: tick % 400 == 250,
+        change_call: tick == 2000,
+        controls: Controls {
+            forward: tick >= 1500 && tick % 900 < 700,
+            turn_left: tick >= 1600 && tick % 300 < 60,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 struct Outcome {

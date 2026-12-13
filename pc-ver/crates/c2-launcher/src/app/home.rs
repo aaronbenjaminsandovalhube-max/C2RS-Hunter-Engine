@@ -360,31 +360,24 @@ impl Launcher {
         }
     }
 
-    /// Import recipe: a shared recipe copied into the recipes folder (under
-    /// a free name), with its patches and base game hash list.
+    /// Import recipe: asks for a recipe file (answered by `import_recipe_from`).
     fn import_recipe(&mut self) {
-        let Some(from) = crate::pick::FileDialog::new()
-            .add_filter("Recipe", &["toml"])
-            .pick_file()
-        else {
-            return;
-        };
+        crate::pick::ask(
+            crate::pick::Intent::ImportRecipe,
+            crate::pick::Spec::new(crate::pick::Want::File).filter("Recipe", &["toml"]),
+        );
+    }
+
+    /// A shared recipe copied into the recipes folder (under a free name),
+    /// with its patches and base game hash list.
+    pub(super) fn import_recipe_from(&mut self, from: &Path) {
         let dir = crate::config::recipes_dir();
-        let stem = from
-            .file_stem()
-            .map_or("recipe".into(), |s| s.to_string_lossy().into_owned());
-        let to = (1..)
-            .map(|n| match n {
-                1 => dir.join(format!("{stem}.toml")),
-                n => dir.join(format!("{stem}-{n}.toml")),
-            })
-            .find(|p| !p.exists())
-            .unwrap_or_else(|| dir.join("imported.toml"));
-        self.ui.note = Some(match copy_recipe(&from, &to, CopyMode::New) {
+        let to = free_recipe_name(&dir, from);
+        self.ui.note = Some(match copy_recipe(from, &to, CopyMode::New) {
             Ok(()) => {
                 self.ui.instances.refresh(&self.cfg);
                 // A weapon hands file shared with it: previewed.
-                self.offer_hands(&from, &to);
+                self.offer_hands(from, &to);
                 // Advanced rules in it: shown, to keep or take out.
                 if Recipe::load(&to)
                     .is_ok_and(|r| !c2_mods::classic::advanced_summary(&r).is_empty())
@@ -399,20 +392,36 @@ impl Launcher {
                     theme::text(),
                 )
             }
-            Err(e) => (format!("Not imported: {e}"), theme::red()),
+            Err(e) => (
+                format!("Not imported ({}): {e}", from.display()),
+                theme::red(),
+            ),
         });
     }
 
-    /// Export: the recipe written where the player picks, to share.
+    /// Export: the recipe written where the player picks, to share. The
+    /// phone has no save dialog: it writes into its export folder.
     fn export_recipe(&mut self, from: &Path) {
         let name = from.file_name().map(|n| n.to_string_lossy().into_owned());
-        let mut d = crate::pick::FileDialog::new().add_filter("Recipe", &["toml"]);
-        if let Some(n) = name {
-            d = d.set_file_name(n);
-        }
-        let Some(to) = d.save_file() else {
-            return;
+        #[cfg(target_os = "android")]
+        let to = {
+            let dir = crate::chooser::files_dir().join("c2rs/export");
+            let _ = std::fs::create_dir_all(&dir);
+            free_recipe_name(&dir, from)
         };
+        #[cfg(not(target_os = "android"))]
+        let to = {
+            let mut d = crate::pick::FileDialog::new().add_filter("Recipe", &["toml"]);
+            if let Some(n) = name {
+                d = d.set_file_name(n);
+            }
+            let Some(to) = d.save_file() else {
+                return;
+            };
+            to
+        };
+        #[cfg(target_os = "android")]
+        let _ = name;
         if to == from {
             return;
         }
@@ -448,3 +457,42 @@ impl Launcher {
 }
 
 use c2_mods::recipe::Recipe;
+
+/// `dir/<stem>.toml`, or `<stem>-2.toml` and on when that is taken.
+pub(super) fn free_recipe_name(dir: &Path, from: &Path) -> PathBuf {
+    let stem = from
+        .file_stem()
+        .map_or("recipe".into(), |s| s.to_string_lossy().into_owned());
+    (1..)
+        .map(|n| match n {
+            1 => dir.join(format!("{stem}.toml")),
+            n => dir.join(format!("{stem}-{n}.toml")),
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| dir.join("imported.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_take_a_free_name() {
+        let d = std::env::temp_dir().join(format!("c2-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let from = Path::new("/somewhere/shared.toml");
+        assert_eq!(free_recipe_name(&d, from), d.join("shared.toml"));
+        std::fs::write(d.join("shared.toml"), "x").unwrap();
+        assert_eq!(free_recipe_name(&d, from), d.join("shared-2.toml"));
+        std::fs::write(d.join("shared-2.toml"), "x").unwrap();
+        assert_eq!(free_recipe_name(&d, from), d.join("shared-3.toml"));
+        // A recipe that isn't one is refused with a reason, and nothing is written.
+        let bad = d.join("bad.toml");
+        std::fs::write(&bad, "this is [not toml").unwrap();
+        let to = d.join("out.toml");
+        assert!(copy_recipe(&bad, &to, CopyMode::New).is_err());
+        assert!(!to.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

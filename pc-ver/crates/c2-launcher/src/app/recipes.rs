@@ -240,12 +240,10 @@ impl Launcher {
                 }
             }
             crate::recipe_page::Ask::ChooseApk => {
-                if let Some(apk) = crate::pick::FileDialog::new()
-                    .add_filter("Android app", &["apk"])
-                    .pick_file()
-                {
-                    self.base_from_apk(apk, true);
-                }
+                crate::pick::ask(
+                    crate::pick::Intent::BaseApk,
+                    crate::pick::Spec::new(crate::pick::Want::File).filter("Android app", &["apk"]),
+                );
             }
         }
         if edit {

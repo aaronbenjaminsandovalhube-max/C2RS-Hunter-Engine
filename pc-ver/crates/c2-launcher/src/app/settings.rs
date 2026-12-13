@@ -145,9 +145,10 @@ impl Launcher {
             }
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
-                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
-                        changed = self.cfg.add_search_dir(p);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::Downloads,
+                        crate::pick::Spec::new(crate::pick::Want::Folder),
+                    );
                 }
                 if !self.cfg.mod_dirs.is_empty() && ui.button("Reset").clicked() {
                     self.cfg.mod_dirs.clear();

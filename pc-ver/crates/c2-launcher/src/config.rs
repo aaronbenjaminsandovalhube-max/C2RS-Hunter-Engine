@@ -453,6 +453,21 @@ pub fn recipes_dir() -> PathBuf {
         .unwrap_or_else(|| exe_dir.join("recipes"))
 }
 
+/// The folders looked in when none are set: `top`'s source, add-on and mod
+/// folders, and on a phone (`files`: the app's files folder) the folders its
+/// player copies into over USB. Only those that exist.
+fn default_search_dirs(top: &Path, files: Option<&Path>) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = ["source", "source/mods", "addons", "mods"]
+        .iter()
+        .map(|d| top.join(d))
+        .collect();
+    if let Some(f) = files {
+        v.extend(["c2rs/import", "game", "addons"].iter().map(|d| f.join(d)));
+    }
+    v.retain(|d| d.is_dir());
+    v
+}
+
 impl Config {
     /// The add-ons to load, in order: a folder of add-ons (dropped as one)
     /// is its add-ons (`c2_mods::expand_addons`).
@@ -490,11 +505,8 @@ impl Config {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default();
-        ["source", "source/mods", "addons", "mods"]
-            .iter()
-            .map(|d| top.join(d))
-            .filter(|d| d.is_dir())
-            .collect()
+        let files = cfg!(target_os = "android").then(crate::chooser::files_dir);
+        default_search_dirs(&top, files.as_deref())
     }
 
     /// The folders last given for the recipe at `path`.
@@ -988,5 +1000,25 @@ mod tests {
         assert_eq!(old.look, Look::Dhc);
         let legacy: Config = toml::from_str("look = \"legacy\"").expect("legacy look");
         assert_eq!(legacy.look, Look::Legacy);
+    }
+
+    #[test]
+    fn search_dirs_add_the_phone_folders_that_exist() {
+        let t = std::env::temp_dir().join(format!("c2-searchdirs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let (top, files) = (t.join("c2rs"), t.join("files"));
+        std::fs::create_dir_all(top.join("mods")).unwrap();
+        std::fs::create_dir_all(files.join("c2rs/import")).unwrap();
+        std::fs::create_dir_all(files.join("addons")).unwrap();
+        assert_eq!(default_search_dirs(&top, None), [top.join("mods")]);
+        assert_eq!(
+            default_search_dirs(&top, Some(&files)),
+            [
+                top.join("mods"),
+                files.join("c2rs/import"),
+                files.join("addons")
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

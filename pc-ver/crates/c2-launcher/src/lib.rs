@@ -9,6 +9,8 @@ mod android;
 mod app;
 mod balance;
 mod benchmark;
+mod browser;
+mod chooser;
 mod cia;
 mod config;
 mod console;

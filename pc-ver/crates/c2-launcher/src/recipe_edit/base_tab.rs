@@ -59,9 +59,10 @@ impl Editor {
             help(ui, crate::touch::BASE_GAME_HELP.get());
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Choose game folder...").clicked() {
-                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
-                        self.set_game(p);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::BaseFolder,
+                        crate::pick::Spec::new(crate::pick::Want::Folder),
+                    );
                 }
                 if ui
                     .add_enabled(!busy, egui::Button::new(crate::touch::APK_BUTTON.get()))

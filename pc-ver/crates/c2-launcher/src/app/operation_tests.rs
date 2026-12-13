@@ -24,6 +24,7 @@ pub(super) fn launcher() -> Launcher {
             adb_confirm: false,
             engine_confirm: None,
             apk_ui_for: None,
+            chooser: None,
             storage: Default::default(),
             lan: Default::default(),
         },

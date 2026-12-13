@@ -34,6 +34,7 @@ mod lan;
 mod menu;
 mod new_instance;
 mod phone;
+mod picks;
 mod play;
 mod recipes;
 mod screen;
@@ -118,6 +119,8 @@ struct View {
     engine_confirm: Option<PathBuf>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
+    /// The phone's file chooser, while it is open (never on desktop).
+    chooser: Option<crate::chooser::Chooser>,
     storage: storage::Storage,
     /// Sending console builds over the local network; off at start.
     lan: crate::lan::Share,
@@ -312,6 +315,7 @@ impl Launcher {
             adb_confirm: false,
             engine_confirm: None,
             apk_ui_for: None,
+            chooser: None,
             storage: Default::default(),
             lan: Default::default(),
         };
@@ -592,7 +596,10 @@ impl eframe::App for Launcher {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.close_window();
         }
+        crate::pick::set_context(&ctx);
         self.poll_job();
+        self.open_chooser();
+        self.handle_picks();
         self.dropped(dropped);
         self.fix_step();
         self.lan_follow_outputs();
@@ -695,6 +702,10 @@ impl eframe::App for Launcher {
             .is_some_and(|e| e.reading() || e.working());
         let enabled = !self.busy() || editor_job;
         egui::CentralPanel::default().show(ui, |ui| {
+            if self.ui.chooser.is_some() {
+                self.chooser_page(ui);
+                return;
+            }
             // The hands editor fills the page and scrolls its own lists.
             if self.ui.tab == Tab::Hands {
                 ui.add_enabled_ui(enabled, |ui| self.page(ui));

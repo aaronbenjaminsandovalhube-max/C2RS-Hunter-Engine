@@ -169,17 +169,19 @@ impl Editor {
             move_add_on(&mut self.recipe, &id, by);
         }
         if let Some(id) = browse {
-            if let Some(dir) = crate::pick::FileDialog::new().pick_folder() {
-                self.draft.folders.insert(id, dir);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::EntryFolder(id),
+                crate::pick::Spec::new(crate::pick::Want::Folder),
+            );
         }
         if choose {
             self.open_reuse(kind);
         }
         if add {
-            if let Some(dirs) = crate::pick::FileDialog::new().pick_folders() {
-                self.queue_pins(kind, dirs);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::Pins(kind),
+                crate::pick::Spec::new(crate::pick::Want::Folders),
+            );
         }
     }
 }

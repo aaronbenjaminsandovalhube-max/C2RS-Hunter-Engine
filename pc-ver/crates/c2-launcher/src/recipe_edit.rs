@@ -348,6 +348,25 @@ impl Editor {
         self.extras.refresh_list();
     }
 
+    /// An answer to one of the editor's pick requests.
+    pub fn picked(&mut self, intent: crate::pick::Intent, mut paths: Vec<PathBuf>) {
+        use crate::pick::Intent;
+        match intent {
+            Intent::BaseFolder => {
+                if let Some(p) = paths.pop() {
+                    self.set_game(p);
+                }
+            }
+            Intent::Pins(kind) => self.queue_pins(kind, paths),
+            Intent::EntryFolder(id) => {
+                if let Some(dir) = paths.pop() {
+                    self.draft.folders.insert(id, dir);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Folders to pin as `kind` entries, one after another.
     pub fn queue_pins(&mut self, kind: Kind, dirs: Vec<PathBuf>) {
         self.queue.extend(dirs.into_iter().map(|d| (kind, d)));

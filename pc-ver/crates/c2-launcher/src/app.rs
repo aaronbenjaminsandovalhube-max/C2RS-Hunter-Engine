@@ -191,7 +191,7 @@ fn art_picker(
             None => help(ui, "from the game's menu picture"),
         }
         if ui.button("Browse...").clicked() {
-            if let Some(p) = rfd::FileDialog::new()
+            if let Some(p) = crate::pick::FileDialog::new()
                 .add_filter(label, &["png"])
                 .pick_file()
             {

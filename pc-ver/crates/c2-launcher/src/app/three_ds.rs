@@ -41,7 +41,7 @@ impl Launcher {
                     .map_or("not set".to_string(), |p| p.display().to_string());
                 ui.label(RichText::new(shown).color(theme::path()));
                 if ui.button("Browse...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         t.out = Some(p);
                         changed = true;
                     }
@@ -238,7 +238,7 @@ impl Launcher {
                     }
                     if ui.button("Browse...").clicked() {
                         if let Some(p) =
-                            rfd::FileDialog::new().add_filter(label, filter).pick_file()
+                            crate::pick::FileDialog::new().add_filter(label, filter).pick_file()
                         {
                             *slot = Some(p);
                             changed = true;

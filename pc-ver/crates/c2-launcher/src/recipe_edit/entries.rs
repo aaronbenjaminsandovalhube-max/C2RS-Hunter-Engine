@@ -166,7 +166,7 @@ impl Editor {
             move_add_on(&mut self.recipe, &id, by);
         }
         if let Some(id) = browse {
-            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+            if let Some(dir) = crate::pick::FileDialog::new().pick_folder() {
                 self.draft.folders.insert(id, dir);
             }
         }
@@ -174,7 +174,7 @@ impl Editor {
             self.open_reuse(kind);
         }
         if add {
-            if let Some(dirs) = rfd::FileDialog::new().pick_folders() {
+            if let Some(dirs) = crate::pick::FileDialog::new().pick_folders() {
                 self.queue_pins(kind, dirs);
             }
         }

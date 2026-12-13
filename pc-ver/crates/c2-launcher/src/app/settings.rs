@@ -49,7 +49,7 @@ impl Launcher {
                     });
                 ui.label(RichText::new(shown).color(theme::path()));
                 if ui.button("Browse...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         self.cfg.tools = Some(p);
                         self.save();
                     }
@@ -141,7 +141,7 @@ impl Launcher {
             }
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         changed = self.cfg.add_search_dir(p);
                     }
                 }

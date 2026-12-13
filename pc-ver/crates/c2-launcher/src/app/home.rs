@@ -324,7 +324,7 @@ impl Launcher {
     /// Import recipe: a shared recipe copied into the recipes folder (under
     /// a free name), with its patches and base game hash list.
     fn import_recipe(&mut self) {
-        let Some(from) = rfd::FileDialog::new()
+        let Some(from) = crate::pick::FileDialog::new()
             .add_filter("Recipe", &["toml"])
             .pick_file()
         else {
@@ -367,7 +367,7 @@ impl Launcher {
     /// Export: the recipe written where the player picks, to share.
     fn export_recipe(&mut self, from: &Path) {
         let name = from.file_name().map(|n| n.to_string_lossy().into_owned());
-        let mut d = rfd::FileDialog::new().add_filter("Recipe", &["toml"]);
+        let mut d = crate::pick::FileDialog::new().add_filter("Recipe", &["toml"]);
         if let Some(n) = name {
             d = d.set_file_name(n);
         }

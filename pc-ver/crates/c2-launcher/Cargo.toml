@@ -15,8 +15,6 @@ c2-core = { workspace = true, features = ["lan"] }
 c2-formats = { workspace = true, features = ["lan"] }
 c2-vfs.workspace = true
 c2-mods.workspace = true
-eframe.workspace = true
-rfd.workspace = true
 serde.workspace = true
 toml.workspace = true
 zip.workspace = true
@@ -27,3 +25,15 @@ flate2 = "1.1"
 sha2.workspace = true
 getrandom = "0.4"
 if-addrs = "0.16"
+
+# The system file dialogs; Android has none (`src/pick.rs`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe.workspace = true
+rfd.workspace = true
+
+# eframe's Android backend: the same NativeActivity glue the game app uses.
+# Its defaults are left out: `accesskit` needs the GameActivity backend, and
+# the X11 and Wayland features are for desktops. Keep the version equal to the
+# workspace's `eframe`.
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["android-native-activity", "default_fonts", "wgpu"] }

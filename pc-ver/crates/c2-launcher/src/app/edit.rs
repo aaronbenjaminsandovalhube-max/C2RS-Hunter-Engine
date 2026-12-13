@@ -141,7 +141,7 @@ impl Launcher {
                     self.save();
                 }
                 if let BaseAsk::ChooseApk = ask {
-                    if let Some(apk) = rfd::FileDialog::new()
+                    if let Some(apk) = crate::pick::FileDialog::new()
                         .add_filter("Android app", &["apk"])
                         .pick_file()
                     {
@@ -225,7 +225,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    if let Some(p) = rfd::FileDialog::new()
+                    if let Some(p) = crate::pick::FileDialog::new()
                         .add_filter("Android app", &["apk"])
                         .pick_file()
                     {
@@ -240,7 +240,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    let mut d = rfd::FileDialog::new();
+                    let mut d = crate::pick::FileDialog::new();
                     if let Some(s) = &self.cfg.ice_age {
                         d = d.set_directory(s);
                     }

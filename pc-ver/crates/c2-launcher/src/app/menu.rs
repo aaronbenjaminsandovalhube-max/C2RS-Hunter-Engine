@@ -253,7 +253,7 @@ impl Launcher {
                 .is_some_and(|p| describe_game(p).is_some());
             ui.label(RichText::new(shown).color(if ok { theme::path() } else { theme::red() }));
             if ui.button("Browse...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                     self.cfg.ice_age = Some(p);
                     changed = true;
                 }

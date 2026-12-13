@@ -18,6 +18,7 @@ mod hands;
 mod instances;
 mod jobs;
 mod lan;
+mod pick;
 mod publish;
 mod recipe_edit;
 mod recipe_page;

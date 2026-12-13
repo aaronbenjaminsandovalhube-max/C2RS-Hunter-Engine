@@ -78,7 +78,7 @@ impl Launcher {
         }
         let dir = crate::config::recipes_dir();
         let _ = std::fs::create_dir_all(&dir);
-        let Some(out) = rfd::FileDialog::new()
+        let Some(out) = crate::pick::FileDialog::new()
             .set_directory(&dir)
             .set_file_name("my-instance.toml")
             .add_filter("Recipe", &["toml"])
@@ -240,7 +240,7 @@ impl Launcher {
                 }
             }
             crate::recipe_page::Ask::ChooseApk => {
-                if let Some(apk) = rfd::FileDialog::new()
+                if let Some(apk) = crate::pick::FileDialog::new()
                     .add_filter("Android app", &["apk"])
                     .pick_file()
                 {

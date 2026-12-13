@@ -48,7 +48,7 @@ impl Editor {
             );
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Choose game folder...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         self.set_game(p);
                     }
                 }

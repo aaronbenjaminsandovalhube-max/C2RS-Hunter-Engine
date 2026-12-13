@@ -408,7 +408,7 @@ impl Page {
             );
             ui.horizontal(|ui| {
                 if ui.button("Add a mod folder...").clicked() {
-                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                         *ask = Ask::AddSearchDir(d);
                     }
                 }
@@ -533,7 +533,7 @@ impl Page {
             });
         });
         if pick_game {
-            if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                 // The game folder in it (a download's parent picked).
                 self.game = Some(crate::config::game_root(&p));
                 self.check_base(game_dirs.to_vec());
@@ -542,7 +542,7 @@ impl Page {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button("Look in a downloads folder...").clicked() {
-                if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                     self.scan(vec![d]);
                 }
             }
@@ -609,7 +609,7 @@ impl Page {
             });
         }
         if let Some(i) = browse {
-            if let Some(d) = rfd::FileDialog::new().pick_folder() {
+            if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                 self.check_row(i, d);
             }
         }

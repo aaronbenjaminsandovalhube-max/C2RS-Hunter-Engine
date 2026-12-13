@@ -237,12 +237,12 @@ pub fn scan(dir: &Path) -> Vec<Scanned> {
         .filter_map(|(_, m)| m.as_ref().ok().cloned())
         .collect();
     let mut problems = problems(&mods).into_iter();
-    // Folders that do not read: one named like a required mod is that mod,
+    // Folders that do not read: one whose id is a required mod's is that mod,
     // which does not load, not a missing one (the game never sees it).
     let unread: Vec<String> = read
         .iter()
         .filter(|(_, m)| m.is_err())
-        .filter_map(|(d, _)| Some(d.file_name()?.to_string_lossy().into_owned()))
+        .filter_map(|(d, _)| mod_id(&d.file_name()?.to_string_lossy()))
         .collect();
     read.into_iter()
         .map(|(dir, m)| match m {
@@ -265,6 +265,8 @@ pub fn scan(dir: &Path) -> Vec<Scanned> {
 
 /// `why`, with "which is missing" made "which does not load" when the
 /// required mod's folder is among `unread` (it is there but does not read).
+/// `unread` holds mod ids. This re-matches the exact text [`problem`] gives
+/// ("which is missing"): rewording that message must update it here too.
 fn unread_dep(m: &ScriptMod, unread: &[String], why: String) -> String {
     for dep in &m.requires {
         if why == format!("needs the mod {dep}, which is missing")

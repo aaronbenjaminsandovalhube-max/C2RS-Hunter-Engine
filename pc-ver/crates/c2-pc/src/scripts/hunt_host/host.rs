@@ -142,12 +142,12 @@ impl Host for HuntHost<'_> {
 
     fn spawn(&mut self, species: usize, x: f64, z: f64, yaw: f64) -> Option<u32> {
         let (px, pz) = local(x, z);
+        seed_uids(&mut self.hunt.herd, *self.next_id);
         let index = self
             .hunt
             .add_character(self.area, species, px, pz, yaw.to_radians() as f32)?;
-        *self.next_id += 1;
-        let id = *self.next_id;
-        self.hunt.herd.chars[index].uid = id;
+        *self.next_id = self.hunt.herd.next_uid;
+        let id = self.hunt.herd.chars[index].uid;
         self.census.alive.insert(id, true);
         Some(id)
     }

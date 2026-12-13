@@ -67,6 +67,7 @@ mod species;
 mod tests;
 mod trex;
 pub mod trust;
+mod uid;
 pub mod variants;
 
 use crate::area::Area;
@@ -244,9 +245,10 @@ pub struct Character {
     /// Predation (a setting, [`predation`]): its goal, and as a body,
     /// whether an animal killed or ate from it.
     pub predation: predation::Track,
-    /// A frontend's number for this character, 0 = none given yet. Script
-    /// mods (c2-pc's `lua` feature) know creatures by it; the simulation
-    /// never reads it.
+    /// The herd's number for this character, 0 = none issued yet
+    /// ([`Herd::uid_of`], [`Herd::assign_uids`]); stable while it lives,
+    /// whatever is removed before it. Script mods (c2-pc's `lua` feature)
+    /// know creatures by it; the simulation never reads it.
     pub uid: u32,
     /// Another machine's simulation drives it (a multiplayer session): its
     /// pose and health are set from outside and the AI never steps it. It

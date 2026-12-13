@@ -83,6 +83,8 @@ pub struct Herd {
     /// draws of registry groups, apart from the main sequence so placement
     /// is the same with or without them. Set from the hunt's seed.
     pub skin_rng: Option<crate::rng::MsRand>,
+    /// The last [`Character::uid`] issued ([`Herd::new_uid`]).
+    pub next_uid: u32,
 }
 
 impl Herd {

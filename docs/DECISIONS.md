@@ -10955,3 +10955,12 @@ Multiplayer plays C2RS with the shared network library's protocol. This entry re
 - **A hit becomes an event:** a round that hits a puppet adds `GameEvent::PuppetHit { index, weapon, damage, mortal, dart }` after the impact effects, and changes nothing else (no health, tally, score, hook or random draw). `damage` includes the classic survival multiplier, so the machine that owns the animal applies the same hit.
 - **Left for later phases:** other characters may still pick a puppet as prey, and the single `Ctx::hunter` is still the only hunter the AI reads (P7).
 - **Cost:** one `bool` per character and one branch per character per tick; the consoles compile it and do the same work otherwise (an old-3DS frame-rate spot check is pending).
+
+## 2026-12-13 - Multiplayer P3: character numbers issued by the herd
+
+`Character::uid` is now issued by the herd (`dino/uid.rs`), not by the scripts' host: `Herd::next_uid` is a counter that only goes up, `Herd::uid_of(index)` numbers one character on request, `Herd::assign_uids` numbers every character that has none and renumbers a later holder of a number (a clone), and `Herd::index_of_uid` finds a character by number.
+
+- **Stable:** a number is never given twice in a herd and a removal changes no other character's number, so a session can name a character by it where its index moves. The simulation never reads it, and no hunt issues one unless a frontend asks: single-player play does no extra work, and the state hash does not include it.
+- **Added characters are numbered by the core:** `Hunt::add_character` gives the new character its number.
+- **Script mods keep their numbers:** the scripts' host seeds the herd's counter from its own (`seed_uids`) before it issues one and takes the counter back after, so the numbers continue from hunt to hunt as before ("never reused in a run"). The census, `uid` and `spawn` of the host use the herd's calls; the order and values of the numbers are the ones the host gave.
+- **A body that is replaced** (`respawn_kills`) is a new `Character` with no number, so it gets a new one, as before.

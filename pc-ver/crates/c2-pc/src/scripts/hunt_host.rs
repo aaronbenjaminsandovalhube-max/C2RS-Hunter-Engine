@@ -170,6 +170,12 @@ fn avg_scale(s: &Species) -> f32 {
     (s.info.scale0 as f32 + s.info.scale_a.max(0) as f32 / 2.0) / 1000.0
 }
 
+/// The herd's numbers continue after the last the scripts saw (`last`: they
+/// never repeat in a run, across hunts either).
+pub(super) fn seed_uids(herd: &mut c2_core::dino::Herd, last: u32) {
+    herd.next_uid = herd.next_uid.max(last);
+}
+
 /// Creatures added and deaths since the last look, as the scripts number
 /// them (characters without a number get the next ones).
 pub(super) fn census(
@@ -185,15 +191,13 @@ pub(super) fn census(
             _ => None,
         })
         .collect();
-    let mut seen = HashSet::new();
+    seed_uids(&mut hunt.herd, *next_id);
+    hunt.herd.assign_uids();
+    *next_id = hunt.herd.next_uid;
+    let seen: HashSet<u32> = hunt.herd.chars.iter().map(|c| c.uid).collect();
     let mut new = Vec::new();
     let mut died = Vec::new();
-    for (i, c) in hunt.herd.chars.iter_mut().enumerate() {
-        if c.uid == 0 || !seen.insert(c.uid) {
-            *next_id += 1;
-            c.uid = *next_id;
-            seen.insert(c.uid);
-        }
+    for (i, c) in hunt.herd.chars.iter().enumerate() {
         let alive = c.health > 0;
         // One a hook numbered during the tick is new too.
         let was = census.alive.insert(c.uid, alive);
@@ -249,12 +253,11 @@ impl HuntHost<'_> {
 
     /// Character `index`'s number, given now if it has none.
     fn uid(&mut self, index: usize) -> u32 {
-        let c = &mut self.hunt.herd.chars[index];
-        if c.uid == 0 {
-            *self.next_id += 1;
-            c.uid = *self.next_id;
-        }
-        c.uid
+        let herd = &mut self.hunt.herd;
+        seed_uids(herd, *self.next_id);
+        let uid = herd.uid_of(index);
+        *self.next_id = herd.next_uid;
+        uid
     }
 
     fn creature_at(&self, index: usize) -> Option<CreatureInfo> {

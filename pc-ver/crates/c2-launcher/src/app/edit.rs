@@ -309,12 +309,7 @@ impl Launcher {
             return;
         }
         if (save || exit && !cancel) && hands_unused {
-            self.ui.note = Some((
-                "Weapon hands changed in the editor and not saved were left out: press Save in \
-                 the editor to keep them."
-                    .into(),
-                theme::gold(),
-            ));
+            self.ui.note = Some((crate::touch::HANDS_UNSAVED.get().into(), theme::gold()));
         }
         if discard {
             self.discard_edit();

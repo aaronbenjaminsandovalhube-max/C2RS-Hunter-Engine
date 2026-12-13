@@ -12,12 +12,15 @@ impl Editor {
     pub fn addons_ui(&mut self, ui: &mut egui::Ui) {
         help(
             ui,
-            "Add-ons are new animals, maps and weapons loaded over the base game, in load order \
-             (later ones win where two change the same thing). Standalone games can be added \
-             too: their animals, maps and weapons are combined beside the base game, and \
-             \"Pick parts\" keeps only the ones you want. Drop folders on the window to add them \
-             as add-ons. Folders shown in red aren't there any more: Browse to the new one, or \
-             use Fix missing on the Instances page.",
+            &format!(
+                "Add-ons are new animals, maps and weapons loaded over the base game, in load \
+                 order (later ones win where two change the same thing). Standalone games can \
+                 be added too: their animals, maps and weapons are combined beside the base \
+                 game, and \"Pick parts\" keeps only the ones you want. {}Folders shown in red \
+                 aren't there any more: Browse to the new one, or use Fix missing on the \
+                 Instances page.",
+                crate::touch::ADDONS_DROP.get()
+            ),
         );
         ui.add_space(6.0);
         if self.draft.game.is_none() {

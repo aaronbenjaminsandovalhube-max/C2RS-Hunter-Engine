@@ -644,10 +644,7 @@ impl eframe::App for Launcher {
                 }
                 match self.job.current() {
                     Some(j) => log_panel(ui, j),
-                    None => help(
-                        ui,
-                        "Drop game folders, APKs or add-ons on an instance's Edit pages.",
-                    ),
+                    None => help(ui, crate::touch::FOOTER_HINT.get()),
                 }
             });
         if self.ui.tab.editing() {

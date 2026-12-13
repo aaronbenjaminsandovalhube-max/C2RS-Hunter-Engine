@@ -1,0 +1,171 @@
+//! Wording that depends on how the launcher is used: a pointer and keyboard
+//! on a PC, a touch screen in phone mode (`Mode::Phone`). Each text with a
+//! phone variant is a [`Text`] listed in [`ALL`], so the tests can check
+//! that none of them sends a phone user to a right click or a drop.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static PHONE: AtomicBool = AtomicBool::new(false);
+
+/// Called once at start-up: the launcher runs in phone mode.
+pub(crate) fn set_phone(on: bool) {
+    PHONE.store(on, Ordering::Relaxed);
+}
+
+/// Whether the launcher runs in phone mode.
+pub(crate) fn phone() -> bool {
+    PHONE.load(Ordering::Relaxed)
+}
+
+/// A text with its desktop and its touch wording.
+pub(crate) struct Text {
+    desktop: &'static str,
+    phone: &'static str,
+}
+
+impl Text {
+    /// The wording for how the launcher is used now.
+    pub(crate) fn get(&self) -> &'static str {
+        self.pick(phone())
+    }
+
+    fn pick(&self, phone: bool) -> &'static str {
+        if phone {
+            self.phone
+        } else {
+            self.desktop
+        }
+    }
+}
+
+pub(crate) const INSTANCES_HELP: Text = Text {
+    desktop: "Each instance is a whole game: a base game, its add-ons and its choices. Play it, \
+              build it for another platform, or use Options (or right click) to edit it.",
+    phone: "Each instance is a whole game: a base game, its add-ons and its choices. Tap Play \
+            to hunt it, or Options (or long-press the instance) to edit it.",
+};
+
+pub(crate) const FOOTER_HINT: Text = Text {
+    desktop: "Drop game folders, APKs or add-ons on an instance's Edit pages.",
+    phone: "Add a game folder or add-ons from an instance's Edit pages.",
+};
+
+pub(crate) const ADDONS_DROP: Text = Text {
+    desktop: "Drop folders on the window to add them as add-ons. ",
+    phone: "",
+};
+
+pub(crate) const ENTRY_FOLDERS: Text = Text {
+    desktop: "Browse, drop folders on the window, or look in a downloads folder.",
+    phone: "Browse, or look in a downloads folder.",
+};
+
+pub(crate) const APK_PICK_HELP: Text = Text {
+    desktop: "Your own copy of the Android game: the game is built from it into the data folder \
+              (or drop the APK on the window).",
+    phone: "Your own copy of the Android game: the game is built from it into the data folder.",
+};
+
+pub(crate) const BASE_GAME_HELP: Text = Text {
+    desktop: "The game this instance is built on: your Carnivores 2 folder (the one with \
+              HUNTDAT in it), a game built from your Android APK, or a standalone mod (a \
+              whole game made from Carnivores 2) used as the base game on its own. Drop a \
+              game folder or an APK on the window, or:",
+    phone: "The game this instance is built on: your Carnivores 2 folder (the one with \
+            HUNTDAT in it), a game built from your Android APK, or a standalone mod (a \
+            whole game made from Carnivores 2) used as the base game on its own. Choose \
+            one:",
+};
+
+pub(crate) const HANDS_UNSAVED: Text = Text {
+    desktop: "Weapon hands changed in the editor and not saved were left out: press Save in \
+              the editor to keep them.",
+    phone: "Weapon hands changed in the editor and not saved were left out: tap Save in \
+            the editor to keep them.",
+};
+
+pub(crate) const SCALE_HELP: Text = Text {
+    desktop: "Auto makes the launcher smaller when the window can't show a whole page (the \
+              Steam Deck, small screens). Under Steam's game mode or Big Picture it starts full \
+              screen (C2_LAUNCHER_FULLSCREEN=1 asks for that anywhere).",
+    phone: "Auto makes the launcher smaller when the screen can't show a whole page.",
+};
+
+/// Every text with a phone variant.
+#[cfg(test)]
+const ALL: &[&Text] = &[
+    &INSTANCES_HELP,
+    &FOOTER_HINT,
+    &ADDONS_DROP,
+    &ENTRY_FOLDERS,
+    &APK_PICK_HELP,
+    &BASE_GAME_HELP,
+    &HANDS_UNSAVED,
+    &SCALE_HELP,
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No phone text sends the user to a pointer, a keyboard or a drop.
+    #[test]
+    fn phone_texts_are_for_touch() {
+        let mut banned: Vec<String> = [
+            "click",
+            "right-click",
+            "right click",
+            "hover",
+            "drop ",
+            "drag",
+            "keyboard",
+            "mouse",
+            "ctrl",
+            "esc ",
+            "on the window",
+        ]
+        .map(String::from)
+        .into();
+        banned.extend((1..=12).map(|n| format!("f{n}")));
+        for t in ALL {
+            let low = t.phone.to_lowercase();
+            for b in &banned {
+                let word = b.starts_with('f') && b.len() <= 3;
+                let hit = if word {
+                    low.split(|c: char| !c.is_alphanumeric()).any(|w| w == b)
+                } else {
+                    low.contains(b.as_str())
+                };
+                assert!(!hit, "{b:?} in the phone text {:?}", t.phone);
+            }
+        }
+    }
+
+    /// The desktop wording is the one the launcher always had, and the
+    /// phone picks its own.
+    #[test]
+    fn desktop_wording_is_kept() {
+        assert_eq!(
+            FOOTER_HINT.pick(false),
+            "Drop game folders, APKs or add-ons on an instance's Edit pages."
+        );
+        assert!(INSTANCES_HELP
+            .pick(false)
+            .ends_with("(or right click) to edit it."));
+        assert!(ADDONS_DROP
+            .pick(false)
+            .starts_with("Drop folders on the window"));
+        assert!(ENTRY_FOLDERS
+            .pick(false)
+            .contains("drop folders on the window"));
+        assert!(APK_PICK_HELP
+            .pick(false)
+            .ends_with("(or drop the APK on the window)."));
+        assert!(BASE_GAME_HELP.pick(false).ends_with("on the window, or:"));
+        assert!(HANDS_UNSAVED.pick(false).contains("press Save"));
+        assert!(SCALE_HELP.pick(false).contains("Steam Deck"));
+        for t in ALL {
+            assert_ne!(t.pick(false), t.pick(true));
+        }
+    }
+}

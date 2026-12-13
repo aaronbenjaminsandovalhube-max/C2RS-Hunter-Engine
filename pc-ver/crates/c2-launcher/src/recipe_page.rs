@@ -464,10 +464,10 @@ impl Page {
         help(
             ui,
             &format!(
-                "{} — give each entry its folder: Browse, drop folders on the window, or look in \
-                 a downloads folder. Only the files the recipe lists are taken from each \
-                 folder; nothing else in it is used.",
-                self.path.display()
+                "{} — give each entry its folder: {} Only the files the recipe lists are taken \
+                 from each folder; nothing else in it is used.",
+                self.path.display(),
+                crate::touch::ENTRY_FOLDERS.get()
             ),
         );
         ui.add_space(4.0);
@@ -519,10 +519,7 @@ impl Page {
                 if self.is_apk_base()
                     && ui
                         .add_enabled(!busy, egui::Button::new("Choose the APK..."))
-                        .on_hover_text(
-                            "Your own copy of the Android game: the game is built from it into \
-                             the data folder (or drop the APK on the window).",
-                        )
+                        .on_hover_text(crate::touch::APK_PICK_HELP.get())
                         .clicked()
                 {
                     ask = Ask::ChooseApk;

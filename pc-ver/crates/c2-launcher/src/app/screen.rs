@@ -124,12 +124,7 @@ impl Launcher {
                     }
                 });
         });
-        help(
-            ui,
-            "Auto makes the launcher smaller when the window can't show a whole page (the \
-             Steam Deck, small screens). Under Steam's game mode or Big Picture it starts full \
-             screen (C2_LAUNCHER_FULLSCREEN=1 asks for that anywhere).",
-        );
+        help(ui, crate::touch::SCALE_HELP.get());
         changed
     }
 }

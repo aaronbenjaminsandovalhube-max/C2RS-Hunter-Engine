@@ -39,13 +39,7 @@ impl Editor {
         ui.add_space(6.0);
         panel(ui, |ui| {
             ui.label(RichText::new("Base game").color(theme::section()));
-            help(
-                ui,
-                "The game this instance is built on: your Carnivores 2 folder (the one with \
-                 HUNTDAT in it), a game built from your Android APK, or a standalone mod (a \
-                 whole game made from Carnivores 2) used as the base game on its own. Drop a \
-                 game folder or an APK on the window, or:",
-            );
+            help(ui, crate::touch::BASE_GAME_HELP.get());
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Choose game folder...").clicked() {
                     if let Some(p) = crate::pick::FileDialog::new().pick_folder() {

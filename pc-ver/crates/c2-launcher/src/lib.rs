@@ -27,6 +27,7 @@ mod safe_file;
 #[cfg(test)]
 mod source_strings;
 mod storage;
+mod touch;
 mod wiiu;
 mod windows;
 
@@ -470,6 +471,7 @@ pub fn run_android(app: android_activity::AndroidApp, host: phone::PhoneHost) ->
 }
 
 fn start(mode: Mode, options: eframe::NativeOptions) -> eframe::Result {
+    touch::set_phone(mode == Mode::Phone);
     let title = match mode {
         Mode::Full => "Carnivores 2 (Rust) - Launcher",
         Mode::ThreeDs => "Carnivores 2 (Rust) - 3DS Builder",

@@ -177,11 +177,7 @@ impl List {
             self.refresh(cfg);
         }
         let mut ask = Ask::Nothing;
-        help(
-            ui,
-            "Each instance is a whole game: a base game, its add-ons and its choices. Play it, \
-             build it for another platform, or use Options (or right click) to edit it.",
-        );
+        help(ui, crate::touch::INSTANCES_HELP.get());
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(!busy, egui::Button::new("Import recipe..."))
@@ -193,7 +189,8 @@ impl List {
             if ui.button("Refresh").clicked() {
                 self.refresh(cfg);
             }
-            if ui.button("Open the instances folder").clicked() {
+            // A phone has no file manager to show it in.
+            if !crate::touch::phone() && ui.button("Open the instances folder").clicked() {
                 let _ = std::fs::create_dir_all(&self.dir);
                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
                     "file://{}",

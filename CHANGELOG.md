@@ -4,6 +4,10 @@
 
 ### Added
 
+- Android: the launcher on the phone. The app's icon opens a touch launcher (instances, add-ons, Play, Get a
+  game from the PC) and starts the game as a second activity; each release attaches a signed
+  `c2rs-vX.Y.Z-arm64.apk`. No builds for other devices, VR or weapon hands editor on the phone; file pickers
+  are not there yet. Updating needs the same signing key (`docs/RELEASING.md`).
 - PC and Android: Lua script mods of The Herbivores Project's shared script API 1 (`play --script-mod DIR`,
   Android's `scripts/` folder), and `c2-pc script-test` for its conformance tests. Behind the `lua` feature,
   which the release builds and the Android app turn on; no Lua runs without a script mod.

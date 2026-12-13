@@ -26,7 +26,7 @@ export CXX_aarch64_linux_android="$TC/aarch64-linux-android$API-clang++"
 export AR_aarch64_linux_android="$TC/llvm-ar"
 FLAGS=(--target aarch64-linux-android -p c2-android)
 [[ "$PROFILE" == release ]] && FLAGS+=(--release)
-cargo build "${FLAGS[@]}"
+cargo build --locked "${FLAGS[@]}"
 
 OUT=target/apk
 rm -rf -- "${OUT:?}"
@@ -57,15 +57,30 @@ with zipfile.ZipFile(apk, "a") as z:
 PY
 "$BT/zipalign" -f -P 16 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-# Android's usual debug key; made on first use.
-KEY="$HOME/.android/debug.keystore"
-if [[ ! -f "$KEY" ]]; then
-    mkdir -p "$(dirname "$KEY")"
-    keytool -genkeypair -keystore "$KEY" -storepass android -keypass android \
-        -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
-        -keyalg RSA -keysize 2048 -validity 10000
+if [[ -n "${C2RS_KEYSTORE:-}" ]]; then
+    # The release key (docs/RELEASING.md): a keystore file named by the
+    # environment, its passwords read from the environment by apksigner, never
+    # from the command line or the tree.
+    : "${C2RS_KEY_ALIAS:?C2RS_KEY_ALIAS names the key in C2RS_KEYSTORE}"
+    : "${C2RS_KS_PASS:?C2RS_KS_PASS is the keystore password}"
+    [[ -f "$C2RS_KEYSTORE" ]] || { echo "no keystore at C2RS_KEYSTORE" >&2; exit 1; }
+    key_pass_var=C2RS_KS_PASS # the key's password, if it has its own
+    [[ -n "${C2RS_KEY_PASS:-}" ]] && key_pass_var=C2RS_KEY_PASS
+    "$BT/apksigner" sign --ks "$C2RS_KEYSTORE" --ks-key-alias "$C2RS_KEY_ALIAS" \
+        --ks-pass env:C2RS_KS_PASS --key-pass "env:$key_pass_var" \
+        --out target/c2rs.apk "$OUT/aligned.apk"
+else
+    # Android's usual debug key, made on first use: local builds only. Apps
+    # signed with it cannot be updated by a release app, nor the reverse.
+    KEY="$HOME/.android/debug.keystore"
+    if [[ ! -f "$KEY" ]]; then
+        mkdir -p "$(dirname "$KEY")"
+        keytool -genkeypair -keystore "$KEY" -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+    fi
+    "$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android \
+        --out target/c2rs.apk "$OUT/aligned.apk"
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-pass pass:android --key-pass pass:android \
-    --out target/c2rs.apk "$OUT/aligned.apk"
 "$BT/apksigner" verify target/c2rs.apk
 ls -l target/c2rs.apk

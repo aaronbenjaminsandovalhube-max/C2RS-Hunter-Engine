@@ -1,7 +1,7 @@
 # Releasing
 
-1. Choose a stable revision. Update the PC, 3DS and Android workspace versions and Android manifest
-   versionName/versionCode together. Update local package versions in all four
+1. Choose a stable revision. Update the PC, 3DS and Android workspace versions and both Android manifests
+   (`AndroidManifest.xml` and `AndroidManifest.instance.xml`) versionName/versionCode together. Update local package versions in all four
    lockfiles, including `wiiu-ver/perf-probe/Cargo.lock`. Keep dependency versions unchanged
    unless an update is part of the release.
 2. Add a dated entry to the root `CHANGELOG.md`, notes in
@@ -21,8 +21,47 @@
 5. Only then create an annotated `vX.Y.Z` tag on that validated revision, push the
    tag, and publish GitHub release notes from the versioned Markdown file. A fix
    after validation is a new revision: validate it before tagging. Verify the
-   remote tag target and release page. Attach the validated `windows.zip` and `linux.tar` desktop bundles to every
+   remote tag target and release page. Attach the validated `windows.zip`, `linux.tar` and `c2rs-vX.Y.Z-arm64.apk` to every
    release, including prereleases. Follow the bundle validation below.
+
+## Android app
+
+The release app is the launcher (the app's icon) and the game, two activities of one package,
+`io.github.c2rs` (`android-ver/AndroidManifest.xml`). `release-bundles.yml` builds it with
+`android-ver/build-apk.sh` on the pinned Rust and the runner's NDK and JDK, signs it with the
+release key, and uploads `c2rs-vX.Y.Z-arm64.apk`. `tools/check_android_apk.py` refuses an APK
+holding anything but the manifest, resources, one dex, the engine library and a signature
+(no game or mod data), an unstored library, an unsigned APK or one over 100 MiB.
+
+**The release key is a repository secret, never a file in the tree.** The job needs
+`C2RS_KEYSTORE_B64` (the keystore file, base64), `C2RS_KEYSTORE_PASSWORD`, `C2RS_KEY_ALIAS` and,
+if the key has its own password, `C2RS_KEY_PASSWORD`. It decodes the keystore into the runner's
+temporary folder, removes it when the step ends, and fails when the secret is missing. Make the
+key once (`keytool -genkeypair -keystore c2rs-release.jks -alias c2rs -keyalg RSA -keysize 4096
+-validity 36500`), keep two offline copies and the passwords in a password manager, and store it
+as the secrets. **A phone updates the app in place only when the new APK has the same key**; with
+another key the old app must be uninstalled first, which deletes its saves. Losing the key ends
+in-place updates for everyone. The first release APK signed with it cannot update an app that was
+installed from a debug-signed local build. Local builds keep using the debug key
+(`~/.android/debug.keystore`) and are never attached to a release.
+
+Validate the attached APK before publishing, on a phone with no earlier c2rs build and then on
+one that has the previous release:
+
+1. Install it (`adb install` with the file from the workflow artifact, or copy it over); the
+   app's icon opens the launcher, not the game. Check the signer: `apksigner verify --print-certs`
+   shows the release key's certificate, and it is the same one as the previous release's.
+2. Update over the previous release without uninstalling: it installs, and the saves and
+   instances under `Android/data/io.github.c2rs/files/` are still there.
+3. Check touch scrolling through a long instance list and a long add-on list, and a tap on every
+   control being reachable with a finger.
+4. Open Settings and a text field: the soft keyboard appears, text can be typed and deleted, and
+   the page is not hidden behind it.
+5. With no game installed, **Get a game from the PC** opens the download screen; with one, **Play
+   the installed game** starts it. Play an instance from the list: the game opens, Back or quit
+   returns to the launcher.
+6. The launcher has no Build, 3DS, Wii U, Windows, VR, tools-folder or LAN-sharing entries and no
+   weapon hands editor.
 
 ## Release toolchain
 

@@ -237,8 +237,9 @@ impl Launcher {
                         None => help(ui, "from the game below"),
                     }
                     if ui.button("Browse...").clicked() {
-                        if let Some(p) =
-                            crate::pick::FileDialog::new().add_filter(label, filter).pick_file()
+                        if let Some(p) = crate::pick::FileDialog::new()
+                            .add_filter(label, filter)
+                            .pick_file()
                         {
                             *slot = Some(p);
                             changed = true;

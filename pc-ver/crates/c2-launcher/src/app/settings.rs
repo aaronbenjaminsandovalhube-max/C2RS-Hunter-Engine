@@ -32,62 +32,66 @@ impl Launcher {
             self.save();
         }
         ui.add_space(8.0);
-        panel(ui, |ui| {
-            ui.label(RichText::new("Tools folder").color(theme::section()));
-            help(
+        if self.ui.mode != Mode::Phone {
+            panel(ui, |ui| {
+                ui.label(RichText::new("Tools folder").color(theme::section()));
+                help(
                 ui,
                 "Where c2-pc, c2-vr, c2-cook and c2-3ds.3dsx (and for .cia builds c2-3ds.elf, makerom \
                  and bannertool) are, if not beside the launcher.",
             );
-            ui.horizontal(|ui| {
-                let shown = self
-                    .cfg
-                    .tools
-                    .as_ref()
-                    .map_or("beside the launcher".to_string(), |p| {
-                        p.display().to_string()
-                    });
-                ui.label(RichText::new(shown).color(theme::path()));
-                if ui.button("Browse...").clicked() {
-                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
-                        self.cfg.tools = Some(p);
+                ui.horizontal(|ui| {
+                    let shown = self
+                        .cfg
+                        .tools
+                        .as_ref()
+                        .map_or("beside the launcher".to_string(), |p| {
+                            p.display().to_string()
+                        });
+                    ui.label(RichText::new(shown).color(theme::path()));
+                    if ui.button("Browse...").clicked() {
+                        if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
+                            self.cfg.tools = Some(p);
+                            self.save();
+                        }
+                    }
+                    if self.cfg.tools.is_some() && ui.button("Reset").clicked() {
+                        self.cfg.tools = None;
                         self.save();
                     }
-                }
-                if self.cfg.tools.is_some() && ui.button("Reset").clicked() {
-                    self.cfg.tools = None;
-                    self.save();
+                });
+                for tool in [
+                    "c2-pc",
+                    "c2-vr",
+                    "c2-cook",
+                    "c2-3ds.3dsx",
+                    "c2-3ds.elf",
+                    "makerom",
+                    "bannertool",
+                    crate::wiiu::APP,
+                ] {
+                    if (["c2-3ds.3dsx", "c2-3ds.elf", "makerom", "bannertool"].contains(&tool)
+                        && !self.shows_3ds())
+                        || (tool == crate::wiiu::APP && !self.shows_wiiu())
+                    {
+                        continue;
+                    }
+                    let found = find_tool(tool, self.cfg.tools.as_deref());
+                    let (text, col) = match &found {
+                        Some(p) => (format!("{tool}: {}", p.display()), theme::path()),
+                        None => (format!("{tool}: not found"), theme::red()),
+                    };
+                    ui.label(RichText::new(text).color(col));
                 }
             });
-            for tool in [
-                "c2-pc",
-                "c2-vr",
-                "c2-cook",
-                "c2-3ds.3dsx",
-                "c2-3ds.elf",
-                "makerom",
-                "bannertool",
-                crate::wiiu::APP,
-            ] {
-                if (["c2-3ds.3dsx", "c2-3ds.elf", "makerom", "bannertool"].contains(&tool)
-                    && !self.shows_3ds())
-                    || (tool == crate::wiiu::APP && !self.shows_wiiu())
-                {
-                    continue;
-                }
-                let found = find_tool(tool, self.cfg.tools.as_deref());
-                let (text, col) = match &found {
-                    Some(p) => (format!("{tool}: {}", p.display()), theme::path()),
-                    None => (format!("{tool}: not found"), theme::red()),
-                };
-                ui.label(RichText::new(text).color(col));
-            }
-        });
+        }
         ui.add_space(8.0);
         self.search_dirs_ui(ui);
         ui.add_space(8.0);
-        self.lan_panel(ui);
-        ui.add_space(8.0);
+        if self.ui.mode != Mode::Phone {
+            self.lan_panel(ui);
+            ui.add_space(8.0);
+        }
         self.storage_panel(ui);
         ui.add_space(8.0);
         if panel(ui, |ui| {

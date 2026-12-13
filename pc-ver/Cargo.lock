@@ -619,6 +619,7 @@ dependencies = [
 name = "c2-launcher"
 version = "0.10.1"
 dependencies = [
+ "android-activity",
  "c2-core",
  "c2-formats",
  "c2-mods",

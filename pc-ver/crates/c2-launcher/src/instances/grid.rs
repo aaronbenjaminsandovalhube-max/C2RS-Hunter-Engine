@@ -115,7 +115,7 @@ fn instance_box(
     });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        if mode == crate::Mode::Full
+        if mode.plays()
             && ui
                 .add_enabled(
                     !busy,
@@ -126,7 +126,9 @@ fn instance_box(
         {
             *ask = Ask::Play(it.path.clone());
         }
-        if ui.add_enabled(!busy, egui::Button::new("Build")).clicked() {
+        if !super::Destination::builds(mode).is_empty()
+            && ui.add_enabled(!busy, egui::Button::new("Build")).clicked()
+        {
             *ask = Ask::Build(it.path.clone());
         }
         ui.add_enabled_ui(!busy, |ui| {
@@ -138,7 +140,7 @@ fn instance_box(
 /// An instance's Options: the same on its button and on a right click.
 fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) {
     let p = || it.path.clone();
-    if mode == crate::Mode::Full {
+    if mode.plays() {
         let enhanced = !c2_mods::classic::advanced_summary(&it.recipe).is_empty();
         if ui
             .add_enabled(enhanced, egui::Button::new("Play Vanilla"))
@@ -187,7 +189,8 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
     {
         *ask = Ask::PlayVr(p());
     }
-    if mode == crate::Mode::Full
+    if cfg!(feature = "hands-editor")
+        && mode == crate::Mode::Full
         && ui
             .button("Weapon hands...")
             .on_hover_text(

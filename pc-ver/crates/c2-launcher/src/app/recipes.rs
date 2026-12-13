@@ -210,7 +210,7 @@ impl Launcher {
         }
         p.searched = searched;
         let mut ask = crate::recipe_page::Ask::Nothing;
-        let play = self.ui.mode == Mode::Full;
+        let play = self.ui.mode.plays();
         panel(ui, |ui| {
             ui.add_enabled_ui(!busy, |ui| ask = p.ui(ui, &dirs, busy, play, &mut self.job));
         });

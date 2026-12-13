@@ -92,6 +92,7 @@ impl Destination {
             ],
             crate::Mode::ThreeDs => &[(Self::ThreeDs, "3DS")],
             crate::Mode::WiiU => &[(Self::WiiU, "Wii U")],
+            crate::Mode::Phone => &[],
         }
     }
 }
@@ -325,6 +326,14 @@ mod tests {
         );
         assert_eq!(Destination::builds(crate::Mode::ThreeDs).len(), 1);
         assert_eq!(Destination::builds(crate::Mode::WiiU).len(), 1);
+    }
+
+    /// The phone plays and builds nothing for other devices.
+    #[test]
+    fn the_phone_plays_and_builds_nothing() {
+        assert!(Destination::builds(crate::Mode::Phone).is_empty());
+        assert!(crate::Mode::Phone.plays());
+        assert!(!crate::Mode::ThreeDs.plays());
     }
 
     #[test]

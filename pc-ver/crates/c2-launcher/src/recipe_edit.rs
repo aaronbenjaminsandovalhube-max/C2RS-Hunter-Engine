@@ -19,10 +19,15 @@ mod behavior;
 mod creature;
 mod entries;
 mod flee;
+#[cfg(feature = "hands-editor")]
 mod hands;
+#[cfg(feature = "hands-editor")]
 pub(crate) mod hands_import;
+#[cfg(feature = "hands-editor")]
 mod hands_read;
+#[cfg(feature = "hands-editor")]
 mod hands_session;
+#[cfg(feature = "hands-editor")]
 mod hands_view;
 mod hunt;
 mod instance;
@@ -285,6 +290,7 @@ impl Editor {
         self.extras.values_read(values);
     }
 
+    #[cfg(feature = "hands-editor")]
     pub(crate) fn hands_weapons_read(&mut self, list: Vec<c2_mods::hands_list::HandsWeapon>) {
         self.extras.hands.arrived(list);
     }
@@ -513,7 +519,9 @@ impl Editor {
         panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
+        #[cfg(feature = "hands-editor")]
         ui.add_space(6.0);
+        #[cfg(feature = "hands-editor")]
         panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
         ui.add_space(6.0);
         panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
@@ -535,16 +543,19 @@ impl Editor {
 
     /// Whether the weapon hands editor was asked for (from the Advanced
     /// page or an instance's Options): the launcher shows its page.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_requested(&self) -> bool {
         self.extras.hands_wanted.is_some()
     }
 
     /// Asks for the weapon hands editor, at the first gun.
+    #[cfg(feature = "hands-editor")]
     pub fn open_hands(&mut self) {
         self.extras.hands_wanted = Some(None);
     }
 
     /// The weapon hands editor's page; true when it was closed.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_page(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) -> bool {
         let game = self.draft.game_dirs();
         self.extras
@@ -553,6 +564,7 @@ impl Editor {
 
     /// A rules file dropped on the editor: its preview opens (an error
     /// text when it can't be read, or the editor has changes not saved).
+    #[cfg(feature = "hands-editor")]
     pub fn hands_import_file(&mut self, path: PathBuf) -> Result<(), String> {
         if self.hands_unused() {
             return Err("Save the changed guns first, then import.".into());
@@ -570,6 +582,7 @@ impl Editor {
     }
 
     /// Whether the editor holds guns changed and not saved.
+    #[cfg(feature = "hands-editor")]
     pub fn hands_unused(&self) -> bool {
         self.extras
             .hands_editor
@@ -717,5 +730,30 @@ mod job_tests {
         assert!(editor.recipe.standalones.is_empty());
         assert_eq!(editor.draft.folders.get("overlay"), Some(&dir));
         assert!(handle.poll().is_none());
+    }
+}
+
+/// Without the weapon hands editor (the Android app): the same calls, doing
+/// nothing, so the pages that open it need no second set of branches. The
+/// recipe's `[[settings.hands]]` entries stay as they are.
+#[cfg(not(feature = "hands-editor"))]
+impl Editor {
+    pub fn hands_requested(&self) -> bool {
+        false
+    }
+
+    pub fn open_hands(&mut self) {}
+
+    /// Closed at once.
+    pub fn hands_page(&mut self, _ui: &mut egui::Ui, _handle: &mut crate::jobs::Handle) -> bool {
+        true
+    }
+
+    pub fn hands_import_file(&mut self, _path: PathBuf) -> Result<(), String> {
+        Err("This build has no weapon hands editor.".into())
+    }
+
+    pub fn hands_unused(&self) -> bool {
+        false
     }
 }

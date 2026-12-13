@@ -41,17 +41,23 @@ pub(super) struct Extras {
     base_parts: Option<(Vec<PathBuf>, Option<Parts>)>,
     addon_names: Option<(Instance, Vec<(String, String)>)>,
     /// The weapons the hands editor lists (`super::hands_read`).
+    #[cfg(feature = "hands-editor")]
     pub(super) hands: super::hands_read::Weapons,
     /// The hands editor, while it has been opened (`hands_page`).
+    #[cfg(feature = "hands-editor")]
     pub(super) hands_editor: Option<super::hands_view::Editor>,
     /// A request to open it: `Some(None)` at the first gun, else at the
     /// model with that id.
+    #[cfg(feature = "hands-editor")]
     pub(super) hands_wanted: Option<Option<String>>,
     /// An import waiting for Apply (what it comes from, what it does).
+    #[cfg(feature = "hands-editor")]
     pub(super) hands_import: Option<(String, super::hands_import::Plan)>,
     /// What the last import said.
+    #[cfg(feature = "hands-editor")]
     pub(super) hands_note: Option<String>,
     /// The model to select once the editor is there.
+    #[cfg(feature = "hands-editor")]
     pub(super) hands_select: Option<String>,
     /// The map editor (`super::world`).
     pub(super) world: super::world::State,
@@ -152,7 +158,19 @@ impl Extras {
 
     /// The instance's values or the map editor's picture are being read.
     pub(super) fn reading(&self) -> bool {
-        self.reading || self.hands.reading() || self.world.reading() || self.mission_map.reading()
+        self.reading || self.hands_reading() || self.world.reading() || self.mission_map.reading()
+    }
+
+    /// The hands editor's weapons are being read (never, without the editor).
+    fn hands_reading(&self) -> bool {
+        #[cfg(feature = "hands-editor")]
+        {
+            self.hands.reading()
+        }
+        #[cfg(not(feature = "hands-editor"))]
+        {
+            false
+        }
     }
 
     /// Reads the instance's values and parts again on the next frame.
@@ -160,8 +178,11 @@ impl Extras {
         crate::jobs::balance::forget_game();
         self.read_for = None;
         self.error = None;
-        self.hands.forget();
-        self.hands_editor = None;
+        #[cfg(feature = "hands-editor")]
+        {
+            self.hands.forget();
+            self.hands_editor = None;
+        }
         self.parts.clear();
         self.base_parts = None;
         self.addon_names = None;
@@ -256,6 +277,7 @@ impl Extras {
             self.catalog = None;
             self.catalog_reading = false;
         }
+        #[cfg(feature = "hands-editor")]
         self.hands.failed(error);
         self.world.failed(error);
         self.mission_map.failed(error);

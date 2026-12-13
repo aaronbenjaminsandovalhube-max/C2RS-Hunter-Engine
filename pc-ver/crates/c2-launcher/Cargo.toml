@@ -10,6 +10,12 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["hands-editor"]
+# The weapon hands editor (a mouse-driven 3D picker, `recipe_edit/hands*.rs`).
+# The Android app leaves it out; recipes keep their `[[settings.hands]]` either way.
+hands-editor = []
+
 [dependencies]
 c2-core = { workspace = true, features = ["lan"] }
 c2-formats = { workspace = true, features = ["lan"] }
@@ -37,3 +43,4 @@ rfd.workspace = true
 # workspace's `eframe`.
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.38.0", default-features = false, features = ["android-native-activity", "default_fonts", "wgpu"] }
+android-activity = { version = "0.6.1", features = ["native-activity"] }

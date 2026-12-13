@@ -23,6 +23,7 @@ pub(crate) enum Completion {
     /// The recipe editor's instance values (`balance::read_instance`).
     RecipeBalance(Box<c2_mods::balance::Balance>),
     /// The hands editor's weapons (`balance::read_hands_weapons`).
+    #[cfg(feature = "hands-editor")]
     HandsWeapons(Vec<c2_mods::hands_list::HandsWeapon>),
     /// The recipe editor's variant choices (`variants::catalog`).
     VariantCatalog(Box<c2_mods::variants::Catalog>),

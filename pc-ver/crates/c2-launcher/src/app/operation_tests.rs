@@ -19,6 +19,7 @@ pub(super) fn launcher() -> Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            #[cfg(feature = "hands-editor")]
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,

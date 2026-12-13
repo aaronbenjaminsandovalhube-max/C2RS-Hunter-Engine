@@ -16,7 +16,19 @@ mod android;
 mod builds;
 mod dhc_hint;
 mod edit;
+#[cfg(feature = "hands-editor")]
 mod hands_offer;
+#[cfg(not(feature = "hands-editor"))]
+mod hands_offer {
+    //! Without the weapon hands editor a shared recipe's hands file is not offered.
+    use super::*;
+
+    impl Launcher {
+        pub(super) fn offer_hands(&mut self, _from: &Path, _to: &Path) {}
+
+        pub(super) fn hands_offer_dialog(&mut self, _ctx: &egui::Context) {}
+    }
+}
 mod home;
 mod lan;
 mod menu;
@@ -96,6 +108,7 @@ struct View {
     fixing: Option<home::Fixing>,
     dialog: Option<home::Dialog>,
     /// A weapon hands file that came with an imported recipe, to preview.
+    #[cfg(feature = "hands-editor")]
     hands_offer: Option<hands_offer::Offer>,
     /// The Install over adb confirmation is showing.
     adb_confirm: bool,
@@ -292,6 +305,7 @@ impl Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            #[cfg(feature = "hands-editor")]
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
@@ -321,6 +335,7 @@ impl Launcher {
                         editor.values_read(*values);
                     }
                 }
+                #[cfg(feature = "hands-editor")]
                 Ok(crate::jobs::Completion::HandsWeapons(list)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.hands_weapons_read(list);
@@ -388,11 +403,11 @@ impl Launcher {
 
     /// This launcher builds for the 3DS (the full one, or the 3DS builder).
     fn shows_3ds(&self) -> bool {
-        self.ui.mode != Mode::WiiU
+        !matches!(self.ui.mode, Mode::WiiU | Mode::Phone)
     }
 
     fn shows_wiiu(&self) -> bool {
-        self.ui.mode != Mode::ThreeDs
+        !matches!(self.ui.mode, Mode::ThreeDs | Mode::Phone)
     }
 
     fn save(&mut self) {

@@ -94,6 +94,11 @@ pub use small::SmallParams;
 pub use species::{anim, index_named, stock_ai, DinoInfo, KillCamera, Species, Tuning};
 pub use uid::{is_puppet_uid, Uid, PUPPET_UID};
 
+// The consoles' memory plan counts on it: a field added to `Character` must
+// fit its padding or be a decision (a build for them fails here otherwise).
+#[cfg(all(target_arch = "arm", target_pointer_width = "32"))]
+const _: () = assert!(core::mem::size_of::<Character>() == 424);
+
 /// `PMORPHTIME`: ms over which a previous animation blends out.
 pub const PMORPH_TIME: i32 = 256;
 /// `Hunt.h: pi` (3.1415926535f, i.e. f32 pi).

@@ -35,8 +35,10 @@ holding anything but the manifest, resources, one dex, the engine library and a 
 
 **The release key is a repository secret, never a file in the tree.** The job needs
 `C2RS_KEYSTORE_B64` (the keystore file, base64), `C2RS_KEYSTORE_PASSWORD`, `C2RS_KEY_ALIAS` and,
-if the key has its own password, `C2RS_KEY_PASSWORD`. It decodes the keystore into the runner's
-temporary folder, removes it when the step ends, and fails when the secret is missing. Make the
+if the key has its own password, `C2RS_KEY_PASSWORD`. Store them as secrets of a GitHub Environment named `android-release` with required reviewers (the
+job names it, so a manual run from any other branch also needs approval). It decodes the keystore
+into a private (`chmod 700`) folder in the runner's temporary area, removes it when the step ends
+(and again in an `always()` step), and fails when the secret is missing. Make the
 key once (`keytool -genkeypair -keystore c2rs-release.jks -alias c2rs -keyalg RSA -keysize 4096
 -validity 36500`), keep two offline copies and the passwords in a password manager, and store it
 as the secrets. **A phone updates the app in place only when the new APK has the same key**; with

@@ -64,6 +64,10 @@ if [[ -n "${C2RS_KEYSTORE:-}" ]]; then
     : "${C2RS_KEY_ALIAS:?C2RS_KEY_ALIAS names the key in C2RS_KEYSTORE}"
     : "${C2RS_KS_PASS:?C2RS_KS_PASS is the keystore password}"
     [[ -f "$C2RS_KEYSTORE" ]] || { echo "no keystore at C2RS_KEYSTORE" >&2; exit 1; }
+    # A release key must never sit inside the checkout, where git add could take it.
+    case "$(realpath "$C2RS_KEYSTORE")/" in
+        "$(realpath "$PWD/..")"/*) echo "C2RS_KEYSTORE is inside the repository; keep it outside" >&2; exit 1;;
+    esac
     key_pass_var=C2RS_KS_PASS # the key's password, if it has its own
     [[ -n "${C2RS_KEY_PASS:-}" ]] && key_pass_var=C2RS_KEY_PASS
     "$BT/apksigner" sign --ks "$C2RS_KEYSTORE" --ks-key-alias "$C2RS_KEY_ALIAS" \

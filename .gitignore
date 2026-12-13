@@ -71,6 +71,16 @@ regression-sim-recordings/
 *.aab
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.pk8
+*.pem
+*.key
+# local signing settings (the build reads them from the environment)
+.env
+.env.*
+/android-ver/signing.env
+*.signing.env
 
 # Private planning, original TODO backups and migration evidence
 /futureplans.md

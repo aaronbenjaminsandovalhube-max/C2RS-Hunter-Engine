@@ -17,8 +17,8 @@ use c2_script::{
 };
 use winit::keyboard::KeyCode;
 
-use super::hunt_host::local;
 use crate::look::{self, Sky, Sound};
+use c2_core::frame::local;
 
 thread_local! {
     /// The game's sound files by lower-case name.

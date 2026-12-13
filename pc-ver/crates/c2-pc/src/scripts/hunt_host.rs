@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use c2_core::area::{Area, TimeOfDay};
 use c2_core::dino::predation::{self, run::Predators, Goal};
 use c2_core::dino::{ai, anim, mee, Species};
+use c2_core::frame::{hunter_alpha, hunter_yaw, local, shared};
 use c2_core::game::{GameEvent, Harm, Hunt, HuntTuning, WeaponState, MAX_CALL};
 use c2_formats::car::Car;
 use c2_script::host::{AnimInfo, KillCamera, PointQuery, TraceHit};
@@ -28,25 +29,6 @@ pub(super) use session::{
     api_rules, apply_to_living, core_rules, edit_info, edit_species, fights, Extra, Fights, Session,
 };
 use session::{gaits, keep_in_anims, stored_only};
-
-/// C2RS world position to the shared frame.
-pub(super) fn shared(p: [f32; 3]) -> [f64; 3] {
-    [f64::from(p[2]), f64::from(p[1]), -f64::from(p[0])]
-}
-
-/// Shared `x`, `z` to C2RS `x`, `z`.
-pub(super) fn local(x: f64, z: f64) -> (f32, f32) {
-    (-z as f32, x as f32)
-}
-
-/// The hunter's heading (radians, C2RS) in shared degrees, and back.
-fn hunter_yaw(alpha: f32) -> f64 {
-    (f64::from(alpha).to_degrees() - 90.0).rem_euclid(360.0)
-}
-
-fn hunter_alpha(yaw: f64) -> f32 {
-    (yaw + 90.0).to_radians() as f32
-}
 
 /// A species as the scripts see it; `ns` is the base game's namespace.
 pub(super) fn species_info(ns: &str, index: usize, s: &Species) -> SpeciesInfo {
@@ -478,16 +460,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_shared_frame_is_the_pc_map_transposed() {
-        // A point near the PC map's x edge is near the shared frame's -z edge.
-        assert_eq!(
-            shared([262_000.0, 5.0, 1_000.0]),
-            [1_000.0, 5.0, -262_000.0]
-        );
-        assert_eq!(local(1_000.0, -262_000.0), (262_000.0, 1_000.0));
-        // The hunter looking along C2RS -z (alpha 0) looks along shared -x.
-        assert!((hunter_yaw(0.0) - 270.0).abs() < 1e-6);
-        assert!((f64::from(hunter_alpha(270.0)) - std::f64::consts::TAU).abs() < 1e-5);
+    fn species_ids_are_names_in_the_games_namespace() {
         assert_eq!(species_id("c2", "T-Rex"), "c2:t-rex");
         assert_eq!(species_id("c2", "DB Shotgun"), "c2:db_shotgun");
     }

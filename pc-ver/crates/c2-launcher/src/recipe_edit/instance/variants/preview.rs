@@ -84,10 +84,20 @@ pub(super) fn args(i: &Inputs, text: &Path, out: &Path) -> Vec<String> {
     a
 }
 
+/// Why no preview runs without `c2-pc`.
+pub(super) const MISSING_TOOL: &str = "c2-pc not found: set the tools folder in Settings";
+
+/// Whether a preview's error is worth showing: on the phone, the game is
+/// the app's other activity and no `c2-pc` exists, so its absence is no
+/// problem to report.
+pub(super) fn error_shown(error: &str, phone: bool) -> bool {
+    !error.is_empty() && !(phone && error == MISSING_TOOL)
+}
+
 /// Runs one preview to the end (or the timeout) and reads it.
 fn run(i: &Inputs) -> Outcome {
     let Some(tool) = &i.tool else {
-        return Err("c2-pc not found: set the tools folder in Settings".into());
+        return Err(MISSING_TOOL.into());
     };
     if i.game.is_empty() {
         return Err("choose the base game first (Base game page)".into());
@@ -193,6 +203,14 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_tool_is_not_reported_on_the_phone() {
+        assert!(error_shown(MISSING_TOOL, false));
+        assert!(!error_shown(MISSING_TOOL, true));
+        assert!(error_shown("other", true));
+        assert!(!error_shown("", false));
+    }
 
     #[test]
     fn the_preview_is_asked_for_the_recipe_as_edited_and_its_folders() {

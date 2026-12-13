@@ -173,9 +173,11 @@ impl Launcher {
                      APK, its pictures are the phone's already.",
                     g.display()
                 ),
-                None => "The phone's pictures need a game built from your APK (\"Build from my \
-                         APK...\" on an instance's Base game page, or an Android recipe)."
-                    .into(),
+                None => format!(
+                    "The phone's pictures need a game built from your APK (\"{}\" on an \
+                     instance's Base game page, or an Android recipe).",
+                    crate::touch::APK_BUTTON.get()
+                ),
             },
         );
         changed

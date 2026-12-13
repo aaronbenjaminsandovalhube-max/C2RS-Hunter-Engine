@@ -461,6 +461,7 @@ pub fn run(mode: Mode) -> eframe::Result {
 #[cfg(target_os = "android")]
 pub fn run_android(app: android_activity::AndroidApp, host: phone::PhoneHost) -> eframe::Result {
     phone::set_host(host);
+    phone::set_app(app.clone());
     start(
         Mode::Phone,
         eframe::NativeOptions {

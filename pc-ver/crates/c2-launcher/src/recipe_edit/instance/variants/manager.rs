@@ -335,7 +335,7 @@ fn status_ui(
         }
         Shown::None => {}
     }
-    if let Some(e) = error.filter(|e| !e.is_empty()) {
+    if let Some(e) = error.filter(|e| super::preview::error_shown(e, crate::touch::phone())) {
         ui.label(RichText::new(format!("Preview: {e}")).color(theme::red()));
     }
     if let Some(s) = status {

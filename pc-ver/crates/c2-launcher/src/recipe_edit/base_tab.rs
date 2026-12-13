@@ -7,6 +7,8 @@
 use super::*;
 use crate::app::{help, panel};
 
+const ID_TIP: &str = "Lower case letters, digits and '-': the built game's folder name.";
+
 /// What the Base game page asks of the launcher.
 pub enum BaseAsk {
     Nothing,
@@ -20,21 +22,36 @@ impl Editor {
         let r = &mut self.recipe;
         panel(ui, |ui| {
             ui.label(RichText::new("Instance").color(theme::section()));
-            egui::Grid::new("recipe-edit-info")
-                .spacing([10.0, 4.0])
-                .show(ui, |ui| {
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut r.recipe.name);
-                    ui.end_row();
-                    ui.label("Id");
-                    ui.text_edit_singleline(&mut r.recipe.id).on_hover_text(
-                        "Lower case letters, digits and '-': the built game's folder name.",
-                    );
-                    ui.end_row();
-                    ui.label("Version");
-                    ui.text_edit_singleline(&mut r.recipe.version);
-                    ui.end_row();
-                });
+            if crate::touch::phone() {
+                // Each box on a line of its own, as wide as the page.
+                for (label, value, tip) in [
+                    ("Name", &mut r.recipe.name, None),
+                    ("Id", &mut r.recipe.id, Some(ID_TIP)),
+                    ("Version", &mut r.recipe.version, None),
+                ] {
+                    ui.label(label);
+                    let w = ui.available_width();
+                    let edit = ui.add_sized([w, 44.0], egui::TextEdit::singleline(value));
+                    if let Some(t) = tip {
+                        edit.on_hover_text(t);
+                    }
+                }
+            } else {
+                egui::Grid::new("recipe-edit-info")
+                    .spacing([10.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label("Name");
+                        ui.text_edit_singleline(&mut r.recipe.name);
+                        ui.end_row();
+                        ui.label("Id");
+                        ui.text_edit_singleline(&mut r.recipe.id)
+                            .on_hover_text(ID_TIP);
+                        ui.end_row();
+                        ui.label("Version");
+                        ui.text_edit_singleline(&mut r.recipe.version);
+                        ui.end_row();
+                    });
+            }
         });
         ui.add_space(6.0);
         panel(ui, |ui| {
@@ -47,11 +64,8 @@ impl Editor {
                     }
                 }
                 if ui
-                    .add_enabled(!busy, egui::Button::new("Build from my APK..."))
-                    .on_hover_text(
-                        "Carnivores: Dinosaur Hunter or Ice Age for Android: the game is built \
-                         from your own APK into the data folder. It all stays on this computer.",
-                    )
+                    .add_enabled(!busy, egui::Button::new(crate::touch::APK_BUTTON.get()))
+                    .on_hover_text(crate::touch::APK_BUTTON_TIP.get())
                     .clicked()
                 {
                     ask = BaseAsk::ChooseApk;

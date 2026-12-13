@@ -89,6 +89,20 @@ pub(crate) const APK_PICK_HELP: Text = Text {
     phone: "Your own copy of the Android game: the game is built from it into the data folder.",
 };
 
+/// The button (and the name in messages) that gets the game from the
+/// player's own APK.
+pub(crate) const APK_BUTTON: Text = Text {
+    desktop: "Build from my APK...",
+    phone: "Use my APK...",
+};
+
+pub(crate) const APK_BUTTON_TIP: Text = Text {
+    desktop: "Carnivores: Dinosaur Hunter or Ice Age for Android: the game is built from your \
+              own APK into the data folder. It all stays on this computer.",
+    phone: "Carnivores: Dinosaur Hunter or Ice Age for Android: the game is prepared from your \
+            own mobile APK into the app's data folder. It all stays on this phone.",
+};
+
 pub(crate) const BASE_GAME_HELP: Text = Text {
     desktop: "The game this instance is built on: your Carnivores 2 folder (the one with \
               HUNTDAT in it), a game built from your Android APK, or a standalone mod (a \
@@ -125,6 +139,8 @@ const ALL: &[&Text] = &[
     &ADDONS_DROP,
     &ENTRY_FOLDERS,
     &APK_PICK_HELP,
+    &APK_BUTTON,
+    &APK_BUTTON_TIP,
     &BASE_GAME_HELP,
     &HANDS_UNSAVED,
     &SCALE_HELP,
@@ -200,6 +216,8 @@ mod tests {
             .pick(false)
             .ends_with("(or drop the APK on the window)."));
         assert!(BASE_GAME_HELP.pick(false).ends_with("on the window, or:"));
+        assert_eq!(APK_BUTTON.pick(false), "Build from my APK...");
+        assert_eq!(APK_BUTTON.pick(true), "Use my APK...");
         assert!(HANDS_UNSAVED.pick(false).contains("press Save"));
         assert!(SCALE_HELP.pick(false).contains("Steam Deck"));
         for t in ALL {

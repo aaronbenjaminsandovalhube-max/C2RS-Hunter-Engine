@@ -633,11 +633,31 @@ impl eframe::App for Launcher {
         if self.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+        // The phone's system bars cover the window's edges: pad inside them.
+        let [pad_top, pad_bottom, pad_left, pad_right] = if self.ui.mode == Mode::Phone {
+            crate::phone::padding(crate::phone::system_insets(), ctx.pixels_per_point())
+        } else {
+            [0.0; 4]
+        };
+        let margin = |top: f32, bottom: f32| egui::Margin {
+            left: (8.0 + pad_left).round().min(127.0) as i8,
+            right: (8.0 + pad_right).round().min(127.0) as i8,
+            top: (8.0 + top).round().min(127.0) as i8,
+            bottom: (8.0 + bottom).round().min(127.0) as i8,
+        };
         egui::Panel::top("tabs")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(pad_top, 0.0)),
+            )
             .show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("log")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(0.0, pad_bottom)),
+            )
             .show(ui, |ui| {
                 if let Some((n, c)) = &self.ui.note {
                     ui.label(RichText::new(n).color(*c));

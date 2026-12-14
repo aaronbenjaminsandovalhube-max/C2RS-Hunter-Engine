@@ -11019,6 +11019,11 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   - `json.encode` and `mod.save` had only a depth limit: 25 tables each holding the one before twice are 33
     million values, built outside Lua's memory in one call the watchdog cannot stop. Writing stops at 16 MB of
     text, and `json.decode` refuses more than 16 MB.
+  - The budget of that write also counts a byte for each separator and at most 1 million values (the
+    intermediate `serde_json::Value` is 32 bytes each, and a table doubled 20 times is 2 million values of a few
+    bytes of text, which took seconds and about 290 MB before the size check), and the text is written through
+    a writer that fails past 16 MB, so the pretty text of `mod.save` (indentation is not in the budget) is never
+    built whole.
   - Printed lines and errors had no length limit (kept outside Lua's memory until logged): cut at 4 KB.
   - `events.off` and `timer.cancel` took any mod's ids; they take the caller's own only. `events.emit` refuses
     the game's event names, which let a mod fire a fake `hit` or `kill` at the others.

@@ -269,6 +269,12 @@ fn json_text_is_bounded() {
            for i = 1, 25 do t = {t, t} end
            print(pcall(json.encode, t))
            print(mod.save(t))
+           -- 2 million values in 20 tables: a few bytes of text each, but
+           -- a Value of 32 bytes each outside Lua's memory.
+           local d = "x"
+           for i = 1, 20 do d = {d, d} end
+           print(mod.save(d))
+           print(pcall(json.encode, d, true))
            -- Shared tables that fit are written.
            local s = "leaf"
            for i = 1, 5 do s = {s, s} end
@@ -278,14 +284,16 @@ fn json_text_is_bounded() {
         30_000,
         |_, _| {},
     );
-    assert_eq!(t.len(), 4, "{t:?}");
+    assert_eq!(t.len(), 6, "{t:?}");
     assert!(
         t[0].starts_with("false") && t[0].contains("json.encode: larger than 16 MB"),
         "{t:?}"
     );
     assert_eq!(t[1], "nil mod.save: larger than 16 MB");
-    assert_eq!(t[2], "285");
-    assert_eq!(t[3], "nil larger than 16 MB");
+    assert_eq!(t[2], "nil mod.save: larger than 16 MB");
+    assert!(t[3].contains("json.encode: larger than 16 MB"), "{t:?}");
+    assert_eq!(t[4], "285");
+    assert_eq!(t[5], "nil larger than 16 MB");
 }
 
 #[test]

@@ -40,21 +40,39 @@ pub fn to_lua(lua: &Lua, v: &Value) -> mlua::Result<LuaValue> {
 /// text. Functions, userdata, NaN and cycles cannot be written, nor a value
 /// whose text would pass [`MAX_TEXT`].
 pub fn from_lua(v: &LuaValue) -> Result<Value, String> {
-    let mut left = MAX_TEXT;
+    let mut left = Budget {
+        text: MAX_TEXT,
+        nodes: MAX_NODES,
+    };
     value(v, 0, &mut left)
 }
 
-/// Takes `n` bytes of the text left to write (`left`).
-fn spend(left: &mut usize, n: usize) -> Result<(), String> {
-    *left = left.checked_sub(n).ok_or(TOO_LARGE)?;
+/// The most values (`serde_json::Value`, 32 bytes each) one write builds
+/// before its text exists: the text budget alone allows 2 bytes a value
+/// (`1,`), 8 million values of 32 bytes and their tables, a quarter of a
+/// gigabyte, and a table doubled 20 times is 2 million values of a few
+/// bytes each of text.
+const MAX_NODES: usize = 1 << 20;
+
+/// What a value may still take: bytes of text, and values.
+struct Budget {
+    text: usize,
+    nodes: usize,
+}
+
+/// Takes `n` bytes of the text left to write.
+fn spend(left: &mut Budget, n: usize) -> Result<(), String> {
+    left.text = left.text.checked_sub(n).ok_or(TOO_LARGE)?;
     Ok(())
 }
 
-fn value(v: &LuaValue, depth: usize, left: &mut usize) -> Result<Value, String> {
-    // At least the bytes its text takes (a number's at most).
+fn value(v: &LuaValue, depth: usize, left: &mut Budget) -> Result<Value, String> {
+    left.nodes = left.nodes.checked_sub(1).ok_or(TOO_LARGE)?;
+    // At least the bytes its text takes (a number's at most), and the
+    // comma after it.
     spend(
         left,
-        match v {
+        1 + match v {
             LuaValue::String(s) => s.as_bytes().len() + 2,
             LuaValue::Table(_) => 2,
             _ => 24,
@@ -78,7 +96,7 @@ fn value(v: &LuaValue, depth: usize, left: &mut usize) -> Result<Value, String> 
     })
 }
 
-fn table(t: &Table, depth: usize, left: &mut usize) -> Result<Value, String> {
+fn table(t: &Table, depth: usize, left: &mut Budget) -> Result<Value, String> {
     let mut entries: Vec<(LuaValue, LuaValue)> = Vec::new();
     for pair in t.pairs::<LuaValue, LuaValue>() {
         entries.push(pair.map_err(|e| e.to_string())?);
@@ -119,15 +137,42 @@ fn table(t: &Table, depth: usize, left: &mut usize) -> Result<Value, String> {
     Ok(Value::Object(map))
 }
 
-/// `json.encode`.
+/// A buffer that takes at most [`MAX_TEXT`] bytes, so a value whose text
+/// passes it stops being written instead of being built whole first.
+#[derive(Default)]
+struct Capped(Vec<u8>);
+
+impl std::io::Write for Capped {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.0.len() + buf.len() > MAX_TEXT {
+            return Err(std::io::Error::other(TOO_LARGE));
+        }
+        self.0.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `json.encode`. A text longer than [`MAX_TEXT`] is [`TOO_LARGE`].
 pub fn encode(v: &LuaValue, pretty: bool) -> Result<String, String> {
     let json = from_lua(v)?;
+    let mut out = Capped::default();
     if pretty {
-        serde_json::to_string_pretty(&json)
+        serde_json::to_writer_pretty(&mut out, &json)
     } else {
-        serde_json::to_string(&json)
+        serde_json::to_writer(&mut out, &json)
     }
-    .map_err(|e| e.to_string())
+    .map_err(|e| {
+        if e.is_io() {
+            TOO_LARGE.to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
+    String::from_utf8(out.0).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -146,6 +191,29 @@ mod tests {
         );
         let cycle: LuaValue = lua.load("local t = {} t.t = t return t").eval()?;
         assert!(encode(&cycle, false).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_doubled_table_is_refused_quickly() -> mlua::Result<()> {
+        let lua = Lua::new();
+        let started = std::time::Instant::now();
+        // 2 million values in 20 small tables.
+        let t: LuaValue = lua
+            .load("local t = 'x' for i = 1, 20 do t = {t, t} end return t")
+            .eval()?;
+        for pretty in [false, true] {
+            assert_eq!(encode(&t, pretty), Err(TOO_LARGE.to_string()));
+        }
+        // Few values with long text: the capped writer, not the budget,
+        // is what stops a pretty text that grows past the limit.
+        let wide: LuaValue = lua
+            .load("local a = {} for i = 1, 90000 do a[i] = {{{{{{{{{{}}}}}}}}}} end return a")
+            .eval()?;
+        assert!(from_lua(&wide).is_ok(), "within the budgets");
+        assert_eq!(encode(&wide, true), Err(TOO_LARGE.to_string()));
+        assert!(encode(&wide, false).is_ok());
+        assert!(started.elapsed().as_secs() < 10);
         Ok(())
     }
 }

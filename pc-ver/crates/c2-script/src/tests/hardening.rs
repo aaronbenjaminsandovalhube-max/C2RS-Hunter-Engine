@@ -807,3 +807,25 @@ fn class_style_mods_keep_working_with_locked_metatables() {
         "{t:?}"
     );
 }
+
+#[test]
+fn a_refused_setmetatable_is_reported_at_the_mods_line() {
+    let t = run_with(
+        "refused-line",
+        "local p = setmetatable({}, {})\nlocal e = setmetatable({}, {__metatable = 1})\nsetmetatable(e, {})",
+        &[],
+        300,
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 1, "{t:?}");
+    assert!(
+        t[0].starts_with("error: main.lua:3: cannot change a protected metatable"),
+        "{t:?}"
+    );
+    let t = run_quick(
+        "refused-gc-line",
+        "setmetatable({}, {__gc = true})",
+        |_, _| {},
+    );
+    assert!(t[0].starts_with("error: main.lua:1: "), "{t:?}");
+}

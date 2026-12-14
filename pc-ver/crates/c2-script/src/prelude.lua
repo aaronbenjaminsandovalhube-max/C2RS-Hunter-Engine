@@ -76,7 +76,12 @@ local function setmetatable(t, mt)
     forcemetatable(t, locked(mt))
     return t
   end
-  return rawsetmetatable(t, mt)
+  local ok, err = pcall(rawsetmetatable, t, mt)
+  if not ok then
+    -- Reported at the mod's line, not here.
+    error((tostring(err):gsub("^.-:%d+: ", "", 1)), 2)
+  end
+  return err
 end
 
 local M, S, T = {}, {}, {}

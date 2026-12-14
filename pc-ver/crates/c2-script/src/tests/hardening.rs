@@ -584,3 +584,57 @@ fn mods_reload_is_ignored_while_the_mods_load() {
     let (n, _) = reloads(r#"on("frame", function() mods.reload() end)"#);
     assert_eq!(n, 10);
 }
+
+#[test]
+fn mod_setting_cannot_put_a_close_on_the_settings_table() {
+    // `mod.settings` can be a metatable (`setmetatable(o, mod.settings)`):
+    // a `__close` key written by `mod.setting` would run, after the
+    // watchdog stopped the loop, where nothing stops it.
+    let t = run_quick(
+        "setting-close",
+        r#"local o = setmetatable({}, mod.settings)
+           local loop = function() while true do end end
+           print(pcall(mod.setting, "__close", loop))
+           print(pcall(mod.setting, "__gc", true))
+           print(pcall(mod.setting, 5, 1))
+           print(pcall(mod.setting, "f", loop))
+           print(pcall(mod.setting, "t", setmetatable({}, {__index = loop})))
+           print(pcall(mod.setting, "u", {inner = {loop}}))
+           print(rawget(mod.settings, "__close"), rawget(mod.settings, "__gc"))
+           for _ in next, {1}, nil, o do while true do end end"#,
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 8, "{t:?}");
+    assert!(
+        t[0].starts_with("false") && t[0].contains("reserved"),
+        "{t:?}"
+    );
+    assert!(
+        t[1].starts_with("false") && t[1].contains("reserved"),
+        "{t:?}"
+    );
+    assert!(
+        t[2].starts_with("false") && t[2].contains("must be a string"),
+        "{t:?}"
+    );
+    for l in &t[3..6] {
+        assert!(
+            l.starts_with("false") && l.contains("the default must be"),
+            "{t:?}"
+        );
+    }
+    assert_eq!(t[6], "nil nil");
+    // The loop over a value that cannot be closed fails, it does not hang.
+    assert!(
+        t[7].starts_with("error:") && !stopped_for_time(&t[7]),
+        "{t:?}"
+    );
+    // Plain settings still work.
+    let t = run_quick(
+        "setting-ok",
+        r#"print(mod.setting("speed", 2), mod.setting("name", "x"), mod.setting("on", true))
+           print(mod.setting("colors", {1, 2, {a = "b"}})[3].a, mod.settings.speed)"#,
+        |_, _| {},
+    );
+    assert_eq!(t, ["2 x true", "b 2"]);
+}

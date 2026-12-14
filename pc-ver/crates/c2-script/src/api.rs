@@ -419,7 +419,32 @@ fn mod_table(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Table> {
     t.raw_set(
         "setting",
         lua.create_function(
-            move |lua, (key, default, _opts): (String, Value, Option<Table>)| {
+            move |lua, (key, default, _opts): (Value, Value, Option<Table>)| {
+                // `mod.settings` can be a metatable: a key is never raw
+                // metamethod text (`__close` runs where the watchdog
+                // cannot stop it), and a default is plain data.
+                let Value::String(key) = key else {
+                    return Err(script_error(
+                        lua,
+                        "mod.setting: the key must be a string".to_string(),
+                    ));
+                };
+                let key = key.to_string_lossy();
+                if key.starts_with("__") {
+                    return Err(script_error(
+                        lua,
+                        format!("mod.setting: {key:?}: keys starting with \"__\" are reserved"),
+                    ));
+                }
+                if !plain_data(&default, 0, &mut 4096) {
+                    return Err(script_error(
+                        lua,
+                        format!(
+                            "mod.setting: {key:?}: the default must be a boolean, number, text or a table of them \
+                             (no functions, userdata, metatables or cycles)"
+                        ),
+                    ));
+                }
                 let kept = saved
                     .as_ref()
                     .and_then(|s| s.get(&key))
@@ -536,6 +561,30 @@ fn write_data(
 }
 
 /// A saved setting is kept only while it has its default's type.
+/// Whether `v` is plain data a settings file can hold: booleans, finite
+/// numbers, text and tables of them with no metatable, nested at most 16
+/// deep and `left` values in all.
+fn plain_data(v: &Value, depth: usize, left: &mut usize) -> bool {
+    *left = left.saturating_sub(1);
+    if *left == 0 {
+        return false;
+    }
+    match v {
+        Value::Nil | Value::Boolean(_) | Value::Integer(_) | Value::String(_) => true,
+        Value::Number(n) => n.is_finite(),
+        Value::Table(t) => {
+            depth < 16
+                && t.metatable().is_none()
+                && t.pairs::<Value, Value>().all(|p| {
+                    p.is_ok_and(|(k, v)| {
+                        plain_data(&k, depth + 1, left) && plain_data(&v, depth + 1, left)
+                    })
+                })
+        }
+        _ => false,
+    }
+}
+
 fn same_kind(a: &Value, b: &Value) -> bool {
     matches!(
         (a, b),

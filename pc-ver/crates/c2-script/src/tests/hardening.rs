@@ -297,6 +297,33 @@ fn json_text_is_bounded() {
 }
 
 #[test]
+fn the_count_of_a_cut_line_is_of_its_bytes() {
+    // Invalid bytes become three-byte characters when the line is shown;
+    // the count of what was cut is still of the line's own bytes.
+    let t = run_quick(
+        "cut-bytes",
+        r#"print(string.rep("\255", 8000))
+           print("ab" .. string.rep("\255", 3000) .. "cd")
+           print(string.rep("\u{e9}", 4000))"#,
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 3, "{t:?}");
+    for line in &t {
+        assert!(line.len() <= MAX_LINE + 40, "{}", line.len());
+    }
+    let (text, more) = t[0].split_once(" ... (").unwrap();
+    let kept = text.chars().count();
+    assert!(text.chars().all(|c| c == '\u{FFFD}') && text.len() <= MAX_LINE);
+    assert_eq!(more, format!("{} bytes more)", 8000 - kept));
+    // 3004 bytes of the line show as more than 4 KB: cut, and counted so.
+    let (text, more) = t[1].split_once(" ... (").unwrap();
+    let kept = 2 + text.chars().filter(|&c| c == '\u{FFFD}').count();
+    assert_eq!(more, format!("{} bytes more)", 3004 - kept));
+    let (text, more) = t[2].split_once(" ... (").unwrap();
+    assert_eq!(more, format!("{} bytes more)", 8000 - text.len()));
+}
+
+#[test]
 fn a_printed_line_is_cut() {
     let t = run_quick(
         "print",

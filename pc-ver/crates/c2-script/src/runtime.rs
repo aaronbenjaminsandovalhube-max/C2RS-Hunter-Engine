@@ -241,13 +241,13 @@ impl Shared {
 
     pub(crate) fn print(&self, m: usize, text: String, error: bool) {
         let total = text.len();
-        self.print_cut(m, text, total, error);
+        self.print_cut(m, text.as_bytes(), total, error);
     }
 
     /// [`Self::print`] of a line that was `total` bytes long before it was
     /// cut (`text` may hold only its start): at most [`MAX_LINE`] bytes are
     /// kept, and how many more there were.
-    pub(crate) fn print_cut(&self, m: usize, text: String, total: usize, error: bool) {
+    pub(crate) fn print_cut(&self, m: usize, text: &[u8], total: usize, error: bool) {
         let text = cut(text, MAX_LINE, total);
         let mut lines = self.lines.borrow_mut();
         if lines.len() >= MAX_LINES {
@@ -293,7 +293,7 @@ impl Shared {
     /// Stops mod `m`: its listeners and timers are dropped.
     pub(crate) fn fail(&self, m: usize, why: &str) {
         // Room for the rest of the line.
-        let why = &cut(why.to_string(), MAX_LINE - 64, why.len());
+        let why = &cut(why.as_bytes(), MAX_LINE - 64, why.len());
         if let Some(slot) = self.mods.borrow_mut().get_mut(m) {
             if slot.failed.is_some() {
                 return;
@@ -466,18 +466,41 @@ impl Shared {
     }
 }
 
-/// `text` cut to `max` bytes where a character starts, saying how many
-/// more of its `total` there were (it may be cut short already).
-fn cut(mut text: String, max: usize, total: usize) -> String {
-    if total > max || text.len() > max {
-        let mut end = max.min(text.len());
-        while !text.is_char_boundary(end) {
-            end -= 1;
+/// `text` (a line of `total` bytes, of which it may hold only the start)
+/// as at most `max` bytes of text, not cut in the middle of a character,
+/// saying how many more bytes of the line there were. The count is of the
+/// line's bytes, not of the converted text: each invalid byte becomes a
+/// three-byte character, so the text is cut as it is converted.
+fn cut(text: &[u8], max: usize, total: usize) -> String {
+    let mut out = String::new();
+    let mut taken = 0;
+    'chunks: for chunk in text.utf8_chunks() {
+        let valid = chunk.valid();
+        let room = max - out.len();
+        if valid.len() > room {
+            let mut n = room;
+            while !valid.is_char_boundary(n) {
+                n -= 1;
+            }
+            out.push_str(&valid[..n]);
+            taken += n;
+            break 'chunks;
         }
-        text.truncate(end);
-        text.push_str(&format!(" ... ({} bytes more)", total.saturating_sub(end)));
+        out.push_str(valid);
+        taken += valid.len();
+        let bad = chunk.invalid();
+        if !bad.is_empty() {
+            if max - out.len() < '\u{FFFD}'.len_utf8() {
+                break 'chunks;
+            }
+            out.push('\u{FFFD}');
+            taken += bad.len();
+        }
     }
-    text
+    if taken < total {
+        out.push_str(&format!(" ... ({} bytes more)", total - taken));
+    }
+    out
 }
 
 /// Seconds as whole milliseconds of game time (at least 0).

@@ -207,8 +207,7 @@ fn print(lua: &Lua, sh: &Rc<Shared>, m: usize) -> mlua::Result<Function> {
                 line.extend_from_slice(&b[..b.len().min(room)]);
             }
         }
-        let text = String::from_utf8_lossy(&line).into_owned();
-        sh.print_cut(m, text, total, false);
+        sh.print_cut(m, &line, total, false);
         Ok(())
     })
 }

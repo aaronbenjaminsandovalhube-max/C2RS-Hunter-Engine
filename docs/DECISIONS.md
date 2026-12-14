@@ -11025,6 +11025,8 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     a writer that fails past 16 MB, so the pretty text of `mod.save` (indentation is not in the budget) is never
     built whole.
   - Printed lines and errors had no length limit (kept outside Lua's memory until logged): cut at 4 KB.
+    The "(N bytes more)" count is of the line's own bytes: the text is cut as it is converted, so invalid
+    bytes (three bytes each once shown) no longer shift it.
   - `events.off` and `timer.cancel` took any mod's ids; they take the caller's own only. `events.emit` refuses
     the game's event names, which let a mod fire a fake `hit` or `kill` at the others.
   - `mods.reload()` from a main file or `mods_loaded` reloaded every frame without end: ignored while the mods

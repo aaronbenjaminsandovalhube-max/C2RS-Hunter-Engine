@@ -215,7 +215,9 @@ impl Herding {
 
     /// Whether character `i` takes part this think.
     fn active(&self, c: &Character) -> bool {
-        c.health != 0
+        // A puppet is another machine's: in no herd, ring or follow.
+        !c.puppet
+            && c.health != 0
             && c.state_f != 0xff
             && c.wave == 0
             && c.lure.is_none()
@@ -362,7 +364,7 @@ impl Herding {
         let sources: Vec<usize> = (0..chars.len())
             .filter(|&i| {
                 let m = self.member(i);
-                alarmed_by_hunter(&chars[i]) && m.ring.is_none() && !m.shared
+                !chars[i].puppet && alarmed_by_hunter(&chars[i]) && m.ring.is_none() && !m.shared
             })
             .collect();
         for i in sources {
@@ -372,6 +374,7 @@ impl Herding {
                 let c = &chars[j];
                 let cj = c.ctype;
                 if j == i
+                    || c.puppet
                     || c.health == 0
                     || c.state != 0
                     || Predators::idle(c)
@@ -404,6 +407,9 @@ impl Herding {
         let n = chars.len();
         let goals: Vec<Goal> = chars.iter().map(|c| c.predation.goal).collect();
         for i in 0..n {
+            if chars[i].puppet {
+                continue;
+            }
             let herd = self.member(i).herd;
             let ci = chars[i].ctype;
             match goals[i] {
@@ -413,6 +419,7 @@ impl Herding {
                         let mate = herd.is_some() && self.member(k).herd == herd;
                         if k == i
                             || k == j
+                            || c.puppet
                             || goals[k] != Goal::None
                             || c.predation.goal != Goal::None
                             || Predators::idle(c)
@@ -434,6 +441,7 @@ impl Herding {
                         let t = &c.predation;
                         if k == i
                             || k == p
+                            || c.puppet
                             || self.member(k).herd != herd
                             || self.member(k).flank.is_none()
                             || t.goal != Goal::None

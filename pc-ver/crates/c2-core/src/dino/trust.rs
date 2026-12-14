@@ -195,7 +195,7 @@ impl Trust {
         for (j, c) in chars.iter().enumerate() {
             let mate =
                 j == i || herd.is_some() && herding.is_some_and(|h| h.member(j).herd == herd);
-            if mate && self.entry(c.ctype).is_some() {
+            if mate && !c.puppet && self.entry(c.ctype).is_some() {
                 let b = self.bond_mut(j, c);
                 b.level = Level::Wary;
                 b.ms = 0;
@@ -223,6 +223,9 @@ impl Trust {
         let crouched = hunter.head_y <= CROUCH_Y;
         let present = hunter.alive && !hunter.observer && !hunter.underwater;
         for (i, c) in chars.iter().enumerate() {
+            if c.puppet {
+                continue;
+            }
             let Some(e) = self.entry(c.ctype) else {
                 continue;
             };
@@ -255,7 +258,7 @@ impl Trust {
     /// round him. Herd followers keep following their leader.
     fn attract(&mut self, chars: &mut [Character], hunter: HunterView, herding: Option<&Herding>) {
         for (i, c) in chars.iter_mut().enumerate() {
-            if self.entry(c.ctype).is_none() {
+            if c.puppet || self.entry(c.ctype).is_none() {
                 continue;
             }
             let b = self.bond(i, c);

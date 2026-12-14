@@ -39,6 +39,7 @@ impl Hunt {
         c.tgalpha = alpha;
         c.lookx = alpha.cos();
         c.lookz = alpha.sin();
+        self.herd.uid_of(index);
         Some(index)
     }
 

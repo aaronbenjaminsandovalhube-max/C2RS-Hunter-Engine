@@ -14,6 +14,11 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod weather;
+
+#[cfg_attr(not(feature = "lua"), allow(unused_imports))]
+pub(crate) use weather::{draw_weather, map_weather};
+
 thread_local! {
     static LOOK: RefCell<Look> = RefCell::new(Look::default());
 }

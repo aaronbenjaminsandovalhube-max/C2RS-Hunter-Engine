@@ -355,6 +355,61 @@ fn a_knife_kill_scores_nothing_and_leaves_no_trophy() {
 }
 
 #[test]
+fn a_stab_on_a_puppet_names_the_knife_and_changes_nothing() {
+    let (area, mut h) = knife_hunt();
+    h.weapons.shots_left[0] = 0;
+    h.herd.set_puppet_uid(0, 5).unwrap();
+    let health = h.herd.chars[0].health;
+    let ev = stab(&mut h, &area);
+    let hits: Vec<_> = ev
+        .iter()
+        .filter(|e| matches!(e, GameEvent::PuppetHit { .. }))
+        .collect();
+    assert_eq!(hits.len(), 1, "{ev:?}");
+    assert!(matches!(
+        hits[0],
+        GameEvent::PuppetHit { weapon, mortal: false, dart: false, .. }
+            if *weapon == crate::game::KNIFE_WEAPON
+    ));
+    assert_eq!(h.herd.chars[0].health, health);
+    assert!(!h.herd.chars[0].damaged);
+}
+
+#[test]
+fn hardcore_is_refused_while_puppets_exist() {
+    let (area, mut h, _) = setup(false);
+    h.herd.set_puppet_uid(0, 5).unwrap();
+    h.start_hardcore(&area, &extraction());
+    assert!(h.hardcore_rules().is_none() && h.deploying().is_none());
+}
+
+#[test]
+fn a_puppet_is_not_moved_from_the_drop_off() {
+    let (area, mut h, car) = setup(false);
+    h.herd.species.push(Species::new(info(ai::VELO), &car));
+    let (x, z) = (h.player.x + 200.0 * CELL, h.player.z);
+    h.herd.chars.push(Character {
+        ctype: 2,
+        ai: ai::VELO,
+        health: 5,
+        scale: 1.0,
+        pos: [x + 5.0 * CELL, 0.0, z],
+        ..Default::default()
+    });
+    h.start_hardcore(&area, &extraction());
+    // A puppet joins after the rules began (the policy case P8 flags).
+    let i = h.herd.chars.len() - 1;
+    h.herd.set_puppet_uid(i, 9).unwrap();
+    let before = h.herd.chars[i].clone();
+    assert_eq!(h.pick_zone(&area, x, z), Ok(()));
+    let c = &h.herd.chars[i];
+    assert_eq!(
+        (c.pos, c.state, c.afraid_time),
+        (before.pos, before.state, before.afraid_time)
+    );
+}
+
+#[test]
 fn the_knife_misses_what_is_behind_or_out_of_reach() {
     for dz in [200.0, -900.0] {
         let (area, mut h) = knife_hunt();

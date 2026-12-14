@@ -83,6 +83,8 @@ pub struct Herd {
     /// draws of registry groups, apart from the main sequence so placement
     /// is the same with or without them. Set from the hunt's seed.
     pub skin_rng: Option<crate::rng::MsRand>,
+    /// The last [`Character::uid`] issued ([`Herd::new_uid`]).
+    pub next_uid: super::uid::Uid,
 }
 
 impl Herd {
@@ -208,6 +210,11 @@ impl Herd {
             t.think(&mut self.chars, hunter, self.herding.as_deref(), base_dt);
         }
         for i in 0..self.chars.len() {
+            // A puppet is posed from outside: nothing of the AI, not even
+            // its timers, touches it (before predation and fleeing).
+            if self.chars[i].puppet {
+                continue;
+            }
             ctx.dt = base_dt;
             ctx.run_k = base_run_k;
             self.chars[i].predation.tick(base_dt);

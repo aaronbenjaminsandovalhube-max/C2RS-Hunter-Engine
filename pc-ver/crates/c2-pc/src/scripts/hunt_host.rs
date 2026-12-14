@@ -8,6 +8,10 @@ use std::collections::{HashMap, HashSet};
 use c2_core::area::{Area, TimeOfDay};
 use c2_core::dino::predation::{self, run::Predators, Goal};
 use c2_core::dino::{ai, anim, mee, Species};
+use c2_core::frame::{
+    creature_alpha, creature_yaw, hunter_alpha, hunter_beta, hunter_pitch, hunter_yaw, local,
+    shared,
+};
 use c2_core::game::{GameEvent, Harm, Hunt, HuntTuning, WeaponState, MAX_CALL};
 use c2_formats::car::Car;
 use c2_script::host::{AnimInfo, KillCamera, PointQuery, TraceHit};
@@ -28,25 +32,6 @@ pub(super) use session::{
     api_rules, apply_to_living, core_rules, edit_info, edit_species, fights, Extra, Fights, Session,
 };
 use session::{gaits, keep_in_anims, stored_only};
-
-/// C2RS world position to the shared frame.
-pub(super) fn shared(p: [f32; 3]) -> [f64; 3] {
-    [f64::from(p[2]), f64::from(p[1]), -f64::from(p[0])]
-}
-
-/// Shared `x`, `z` to C2RS `x`, `z`.
-pub(super) fn local(x: f64, z: f64) -> (f32, f32) {
-    (-z as f32, x as f32)
-}
-
-/// The hunter's heading (radians, C2RS) in shared degrees, and back.
-fn hunter_yaw(alpha: f32) -> f64 {
-    (f64::from(alpha).to_degrees() - 90.0).rem_euclid(360.0)
-}
-
-fn hunter_alpha(yaw: f64) -> f32 {
-    (yaw + 90.0).to_radians() as f32
-}
 
 /// A species as the scripts see it; `ns` is the base game's namespace.
 pub(super) fn species_info(ns: &str, index: usize, s: &Species) -> SpeciesInfo {
@@ -188,6 +173,12 @@ fn avg_scale(s: &Species) -> f32 {
     (s.info.scale0 as f32 + s.info.scale_a.max(0) as f32 / 2.0) / 1000.0
 }
 
+/// The herd's numbers continue after the last the scripts saw (`last`: they
+/// never repeat in a run, across hunts either).
+pub(super) fn seed_uids(herd: &mut c2_core::dino::Herd, last: u32) {
+    herd.seed_uids(last);
+}
+
 /// Creatures added and deaths since the last look, as the scripts number
 /// them (characters without a number get the next ones).
 pub(super) fn census(
@@ -203,26 +194,24 @@ pub(super) fn census(
             _ => None,
         })
         .collect();
-    let mut seen = HashSet::new();
+    seed_uids(&mut hunt.herd, *next_id);
+    hunt.herd.assign_uids();
+    *next_id = hunt.herd.last_uid();
+    let seen: HashSet<u32> = hunt.herd.chars.iter().map(|c| c.uid()).collect();
     let mut new = Vec::new();
     let mut died = Vec::new();
-    for (i, c) in hunt.herd.chars.iter_mut().enumerate() {
-        if c.uid == 0 || !seen.insert(c.uid) {
-            *next_id += 1;
-            c.uid = *next_id;
-            seen.insert(c.uid);
-        }
+    for (i, c) in hunt.herd.chars.iter().enumerate() {
         let alive = c.health > 0;
         // One a hook numbered during the tick is new too.
-        let was = census.alive.insert(c.uid, alive);
+        let was = census.alive.insert(c.uid(), alive);
         if was.is_none() {
-            new.push(c.uid);
+            new.push(c.uid());
         }
         if was == Some(true) && !alive {
             let by_hunter = shot.contains(&i);
             died.push(Kill {
-                id: c.uid,
-                killer: census.killers.get(&c.uid).copied(),
+                id: c.uid(),
+                killer: census.killers.get(&c.uid()).copied(),
                 by_hunter,
                 tranquilized: by_hunter && c.darted,
             });
@@ -236,7 +225,7 @@ pub(super) fn census(
 /// Removes the creatures scripts removed during the tick.
 pub(super) fn removals(hunt: &mut Hunt, census: &mut Census) {
     for id in std::mem::take(&mut census.removals) {
-        if let Some(i) = hunt.herd.chars.iter().position(|c| c.uid == id) {
+        if let Some(i) = hunt.herd.chars.iter().position(|c| c.uid() == id) {
             hunt.remove_character(i);
             census.alive.remove(&id);
         }
@@ -262,17 +251,16 @@ pub(super) struct HuntHost<'a> {
 
 impl HuntHost<'_> {
     fn index_of(&self, id: u32) -> Option<usize> {
-        self.hunt.herd.chars.iter().position(|c| c.uid == id)
+        self.hunt.herd.chars.iter().position(|c| c.uid() == id)
     }
 
     /// Character `index`'s number, given now if it has none.
     fn uid(&mut self, index: usize) -> u32 {
-        let c = &mut self.hunt.herd.chars[index];
-        if c.uid == 0 {
-            *self.next_id += 1;
-            c.uid = *self.next_id;
-        }
-        c.uid
+        let herd = &mut self.hunt.herd;
+        seed_uids(herd, *self.next_id);
+        let uid = herd.uid_of(index);
+        *self.next_id = herd.last_uid();
+        uid
     }
 
     fn creature_at(&self, index: usize) -> Option<CreatureInfo> {
@@ -283,22 +271,27 @@ impl HuntHost<'_> {
         let goal = c.predation.goal;
         let deg = |r: f32| f64::from(r).to_degrees();
         let ms = |t: i32| f64::from(t) / 1000.0;
-        let fights = self.census.fights.get(&c.uid).copied().unwrap_or_default();
+        let fights = self
+            .census
+            .fights
+            .get(&c.uid())
+            .copied()
+            .unwrap_or_default();
         let predator = sp.is_some_and(|s| species_info(self.ns, c.ctype, s).predator);
         let k = c.control.as_deref().cloned().unwrap_or_default();
         let (tint, seen) = crate::look::with(|l| {
             (
-                l.tints.get(&c.uid).map(|t| t.map(f64::from)),
-                l.seen.get(&c.uid).copied().unwrap_or((false, 0.0)),
+                l.tints.get(&c.uid()).map(|t| t.map(f64::from)),
+                l.seen.get(&c.uid()).copied().unwrap_or((false, 0.0)),
             )
         });
         Some(CreatureInfo {
-            id: c.uid,
+            id: c.uid(),
             index,
             species: c.ctype,
             alive: c.health > 0,
             pos: shared(c.pos),
-            yaw: deg(c.alpha).rem_euclid(360.0),
+            yaw: creature_yaw(c.alpha),
             health: f64::from(c.health),
             max_health: sp.map_or(0, |s| s.info.health0).max(c.health).into(),
             scale: f64::from(c.scale),
@@ -312,7 +305,7 @@ impl HuntHost<'_> {
             bleeding: ms(c.blood_ttime),
             pitch: deg(c.beta),
             roll: deg(c.gamma),
-            target_yaw: deg(c.tgalpha).rem_euclid(360.0),
+            target_yaw: creature_yaw(c.tgalpha),
             velocity: f64::from(c.vspeed) * 1000.0,
             turn_rate: deg(c.rspeed) * 1000.0,
             stuck: i64::from(c.no_way_cnt),
@@ -324,7 +317,9 @@ impl HuntHost<'_> {
             hunting_player: predator && c.aware_hunter && c.state != 0,
             team: i64::from(c.team),
             chasing: match goal {
-                Goal::Hunt(j) | Goal::Charge(j) => chars.get(j).map(|t| t.uid).filter(|&u| u != 0),
+                Goal::Hunt(j) | Goal::Charge(j) => {
+                    chars.get(j).map(|t| t.uid()).filter(|&u| u != 0)
+                }
                 _ => None,
             },
             attacking: matches!(goal, Goal::Hunt(_) | Goal::Charge(_)),
@@ -332,8 +327,8 @@ impl HuntHost<'_> {
             kills: fights.kills,
             damage_dealt: fights.dealt,
             damage_taken: fights.taken,
-            armor: self.census.armor.get(&c.uid).copied().unwrap_or(1.0),
-            can_kill_hunter: !self.census.harmless.contains(&c.uid),
+            armor: self.census.armor.get(&c.uid()).copied().unwrap_or(1.0),
+            can_kill_hunter: !self.census.harmless.contains(&c.uid()),
             height: sp.map_or(0.0, |s| f64::from(s.height * c.scale)),
             anim_name: sp
                 .and_then(|s| s.names.get(anim(s.anims(), c.phase)))
@@ -478,16 +473,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_shared_frame_is_the_pc_map_transposed() {
-        // A point near the PC map's x edge is near the shared frame's -z edge.
-        assert_eq!(
-            shared([262_000.0, 5.0, 1_000.0]),
-            [1_000.0, 5.0, -262_000.0]
-        );
-        assert_eq!(local(1_000.0, -262_000.0), (262_000.0, 1_000.0));
-        // The hunter looking along C2RS -z (alpha 0) looks along shared -x.
-        assert!((hunter_yaw(0.0) - 270.0).abs() < 1e-6);
-        assert!((f64::from(hunter_alpha(270.0)) - std::f64::consts::TAU).abs() < 1e-5);
+    fn species_ids_are_names_in_the_games_namespace() {
         assert_eq!(species_id("c2", "T-Rex"), "c2:t-rex");
         assert_eq!(species_id("c2", "DB Shotgun"), "c2:db_shotgun");
     }

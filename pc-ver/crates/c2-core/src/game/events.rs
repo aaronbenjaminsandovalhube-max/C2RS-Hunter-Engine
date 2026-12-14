@@ -8,6 +8,10 @@ use crate::player::PlayerEvent;
 use crate::ship::ShipEvent;
 use crate::trace::Hit;
 
+/// The `weapon` of a [`GameEvent::PuppetHit`] from the hardcore knife (no
+/// firearm has this index).
+pub const KNIFE_WEAPON: usize = usize::MAX;
+
 /// Things the frontend should present (sounds, effects, messages).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GameEvent {
@@ -22,6 +26,20 @@ pub enum GameEvent {
     Collect(usize),
     Player(PlayerEvent),
     Dino(DinoEvent),
+    /// A round hit the puppet numbered `uid` ([`crate::dino::Character::uid`];
+    /// a character another machine drives): no damage was done here;
+    /// `damage` is what a hit of its weapon does (`mortal`: a deadly spot),
+    /// for the one whose simulation owns it. A number, not a herd index,
+    /// because a removal later in the same tick moves the indices.
+    PuppetHit {
+        uid: u32,
+        /// The firearm's index in the weapon table, or [`KNIFE_WEAPON`]
+        /// for the hardcore knife's stab.
+        weapon: usize,
+        damage: f32,
+        mortal: bool,
+        dart: bool,
+    },
     /// A bullet impact (`AddElements`).
     Impact {
         hit: Hit,

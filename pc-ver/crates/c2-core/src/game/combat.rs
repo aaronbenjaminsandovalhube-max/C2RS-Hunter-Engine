@@ -279,8 +279,20 @@ impl Hunt {
         } else {
             power
         };
-        self.tally.hit(weapon, shot);
         let mut mortal = mortal && !info.mee.as_ref().is_some_and(|m| m.cannot_mortal);
+        // A puppet's health is another machine's: report the hit, change
+        // nothing (no score, no hooks, no random draw).
+        if self.herd.chars[index].puppet {
+            out.push(GameEvent::PuppetHit {
+                uid: self.herd.uid_of(index),
+                weapon,
+                damage,
+                mortal,
+                dart,
+            });
+            return;
+        }
+        self.tally.hit(weapon, shot);
         if self.hooked("hit") {
             let health = self.herd.chars[index].health as f32;
             let mut hook = Hook::Hit {

@@ -103,6 +103,18 @@ fn a_folder_of_mods_is_judged_as_the_game_starts_them() {
     // Two folders, one id.
     s.add_mod("f twin", &[("main.lua", "")]);
     s.add_mod("f_twin", &[("main.lua", "")]);
+    // An unreadable folder whose name is not its id (`g broken` is `g_broken`).
+    let spaced = s.0.join("mods/g broken");
+    std::fs::create_dir_all(&spaced).unwrap();
+    std::fs::write(spaced.join("mod.json"), "{").unwrap();
+    s.add_mod(
+        "h-needs-g",
+        &[("mod.json", &needs("g_broken")), ("main.lua", "")],
+    );
+    s.add_mod(
+        "i-needs-none",
+        &[("mod.json", &needs("nothing")), ("main.lua", "")],
+    );
     std::fs::create_dir_all(s.0.join("mods/.hidden")).unwrap();
     let found = scan(&s.0.join("mods"));
     let folders: Vec<_> = found
@@ -118,7 +130,10 @@ fn a_folder_of_mods_is_judged_as_the_game_starts_them() {
             "d-needs-b",
             "e-needs-c",
             "f twin",
-            "f_twin"
+            "f_twin",
+            "g broken",
+            "h-needs-g",
+            "i-needs-none"
         ]
     );
     let problem = |i: usize| found[i].problem.clone().unwrap_or_default();
@@ -130,6 +145,8 @@ fn a_folder_of_mods_is_judged_as_the_game_starts_them() {
     assert_eq!(problem(4), "needs the mod c-broken, which does not load");
     assert_eq!(found[5].problem, None);
     assert_eq!(problem(6), "another mod has the id f_twin");
+    assert_eq!(problem(8), "needs the mod g_broken, which does not load");
+    assert_eq!(problem(9), "needs the mod nothing, which is missing");
     // The ones that read are what `find` gives the game on Android.
     let read: Vec<_> = found
         .iter()

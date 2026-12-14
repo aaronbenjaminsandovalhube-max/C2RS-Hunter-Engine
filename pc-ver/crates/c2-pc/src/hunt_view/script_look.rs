@@ -230,7 +230,7 @@ impl HuntView {
             .herd
             .chars
             .iter()
-            .find(|c| c.uid == uid && uid != 0)
+            .find(|c| c.uid() == uid && uid != 0)
         else {
             return;
         };
@@ -520,9 +520,9 @@ impl HuntView {
             l.camera = Some(camera);
             l.seen.clear();
             for (i, c) in self.hunt.herd.chars.iter().enumerate() {
-                if c.uid != 0 {
+                if c.uid() != 0 {
                     let d = Vec3::from(c.pos).distance(eye);
-                    l.seen.insert(c.uid, (shown && self.dinos.drawn(i), d));
+                    l.seen.insert(c.uid(), (shown && self.dinos.drawn(i), d));
                 }
             }
         });

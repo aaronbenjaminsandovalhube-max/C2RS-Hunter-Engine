@@ -36,7 +36,13 @@ impl Hunt {
     /// standalone game's map gets one of its own. Waves come straight for
     /// the hunter (nothing holds them up); Classic's hunter stands on the
     /// ravine's spot with its view, the weapon in hand.
+    ///
+    /// Refused (nothing changes) while puppets exist: the wildlife purge
+    /// would remove another machine's animals (P8 adds a session flag).
     pub fn start_survival(&mut self, area: &Area, mut opts: SurvivalOptions) {
+        if self.herd.has_puppets() {
+            return;
+        }
         opts.arena = opts.arena.fitted(area);
         // No tranquilizer darts in a survival (multi ammo).
         if self.weapons.multi_ammo() {

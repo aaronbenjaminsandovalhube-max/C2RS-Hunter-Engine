@@ -18,27 +18,41 @@
 //! - The game is a [`Host`]: it answers in the shared world frame, and the
 //!   scripts reach it only during a call from it.
 
+#[cfg(feature = "runtime")]
 mod api;
 #[cfg(test)]
+#[cfg(feature = "runtime")]
 mod api_coverage;
+#[cfg(feature = "runtime")]
 mod color;
 pub mod host;
+#[cfg(feature = "runtime")]
 mod hud;
+#[cfg(feature = "runtime")]
 mod hunt;
 pub mod json;
+#[cfg(feature = "runtime")]
 mod keys;
 pub mod manifest;
 mod paths;
+#[cfg(feature = "runtime")]
 pub mod runtime;
+#[cfg(feature = "runtime")]
 mod sandbox;
+#[cfg(feature = "runtime")]
 mod sound;
+#[cfg(feature = "runtime")]
 mod species;
+#[cfg(feature = "runtime")]
 mod weather;
+#[cfg(feature = "runtime")]
 mod world;
 
 #[cfg(test)]
+#[cfg(feature = "runtime")]
 mod tests;
 #[cfg(test)]
+#[cfg(feature = "runtime")]
 mod tests_world;
 
 pub use host::{
@@ -48,4 +62,5 @@ pub use host::{
     WeatherDraw, WeatherValues, WindChange, WindInfo,
 };
 pub use manifest::{ScriptMod, EDITION, HD_API, SCRIPT_API};
+#[cfg(feature = "runtime")]
 pub use runtime::{Config, Kill, Line, Runtime};

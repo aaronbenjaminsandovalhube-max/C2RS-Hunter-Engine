@@ -12,7 +12,6 @@
 
 mod hunt_host;
 mod look_host;
-mod synthetic;
 pub mod test_run;
 
 use std::cell::RefCell;
@@ -805,7 +804,7 @@ mod tests {
         use winit::keyboard::KeyCode;
         let scratch = crate::test_support::Scratch::new("escape-kept");
         let game = scratch.path().join("game");
-        super::synthetic::write(&game).unwrap();
+        crate::synthetic::write(&game).unwrap();
         let m = scratch.path().join("keys");
         let data = scratch.path().join("data");
         std::fs::create_dir_all(&m).unwrap();

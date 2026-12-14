@@ -97,11 +97,13 @@ impl Scan {
                 let hunted = team_rel(rules, t, c) == Rel::Hunts && !rival;
                 predator = (hunted || rel == Rel::Flees) && d2 < m * m;
                 yielder = rel == Rel::Yields;
-                charged = wants.charged && rel == Rel::Charges;
-                prey = wants.prey && rel == Rel::Hunts;
+                // A puppet is never gored or hunted: its health is set from
+                // outside (it can still be a foe it runs from).
+                charged = wants.charged && !t.puppet && rel == Rel::Charges;
+                prey = wants.prey && !t.puppet && rel == Rel::Hunts;
             }
             let left = !t.predation.eaten && !t.predation.sunk;
-            if wants.body && t.health == 0 && left {
+            if wants.body && !t.puppet && t.health == 0 && left {
                 body = rules.kind(t.ctype).role == Role::Herbivore;
             }
             if !(predator || yielder || charged || prey || body) {

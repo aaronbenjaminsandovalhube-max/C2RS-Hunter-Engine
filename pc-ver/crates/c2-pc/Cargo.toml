@@ -13,7 +13,7 @@ workspace = true
 # On for the PC release builds and in c2-android; the consoles do not use
 # c2-pc.
 [features]
-lua = ["dep:c2-script"]
+lua = ["c2-script/runtime"]
 
 [dependencies]
 anyhow.workspace = true
@@ -26,7 +26,8 @@ c2-mods.workspace = true
 c2-vfs.workspace = true
 c2-pad.workspace = true
 c2-regress = { path = "../c2-regress" }
-c2-script = { path = "../c2-script", optional = true }
+# Without `lua` only its plain values and weather types (no Lua runtime).
+c2-script = { path = "../c2-script", default-features = false }
 serde_json = "1"
 serde.workspace = true
 png.workspace = true

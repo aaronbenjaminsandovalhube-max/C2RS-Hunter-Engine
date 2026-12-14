@@ -100,3 +100,45 @@ fn body_hit_wounds_and_alarms() {
         .iter()
         .any(|b| b.kind == crate::effects::Part::Blood && !b.parts.is_empty()));
 }
+
+#[test]
+fn a_hit_on_a_puppet_is_an_event_and_changes_nothing() {
+    let (area, mut h, car) = setup(true);
+    let cars = [Some(&car), Some(&car)];
+    h.herd.set_puppet_uid(0, 7).unwrap();
+    let health = h.herd.chars[0].health;
+    let mut ev = Vec::new();
+    let toggle = HuntInput {
+        toggle_weapon: true,
+        ..Default::default()
+    };
+    weapon_ticks(&mut h, &area, &cars, toggle, 1, &mut ev);
+    weapon_ticks(&mut h, &area, &cars, HuntInput::default(), 12, &mut ev);
+    let fire = HuntInput {
+        fire: true,
+        ..Default::default()
+    };
+    weapon_ticks(&mut h, &area, &cars, fire, 1, &mut ev);
+    let hits: Vec<_> = ev
+        .iter()
+        .filter(|e| matches!(e, GameEvent::PuppetHit { .. }))
+        .collect();
+    assert_eq!(hits.len(), 1, "{ev:?}");
+    assert!(matches!(
+        hits[0],
+        GameEvent::PuppetHit {
+            uid,
+            weapon: 0,
+            mortal: true,
+            dart: false,
+            ..
+        } if *uid == crate::dino::PUPPET_UID | 7
+    ));
+    // The target's health, score and record are another machine's.
+    assert_eq!(h.herd.chars[0].health, health);
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::Killed { .. })));
+    assert_eq!(h.successes, 0);
+    assert!(!h.herd.chars[0].damaged);
+    // The impact itself still shows.
+    assert!(ev.iter().any(|e| matches!(e, GameEvent::Impact { .. })));
+}

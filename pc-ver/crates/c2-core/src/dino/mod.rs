@@ -56,6 +56,8 @@ mod mee_trex;
 mod place;
 pub mod pose;
 pub mod predation;
+#[cfg(test)]
+mod puppet_tests;
 pub mod reach;
 pub mod registry;
 pub mod shadow;
@@ -65,6 +67,7 @@ mod species;
 mod tests;
 mod trex;
 pub mod trust;
+mod uid;
 pub mod variants;
 
 use crate::area::Area;
@@ -89,6 +92,12 @@ pub(crate) use place::Habitat;
 pub use place::PlaceOptions;
 pub use small::SmallParams;
 pub use species::{anim, index_named, stock_ai, DinoInfo, KillCamera, Species, Tuning};
+pub use uid::{is_puppet_uid, Uid, PUPPET_UID};
+
+// The consoles' memory plan counts on it: a field added to `Character` must
+// fit its padding or be a decision (a build for them fails here otherwise).
+#[cfg(all(target_arch = "arm", target_pointer_width = "32"))]
+const _: () = assert!(core::mem::size_of::<Character>() == 424);
 
 /// `PMORPHTIME`: ms over which a previous animation blends out.
 pub const PMORPH_TIME: i32 = 256;
@@ -242,10 +251,20 @@ pub struct Character {
     /// Predation (a setting, [`predation`]): its goal, and as a body,
     /// whether an animal killed or ate from it.
     pub predation: predation::Track,
-    /// A frontend's number for this character, 0 = none given yet. Script
-    /// mods (c2-pc's `lua` feature) know creatures by it; the simulation
-    /// never reads it.
-    pub uid: u32,
+    /// The herd's number for this character, 0 = none issued yet
+    /// ([`Herd::uid_of`], [`Herd::assign_uids`]); stable while it lives,
+    /// whatever is removed before it. Script mods (c2-pc's `lua` feature)
+    /// know creatures by it; the simulation never reads it. A puppet's is
+    /// in the puppets' namespace ([`Herd::set_puppet_uid`]). Read it with
+    /// [`Character::uid`]; only the herd can issue one ([`uid::Uid`] cannot
+    /// be built outside it).
+    pub uid: uid::Uid,
+    /// Another machine's simulation drives it (a multiplayer session): its
+    /// pose and health are set from outside and the AI never steps it. It
+    /// makes no random draw, is never re-placed, replaced or capped, and a
+    /// hit on it is an event ([`crate::game::GameEvent::PuppetHit`]) rather
+    /// than damage. `false` in every single-player hunt.
+    pub puppet: bool,
     /// A frontend's team for creature fights (script mods' `c.team`), 0 =
     /// none: with predation on, animals of two teams fight, whatever their
     /// species.

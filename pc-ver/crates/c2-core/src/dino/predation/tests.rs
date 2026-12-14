@@ -208,7 +208,7 @@ fn herd_of(species: Vec<Species>, p: &Predation, area: &Area, at: &[(usize, f32)
     h
 }
 
-fn run(h: &mut Herd, area: &Area, ms: i32, until: impl Fn(&Herd) -> bool) -> Vec<DinoEvent> {
+fn run(h: &mut Herd, area: &Area, ms: i32, mut until: impl FnMut(&Herd) -> bool) -> Vec<DinoEvent> {
     let mut rng = MsRand::new(5);
     let mut events = Vec::new();
     let hv = hunter(area);
@@ -593,6 +593,7 @@ fn a_charging_herbivore_gores_without_its_kill_clip() {
 
 mod behavior;
 mod bench;
+mod puppet;
 mod regressions;
 mod respawn;
 mod score;

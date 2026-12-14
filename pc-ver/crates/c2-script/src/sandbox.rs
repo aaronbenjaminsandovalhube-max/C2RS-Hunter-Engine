@@ -24,7 +24,6 @@ const BASE: &[&str] = &[
     "rawequal",
     "rawget",
     "rawlen",
-    "rawset",
     "select",
     "tonumber",
     "tostring",
@@ -110,7 +109,7 @@ fn environment(lua: &Lua, sh: &Rc<Shared>, m: usize, prelude: &Table) -> mlua::R
     for &name in BASE {
         env.raw_set(name, g.raw_get::<Value>(name)?)?;
     }
-    for &name in ["pcall", "xpcall", "setmetatable"].iter() {
+    for &name in ["pcall", "xpcall", "setmetatable", "rawset"].iter() {
         env.raw_set(name, prelude.raw_get::<Function>(name)?)?;
     }
     for &name in LIBS {

@@ -119,6 +119,65 @@ fn a_mod_cannot_have_close_variables() {
         "{t:?}"
     );
     assert_eq!(t[2], "1");
+    // The fourth value of a generic `for` is closed too, with no `<close>`
+    // in the source: a metatable cannot have `__close`, as one or later.
+    for (i, main) in [
+        "local c = setmetatable({}, {__close = function() while true do end end})
+         for _ in next, {1}, nil, c do while true do end end",
+        "local mt = {}
+         local c = setmetatable({}, mt)
+         print(pcall(function() mt.__close = function() while true do end end end))
+         print(pcall(rawset, mt, '__close', function() while true do end end))
+         print(pcall(rawset, mt, '__gc', function() while true do end end))
+         print(pcall(setmetatable, {}, {__index = mt, __close = print}))
+         for _ in next, {1}, nil, c do while true do end end",
+        // A class (a metatable that has a metatable) is guarded too.
+        "local C = class()
+         local o = C()
+         print(pcall(function() C.__close = function() while true do end end end))
+         print(pcall(function() getmetatable(C).__close = print end))
+         for _ in next, {1}, nil, o do while true do end end",
+        // The guard's own metatable cannot be taken or swapped.
+        "local mt = {}
+         setmetatable({}, mt)
+         print(getmetatable(mt), pcall(setmetatable, mt, {}))
+         while true do end",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let t = run_quick(&format!("close-for-{i}"), main, |_, _| {});
+        let last = t.last().map(String::as_str).unwrap_or("");
+        if i == 0 {
+            // Refused at once.
+            assert!(last.contains("__close is not allowed"), "{main}: {t:?}");
+        } else {
+            // The loop starts and the value cannot be closed, or (the
+            // guard missing) it runs until the watchdog stops it and the
+            // `__close` hangs.
+            assert!(
+                last.contains("got a non-closable value") || stopped_for_time(last),
+                "{main}: {t:?}"
+            );
+        }
+        assert!(
+            t.iter().take(t.len() - 1).all(|l| !l.starts_with("true")),
+            "{main}: {t:?}"
+        );
+    }
+    // Helpers and ordinary metatables still work.
+    let t = run_quick(
+        "close-ok",
+        "local C = class() function C:init(x) self.x = x end
+         local D = class(C)
+         local mt = {__index = function() return 7 end}
+         local c = table.copy(setmetatable({}, mt))
+         print(D(3).x, c.z, getmetatable(D(1)) == D, table.deepcopy(D(2)).x)
+         D.extra = 1
+         print(D.extra, rawset({}, 'a', 1).a)",
+        |_, _| {},
+    );
+    assert_eq!(t, ["3 7 true 2", "1 1"]);
 }
 
 #[test]
@@ -134,8 +193,8 @@ fn a_mod_cannot_have_finalizers() {
            print(pcall(C))
            local mt = {}
            local o = setmetatable({}, mt)
-           rawset(mt, "__gc", loop)
-           print(pcall(table.copy, o), pcall(table.deepcopy, o))
+           print(pcall(rawset, mt, "__gc", loop))
+           print((pcall(table.copy, o)), (pcall(table.deepcopy, o)))
            local P = class()
            print(getmetatable(P()) == P, getmetatable(setmetatable({}, {__index = P})) ~= nil)"#,
         |rt, g| {
@@ -144,7 +203,7 @@ fn a_mod_cannot_have_finalizers() {
             }
         },
     );
-    assert_eq!(t.len(), 5, "{t:?}");
+    assert_eq!(t.len(), 6, "{t:?}");
     for line in &t[..4] {
         assert!(
             line.starts_with("false") && line.contains("__gc is not allowed"),
@@ -152,6 +211,7 @@ fn a_mod_cannot_have_finalizers() {
         );
     }
     assert_eq!(t[4], "true true");
+    assert_eq!(t[5], "true true");
 }
 
 #[test]

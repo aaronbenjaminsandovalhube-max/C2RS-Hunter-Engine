@@ -8,12 +8,59 @@ local expired = expired
 -- A finalizer (`__gc`) runs with Lua's hooks off, where the watchdog cannot
 -- stop it, and also when the game drops the scripts after their last call:
 -- no table of a mod may have one. Lua marks a table for finalizing only when
--- its metatable has `__gc` as it is set, so checking here is enough. The
--- helpers below use this one too (`class` copies a parent's `__` fields).
-local rawsetmetatable = setmetatable
+-- its metatable has `__gc` as it is set, so checking here is enough. A
+-- `__close` is called with the hooks off too: the fourth value of a generic
+-- `for` is closed when the loop ends, in a loop the watchdog stopped. So a
+-- metatable accepted here can never gain either key afterwards: it gets a
+-- locked metatable of its own whose `__newindex` refuses them, `rawset` (the
+-- sandbox's, below) refuses them, and an accepted metatable that already has
+-- a metatable (a class) gets a locked copy of it. The helpers below use this
+-- `setmetatable` too (`class` copies a parent's `__` fields).
+local rawsetmetatable, rawset = setmetatable, rawset
+local guarded = rawsetmetatable({}, {__mode = "k"})
+
+local function refused(k) return k == "__gc" or k == "__close" end
+
+local function guarded_newindex(t, k, v)
+  if refused(k) then
+    error("a metatable cannot get " .. k .. " in a script mod", 2)
+  end
+  rawset(t, k, v)
+end
+
+-- `mt` as a metatable no one can give `__gc` or `__close` later.
+local function guard(mt)
+  if guarded[mt] then return end
+  local inner = getmetatable(mt)
+  if inner == nil then
+    rawsetmetatable(mt, {__newindex = guarded_newindex, __metatable = false})
+  elseif type(inner) == "table" then
+    local copy = {}
+    for k, v in next, inner do copy[k] = v end
+    local old = copy.__newindex
+    copy.__newindex = function(t, k, v)
+      if refused(k) then guarded_newindex(t, k, v) end
+      if old == nil then rawset(t, k, v)
+      elseif type(old) == "function" then old(t, k, v)
+      else old[k] = v end
+    end
+    copy.__metatable = false
+    rawsetmetatable(mt, copy)
+  else
+    error("setmetatable: this metatable has a protected metatable", 3)
+  end
+  guarded[mt] = true
+end
+
 local function setmetatable(t, mt)
-  if type(mt) == "table" and rawget(mt, "__gc") ~= nil then
-    error("setmetatable: a metatable with __gc is not allowed", 2)
+  if type(mt) == "table" then
+    if rawget(mt, "__gc") ~= nil then
+      error("setmetatable: a metatable with __gc is not allowed", 2)
+    end
+    if rawget(mt, "__close") ~= nil then
+      error("setmetatable: a metatable with __close is not allowed", 2)
+    end
+    guard(mt)
   end
   return rawsetmetatable(t, mt)
 end
@@ -108,7 +155,7 @@ end
 function T.copy(t)
   local out = {}
   for k, v in next, t do out[k] = v end
-  return setmetatable(out, getmetatable(t))
+  return setmetatable(out, getmetatable(t) or nil)
 end
 
 function T.deepcopy(t)
@@ -119,7 +166,7 @@ function T.deepcopy(t)
     local out = {}
     done[v] = out
     for k, x in next, v do out[copy(k)] = copy(x) end
-    return setmetatable(out, getmetatable(v))
+    return setmetatable(out, getmetatable(v) or nil)
   end
   return copy(t)
 end
@@ -247,5 +294,9 @@ return {
   pcall = function(f, ...) return rethrow(rawpcall(f, ...)) end,
   xpcall = function(f, h, ...) return rethrow(rawxpcall(f, guarded(h), ...)) end,
   setmetatable = setmetatable,
+  rawset = function(t, k, v)
+    if refused(k) then error("rawset: " .. k .. " is not allowed in a script mod", 2) end
+    return rawset(t, k, v)
+  end,
   resume = function(co, ...) return rethrow(rawresume(co, ...)) end,
 }

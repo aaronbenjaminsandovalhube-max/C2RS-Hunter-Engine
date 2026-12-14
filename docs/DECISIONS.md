@@ -11006,6 +11006,11 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   - A to-be-closed variable's `__close` ran with the hooks off while the watchdog's error unwound it (also when
     Lua closes a coroutine the watchdog stopped). Chunks that declare `<close>` variables are refused (main file,
     `require`, `load`); a small scanner skips strings and comments.
+  - The fourth value of a generic `for` is to-be-closed too, so `for _ in next, t, nil, c` ran `__close` of `c`
+    with the hooks off with no `<close>` in the source. The sandbox's `setmetatable` refuses a metatable with
+    `__close` as it refuses `__gc`; an accepted metatable gets a locked metatable whose `__newindex` refuses
+    both keys (a metatable that already has one, as a class has, gets a locked copy of it, so `getmetatable` of
+    a metatable returns `false`); the sandbox's `rawset` refuses both keys.
   - A `__gc` runs with the hooks off whenever Lua collects the table: in the game's own calls, in another mod's
     call, and when the scripts are dropped. `setmetatable` (the prelude's, also behind `class`, `table.copy` and
     `table.deepcopy`) refuses a metatable with `__gc`.

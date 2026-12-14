@@ -32,20 +32,33 @@ local function guarded_newindex(t, k, v)
 end
 
 -- The metatable of an accepted metatable `mt`, whose own metatable is
--- `inner` (a class's): a locked copy of `inner` whose `__newindex` refuses
--- the keys, and that `getmetatable(mt)` shows as `inner` itself.
+-- `inner` (a class's): a locked copy of `inner` that `getmetatable(mt)`
+-- shows as `inner` itself. `__index`, `__newindex` and `__call` are read
+-- from `inner` on each use, so a script can set them (or fill `inner`)
+-- after `mt` is first used as a metatable; the copy's `__newindex` also
+-- refuses the keys. The other metamethods are copied when the lock is made.
 local function locked(inner)
   if inner == nil then
     return {__newindex = guarded_newindex, __metatable = false}
   end
   local copy = {}
   for k, v in next, inner do copy[k] = v end
-  local old = copy.__newindex
+  copy.__index = function(t, k)
+    local i = inner.__index
+    if type(i) == "function" then return i(t, k) end
+    if i ~= nil then return i[k] end
+  end
   copy.__newindex = function(t, k, v)
     if refused(k) then guarded_newindex(t, k, v) end
+    local old = inner.__newindex
     if old == nil then rawset(t, k, v)
     elseif type(old) == "function" then old(t, k, v)
     else old[k] = v end
+  end
+  copy.__call = function(t, ...)
+    local c = inner.__call
+    if c == nil then error("attempt to call a table value", 2) end
+    return c(t, ...)
   end
   copy.__metatable = inner
   return copy

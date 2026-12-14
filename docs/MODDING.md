@@ -311,6 +311,11 @@ loads, and Play runs those that do. Without a script mod no Lua runs.
     cannot get either key later (assignment, `rawset` and `mod.setting` refuse it). A table already used as
     a metatable (a class) can still get a metatable of its own later, `getmetatable(Class)` returns it as
     given, and `table.copy` keeps `__call`.
+  - A class's own metatable (the one `class` or `setmetatable(Class, mt)` sets) is locked with a copy when
+    the class is first used as a metatable. `__index`, `__newindex` and `__call` are read from the metatable
+    each time, so they can be set or replaced later, also through `getmetatable(Class)`. The other metamethods
+    (`__tostring`, `__eq`, `__lt`, `__concat`, `__len`, arithmetic) are copied at that first use: set them
+    before the class is used as a metatable, since a later change is not seen.
   - `mod.setting(key, default)` takes a text key not starting with `__`, and a default that is a boolean,
     number, text or a table of them with no metatable (no functions or userdata).
   - A table cannot be saved (`mod.save`, `json.encode`) if it holds a function, userdata, `NaN`, a cycle,

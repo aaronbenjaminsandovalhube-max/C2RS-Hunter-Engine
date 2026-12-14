@@ -809,6 +809,43 @@ fn class_style_mods_keep_working_with_locked_metatables() {
 }
 
 #[test]
+fn a_class_metatable_edited_after_use_is_read_live() {
+    let t = run_quick(
+        "class-late-edit",
+        r#"local A = class() function A:hi() return "A" end
+           local C = class() function C:hi() return "C" end
+           local B = class(A)
+           local b = B()
+           print(b:hi())
+           getmetatable(B).__index = C
+           print(b:hi())
+           local mt = {}
+           local K = setmetatable({}, mt) K.__index = K
+           local k = setmetatable({}, K)
+           mt.__index = A
+           print(k.hi == A.hi)
+           local D = class()
+           local d = D()
+           getmetatable(D).__call = function(cls, n) return n end
+           print(D(5), pcall(function() return setmetatable({}, K)() end))
+           getmetatable(D).__call = function(cls, n) return n * 2 end
+           print(D(5))
+           print(pcall(function() getmetatable(D).__close = print end))"#,
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 6, "{t:?}");
+    assert_eq!(t[0], "A");
+    assert_eq!(t[1], "C");
+    assert_eq!(t[2], "true");
+    assert!(t[3].starts_with("5 false"), "{t:?}");
+    assert_eq!(t[4], "10");
+    assert!(
+        t[5].starts_with("false") && t[5].contains("__close"),
+        "{t:?}"
+    );
+}
+
+#[test]
 fn a_refused_setmetatable_is_reported_at_the_mods_line() {
     let t = run_with(
         "refused-line",

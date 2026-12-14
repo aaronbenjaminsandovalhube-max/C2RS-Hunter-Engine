@@ -11016,6 +11016,12 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     promise that no route exists: a metatable cannot gain either key through the routes a script can reach
     (`setmetatable`, assignment, `rawset`, `mod.setting`, `table.copy`), and each new route needs the same check.
     A table already used as a metatable can get another metatable (late inheritance); the new one is locked too.
+    The copy cannot follow edits to the original metatable in general (a write to an existing key is raw, so
+    nothing can intercept it, and an error cannot be raised for it). `__index`, `__newindex` and `__call` in the
+    copy are forwarders that read the original on each use, which keeps `getmetatable(B).__index = C`, filling
+    a metatable after `setmetatable(Class, mt)`, and adding or replacing `__call` working as before the lock.
+    The other metamethods are copied once, so a later change to them is not seen; MODDING.md says to set them
+    first. A call on a table with no `__call` still fails with "attempt to call a table value".
   - The scanner for `<close>` took only Rust's ASCII whitespace; Lua's lexer also takes a vertical tab, so
     `local x\v<close> = ...` passed. The scanner skips it too.
   - A `__gc` runs with the hooks off whenever Lua collects the table: in the game's own calls, in another mod's

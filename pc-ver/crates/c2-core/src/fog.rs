@@ -400,6 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn zero_limit_keeps_camera_zone_and_poison_with_zero_level() {
+        let m = foggy();
+        let mut f = fog(100.0);
+        f.mortal = 1;
+        f.f_limit = 0.0;
+        let fogs = [f];
+        let z = Zones::new(&m, &fogs);
+        let eye = [5000.0, 6000.0, 5000.0];
+        assert_eq!(z.camera_zone(eye), Some(1));
+        assert!(z.is_mortal(1));
+        assert_eq!(z.level(eye, Some(1), [5512.0, 6000.0, 5000.0]), (0.0, 1));
+    }
+
+    #[test]
     fn colour_is_red_in_the_low_byte() {
         assert_eq!(rgb(0x0000_00ff), [1.0, 0.0, 0.0]);
         assert_eq!(rgb(0x00ff_0000), [0.0, 0.0, 1.0]);

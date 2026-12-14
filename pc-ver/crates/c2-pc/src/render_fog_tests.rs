@@ -218,6 +218,37 @@ fn ground_in_a_fog_zone_takes_its_colour_by_the_original_amount() -> anyhow::Res
 
 #[test]
 #[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
+fn zero_limit_fog_zone_matches_no_zone_render() -> anyhow::Result<()> {
+    let mut area = foggy(1);
+    area.rsc.fogs[0] = Fog {
+        rgb: 0x0038_4d4f,
+        y_begin: f32::from(GROUND) + 20.0,
+        mortal: 1,
+        transp: 200.0,
+        f_limit: 0.0,
+    };
+    assert_eq!(
+        Zones::new(&area.map, &area.rsc.fogs).camera_zone(eye().to_array()),
+        Some(1)
+    );
+    let ahead = Vec3::new(0.0, PITCH.sin(), -PITCH.cos());
+    let [on, glow, off] = render_each(
+        area,
+        [
+            (true, 0.0, ahead),
+            (true, 0.25, ahead),
+            (false, 0.0, ahead),
+        ],
+    )?;
+    let [no_zone] = render_each(foggy(0), [(true, 0.0, ahead)])?;
+    assert_eq!(on, off);
+    assert_eq!(glow, off);
+    assert_eq!(on, no_zone);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires an available wgpu adapter; run with --test-threads=1"]
 fn zone_missing_from_the_list_draws_no_fog() -> anyhow::Result<()> {
     let (on, off) = render(foggy(2))?;
     assert_eq!(on, off);

@@ -648,6 +648,12 @@ pub fn rsc_from(rst: &Rst, assets: &dyn Assets) -> Result<Rsc, FormatError> {
 /// AREA1's `fog_id 0` is the PC's zone 1 (grey, altitude 0). Skipping it
 /// shifted every zone onto the next one's fog, and a first zone with an
 /// altitude then flooded the low ground (`c2_core::fog::fill_floor`).
+///
+/// The mobile (Dinosaur Hunter) engine parses `[fog]` only for gameplay
+/// (`altitude` and `poisonous`, e.g. AREA5's volcanic gas) and its terrain
+/// shader has no zone-fog colour or density uniform, drawing only distance
+/// fog. `f_limit` is therefore forced to `0.0` so the PC renderer suppresses
+/// zone-fog visuals while preserving `y_begin` and `mortal` for gameplay.
 fn fog_list(rst: &Rst) -> Vec<Fog> {
     rst.items("fog")
         .iter()
@@ -656,7 +662,7 @@ fn fog_list(rst: &Rst) -> Vec<Fog> {
             y_begin: f.num("altitude").unwrap_or(0.0),
             mortal: f.int("poisonous").unwrap_or(0),
             transp: f.num("distance").unwrap_or(512.0),
-            f_limit: f.num("density").unwrap_or(200.0),
+            f_limit: 0.0,
         })
         .collect()
 }
@@ -677,6 +683,18 @@ mod tests {
             (f[1].rgb, f[1].y_begin, f[1].transp),
             (0x0038_4D4F, 80.0, 200.0)
         );
+    }
+
+    #[test]
+    fn fog_list_keeps_altitude_and_poison_with_zero_visual_limit() {
+        let t = "carnivores_area_resources\r\n[fog]\r\ncount = 2\r\nfog_id 0\r\n\tcolor = 127, 127, 127\r\n\
+\taltitude = 0\r\n\tdistance = 512\r\n\tdensity = 200\r\n\r\nfog_id 1\r\n\tcolor = 79, 77, 56\r\n\
+\taltitude = 80\r\n\tpoisonous = 1\r\n\tdistance = 200\r\n\tdensity = 200\r\n";
+        let r = parse_rst(t).unwrap_or_else(|e| panic!("{e}"));
+        let f = fog_list(&r);
+        assert_eq!(f.len(), 2);
+        assert_eq!((f[0].y_begin, f[0].mortal, f[0].f_limit), (0.0, 0, 0.0));
+        assert_eq!((f[1].y_begin, f[1].mortal, f[1].f_limit), (80.0, 1, 0.0));
     }
 
     use super::*;

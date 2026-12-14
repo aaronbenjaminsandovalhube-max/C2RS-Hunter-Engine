@@ -1,5 +1,12 @@
 # Decisions and deviations
 
+## 2026-12-14 — APK-built areas disable visual zone fog
+
+- **Cause.** APK area data (`.man` fog map and `.rst` `[fog]`) matches the PC `AREA1` data, but the mobile Dinosaur Hunter engine parses `[fog]` only for gameplay (`altitude` and `poisonous`, e.g., `AREA5`'s volcanic gas). Its terrain shader has no zone-fog colour or density uniform and draws only distance fog. The PC renderer draws zone fog via `CalcFogLevel`; when the camera or spawn lands inside a zone patch below its altitude, ground and cliffs saturate with that zone's colour (about 78% olive on `AREA1` with `distance = 200`, `density = 200`).
+- **Decision.** The mobile source engine's behaviour wins for APK-derived maps. `c2_formats::mobile_area::fog_list` keeps `altitude` (`y_begin`) and `poisonous` (`mortal`) for gameplay and sets `f_limit = 0.0`, so the PC renderer draws no zone-fog tint or fog glow (`fog_zones.wgsl` and `c2_core::fog::Zones::level` cap fog strength at `f_limit`). PC-sourced areas keep their original `f_limit` and visual zone fog.
+- **Rebuild.** Bases built from an APK before this change must be rebuilt (`c2-pc mobile-base`) so their `.RSC` files carry `f_limit = 0.0`.
+- **Tests.** `c2_formats::mobile_area::tests::fog_list_keeps_altitude_and_poison_with_zero_visual_limit`, `c2_core::fog::tests::zero_limit_keeps_camera_zone_and_poison_with_zero_level`, `c2_core::game::tests::death::poisonous_fog_drains_health_and_kills`, and `c2_pc::render::fog_tests::zero_limit_fog_zone_matches_no_zone_render` (ignored GPU render test).
+
 ## 2026-12-10 — Consoles verify the PC they talk to
 
 Replaces the plaintext token of MP-2 and the "Not authenticated" limit of MP-6, which let any host on the

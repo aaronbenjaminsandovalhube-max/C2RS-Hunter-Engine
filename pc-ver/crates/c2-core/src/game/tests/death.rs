@@ -172,9 +172,13 @@ fn poisonous_fog_drains_health_and_kills() {
         transp: 512.0,
         f_limit: 200.0,
     };
-    let run = |zone: u8, top: f32, ticks: usize| {
+    let run = |zone: u8, top: f32, f_limit: f32, ticks: usize| {
         let (mut area, mut hunt, _) = setup(false);
-        area.rsc.fogs = [fog(255.0, 0), fog(top, 1)].into();
+        let mut f0 = fog(255.0, 0);
+        f0.f_limit = f_limit;
+        let mut f1 = fog(top, 1);
+        f1.f_limit = f_limit;
+        area.rsc.fogs = [f0, f1].into();
         area.map.fogs.fill(zone);
         let mut out = Vec::new();
         for _ in 0..ticks {
@@ -183,12 +187,14 @@ fn poisonous_fog_drains_health_and_kills() {
         (hunt.health, hunt.death.is_some())
     };
     // 100000 - 640, then -600 per tick: dead on tick 167.
-    assert_eq!(run(2, 255.0, 166), (360, false));
-    let (health, dead) = run(2, 255.0, 167);
+    assert_eq!(run(2, 255.0, 200.0, 166), (360, false));
+    let (health, dead) = run(2, 255.0, 200.0, 167);
     assert!(health <= 0 && dead);
-    assert_eq!(run(1, 255.0, 200), (MAX_HEALTH, false), "harmless zone");
+    let (health_zero_limit, dead_zero_limit) = run(2, 255.0, 0.0, 167);
+    assert!(health_zero_limit <= 0 && dead_zero_limit, "zero visual limit still poisons");
+    assert_eq!(run(1, 255.0, 200.0, 200), (MAX_HEALTH, false), "harmless zone");
     // Flat ground at 10 (640 units); the eye is above a top of 5 (320).
-    assert_eq!(run(2, 5.0, 200), (MAX_HEALTH, false), "below the eye");
+    assert_eq!(run(2, 5.0, 200.0, 200), (MAX_HEALTH, false), "below the eye");
 }
 
 /// The bar warns from the first tick in poisonous fog and, once out, stays

@@ -11011,6 +11011,8 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     `__close` as it refuses `__gc`; an accepted metatable gets a locked metatable whose `__newindex` refuses
     both keys (a metatable that already has one, as a class has, gets a locked copy of it, so `getmetatable` of
     a metatable returns `false`); the sandbox's `rawset` refuses both keys.
+  - The scanner for `<close>` took only Rust's ASCII whitespace; Lua's lexer also takes a vertical tab, so
+    `local x\v<close> = ...` passed. The scanner skips it too.
   - A `__gc` runs with the hooks off whenever Lua collects the table: in the game's own calls, in another mod's
     call, and when the scripts are dropped. `setmetatable` (the prelude's, also behind `class`, `table.copy` and
     `table.deepcopy`) refuses a metatable with `__gc`.

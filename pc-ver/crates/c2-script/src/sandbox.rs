@@ -382,7 +382,9 @@ fn has_close_variable(src: &[u8]) -> bool {
     let mut i = 0;
     while i < src.len() {
         let c = src[i];
-        if c.is_ascii_whitespace() {
+        if c.is_ascii_whitespace() || c == 0x0b {
+            // Lua's lexer counts a vertical tab as whitespace; Rust's
+            // `is_ascii_whitespace` does not.
             i += 1;
         } else if src[i..].starts_with(b"--") {
             i += 2;
@@ -463,6 +465,8 @@ mod tests {
             "local a, b <const>, c<close> = 1, 2, f()",
             "do\n  local\n  x\n  <\n  close\n  > = f()\nend",
             "local s = '<close>' local x <close> = f()",
+            "local x\x0b<close> = f()",
+            "local\x0bx\x0b<\x0bclose\x0b> = f()",
         ] {
             assert!(has_close_variable(src.as_bytes()), "{src}");
         }

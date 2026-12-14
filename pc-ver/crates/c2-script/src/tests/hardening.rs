@@ -165,6 +165,21 @@ fn a_mod_cannot_have_close_variables() {
             "{main}: {t:?}"
         );
     }
+    // A vertical tab between the tokens is whitespace to Lua's lexer.
+    let t = run_quick(
+        "close-vt",
+        "print(load('local x\\v<close> = nil'))
+         local f = load('local x\\v<close> = setmetatable({}, {__close = print}) return 1')
+         print(f)",
+        |_, _| {},
+    );
+    assert_eq!(
+        t,
+        [
+            "nil load: <close> variables are not allowed in script mods",
+            "nil"
+        ]
+    );
     // Helpers and ordinary metatables still work.
     let t = run_quick(
         "close-ok",

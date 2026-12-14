@@ -96,6 +96,11 @@ impl Herd {
         Some(uid)
     }
 
+    /// Whether any character is a puppet (a session is under way).
+    pub fn has_puppets(&self) -> bool {
+        self.chars.iter().any(|c| c.puppet)
+    }
+
     /// Character `index`'s number, issued now if it has none.
     pub fn uid_of(&mut self, index: usize) -> u32 {
         if self.chars[index].uid.0 == 0 {

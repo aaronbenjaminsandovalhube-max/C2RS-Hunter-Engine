@@ -10,7 +10,7 @@ use crate::portable_math::FloatMath;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
-use super::super::{GameEvent, Hunt, HuntInput, WeaponState};
+use super::super::{GameEvent, Hunt, HuntInput, WeaponState, KNIFE_WEAPON};
 use crate::area::Area;
 
 /// A stab: its length, its reach beyond the animal's radius, the half
@@ -122,7 +122,7 @@ impl Hunt {
         if self.herd.chars[index].puppet {
             out.push(GameEvent::PuppetHit {
                 uid: self.herd.uid_of(index),
-                weapon: self.weapons.current,
+                weapon: KNIFE_WEAPON,
                 damage: POWER as f32,
                 mortal: false,
                 dart: false,

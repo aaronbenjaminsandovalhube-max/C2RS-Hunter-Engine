@@ -8,6 +8,10 @@ use crate::player::PlayerEvent;
 use crate::ship::ShipEvent;
 use crate::trace::Hit;
 
+/// The `weapon` of a [`GameEvent::PuppetHit`] from the hardcore knife (no
+/// firearm has this index).
+pub const KNIFE_WEAPON: usize = usize::MAX;
+
 /// Things the frontend should present (sounds, effects, messages).
 #[derive(Debug, Clone, PartialEq)]
 pub enum GameEvent {
@@ -29,6 +33,8 @@ pub enum GameEvent {
     /// because a removal later in the same tick moves the indices.
     PuppetHit {
         uid: u32,
+        /// The firearm's index in the weapon table, or [`KNIFE_WEAPON`]
+        /// for the hardcore knife's stab.
         weapon: usize,
         damage: f32,
         mortal: bool,

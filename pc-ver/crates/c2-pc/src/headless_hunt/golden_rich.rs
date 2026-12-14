@@ -315,11 +315,17 @@ fn the_rich_synthetic_hunt_ends_in_the_pinned_state() {
             shots > 0 && stabs > 0,
             "seed {seed}: {shots} shots, {stabs} stabs"
         );
-        for (_, e) in &hit.hits {
-            let GameEvent::PuppetHit { uid, .. } = e else {
+        for (tick, e) in &hit.hits {
+            let GameEvent::PuppetHit { uid, weapon, .. } = e else {
                 unreachable!()
             };
             assert_eq!(*uid, PUPPET_UID | 3, "the struck puppet's number");
+            // A stab names the knife, a shot a firearm.
+            assert_eq!(
+                *weapon == c2_core::game::KNIFE_WEAPON,
+                *tick >= KNIFE_FROM,
+                "seed {seed}: tick {tick} weapon {weapon}"
+            );
         }
         // Neither the calls, the roaming, the shots nor the stabs touched
         // a puppet (its owner moved the struck one at `KNIFE_FROM`).

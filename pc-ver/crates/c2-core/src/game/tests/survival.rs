@@ -891,3 +891,17 @@ fn a_survival_ends_at_once_with_its_score_and_best_score() {
     done.record.expect("lines").apply(&mut rec);
     assert_eq!(rec.best_score, 10_000.max(score));
 }
+
+#[test]
+fn survival_is_refused_while_puppets_exist() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.herd.set_puppet_uid(0, 5).unwrap();
+    let n = hunt.herd.chars.len();
+    let opts = SurvivalOptions::pick(&hunt, SurvivalKind::Modded, 4);
+    let (x, z) = (hunt.player.x, hunt.player.z);
+    hunt.start_survival(&area, opts);
+    assert!(hunt.survival.is_none());
+    assert_eq!(hunt.herd.chars.len(), n, "the puppet stays");
+    assert!(hunt.herd.chars[0].puppet);
+    assert_eq!((hunt.player.x, hunt.player.z), (x, z));
+}

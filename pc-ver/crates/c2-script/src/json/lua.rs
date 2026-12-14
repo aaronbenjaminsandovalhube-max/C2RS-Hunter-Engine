@@ -96,11 +96,21 @@ fn value(v: &LuaValue, depth: usize, left: &mut Budget) -> Result<Value, String>
     })
 }
 
-fn table(t: &Table, depth: usize, left: &mut Budget) -> Result<Value, String> {
-    let mut entries: Vec<(LuaValue, LuaValue)> = Vec::new();
+/// The pairs of `t`; more than `max` of them (each is a value to build) is
+/// [`TOO_LARGE`], found before the rest are collected.
+fn entries(t: &Table, max: usize) -> Result<Vec<(LuaValue, LuaValue)>, String> {
+    let mut entries = Vec::new();
     for pair in t.pairs::<LuaValue, LuaValue>() {
+        if entries.len() >= max {
+            return Err(TOO_LARGE.into());
+        }
         entries.push(pair.map_err(|e| e.to_string())?);
     }
+    Ok(entries)
+}
+
+fn table(t: &Table, depth: usize, left: &mut Budget) -> Result<Value, String> {
+    let mut entries = entries(t, left.nodes)?;
     let n = entries.len();
     let is_array = entries.iter().all(|(k, _)| match k {
         LuaValue::Integer(i) => *i >= 1 && (*i as usize) <= n,
@@ -214,6 +224,22 @@ mod tests {
         assert_eq!(encode(&wide, true), Err(TOO_LARGE.to_string()));
         assert!(encode(&wide, false).is_ok());
         assert!(started.elapsed().as_secs() < 10);
+        Ok(())
+    }
+
+    #[test]
+    fn a_wide_table_is_not_collected_past_the_budget() -> mlua::Result<()> {
+        let lua = Lua::new();
+        let t: Table = lua
+            .load("local t = {} for i = 1, 3000 do t[i] = i end return t")
+            .eval()?;
+        assert_eq!(entries(&t, 3000).map(|e| e.len()), Ok(3000));
+        assert_eq!(entries(&t, 2999).map(|e| e.len()), Err(TOO_LARGE.into()));
+        // More values than the budget allows: refused.
+        let wide: LuaValue = lua
+            .load("local t = {} for i = 1, 1100000 do t[i] = 1 end return t")
+            .eval()?;
+        assert_eq!(encode(&wide, false), Err(TOO_LARGE.to_string()));
         Ok(())
     }
 }

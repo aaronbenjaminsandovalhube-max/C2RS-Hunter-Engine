@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-14
+
+Lua script mods for PC and Android, following The Herbivores Project's shared script API 1, and the groundwork
+for multiplayer. Multiplayer itself is not playable yet; it is planned for v0.12.0. Notes:
+`docs/releases/v0.11.0.md`.
+
 ### Added
 
 - PC and Android: Lua script mods of The Herbivores Project's shared script API 1 (`play --script-mod DIR`,
@@ -21,6 +27,34 @@
   `core_weather` and `core_misc` run in CI.
 - Launcher: Settings lists the Lua script mods in `scripts/` in the data folder, with their version and whether
   each loads, and Play runs those that do.
+- Script mods: limits that keep one mod from hanging the game or stopping the others. A mod's listeners and timers
+  stop only with that mod, and a mod cannot fire the game's events. Each listener gets its own copy of an event
+  table, and event tables are locked. Printed lines are cut at 4 KB, saved data (`mod.save`, `mod.setting`,
+  `mod.writeData`) is capped at 16 MB a file, and `mods.reload()` is ignored while the mods load. `setmetatable`
+  refuses a metatable with `__gc` or `__close`. Class-style mods work through metatables (`__index`,
+  `__newindex`, `__call`, `getmetatable`), and `events.emit` emits a shallow copy of its data.
+- Multiplayer groundwork (no multiplayer play yet): a puppet flag on characters, for animals driven by remote
+  players; character numbers issued by the herd; and the shared-frame conversion in `c2-core`. Hardcore and
+  survival refuse puppets, and the synthetic hunt tests pin its state hash and run two golden scenarios. The
+  puppets have their own number namespace and hit events.
+
+### Changed
+
+- Wii U: a failed-save hunt writes save diagnostics to the log. The log only; no behaviour changes.
+- Recipes: the C2 APK recipes state the base their Titanis import is made over.
+
+### Fixed
+
+- Survival: respawn and observer mode fill the hunter's health to the hunt's rules.
+- HUD: the breath bar measures health against the hunt's rules.
+- Kill points: one kill is worth at most 1,000,000 points, and the sums saturate instead of overflowing.
+- Survival: Ice Age stand-ins are sent when the built-in wave list's animals are missing.
+- MEE: a per-map block that names a placeholder file brings no model.
+- Android: the visual zone fog is disabled for areas built from the APK.
+- Wii U: Quit takes the HOME menu's exit path, and the weapon holo-sight glass is blended.
+- Release bundles: the third-party notices include the Lua runtime's license text, so bundles built with Lua ship
+  the notices file.
+- Site: the home page shows the recipe count and cards.
 
 ## 0.10.1 — 2026-12-11
 

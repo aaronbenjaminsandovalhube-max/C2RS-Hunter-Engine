@@ -12,7 +12,9 @@
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
-**v0.10.1:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.10.1.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**v0.11.0:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.11.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+
+**Previous:** [v0.10.1 notes](docs/releases/v0.10.1.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
 
 ---
 

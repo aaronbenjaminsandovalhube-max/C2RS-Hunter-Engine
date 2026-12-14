@@ -12,7 +12,13 @@ Working with DinoHunter to create a universal launcher to manage his Lua framewo
 - **v0.11.0:** Lua script mods and the multiplayer groundwork (no multiplayer play yet).
 - **v0.12.0:** multiplayer, once the multiplayer library is public.
 
-## Current milestone: v0.10.1
+## Current milestone: v0.11.0
+
+v0.11.0 adds Lua script mods on PC and Android, following The Herbivores Project's shared script API 1, and the
+groundwork for multiplayer, which is not playable yet ([v0.11.0 notes](releases/v0.11.0.md)). Hardware checks of
+the script mods' weather, HUD, sound and reload behaviour are still open.
+
+### v0.10.1
 
 v0.10.1 cooks recipe variant cards for the 3DS and Wii U, adds their Show shadows setting, makes the hunt menu show
 the points left and grey out what you can't afford, requires credits and links in recipes, and moves PC and

@@ -68,14 +68,14 @@ fn spend(left: &mut Budget, n: usize) -> Result<(), String> {
 
 fn value(v: &LuaValue, depth: usize, left: &mut Budget) -> Result<Value, String> {
     left.nodes = left.nodes.checked_sub(1).ok_or(TOO_LARGE)?;
-    // At least the bytes its text takes (a number's at most), and the
-    // comma after it.
+    // A lower bound of the bytes its text takes (a number's one digit), and
+    // the comma after it: the capped writer enforces the real limit.
     spend(
         left,
         1 + match v {
             LuaValue::String(s) => s.as_bytes().len() + 2,
             LuaValue::Table(_) => 2,
-            _ => 24,
+            _ => 0,
         },
     )?;
     Ok(match v {
@@ -240,6 +240,23 @@ mod tests {
             .load("local t = {} for i = 1, 1100000 do t[i] = 1 end return t")
             .eval()?;
         assert_eq!(encode(&wide, false), Err(TOO_LARGE.to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_table_of_many_numbers_is_saved() -> mlua::Result<()> {
+        let lua = Lua::new();
+        // About 5 MB of text, under the 16 MB limit.
+        let t: LuaValue = lua
+            .load("local t = {} for i = 1, 700000 do t[i] = i end return t")
+            .eval()?;
+        let text = encode(&t, false).expect("700000 integers fit");
+        assert!(text.len() < MAX_TEXT && text.len() > 4_000_000);
+        // Numbers with long text still hit the real limit.
+        let floats: LuaValue = lua
+            .load("local t = {} for i = 1, 1000000 do t[i] = i / 7 end return t")
+            .eval()?;
+        assert_eq!(encode(&floats, false), Err(TOO_LARGE.to_string()));
         Ok(())
     }
 }

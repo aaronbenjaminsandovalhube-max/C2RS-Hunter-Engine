@@ -8,7 +8,7 @@
 
 # C2RS-Hunter-Engine: Carnivores 2, rebuilt in Rust for PC, 3DS and beyond
 
-**C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to the **Nintendo 3DS**, **Wii U** and **PC VR** (early).
+**C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to **Android**, the **Nintendo 3DS**, **Wii U** and **PC VR** (early).
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
@@ -24,7 +24,7 @@ You need your own copy of Carnivores 2. This project contains **no game files an
    or [Linux (x86-64)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest/download/linux.tar).
 2. Extract the **whole archive** into a writable folder and keep its files together.
 3. Open `c2-launcher.exe` (Windows) or run `./c2-launcher` (Linux).
-4. Press **+ New**, name the instance, choose your own game folder on the **Base game** page (the folder that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), save, then press **Play**.
+4. Press **+ New**, name the instance, choose your own game folder on the **Base game** page (the folder that contains `HUNTDAT/`, or a game built from your own Android APK with **Build from my APK...**), press **Save and exit**, then press **Play**.
 
 If a hunt cannot start, the game reports why instead of closing.
 
@@ -53,11 +53,14 @@ The core game is the original Carnivores 2. These optional features go beyond it
 - **Advanced DHC OS UI:** an optional preparation screen for hunt setup on PC and Android, with a carousel of areas drawn in 3D relief, then dinosaur, gun and equipment stages. **Worlds** (map groups) are named sets of maps with their own exclusive animals and weapons, and the screen opens on a World stage. See [PC options](docs/PLAYING.md#pc-options) and [Worlds](docs/MODDING.md#worlds-map-groups).
 - **Spawn ecosystem (experimental):** recipe-driven rules for which animals appear in which zone, how many, and how readily, with spawn-safety distances and per-species caps. Opt-in and off by default, on PC and Android. See [Modding](docs/MODDING.md#spawn-ecosystem).
 - **Dynamic time:** an optional 60-minute day/night cycle, with night vision and a flashlight as equipment. See [Dynamic time](docs/DYNAMIC_TIME.md).
-- **Advanced Dinosaur Behavior and AI:** an advanced setting; today, predation (carnivores hunt herbivores). See [Predation](docs/MODDING.md#predation-carnivores-hunt-herbivores) and the [planned behavior](docs/BEHAVIOR.md).
+- **Advanced Dinosaur Behavior and AI:** an advanced setting, every part opt-in: predation (carnivores hunt herbivores), awareness, creature archetypes, senses, friend and foe lists, herds, and an optional hunter-trust slice. See [Predation](docs/MODDING.md#predation-carnivores-hunt-herbivores), [Modding](docs/MODDING.md#advanced-dinosaur-behavior-and-ai) and the [design](docs/BEHAVIOR.md).
 - **Survival:** Classic and Modded wave modes, and an optional hardcore night. See [Playing on PC](docs/PLAYING.md#survival).
 - **Mods, combined automatically:** add-ons, Modder's Edition games, standalone games and mobile-game animals in one install. Build a combined game and its add-ons together through the recipe workflow: an add-on is refused over a game that is already combined. See [Modding](docs/MODDING.md) and [recipes](#mods-and-recipes).
 - **Multi ammo, advanced observer and map zoom:** PC options for tranquilizer splits, free-flying observer hunts and a zoomable map. See [PC options](docs/PLAYING.md#pc-options).
 - **3DS handheld settings:** "3DS friendly" animal detection range and a dinosaur run-speed slider. See [3DS](#nintendo-3ds).
+- **Script mods (Lua):** optional Lua 5.4 mods using The Herbivores Project's script API 1, run by the PC launcher and on Android from a `scripts/` folder. See [Script mods](docs/MODDING.md#script-mods-lua).
+- **Multiplayer (groundwork):** builds record a content fingerprint and a network protocol version, and the engine can host remote players internally as non-AI "puppet" hunters. There is no multiplayer play yet; it is planned for v0.12.0. See the [roadmap](docs/ROADMAP.md).
+- **Sending games over the local network:** games and app updates can be sent from the PC launcher to the 3DS, Wii U and Android. See [Sending games to consoles](docs/LAN.md).
 
 ---
 
@@ -103,13 +106,13 @@ The core game is the original Carnivores 2. These optional features go beyond it
 | Platform | State | Notes |
 |---|---|---|
 | **PC** (Linux and Windows) | Playable, feature-rich + MEE mods support | The full original game, plus add-ons, Modder's Edition and standalone games, Carnivores: Ice Age, mobile-game animals, survival and a balance editor. Bugs mostly appear when many mods are combined. |
-| **Nintendo 3DS** (homebrew) | Playable MEE mods support | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; v0.10.0 introduced optimizations, the o3ds had an average 24 fps when 40 dinosaurs were spawned in range |
+| **Nintendo 3DS** (homebrew) | Playable MEE mods support | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; v0.10.0 introduced optimizations. Expect 30 fps or more depending on mods, with vanilla closer to 50 fps on the old 3DS. |
 | **Wii U** (homebrew) | Playable MEE mods support | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
 | **PC VR** (OpenXR) | Early first draft | Menus, hunt setup and walking the areas, with animals that hunt you. No weapons yet. Tested with a PS VR2 on Linux through Monado. |
 | **Android** | Playable, Feature-rich + MEE mods support | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work, and a PC base or a standalone mod plays with the phone's menus and touch HUD from a UI-only overlay of your own APK. Tested on an Android device; some v0.9.0 touch options are host-tested only (see its notes). Not yet 1:1 with the mobile game: the differences are mostly visual, as work so far has focused on gameplay and mod support. See [`android-ver/README.md`](android-ver/README.md). |
 | **PS5 / PS VR2** | Not started | Research notes only: [`psvr2-ver/gameplan.md`](psvr2-ver/gameplan.md). |
 
-Controller supported on all platforms. The DHC OS menu is also touch, controller and keyboard friendly!
+Controller supported on PC and Android; the 3DS and Wii U are played with the console's own controls. The DHC OS menu is also touch, controller and keyboard friendly!
 
 ---
 
@@ -123,6 +126,8 @@ Put a mod in its own folder (or a `.zip`) and add it to an instance. A **recipe*
 | `c2-everything.toml` | the tested add-ons modpack: the add-ons tested with this project, plus the mobile Dinosaur Hunter's and Ice Age's animals (APKs needed) |
 | `c2-android.toml` | Carnivores 2 with the mobile Dinosaur Hunter's animals (APK needed) |
 | `ice-age-android.toml` | Carnivores: Ice Age with the mobile Ice Age's animals (APK needed) |
+
+Every committed recipe is listed, with its credits and commands, in the [recipe directory on the project site](https://isaiahboland-dotcom.github.io/C2RS-Hunter-Engine/recipes/).
 
 Recipe steps, verification (`c2-pc recipe verify`) and how to make your own are in [Modding](docs/MODDING.md#recipes); the file format is in [Recipes](docs/RECIPES.md).
 
@@ -172,8 +177,14 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 | `android-ver/` | the Android APK build of the PC game |
 | `psvr2-ver/`, `steamdeck/` | PS VR2 research notes and the Steam Deck install script |
 | `recipes/` | mod recipes: credits, links and hashes only |
-| `docs/` | [guides](docs/README.md), decisions and the [spec](docs/DEVELOPMENT.md) |Mobile conversion and mixed-mod compatibility still need gameplay testing. See the [roadmap](docs/ROADMAP.md) for current priorities.
+| `docs/` | [guides](docs/README.md), decisions and the [spec](docs/DEVELOPMENT.md) |
+| `site/` | the project site on GitHub Pages ([`site/README.md`](site/README.md)) |
+| `scripts/` | `validate_recipe.py` and CI helper scripts |
+| `tools/` | tooling: third-party notices, release bundles, regression audit, parity map |
+| `.github/` | CI workflows and issue templates |
 | `source/` | **gitignored**: your own game, mods and reference material |
+
+Mobile conversion and mixed-mod compatibility still need gameplay testing. See the [roadmap](docs/ROADMAP.md) for current priorities.
 
 ---
 
@@ -191,6 +202,7 @@ Details and what these do and do not prove: [Regression](docs/REGRESSION.md#vali
 - The repository contains no game data, mod files or original source code, and never will. You supply your own copy of the game and download mods from their authors.
 - The original Carnivores 2 C++ source, released publicly in 2013 ([mirror](https://github.com/videogamepreservation/carnivores2)), was used **as a reference only** to match behaviour and file formats. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
 - The code is under the [MIT License](LICENSE), which covers only the code in this repository. Carnivores 2 and all mods belong to their respective owners and are not included.
+- Third-party crates and libraries keep their own licences; each release bundle includes `THIRD-PARTY-NOTICES.txt`.
 
 ## Thanks
 

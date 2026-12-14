@@ -29,4 +29,5 @@ platforms = [
   { name = "Wii U", note = "Playable homebrew (Aroma), MEE mods supported" },
   { name = "Android", note = "Playable, feature-rich APK, MEE mods supported" },
   { name = "PC VR", note = "Early first draft" },
+  { name = "PS5 / PS VR2", note = "Research only" },
 ]

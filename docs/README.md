@@ -13,6 +13,7 @@ repository.
 - [Desktop bundles](BUNDLE.md): what the release archives contain and need.
 - [Windows](WINDOWS.md): Windows builds and instance packages.
 - [Nintendo 3DS](3DS.md): building, installing, controls and the memory budget.
+- [Android](../android-ver/README.md): the APK build, install and touch controls.
 - [Wii U](WIIU.md): controls, the debug overlay and v-sync.
 - [Dynamic time](DYNAMIC_TIME.md): the day and night cycle.
 - [Sending games to consoles](LAN.md): the launcher's local network sharing, and its protocol.

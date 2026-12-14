@@ -1127,7 +1127,7 @@ max_distance = 40        # unset keys inherit the global value, then the default
 - Carnivores that are chasing are never limited; fish, flyers and
   brachiosaurs keep their own movement.
 
-### World zones, player starts and extraction points
+### Map rules: zones, player starts and extraction points
 
 `[settings.world]` holds shapes and points drawn on the areas' maps: zones
 (circles and polygons), player starts and extraction points. It is an advanced

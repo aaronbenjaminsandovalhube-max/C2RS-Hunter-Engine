@@ -5,6 +5,13 @@ build instructions and milestone definitions live in [DEVELOPMENT.md](DEVELOPMEN
 Implementation does not imply that every platform or combination of mods has been
 validated. Game and mod assets must come from the player's own copies.
 
+## Collaboration and direction
+
+Working with DinoHunter to create a universal launcher to manage his Lua framework and C2RS, with cross-platform multiplayer. Working on Lua support in C2RS and `recipe.toml` support to work in the HD port, with a universal mod-creation suite.
+
+- **v0.11.0:** Lua script mods and the multiplayer groundwork (no multiplayer play yet).
+- **v0.12.0:** multiplayer, once the multiplayer library is public.
+
 ## Current milestone: v0.10.1
 
 v0.10.1 cooks recipe variant cards for the 3DS and Wii U, adds their Show shadows setting, makes the hunt menu show
@@ -118,6 +125,10 @@ frame timings, so each change can be checked against these first readings.
 - PC VR: OpenXR menus, movement and animals exist; weapons are not implemented (design in
   `pc-ver/crates/c2-vr/GAMEPLAN.md`, "Hands-on hunting"). Later: gesture reloading, a
   held scope and binoculars, and per-gun VR configs so modded guns can join VR hunts.
+- Lua script mods (script API 1, the `lua` feature of the PC bundles and Android; see
+  [MODDING.md](MODDING.md#script-mods-lua)): implemented, shipping in v0.11.0.
+- Multiplayer groundwork: a content fingerprint, a network protocol version and puppet hunters
+  driven by remote players. There is no multiplayer play yet; it is planned for v0.12.0.
 - PS5 / PS VR2 dedicated port: research only.
 
 ## Further milestones and distribution

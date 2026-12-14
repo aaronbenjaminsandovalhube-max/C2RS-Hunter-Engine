@@ -662,7 +662,7 @@ fn spawn(
     if sh.has("spawn") {
         let e = lua.create_table()?;
         e.raw_set("creature", &c)?;
-        sh.emit("spawn", &e)?;
+        sh.emit(lua, "spawn", &e)?;
     }
     Ok(Some(c))
 }
@@ -683,7 +683,7 @@ pub(crate) fn emit_kill(lua: &Lua, sh: &Shared, k: &Kill) {
         }
         e.raw_set("byHunter", k.by_hunter)?;
         e.raw_set("tranquilized", k.tranquilized)?;
-        sh.emit("kill", &e)
+        sh.emit(lua, "kill", &e)
     })();
     if let Err(e) = r {
         tracing::warn!("scripts: kill: {}", crate::runtime::describe(&e));
@@ -748,7 +748,7 @@ pub(crate) fn emit_tick(lua: &Lua, sh: &Shared, ev: &mut TickEvent) -> bool {
                 e.raw_set("radius", *radius)?;
             }
         }
-        sh.emit(ev.name(), &e)?;
+        sh.emit(lua, ev.name(), &e)?;
         let number = |key: &str| -> mlua::Result<Option<f64>> {
             Ok(match e.raw_get::<Value>(key)? {
                 Value::Integer(i) => Some(i as f64),

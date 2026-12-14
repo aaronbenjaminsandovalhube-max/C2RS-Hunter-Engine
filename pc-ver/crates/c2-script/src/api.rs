@@ -64,7 +64,7 @@ fn events(lua: &Lua, sh: &Rc<Shared>, m: usize, on: Function) -> mlua::Result<Ta
                 Some(d) => d,
                 None => lua.create_table()?,
             };
-            s.emit(&event, &e)?;
+            s.emit(lua, &event, &e)?;
             Ok(e)
         })?,
     )?;

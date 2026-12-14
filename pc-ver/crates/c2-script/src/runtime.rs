@@ -176,6 +176,8 @@ pub(crate) struct Shared {
     pub(crate) view_distance: Cell<Option<f64>>,
     /// A script locked the wind.
     pub(crate) wind_locked: Cell<bool>,
+    /// The locked metatable every event table gets (see `emit`).
+    event_mt: RefCell<Option<Table>>,
     /// HUD parts scripts changed.
     pub(crate) hud: RefCell<std::collections::BTreeMap<String, crate::host::HudLook>>,
     /// The sound files scripts played.
@@ -352,7 +354,32 @@ impl Shared {
     /// Calls every listener of `event` with `e` (`e.name` set), in order.
     /// Listeners added meanwhile wait for the next time; removed ones are
     /// skipped.
-    pub(crate) fn emit(&self, event: &str, e: &Table) -> mlua::Result<()> {
+    ///
+    /// Every listener of every mod gets the same table, so a mod must not
+    /// be able to leave code on it that another mod's read would run
+    /// (`setmetatable(e, {__index = ...})`): the table gets a locked
+    /// metatable, and `setmetatable(e, ...)` raises in the mod that tries.
+    /// A table that has a metatable of its own (data of `events.emit`) is
+    /// refused.
+    pub(crate) fn emit(&self, lua: &Lua, event: &str, e: &Table) -> mlua::Result<()> {
+        let known = self.event_mt.borrow().clone();
+        let mt = match known {
+            Some(mt) => mt,
+            None => {
+                let mt = lua.create_table()?;
+                mt.raw_set("__metatable", false)?;
+                *self.event_mt.borrow_mut() = Some(mt.clone());
+                mt
+            }
+        };
+        // Data emitted before has the locked one already.
+        if e.metatable().is_some_and(|own| own != mt) {
+            return Err(script_error(
+                lua,
+                "events.emit: the data cannot have a metatable".to_string(),
+            ));
+        }
+        e.set_metatable(Some(mt))?;
         e.raw_set("name", event)?;
         let calls: Vec<(i64, usize, bool, Function)> = self
             .listeners
@@ -542,6 +569,7 @@ impl Runtime {
             weather: RefCell::default(),
             view_distance: Cell::new(None),
             wind_locked: Cell::new(false),
+            event_mt: RefCell::new(None),
             hud: RefCell::default(),
             sounds: RefCell::default(),
             ambience: Cell::new(None),
@@ -671,7 +699,7 @@ impl Runtime {
             e.raw_set("key", key)?;
             e.raw_set("scancode", scancode)?;
             e.raw_set("down", down)?;
-            sh.emit("key", &e)?;
+            sh.emit(lua, "key", &e)?;
             let cancelled: Value = e.raw_get("cancelled")?;
             Ok(!matches!(cancelled, Value::Nil | Value::Boolean(false)))
         });
@@ -879,7 +907,7 @@ fn emit_new(lua: &Lua, sh: &Shared, name: &str, fill: impl FnOnce(&Table) -> mlu
     }
     let r = lua.create_table().and_then(|e| {
         fill(&e)?;
-        sh.emit(name, &e)
+        sh.emit(lua, name, &e)
     });
     if let Err(e) = r {
         tracing::warn!("scripts: {name}: {}", describe(&e));

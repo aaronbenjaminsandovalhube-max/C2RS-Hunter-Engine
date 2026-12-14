@@ -11024,8 +11024,13 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     the game's event names, which let a mod fire a fake `hit` or `kill` at the others.
   - `mods.reload()` from a main file or `mods_loaded` reloaded every frame without end: ignored while the mods
     load.
+  - Every listener of every mod gets the same event table, so `setmetatable(e, {__index = ...})` in one mod ran
+    in the next mod's read of a missing field, and that mod was stopped and blamed. Event tables now get a
+    locked metatable (`__metatable = false`) when emitted, so `setmetatable(e, ...)` raises in the mod that
+    tries; the data of `events.emit` is the same table (it can be emitted again) or is refused if it has a
+    metatable of its own.
 - **Not affected, with a test that stays:** the game reads event tables, the mod table and its settings raw, so
-  metamethods left on them run nothing outside a call; an error object's `__tostring` runs under the watchdog;
+  metamethods left on the mod table and its settings run nothing outside a call; an error object's `__tostring` runs under the watchdog;
   the shared handles' metatables (creatures, `world.weather`, `world.wind`) and the string metatable are out of
   reach. A mod that fills Lua's memory (one limit for all mods) stops the other mods and makes the game's own
   calls into Lua fail, but as errors the game logs: mlua aborts nothing.

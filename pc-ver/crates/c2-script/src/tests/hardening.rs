@@ -237,9 +237,9 @@ fn the_game_reads_event_tables_and_the_mod_table_raw() {
         "raw-reads",
         r#"local loop = {__index = function() while true do end end,
                        __newindex = function() while true do end end}
-           on("hit", function(e) e.damage = 2 setmetatable(e, loop) end)
-           on("key", function(e) e.cancelled = true setmetatable(e, loop) end)
-           on("frame", function(e) setmetatable(e, loop) end)
+           on("hit", function(e) e.damage = 2 pcall(setmetatable, e, loop) end)
+           on("key", function(e) e.cancelled = true pcall(setmetatable, e, loop) end)
+           on("frame", function(e) pcall(setmetatable, e, loop) end)
            setmetatable(mod, loop)
            setmetatable(mod.settings, loop)
            print("ready")"#,
@@ -323,6 +323,73 @@ fn a_printed_line_is_cut() {
         &t[52][..40]
     );
     assert!(t[52].ends_with("bytes more) (the mod is stopped)") && t[52].len() < MAX_LINE);
+}
+
+#[test]
+fn a_mod_cannot_leave_code_on_an_event_table_for_the_next_mod() {
+    // Every mod gets the same table: a metatable left on it would run in
+    // the next mod's read of a missing field, and that mod would be
+    // stopped and blamed. The table's metatable is locked instead.
+    for first in [
+        "on('hit', function(e) print('a', pcall(setmetatable, e, {__index = function() while true do end end})) end)",
+        "on('hit', function(e) print('a', pcall(setmetatable, e, {__index = function() error('boom') end})) end)",
+        "on('hit', function(e) print('a', pcall(setmetatable, e, {__index = function() while true do end end})) end)
+         on('frame', function(e) print('a', pcall(setmetatable, e, {__index = function() error('boom') end})) end)",
+    ] {
+        let t = within(30, move || {
+            let s = Scratch::new("event-meta");
+            let a = s.add_mod("a", &[("main.lua", first)]);
+            let b = s.add_mod(
+                "b",
+                &[(
+                    "main.lua",
+                    "on('hit', function(e) print('b', e.missing, e.damage) end)
+                     on('frame', function(e) print('b', e.missing) end)",
+                )],
+            );
+            let mut rt = quick(&s, vec![a, b], MEMORY_LIMIT_TEST, 300);
+            let mut game = Fake::hunt();
+            rt.start(&mut game);
+            let mut ev = TickEvent::Hit {
+                creature: 1,
+                weapon: 0,
+                damage: 1.0,
+                mortal: false,
+            };
+            rt.hook(&mut game, &mut ev);
+            rt.frame(&mut game, 0.01);
+            texts(&rt.take_lines())
+        });
+        assert!(
+            t.iter().all(|l| !l.starts_with("error")),
+            "{first}: {t:?}"
+        );
+        assert!(t.iter().any(|l| l == "b nil 1.0"), "{first}: {t:?}");
+        assert!(
+            t.iter()
+                .filter(|l| l.starts_with("a "))
+                .all(|l| l.starts_with("a false")),
+            "{first}: {t:?}"
+        );
+    }
+    // `events.emit` data: the same table twice is fine, one that has a
+    // metatable already is refused.
+    let t = run_quick(
+        "emit-meta",
+        "local d = {}
+         on('x', function(e) print('got', e.name) end)
+         events.emit('x', d) events.emit('x', d)
+         print(pcall(events.emit, 'x', setmetatable({}, {__index = function() end})))
+         print(pcall(setmetatable, d, {}))",
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 4, "{t:?}");
+    assert_eq!(&t[..2], ["got x", "got x"]);
+    assert!(
+        t[2].starts_with("false") && t[2].contains("cannot have a metatable"),
+        "{t:?}"
+    );
+    assert!(t[3].starts_with("false"), "{t:?}");
 }
 
 #[test]

@@ -326,6 +326,9 @@ loads, and Play runs those that do. Without a script mod no Lua runs.
     to `events.emit` cannot be, or hold, a table with a metatable, so a class instance cannot be emitted: send
     its fields. A table in the data is a copy to each listener, so changing it in place is seen by the
     listeners after it and by the emitter through the returned table, not through the emitter's own variable.
+    `events.emit(name, data)` copies `data` one level and returns the copy: the table passed in (another mod's
+    `mods.get('x')` exports, say) never gets `name`, new fields or a locked metatable, and its nested tables keep
+    their identity. Read the result from the returned table.
 
 How C2RS's rules meet the API:
 - `hunt.rules` and `hunt.balance` change the game's own numbers: `relocateDelay` is the teleport's

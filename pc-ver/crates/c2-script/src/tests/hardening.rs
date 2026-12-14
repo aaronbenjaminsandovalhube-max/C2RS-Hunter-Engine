@@ -424,7 +424,48 @@ fn a_mod_cannot_leave_code_on_an_event_table_for_the_next_mod() {
         t[2].starts_with("false") && t[2].contains("cannot have a metatable"),
         "{t:?}"
     );
-    assert!(t[3].starts_with("false"), "{t:?}");
+    // The data is copied: `d` itself is never locked.
+    assert!(t[3].starts_with("true"), "{t:?}");
+}
+
+#[test]
+fn emitting_another_mods_table_leaves_it_alone() {
+    let t = within(30, || {
+        let s = Scratch::new("emit-copy");
+        let a = s.add_mod(
+            "aaa",
+            &[(
+                "main.lua",
+                r#"local cfg = {v = 1}
+                   mod.exports.name = "aaa-api"
+                   mod.exports.cfg = cfg
+                   on("frame", function()
+                     print("aaa", mod.exports.name, rawequal(mod.exports.cfg, cfg), cfg.v,
+                       mod.exports.seen, pcall(setmetatable, mod.exports, {}))
+                   end)"#,
+            )],
+        );
+        let b = s.add_mod(
+            "bbb",
+            &[(
+                "main.lua",
+                r#"on("ping", function(e) e.seen = true end)
+                   local r = events.emit("ping", mods.get("aaa"))
+                   print("bbb", r.name, r.seen, r.cfg.v, rawequal(r, mods.get("aaa")))"#,
+            )],
+        );
+        let mut rt = quick(&s, vec![a, b], MEMORY_LIMIT_TEST, 300);
+        let mut game = Fake::hunt();
+        rt.start(&mut game);
+        rt.frame(&mut game, 0.01);
+        texts(&rt.take_lines())
+    });
+    assert_eq!(t.len(), 2, "{t:?}");
+    assert_eq!(t[0], "bbb ping true 1 false");
+    assert!(
+        t[1].starts_with("aaa aaa-api true 1 nil true table:"),
+        "{t:?}"
+    );
 }
 
 #[test]
@@ -731,9 +772,9 @@ fn listeners_still_chain_changes_through_the_event() {
            on("mine", function(e) e.total = e.total * 2 e.seen = {true} end)
            local d = {n = 5}
            local back = events.emit("mine", d)
-           print("emit", back == d, d.total, d.seen[1], d.name)
+           print("emit", back ~= d and d.total == nil and d.name == nil, back.total, back.seen[1], back.name)
            local cyc = {} cyc.me = cyc
-           on("cyc", function(e) print("cyc", e.me == e, e.me.me == e) end)
+           on("cyc", function(e) print("cyc", e.me.me == e.me, e.me ~= cyc) end)
            events.emit("cyc", cyc)
            print("cyc after", cyc.me == cyc)
            print(pcall(events.emit, "mine", {n = 1, bad = setmetatable({}, {})}))

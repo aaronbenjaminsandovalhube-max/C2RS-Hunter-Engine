@@ -11022,6 +11022,12 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     a metatable after `setmetatable(Class, mt)`, and adding or replacing `__call` working as before the lock.
     The other metamethods are copied once, so a later change to them is not seen; MODDING.md says to set them
     first. A call on a table with no `__call` still fails with "attempt to call a table value".
+  - `events.emit(name, data)` emitted `data` itself: it set `name` on the caller's table, locked its metatable for
+    good, and `take_back` replaced its nested tables with copies. With another mod's table (`mods.get('x')`) that
+    changed the owner's exports (`name` set, `setmetatable(mod.exports, ...)` refused, `exports.cfg` no longer
+    the owner's `cfg`). It now emits and returns a shallow copy (raw pairs, top level only); data that has a
+    metatable is still refused. Nested tables are shared with the caller until listeners run; each listener's
+    copy and the merge-back act on the emit's own table.
   - The scanner for `<close>` took only Rust's ASCII whitespace; Lua's lexer also takes a vertical tab, so
     `local x\v<close> = ...` passed. The scanner skips it too.
   - A `__gc` runs with the hooks off whenever Lua collects the table: in the game's own calls, in another mod's

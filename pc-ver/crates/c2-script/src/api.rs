@@ -60,10 +60,22 @@ fn events(lua: &Lua, sh: &Rc<Shared>, m: usize, on: Function) -> mlua::Result<Ta
                     format!("events.emit: {event:?} is the game's own event"),
                 ));
             }
-            let e = match data {
-                Some(d) => d,
-                None => lua.create_table()?,
-            };
+            // The event is a shallow copy: the caller's table (another
+            // mod's exports, say) never gets `name`, a locked metatable or
+            // new fields, and its nested tables keep their identity.
+            let e = lua.create_table()?;
+            if let Some(d) = data {
+                if d.metatable().is_some() {
+                    return Err(script_error(
+                        lua,
+                        "events.emit: the data cannot have a metatable".to_string(),
+                    ));
+                }
+                for pair in d.pairs::<Value, Value>() {
+                    let (k, v) = pair?;
+                    e.raw_set(k, v)?;
+                }
+            }
             s.emit(lua, &event, &e)?;
             Ok(e)
         })?,

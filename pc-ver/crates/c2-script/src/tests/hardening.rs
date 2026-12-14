@@ -764,3 +764,46 @@ fn listeners_still_chain_changes_through_the_event() {
     assert_eq!(t[5], "b 2.0 2 true");
     assert_eq!(t[6], "c 2.0 true 2");
 }
+
+#[test]
+fn class_style_mods_keep_working_with_locked_metatables() {
+    let t = run_quick(
+        "class-style",
+        r#"local A = class() function A:hi() return "A" end
+           local B = class(A)
+           local b = B()
+           print(b:hi(), getmetatable(B).__index == A, getmetatable(b) == B)
+           print(pcall(function() return table.copy(B)() ~= nil end))
+           print(pcall(function() return table.deepcopy({k = B}).k() ~= nil end))
+           -- A table used as a metatable can get a new metatable later.
+           local Base = {} Base.__index = Base function Base.f() return "base" end
+           local X = {} X.__index = X
+           local x = setmetatable({}, X)
+           print(setmetatable(X, {__index = Base}) == X, x.f())
+           print(pcall(setmetatable, X, {__close = function() end}))
+           X.__newindex = function(t, k, v) rawset(t, k, v) end
+           print(pcall(function() X.__close = print end))
+           print(setmetatable(X, nil) == X, x.f)
+           -- The lock stays: no `__close` after the change either.
+           print(pcall(function() X.__close = print end))"#,
+        |_, _| {},
+    );
+    assert_eq!(t.len(), 8, "{t:?}");
+    assert_eq!(t[0], "A true true");
+    assert_eq!(t[1], "true true");
+    assert_eq!(t[2], "true true");
+    assert_eq!(t[3], "true base");
+    assert!(
+        t[4].starts_with("false") && t[4].contains("__close is not allowed"),
+        "{t:?}"
+    );
+    assert!(
+        t[5].starts_with("false") && t[5].contains("__close"),
+        "{t:?}"
+    );
+    assert_eq!(t[6], "true nil");
+    assert!(
+        t[7].starts_with("false") && t[7].contains("__close"),
+        "{t:?}"
+    );
+}

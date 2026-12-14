@@ -3,7 +3,7 @@
 -- let the watchdog's error through. Run once per Lua state; each mod gets
 -- copies of the tables (runtime.rs, sandbox.rs).
 
-local expired = expired
+local expired, forcemetatable = expired, forcemetatable
 
 -- A finalizer (`__gc`) runs with Lua's hooks off, where the watchdog cannot
 -- stop it, and also when the game drops the scripts after their last call:
@@ -14,8 +14,10 @@ local expired = expired
 -- metatable accepted here can never gain either key afterwards: it gets a
 -- locked metatable of its own whose `__newindex` refuses them, `rawset` (the
 -- sandbox's, below) refuses them, and an accepted metatable that already has
--- a metatable (a class) gets a locked copy of it. The helpers below use this
--- `setmetatable` too (`class` copies a parent's `__` fields).
+-- a metatable (a class) gets a locked copy of it, which `getmetatable` shows
+-- as the original. Giving such a table another metatable later (late
+-- inheritance) keeps the lock. The helpers below use this `setmetatable`
+-- too (`class` copies a parent's `__` fields).
 local rawsetmetatable, rawset = setmetatable, rawset
 local guarded = rawsetmetatable({}, {__mode = "k"})
 
@@ -28,27 +30,34 @@ local function guarded_newindex(t, k, v)
   rawset(t, k, v)
 end
 
+-- The metatable of an accepted metatable `mt`, whose own metatable is
+-- `inner` (a class's): a locked copy of `inner` whose `__newindex` refuses
+-- the keys, and that `getmetatable(mt)` shows as `inner` itself.
+local function locked(inner)
+  if inner == nil then
+    return {__newindex = guarded_newindex, __metatable = false}
+  end
+  local copy = {}
+  for k, v in next, inner do copy[k] = v end
+  local old = copy.__newindex
+  copy.__newindex = function(t, k, v)
+    if refused(k) then guarded_newindex(t, k, v) end
+    if old == nil then rawset(t, k, v)
+    elseif type(old) == "function" then old(t, k, v)
+    else old[k] = v end
+  end
+  copy.__metatable = inner
+  return copy
+end
+
 -- `mt` as a metatable no one can give `__gc` or `__close` later.
 local function guard(mt)
   if guarded[mt] then return end
   local inner = getmetatable(mt)
-  if inner == nil then
-    rawsetmetatable(mt, {__newindex = guarded_newindex, __metatable = false})
-  elseif type(inner) == "table" then
-    local copy = {}
-    for k, v in next, inner do copy[k] = v end
-    local old = copy.__newindex
-    copy.__newindex = function(t, k, v)
-      if refused(k) then guarded_newindex(t, k, v) end
-      if old == nil then rawset(t, k, v)
-      elseif type(old) == "function" then old(t, k, v)
-      else old[k] = v end
-    end
-    copy.__metatable = false
-    rawsetmetatable(mt, copy)
-  else
+  if inner ~= nil and type(inner) ~= "table" then
     error("setmetatable: this metatable has a protected metatable", 3)
   end
+  rawsetmetatable(mt, locked(inner))
   guarded[mt] = true
 end
 
@@ -61,6 +70,11 @@ local function setmetatable(t, mt)
       error("setmetatable: a metatable with __close is not allowed", 2)
     end
     guard(mt)
+  end
+  -- A table already used as a metatable keeps its lock over the new one.
+  if guarded[t] and (mt == nil or type(mt) == "table") then
+    forcemetatable(t, locked(mt))
+    return t
   end
   return rawsetmetatable(t, mt)
 end

@@ -87,6 +87,11 @@ fn prelude(lua: &Lua, sh: &Rc<Shared>) -> mlua::Result<Table> {
                 .is_some_and(|d| std::time::Instant::now() > d))
         })?,
     )?;
+    // `setmetatable` for a table whose metatable is locked (`__metatable`).
+    env.raw_set(
+        "forcemetatable",
+        lua.create_function(|_, (t, mt): (Table, Option<Table>)| t.set_metatable(mt))?,
+    )?;
     lua.load(include_str!("prelude.lua"))
         .set_name("=c2-script prelude")
         .set_mode(ChunkMode::Text)

@@ -258,6 +258,27 @@ impl Predators {
         }
     }
 
+    /// Character `index` became a puppet: no animal keeps a goal on it
+    /// (a predator's hunt, charge or scavenge ends, a prey's flee stops),
+    /// and its own predation and alarm state is cleared, so nothing is
+    /// left to act on it or to run from it from a distance.
+    pub fn release(chars: &mut [Character], index: usize) {
+        for (j, c) in chars.iter_mut().enumerate() {
+            if j != index && c.predation.goal.target() == Some(index) {
+                c.predation.goal = Goal::None;
+                c.predation.until = 0;
+                calm(c);
+            }
+        }
+        if let Some(c) = chars.get_mut(index) {
+            c.predation = Track::default();
+            c.state = 0;
+            c.afraid_time = 0;
+            c.aware_hunter = false;
+            c.heard_shot = false;
+        }
+    }
+
     /// Picks each animal's goal, every [`THINK_MS`].
     pub fn think(&mut self, chars: &mut [Character], species: &[Species], ctx: &mut Ctx<'_>) {
         self.since += ctx.dt;

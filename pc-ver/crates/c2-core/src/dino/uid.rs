@@ -20,7 +20,7 @@ use alloc::collections::BTreeSet as Set;
 #[cfg(feature = "std")]
 use std::collections::HashSet as Set;
 
-use super::Herd;
+use super::{predation, Herd};
 
 /// A character number, or the last one a herd issued. The number inside
 /// can only be set by the herd ([`Herd::uid_of`], [`Herd::assign_uids`],
@@ -78,6 +78,12 @@ impl Herd {
     /// owning machine's wire gives it, 1 to `0x7fff_ffff`), in the puppets'
     /// namespace. Returns the number it now has, `None` for a 0 or a
     /// number with the tag bit set.
+    ///
+    /// A live animal can be converted in place: its predation state is
+    /// reset ([`predation::run::Predators::release`]), so no predator
+    /// keeps hunting, charging or scavenging it and no animal flees it
+    /// from a distance. Its health and pose are left as they are, for
+    /// the owning machine to set.
     pub fn set_puppet_uid(&mut self, index: usize, peer_uid: u32) -> Option<u32> {
         if peer_uid == 0 || is_puppet_uid(peer_uid) {
             return None;
@@ -85,7 +91,9 @@ impl Herd {
         let c = self.chars.get_mut(index)?;
         c.puppet = true;
         c.uid = Uid(peer_uid | PUPPET_UID);
-        Some(c.uid.0)
+        let uid = c.uid.0;
+        predation::run::Predators::release(&mut self.chars, index);
+        Some(uid)
     }
 
     /// Character `index`'s number, issued now if it has none.

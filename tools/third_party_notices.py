@@ -20,6 +20,9 @@ FEATURES = {'pc-ver': ('c2-pc/lua',)}
 # the file holding the notice of what they compile in: Lua for `mlua` (the
 # `lua` feature), whose MIT notice ends its `lua.h`.
 COMPILED_IN = {'lua-src': 'lua-5.4.*/lua.h'}
+# Crates that ship no license file, and the crate of the same repository and
+# author whose license text covers them (nothing else may borrow a text).
+SHARES_LICENSE_WITH = {'mlua-sys': 'mlua'}
 TARGETS = {'linux': 'x86_64-unknown-linux-gnu', 'windows': 'x86_64-pc-windows-msvc'}
 LICENSE_FILE = re.compile(r'(?i)^(un)?(licen[cs]e|copying|copyright|notice|ofl|ufl)([-_.].*)?$')
 SOURCE_SUFFIXES = ('.rs', '.py', '.c', '.h', '.js', '.json', '.toml', '.png', '.svg')
@@ -79,6 +82,20 @@ def license_texts(package):
     return texts
 
 
+def borrowed_from(package, packages, found):
+    """`(name, version, texts)` of the crate whose license text covers `package`
+    (see SHARES_LICENSE_WITH), if it is among `packages` with the same repository
+    and license expression and ships a text."""
+    donor = SHARES_LICENSE_WITH.get(package['name'])
+    for other in packages:
+        key = (other['name'], other['version'])
+        if (other['name'] == donor and found[key] and package.get('repository')
+                and other.get('repository') == package['repository']
+                and other.get('license') == package.get('license')):
+            return other['name'], other['version'], found[key]
+    return None
+
+
 def render(packages):
     """The notices document; fails if a package's terms cannot be included."""
     packages = sorted({(p['name'], p['version']): p for p in packages}.values(),
@@ -97,6 +114,11 @@ def render(packages):
         if package.get('repository'):
             lines.append(f'Source: {package["repository"]}')
         texts = found[name, version]
+        donor = borrowed_from(package, packages, found) if not texts else None
+        if donor:
+            lines.append(f'No license file in the crate; it is part of the {donor[0]} repository '
+                         f'and uses its license text ({donor[0]} {donor[1]}).')
+            texts = donor[2]
         if texts:
             for file, text in texts:
                 number = shared.setdefault(text, len(shared) + 1)

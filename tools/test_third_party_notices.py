@@ -85,6 +85,22 @@ class NoticesTests(unittest.TestCase):
         self.assertIn('Copyright (C) synthetic Lua\n\nsynthetic Lua terms', text)
         self.assertNotIn('#define', text)
 
+    def test_mlua_sys_uses_the_license_text_of_mlua(self):
+        repo = 'https://example.invalid/mlua'
+        mlua = dict(self.package('mlua', 'MIT', [('LICENSE', 'synthetic mlua terms')]), repository=repo)
+        sys = dict(self.package('mlua-sys', 'MIT'), repository=repo)
+        text = notices.render([sys, mlua]).decode()
+        self.assertEqual(text.count('synthetic mlua terms'), 1)
+        self.assertIn('mlua-sys 1.0.0', text)
+        self.assertIn('uses its license text (mlua 1.0.0)', text)
+        # Only with the crate of the same repository and license, present and with a text.
+        other = dict(mlua, repository='https://example.invalid/other')
+        for donors in ([sys], [sys, other], [sys, dict(self.package('mlua2', 'MIT'), name='mlua')]):
+            with self.assertRaises(ValueError):
+                notices.render(donors)
+        with self.assertRaisesRegex(ValueError, 'mlua-sys'):
+            notices.render([dict(sys, license='Apache-2.0'), mlua])
+
     def test_crate_whose_terms_cannot_be_included_fails(self):
         for name, license in (('mit', 'MIT'), ('apache', 'Apache-2.0')):
             with self.assertRaisesRegex(ValueError, name):

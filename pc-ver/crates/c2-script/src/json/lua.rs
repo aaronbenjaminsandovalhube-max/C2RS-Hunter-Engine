@@ -223,7 +223,9 @@ mod tests {
         assert!(from_lua(&wide).is_ok(), "within the budgets");
         assert_eq!(encode(&wide, true), Err(TOO_LARGE.to_string()));
         assert!(encode(&wide, false).is_ok());
-        assert!(started.elapsed().as_secs() < 10);
+        // A debug build takes about 9 s here alone, so this bound only
+        // catches a hang or a blow-up, not a slow run.
+        assert!(started.elapsed().as_secs() < 60);
         Ok(())
     }
 

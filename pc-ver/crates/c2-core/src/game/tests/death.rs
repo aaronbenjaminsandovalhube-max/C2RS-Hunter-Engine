@@ -191,10 +191,21 @@ fn poisonous_fog_drains_health_and_kills() {
     let (health, dead) = run(2, 255.0, 200.0, 167);
     assert!(health <= 0 && dead);
     let (health_zero_limit, dead_zero_limit) = run(2, 255.0, 0.0, 167);
-    assert!(health_zero_limit <= 0 && dead_zero_limit, "zero visual limit still poisons");
-    assert_eq!(run(1, 255.0, 200.0, 200), (MAX_HEALTH, false), "harmless zone");
+    assert!(
+        health_zero_limit <= 0 && dead_zero_limit,
+        "zero visual limit still poisons"
+    );
+    assert_eq!(
+        run(1, 255.0, 200.0, 200),
+        (MAX_HEALTH, false),
+        "harmless zone"
+    );
     // Flat ground at 10 (640 units); the eye is above a top of 5 (320).
-    assert_eq!(run(2, 5.0, 200.0, 200), (MAX_HEALTH, false), "below the eye");
+    assert_eq!(
+        run(2, 5.0, 200.0, 200),
+        (MAX_HEALTH, false),
+        "below the eye"
+    );
 }
 
 /// The bar warns from the first tick in poisonous fog and, once out, stays

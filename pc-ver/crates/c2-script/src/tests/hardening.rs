@@ -567,7 +567,9 @@ fn a_mod_that_fills_the_memory_stops_mods_not_the_game() {
                 r#"on("frame", function() print("b frame") end)"#,
             )],
         );
-        let mut rt = quick(&s, vec![a, b], 16 << 20, 300);
+        // The watchdog is only a backstop here; a 300 ms limit stopped the
+        // fill before the memory limit under the parallel test run.
+        let mut rt = quick(&s, vec![a, b], 16 << 20, 3000);
         let mut game = Fake::hunt();
         rt.start(&mut game);
         for _ in 0..3 {

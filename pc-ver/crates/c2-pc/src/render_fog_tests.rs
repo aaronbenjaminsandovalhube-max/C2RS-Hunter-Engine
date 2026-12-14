@@ -234,11 +234,7 @@ fn zero_limit_fog_zone_matches_no_zone_render() -> anyhow::Result<()> {
     let ahead = Vec3::new(0.0, PITCH.sin(), -PITCH.cos());
     let [on, glow, off] = render_each(
         area,
-        [
-            (true, 0.0, ahead),
-            (true, 0.25, ahead),
-            (false, 0.0, ahead),
-        ],
+        [(true, 0.0, ahead), (true, 0.25, ahead), (false, 0.0, ahead)],
     )?;
     let [no_zone] = render_each(foggy(0), [(true, 0.0, ahead)])?;
     assert_eq!(on, off);

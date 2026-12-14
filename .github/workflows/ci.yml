@@ -38,6 +38,21 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/tool-tests"
           "$RUNNER_TEMP/tool-tests/bin/pip" install -r ../tools/requirements-test.txt
           "$RUNNER_TEMP/tool-tests/bin/python" -m unittest discover -s ../tools -p 'test_*.py'
+      # The release's notices (with the `lua` feature) for both targets, so a
+      # dependency without a license file fails here, not at the release.
+      # `cargo metadata --filter-platform` resolves the Windows target on Linux.
+      - name: Third-party notices (linux and windows)
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, '../tools')
+          import third_party_notices
+          root = Path('..').resolve()
+          for platform in ('linux', 'windows'):
+              notices = third_party_notices.collect(root, platform)
+              print(platform, len(notices), 'bytes')
+          PY
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # Feature-gated code (hunt-diagnostics and others) is linted too.

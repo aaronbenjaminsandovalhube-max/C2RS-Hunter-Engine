@@ -638,3 +638,129 @@ fn mod_setting_cannot_put_a_close_on_the_settings_table() {
     );
     assert_eq!(t, ["2 x true", "b 2"]);
 }
+
+#[test]
+fn a_mod_cannot_trap_the_next_mod_through_an_event_field() {
+    // The table's own metatable is locked; a field's value replaced by a
+    // table with a metatable (or any value that runs code when read) must
+    // not reach the next listener either: it is stopped, not the next mod.
+    for (name, first) in [
+        (
+            "creature",
+            "e.creature = setmetatable({}, {__index = function() while true do end end})",
+        ),
+        ("error", "e.creature = setmetatable({}, {__index = error})"),
+        (
+            "damage",
+            "e.damage = setmetatable({}, {__mul = function() while true do end end})",
+        ),
+        (
+            "name",
+            "e.name = setmetatable({}, {__tostring = function() while true do end end})",
+        ),
+        (
+            "nested",
+            "e.extra = {inner = setmetatable({}, {__index = error})}",
+        ),
+    ] {
+        let first = format!("on('hit', function(e) {first} end)");
+        let t = within(30, move || {
+            let s = Scratch::new("event-field");
+            let a = s.add_mod("aaa", &[("main.lua", first.as_str())]);
+            let b = s.add_mod(
+                "bbb",
+                &[(
+                    "main.lua",
+                    "on('hit', function(e) e.damage = e.damage * 2
+                       print('bbb', e.creature.alive, e.damage, tostring(e.name), e.extra) end)",
+                )],
+            );
+            let mut rt = quick(&s, vec![a, b], MEMORY_LIMIT_TEST, 300);
+            let mut game = Fake::hunt();
+            game.creatures.push(CreatureInfo {
+                id: 1,
+                alive: true,
+                ..Default::default()
+            });
+            rt.start(&mut game);
+            rt.new_hunt(&mut game, 1);
+            let mut ev = TickEvent::Hit {
+                creature: 1,
+                weapon: 0,
+                damage: 1.0,
+                mortal: false,
+            };
+            rt.hook(&mut game, &mut ev);
+            let damage = match ev {
+                TickEvent::Hit { damage, .. } => damage,
+                _ => -1.0,
+            };
+            let mut t = texts(&rt.take_lines());
+            t.push(format!("damage {damage}"));
+            t.push(format!("{:?}", rt.status()));
+            t
+        });
+        assert_eq!(t.len(), 4, "{name}: {t:?}");
+        assert!(
+            t[0].starts_with("error:") && !stopped_for_time(&t[0]),
+            "{name}: {t:?}"
+        );
+        assert_eq!(t[1], "bbb true 2.0 hit nil", "{name}: {t:?}");
+        assert_eq!(t[2], "damage 2", "{name}: {t:?}");
+        assert!(
+            t[3].contains(r#"("aaa", Some"#) && t[3].contains(r#"("bbb", None"#),
+            "{name}: {t:?}"
+        );
+    }
+}
+
+#[test]
+fn listeners_still_chain_changes_through_the_event() {
+    // Each listener has a copy, but what it changes is what the next one
+    // and the game see, as before.
+    let t = run_quick(
+        "event-chain",
+        r#"on("hit", function(e) e.damage = e.damage + 1 e.note = {list = {1}} end, 10)
+           on("hit", function(e)
+             e.note.list[#e.note.list + 1] = 2
+             print("b", e.damage, #e.note.list, e.creature ~= nil)
+             e.cancelled = true
+           end, 5)
+           on("hit", function(e) print("c", e.damage, e.cancelled, #e.note.list) end, 1)
+           on("mine", function(e) e.total = (e.total or 0) + e.n end)
+           on("mine", function(e) e.total = e.total * 2 e.seen = {true} end)
+           local d = {n = 5}
+           local back = events.emit("mine", d)
+           print("emit", back == d, d.total, d.seen[1], d.name)
+           local cyc = {} cyc.me = cyc
+           on("cyc", function(e) print("cyc", e.me == e, e.me.me == e) end)
+           events.emit("cyc", cyc)
+           print("cyc after", cyc.me == cyc)
+           print(pcall(events.emit, "mine", {n = 1, bad = setmetatable({}, {})}))
+           print(pcall(events.emit, "mine", {n = 1, deep = {bad = setmetatable({}, {})}}))"#,
+        |rt, g| {
+            let mut ev = TickEvent::Hit {
+                creature: 1,
+                weapon: 0,
+                damage: 1.0,
+                mortal: false,
+            };
+            rt.hook(g, &mut ev);
+            assert!(matches!(ev, TickEvent::Hit { damage, .. } if damage == 2.0));
+        },
+    );
+    assert_eq!(t.len(), 7, "{t:?}");
+    assert_eq!(t[0], "emit true 10 true mine");
+    assert_eq!(t[1], "cyc true true");
+    assert_eq!(t[2], "cyc after true");
+    assert!(
+        t[3].starts_with("false") && t[3].contains("metatable"),
+        "{t:?}"
+    );
+    assert!(
+        t[4].starts_with("false") && t[4].contains("metatable"),
+        "{t:?}"
+    );
+    assert_eq!(t[5], "b 2.0 2 true");
+    assert_eq!(t[6], "c 2.0 true 2");
+}

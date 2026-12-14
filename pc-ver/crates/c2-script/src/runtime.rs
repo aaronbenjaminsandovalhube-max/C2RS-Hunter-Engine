@@ -355,12 +355,15 @@ impl Shared {
     /// Listeners added meanwhile wait for the next time; removed ones are
     /// skipped.
     ///
-    /// Every listener of every mod gets the same table, so a mod must not
-    /// be able to leave code on it that another mod's read would run
-    /// (`setmetatable(e, {__index = ...})`): the table gets a locked
-    /// metatable, and `setmetatable(e, ...)` raises in the mod that tries.
-    /// A table that has a metatable of its own (data of `events.emit`) is
-    /// refused.
+    /// Each listener gets a copy of `e` (see `event_data`): a mod cannot
+    /// leave code on the table (`setmetatable(e, {__index = ...})`, or a
+    /// table with a metatable in a field) that another mod's read would
+    /// run. The copy's metatable is locked, so `setmetatable(e, ...)`
+    /// raises in the mod that tries. What a listener changed is copied
+    /// back into `e` for the next listener and the game; a listener that
+    /// leaves a table with a metatable in it is stopped and its changes
+    /// are dropped. Data of `events.emit` that has a metatable, or holds a
+    /// table that has one, is refused.
     pub(crate) fn emit(&self, lua: &Lua, event: &str, e: &Table) -> mlua::Result<()> {
         let known = self.event_mt.borrow().clone();
         let mt = match known {
@@ -379,7 +382,7 @@ impl Shared {
                 "events.emit: the data cannot have a metatable".to_string(),
             ));
         }
-        e.set_metatable(Some(mt))?;
+        e.set_metatable(Some(mt.clone()))?;
         e.raw_set("name", event)?;
         let calls: Vec<(i64, usize, bool, Function)> = self
             .listeners
@@ -403,7 +406,12 @@ impl Shared {
             if once {
                 self.unlisten(owner, id);
             }
-            self.call(owner, &func, e.clone());
+            let mine = crate::event_data::for_listener(lua, e, &mt)
+                .map_err(|why| script_error(lua, format!("events.emit: {why}")))?;
+            self.call(owner, &func, mine.clone());
+            if let Err(why) = crate::event_data::take_back(lua, e, &mine) {
+                self.fail(owner, &why);
+            }
         }
         Ok(())
     }

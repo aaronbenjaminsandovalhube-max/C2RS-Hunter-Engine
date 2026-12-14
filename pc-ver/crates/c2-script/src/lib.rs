@@ -25,6 +25,8 @@ mod api;
 mod api_coverage;
 #[cfg(feature = "runtime")]
 mod color;
+#[cfg(feature = "runtime")]
+mod event_data;
 pub mod host;
 #[cfg(feature = "runtime")]
 mod hud;

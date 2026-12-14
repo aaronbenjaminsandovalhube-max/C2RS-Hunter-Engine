@@ -11,7 +11,8 @@ local expired, forcemetatable = expired, forcemetatable
 -- its metatable has `__gc` as it is set, so checking here is enough. A
 -- `__close` is called with the hooks off too: the fourth value of a generic
 -- `for` is closed when the loop ends, in a loop the watchdog stopped. So a
--- metatable accepted here can never gain either key afterwards: it gets a
+-- metatable accepted here cannot gain either key afterwards by any route a
+-- script has (`mod.setting` refuses them too): it gets a
 -- locked metatable of its own whose `__newindex` refuses them, `rawset` (the
 -- sandbox's, below) refuses them, and an accepted metatable that already has
 -- a metatable (a class) gets a locked copy of it, which `getmetatable` shows

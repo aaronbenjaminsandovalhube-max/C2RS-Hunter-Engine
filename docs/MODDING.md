@@ -306,6 +306,21 @@ loads, and Play runs those that do. Without a script mod no Lua runs.
   fires a mod's own events but not the game's (`hit`, `kill` ...), and `mods.reload()` is ignored
   while the mods load. A printed line keeps its first 4 KB, and `json.encode`, `mod.save` and
   `json.decode` stop at 16 MB of text.
+- Limits on tables and metatables, all raised as Lua errors at the line of the mod's call:
+  - `setmetatable` refuses a metatable that has `__gc` or `__close`, and a table that serves as a metatable
+    cannot get either key later (assignment, `rawset` and `mod.setting` refuse it). A table already used as
+    a metatable (a class) can still get a metatable of its own later, `getmetatable(Class)` returns it as
+    given, and `table.copy` keeps `__call`.
+  - `mod.setting(key, default)` takes a text key not starting with `__`, and a default that is a boolean,
+    number, text or a table of them with no metatable (no functions or userdata).
+  - A table cannot be saved (`mod.save`, `json.encode`) if it holds a function, userdata, `NaN`, a cycle,
+    more than about 1 million values, or more than 16 MB of text.
+  - An event is a copy for each listener: it holds plain values, the game's handles and tables of them. What a
+    listener changes (`e.damage`, `e.cancelled`, new fields) reaches the next listener and the game, but a
+    table with a metatable left in a field stops that listener, and `getmetatable(e)` is `false`. Data given
+    to `events.emit` cannot be, or hold, a table with a metatable, so a class instance cannot be emitted: send
+    its fields. A table in the data is a copy to each listener, so changing it in place is seen by the
+    listeners after it and by the emitter through the returned table, not through the emitter's own variable.
 
 How C2RS's rules meet the API:
 - `hunt.rules` and `hunt.balance` change the game's own numbers: `relocateDelay` is the teleport's

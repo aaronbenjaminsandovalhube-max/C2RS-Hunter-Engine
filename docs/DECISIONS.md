@@ -11009,8 +11009,13 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   - The fourth value of a generic `for` is to-be-closed too, so `for _ in next, t, nil, c` ran `__close` of `c`
     with the hooks off with no `<close>` in the source. The sandbox's `setmetatable` refuses a metatable with
     `__close` as it refuses `__gc`; an accepted metatable gets a locked metatable whose `__newindex` refuses
-    both keys (a metatable that already has one, as a class has, gets a locked copy of it, so `getmetatable` of
-    a metatable returns `false`); the sandbox's `rawset` refuses both keys.
+    both keys (a metatable that already has one, as a class has, gets a locked copy of it, and `getmetatable`
+    shows the original, so `table.copy` and `getmetatable(Class).__index` work); the sandbox's `rawset` refuses
+    both keys, and so does `mod.setting`, which wrote a key raw into `mod.settings` (a table a mod can use as a
+    metatable): its key must be a string not starting with `__`, and its default plain data. The lock is not a
+    promise that no route exists: a metatable cannot gain either key through the routes a script can reach
+    (`setmetatable`, assignment, `rawset`, `mod.setting`, `table.copy`), and each new route needs the same check.
+    A table already used as a metatable can get another metatable (late inheritance); the new one is locked too.
   - The scanner for `<close>` took only Rust's ASCII whitespace; Lua's lexer also takes a vertical tab, so
     `local x\v<close> = ...` passed. The scanner skips it too.
   - A `__gc` runs with the hooks off whenever Lua collects the table: in the game's own calls, in another mod's
@@ -11031,14 +11036,21 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
     the game's event names, which let a mod fire a fake `hit` or `kill` at the others.
   - `mods.reload()` from a main file or `mods_loaded` reloaded every frame without end: ignored while the mods
     load.
-  - Every listener of every mod gets the same event table, so `setmetatable(e, {__index = ...})` in one mod ran
-    in the next mod's read of a missing field, and that mod was stopped and blamed. Event tables now get a
-    locked metatable (`__metatable = false`) when emitted, so `setmetatable(e, ...)` raises in the mod that
-    tries; the data of `events.emit` is the same table (it can be emitted again) or is refused if it has a
-    metatable of its own.
+  - Every listener of every mod got the same event table, so `setmetatable(e, {__index = ...})` in one mod, or
+    `e.creature = setmetatable({}, {__index = ...})`, ran in the next mod's read, and that mod was stopped and
+    blamed. Each listener now gets a copy holding plain values (booleans, numbers, text, functions, the game's
+    handles) and tables of them, with a locked metatable (`__metatable = false`) so `setmetatable(e, ...)`
+    raises in the mod that tries. After the call the copy is checked and copied back into the event's table
+    (the game reads `damage`, `cancelled` ... from it, and the next listener sees the changes as before); a
+    listener that leaves a table with a metatable in it is stopped itself and its changes are dropped. The
+    data of `events.emit` is refused if it, or a table in it, has a metatable (a class instance), and nested
+    tables are copies each listener, so an emitter's own nested table is replaced by the merged copy.
+  - The JSON budget now stops collecting a table's pairs at the node budget (a 4 million integer table was
+    collected, about 350 MB outside Lua's limit, before it was refused) and charges a number one byte, since
+    the capped writer enforces the real 16 MB: a table of 700,000 integers saves.
 - **Not affected, with a test that stays:** the game reads event tables, the mod table and its settings raw, so
-  metamethods left on the mod table and its settings run nothing outside a call; an error object's `__tostring` runs under the watchdog;
-  the shared handles' metatables (creatures, `world.weather`, `world.wind`) and the string metatable are out of
+  metamethods left on the mod table and its settings run nothing outside a call; an error object's
+  `__tostring` runs under the watchdog; the shared handles' metatables (creatures, `world.weather`, `world.wind`) and the string metatable are out of
   reach. A mod that fills Lua's memory (one limit for all mods) stops the other mods and makes the game's own
   calls into Lua fail, but as errors the game logs: mlua aborts nothing.
 - **Left as it is:** the shared memory limit means one mod can starve the others; a `mods.reload()` from a later

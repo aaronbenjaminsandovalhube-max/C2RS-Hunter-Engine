@@ -4,8 +4,10 @@
 Check:       parity_map.py check [--out parity.json]
 Regenerate:  parity_map.py inventory   (needs the reference sources under source/)
 
-docs/parity/inventory.json lists what the references contain (generated);
-docs/parity/map.toml records what has been reviewed (edited by hand).
+source/parity/inventory.json lists what the references contain (generated, local only and
+gitignored: it holds reference function names and line numbers, so it is never committed);
+docs/parity/map.toml records what has been reviewed (edited by hand, tracked). Without the
+inventory, as in CI, `check` skips the inventory comparison and validates the map alone.
 """
 import argparse
 import json
@@ -17,7 +19,7 @@ import tomllib
 from parity_extract import REFERENCES, extract, item_id
 
 REPO = Path(__file__).resolve().parents[1]
-INVENTORY = 'docs/parity/inventory.json'
+INVENTORY = 'source/parity/inventory.json'
 MAP = 'docs/parity/map.toml'
 STATUSES = ['unreviewed', 'ported', 'partial', 'diverged', 'replaced', 'missing', 'wont_port']
 ACCOUNTED = {'ported', 'diverged', 'replaced', 'wont_port'}
@@ -63,7 +65,7 @@ def entry_errors(repo, key, entry, item, definitions, scenarios):
         errors.append(f'{key}: {status} needs a note')
     if status in NEEDS_RUST and not entry.get('rust'):
         errors.append(f'{key}: {status} needs a rust link')
-    if status in NEEDS_RUST and item['kind'] == 'function':
+    if item and status in NEEDS_RUST and item['kind'] == 'function':
         if entry.get('hash') != item['hash']:
             errors.append(f'{key}: reference body is {item["hash"]}, reviewed {entry.get("hash")}; review again')
     for link in entry.get('rust', []):
@@ -87,20 +89,53 @@ def entry_errors(repo, key, entry, item, definitions, scenarios):
     return errors
 
 
+def map_only(repo, mapping):
+    """Validation of the map alone, for a checkout without the local inventory (CI)."""
+    notes = [f'{INVENTORY} not present: the inventory check was skipped; only {MAP} was validated '
+             '(run parity_map.py inventory with the reference sources under source/)']
+    code = '\n'.join(rust_sources(repo))
+    scenarios = {p.stem for p in (repo / 'pc-ver/crates/c2-regress/scenarios').glob('*.toml')}
+    errors, seen = [], set()
+    for entry in mapping.get('item', []):
+        if entry.get('id') in seen:
+            errors.append(f'{entry.get("id")}: listed twice')
+        seen.add(entry.get('id'))
+        errors += entry_errors(repo, entry.get('id'), entry, None, code, scenarios)
+    errors += file_rule_errors(mapping, None)
+    return dict(errors=errors, notes=notes, references=[], items=[])
+
+
+def file_rule_errors(mapping, used_files):
+    """File rules must be replaced or wont_port with a note; with an inventory, each must match a function."""
+    errors = []
+    for entry in mapping.get('file', []):
+        name, file = entry.get('ref'), entry.get('file')
+        if used_files is not None and (name, file) not in used_files:
+            errors.append(f'{name}:{file}: file rule matches no function')
+        if entry.get('status') not in {'replaced', 'wont_port'} or not entry.get('note'):
+            errors.append(f'{name}:{file}: a file rule must be replaced or wont_port, with a note')
+    return errors
+
+
 def evaluate(repo=REPO):
     """Every item with its status, per-reference totals and validation errors."""
     repo = Path(repo)
     errors, notes = [], []
     try:
-        inventory = json.loads((repo / INVENTORY).read_text())
         mapping = tomllib.loads((repo / MAP).read_text())
     except (OSError, ValueError) as exc:
         return dict(errors=[f'cannot read the parity map: {exc}'], notes=[], references=[], items=[])
+    if not (repo / INVENTORY).is_file():
+        return map_only(repo, mapping)
+    try:
+        inventory = json.loads((repo / INVENTORY).read_text())
+    except (OSError, ValueError) as exc:
+        return dict(errors=[f'cannot read the inventory: {exc}'], notes=[], references=[], items=[])
 
     fresh = generate(repo)
     for name in REFERENCES:
         if name not in fresh:
-            notes.append(f'{name}: reference source not present; checked against the committed inventory')
+            notes.append(f'{name}: reference source not present; checked against the local inventory')
         elif fresh[name] != inventory.get(name):
             errors.append(f'{name}: inventory differs from the reference source; run parity_map.py inventory')
 
@@ -135,11 +170,7 @@ def evaluate(repo=REPO):
                               status=entry.get('status', 'unreviewed'),
                               evidence=entry.get('evidence', 'none'), note=entry.get('note', '')))
     errors += [f'{key}: not in the inventory' for key in entries if key not in seen]
-    for (name, file), entry in whole_files.items():
-        if (name, file) not in used_files:
-            errors.append(f'{name}:{file}: file rule matches no function')
-        if entry.get('status') not in {'replaced', 'wont_port'} or not entry.get('note'):
-            errors.append(f'{name}:{file}: a file rule must be replaced or wont_port, with a note')
+    errors += file_rule_errors(mapping, used_files)
     return dict(errors=errors, notes=notes, references=summarize(items), items=items)
 
 

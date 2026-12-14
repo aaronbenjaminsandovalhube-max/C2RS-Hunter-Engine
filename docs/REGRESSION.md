@@ -253,7 +253,7 @@ limit, counts as accounted for.
 
 ```sh
 python3 tools/parity_map.py check       # totals and validation, under a second
-python3 tools/parity_map.py inventory   # regenerate after updating a reference
+python3 tools/parity_map.py inventory   # regenerate the local inventory after updating a reference
 ```
 
 The audit runs `check` as the `parity-map` step (`parity_map = false` turns it
@@ -262,7 +262,7 @@ tabs, with history from earlier audits in the same folder.
 
 | File | Contents |
 |---|---|
-| `docs/parity/inventory.json` | Generated: file, name, line and body hash. No source text |
+| `source/parity/inventory.json` | Generated, local only and gitignored: file, name, line and body hash. Never committed |
 | `docs/parity/map.toml` | Reviewed statuses, edited by hand. The format is described at its top |
 
 | Status | Meaning | Required | Accounted for |
@@ -283,7 +283,9 @@ of a port.
 The check fails when a linked Rust file or symbol is gone, a named test does not
 exist, a reviewed reference function has changed, or the inventory differs from
 the reference sources. Unreviewed and missing items do not fail it. Without
-`source/`, as in CI, it validates against the committed inventory;
+the inventory, as in CI, it prints a note that the inventory comparison was
+skipped and still validates every claim in `docs/parity/map.toml` that does not
+need it (statuses, notes, Rust links, symbols and tests);
 `tools/test_parity_map.py` runs that validation there.
 
 ## Test catalog (`c2test`)

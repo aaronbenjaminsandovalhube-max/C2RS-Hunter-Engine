@@ -10704,7 +10704,7 @@ Device feedback on the touch HUD parity build: the dark-blue sight ring drawn at
 
 The master audit records how much of Carnivores 2 and the upstream Modder's Edition Engine the rewrite accounts for (REGRESSION.md, Reference parity).
 
-- **Tracked data.** `docs/parity/inventory.json` holds file names, function and key names, line numbers and body hashes of the references, and no source text. `docs/parity/map.toml` holds reviewed statuses. Both are committed so CI can validate the map without `source/`.
+- **Tracked data.** `docs/parity/map.toml` holds reviewed statuses and is committed. The inventory (file names, function and key names, line numbers and body hashes of the references, no source text) was first committed too; since 2026-12-14 it is local only, at `source/parity/inventory.json` (gitignored), so that reference function names and line numbers stay out of the public repository. Without it, as in CI, `parity_map.py check` skips the inventory comparison with a note and validates the map alone; `parity_map.py inventory` regenerates it. The file remains in earlier git history; rewriting history is a separate decision.
 - **Not a 1:1 target.** Intentional differences count as accounted for, with a note.
 - **Only review changes a status.** A reference name found in our code is shown as a lead and counts for nothing.
 - **Initial statuses.** Only `renderasm.cpp`, `Render3DFX.cpp` and `Audio_DLL.cpp` in both references are marked `replaced`; everything else is unreviewed.

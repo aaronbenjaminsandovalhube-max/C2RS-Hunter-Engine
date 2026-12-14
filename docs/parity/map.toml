@@ -5,7 +5,7 @@
 # id = "mee:Characters.cpp:AnimateTRex"   # or "mee:key:climbDist"
 # status = "ported"        # ported, partial, diverged, replaced, missing, wont_port
 # rust = ["pc-ver/crates/c2-core/src/dino/mee_trex.rs::SYMBOL"]
-# hash = "..."             # the function's hash in inventory.json, when reviewed
+# hash = "..."             # the function's hash in the local source/parity/inventory.json, when reviewed
 # evidence = "unit_test"   # none, unit_test, scenario, compared_original
 # tests = ["test_function_name"]
 # note = "required for partial, diverged, replaced and wont_port"

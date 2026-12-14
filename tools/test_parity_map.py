@@ -105,6 +105,15 @@ class ParityTests(unittest.TestCase):
         self.assertTrue(any('not present' in note for note in result['notes']))
         self.assertEqual(len(extract(self.root / 'missing', 'Resources.cpp')), 0)
 
+    def test_without_the_inventory_only_the_map_is_validated(self):
+        fixture(self.root, ported(self.digest))
+        (self.root / parity_map.INVENTORY).unlink()
+        result = parity_map.evaluate(self.root)
+        self.assertEqual(result['errors'], [])
+        self.assertTrue(any('check was skipped' in note for note in result['notes']))
+        (self.root / parity_map.MAP).write_text(ported(self.digest, rust=['pc-ver/crates/demo/src/lib.rs::gone']))
+        self.assertIn('gone is not defined', '\n'.join(parity_map.evaluate(self.root)['errors']))
+
     def test_audit_report_shows_results_findings_and_history(self):
         fixture(self.root)
         result = parity_map.evaluate(self.root)

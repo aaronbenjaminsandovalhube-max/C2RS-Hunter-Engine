@@ -214,11 +214,11 @@ impl HuntView {
         if let Some(slot) = self.hunt.trophy_body {
             let in_hunt = !self.hunt.opts.trophy;
             if !in_hunt || self.setup.pc.kill_card == KILL_PLAQUE {
-                return self.hunt.room.bodies.get(slot).cloned();
+                return self.hunt.room.bodies.get(slot).copied();
             }
             return None;
         }
-        self.kill_plaque.as_ref().map(|(b, _)| b.clone())
+        self.kill_plaque.as_ref().map(|(b, _)| *b)
     }
 
     /// A trophy's plaque: its lines of label and value.

@@ -8,19 +8,13 @@ use font8x8::{UnicodeFonts, BASIC_FONTS};
 /// The stamp's words.
 pub const WORD: &str = "TRANQUILIZED";
 
-/// How the picture reads: the ink colour and the tilt.
+/// How the picture reads: the tilt and the size of a font pixel.
 const TILT_DEGREES: f32 = 12.0;
 const SCALE: usize = 3;
 
-/// A stamp ink: its name (for the screenshots' file names) and RGB.
-pub const INKS: [(&str, [u8; 3]); 3] = [
-    ("red", [255, 0, 0]),
-    ("crimson", [176, 36, 48]),
-    ("amber", [224, 120, 24]),
-];
-
-/// The ink used in play.
-pub const INK: [u8; 3] = INKS[1].1;
+/// The ink: a desaturated crimson, which clashes less with the plaques'
+/// steel and parchment than pure red.
+pub const INK: [u8; 3] = [176, 36, 48];
 
 /// A hash of a pixel, 0..1: the same stamp every time.
 fn grain(x: i32, y: i32, salt: u32) -> f32 {

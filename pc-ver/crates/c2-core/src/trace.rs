@@ -129,20 +129,20 @@ impl Ray {
 
     /// Cells to test: the ray's bounding box plus a 2-cell margin.
     fn cells(&self) -> impl Iterator<Item = (usize, usize)> {
-        let ci = |v: f32| (v / CELL) as i32;
-        let (x1, x2) = (
-            ci(self.a[0]).min(ci(self.b[0])) - 2,
-            ci(self.a[0]).max(ci(self.b[0])) + 2,
-        );
-        let (z1, z2) = (
-            ci(self.a[2]).min(ci(self.b[2])) - 2,
-            ci(self.a[2]).max(ci(self.b[2])) + 2,
-        );
-        (z1..=z2)
-            .flat_map(move |z| (x1..=x2).map(move |x| (x, z)))
-            .filter(|&(x, z)| (2..=1010).contains(&x) && (2..=1010).contains(&z))
-            .map(|(x, z)| (x as usize, z as usize))
+        cells_between(self.a, self.b)
     }
+}
+
+/// The cells of the bounding box of `a`-`b` plus a 2-cell margin, clipped to
+/// the playable cells 2..=1010, row by row. Borrows nothing.
+fn cells_between(a: V3, b: V3) -> impl Iterator<Item = (usize, usize)> {
+    let ci = |v: f32| (v / CELL) as i32;
+    let (x1, x2) = (ci(a[0]).min(ci(b[0])) - 2, ci(a[0]).max(ci(b[0])) + 2);
+    let (z1, z2) = (ci(a[2]).min(ci(b[2])) - 2, ci(a[2]).max(ci(b[2])) + 2);
+    (z1..=z2)
+        .flat_map(move |z| (x1..=x2).map(move |x| (x, z)))
+        .filter(|&(x, z)| (2..=1010).contains(&x) && (2..=1010).contains(&z))
+        .map(|(x, z)| (x as usize, z as usize))
 }
 
 fn ground_v(area: &Area, x: usize, z: usize) -> V3 {
@@ -320,6 +320,54 @@ pub fn trace_shot_world(
 /// objects close to the line on the way (`ObjectsOnLook`, bigger ones count
 /// twice) — cover that makes the hunter harder to see.
 pub fn trace_look(area: &Area, a: V3, b: V3) -> (bool, i32) {
+    let mut ray = Ray::new(a, b);
+    let flat = norm([ray.nv[0], 0.0, ray.nv[2]]);
+    let mut objects = 0;
+    // A hit returns at once, so the end point stays `b` while walking. Cells
+    // the line does not pass over cannot hold a ground hit (the hit point lies
+    // on the line and inside the cell) nor an object within 180 units of it
+    // (`passes_over` allows 0.75 cells = 192), so they are skipped; the order
+    // of the others is unchanged, so the object count at a hit is too.
+    for (x, z) in cells_between(a, b) {
+        if !ray.passes_over(x, z) {
+            continue;
+        }
+        for t in ground_tris(area, x, z) {
+            if ray.check_plane(t[0], t[1], t[2]) {
+                return (true, objects);
+            }
+        }
+        let ob = area.map.objects[idx(x, z)];
+        if ob == NO_OBJECT {
+            continue;
+        }
+        let mut v = [x as f32 * CELL + 128.0, ray.b[1], z as f32 * CELL + 128.0];
+        let s1 = -dot(sub(v, ray.b), ray.nv);
+        v[1] = ray.a[1];
+        let s2 = dot(sub(v, ray.a), ray.nv);
+        let flat_ray = Ray {
+            a: ray.a,
+            b: ray.b,
+            nv: flat,
+        };
+        if s1 > 0.0 && s2 > 0.0 && flat_ray.dist_to(v) < 180.0 {
+            objects += 1;
+            if area
+                .rsc
+                .objects
+                .get(usize::from(ob))
+                .is_some_and(|o| o.info.radius * 2 > 32)
+            {
+                objects += 1;
+            }
+        }
+    }
+    (false, objects)
+}
+
+/// Original bounding-box walk, kept as the equivalence reference.
+#[cfg(test)]
+fn trace_look_reference(area: &Area, a: V3, b: V3) -> (bool, i32) {
     let mut ray = Ray::new(a, b);
     let flat = norm([ray.nv[0], 0.0, ray.nv[2]]);
     let mut objects = 0;
@@ -615,5 +663,67 @@ mod tests {
         let over = [505.0 * CELL, 30_000.0, 500.0 * CELL];
         let into = [505.0 * CELL, 900.0, 500.0 * CELL];
         assert_eq!(sight_blocked(&area, a, &[over, into]), [false, true]);
+    }
+
+    /// `trace_look` visits only the cells the ray crosses; it must agree with
+    /// the original bounding-box walk on blocked flag and object count.
+    #[test]
+    fn look_matches_the_bounding_box_walk() {
+        use crate::rng::MsRand;
+        let mut area = walled(0, 0x7fff);
+        let mut rng = MsRand::new(7);
+        // Steep, jagged ground and scattered objects around two regions: the
+        // middle and a corner of the map, with mixed triangle splits.
+        for (cx, cz) in [(500usize, 500usize), (1000, 8)] {
+            for z in cz.saturating_sub(40)..(cz + 40).min(1024) {
+                for x in cx.saturating_sub(40)..(cx + 40).min(1024) {
+                    let i = idx(x, z);
+                    area.map.height[i] = (rng.r_rand(40) * 3) as u8;
+                    area.map.flags[i] = if rng.r_rand(1) == 0 {
+                        cell_flags::REVERSE
+                    } else {
+                        0
+                    };
+                    if rng.r_rand(30) == 0 {
+                        area.map.objects[i] = 0;
+                    }
+                }
+            }
+        }
+        let pt = |rng: &mut MsRand, cx: i32, cz: i32, r: i32| -> V3 {
+            let c = |c: i32, rng: &mut MsRand| {
+                (c + rng.r_rand(2 * r) - r).clamp(0, 1023) as f32 * CELL + rng.r_rand(255) as f32
+            };
+            let x = c(cx, rng);
+            [x, rng.r_rand(900) as f32 - 100.0, c(cz, rng)]
+        };
+        let mut checked = 0;
+        let mut blocked = 0;
+        for (cx, cz, r) in [
+            (500, 500, 40),
+            (1000, 8, 30),
+            (3, 1020, 6),
+            (1010, 1010, 25),
+        ] {
+            for n in 0..2500 {
+                let a = pt(&mut rng, cx, cz, r);
+                let mut b = pt(&mut rng, cx, cz, r);
+                match n % 5 {
+                    0 => b[2] = a[2],
+                    1 => b[0] = a[0],
+                    2 => {
+                        let d = b[0] - a[0];
+                        b[2] = a[2] + d;
+                    }
+                    3 => b[1] = a[1],
+                    _ => {}
+                }
+                let want = trace_look_reference(&area, a, b);
+                assert_eq!(trace_look(&area, a, b), want, "{a:?} -> {b:?}");
+                checked += 1;
+                blocked += usize::from(want.0);
+            }
+        }
+        assert!(checked > 0 && blocked > 100 && blocked < checked);
     }
 }

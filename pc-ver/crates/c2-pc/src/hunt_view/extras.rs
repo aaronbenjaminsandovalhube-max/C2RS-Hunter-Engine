@@ -1,44 +1,18 @@
 //! In-hunt toggles not in the original (each also a setting or bought):
-//! - K: the flashlight's beam, wide (the original) or narrow (reaching
+//! - K (`beam_key`): the flashlight's beam, wide (the original) or narrow (reaching
 //!   farther, lighting less); remembered in `c2rs.cfg`.
-//! - T: multi ammo's swap between lethal rounds and tranquilizer darts.
-//! - C: dismisses the kill notice and the trophy plaque (`kill_cards`).
-//! - Advanced observer mode: F flies, T stops time (P still pauses all).
+//! - T (`swap_key`): multi ammo's swap between lethal rounds and tranquilizer darts.
+//! - C (`dismiss_key`): dismisses the kill notice and the trophy plaque (`kill_cards`).
+//! - Advanced observer mode: F (`fly_key`) flies, T stops time (P still pauses all).
 //!
 //! Keys bound to something in the hunter's key map are left to that.
 use super::*;
 
 impl HuntView {
-    /// Whether `key` is free of the hunter's bindings.
-    fn unbound(&self, key: KeyCode) -> bool {
-        let k = &self.hunt.room.options.keys;
-        let Some(vk) = keys::vk_of(key) else {
-            return true;
-        };
-        ![
-            k.forward,
-            k.backward,
-            k.up,
-            k.down,
-            k.left,
-            k.right,
-            k.fire,
-            k.show,
-            k.strafe_left,
-            k.strafe_right,
-            k.strafe,
-            k.jump,
-            k.run,
-            k.crouch,
-            k.call,
-            k.change_call,
-            k.binoculars,
-        ]
-        .contains(&vk)
-    }
-
-    pub(super) fn tap(&self, input: &Input, key: KeyCode) -> bool {
-        input.pressed(key) && self.unbound(key)
+    /// A PC-only key (`PcSettings`'s rebindable ones) went down, and the
+    /// hunter bound it to nothing.
+    pub(super) fn tap_vk(&self, input: &Input, vk: i32) -> bool {
+        keys::pressed(input, vk) && !self.key_bound(vk)
     }
 
     /// The toggles' keys, once a frame while the hunt is live.
@@ -49,7 +23,9 @@ impl HuntView {
         }
         self.update_hide_hud_key(input);
         self.update_kill_cards(input);
-        if self.setup.flashlight && self.view.area.cycle.is_some() && self.tap(input, KeyCode::KeyK)
+        if self.setup.flashlight
+            && self.view.area.cycle.is_some()
+            && self.tap_vk(input, self.setup.pc.beam_key)
         {
             self.toggle_beam();
         }
@@ -63,15 +39,16 @@ impl HuntView {
             if jump {
                 self.last_jump_tap = if double_jump { None } else { Some(now) };
             }
-            if self.tap(input, KeyCode::KeyF) || double_jump {
+            if self.tap_vk(input, self.setup.pc.fly_key) || double_jump {
                 let on = self.hunt.toggle_fly();
                 self.message = Some((if on { "Flying" } else { "Walking" }.into(), 2.0));
             }
-            if self.tap(input, KeyCode::KeyT) || input.pad.pressed(c2_pad::Action::Call) {
+            if self.tap_vk(input, self.setup.pc.swap_key) || input.pad.pressed(c2_pad::Action::Call)
+            {
                 let on = self.hunt.toggle_time_stop();
                 self.message = Some((if on { "Time stopped" } else { "Time going" }.into(), 2.0));
             }
-        } else if self.hunt.weapons.multi_ammo() && self.tap(input, KeyCode::KeyT) {
+        } else if self.hunt.weapons.multi_ammo() && self.tap_vk(input, self.setup.pc.swap_key) {
             if let Some(m) = self.hunt.swap_ammo() {
                 self.message = Some((m.into(), 2.0));
             }

@@ -1262,8 +1262,10 @@ impl Menu {
                 KitRow::Opt(Opt::PcSlider(_, f) | Opt::PcToggle(_, f)) => {
                     *f(&mut self.pc) = *f(&mut pc_default);
                 }
-                KitRow::Key(i) if matches!(ACTIONS[i].1, Slot::HideHud) => {
-                    self.pc.hide_hud_key = pc_default.hide_hud_key;
+                KitRow::Key(i) => {
+                    if let Slot::Pc(f, d) = ACTIONS[i].1 {
+                        *f(&mut self.pc) = d(&pc_default);
+                    }
                 }
                 _ => {}
             }

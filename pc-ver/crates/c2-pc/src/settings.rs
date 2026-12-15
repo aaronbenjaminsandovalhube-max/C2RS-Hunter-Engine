@@ -30,6 +30,11 @@ pub const HIGH_END_RENDER_CELLS: i32 = 1024;
 /// The hide-HUD key's default: H (virtual-key code 72), free in the
 /// original's default key map and among the hunt's own keys.
 pub const DEFAULT_HIDE_HUD_KEY: i32 = 72;
+/// The other hunt keys outside the hunter's key map (virtual-key codes).
+pub const DEFAULT_DISMISS_KEY: i32 = 67; // C
+pub const DEFAULT_BEAM_KEY: i32 = 75; // K
+pub const DEFAULT_SWAP_KEY: i32 = 84; // T
+pub const DEFAULT_FLY_KEY: i32 = 70; // F
 
 /// `PcSettings::kill_card`: nothing after a kill, the kill notice, or the
 /// trophy plaque.
@@ -100,6 +105,13 @@ pub struct PcSettings {
     /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
     /// in the hunter's save, whose key table is the original's.
     pub hide_hud_key: i32,
+    /// PC keys like `hide_hud_key`: C dismisses the kill notice and the
+    /// trophy plaque, K the flashlight's beam, T swaps ammunition (stops
+    /// time as an observer), F flies (observer).
+    pub dismiss_key: i32,
+    pub beam_key: i32,
+    pub swap_key: i32,
+    pub fly_key: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
     /// roaming add-ons too, which their makers left out of the menu to be
     /// come across on their own maps; off, they only roam there.
@@ -250,6 +262,10 @@ impl Default for PcSettings {
             crosshair_dot: 0,
             touch: crate::settings_touch::TouchPrefs::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
+            dismiss_key: DEFAULT_DISMISS_KEY,
+            beam_key: DEFAULT_BEAM_KEY,
+            swap_key: DEFAULT_SWAP_KEY,
+            fly_key: DEFAULT_FLY_KEY,
             all_huntable: 0,
             secret_dinos: 10,
             dynamic_time: 0,
@@ -389,6 +405,10 @@ impl PcSettings {
                 "kill_card" => s.kill_card = v.clamp(KILL_NONE, KILL_PLAQUE),
                 "crosshair_dot" => s.crosshair_dot = i32::from(v != 0),
                 "hide_hud_key" if v > 0 => s.hide_hud_key = v,
+                "dismiss_key" if v > 0 => s.dismiss_key = v,
+                "beam_key" if v > 0 => s.beam_key = v,
+                "swap_key" if v > 0 => s.swap_key = v,
+                "fly_key" if v > 0 => s.fly_key = v,
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
                 "multi_ammo" => s.multi_ammo = i32::from(v != 0),
@@ -484,7 +504,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\ndismiss_key = {}\nbeam_key = {}\nswap_key = {}\nfly_key = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -537,7 +557,11 @@ impl PcSettings {
             s.hide_hud_key,
             s.crosshair_dot,
             s.kill_card,
-            s.no_tranq_stamp
+            s.no_tranq_stamp,
+            s.dismiss_key,
+            s.beam_key,
+            s.swap_key,
+            s.fly_key
         ) + &s.touch.to_text()
     }
 

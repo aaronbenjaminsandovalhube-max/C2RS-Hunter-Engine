@@ -76,7 +76,7 @@ impl Tog {
             Tog::Hints => "Hints",
             Tog::Dhc => "DHC terminal",
             Tog::AllHuntable => "All dinos",
-            Tog::SecretRadar => "Secret dinos radar",
+            Tog::SecretRadar => "Secret dinos on radar",
             Tog::Test => "Test points",
             Tog::MultiAmmo => "Multi ammo",
             Tog::FreeObserver => "Adv observer",
@@ -137,6 +137,13 @@ fn layout(tab: usize) -> Vec<(Item, [f32; 4])> {
                 (col, y) = (0, y + PITCH);
             }
             out.push((it, [BAR_X, y + 3.0, BAR_W, BAR_H]));
+            y += PITCH;
+        } else if matches!(it, Item::Toggle(Tog::SecretRadar)) {
+            // Its name is too long for half a row.
+            if col != 0 {
+                (col, y) = (0, y + PITCH);
+            }
+            out.push((it, [COL_X[0], y, COL_X[1] + CELL_W - COL_X[0], CELL_H]));
             y += PITCH;
         } else {
             out.push((it, [COL_X[col], y, CELL_W, CELL_H]));

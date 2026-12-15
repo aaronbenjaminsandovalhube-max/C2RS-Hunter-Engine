@@ -112,7 +112,7 @@ impl HuntView {
                 .iter()
                 .any(|&[x, y, w, h]| tx >= x && tx <= x + w && ty >= y && ty <= y + h)
         });
-        if tapped || self.tap(input, KeyCode::KeyC) {
+        if tapped || self.tap_vk(input, self.setup.pc.dismiss_key) {
             self.dismiss_kill_cards();
         }
     }

@@ -220,26 +220,37 @@ pub(super) fn toggle_word(label: &str, v: i32) -> &'static str {
 /// Picks one binding out of the key map.
 pub(super) type KeyField = fn(&mut KeyMap) -> &mut i32;
 
+/// Picks one PC-only key out of the settings.
+pub(super) type PcKeyField = fn(&mut PcSettings) -> &mut i32;
+
 /// Where a bindable action's key is kept.
 #[derive(Clone, Copy)]
 pub(super) enum Slot {
     /// The hunter's key map, the original's table (in the save).
     Key(KeyField),
-    /// `PcSettings::hide_hud_key`: a PC-only key, outside the save.
-    HideHud,
+    /// A PC-only key kept in `PcSettings` (hide HUD, dismiss the kill
+    /// card, ...), outside the save; the second is the default.
+    Pc(PcKeyField, fn(&PcSettings) -> i32),
 }
 
-/// How many of `ACTIONS` this build lists: the hide-HUD key is the PC
-/// keyboard's, so the Android build leaves it out.
+/// How many of `ACTIONS` this build lists: the last ones are the PC
+/// keyboard's, so the Android build leaves them out.
 pub(super) fn action_count() -> usize {
     if cfg!(target_os = "android") {
-        ACTIONS.len() - 1
+        ACTIONS.len() - PC_ONLY_KEYS
     } else {
         ACTIONS.len()
     }
 }
 
-pub(super) const ACTIONS: [(&str, Slot); 18] = [
+/// A key row's height on the original screen (all of them, and the mouse
+/// rows, fit the keys panel).
+const KEY_ROW: f32 = 17.0;
+
+/// The trailing `ACTIONS` rows kept in `PcSettings`.
+const PC_ONLY_KEYS: usize = 5;
+
+pub(super) const ACTIONS: [(&str, Slot); 22] = [
     ("Forward", Slot::Key(|k| &mut k.forward)),
     ("Backward", Slot::Key(|k| &mut k.backward)),
     ("Look up", Slot::Key(|k| &mut k.up)),
@@ -257,7 +268,26 @@ pub(super) const ACTIONS: [(&str, Slot); 18] = [
     ("Call", Slot::Key(|k| &mut k.call)),
     ("Change call", Slot::Key(|k| &mut k.change_call)),
     ("Binoculars", Slot::Key(|k| &mut k.binoculars)),
-    ("Hide HUD", Slot::HideHud),
+    (
+        "Hide HUD",
+        Slot::Pc(|p| &mut p.hide_hud_key, |d| d.hide_hud_key),
+    ),
+    (
+        "Dismiss kill card",
+        Slot::Pc(|p| &mut p.dismiss_key, |d| d.dismiss_key),
+    ),
+    (
+        "Flashlight beam",
+        Slot::Pc(|p| &mut p.beam_key, |d| d.beam_key),
+    ),
+    (
+        "Swap ammo / stop time",
+        Slot::Pc(|p| &mut p.swap_key, |d| d.swap_key),
+    ),
+    (
+        "Fly (observer)",
+        Slot::Pc(|p| &mut p.fly_key, |d| d.fly_key),
+    ),
 ];
 
 impl Menu {
@@ -265,7 +295,7 @@ impl Menu {
     pub(super) fn key_of(&self, a: usize, keys: &mut KeyMap) -> i32 {
         match ACTIONS[a].1 {
             Slot::Key(f) => *f(keys),
-            Slot::HideHud => self.pc.hide_hud_key,
+            Slot::Pc(f, _) => *f(&mut self.pc.clone()),
         }
     }
 
@@ -277,7 +307,7 @@ impl Menu {
                     *f(&mut s.options.keys) = vk;
                 }
             }
-            Slot::HideHud => self.pc.hide_hud_key = vk,
+            Slot::Pc(f, _) => *f(&mut self.pc) = vk,
         }
     }
 
@@ -313,7 +343,7 @@ impl Menu {
             };
             out.extend(option_scroll::visible_rows(opts, panel, first));
         }
-        let y0 = KEYS_PANEL.1 + action_count() as f32 * 20.0 + 12.0;
+        let y0 = KEYS_PANEL.1 + action_count() as f32 * KEY_ROW + 12.0;
         for (i, o) in MOUSE_OPTS.iter().enumerate() {
             out.push((
                 *o,
@@ -332,8 +362,8 @@ impl Menu {
         }
         (0..action_count())
             .map(|i| {
-                let y = KEYS_PANEL.1 + i as f32 * 20.0;
-                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, 20.0))
+                let y = KEYS_PANEL.1 + i as f32 * KEY_ROW;
+                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, KEY_ROW))
             })
             .collect()
     }
@@ -468,6 +498,31 @@ impl Menu {
         }
     }
 
+    /// A toggle row: the label, and the value at the value column, or
+    /// pulled left to end inside the panel when its words are long; the
+    /// label shrinks to the room left so the two never overlap.
+    fn toggle_row(
+        &self,
+        out: &mut Vec<Sprite>,
+        r: Rect,
+        label_c: [f32; 4],
+        value_c: [f32; 4],
+        name: &str,
+        value: &str,
+    ) {
+        let vw = self.text_width(12.0, value);
+        let vx = (r.0 + SLIDER_X).min(r.0 + r.2 - 6.0 - vw);
+        let room = vx - r.0 - 6.0;
+        let lw = self.text_width(12.0, name);
+        let px = if lw > room {
+            (12.0 * room / lw).max(7.0)
+        } else {
+            12.0
+        };
+        self.text(out, r.0, r.1 + 4.0 + (12.0 - px) / 2.0, px, label_c, name);
+        self.text(out, vx, r.1 + 4.0, 12.0, value_c, value);
+    }
+
     pub(super) fn draw_options(&self, out: &mut Vec<Sprite>, region: u8) {
         if self.terminal_style() {
             self.draw_term_options(out);
@@ -522,14 +577,12 @@ impl Menu {
                     slider(out, x0, slider_y, v);
                 }
                 Opt::Toggle(name, labels, f) => {
-                    self.text(out, r.0, r.1 + 4.0, 12.0, color, name);
                     let v = labels[usize::from(*f(&mut copy) != 0)];
-                    self.text(out, r.0 + SLIDER_X, r.1 + 4.0, 12.0, value_c, v);
+                    self.toggle_row(out, r, color, value_c, name, v);
                 }
                 Opt::PcToggle(name, f) => {
-                    self.text(out, r.0, r.1 + 4.0, 12.0, color, name);
                     let v = toggle_word(name, *f(&mut self.pc.clone()));
-                    self.text(out, r.0 + SLIDER_X, r.1 + 4.0, 12.0, value_c, v);
+                    self.toggle_row(out, r, color, value_c, name, v);
                 }
                 Opt::ClearTrophies => {
                     let n = copy

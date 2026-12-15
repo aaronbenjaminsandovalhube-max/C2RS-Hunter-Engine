@@ -14,6 +14,7 @@ use crate::{find_tool, Mode};
 
 mod android;
 mod builds;
+mod console_stale;
 mod dhc_hint;
 mod edit;
 mod hands_offer;
@@ -102,6 +103,9 @@ struct View {
     /// The engine APK is older than its source: the source tree to rebuild it
     /// from, while the Build Android package question is showing.
     engine_confirm: Option<PathBuf>,
+    /// The 3DS or Wii U app is older than its source: the question before
+    /// building with it.
+    console_stale: Option<(crate::console_stale::Console, PathBuf)>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
     storage: storage::Storage,
@@ -300,6 +304,7 @@ impl Launcher {
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
+            console_stale: None,
             apk_ui_for: None,
             storage: Default::default(),
             lan: Default::default(),
@@ -700,6 +705,7 @@ impl Launcher {
             Tab::ThreeDs => self.three_ds_tab(ui),
             Tab::WiiU => self.wiiu_tab(ui),
         }
+        self.console_stale_confirm(ui.ctx());
     }
 
     /// The title and the tabs of the current screen: Instances and

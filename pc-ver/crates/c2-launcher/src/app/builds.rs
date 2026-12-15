@@ -6,6 +6,17 @@ impl Launcher {
         if !self.can_start_operation() {
             return;
         }
+        if self.ask_if_console_stale(crate::console_stale::Console::ThreeDs) {
+            return;
+        }
+        self.build_3ds_now(None);
+    }
+
+    /// Builds the install; `rebuild` first rebuilds the app from source.
+    pub(super) fn build_3ds_now(&mut self, rebuild: Option<Step>) {
+        if !self.can_start_operation() {
+            return;
+        }
         let tools = self.cfg.tools.clone();
         let (Some(cook), Some(app)) = (
             find_tool("c2-cook", tools.as_deref()),
@@ -33,7 +44,7 @@ impl Launcher {
         let t = &self.cfg.three_ds;
         let name = install_name(&t.name);
         let dir = out.join("3ds").join(&name);
-        let mut steps = Vec::new();
+        let mut steps: Vec<Step> = rebuild.into_iter().collect();
         let title_art = t.ice_age_title.then(|| self.cfg.ice_age.clone()).flatten();
         let extras = self.cook_extras();
         let cook_args = |extra: Vec<String>, pack: &str| -> Vec<String> {
@@ -298,6 +309,16 @@ impl Launcher {
     }
 
     pub(super) fn build_wiiu(&mut self) {
+        if !self.can_start_operation() {
+            return;
+        }
+        if self.ask_if_console_stale(crate::console_stale::Console::WiiU) {
+            return;
+        }
+        self.build_wiiu_now();
+    }
+
+    pub(super) fn build_wiiu_now(&mut self) {
         if !self.can_start_operation() {
             return;
         }

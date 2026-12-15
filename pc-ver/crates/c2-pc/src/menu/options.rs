@@ -20,7 +20,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 34] = [
+pub(super) const GAME_OPTS: [Opt; 35] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -53,6 +53,7 @@ pub(super) const GAME_OPTS: [Opt; 34] = [
     Opt::PcToggle(DHC_TERMINAL, |p| &mut p.dhc_terminal),
     Opt::PcToggle("DHC OS CRT effects", |p| &mut p.dhc_crt),
     Opt::PcToggle("DHC OS sounds", |p| &mut p.dhc_beeps),
+    Opt::PcToggle(DHC_THEME, |p| &mut p.dhc_theme),
     Opt::PcToggle(DHC_MODELS, |p| &mut p.dhc_models),
     Opt::PcToggle(ADVANCED_DHC_UI, |p| &mut p.dhc_advanced),
     Opt::PcToggle("Remember last hunt", |p| &mut p.remember_hunt),
@@ -80,6 +81,12 @@ pub(super) const CROSSHAIR_DOT: &str = "Crosshair dot";
 
 /// The terminal's switch (its rows are hidden in Play Vanilla).
 pub(super) const DHC_TERMINAL: &str = "DHC OS terminal";
+
+/// The terminal's colour theme: steps through `palette::THEMES`.
+pub(crate) const DHC_THEME: &str = "DHC OS colour theme";
+
+/// The theme words, in the order of `palette::THEMES`.
+pub(crate) const THEME_NAMES: [&str; 5] = c2_core::dhc::theme::NAMES;
 
 /// The field manual's 3D specimens (off: the pictures).
 pub(super) const DHC_MODELS: &str = "DHC OS 3D specimens";

@@ -183,6 +183,8 @@ pub enum Id {
     BoundedFlee,
     /// The DHC OS look (settings row).
     DhcTerminal,
+    /// The DHC OS colour theme (settings row).
+    DhcTheme,
     Logging,
     /// The answers to "Enable logging?".
     LoggingYes,
@@ -232,6 +234,8 @@ pub struct Menu {
     tranq_ask: bool,
     /// The DHC OS look is on (`settings.txt` `dhc_terminal`, default on).
     dhc_terminal: bool,
+    /// The DHC OS colour theme (`settings.txt` `dhc_theme`; 0 green).
+    dhc_theme: i32,
     /// Log files go to the SD card (`settings.txt` `logging`, default off).
     logging: bool,
     /// "Enable logging?" is open over the settings.
@@ -291,7 +295,7 @@ fn lock_of(id: Id) -> Option<c2_formats::rules::Lock> {
     })
 }
 
-const SETTINGS_ROWS: [Id; 17] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal, Id::Shadows, Id::Logging];
+const SETTINGS_ROWS: [Id; 18] = [Id::RunSpeed, Id::Ambient, Id::AllHuntable, Id::SecretRadar, Id::Blood, Id::DeathCam, Id::Units, Id::MapMobile, Id::Teleport, Id::Hints, Id::DynamicTime, Id::MultiAmmo, Id::FreeObserver, Id::BoundedFlee, Id::DhcTerminal, Id::DhcTheme, Id::Shadows, Id::Logging];
 
 const SQRT3: f32 = 1.732_050_8;
 
@@ -395,6 +399,7 @@ impl Menu {
             dirty: Vec::new(),
             tranq_ask: false,
             dhc_terminal: true,
+            dhc_theme: 0,
             logging: false,
             logging_ask: false,
             shadows: false,
@@ -406,8 +411,8 @@ impl Menu {
     }
 
     /// The colours the menu draws in.
-    pub fn theme(&self) -> &'static Theme {
-        Theme::pick(self.dhc_terminal)
+    pub fn theme(&self) -> Theme {
+        Theme::pick(self.dhc_terminal, self.dhc_theme)
     }
 
     /// The game to offer: its lists, and its menu pictures and descriptions
@@ -663,9 +668,9 @@ impl Menu {
             None => shown,
         };
         format!(
-            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\nlogging={}\nshadows={}\n",
+            "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\ndhc_theme={}\nlogging={}\nshadows={}\n",
             c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
-            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.logging as u32, self.shadows as u32
+            c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.dhc_theme as u32, self.logging as u32, self.shadows as u32
         )
     }
 
@@ -678,6 +683,12 @@ impl Menu {
             if k.trim() == "dhc_terminal" {
                 if let Ok(v) = v.trim().parse::<u32>() {
                     self.dhc_terminal = v != 0;
+                }
+                continue;
+            }
+            if k.trim() == "dhc_theme" {
+                if let Ok(v) = v.trim().parse::<i32>() {
+                    self.dhc_theme = c2_core::dhc::theme::clamp(v) as i32;
                 }
                 continue;
             }
@@ -1423,6 +1434,10 @@ impl Menu {
                 self.dhc_terminal = !self.dhc_terminal;
                 self.full = true;
             }
+            Id::DhcTheme => {
+                self.dhc_theme = c2_core::dhc::theme::next(self.dhc_theme);
+                self.full = true;
+            }
             Id::Hints => c.hints ^= 1,
             Id::Logging if self.logging => self.logging = false,
             Id::Logging => self.ask_logging(true),
@@ -1934,6 +1949,7 @@ impl Menu {
                 Id::FreeObserver => ("Advanced observer mode", String::from(flag(ch.free_observer)), "Observer mode with unlimited instant teleports, flying (D-pad Left) and stopping time (Y)."),
                 Id::BoundedFlee => ("Bounded fleeing (experimental)", String::from(flag(ch.bounded_flee)), "Scared animals stay on the map and stop after about 24 cells or 20 seconds. Off: the original."),
                 Id::DhcTerminal => ("DHC OS look", String::from(flag(self.dhc_terminal as u32)), "The DinoHunt Corp terminal's green phosphor colours. Off: the original menu colours."),
+                Id::DhcTheme => ("DHC OS colour", String::from(c2_core::dhc::theme::NAMES[c2_core::dhc::theme::clamp(self.dhc_theme)]), "The DHC OS look's colour: green, orange, red, purple or blue."),
                 Id::Logging => ("Enable logging", String::from(flag(self.logging as u32)), "For developers: writes log and timing files to the SD card, which can cause stutters."),
                 Id::Shadows => ("Show shadows", String::from(flag(self.shadows as u32)), "A shadow under each animal, as on the PC. Can cause performance issues in larger modded games."),
                 Id::SecretRadar => ("Show secret dinosaurs on radar", String::from(flag(ch.secret_radar)), "On: huntable animals nothing marks, and picked ones the mod hides, show blue. Off: the original's radar."),

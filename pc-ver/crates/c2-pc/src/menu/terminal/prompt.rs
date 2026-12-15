@@ -84,16 +84,16 @@ impl Menu {
     ) {
         use super::draw::PX;
         use super::palette::*;
-        let accent = if danger { RED } else { HI };
+        let accent = if danger { RED } else { HI() };
         let (fill, line, ink) = match (focused, danger) {
-            (true, _) => (accent, accent, INV),
-            (false, true) => (PANEL, RED, RED),
-            (false, false) => (PANEL, LINE, MD),
+            (true, _) => (accent, accent, INV()),
+            (false, true) => (PANEL(), RED, RED),
+            (false, false) => (PANEL(), LINE(), MD()),
         };
         self.term_box(out, r, fill, line);
         if focused {
             let inner = (r.0 + 3.0, r.1 + 3.0, r.2 - 6.0, r.3 - 6.0);
-            self.term_box(out, inner, [0.0; 4], INV);
+            self.term_box(out, inner, [0.0; 4], INV());
         }
         let text = if focused {
             format!("> {label}")

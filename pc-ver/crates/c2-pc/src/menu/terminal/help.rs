@@ -41,6 +41,7 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "DHC OS terminal" => "This terminal; off: the original menus.",
         "DHC OS CRT effects" => "Scanlines, vignette and noise over the terminal.",
         "DHC OS sounds" => "The terminal's beeps.",
+        "DHC OS colour theme" => "The terminal's colour: green, orange, red, purple or blue.",
         "DHC OS 3D specimens" => "Field Guide files show a turning 3D model.",
         "DHC OS large menu text" => {
             "Larger text and buttons, for small screens (always on for a phone)."

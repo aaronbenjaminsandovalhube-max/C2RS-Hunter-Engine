@@ -220,14 +220,14 @@ impl Menu {
     /// The keyboard over the screen, with `text` as typed so far.
     pub(in crate::menu) fn draw_keyboard(&self, out: &mut Vec<Sprite>, kb: &Keyboard, text: &str) {
         self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.75]);
-        self.term_box(out, PANEL, INV, HI);
+        self.term_box(out, PANEL, INV(), HI());
         let title = match kb.field {
             Field::Name => "HUNTER ID",
             Field::Search => "SEARCH",
         };
-        self.text(out, PANEL.0 + 20.0, PANEL.1 + 14.0, SMALL, LO, title);
+        self.text(out, PANEL.0 + 20.0, PANEL.1 + 14.0, SMALL, LO(), title);
         let field = (PANEL.0 + 20.0, PANEL.1 + 34.0, PANEL.2 - 40.0, 36.0);
-        self.term_box(out, field, [0.0, 0.0, 0.0, 0.5], HI);
+        self.term_box(out, field, [0.0, 0.0, 0.0, 0.5], HI());
         // The text as typed: names keep their case.
         let shown = format!("{text}_");
         self.term_text(
@@ -235,7 +235,7 @@ impl Menu {
             field.0 + 10.0,
             field.1 + 11.0,
             PX,
-            HI,
+            HI(),
             &shown,
             field.2 - 20.0,
         );

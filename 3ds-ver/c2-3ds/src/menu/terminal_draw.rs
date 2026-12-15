@@ -30,15 +30,15 @@ impl Menu {
         let row = |mark, name: &str, price: i32, picked: bool, allowed: bool, roam: bool| {
             let afford = picked || price <= 0 || left - price >= 0 || self.settings.test_points;
             let (color, right, right_color) = if !allowed {
-                (FAINT, "RESTRICTED".to_string(), FAINT)
+                (FAINT(), "RESTRICTED".to_string(), FAINT())
             } else if picked {
-                (HI, price.to_string(), HI)
+                (HI(), price.to_string(), HI())
             } else if !afford {
-                (FAINT, price.to_string(), RED)
+                (FAINT(), price.to_string(), RED)
             } else if roam {
-                ([120, 180, 255, 255], price.to_string(), MD)
+                ([120, 180, 255, 255], price.to_string(), MD())
             } else {
-                (MD, price.to_string(), MD)
+                (MD(), price.to_string(), MD())
             };
             Row {
                 mark,
@@ -126,10 +126,10 @@ impl Menu {
 
     /// The bottom screen.
     pub(super) fn term_draw_bottom(&self, c: &mut Canvas, gpu: &mut Gpu) {
-        c.rect([0.0, 0.0, 320.0, 240.0], BG);
+        c.rect([0.0, 0.0, 320.0, 240.0], BG());
         if self.term.boot.is_some() {
             c.flush(gpu);
-            c.text_c(gpu, 160.0, 112.0, 1.0, LO, "ANY BUTTON: SKIP");
+            c.text_c(gpu, 160.0, 112.0, 1.0, LO(), "ANY BUTTON: SKIP");
             return;
         }
         let (title, n) = match self.step {
@@ -137,7 +137,7 @@ impl Menu {
             Step::Animals => ("TARGETS", 2),
             _ => ("ARMS & GEAR", 3),
         };
-        c.rect([0.0, 15.0, 320.0, 1.0], LINE);
+        c.rect([0.0, 15.0, 320.0, 1.0], LINE());
         let rows = self.term_rows();
         let first = self.term_first();
         let focus = self.term.rows[self.term_list()];
@@ -147,7 +147,7 @@ impl Menu {
             for k in (first..rows.len()).take(ROWS) {
                 let y = LIST_Y + (k - first) as f32 * ROW;
                 if k == focus {
-                    c.rect([2.0, y, 316.0, ROW - 1.0], LO);
+                    c.rect([2.0, y, 316.0, ROW - 1.0], LO());
                 }
             }
             c.flush(gpu);
@@ -155,7 +155,7 @@ impl Menu {
                 let y = LIST_Y + (k - first) as f32 * ROW + 4.0;
                 let on = k == focus;
                 let (col, rcol) = if on {
-                    (INV, INV)
+                    (INV(), INV())
                 } else {
                     (r.color, r.right_color)
                 };
@@ -172,27 +172,34 @@ impl Menu {
                 );
             }
             if rows.is_empty() {
-                c.text(gpu, 8.0, LIST_Y + 4.0, 1.0, LO, "NOTHING ON FILE");
+                c.text(gpu, 8.0, LIST_Y + 4.0, 1.0, LO(), "NOTHING ON FILE");
             }
             let pages = rows.len().div_ceil(ROWS).max(1);
             if pages > 1 {
                 let p = format!("{}/{pages}", first / ROWS + 1);
-                c.text(gpu, 314.0 - p.len() as f32 * 8.0, 204.0 - 8.0, 1.0, LO, &p);
+                c.text(
+                    gpu,
+                    314.0 - p.len() as f32 * 8.0,
+                    204.0 - 8.0,
+                    1.0,
+                    LO(),
+                    &p,
+                );
             }
         }
         // The header: step, page of the steps, balance.
-        c.text(gpu, 4.0, 4.0, 1.0, HI, &format!("{n}/3 {title}"));
+        c.text(gpu, 4.0, 4.0, 1.0, HI(), &format!("{n}/3 {title}"));
         let bal = if self.settings.test_points {
             "TEST PTS".to_string()
         } else {
             format!("BAL {}", self.remaining())
         };
-        let bc = if self.remaining() < 0 { RED } else { MD };
+        let bc = if self.remaining() < 0 { RED } else { MD() };
         c.text(gpu, 316.0 - bal.len() as f32 * 8.0, 4.0, 1.0, bc, &bal);
         // The bar: L Back, the middle, R Next.
-        c.rect([0.0, 207.0, 320.0, 1.0], LINE);
-        frame(c, T_BACK, PANEL, LINE);
-        frame(c, T_NEXT, MD, HI);
+        c.rect([0.0, 207.0, 320.0, 1.0], LINE());
+        frame(c, T_BACK, PANEL(), LINE());
+        frame(c, T_NEXT, MD(), HI());
         let mid = match self.step {
             Step::Area => Some(format!(
                 "X TIME: {}",
@@ -201,48 +208,62 @@ impl Menu {
             _ => None,
         };
         if mid.is_some() {
-            frame(c, T_MID, PANEL, LINE);
+            frame(c, T_MID, PANEL(), LINE());
         }
         c.flush(gpu);
         let centre = |r: [f32; 4]| r[0] + r[2] / 2.0;
-        c.text_c(gpu, centre(T_BACK), T_BACK[1] + 8.0, 1.0, MD, "L BACK");
-        c.text_c(gpu, centre(T_NEXT), T_NEXT[1] + 8.0, 1.0, INV, "R NEXT");
+        c.text_c(gpu, centre(T_BACK), T_BACK[1] + 8.0, 1.0, MD(), "L BACK");
+        c.text_c(gpu, centre(T_NEXT), T_NEXT[1] + 8.0, 1.0, INV(), "R NEXT");
         match mid {
-            Some(t) => c.text_c(gpu, centre(T_MID), T_MID[1] + 8.0, 1.0, MD, &t),
-            None => c.text_c(gpu, centre(T_MID), T_MID[1] + 8.0, 1.0, LO, "A PICK"),
+            Some(t) => c.text_c(gpu, centre(T_MID), T_MID[1] + 8.0, 1.0, MD(), &t),
+            None => c.text_c(gpu, centre(T_MID), T_MID[1] + 8.0, 1.0, LO(), "A PICK"),
         }
     }
 
     /// Multi ammo's question, in the terminal's look (the Tranq / Observe
     /// rectangles answer, as on the grid page).
     fn term_draw_tranq(&self, c: &mut Canvas, gpu: &mut Gpu) {
-        frame(c, Self::TRANQ, MD, HI);
-        frame(c, Self::OBSERVE, PANEL, HI);
+        frame(c, Self::TRANQ, MD(), HI());
+        frame(c, Self::OBSERVE, PANEL(), HI());
         c.flush(gpu);
-        c.text_c(gpu, 160.0, 60.0, 1.0, HI, "TRANQUILIZER ROUNDS");
-        c.text_c(gpu, 160.0, 80.0, 1.0, MD, "Half: lethal and darts, switch");
-        c.text_c(gpu, 160.0, 92.0, 1.0, MD, "in the hunt. Full: darts only.");
+        c.text_c(gpu, 160.0, 60.0, 1.0, HI(), "TRANQUILIZER ROUNDS");
+        c.text_c(
+            gpu,
+            160.0,
+            80.0,
+            1.0,
+            MD(),
+            "Half: lethal and darts, switch",
+        );
+        c.text_c(
+            gpu,
+            160.0,
+            92.0,
+            1.0,
+            MD(),
+            "in the hunt. Full: darts only.",
+        );
         let t = Self::TRANQ;
-        c.text_c(gpu, t[0] + t[2] / 2.0, t[1] + 8.0, 1.0, INV, "A HALF");
+        c.text_c(gpu, t[0] + t[2] / 2.0, t[1] + 8.0, 1.0, INV(), "A HALF");
         let o = Self::OBSERVE;
-        c.text_c(gpu, o[0] + o[2] / 2.0, o[1] + 8.0, 1.0, MD, "Y FULL");
+        c.text_c(gpu, o[0] + o[2] / 2.0, o[1] + 8.0, 1.0, MD(), "Y FULL");
     }
 
     /// The top screen.
     pub(super) fn term_draw_top(&self, c: &mut Canvas, gpu: &mut Gpu) {
-        c.rect([0.0, 0.0, TOP_W as f32, 240.0], BG);
-        c.rect([0.0, 15.0, TOP_W as f32, 1.0], LINE);
+        c.rect([0.0, 0.0, TOP_W as f32, 240.0], BG());
+        c.rect([0.0, 15.0, TOP_W as f32, 1.0], LINE());
         c.flush(gpu);
-        c.text(gpu, 4.0, 4.0, 1.0, HI, "DINOHUNT CORP // DHC-OS");
+        c.text(gpu, 4.0, 4.0, 1.0, HI(), "DINOHUNT CORP // DHC-OS");
         let name = String::from_utf8_lossy(&self.save.player_name_raw)
             .trim_end_matches('\0')
             .to_uppercase();
         let name = cut(&name, 20);
-        c.text(gpu, 396.0 - name.len() as f32 * 8.0, 4.0, 1.0, LO, &name);
+        c.text(gpu, 396.0 - name.len() as f32 * 8.0, 4.0, 1.0, LO(), &name);
         if let Some((lines, f)) = &self.term.boot {
             let shown = (*f / BOOT_LINE_FRAMES + 1) as usize;
             for (i, l) in lines.iter().take(shown).enumerate() {
-                let col = if i == 0 { HI } else { MD };
+                let col = if i == 0 { HI() } else { MD() };
                 c.text(
                     gpu,
                     8.0,
@@ -303,21 +324,21 @@ impl Menu {
                 pic_r[2] + 2.0,
                 pic_r[3] + 2.0,
             ],
-            PANEL,
-            LINE,
+            PANEL(),
+            LINE(),
         );
         c.flush(gpu);
         match pic {
             // Menu pictures are fitted to the texture's width: their top
             // 0.58 (`draw_hex_item`).
             Some(t) => c.image(gpu, t, pic_r, [0.0, 0.0, 1.0, 0.58], [255; 4]),
-            None => c.text_c(gpu, 104.0, 74.0, 1.0, FAINT, "NO IMAGE ON FILE"),
+            None => c.text_c(gpu, 104.0, 74.0, 1.0, FAINT(), "NO IMAGE ON FILE"),
         }
         // Right of the picture: name, price, status, the picks so far.
         let x = 210.0;
-        c.text(gpu, x, 22.0, 1.0, HI, &cut(&name.to_uppercase(), 23));
+        c.text(gpu, x, 22.0, 1.0, HI(), &cut(&name.to_uppercase(), 23));
         if price > 0 {
-            c.text(gpu, x, 34.0, 1.0, MD, &format!("{price} PTS"));
+            c.text(gpu, x, 34.0, 1.0, MD(), &format!("{price} PTS"));
         }
         let status = match self.term_focus() {
             Some((tab, i)) if tab != Tab::Area && !self.island_allows(tab, i) => {
@@ -327,19 +348,19 @@ impl Menu {
                     _ => self.picked_equip.has(i),
                 };
                 if picked {
-                    ("ISSUED", HI)
+                    ("ISSUED", HI())
                 } else {
                     ("RESTRICTED HERE", AMBER)
                 }
             }
-            Some((Tab::Area, i)) if i == self.area => ("SELECTED", HI),
-            Some((Tab::Targets, i)) if self.picked_dinos.has(i) => ("ISSUED", HI),
-            Some((Tab::Arms, i)) if self.picked_weapons.has(i) => ("ISSUED", HI),
-            Some((Tab::Gear, i)) if self.picked_equip.has(i) => ("ISSUED", HI),
+            Some((Tab::Area, i)) if i == self.area => ("SELECTED", HI()),
+            Some((Tab::Targets, i)) if self.picked_dinos.has(i) => ("ISSUED", HI()),
+            Some((Tab::Arms, i)) if self.picked_weapons.has(i) => ("ISSUED", HI()),
+            Some((Tab::Gear, i)) if self.picked_equip.has(i) => ("ISSUED", HI()),
             _ if price > 0 && self.remaining() < price && !self.settings.test_points => {
                 ("INSUFFICIENT FUNDS", RED)
             }
-            _ => ("AVAILABLE", MD),
+            _ => ("AVAILABLE", MD()),
         };
         c.text(gpu, x, 46.0, 1.0, status.1, status.0);
         let area = self
@@ -353,7 +374,7 @@ impl Menu {
             format!("ARMS    {}/{MAX_PICKS}", self.picked_weapons.count()),
         ];
         for (i, l) in lines.iter().enumerate() {
-            c.text(gpu, x, 70.0 + i as f32 * 12.0, 1.0, LO, l);
+            c.text(gpu, x, 70.0 + i as f32 * 12.0, 1.0, LO(), l);
         }
         // The description, under the picture.
         let desc = self
@@ -364,7 +385,7 @@ impl Menu {
             .unwrap_or_default();
         let desc: Vec<&String> = desc.iter().filter(|l| !l.trim().is_empty()).collect();
         for (i, l) in desc.iter().take(5).enumerate() {
-            c.text(gpu, 8.0, 140.0 + i as f32 * 10.0, 1.0, MD, l);
+            c.text(gpu, 8.0, 140.0 + i as f32 * 10.0, 1.0, MD(), l);
         }
     }
 
@@ -382,8 +403,8 @@ impl Menu {
                 meter[2] + 2.0,
                 meter[3] + 2.0,
             ],
-            PANEL,
-            LINE,
+            PANEL(),
+            LINE(),
         );
         let share = if score > 0 {
             (spent as f32 / score as f32).clamp(0.0, 1.0)
@@ -397,17 +418,24 @@ impl Menu {
         } else if share > 0.85 {
             AMBER
         } else {
-            MD
+            MD()
         };
         c.rect([meter[0], meter[1], meter[2] * share, meter[3]], col);
-        c.rect([0.0, 191.0, TOP_W as f32, 1.0], LINE);
+        c.rect([0.0, 191.0, TOP_W as f32, 1.0], LINE());
         c.flush(gpu);
         let line = if self.settings.test_points {
             "ACCOUNT: TEST (UNLIMITED)".to_string()
         } else {
             format!("ACCOUNT {score}  PERMITS -{spent}  BALANCE {left}")
         };
-        c.text(gpu, 8.0, 195.0, 1.0, if left < 0 { RED } else { MD }, &line);
+        c.text(
+            gpu,
+            8.0,
+            195.0,
+            1.0,
+            if left < 0 { RED } else { MD() },
+            &line,
+        );
         // The kill-score multiplier of the picks.
         let names = self
             .equip
@@ -425,7 +453,7 @@ impl Menu {
             8.0,
             218.0,
             1.0,
-            if k < 1.0 { AMBER } else { MD },
+            if k < 1.0 { AMBER } else { MD() },
             &earn,
         );
         // A notice, the menu's message, or what the step wants.
@@ -437,7 +465,7 @@ impl Menu {
             // The memory plan: animals and room to spare, or what to drop.
             if self.memory().fits {
                 let line = self.plan_line().to_uppercase();
-                (line.trim_start_matches("READY. ").to_string(), LO)
+                (line.trim_start_matches("READY. ").to_string(), LO())
             } else {
                 (self.too_much_line().to_uppercase(), RED)
             }

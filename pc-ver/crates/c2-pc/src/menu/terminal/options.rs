@@ -122,7 +122,7 @@ impl Menu {
         if !g.compact {
             let title = "SYSTEM OPTIONS";
             let w = self.text_width(PX, title);
-            self.text(out, g.right() - w, 50.0, PX, HI, title);
+            self.text(out, g.right() - w, 50.0, PX, HI(), title);
         }
         for (i, tab) in option_rows::tabs(g.compact).iter().enumerate() {
             let r = g.opt_tab(i);
@@ -136,14 +136,14 @@ impl Menu {
             self.term_box(
                 out,
                 r,
-                if on { MD } else { PANEL },
-                if hover { HI } else { LINE },
+                if on { MD() } else { PANEL() },
+                if hover { HI() } else { LINE() },
             );
             let x = r.0 + (r.2 - self.text_width(PX, &label)) / 2.0;
             let y = self.row_text_y(r, PX, 6.0);
-            self.text(out, x, y, PX, if on { INV } else { MD }, &label);
+            self.text(out, x, y, PX, if on { INV() } else { MD() }, &label);
         }
-        self.term_box(out, g.opt_panel(), PANEL, LINE);
+        self.term_box(out, g.opt_panel(), PANEL(), LINE());
     }
 
     /// The options screen: the shown tab's rows, the focused one marked,
@@ -173,10 +173,10 @@ impl Menu {
         for (i, r) in self.key_rows() {
             let name = ACTIONS[i].0;
             let y = self.row_text_y(r, SMALL, 4.0);
-            self.text(out, r.0, y, SMALL, MD, name);
+            self.text(out, r.0, y, SMALL, MD(), name);
             let key = keys::name(self.key_of(i, &mut copy.options.keys));
             let x = r.0 + self.sized(170.0, r.2 - 268.0);
-            self.text(out, x, y, SMALL, HI, &key);
+            self.text(out, x, y, SMALL, HI(), &key);
         }
         if self.pad_layout_shown() {
             self.draw_pad_layout(out);
@@ -191,7 +191,7 @@ impl Menu {
         }
         if let Some(remove) = self.ui.clear_confirm {
             self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.75]);
-            self.fill(out, self.geom().prompt_panel(), INV);
+            self.fill(out, self.geom().prompt_panel(), INV());
             let n = self.unlocked_trophies();
             let lines = [
                 "REMOVE UNLOCKED TROPHIES".to_string(),
@@ -208,9 +208,9 @@ impl Menu {
     /// alone.
     pub(in crate::menu) fn term_focus_row(&self, out: &mut Vec<Sprite>, r: Rect) {
         let outer = (r.0 - 16.0, r.1, r.2 + 20.0, r.3);
-        self.term_box(out, outer, [0.17, 0.58, 0.34, 0.35], HI);
+        self.term_box(out, outer, alpha(LO(), 0.35), HI());
         let y = r.1 + (r.3 - self.text_size(SMALL)) / 2.0 - 1.0;
-        self.text(out, r.0 - 12.0, y, SMALL, HI, ">");
+        self.text(out, r.0 - 12.0, y, SMALL, HI(), ">");
     }
 
     /// Marks that the compact tab has rows above or below those shown.
@@ -219,10 +219,10 @@ impl Menu {
         let p = self.geom().opt_panel();
         let x = p.0 + p.2 - 16.0;
         if rows.first().is_some_and(|r| r.rect.is_none()) {
-            self.text(out, x, p.1 + 4.0, SMALL, HI, "^");
+            self.text(out, x, p.1 + 4.0, SMALL, HI(), "^");
         }
         if rows.last().is_some_and(|r| r.rect.is_none()) {
-            self.text(out, x, p.1 + p.3 - 22.0, SMALL, HI, "v");
+            self.text(out, x, p.1 + p.3 - 22.0, SMALL, HI(), "v");
         }
     }
 
@@ -232,9 +232,9 @@ impl Menu {
         let track = slider_track(self.geom(), r);
         let (x0, w) = (track.0, track.2);
         let h = self.sized(10.0, 20.0);
-        self.term_box(out, (x0, r.1 + y + 1.0, w, h), [0.0, 0.0, 0.0, 0.4], LINE);
+        self.term_box(out, (x0, r.1 + y + 1.0, w, h), [0.0, 0.0, 0.0, 0.4], LINE());
         let filled = (w - 4.0) * v.clamp(0, 255) as f32 / 255.0;
-        self.fill(out, (x0 + 2.0, r.1 + y + 3.0, filled, h - 4.0), MD);
+        self.fill(out, (x0 + 2.0, r.1 + y + 3.0, filled, h - 4.0), MD());
     }
 
     /// One option row: its label, and its value or slider at the right
@@ -245,11 +245,11 @@ impl Menu {
         let y = self.row_text_y(r, SMALL, 4.0);
         let bar = self.sized(4.0, 17.0);
         let label = |out: &mut Vec<Sprite>, name: &str| {
-            self.term_text(out, r.0, y, SMALL, MD, name, x0 - r.0 - 8.0)
+            self.term_text(out, r.0, y, SMALL, MD(), name, x0 - r.0 - 8.0)
         };
-        let value = |out: &mut Vec<Sprite>, v: &str| self.text(out, x0, y, SMALL, HI, v);
+        let value = |out: &mut Vec<Sprite>, v: &str| self.text(out, x0, y, SMALL, HI(), v);
         match o {
-            Opt::Header(name) => self.text(out, r.0, y, SMALL, HI, name),
+            Opt::Header(name) => self.text(out, r.0, y, SMALL, HI(), name),
             Opt::Slider(name, f) => {
                 label(out, name);
                 self.term_slider(out, r, bar, *f(copy));
@@ -265,8 +265,8 @@ impl Menu {
                     };
                     // The label has the line to itself, over the slider.
                     let (up, down) = (self.sized(4.0, 7.0), self.sized(20.0, 31.0));
-                    self.text(out, r.0, r.1 + up, 10.0, MD, name);
-                    self.text(out, r.0, r.1 + down, 10.0, HI, &text);
+                    self.text(out, r.0, r.1 + up, 10.0, MD(), name);
+                    self.text(out, r.0, r.1 + down, 10.0, HI(), &text);
                 } else {
                     label(out, name);
                 }
@@ -298,12 +298,12 @@ impl Menu {
             // The descriptions may use part of the gap to the mouse's column.
             (c.0, c.1 + 4.0, c.2 + 40.0, 190.0)
         };
-        self.text(out, x, y, SMALL, HI, "CONTROLLER (FIXED LAYOUT)");
+        self.text(out, x, y, SMALL, HI(), "CONTROLLER (FIXED LAYOUT)");
         let pitch = self.sized(ROW, 19.0);
         for (i, (button, does)) in PAD_LAYOUT.iter().enumerate() {
             let y = y + self.sized(24.0, 22.0) + i as f32 * pitch;
-            self.text(out, x, y, SMALL, LO, button);
-            self.term_text(out, x + split, y, SMALL, MD, does, w - split);
+            self.text(out, x, y, SMALL, LO(), button);
+            self.term_text(out, x + split, y, SMALL, MD(), does, w - split);
         }
     }
 
@@ -337,11 +337,11 @@ impl Menu {
     fn draw_binding(&self, out: &mut Vec<Sprite>, action: &str) {
         self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.75]);
         let p = BIND_PANEL;
-        self.term_box(out, p, INV, HI);
+        self.term_box(out, p, INV(), HI());
         for (line, dy, c) in [
-            ("PRESS A KEY".to_string(), 24.0, HI),
-            (format!("FOR: {}", action.to_uppercase()), 56.0, MD),
-            ("A mouse button works too.".into(), 90.0, LO),
+            ("PRESS A KEY".to_string(), 24.0, HI()),
+            (format!("FOR: {}", action.to_uppercase()), 56.0, MD()),
+            ("A mouse button works too.".into(), 90.0, LO()),
         ] {
             let w = self.text_width(PX, &line);
             self.text(out, p.0 + (p.2 - w) / 2.0, p.1 + dy, PX, c, &line);
@@ -354,6 +354,6 @@ impl Menu {
         };
         let w = self.text_width(SMALL, keys);
         let (x, y) = (p.0 + (p.2 - w) / 2.0, p.1 + p.3 - 26.0);
-        self.text(out, x, y, SMALL, LO, keys);
+        self.text(out, x, y, SMALL, LO(), keys);
     }
 }

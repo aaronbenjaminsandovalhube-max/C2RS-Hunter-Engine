@@ -224,6 +224,7 @@ impl Menu {
     pub(super) fn compose(&mut self) -> Vec<Sprite> {
         let mut out = Vec::new();
         let p = self.cursor;
+        super::palette::set_theme(self.pc.dhc_theme);
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
                 self.draw_term_login(&mut out)

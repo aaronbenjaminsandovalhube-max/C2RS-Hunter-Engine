@@ -285,7 +285,7 @@ type Buttons = Vec<(Rect, usize)>;
 
 /// Draws `view` on one display (a 1280x720 layout); where the buttons went.
 fn draw(canvas: &mut Canvas, font: &Font, view: &View) -> Buttons {
-    let theme = Theme::pick(true);
+    let theme = Theme::pick(true, 0);
     let mut buttons = Vec::new();
     canvas.fill(rect(0.0, 0.0, ui::WIDTH, ui::HEIGHT), theme.bg);
     canvas.text(font, 60.0, 36.0, 46.0, theme.gold, &view.title);

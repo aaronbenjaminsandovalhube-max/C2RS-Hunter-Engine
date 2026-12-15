@@ -6,6 +6,7 @@
 
 use std::f32::consts::TAU;
 
+use super::palette::themed_rgb;
 use super::*;
 
 /// The stand's colours: the terminal's green and an aqua for the rims.
@@ -52,7 +53,7 @@ impl Menu {
                 out,
                 (cx - half, y, half * 2.0, 2.0 * ry / rows as f32),
                 clip,
-                tint(DISC, a),
+                tint(themed_rgb(DISC), a),
             );
         }
         // Shafts of light rising from the rim, fading with height.
@@ -68,7 +69,7 @@ impl Menu {
                     out,
                     (x, y - (step + 1) as f32 * h, 1.0, h),
                     clip,
-                    tint(RIM, 0.22 * fade * fade * flicker * k),
+                    tint(themed_rgb(RIM), 0.22 * fade * fade * flicker * k),
                 );
             }
         }
@@ -108,7 +109,7 @@ impl Menu {
                     thick,
                 ),
                 clip,
-                tint(RIM, alpha * front),
+                tint(themed_rgb(RIM), alpha * front),
             );
         }
     }

@@ -7,11 +7,11 @@ use crate::dhc_look;
 
 fn colour(ink: Ink) -> Rgba {
     match ink {
-        Ink::Back => dhc_look::BG,
-        Ink::Line => dhc_look::LINE,
-        Ink::Bright => dhc_look::HI,
-        Ink::Mid => dhc_look::MD,
-        Ink::Low => dhc_look::LO,
+        Ink::Back => dhc_look::BG(),
+        Ink::Line => dhc_look::LINE(),
+        Ink::Bright => dhc_look::HI(),
+        Ink::Mid => dhc_look::MD(),
+        Ink::Low => dhc_look::LO(),
         Ink::Amber => dhc_look::AMBER,
         // About two thirds as bright.
         Ink::AmberDim => [168, 128, 47, 255],
@@ -44,13 +44,13 @@ impl Ui {
     /// The trophy room's leave button, in place of the line naming START.
     pub(super) fn draw_leave_room(&mut self, gpu: &mut Gpu) {
         let [x, y, w, h] = scene::LEAVE_ROOM;
-        dhc_look::frame(&mut self.c, [x, y, w, h], dhc_look::BG, dhc_look::LINE);
+        dhc_look::frame(&mut self.c, [x, y, w, h], dhc_look::BG(), dhc_look::LINE());
         self.c.text_c(
             gpu,
             x + w / 2.0,
             y + 10.0,
             1.0,
-            dhc_look::HI,
+            dhc_look::HI(),
             "LEAVE (START)",
         );
     }

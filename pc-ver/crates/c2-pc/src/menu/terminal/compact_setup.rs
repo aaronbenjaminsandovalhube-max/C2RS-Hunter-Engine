@@ -19,7 +19,7 @@ impl Menu {
         let t = &v.term;
         let g = self.geom();
         let d = g.detail();
-        self.term_box(out, d, PANEL, LINE);
+        self.term_box(out, d, PANEL(), LINE());
         let (x, w) = (d.0 + 10.0, d.2 - 20.0);
         let ti = t.tab.index();
         if let Some((focus, &ci)) = focus.and_then(|f| Some((f, v.map[ti].get(f)?))) {
@@ -29,8 +29,8 @@ impl Menu {
             let price = format!("{} PTS", it.price);
             let pw = self.text_width(PX, &price);
             let name = it.name.to_uppercase();
-            self.term_text(out, x, d.1 + 164.0, PX, HI, &name, w - pw - 12.0);
-            self.text(out, x + w - pw, d.1 + 164.0, PX, MD, &price);
+            self.term_text(out, x, d.1 + 164.0, PX, HI(), &name, w - pw - 12.0);
+            self.text(out, x + w - pw, d.1 + 164.0, PX, MD(), &price);
             let (status, c) = item_status(t, focus);
             self.term_text(out, x, d.1 + 188.0, PX, c, status, w);
         }
@@ -41,8 +41,11 @@ impl Menu {
             (g.observer(), "OBSERVER", on_off(t.observer), t.observer),
         ] {
             let hover = inside(self.cursor, r);
-            self.term_box(out, r, PANEL, if hover { HI } else { LINE });
-            for (line, dy, c) in [(label, 8.0, LO), (value, 31.0, if on { AMBER } else { MD })] {
+            self.term_box(out, r, PANEL(), if hover { HI() } else { LINE() });
+            for (line, dy, c) in [
+                (label, 8.0, LO()),
+                (value, 31.0, if on { AMBER } else { MD() }),
+            ] {
                 let w = self.text_width(PX, line).min(r.2 - 4.0);
                 self.term_text(out, r.0 + (r.2 - w) / 2.0, r.1 + dy, PX, c, line, r.2 - 4.0);
             }
@@ -50,8 +53,8 @@ impl Menu {
         let ready = t.deploy_problem().is_none();
         let r = g.deploy();
         let (fill, line, ink) = match ready {
-            true => (MD, HI, INV),
-            false => (PANEL, LINE, FAINT),
+            true => (MD(), HI(), INV()),
+            false => (PANEL(), LINE(), FAINT()),
         };
         self.term_box(out, r, fill, line);
         let label = if self.pad_used {
@@ -77,14 +80,14 @@ impl Menu {
         let y = d.1 + d.3 + 8.0;
         let left = t.remaining();
         let line = format!("BALANCE {left} OF {}", t.score);
-        let c = if left < 0 { RED } else { MD };
+        let c = if left < 0 { RED } else { MD() };
         self.term_text(out, x, y, PX, c, &line, w);
         let (line, c) = match t.notice {
             Some(n) => (format!("! {}", n.text()), AMBER),
             None => {
                 let k = t.earnings();
                 let hard = if t.hardcore { "HARDCORE  " } else { "" };
-                let c = if k < 1.0 || t.hardcore { AMBER } else { MD };
+                let c = if k < 1.0 || t.hardcore { AMBER } else { MD() };
                 (format!("{hard}EARNINGS x{k:.2}"), c)
             }
         };

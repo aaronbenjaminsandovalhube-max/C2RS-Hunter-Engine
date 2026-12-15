@@ -358,10 +358,10 @@ impl Menu {
         // Over the whole window: the terminal's screens reach past the 4:3
         // canvas on a wide one.
         self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.6]);
-        self.term_box(out, panel, INV, HI);
+        self.term_box(out, panel, INV(), HI());
         let title = "TRANQUILIZER AMMO";
         let x = panel.0 + (panel.2 - self.text_width(PX, title)) / 2.0;
-        self.text(out, x, panel.1 + 16.0, PX, HI, title);
+        self.text(out, x, panel.1 + 16.0, PX, HI(), title);
         // The notes, wrapped to the panel.
         let notes = [
             "HALF: LETHAL ROUNDS AND DARTS, SWAPPED IN THE HUNT".to_string(),
@@ -372,7 +372,7 @@ impl Menu {
         for note in notes {
             for l in wrap(&self.hud, px, panel.2 - 48.0, std::slice::from_ref(&note)) {
                 let x = panel.0 + (panel.2 - self.text_width(SMALL, &l)) / 2.0;
-                self.text(out, x, y, SMALL, MD, &l);
+                self.text(out, x, y, SMALL, MD(), &l);
                 y += pitch;
             }
         }
@@ -388,7 +388,7 @@ impl Menu {
         let w = self.text_width(SMALL, keys).min(panel.2 - 20.0);
         let x = panel.0 + (panel.2 - w) / 2.0;
         let y = panel.1 + panel.3 - self.sized(22.0, 36.0);
-        self.term_text(out, x, y, SMALL, LO, keys, panel.2 - 20.0);
+        self.term_text(out, x, y, SMALL, LO(), keys, panel.2 - 20.0);
     }
 
     pub(super) fn term_button(
@@ -401,11 +401,11 @@ impl Menu {
     ) {
         let hover = on && inside(self.cursor, r);
         let (fill, line, tc) = match (on, hover, danger) {
-            (false, _, _) => (PANEL, LINE, FAINT),
-            (true, true, true) => (RED, RED, INV),
-            (true, true, false) => (HI, HI, INV),
-            (true, false, true) => (PANEL, RED, RED),
-            (true, false, false) => (MD, HI, INV),
+            (false, _, _) => (PANEL(), LINE(), FAINT()),
+            (true, true, true) => (RED, RED, INV()),
+            (true, true, false) => (HI(), HI(), INV()),
+            (true, false, true) => (PANEL(), RED, RED),
+            (true, false, false) => (MD(), HI(), INV()),
         };
         self.term_box(out, r, fill, line);
         let x = r.0 + (r.2 - self.text_width(PX, label)) / 2.0;
@@ -417,15 +417,15 @@ impl Menu {
         let (records, id_panel, field) = (g.records(), g.id_panel(), g.id_field());
         // Compact, the records start where the title is.
         if !g.compact {
-            self.text(out, g.l, 50.0, PX, HI, "HUNTER AUTHENTICATION");
+            self.text(out, g.l, 50.0, PX, HI(), "HUNTER AUTHENTICATION");
         }
-        self.term_box(out, records, PANEL, LINE);
+        self.term_box(out, records, PANEL(), LINE());
         self.text(
             out,
             records.0 + 10.0,
             records.1 + 10.0,
             SMALL,
-            LO,
+            LO(),
             "HUNTER RECORDS",
         );
         let focus = self.pad_used.then(|| self.login_focus());
@@ -439,12 +439,12 @@ impl Menu {
             };
             let hover = inside(self.cursor, r);
             let c = if picked {
-                self.fill(out, r, MD);
-                INV
+                self.fill(out, r, MD());
+                INV()
             } else if hover {
-                HI
+                HI()
             } else {
-                MD
+                MD()
             };
             let score = format!("{} PTS", p.score);
             let w = self.text_width(SMALL, &score);
@@ -462,9 +462,9 @@ impl Menu {
         if let Some(r) = new {
             let on = focus == Some(Focus::New);
             if on {
-                self.fill(out, r, MD);
+                self.fill(out, r, MD());
             }
-            let c = if on { INV } else { MD };
+            let c = if on { INV() } else { MD() };
             let t = if on {
                 "> + NEW HUNTER"
             } else {
@@ -475,19 +475,19 @@ impl Menu {
         }
         if self.players.is_empty() && focus.is_none() {
             let t = "NO RECORDS ON FILE";
-            self.text(out, records.0 + 10.0, records.1 + 40.0, SMALL, FAINT, t);
+            self.text(out, records.0 + 10.0, records.1 + 40.0, SMALL, FAINT(), t);
         }
         // The ID field and what it will do.
-        self.term_box(out, id_panel, PANEL, LINE);
+        self.term_box(out, id_panel, PANEL(), LINE());
         self.text(
             out,
             id_panel.0 + 12.0,
             id_panel.1 + 14.0,
             SMALL,
-            LO,
+            LO(),
             "HUNTER ID",
         );
-        self.term_box(out, field, [0.0, 0.0, 0.0, 0.5], HI);
+        self.term_box(out, field, [0.0, 0.0, 0.0, 0.5], HI());
         let caret = if (self.frame_time() * 2.0) as i32 % 2 == 0 {
             "_"
         } else {
@@ -495,7 +495,7 @@ impl Menu {
         };
         let shown = format!("{}{caret}", self.name.to_uppercase());
         let y = self.row_text_y(field, PX, 8.0);
-        self.term_text(out, field.0 + 8.0, y, PX, HI, &shown, field.2 - 16.0);
+        self.term_text(out, field.0 + 8.0, y, PX, HI(), &shown, field.2 - 16.0);
         let name = self.name.trim();
         let known = self.players.iter().position(|p| p.player_name() == name);
         let mut y = field.1 + field.3 + 20.0;
@@ -510,29 +510,29 @@ impl Menu {
                     .get(p.rank.clamp(0, 2) as usize)
                     .copied()
                     .unwrap_or("");
-                line("RECORD FOUND", HI);
-                line(&format!("ACCOUNT  {} PTS", p.score), MD);
-                line(&format!("RANK     {rank}"), MD);
+                line("RECORD FOUND", HI());
+                line(&format!("ACCOUNT  {} PTS", p.score), MD());
+                line(&format!("RANK     {rank}"), MD());
                 if self.player == known {
-                    line("LOGGED IN NOW", LO);
+                    line("LOGGED IN NOW", LO());
                 }
             }
             None if name.is_empty() && self.pad_used => {
-                line("Pick NEW HUNTER to type a", LO);
-                line("hunter ID.", LO);
+                line("Pick NEW HUNTER to type a", LO());
+                line("hunter ID.", LO());
             }
             None if name.is_empty() => {
-                line("Type a new hunter ID, or pick", LO);
-                line("a record on the left.", LO);
+                line("Type a new hunter ID, or pick", LO());
+                line("a record on the left.", LO());
             }
             None if self.players.len() as i32 >= save::MAX_PLAYERS => {
                 line("ALL HUNTER RECORDS IN USE", AMBER);
-                line("Delete one to register.", LO);
+                line("Delete one to register.", LO());
             }
             None => {
                 line("NEW HUNTER", AMBER);
-                line(&format!("Opening account: {} PTS", self.start_score), MD);
-                line("A liability waiver follows.", LO);
+                line(&format!("Opening account: {} PTS", self.start_score), MD());
+                line("A liability waiver follows.", LO());
             }
         }
         let (enter, del) = if self.pad_used {
@@ -562,7 +562,7 @@ impl Menu {
     ) {
         let g = self.geom();
         let r = g.prompt_panel();
-        self.term_box(out, r, PANEL, LINE);
+        self.term_box(out, r, PANEL(), LINE());
         // The title on its own line, the rest wrapped to the box.
         let w = r.2 - 40.0;
         let mut y = r.1 + self.sized(24.0, 18.0);
@@ -575,7 +575,7 @@ impl Menu {
                 title.to_vec()
             };
             for l in &rows {
-                self.term_text(out, r.0 + 20.0, y, PX, HI, l, w);
+                self.term_text(out, r.0 + 20.0, y, PX, HI(), l, w);
                 y += self.sized(30.0, 24.0);
             }
             y += self.sized(0.0, 4.0);
@@ -586,7 +586,7 @@ impl Menu {
             .map(|l| l.as_ref().to_string())
             .collect();
         for l in wrap(&self.hud, self.text_size(PX), w, &rest) {
-            self.text(out, r.0 + 20.0, y, PX, MD, &l);
+            self.text(out, r.0 + 20.0, y, PX, MD(), &l);
             y += 22.0;
         }
         self.term_choice(out, g.yes(), yes, focus_yes, danger);

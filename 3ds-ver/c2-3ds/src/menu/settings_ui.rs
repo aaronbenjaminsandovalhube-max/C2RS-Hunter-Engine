@@ -91,6 +91,8 @@ enum Item {
     Bar(usize),
     Crouch,
     Gyro,
+    /// The DHC OS colour theme.
+    Theme,
     Toggle(Tog),
     Clear,
 }
@@ -118,7 +120,7 @@ fn tab_items(tab: usize) -> Vec<Item> {
             Toggle(AllHuntable),
             Toggle(SecretRadar),
         ],
-        _ => vec![Toggle(Dhc), Toggle(Shadows), Toggle(Test), Clear],
+        _ => vec![Toggle(Dhc), Theme, Toggle(Shadows), Toggle(Test), Clear],
     }
 }
 
@@ -198,6 +200,11 @@ impl Menu {
             Item::Gyro => {
                 self.settings.gyro_pct = crate::settings::next_gyro(self.settings.gyro_pct);
                 self.focus = Some("Stealth crouch: turning the 3DS aims".into());
+            }
+            Item::Theme => {
+                let s = &mut self.settings;
+                s.dhc_theme = c2_core::dhc::theme::next(s.dhc_theme);
+                crate::dhc_look::set_theme(s.dhc_theme);
             }
             Item::Toggle(t) => self.toggle_setting(t),
         }
@@ -388,6 +395,11 @@ impl Menu {
                 Item::Gyro => {
                     let t = format!("Gyro aim: {}%", self.settings.gyro_pct);
                     c.text_c(gpu, cx, cy, 1.0, look.value, &t);
+                }
+                Item::Theme => {
+                    let name = c2_core::dhc::theme::NAMES
+                        [c2_core::dhc::theme::clamp(self.settings.dhc_theme)];
+                    c.text_c(gpu, cx, cy, 1.0, look.value, &format!("Colour: {name}"));
                 }
                 Item::Toggle(t) => {
                     let on = if self.setting_on(t) { "ON" } else { "OFF" };

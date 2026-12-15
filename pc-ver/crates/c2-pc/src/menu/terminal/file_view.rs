@@ -264,7 +264,7 @@ impl Menu {
         // The picture panel: the 3D model (drawn after the sprites,
         // `viewer.rs`) or the picture.
         let p = g.file_pic();
-        self.term_box(out, p, PANEL, LINE);
+        self.term_box(out, p, PANEL(), LINE());
         let strip = self.model_strip(v);
         if self.viewer.is_some() {
             self.fill(
@@ -279,7 +279,7 @@ impl Menu {
             } else {
                 s
             };
-            self.term_text(out, p.0 + 8.0, y, SMALL, LO, &s, p.2 - 16.0);
+            self.term_text(out, p.0 + 8.0, y, SMALL, LO(), &s, p.2 - 16.0);
         } else {
             let below = strip - self.sized(STRIP, STRIP_COMPACT);
             let pic_r = (p.0 + 10.0, p.1 + 10.0, p.2 - 20.0, p.3 - 20.0 - below);
@@ -294,8 +294,8 @@ impl Menu {
             self.draw_skin_box(out, v);
         } else {
             let d = g.file_text();
-            self.term_box(out, d, PANEL, LINE);
-            self.text(out, d.0 + 10.0, d.1 + 8.0, SMALL, HI, notes_head);
+            self.term_box(out, d, PANEL(), LINE());
+            self.text(out, d.0 + 10.0, d.1 + 8.0, SMALL, HI(), notes_head);
             let us = self.us_units();
             let sp = &self.specimens;
             let texts = match (kind, us) {
@@ -311,17 +311,17 @@ impl Menu {
                 if y > d.1 + d.3 - pitch - 1.0 {
                     break;
                 }
-                self.text(out, d.0 + 10.0, y, SMALL, LO, &l);
+                self.text(out, d.0 + 10.0, y, SMALL, LO(), &l);
                 y += pitch;
             }
         }
         // The facts, scrolled.
         let f = g.file_facts();
-        self.term_box(out, f, PANEL, LINE);
+        self.term_box(out, f, PANEL(), LINE());
         let (x, w) = (f.0 + 12.0, f.2 - 24.0);
         let head = format!("{title}: {}", name.to_uppercase());
-        self.term_text(out, x, f.1 + 10.0, PX, HI, &head, w);
-        self.fill(out, (x, f.1 + 32.0, w, 1.0), LINE);
+        self.term_text(out, x, f.1 + 10.0, PX, HI(), &head, w);
+        self.fill(out, (x, f.1 + 32.0, w, 1.0), LINE());
         let lines = self.file_lines(v);
         let first = self.file_first(v, false);
         let focus = t.file_link();
@@ -332,17 +332,17 @@ impl Menu {
             match &lines[i] {
                 Line::Head(h) => self.text(out, x, y, SMALL, AMBER, h),
                 Line::Fact(label, value) => {
-                    self.text(out, x + 8.0, y, SMALL, LO, label);
-                    self.term_text(out, x + value_x, y, SMALL, MD, value, w - value_x);
+                    self.text(out, x + 8.0, y, SMALL, LO(), label);
+                    self.term_text(out, x + value_x, y, SMALL, MD(), value, w - value_x);
                 }
-                Line::Item(s) => self.term_text(out, x + 8.0, y, SMALL, MD, s, w - 8.0),
+                Line::Item(s) => self.term_text(out, x + 8.0, y, SMALL, MD(), s, w - 8.0),
                 Line::Link(k, s) => {
                     let c = if focus == Some(*k) {
-                        self.fill(out, r, LO);
-                        self.term_box(out, r, [0.0; 4], HI);
-                        INV
+                        self.fill(out, r, LO());
+                        self.term_box(out, r, [0.0; 4], HI());
+                        INV()
                     } else {
-                        HI
+                        HI()
                     };
                     self.term_text(out, x + 8.0, y, SMALL, c, &format!("> {s}"), w - 8.0);
                 }
@@ -350,10 +350,10 @@ impl Menu {
             }
         }
         if shown.last().is_some_and(|s| s.0 + 1 < lines.len()) {
-            self.text(out, f.0 + f.2 - 24.0, f.1 + f.3 - 18.0, SMALL, LO, "v");
+            self.text(out, f.0 + f.2 - 24.0, f.1 + f.3 - 18.0, SMALL, LO(), "v");
         }
         if first > 0 {
-            self.text(out, f.0 + f.2 - 24.0, f.1 + 40.0, SMALL, LO, "^");
+            self.text(out, f.0 + f.2 - 24.0, f.1 + 40.0, SMALL, LO(), "^");
         }
     }
 }

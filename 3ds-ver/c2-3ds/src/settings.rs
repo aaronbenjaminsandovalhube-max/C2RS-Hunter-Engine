@@ -64,6 +64,8 @@ pub struct Settings {
     /// The DinoHunt Corp terminal as the menus' look (on by default; a
     /// saved `dhc_terminal = 0` keeps the original menus).
     pub dhc_terminal: bool,
+    /// The terminal's colour theme (`c2_core::dhc::theme`; 0 green).
+    pub dhc_theme: i32,
     /// Secret animals: unpicked ones a modded game's own tables bring on
     /// a map, at most (0..=255, 0: none; the PC's "Total number of secret
     /// dinos on map"). Memory can allow fewer (`budget.rs`).
@@ -171,6 +173,7 @@ impl Default for Settings {
             half_tranq: true,
             free_observer: false,
             dhc_terminal: true,
+            dhc_theme: 0,
             secret_dinos: 10,
             shadows: false,
         }
@@ -184,7 +187,9 @@ fn path() -> String {
 impl Settings {
     pub fn load() -> Self {
         let rules = crate::instance_rules::get();
-        crate::instance_rules::apply(Self::read(), &rules)
+        let s = crate::instance_rules::apply(Self::read(), &rules);
+        crate::dhc_look::set_theme(s.dhc_theme);
+        s
     }
 
     /// The settings file as the player left it.
@@ -219,6 +224,9 @@ impl Settings {
                 ("half_tranq", v) => s.half_tranq = v != "0",
                 ("advanced_observer", v) => s.free_observer = v != "0",
                 ("dhc_terminal", v) => s.dhc_terminal = v != "0",
+                ("dhc_theme", v) => {
+                    s.dhc_theme = c2_core::dhc::theme::clamp(v.parse().unwrap_or(0)) as i32
+                }
                 ("shadows", v) => s.shadows = v != "0",
                 ("secret_dinos", v) => {
                     if let Ok(n) = v.parse::<i32>() {
@@ -257,7 +265,7 @@ impl Settings {
                 "run_speed = {}\nambient = {}\nblood = {}\ndeath_animation = {}\n\
                  friendly = {}\nstealth_crouch = {}\nrandom_ambients = {}\ncrouch_button = {}\ngyro_aim = {}\n\
                  hunter = {}\nmap_mobile = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\n\
-                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\nsecret_dinos = {}\nsecret_radar = {}\nshadows = {}\n",
+                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_theme = {}\nsecret_dinos = {}\nsecret_radar = {}\nshadows = {}\n",
                 s.run_pct,
                 i32::from(s.ambient),
                 i32::from(s.blood),
@@ -279,6 +287,7 @@ impl Settings {
                 i32::from(s.free_observer),
                 i32::from(s.bounded_flee),
                 i32::from(s.dhc_terminal),
+                s.dhc_theme,
                 s.secret_dinos,
                 i32::from(s.secret_radar),
                 i32::from(s.shadows)

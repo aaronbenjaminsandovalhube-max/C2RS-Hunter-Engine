@@ -33,18 +33,18 @@ impl Menu {
     pub(super) fn draw_guide(&mut self, gpu: &mut Gpu) {
         let mut c = std::mem::replace(&mut self.c, Canvas::new(None));
         gpu.begin_2d(None);
-        c.rect([0.0, 0.0, TOP_W as f32, 240.0], BG);
-        c.rect([0.0, 15.0, TOP_W as f32, 1.0], LINE);
+        c.rect([0.0, 0.0, TOP_W as f32, 240.0], BG());
+        c.rect([0.0, 15.0, TOP_W as f32, 1.0], LINE());
         c.flush(gpu);
-        c.text(gpu, 4.0, 4.0, 1.0, HI, "DHC-OS // FIELD GUIDE");
+        c.text(gpu, 4.0, 4.0, 1.0, HI(), "DHC-OS // FIELD GUIDE");
         if let Some(g) = self.guide.as_deref() {
             Self::guide_top(g, &mut c, gpu);
         } else {
-            c.text_c(gpu, 200.0, 112.0, 1.0, LO, "OPENING ARCHIVE...");
+            c.text_c(gpu, 200.0, 112.0, 1.0, LO(), "OPENING ARCHIVE...");
         }
         c.flush(gpu);
-        gpu.begin_2d(Some([BG[0], BG[1], BG[2]]));
-        c.rect([0.0, 0.0, 320.0, 240.0], BG);
+        gpu.begin_2d(Some([BG()[0], BG()[1], BG()[2]]));
+        c.rect([0.0, 0.0, 320.0, 240.0], BG());
         if let Some(g) = self.guide.as_deref() {
             self.guide_bottom(g, &mut c, gpu);
         }
@@ -53,15 +53,15 @@ impl Menu {
     }
 
     fn guide_bottom(&self, g: &FieldGuide, c: &mut Canvas, gpu: &mut Gpu) {
-        c.rect([0.0, 16.0, 320.0, 1.0], LINE);
+        c.rect([0.0, 16.0, 320.0, 1.0], LINE());
         // The tabs.
         for (i, r) in gl::TABS.iter().enumerate() {
             let on = g.shelf as usize == i;
             frame(
                 c,
                 *r,
-                if on { LO } else { PANEL },
-                if on { MD } else { LINE },
+                if on { LO() } else { PANEL() },
+                if on { MD() } else { LINE() },
             );
         }
         // The filters, lit when they narrow the list.
@@ -87,8 +87,8 @@ impl Menu {
                 frame(
                     c,
                     *r,
-                    if *lit { LO } else { PANEL },
-                    if *lit { HI } else { LINE },
+                    if *lit { LO() } else { PANEL() },
+                    if *lit { HI() } else { LINE() },
                 );
             }
         }
@@ -97,23 +97,23 @@ impl Menu {
         let n = g.len();
         if n > 0 {
             let y = gl::LIST_Y + (g.focus() - first) as f32 * gl::ROW;
-            let fill = if g.reading { LINE } else { LO };
+            let fill = if g.reading { LINE() } else { LO() };
             c.rect([2.0, y, 316.0, gl::ROW - 1.0], fill);
         }
         // The bar.
-        c.rect([0.0, 207.0, 320.0, 1.0], LINE);
-        frame(c, gl::BACK, PANEL, LINE);
-        frame(c, gl::MID, PANEL, LINE);
-        frame(c, gl::SWITCH, MD, HI);
+        c.rect([0.0, 207.0, 320.0, 1.0], LINE());
+        frame(c, gl::BACK, PANEL(), LINE());
+        frame(c, gl::MID, PANEL(), LINE());
+        frame(c, gl::SWITCH, MD(), HI());
         c.flush(gpu);
-        c.text(gpu, 4.0, 4.0, 1.0, HI, "FIELD GUIDE");
+        c.text(gpu, 4.0, 4.0, 1.0, HI(), "FIELD GUIDE");
         for (i, (r, label)) in gl::TABS.iter().zip(["ANIMALS", "AREAS"]).enumerate() {
-            let col = if g.shelf as usize == i { INV } else { MD };
+            let col = if g.shelf as usize == i { INV() } else { MD() };
             c.text_c(gpu, centre(*r), r[1] + 3.0, 1.0, col, label);
         }
         if animals {
             for (r, (label, lit)) in gl::CHIPS.iter().zip(&chips) {
-                let col = if *lit { INV } else { MD };
+                let col = if *lit { INV() } else { MD() };
                 c.text_c(gpu, centre(*r), r[1] + 4.0, 1.0, col, &cut(label, 12));
             }
         }
@@ -124,25 +124,25 @@ impl Menu {
                 Shelf::Animals => {
                     let r = &g.rows[k];
                     match (r.entry, r.label) {
-                        (None, _) => (r.name.clone(), "UNIDENTIFIED".into(), FAINT, AMBER),
+                        (None, _) => (r.name.clone(), "UNIDENTIFIED".into(), FAINT(), AMBER),
                         (_, Some(l)) => {
                             let tag = if l.starts_with("AMBIENT") {
                                 "AMBIENT"
                             } else {
                                 l
                             };
-                            (r.name.clone(), tag.into(), MD, LO)
+                            (r.name.clone(), tag.into(), MD(), LO())
                         }
-                        _ if r.found => (r.name.clone(), "FOUND".into(), HI, MD),
-                        _ => (r.name.clone(), String::new(), MD, LO),
+                        _ if r.found => (r.name.clone(), "FOUND".into(), HI(), MD()),
+                        _ => (r.name.clone(), String::new(), MD(), LO()),
                     }
                 }
                 Shelf::Areas => {
                     let name = g.cat.areas.get(k).map_or(String::new(), |a| a.name.clone());
-                    (name, "SURVEY".into(), MD, LO)
+                    (name, "SURVEY".into(), MD(), LO())
                 }
             };
-            let (col, rcol) = if on { (INV, INV) } else { (col, rcol) };
+            let (col, rcol) = if on { (INV(), INV()) } else { (col, rcol) };
             let room = 38usize.saturating_sub(right.len() + 1);
             c.text(gpu, 6.0, y, 1.0, col, &cut(&name.to_uppercase(), room));
             c.text(gpu, 314.0 - right.len() as f32 * 8.0, y, 1.0, rcol, &right);
@@ -153,28 +153,28 @@ impl Menu {
             } else {
                 "NOTHING ON FILE"
             };
-            c.text(gpu, 8.0, gl::LIST_Y + 4.0, 1.0, LO, why);
+            c.text(gpu, 8.0, gl::LIST_Y + 4.0, 1.0, LO(), why);
         }
         let pages = n.div_ceil(gl::ROWS).max(1);
         if pages > 1 {
             let p = format!("{}/{pages}", first / gl::ROWS + 1);
-            c.text(gpu, 314.0 - p.len() as f32 * 8.0, 197.0, 1.0, LO, &p);
+            c.text(gpu, 314.0 - p.len() as f32 * 8.0, 197.0, 1.0, LO(), &p);
         }
         let back = if g.reading { "B LIST" } else { "L BACK" };
-        c.text_c(gpu, centre(gl::BACK), gl::BACK[1] + 8.0, 1.0, MD, back);
+        c.text_c(gpu, centre(gl::BACK), gl::BACK[1] + 8.0, 1.0, MD(), back);
         let mid = match (g.reading, g.skins().is_empty()) {
             (false, _) => "A READ FILE",
             (true, false) => "X NEXT SKIN",
             (true, true) => "NEXT FILE",
         };
-        c.text_c(gpu, centre(gl::MID), gl::MID[1] + 8.0, 1.0, MD, mid);
+        c.text_c(gpu, centre(gl::MID), gl::MID[1] + 8.0, 1.0, MD(), mid);
         let switch = if animals { "R AREAS" } else { "R ANIMALS" };
         c.text_c(
             gpu,
             centre(gl::SWITCH),
             gl::SWITCH[1] + 8.0,
             1.0,
-            INV,
+            INV(),
             switch,
         );
     }
@@ -183,16 +183,16 @@ impl Menu {
         let n = g.len();
         if n > 0 {
             let pos = format!("{}/{n}", g.focus() + 1);
-            c.text(gpu, 396.0 - pos.len() as f32 * 8.0, 4.0, 1.0, LO, &pos);
+            c.text(gpu, 396.0 - pos.len() as f32 * 8.0, 4.0, 1.0, LO(), &pos);
         }
         let p = gl::PIC;
         frame(
             c,
             [p[0] - 1.0, p[1] - 1.0, p[2] + 2.0, p[3] + 2.0],
-            PANEL,
-            LINE,
+            PANEL(),
+            LINE(),
         );
-        c.rect([0.0, gl::FILE_Y - 5.0, TOP_W as f32, 1.0], LINE);
+        c.rect([0.0, gl::FILE_Y - 5.0, TOP_W as f32, 1.0], LINE());
         c.flush(gpu);
         let row = g.row();
         let unknown = row.is_some_and(|r| r.entry.is_none());
@@ -204,14 +204,14 @@ impl Menu {
             // Menu pictures fill the texture's width: its top 0.58.
             Some(t) => c.image(gpu, t, p, [0.0, 0.0, 1.0, 0.58], [255; 4]),
             None if unknown || skin_missing => {
-                c.text_c(gpu, centre(p), p[1] + p[3] / 2.0 - 8.0, 2.0, LO, "???");
+                c.text_c(gpu, centre(p), p[1] + p[3] / 2.0 - 8.0, 2.0, LO(), "???");
             }
             None if n > 0 => c.text_c(
                 gpu,
                 centre(p),
                 p[1] + p[3] / 2.0 - 4.0,
                 1.0,
-                FAINT,
+                FAINT(),
                 "NO IMAGE ON FILE",
             ),
             None => {}
@@ -223,8 +223,8 @@ impl Menu {
             (Shelf::Animals, Some(r)) => {
                 let status = match (r.entry, r.found) {
                     (None, _) => ("UNIDENTIFIED", AMBER),
-                    (_, true) => ("FOUND", HI),
-                    _ => ("NOT FOUND YET", LO),
+                    (_, true) => ("FOUND", HI()),
+                    _ => ("NOT FOUND YET", LO()),
                 };
                 (
                     r.name.clone(),
@@ -238,12 +238,12 @@ impl Menu {
                     .areas
                     .get(g.focus())
                     .map_or(String::new(), |a| a.name.clone());
-                (name, "AREA SURVEY", ("", MD))
+                (name, "AREA SURVEY", ("", MD()))
             }
-            _ => (String::new(), "", ("", MD)),
+            _ => (String::new(), "", ("", MD())),
         };
-        c.text(gpu, x, line(0), 1.0, HI, &cut(&name.to_uppercase(), 27));
-        c.text(gpu, x, line(1), 1.0, MD, kind);
+        c.text(gpu, x, line(0), 1.0, HI(), &cut(&name.to_uppercase(), 27));
+        c.text(gpu, x, line(1), 1.0, MD(), kind);
         c.text(gpu, x, line(2), 1.0, status.1, status.0);
         if !skins.is_empty() {
             let which = match g.skin {
@@ -259,7 +259,7 @@ impl Menu {
                 x,
                 line(3),
                 1.0,
-                MD,
+                MD(),
                 &cut(&format!("SKIN {at}/{}: {which}", skins.len()), 27),
             );
         }
@@ -273,7 +273,7 @@ impl Menu {
             &["A  READ THE FILE"]
         };
         for (i, k) in keys.iter().enumerate() {
-            c.text(gpu, x, line(5 + i), 1.0, LO, k);
+            c.text(gpu, x, line(5 + i), 1.0, LO(), k);
         }
         // The file.
         let Some((_, lines)) = &g.file else {
@@ -281,15 +281,15 @@ impl Menu {
         };
         for (i, (text, head)) in lines.iter().skip(g.top).take(gl::FILE_LINES).enumerate() {
             let y = gl::FILE_Y + i as f32 * gl::FILE_LINE;
-            c.text(gpu, 8.0, y, 1.0, if *head { HI } else { MD }, text);
+            c.text(gpu, 8.0, y, 1.0, if *head { HI() } else { MD() }, text);
         }
         if lines.len() > gl::FILE_LINES {
             // Where the shown lines sit in the file.
             let track = gl::FILE_LINES as f32 * gl::FILE_LINE;
             let h = (track * gl::FILE_LINES as f32 / lines.len() as f32).max(6.0);
             let y = gl::FILE_Y + (track - h) * g.top as f32 / (lines.len() - gl::FILE_LINES) as f32;
-            c.rect([394.0, gl::FILE_Y, 2.0, track], LINE);
-            c.rect([393.0, y, 4.0, h], if g.reading { HI } else { LO });
+            c.rect([394.0, gl::FILE_Y, 2.0, track], LINE());
+            c.rect([393.0, y, 4.0, h], if g.reading { HI() } else { LO() });
             c.flush(gpu);
         }
     }

@@ -112,7 +112,7 @@ impl Menu {
             x - self.text_width(SMALL, &head) / 2.0,
             c.1 + 12.0,
             SMALL,
-            LO,
+            LO(),
             &head,
         );
         if let Some(g) = groups.get(h) {
@@ -136,13 +136,13 @@ impl Menu {
                     x - self.text_width(SMALL, tag) / 2.0,
                     y + 22.0,
                     SMALL,
-                    HI,
+                    HI(),
                     tag,
                 );
             }
         }
         for (r, label) in [(pg.prev(), "<"), (pg.next(), ">")] {
-            let col = if inside(self.cursor, r) { HI } else { MD };
+            let col = if inside(self.cursor, r) { HI() } else { MD() };
             let lx = r.0 + (r.2 - self.text_width(PX, label)) / 2.0;
             self.text(out, lx, r.1 + (r.3 - 16.0) / 2.0, PX, col, label);
         }
@@ -280,7 +280,7 @@ impl Menu {
         let t = &v.term;
         let p = pg.info;
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
-        self.text(out, x, p.1 + 8.0, SMALL, LO, "WORLD SURVEY");
+        self.text(out, x, p.1 + 8.0, SMALL, LO(), "WORLD SURVEY");
         let groups = v.prep.groups(t);
         let Some(g) = groups.get(v.prep.highlight(t, Stage::World)) else {
             return;
@@ -295,9 +295,9 @@ impl Menu {
             (false, 1) => "1 MAP".to_string(),
             (false, n) => format!("{n} MAPS"),
         };
-        self.text(out, x, y, SMALL, MD, &count);
+        self.text(out, x, y, SMALL, MD(), &count);
         y += 22.0;
-        self.text(out, x, y, SMALL, LO, "MAPS IN THIS WORLD");
+        self.text(out, x, y, SMALL, LO(), "MAPS IN THIS WORLD");
         y += 16.0;
         let exclusive = self.world_exclusives(t, g);
         // Room is kept for the exclusives below the maps.
@@ -306,7 +306,7 @@ impl Menu {
         for (n, &a) in g.areas.iter().enumerate() {
             let left = g.areas.len() - n;
             if y + row + keep > limit && left > 1 {
-                self.text(out, x, y, SMALL, LO, &format!("+{left} MORE"));
+                self.text(out, x, y, SMALL, LO(), &format!("+{left} MORE"));
                 y += 16.0;
                 break;
             }
@@ -331,7 +331,7 @@ impl Menu {
         if y + 30.0 > limit {
             return;
         }
-        self.text(out, x, y, SMALL, LO, "EXCLUSIVE TO THIS WORLD");
+        self.text(out, x, y, SMALL, LO(), "EXCLUSIVE TO THIS WORLD");
         y += 16.0;
         if exclusive.is_empty() {
             let note = ["NONE. EVERY OTHER DINOSAUR AND GUN IS ISSUED ON ALL MAPS.".to_string()];
@@ -339,7 +339,7 @@ impl Menu {
                 if y + 14.0 > limit {
                     break;
                 }
-                self.text(out, x, y, SMALL, LO, &l);
+                self.text(out, x, y, SMALL, LO(), &l);
                 y += 14.0;
             }
             return;
@@ -390,10 +390,10 @@ impl Menu {
                     out,
                     (px - 1.0, py - 1.0, dw + 2.0, dh + 2.0),
                     [0.0; 4],
-                    LINE,
+                    LINE(),
                 );
             }
-            None => self.term_box(out, r, [0.0, 0.0, 0.0, 0.3], FAINT),
+            None => self.term_box(out, r, [0.0, 0.0, 0.0, 0.3], FAINT()),
         }
     }
 }

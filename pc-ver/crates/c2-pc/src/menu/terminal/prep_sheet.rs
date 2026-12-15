@@ -95,7 +95,7 @@ impl Menu {
                 let c = match danger_of(&l) {
                     Some(false) => WHITE,
                     Some(true) => RED,
-                    None => LO,
+                    None => LO(),
                 };
                 (l, c)
             })
@@ -149,7 +149,7 @@ impl Menu {
             Stage::Guns => ("ARMOURY FILE", WHITE),
             _ => ("EQUIPMENT FILE", WHITE),
         };
-        self.text(out, x, p.1 + 8.0, SMALL, LO, title);
+        self.text(out, x, p.1 + 8.0, SMALL, LO(), title);
         let h = v.prep.highlight(t, stage);
         let (Some(it), Some(&k)) = (t.cat.list(tab).get(h), v.map[tab.index()].get(h)) else {
             return;
@@ -167,17 +167,17 @@ impl Menu {
         };
         self.term_text(out, x, y, px, colour, &name, w);
         y += 18.0;
-        self.text(out, x, y, SMALL, MD, &format!("PRICE {} PTS", it.price));
+        self.text(out, x, y, SMALL, MD(), &format!("PRICE {} PTS", it.price));
         y += 16.0;
         let (allowed, afford, picked) = (t.allowed(tab, h), t.affordable(tab, h), t.picked(tab, h));
         let status = if !allowed {
             ("RESTRICTED", AMBER)
         } else if picked {
-            ("ADDED TO YOUR LOADOUT", HI)
+            ("ADDED TO YOUR LOADOUT", HI())
         } else if !afford {
             ("INSUFFICIENT FUNDS", RED)
         } else {
-            ("AVAILABLE", MD)
+            ("AVAILABLE", MD())
         };
         self.text(out, x, y, SMALL, status.1, status.0);
         // Only the stage in front scrolls (the one sliding out stays put).
@@ -208,18 +208,18 @@ impl Menu {
     /// A thin scrollbar in the panel's right margin.
     fn sheet_scrollbar(&self, out: &mut Vec<Sprite>, s: &Sheet, p: Rect) {
         let track = (p.0 + p.2 - 7.0, s.top, 3.0, s.rows as f32 * LINE_H);
-        self.fill(out, track, LINE);
+        self.fill(out, track, LINE());
         let total = s.lines.len() as f32;
         let th = (track.3 * s.rows as f32 / total).max(8.0);
         let ty = track.1 + (track.3 - th) * s.first as f32 / s.max_scroll() as f32;
-        self.fill(out, (track.0, ty, track.2, th), MD);
+        self.fill(out, (track.0, ty, track.2, th), MD());
     }
 
     /// The sense section: a bar for each of sight, scent and hearing, as
     /// full as the animal is sensitive among all the animals listed.
     fn sense_bars(&self, out: &mut Vec<Sprite>, (x, y, w): (f32, f32, f32), s: &Senses) {
-        self.fill(out, (x, y, w, 1.0), LINE);
-        self.text(out, x, y + 4.0, SMALL, LO, "SENSES");
+        self.fill(out, (x, y, w, 1.0), LINE());
+        self.text(out, x, y + 4.0, SMALL, LO(), "SENSES");
         let Some(ranges) = Ranges::of(
             self.specimens
                 .facts
@@ -230,9 +230,9 @@ impl Menu {
         };
         for (i, sense) in Sense::ALL.into_iter().enumerate() {
             let ry = y + 20.0 + i as f32 * BAR_ROW;
-            self.text(out, x, ry, SMALL, MD, sense.label());
+            self.text(out, x, ry, SMALL, MD(), sense.label());
             let track = (x + LABEL_W, ry + 2.0, w - LABEL_W, 9.0);
-            self.term_box(out, track, [0.0, 0.0, 0.0, 0.4], LINE);
+            self.term_box(out, track, [0.0, 0.0, 0.0, 0.4], LINE());
             let level = ranges.level(sense, s);
             let fill = ((track.2 - 4.0) * level).max(3.0);
             self.fill(
@@ -274,7 +274,7 @@ impl Menu {
             if y + LINE_H > limit {
                 break;
             }
-            self.text(out, x, y, SMALL, LO, label);
+            self.text(out, x, y, SMALL, LO(), label);
             self.term_text(out, x + 84.0, y, SMALL, WHITE, value, w - 84.0);
             y += LINE_H;
         }

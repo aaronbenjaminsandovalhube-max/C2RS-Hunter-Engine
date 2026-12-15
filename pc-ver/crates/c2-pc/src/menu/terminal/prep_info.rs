@@ -34,7 +34,7 @@ impl Menu {
         let t = &v.term;
         let p = pg.info;
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
-        self.text(out, x, p.1 + 8.0, SMALL, LO, "AREA SURVEY");
+        self.text(out, x, p.1 + 8.0, SMALL, LO(), "AREA SURVEY");
         let h = v.prep.highlight(t, Stage::Map);
         let (Some(it), Some(&k)) = (t.cat.areas.get(h), v.map[0].get(h)) else {
             return;
@@ -44,17 +44,17 @@ impl Menu {
         y += self.term_picture(out, col.pics.get(k).copied().flatten(), (x, y, w, 104.0)) + 8.0;
         self.term_text(out, x, y, PX, WHITE, &it.name.to_uppercase(), w);
         y += 18.0;
-        self.text(out, x, y, SMALL, MD, &format!("PERMIT {} PTS", it.price));
+        self.text(out, x, y, SMALL, MD(), &format!("PERMIT {} PTS", it.price));
         y += 16.0;
         let (allowed, afford) = (t.allowed(Tab::Area, h), t.affordable(Tab::Area, h));
         let status = if !allowed {
             ("RESTRICTED", AMBER)
         } else if h == t.area {
-            ("IN YOUR LOADOUT", HI)
+            ("IN YOUR LOADOUT", HI())
         } else if !afford {
             ("INSUFFICIENT FUNDS", RED)
         } else {
-            ("AVAILABLE", MD)
+            ("AVAILABLE", MD())
         };
         self.text(out, x, y, SMALL, status.1, status.0);
         y += 18.0;
@@ -63,7 +63,7 @@ impl Menu {
         let desc = texts.get(k).map_or(&[][..], |d| &d[..]);
         let limit = p.1 + p.3 - 8.0;
         for l in wrap(&self.hud, SMALL, w, desc).iter().take(4) {
-            self.text(out, x, y, SMALL, LO, l);
+            self.text(out, x, y, SMALL, LO(), l);
             y += 14.0;
         }
         y += 6.0;
@@ -85,7 +85,7 @@ impl Menu {
             if y + 30.0 > limit {
                 break;
             }
-            self.text(out, x, y, SMALL, LO, head);
+            self.text(out, x, y, SMALL, LO(), head);
             y += 15.0;
             let line = match names(tab) {
                 None => vec![all.to_string()],
@@ -103,7 +103,7 @@ impl Menu {
                 let mut note = vec![format!("Undiscovered dinosaurs on this map: {unknown}")];
                 note.extend(c2_core::dhc::survey::aquatic_line(t.guide.aquatic_on(h)));
                 for l in wrap(&self.hud, SMALL, w, &note) {
-                    self.text(out, x, y, SMALL, MD, &l);
+                    self.text(out, x, y, SMALL, MD(), &l);
                     y += 14.0;
                 }
             }

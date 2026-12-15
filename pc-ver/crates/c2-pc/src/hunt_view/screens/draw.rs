@@ -120,6 +120,7 @@ impl HuntView {
     /// touch (a game without the phone's own buttons): drawn while no screen
     /// is open.
     pub(in crate::hunt_view) fn draw_dhc_overlay(&self, screen: (u32, u32), out: &mut Vec<Sprite>) {
+        crate::menu::palette::set_theme(self.setup.pc.dhc_theme);
         if self.flow.screens.dialog().is_some() || self.hunt.death.is_some() {
             return;
         }
@@ -131,15 +132,15 @@ impl HuntView {
             self.boxed(
                 (x, y, w, h),
                 k.max(1.0),
-                [BG[0], BG[1], BG[2], 0.75],
-                LINE,
+                [BG()[0], BG()[1], BG()[2], 0.75],
+                LINE(),
                 out,
             );
             let seconds = format!("{} seconds left", c.seconds);
             for (t, size, dy, colour) in [
-                (c.title, 14.0, 8.0, MD),
-                (seconds.as_str(), 24.0, 28.0, HI),
-                (c.note, 10.0, 60.0, LO),
+                (c.title, 14.0, 8.0, MD()),
+                (seconds.as_str(), 24.0, 28.0, HI()),
+                (c.note, 10.0, 60.0, LO()),
             ] {
                 let size = size * k;
                 let tx = (sw - self.hud.label_width(size, t)) / 2.0;
@@ -148,12 +149,12 @@ impl HuntView {
         }
         if self.touch_last && self.kit.is_none() && !self.hunt.paused {
             let r = menu_tab(screen);
-            self.boxed(r, k.max(1.0), [BG[0], BG[1], BG[2], 0.7], MD, out);
+            self.boxed(r, k.max(1.0), [BG()[0], BG()[1], BG()[2], 0.7], MD(), out);
             let size = 16.0 * k;
             let tx = r.0 + (r.2 - self.hud.label_width(size, "MENU")) / 2.0;
             out.extend(
                 self.hud
-                    .label(tx, r.1 + (r.3 - size) / 2.0, size, HI, "MENU"),
+                    .label(tx, r.1 + (r.3 - size) / 2.0, size, HI(), "MENU"),
             );
         }
     }
@@ -170,6 +171,7 @@ impl HuntView {
 
     /// The open screen, over everything else.
     pub(in crate::hunt_view) fn draw_dialog(&self, screen: (u32, u32), out: &mut Vec<Sprite>) {
+        crate::menu::palette::set_theme(self.setup.pc.dhc_theme);
         let (Some(d), Some(lay)) = (self.flow.screens.dialog(), self.dialog_layout(screen)) else {
             return;
         };
@@ -184,13 +186,13 @@ impl HuntView {
         self.boxed(
             lay.panel,
             k.max(1.0),
-            [BG[0], BG[1], BG[2], 0.94],
-            LINE,
+            [BG()[0], BG()[1], BG()[2], 0.94],
+            LINE(),
             out,
         );
         let width = lay.panel.2 / k;
         let text = self.flow.screens.text(&self.hunt);
-        self.panel_text(&lay, (16.0, 12.0), 11.0, 200.0, LO, text.header, out);
+        self.panel_text(&lay, (16.0, 12.0), 11.0, 200.0, LO(), text.header, out);
         // The field menu's status has a line of its own.
         let menu = lay.shape == Shape::Menu;
         if !menu && !text.status.is_empty() {
@@ -201,21 +203,21 @@ impl HuntView {
                     .label(x, lay.panel.1 + 12.0 * k, size, AMBER, text.status),
             );
         }
-        self.fill(lay.at(12.0, 28.0, width - 24.0, 1.0), LINE, out);
+        self.fill(lay.at(12.0, 28.0, width - 24.0, 1.0), LINE(), out);
         match d.page() {
             Page::Menu => {
                 let at = (20.0, 38.0);
                 self.panel_text(&lay, at, 11.0, width - 40.0, AMBER, text.status, out);
                 for (i, line) in text.lines.iter().enumerate() {
                     let y = 56.0 + 18.0 * i as f32;
-                    self.panel_text(&lay, (20.0, y), 13.0, width - 40.0, MD, line, out);
+                    self.panel_text(&lay, (20.0, y), 13.0, width - 40.0, MD(), line, out);
                 }
             }
             Page::Recap { summary, .. } => {
                 let colour = if summary.ending == Ending::Died {
                     RED
                 } else {
-                    HI
+                    HI()
                 };
                 self.draw_recap(&lay, &summary.recap(), colour, out);
             }
@@ -227,7 +229,7 @@ impl HuntView {
                     .iter()
                     .flat_map(|l| self.wrapped(size, lay.panel.2 - 40.0 * k, l));
                 for (i, line) in lines.take(5).enumerate() {
-                    self.centred(&lay, 80.0 + 15.0 * i as f32, 13.0, MD, &line, out);
+                    self.centred(&lay, 80.0 + 15.0 * i as f32, 13.0, MD(), &line, out);
                 }
             }
         }
@@ -236,12 +238,12 @@ impl HuntView {
         for (i, (b, &(_, r))) in buttons.iter().zip(&lay.buttons).enumerate() {
             let on = i == focus;
             let (fill, line) = if on {
-                ([LINE[0], LINE[1], LINE[2], 0.8], HI)
+                ([LINE()[0], LINE()[1], LINE()[2], 0.8], HI())
             } else {
-                ([BG[0], BG[1], BG[2], 0.6], LINE)
+                ([BG()[0], BG()[1], BG()[2], 0.6], LINE())
             };
             self.boxed(r, if on { 2.0 * k } else { k }.max(1.0), fill, line, out);
-            let colour = if on { HI } else { MD };
+            let colour = if on { HI() } else { MD() };
             // A long label is set smaller rather than cut.
             let room = r.2 - 36.0 * k;
             let full = 15.0 * k;
@@ -255,7 +257,7 @@ impl HuntView {
             };
             // A mark as well as the colour.
             if on {
-                out.extend(self.hud.label(x - 16.0 * k, y, size, HI, ">"));
+                out.extend(self.hud.label(x - 16.0 * k, y, size, HI(), ">"));
             }
             let end = x + self.hud.label_width(size, label);
             out.extend(self.hud.label(x, y, size, colour, label));
@@ -264,7 +266,7 @@ impl HuntView {
                 let note = self.cut(small, r.0 + r.2 - end - 28.0 * k, &b.note);
                 let x = r.0 + r.2 - 14.0 * k - self.hud.label_width(small, &note);
                 let y = r.1 + (r.3 - small) / 2.0;
-                out.extend(self.hud.label(x, y, small, LO, &note));
+                out.extend(self.hud.label(x, y, small, LO(), &note));
             }
         }
         let bottom = lay.panel.3 / k;
@@ -278,14 +280,14 @@ impl HuntView {
             }
         }
         let hint = self.dialog_hint(d.page());
-        self.centred(&lay, bottom - 18.0, 10.0, LO, &hint, out);
+        self.centred(&lay, bottom - 18.0, 10.0, LO(), &hint, out);
     }
 
     fn draw_recap(&self, lay: &Layout, recap: &RecapText, title: [f32; 4], out: &mut Vec<Sprite>) {
         let width = lay.panel.2 / lay.k;
         self.centred(lay, 34.0, 26.0, title, recap.title, out);
         if let Some(death) = &recap.death {
-            self.centred(lay, 64.0, 13.0, MD, death, out);
+            self.centred(lay, 64.0, 13.0, MD(), death, out);
         }
         let time = match self.setup.time {
             TimeOfDay::Dusk => "DAWN",
@@ -293,8 +295,8 @@ impl HuntView {
             TimeOfDay::Night => "NIGHT",
         };
         let stats = format!("{}  {time}   {}", recap.area, recap.stats);
-        self.centred(lay, 82.0, 11.0, LO, &stats, out);
-        self.fill(lay.at(12.0, 98.0, width - 24.0, 1.0), LINE, out);
+        self.centred(lay, 82.0, 11.0, LO(), &stats, out);
+        self.fill(lay.at(12.0, 98.0, width - 24.0, 1.0), LINE(), out);
         let first = self.flow.screens.dialog().map_or(0, |d| d.first_row(ROWS));
         let n = recap.rows.len();
         if let Some(heading) = recap.heading {
@@ -305,27 +307,27 @@ impl HuntView {
                 columns.push((TROPHY, "TROPHY"));
             }
             for ((x, w), name) in columns {
-                self.panel_text(lay, (x, 104.0), 11.0, w, FAINT, name, out);
+                self.panel_text(lay, (x, 104.0), 11.0, w, FAINT(), name, out);
             }
             if recap.points && n <= ROWS {
-                self.right(lay, 104.0, 11.0, FAINT, "POINTS", out);
+                self.right(lay, 104.0, 11.0, FAINT(), "POINTS", out);
             }
         }
         if n > ROWS {
             let shown = format!("{}-{} OF {n}", first + 1, first + ROWS);
-            self.right(lay, 104.0, 11.0, MD, &shown, out);
+            self.right(lay, 104.0, 11.0, MD(), &shown, out);
         }
         if let Some(empty) = recap.empty {
-            self.centred(lay, LIST_Y + 60.0, 13.0, MD, empty, out);
+            self.centred(lay, LIST_Y + 60.0, 13.0, MD(), empty, out);
         }
         for (i, row) in recap.rows.iter().skip(first).take(ROWS).enumerate() {
             self.draw_row(lay, LIST_Y + 4.0 + ROW_H * i as f32, row, out);
         }
         let end = LIST_Y + ROW_H * ROWS as f32 + 2.0;
-        self.fill(lay.at(12.0, end, width - 24.0, 1.0), LINE, out);
+        self.fill(lay.at(12.0, end, width - 24.0, 1.0), LINE(), out);
         for (i, line) in recap.totals.iter().enumerate().take(3) {
             let y = end + 8.0 + 15.0 * i as f32;
-            self.panel_text(lay, (ANIMAL.0, y), 13.0, width - 40.0, HI, line, out);
+            self.panel_text(lay, (ANIMAL.0, y), 13.0, width - 40.0, HI(), line, out);
         }
     }
 
@@ -354,7 +356,7 @@ impl HuntView {
         };
         let name = self.cut(12.0, ANIMAL.1 - tag_w, &row.animal);
         let name_w = self.hud.label_width(12.0, &name);
-        self.panel_text(lay, (ANIMAL.0, y), 12.0, ANIMAL.1, HI, &name, out);
+        self.panel_text(lay, (ANIMAL.0, y), 12.0, ANIMAL.1, HI(), &name, out);
         if !tags.is_empty() {
             let at = (ANIMAL.0 + name_w + 6.0, y + 2.0);
             self.panel_text(lay, at, 10.0, tag_w, AMBER, &tags, out);
@@ -364,10 +366,10 @@ impl HuntView {
             (RANGE, &row.range),
             (TROPHY, &row.trophy),
         ] {
-            self.panel_text(lay, (x, y), 12.0, w, MD, t, out);
+            self.panel_text(lay, (x, y), 12.0, w, MD(), t, out);
         }
         if !row.points.is_empty() {
-            self.right(lay, y, 12.0, HI, &row.points, out);
+            self.right(lay, y, 12.0, HI(), &row.points, out);
         }
     }
 

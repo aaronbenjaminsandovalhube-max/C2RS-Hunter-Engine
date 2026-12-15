@@ -89,8 +89,8 @@ impl Menu {
                 self.prep_button(out, pg.button(stage), ok, label, key("(SPACE)", "(A)"));
                 if let Some(n) = pg.side_button(stage) {
                     let hot = inside(self.cursor, n);
-                    self.term_box(out, n, if hot { PANEL } else { BG }, MD);
-                    let c = if hot { HI } else { WHITE };
+                    self.term_box(out, n, if hot { PANEL() } else { BG() }, MD());
+                    let c = if hot { HI() } else { WHITE };
                     self.button_label(out, n, "NEXT", key("(ENTER)", "(R)"), c);
                 }
             }
@@ -125,12 +125,12 @@ impl Menu {
         hint: &str,
     ) {
         let fill = match (ok, inside(self.cursor, b)) {
-            (false, _) => PANEL,
+            (false, _) => PANEL(),
             (true, true) => BUTTON_HI,
             (true, false) => BUTTON,
         };
-        self.term_box(out, b, fill, if ok { RED } else { LINE });
-        self.button_label(out, b, label, hint, if ok { WHITE } else { FAINT });
+        self.term_box(out, b, fill, if ok { RED } else { LINE() });
+        self.button_label(out, b, label, hint, if ok { WHITE } else { FAINT() });
     }
 
     /// A button's label, centred; its key under it in parentheses when

@@ -93,15 +93,20 @@ impl Menu {
                 let (dw, dh) = (pw * k, ph * k);
                 let px = x + (w - dw) / 2.0;
                 self.image(out, Some(id), (px, y, dw, dh));
-                self.term_box(out, (px - 1.0, y - 1.0, dw + 2.0, dh + 2.0), [0.0; 4], LINE);
+                self.term_box(
+                    out,
+                    (px - 1.0, y - 1.0, dw + 2.0, dh + 2.0),
+                    [0.0; 4],
+                    LINE(),
+                );
                 dh
             }
             _ => {
                 let h = max_h.min(120.0);
-                self.term_box(out, (x, y, w, h), [0.0, 0.0, 0.0, 0.3], FAINT);
+                self.term_box(out, (x, y, w, h), [0.0, 0.0, 0.0, 0.3], FAINT());
                 let s = "NO IMAGE ON FILE";
                 let tx = x + (w - self.text_width(SMALL, s)) / 2.0;
-                self.text(out, tx, y + h / 2.0 - 6.0, SMALL, FAINT, s);
+                self.text(out, tx, y + h / 2.0 - 6.0, SMALL, FAINT(), s);
                 h
             }
         }
@@ -160,21 +165,21 @@ impl Menu {
             let r = g.tab(i);
             let label = format!("{} {}", i + 1, index_label(tab));
             let on = tab == kind;
-            let line = if inside(self.cursor, r) { HI } else { LINE };
-            self.term_box(out, r, if on { MD } else { PANEL }, line);
+            let line = if inside(self.cursor, r) { HI() } else { LINE() };
+            self.term_box(out, r, if on { MD() } else { PANEL() }, line);
             let x = r.0 + (r.2 - self.text_width(PX, &label)) / 2.0;
             let y = self.row_text_y(r, PX, 6.0);
-            self.text(out, x, y, PX, if on { INV } else { MD }, &label);
+            self.text(out, x, y, PX, if on { INV() } else { MD() }, &label);
         }
         let list = g.index_list();
-        self.term_box(out, list, PANEL, LINE);
+        self.term_box(out, list, PANEL(), LINE());
         let focus = t.index_row();
         self.draw_index_bar(out, v);
         if let Some(a) = self.bar_focus() {
             let r = self.bar_rect(a);
-            self.term_box(out, r, [0.0; 4], HI);
+            self.term_box(out, r, [0.0; 4], HI());
             let inner = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - 4.0);
-            self.term_box(out, inner, [0.0; 4], HI);
+            self.term_box(out, inner, [0.0; 4], HI());
             let y = self.row_text_y(r, SMALL, 5.0);
             self.text(out, r.0 - 3.0, y, SMALL, AMBER, ">");
         }
@@ -195,10 +200,10 @@ impl Menu {
                 (what, n) => format!("{n} {what}"),
             };
             let (c, rc) = if at == focus {
-                self.fill(out, r, LO);
-                (INV, INV)
+                self.fill(out, r, LO());
+                (INV(), INV())
             } else {
-                (MD, LO)
+                (MD(), LO())
             };
             let rw = self.text_width(SMALL, &right);
             // An unlisted species found: marked, past the numbered list;
@@ -227,12 +232,12 @@ impl Menu {
                 "NOTHING ON FILE"
             };
             let y = g.index_row(0).1 + 4.0;
-            self.text(out, list.0 + 12.0, y, SMALL, LO, s);
+            self.text(out, list.0 + 12.0, y, SMALL, LO(), s);
             return;
         }
         // The focused item: its picture and the file's headline.
         let d = g.index_detail();
-        self.term_box(out, d, PANEL, LINE);
+        self.term_box(out, d, PANEL(), LINE());
         let Some((focus, it)) = items.get(focus).map(|(i, it)| (*i, it)) else {
             return;
         };
@@ -241,7 +246,7 @@ impl Menu {
         let pic = self.pic_of(v, kind, focus);
         let max_pic = self.sized(220.0, 160.0);
         y += self.term_picture(out, pic, (x, y, w, max_pic)) + self.sized(14.0, 8.0);
-        self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
+        self.term_text(out, x, y, PX, HI(), &it.name.to_uppercase(), w);
         y += 26.0;
         let price = if kind == Tab::Arms { "PRICE" } else { "PERMIT" };
         let permit = if t.guide_unknown(focus).is_some() {
@@ -261,8 +266,8 @@ impl Menu {
         let (what, n) = self.tally(t, kind, focus);
         lines.push((what, n.to_string()));
         for (label, value) in lines {
-            self.text(out, x, y, SMALL, LO, label);
-            self.text(out, x + self.value_x(), y, SMALL, MD, &value);
+            self.text(out, x, y, SMALL, LO(), label);
+            self.text(out, x + self.value_x(), y, SMALL, MD(), &value);
             y += self.sized(LINE_H, 22.0);
         }
         let open = if self.pad_used {
@@ -272,7 +277,7 @@ impl Menu {
         } else {
             "[ENTER] OPEN FILE"
         };
-        self.text(out, x, d.1 + d.3 - 26.0, SMALL, HI, open);
+        self.text(out, x, d.1 + d.3 - 26.0, SMALL, HI(), open);
     }
 
     /// The search box and the filter chips over the index's rows.
@@ -280,26 +285,26 @@ impl Menu {
         let t = &v.term;
         let g = self.geom();
         let f = t.index_filter();
-        let hot = |r: Rect| if inside(self.cursor, r) { HI } else { LINE };
+        let hot = |r: Rect| if inside(self.cursor, r) { HI() } else { LINE() };
         if t.index_search {
             let r = g.index_search();
             let typing = t.index_searching();
-            self.term_box(out, r, PANEL, if typing { HI } else { hot(r) });
+            self.term_box(out, r, PANEL(), if typing { HI() } else { hot(r) });
             let cursor = if typing && ((t.clock() * 2.0) as u32).is_multiple_of(2) {
                 "_"
             } else {
                 ""
             };
             let (text, c) = match (f.query.is_empty(), typing) {
-                (true, false) if self.pad_used => ("SEARCH".to_string(), FAINT),
-                (true, false) => ("SEARCH  [/]".to_string(), FAINT),
-                _ => (format!("> {}{cursor}", f.query.to_uppercase()), HI),
+                (true, false) if self.pad_used => ("SEARCH".to_string(), FAINT()),
+                (true, false) => ("SEARCH  [/]".to_string(), FAINT()),
+                _ => (format!("> {}{cursor}", f.query.to_uppercase()), HI()),
             };
             let y = self.row_text_y(r, SMALL, 5.0);
             self.term_text(out, r.0 + 6.0, y, SMALL, c, &text, r.2 - 12.0);
             let x = g.index_clear();
-            self.term_box(out, x, PANEL, hot(x));
-            let c = if f.active() { MD } else { FAINT };
+            self.term_box(out, x, PANEL(), hot(x));
+            let c = if f.active() { MD() } else { FAINT() };
             let (tx, ty) = (x.0 + self.sized(10.0, 20.0), self.row_text_y(x, SMALL, 5.0));
             self.text(out, tx, ty, SMALL, c, "X");
         }
@@ -317,13 +322,13 @@ impl Menu {
         ];
         for (i, (label, value, on)) in chips.iter().enumerate() {
             let r = g.index_chip(i);
-            self.term_box(out, r, if *on { MD } else { PANEL }, hot(r));
+            self.term_box(out, r, if *on { MD() } else { PANEL() }, hot(r));
             let s = if label.is_empty() {
                 value.clone()
             } else {
                 format!("{label}: {value}")
             };
-            let c = if *on { INV } else { MD };
+            let c = if *on { INV() } else { MD() };
             let y = self.row_text_y(r, SMALL, 5.0);
             self.term_text(out, r.0 + 6.0, y, SMALL, c, &s, r.2 - 12.0);
         }
@@ -332,19 +337,19 @@ impl Menu {
     /// The retrieval sequence: its log so far over a progress bar.
     pub(super) fn draw_term_retrieval(&self, out: &mut Vec<Sprite>, t: &Terminal) {
         let x = self.geom().l + 44.0;
-        self.text(out, x, 84.0, PX, HI, archive(t.file_kind()));
+        self.text(out, x, 84.0, PX, HI(), archive(t.file_kind()));
         let log = t.retrieve_log();
         for (i, l) in log.iter().take(t.retrieve_shown()).enumerate() {
-            let c = if i + 1 == log.len() { HI } else { MD };
+            let c = if i + 1 == log.len() { HI() } else { MD() };
             self.text(out, x, 130.0 + i as f32 * 28.0, PX, c, l);
         }
         let p = (t.clock() / c2_core::dhc::specimen::RETRIEVE_S).clamp(0.0, 1.0);
         let bar = (200.0, 400.0, 400.0, 14.0);
-        self.term_box(out, bar, PANEL, LINE);
+        self.term_box(out, bar, PANEL(), LINE());
         self.fill(
             out,
             (bar.0 + 2.0, bar.1 + 2.0, (bar.2 - 4.0) * p, bar.3 - 4.0),
-            HI,
+            HI(),
         );
     }
 }

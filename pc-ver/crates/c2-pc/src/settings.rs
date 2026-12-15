@@ -155,6 +155,9 @@ pub struct PcSettings {
     pub dhc_crt_layers: i32,
     /// The terminal's synthesized UI beeps (1 = on, the default).
     pub dhc_beeps: i32,
+    /// The terminal's colour theme: an index into `menu::palette::THEMES`
+    /// (0 green, the default).
+    pub dhc_theme: i32,
     /// The field manual's files show the animal's 3D model, turning,
     /// instead of its picture (1 = on; off by default, so slower machines
     /// draw nothing more than the menu).
@@ -253,6 +256,7 @@ impl Default for PcSettings {
             dhc_crt: 0,
             dhc_crt_layers: crate::menu::CRT_ALL_LAYERS,
             dhc_beeps: 1,
+            dhc_theme: 0,
             dhc_models: 0,
             dhc_advanced: 0,
             dhc_large_menu: 0,
@@ -389,6 +393,9 @@ impl PcSettings {
                 "dhc_terminal" => s.dhc_terminal = i32::from(v != 0),
                 "dhc_crt" => s.dhc_crt = i32::from(v != 0),
                 "dhc_beeps" => s.dhc_beeps = i32::from(v != 0),
+                "dhc_theme" => {
+                    s.dhc_theme = v.clamp(0, c2_core::dhc::theme::NAMES.len() as i32 - 1)
+                }
                 "dhc_models" => s.dhc_models = i32::from(v != 0),
                 "dhc_advanced" => s.dhc_advanced = i32::from(v != 0),
                 "dhc_large_menu" => s.dhc_large_menu = i32::from(v != 0),
@@ -461,7 +468,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -497,6 +504,7 @@ impl PcSettings {
             s.dhc_crt,
             s.dhc_crt_layers,
             s.dhc_beeps,
+            s.dhc_theme,
             s.dhc_models,
             s.dhc_advanced,
             s.modern_waves,
@@ -811,5 +819,14 @@ mod tests {
         assert_eq!(s.render_cells(74), HIGH_END_RENDER_CELLS);
         s.render = 0;
         assert_eq!(s.render_cells(74), 74);
+    }
+
+    #[test]
+    fn the_terminal_theme_round_trips_and_stays_in_range() {
+        assert_eq!(PcSettings::default().dhc_theme, 0);
+        let s = PcSettings::parse("dhc_theme = 3\n");
+        assert_eq!(s.dhc_theme, 3);
+        assert_eq!(PcSettings::parse(&s.to_text()).dhc_theme, 3);
+        assert_eq!(PcSettings::parse("dhc_theme = 99\n").dhc_theme, 4);
     }
 }

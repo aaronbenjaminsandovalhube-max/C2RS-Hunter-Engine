@@ -67,11 +67,36 @@ pub const TERMINAL: Theme = Theme {
 };
 
 impl Theme {
-    pub const fn pick(terminal: bool) -> &'static Theme {
+    /// The look for the menu: the original, or the terminal in colour
+    /// theme `color` (`c2_core::dhc::theme`).
+    pub fn pick(terminal: bool, color: i32) -> Theme {
         if terminal {
-            &TERMINAL
+            TERMINAL.themed(color)
         } else {
-            &LEGACY
+            LEGACY
+        }
+    }
+
+    /// This look with its green hues turned to theme `color`; the red and
+    /// the shadow stay.
+    pub fn themed(self, color: i32) -> Theme {
+        let t = |c: Rgba| {
+            let [r, g, b] = c2_core::dhc::theme::rotate_u8([c[0], c[1], c[2]], color);
+            [r, g, b, c[3]]
+        };
+        Theme {
+            bg: t(self.bg),
+            panel: t(self.panel),
+            edge: t(self.edge),
+            gold: t(self.gold),
+            text: t(self.text),
+            white: t(self.white),
+            dim: t(self.dim),
+            focus: t(self.focus),
+            well: t(self.well),
+            head_a: t(self.head_a),
+            head_b: t(self.head_b),
+            ..self
         }
     }
 }
@@ -82,8 +107,17 @@ mod tests {
 
     #[test]
     fn the_terminal_has_no_shadow_and_the_legacy_look_does() {
-        assert_eq!(Theme::pick(true).shadow[3], 0);
-        assert!(Theme::pick(false).shadow[3] > 0);
-        assert_ne!(Theme::pick(true).bg, Theme::pick(false).bg);
+        assert_eq!(Theme::pick(true, 0).shadow[3], 0);
+        assert!(Theme::pick(false, 0).shadow[3] > 0);
+        assert_ne!(Theme::pick(true, 0).bg, Theme::pick(false, 0).bg);
+    }
+
+    #[test]
+    fn a_colour_theme_turns_the_terminal_but_not_the_original_or_the_red() {
+        assert_eq!(Theme::pick(true, 0), TERMINAL);
+        let blue = Theme::pick(true, 4);
+        assert!(blue.text[2] > blue.text[1] && blue.text[2] > blue.text[0]);
+        assert_eq!(blue.red, TERMINAL.red);
+        assert_eq!(Theme::pick(false, 4), LEGACY);
     }
 }

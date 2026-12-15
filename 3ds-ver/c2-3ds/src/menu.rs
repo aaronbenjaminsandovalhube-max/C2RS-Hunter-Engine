@@ -125,14 +125,16 @@ const CLASSIC_LOOK: Look = Look {
     title: GOLD,
 };
 
-const TERMINAL_LOOK: Look = Look {
-    bg: crate::dhc_look::BG,
-    panel: crate::dhc_look::PANEL,
-    on: crate::dhc_look::LO,
-    label: crate::dhc_look::MD,
-    value: crate::dhc_look::HI,
-    title: crate::dhc_look::HI,
-};
+fn terminal_look() -> Look {
+    Look {
+        bg: crate::dhc_look::BG(),
+        panel: crate::dhc_look::PANEL(),
+        on: crate::dhc_look::LO(),
+        label: crate::dhc_look::MD(),
+        value: crate::dhc_look::HI(),
+        title: crate::dhc_look::HI(),
+    }
+}
 
 /// The colours of the hunt options page's top screen and its bar.
 #[derive(Clone, Copy)]
@@ -159,16 +161,18 @@ const CLASSIC_PAL: Pal = Pal {
     on: [60, 110, 60, 255],
 };
 
-const TERMINAL_PAL: Pal = Pal {
-    text: crate::dhc_look::MD,
-    gold: crate::dhc_look::AMBER,
-    panel: crate::dhc_look::PANEL,
-    white: crate::dhc_look::HI,
-    dim: crate::dhc_look::LO,
-    blue: [120, 180, 255, 255],
-    red: crate::dhc_look::RED,
-    on: crate::dhc_look::LO,
-};
+fn terminal_pal() -> Pal {
+    Pal {
+        text: crate::dhc_look::MD(),
+        gold: crate::dhc_look::AMBER,
+        panel: crate::dhc_look::PANEL(),
+        white: crate::dhc_look::HI(),
+        dim: crate::dhc_look::LO(),
+        blue: [120, 180, 255, 255],
+        red: crate::dhc_look::RED,
+        on: crate::dhc_look::LO(),
+    }
+}
 
 /// Roaming add-ons (no call), as the grid rim and the hunt map show them.
 const BLUE: Rgba = [120, 180, 255, 255];
@@ -1578,7 +1582,7 @@ impl Menu {
         if self.settings.dhc_terminal && self.step == Step::Settings {
             // The settings in the terminal's colours, on both screens.
             let mut c = std::mem::replace(&mut self.c, Canvas::new(None));
-            let look = &TERMINAL_LOOK;
+            let look = &terminal_look();
             gpu.begin_2d(None);
             c.rect([0.0, 0.0, TOP_W as f32, 240.0], look.bg);
             c.flush(gpu);
@@ -1662,8 +1666,8 @@ impl Menu {
 
     fn draw_bottom(&mut self, gpu: &mut Gpu) {
         let themed = self.settings.dhc_terminal && self.step == Step::Options;
-        let pal = if themed { TERMINAL_PAL } else { CLASSIC_PAL };
-        let bg = if themed { crate::dhc_look::BG } else { BG };
+        let pal = if themed { terminal_pal() } else { CLASSIC_PAL };
+        let bg = if themed { crate::dhc_look::BG() } else { BG };
         gpu.begin_2d(Some([bg[0], bg[1], bg[2]]));
         let left = self.remaining();
         let step = self.step;
@@ -1977,13 +1981,13 @@ impl Menu {
     fn draw_options(&self, c: &mut Canvas, gpu: &mut Gpu) {
         let s = self.settings;
         let themed = s.dhc_terminal;
-        let pal = if themed { TERMINAL_PAL } else { CLASSIC_PAL };
+        let pal = if themed { terminal_pal() } else { CLASSIC_PAL };
         let on_fill = if themed {
-            crate::dhc_look::LO
+            crate::dhc_look::LO()
         } else {
             [60, 110, 60, 255]
         };
-        let edge = crate::dhc_look::LINE;
+        let edge = crate::dhc_look::LINE();
         let boxed = |c: &mut Canvas, r: [f32; 4], fill: Rgba| {
             if themed {
                 crate::dhc_look::frame(c, r, fill, edge);
@@ -2101,10 +2105,10 @@ impl Menu {
         gpu.begin_2d(None);
         let mut c = std::mem::replace(&mut self.c, Canvas::new(None));
         let themed = self.settings.dhc_terminal && self.step == Step::Options;
-        let pal = if themed { TERMINAL_PAL } else { CLASSIC_PAL };
+        let pal = if themed { terminal_pal() } else { CLASSIC_PAL };
         if themed {
-            c.rect([0.0, 0.0, TOP_W as f32, 240.0], crate::dhc_look::BG);
-            c.rect([0.0, 15.0, TOP_W as f32, 1.0], crate::dhc_look::LINE);
+            c.rect([0.0, 0.0, TOP_W as f32, 240.0], crate::dhc_look::BG());
+            c.rect([0.0, 15.0, TOP_W as f32, 1.0], crate::dhc_look::LINE());
             c.flush(gpu);
         }
         if matches!(self.step, Step::Title | Step::Hunters) {

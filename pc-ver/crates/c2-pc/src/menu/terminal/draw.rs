@@ -75,15 +75,15 @@ impl Menu {
     /// A borderless panel: the Advanced DHC OS UI's panels sit on the
     /// terminal's background with no outline, so the stages read as one.
     pub(super) fn term_panel(&self, out: &mut Vec<Sprite>, r: Rect) {
-        self.fill(out, r, PANEL);
+        self.fill(out, r, PANEL());
     }
 
     /// Marks a focused row already filled: a frame and a `>` at its left,
     /// so the focus is not told by colour alone.
     pub(super) fn term_mark(&self, out: &mut Vec<Sprite>, r: Rect, y: f32, px: f32) {
         let inner = (r.0 + 1.0, r.1 + 1.0, r.2 - 2.0, r.3 - 2.0);
-        self.term_box(out, inner, [0.0; 4], INV);
-        self.text(out, r.0 + 4.0, y, px, INV, ">");
+        self.term_box(out, inner, [0.0; 4], INV());
+        self.text(out, r.0 + 4.0, y, px, INV(), ">");
     }
 
     /// Text clipped to `w` canvas units.
@@ -203,14 +203,14 @@ impl Menu {
     /// The background and the top bar: the corporation, the hunter.
     pub(super) fn term_frame(&self, out: &mut Vec<Sprite>) {
         let g = self.geom();
-        self.fill(out, self.cover(), BG);
+        self.fill(out, self.cover(), BG());
         // Over the Advanced UI's stages the compact Back button is at the
         // top left, and the stages' names take the rest of the line.
         if g.compact && self.prep_shown() {
-            self.fill(out, g.rule(34.0), LINE);
+            self.fill(out, g.rule(34.0), LINE());
             return;
         }
-        self.text(out, g.l, 12.0, PX, HI, "DINOHUNT CORP // DHC-OS");
+        self.text(out, g.l, 12.0, PX, HI(), "DINOHUNT CORP // DHC-OS");
         let who = self
             .me()
             .map(|p| format!("HUNTER: {}", p.player_name().to_uppercase()))
@@ -227,9 +227,9 @@ impl Menu {
                 Some(x + w)
             });
         if trail_end.is_none_or(|e| e + 16.0 < g.right() - w) {
-            self.text(out, g.right() - w, 14.0, SMALL, LO, &who);
+            self.text(out, g.right() - w, 14.0, SMALL, LO(), &who);
         }
-        self.fill(out, g.rule(34.0), LINE);
+        self.fill(out, g.rule(34.0), LINE());
     }
 
     /// The status bar (key hints left, `right` at the right), then the
@@ -241,12 +241,12 @@ impl Menu {
         // The Advanced UI's stages reach down to the normal bar.
         let bar = g.compact && !self.prep_shown();
         let y = if bar { g.status_y() } else { 568.0 };
-        self.fill(out, g.rule(y), LINE);
+        self.fill(out, g.rule(y), LINE());
         let w = self.text_width(SMALL, right);
         let hc = if !g.compact && inside(self.cursor, g.back()) {
-            HI
+            HI()
         } else {
-            LO
+            LO()
         };
         let (x, ty) = if bar {
             (g.l + if back { 148.0 } else { 0.0 }, 561.0)
@@ -261,7 +261,7 @@ impl Menu {
             let fit = self.whole_hints(hints, room);
             self.text(out, x, ty, SMALL, hc, &fit);
         }
-        self.text(out, g.right() - w, ty, SMALL, MD, right);
+        self.text(out, g.right() - w, ty, SMALL, MD(), right);
         if back {
             self.term_choice(out, self.back_rect(), "BACK", false, false);
         }
@@ -304,11 +304,11 @@ impl Menu {
         let shown = t.boot_shown();
         let x = self.geom().l + 24.0;
         for (i, l) in t.boot_lines.iter().take(shown).enumerate() {
-            let c = if i == 0 { HI } else { MD };
+            let c = if i == 0 { HI() } else { MD() };
             self.text(out, x, 64.0 + i as f32 * 24.0, PX, c, &format!("> {l}"));
         }
         if (t.clock() * 2.0) as i32 % 2 == 0 {
-            self.text(out, x, 64.0 + shown as f32 * 24.0, PX, HI, "_");
+            self.text(out, x, 64.0 + shown as f32 * 24.0, PX, HI(), "_");
         }
     }
 
@@ -316,7 +316,7 @@ impl Menu {
         let g = self.geom();
         let main_x = g.main_x();
         if !g.compact {
-            self.text(out, main_x, 76.0, PX, LO, "MAIN MENU");
+            self.text(out, main_x, 76.0, PX, LO(), "MAIN MENU");
         }
         let items = t.main_items();
         for (i, item) in items.iter().enumerate() {
@@ -324,35 +324,35 @@ impl Menu {
             let label = format!("[{}] {}", i + 1, t.main_label(*item));
             let y = self.row_text_y(r, PX, 8.0);
             if i == t.main_row {
-                self.fill(out, r, MD);
+                self.fill(out, r, MD());
                 self.term_mark(out, r, y, PX);
-                self.text(out, main_x, y, PX, INV, &label);
+                self.text(out, main_x, y, PX, INV(), &label);
             } else {
-                self.text(out, main_x, y, PX, MD, &label);
+                self.text(out, main_x, y, PX, MD(), &label);
             }
         }
         // The hunter's file and the corporate rules in force.
         let panel = g.file_panel();
-        self.term_box(out, panel, PANEL, LINE);
+        self.term_box(out, panel, PANEL(), LINE());
         let mut lines: Vec<(String, [f32; 4])> = Vec::new();
         if let Some(p) = self.me() {
             let rank = ["BEGINNER", "ADVANCED", "EXPERT"]
                 .get(p.rank.clamp(0, 2) as usize)
                 .copied()
                 .unwrap_or("");
-            lines.push((format!("HUNTER   {}", p.player_name().to_uppercase()), HI));
-            lines.push((format!("ACCOUNT  {} PTS", p.score), MD));
-            lines.push((format!("RANK     {rank}"), MD));
+            lines.push((format!("HUNTER   {}", p.player_name().to_uppercase()), HI()));
+            lines.push((format!("ACCOUNT  {} PTS", p.score), MD()));
+            lines.push((format!("RANK     {rank}"), MD()));
         }
-        lines.push((String::new(), MD));
+        lines.push((String::new(), MD()));
         match &t.rules.dhc {
             Some(d) => {
                 let islands = d.islands.iter().filter(|i| !i.is_open()).count();
                 lines.push(("RULES    RECIPE".into(), AMBER));
-                lines.push((format!("ISLANDS  {islands} RESTRICTED"), MD));
-                lines.push((format!("LICENCE  {} PTS", d.licence_cost), MD));
+                lines.push((format!("ISLANDS  {islands} RESTRICTED"), MD()));
+                lines.push((format!("LICENCE  {} PTS", d.licence_cost), MD()));
             }
-            None => lines.push(("RULES    STANDARD".into(), MD)),
+            None => lines.push(("RULES    STANDARD".into(), MD())),
         }
         let pitch = self.sized(22.0, 28.0);
         for (i, (l, c)) in lines.iter().enumerate() {
@@ -379,7 +379,7 @@ impl Menu {
             .iter()
             .enumerate()
         {
-            self.text(out, panel.0, below + i as f32 * pitch, SMALL, LO, l);
+            self.text(out, panel.0, below + i as f32 * pitch, SMALL, LO(), l);
         }
     }
 
@@ -387,18 +387,18 @@ impl Menu {
     fn draw_term_survival(&self, out: &mut Vec<Sprite>, t: &Terminal) {
         let g = self.geom();
         if !g.compact {
-            self.text(out, g.main_x(), 76.0, PX, LO, "SURVIVAL");
+            self.text(out, g.main_x(), 76.0, PX, LO(), "SURVIVAL");
         }
         for (i, label) in t.survival.iter().enumerate() {
             let r = g.main_row(i);
             let text = format!("[{}] {label}", i + 1);
             let y = self.row_text_y(r, PX, 8.0);
             if i == t.survival_row() {
-                self.fill(out, r, MD);
+                self.fill(out, r, MD());
                 self.term_mark(out, r, y, PX);
-                self.text(out, g.main_x(), y, PX, INV, &text);
+                self.text(out, g.main_x(), y, PX, INV(), &text);
             } else {
-                self.text(out, g.main_x(), y, PX, MD, &text);
+                self.text(out, g.main_x(), y, PX, MD(), &text);
             }
         }
     }
@@ -411,14 +411,14 @@ impl Menu {
         };
         self.term_frame(out);
         for (i, l) in log.iter().enumerate() {
-            self.text(out, 60.0, 120.0 + i as f32 * 28.0, PX, MD, l);
+            self.text(out, 60.0, 120.0 + i as f32 * 28.0, PX, MD(), l);
         }
         let bar = (200.0, 400.0, 400.0, 14.0);
-        self.term_box(out, bar, PANEL, LINE);
+        self.term_box(out, bar, PANEL(), LINE());
         self.fill(
             out,
             (bar.0 + 2.0, bar.1 + 2.0, bar.2 - 4.0, bar.3 - 4.0),
-            HI,
+            HI(),
         );
         self.term_status(out, "LOADING...", "");
     }
@@ -428,14 +428,14 @@ impl Menu {
         let p = t.deploy_progress();
         let shown = ((p * log.len() as f32).ceil() as usize).clamp(1, log.len());
         for (i, l) in log.iter().take(shown).enumerate() {
-            self.text(out, 60.0, 120.0 + i as f32 * 28.0, PX, MD, l);
+            self.text(out, 60.0, 120.0 + i as f32 * 28.0, PX, MD(), l);
         }
         let bar = (200.0, 400.0, 400.0, 14.0);
-        self.term_box(out, bar, PANEL, LINE);
+        self.term_box(out, bar, PANEL(), LINE());
         self.fill(
             out,
             (bar.0 + 2.0, bar.1 + 2.0, (bar.2 - 4.0) * p, bar.3 - 4.0),
-            HI,
+            HI(),
         );
     }
 
@@ -451,18 +451,18 @@ impl Menu {
             self.term_box(
                 out,
                 r,
-                if on { MD } else { PANEL },
-                if hover { HI } else { LINE },
+                if on { MD() } else { PANEL() },
+                if hover { HI() } else { LINE() },
             );
             let x = r.0 + (r.2 - self.text_width(PX, &label)) / 2.0;
             let y = self.row_text_y(r, PX, 6.0);
-            self.text(out, x, y, PX, if on { INV } else { MD }, &label);
+            self.text(out, x, y, PX, if on { INV() } else { MD() }, &label);
         }
         if t.hardcore && !g.compact {
             self.text(out, g.l + 544.0, 50.0, PX, AMBER, "HARDCORE HUNT");
         }
         // The list: [x] name ... price, or why it can't be picked.
-        self.term_box(out, list_r, PANEL, LINE);
+        self.term_box(out, list_r, PANEL(), LINE());
         let list = t.cat.list(t.tab);
         // What the area hides takes no row.
         let shown = t.listed(t.tab);
@@ -482,17 +482,17 @@ impl Menu {
                 (_, false) => "[ ]",
             };
             let (text_c, right) = if !allowed {
-                (FAINT, "RESTRICTED".to_string())
+                (FAINT(), "RESTRICTED".to_string())
             } else if !afford {
-                (FAINT, it.price.to_string())
+                (FAINT(), it.price.to_string())
             } else if picked {
-                (HI, it.price.to_string())
+                (HI(), it.price.to_string())
             } else {
-                (MD, it.price.to_string())
+                (MD(), it.price.to_string())
             };
             let (text_c, right_c) = if Some(i) == focus {
-                self.fill(out, r, LO);
-                (INV, INV)
+                self.fill(out, r, LO());
+                (INV(), INV())
             } else {
                 (text_c, if allowed && !afford { RED } else { text_c })
             };
@@ -518,7 +518,7 @@ impl Menu {
                 list_r.0 + 12.0,
                 list_r.1 + 12.0,
                 SMALL,
-                LO,
+                LO(),
                 "NOTHING ON FILE",
             );
         }
@@ -534,7 +534,7 @@ impl Menu {
     fn draw_term_detail(&self, out: &mut Vec<Sprite>, v: &TermView, focus: Option<usize>) {
         let t = &v.term;
         let detail = self.geom().detail();
-        self.term_box(out, detail, PANEL, LINE);
+        self.term_box(out, detail, PANEL(), LINE());
         let ti = t.tab.index();
         let Some((focus, &ci)) = focus.and_then(|f| Some((f, v.map[ti].get(f)?))) else {
             return;
@@ -546,10 +546,10 @@ impl Menu {
         y += self.term_picture(out, pic, (x, y, w, 190.0)) + 10.0;
         let it = &t.cat.list(t.tab)[focus];
         let status = item_status(t, focus);
-        self.term_text(out, x, y, PX, HI, &it.name.to_uppercase(), w);
+        self.term_text(out, x, y, PX, HI(), &it.name.to_uppercase(), w);
         let price = format!("{} PTS", it.price);
         let pw = self.text_width(SMALL, &price);
-        self.text(out, x + w - pw, y + 2.0, SMALL, MD, &price);
+        self.text(out, x + w - pw, y + 2.0, SMALL, MD(), &price);
         self.text(out, x, y + 20.0, SMALL, status.1, status.0);
         y += 42.0;
         let us = self.me().is_some_and(|s| s.options.sys != 0);
@@ -559,7 +559,7 @@ impl Menu {
             if y > detail.1 + detail.3 - 18.0 {
                 break;
             }
-            self.text(out, x, y, SMALL, LO, &l);
+            self.text(out, x, y, SMALL, LO(), &l);
             y += 15.0;
         }
     }
@@ -569,13 +569,13 @@ impl Menu {
         let (budget, meter) = (g.budget(), g.meter());
         let (time_r, tranq_r, observer_r, deploy_r) =
             (g.time(), g.tranq(), g.observer(), g.deploy());
-        self.term_box(out, budget, PANEL, LINE);
+        self.term_box(out, budget, PANEL(), LINE());
         let (score, spent, left) = (t.score, t.spent(), t.remaining());
         let line = format!("ACCOUNT {score}   PERMITS -{spent}   BALANCE {left}");
-        let c = if left < 0 { RED } else { MD };
+        let c = if left < 0 { RED } else { MD() };
         self.term_text(out, g.l + 12.0, 486.0, PX, c, &line, g.w - 24.0);
         // The budget meter: the share of the account spent.
-        self.term_box(out, meter, [0.0, 0.0, 0.0, 0.4], LINE);
+        self.term_box(out, meter, [0.0, 0.0, 0.0, 0.4], LINE());
         let share = if score > 0 {
             (spent as f32 / score as f32).clamp(0.0, 1.0)
         } else if spent > 0 {
@@ -588,7 +588,7 @@ impl Menu {
         } else if share > 0.85 {
             AMBER
         } else {
-            MD
+            MD()
         };
         self.fill(
             out,
@@ -606,10 +606,14 @@ impl Menu {
         } else {
             format!("EARNINGS x{k:.2}")
         };
-        let ec = if k < 1.0 { AMBER } else { MD };
+        let ec = if k < 1.0 { AMBER } else { MD() };
         self.text(out, meter.0 + meter.2 + 12.0, meter.1, SMALL, ec, &earn);
         let time = format!("TIME: {}  [T]", TIMES[t.time.min(2)]);
-        let tc = if inside(self.cursor, time_r) { HI } else { MD };
+        let tc = if inside(self.cursor, time_r) {
+            HI()
+        } else {
+            MD()
+        };
         self.text(out, time_r.0 + 4.0, time_r.1 + 3.0, SMALL, tc, &time);
         for (r, label, on) in [
             (tranq_r, "TRANQ", t.tranq),
@@ -622,11 +626,11 @@ impl Menu {
                 if key == "T" { "Q" } else { "O" }
             );
             let c = if inside(self.cursor, r) {
-                HI
+                HI()
             } else if on {
                 AMBER
             } else {
-                MD
+                MD()
             };
             self.text(out, r.0 + 4.0, r.1 + 3.0, SMALL, c, &text);
         }
@@ -643,9 +647,9 @@ impl Menu {
         let ready = t.deploy_problem().is_none();
         let hover = inside(self.cursor, deploy_r);
         let (fill, line, tc) = match (ready, hover) {
-            (true, true) => (HI, HI, INV),
-            (true, false) => (MD, HI, INV),
-            (false, _) => (PANEL, LINE, FAINT),
+            (true, true) => (HI(), HI(), INV()),
+            (true, false) => (MD(), HI(), INV()),
+            (false, _) => (PANEL(), LINE(), FAINT()),
         };
         self.term_box(out, deploy_r, fill, line);
         let label = "[F] DEPLOY";
@@ -659,10 +663,10 @@ pub(super) fn item_status(t: &Terminal, focus: usize) -> (&'static str, [f32; 4]
     if !t.allowed(t.tab, focus) {
         ("RESTRICTED ON THIS ISLAND", AMBER)
     } else if t.picked(t.tab, focus) {
-        ("ISSUED", HI)
+        ("ISSUED", HI())
     } else if !t.affordable(t.tab, focus) {
         ("INSUFFICIENT FUNDS", RED)
     } else {
-        ("AVAILABLE", MD)
+        ("AVAILABLE", MD())
     }
 }

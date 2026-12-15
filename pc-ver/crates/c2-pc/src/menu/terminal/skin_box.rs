@@ -117,10 +117,10 @@ impl Menu {
         let found = slots.iter().flatten().count();
         let r = self.skin_button();
         let hot = inside(self.cursor, r);
-        self.term_box(out, r, if hot { LO } else { [0.0, 0.0, 0.0, 0.3] }, MD);
+        self.term_box(out, r, if hot { LO() } else { [0.0, 0.0, 0.0, 0.3] }, MD());
         let label = format!("VIEW SKINS  {found}/{}", slots.len());
         let w = self.text_width(SMALL, &label);
-        let c = if hot { INV } else { HI };
+        let c = if hot { INV() } else { HI() };
         self.text(
             out,
             r.0 + (r.2 - w) / 2.0,
@@ -137,15 +137,15 @@ impl Menu {
         let d = self.geom().file_text();
         let slots = t.file_slots();
         let focus = t.skin_picker();
-        self.term_box(out, d, PANEL, LINE);
+        self.term_box(out, d, PANEL(), LINE());
         let found = slots.iter().flatten().count();
         let head = format!("SKINS  {found}/{} FOUND", slots.len());
-        self.text(out, d.0 + 10.0, d.1 + 10.0, SMALL, HI, &head);
+        self.text(out, d.0 + 10.0, d.1 + 10.0, SMALL, HI(), &head);
         let c = self.skin_close();
         let hot = inside(self.cursor, c);
-        self.term_box(out, c, if hot { LO } else { [0.0; 4] }, MD);
+        self.term_box(out, c, if hot { LO() } else { [0.0; 4] }, MD());
         let w = self.text_width(SMALL, "CLOSE");
-        let ink = if hot { INV } else { HI };
+        let ink = if hot { INV() } else { HI() };
         let y = self.row_text_y(c, SMALL, 6.0);
         self.text(out, c.0 + (c.2 - w) / 2.0, y, SMALL, ink, "CLOSE");
         let (tw, _) = self.skin_tile_size();
@@ -156,7 +156,7 @@ impl Menu {
             };
             let shown = slot.is_some() && *slot == t.file_skin();
             if focus == Some(i) {
-                self.fill(out, r, [0.17, 0.58, 0.34, 0.35]);
+                self.fill(out, r, alpha(LO(), 0.35));
             }
             let pic = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, pic_h - 2.0);
             self.fill(out, pic, [0.0, 0.0, 0.0, 0.5]);
@@ -177,7 +177,7 @@ impl Menu {
                         pic.0 + (pic.2 - w) / 2.0,
                         pic.1 + (pic.3 - 34.0) / 2.0,
                         34.0,
-                        LO,
+                        LO(),
                         "?",
                     );
                     "???".to_string()
@@ -185,8 +185,8 @@ impl Menu {
             };
             let line = match (focus == Some(i), shown) {
                 (true, _) => AMBER,
-                (_, true) => HI,
-                _ => LINE,
+                (_, true) => HI(),
+                _ => LINE(),
             };
             self.term_box(out, r, [0.0; 4], line);
             if focus == Some(i) {
@@ -197,7 +197,7 @@ impl Menu {
                     line,
                 );
             }
-            let ink = if slot.is_some() { MD } else { LO };
+            let ink = if slot.is_some() { MD() } else { LO() };
             self.term_text(
                 out,
                 r.0 + 4.0,
@@ -215,7 +215,7 @@ impl Menu {
                 d.0 + d.2 - 24.0,
                 d.1 + d.3 - self.skin_detail() - 14.0,
                 SMALL,
-                LO,
+                LO(),
                 "v",
             );
         }
@@ -225,7 +225,7 @@ impl Menu {
                 d.0 + d.2 - 24.0,
                 d.1 + self.skin_head() - 2.0,
                 SMALL,
-                LO,
+                LO(),
                 "^",
             );
         }
@@ -233,7 +233,7 @@ impl Menu {
         self.fill(
             out,
             (d.0 + 8.0, d.1 + d.3 - self.skin_detail(), d.2 - 16.0, 1.0),
-            LINE,
+            LINE(),
         );
         let (line1, line2) = match focus.and_then(|i| slots.get(i)) {
             Some(Some(k)) => {
@@ -258,9 +258,9 @@ impl Menu {
             ),
         };
         let y = d.1 + d.3 - self.skin_detail() + self.sized(4.0, 2.0);
-        self.term_text(out, d.0 + 10.0, y, SMALL, HI, &line1, d.2 - 20.0);
+        self.term_text(out, d.0 + 10.0, y, SMALL, HI(), &line1, d.2 - 20.0);
         let y = y + self.sized(15.0, 22.0);
-        self.term_text(out, d.0 + 10.0, y, SMALL, LO, line2, d.2 - 20.0);
+        self.term_text(out, d.0 + 10.0, y, SMALL, LO(), line2, d.2 - 20.0);
     }
 
     /// Draws up to [`PICS_PER_FRAME`] of the open box's skin pictures not

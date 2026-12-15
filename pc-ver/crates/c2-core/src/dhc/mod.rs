@@ -29,6 +29,7 @@ pub mod senses;
 pub mod specimen;
 pub mod survey;
 pub mod terminal;
+pub mod theme;
 pub mod wild;
 pub mod wild_class;
 

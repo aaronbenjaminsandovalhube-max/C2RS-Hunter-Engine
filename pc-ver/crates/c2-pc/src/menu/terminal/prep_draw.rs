@@ -376,7 +376,7 @@ impl Menu {
         // carousel sideways, the equipment up from below, the survey
         // down from above as the last one goes up.
         self.term_panel(out, pg.carousel);
-        self.fill(out, pg.info, BG);
+        self.fill(out, pg.info, BG());
         self.term_panel(out, pg.info);
         for (stage, d) in prep.shown() {
             // One goes before the other comes: each is only there for
@@ -480,16 +480,16 @@ impl Menu {
         for (i, &(s, label, x, w)) in trail.iter().enumerate() {
             let hover = inside(self.cursor, (x - 4.0, 6.0, w + 8.0, 26.0));
             let c = if s == prep.stage {
-                HI
+                HI()
             } else if hover {
-                MD
+                MD()
             } else {
-                FAINT
+                FAINT()
             };
             self.text(out, x, 14.0, SMALL, c, label);
             if i + 1 < trail.len() {
                 let ax = x + w + 8.0;
-                self.text(out, ax, 14.0, SMALL, FAINT, ">");
+                self.text(out, ax, 14.0, SMALL, FAINT(), ">");
             }
         }
         let total = format!("TOTAL POINTS: {}", t.score);
@@ -559,7 +559,7 @@ impl Menu {
             x - self.text_width(SMALL, &head) / 2.0,
             c.1 + 12.0,
             SMALL,
-            LO,
+            LO(),
             &head,
         );
         if n == 0 {
@@ -569,7 +569,7 @@ impl Menu {
                 x - self.text_width(SMALL, s) / 2.0,
                 c.1 + c.3 / 2.0,
                 SMALL,
-                LO,
+                LO(),
                 s,
             );
             self.prep_motion(out, start, (d * c.2, 0.0), 1.0 - d.abs(), c);
@@ -603,12 +603,12 @@ impl Menu {
                     Stage::Dinos => "ADDED TO YOUR HUNT",
                     _ => "ADDED TO YOUR LOADOUT",
                 },
-                HI,
+                HI(),
             )
         } else if v.previews_building(stage, h) {
-            ("RENDERING SURVEY...", LO)
+            ("RENDERING SURVEY...", LO())
         } else {
-            ("", LO)
+            ("", LO())
         };
         self.text(
             out,
@@ -619,7 +619,7 @@ impl Menu {
             tag.0,
         );
         for (r, label) in [(pg.prev(), "<"), (pg.next(), ">")] {
-            let c = if inside(self.cursor, r) { HI } else { MD };
+            let c = if inside(self.cursor, r) { HI() } else { MD() };
             self.text(
                 out,
                 r.0 + (r.2 - self.text_width(PX, label)) / 2.0,
@@ -668,7 +668,7 @@ impl Menu {
     /// before each dinosaur and gun takes it out of the hunt.
     fn prep_record(&self, out: &mut Vec<Sprite>, v: &TermView, r: Rect) {
         let t = &v.term;
-        self.fill(out, r, BG);
+        self.fill(out, r, BG());
         self.term_panel(out, r);
         let (x, w) = (r.0 + 10.0, r.2 - 20.0);
         let head = if self.ui.finger {
@@ -676,7 +676,7 @@ impl Menu {
         } else {
             "LOADOUT RECORD"
         };
-        self.text(out, x, r.1 + 8.0, SMALL, LO, head);
+        self.text(out, x, r.1 + 8.0, SMALL, LO(), head);
         let world = record_world(v);
         for line in record_lines(t, r, world.as_ref()) {
             match line.kind {
@@ -685,10 +685,10 @@ impl Menu {
                         self.term_text(out, x, line.y, SMALL, *c, name, w);
                     }
                 }
-                Line::Rule => self.fill(out, (x, line.y, w, 1.0), LINE),
-                Line::Head(h) => self.text(out, x, line.y, SMALL, LO, h),
-                Line::Pending => self.text(out, x, line.y, SMALL, FAINT, "Pending"),
-                Line::More(n) => self.text(out, x, line.y, SMALL, LO, &format!("+{n} MORE")),
+                Line::Rule => self.fill(out, (x, line.y, w, 1.0), LINE()),
+                Line::Head(h) => self.text(out, x, line.y, SMALL, LO(), h),
+                Line::Pending => self.text(out, x, line.y, SMALL, FAINT(), "Pending"),
+                Line::More(n) => self.text(out, x, line.y, SMALL, LO(), &format!("+{n} MORE")),
                 Line::Name(tab, i, colour) => {
                     let (mut tx, mut tw) = (x, w);
                     if removable(tab) {
@@ -757,7 +757,7 @@ fn record_world(v: &TermView) -> Option<(String, [f32; 4])> {
     }
     Some(match v.prep.world.and_then(|w| groups.get(w)) {
         Some(g) => (g.name.clone(), world_colour(g.color, 1.0)),
-        None => ("Pending".into(), FAINT),
+        None => ("Pending".into(), FAINT()),
     })
 }
 
@@ -792,7 +792,7 @@ fn record_lines(t: &Terminal, r: Rect, world: Option<&(String, [f32; 4])>) -> Ve
         ("MAP", Tab::Area, WHITE),
         ("DINOSAURS", Tab::Targets, BLUE),
         ("GUNS", Tab::Arms, WHITE),
-        ("EQUIPMENT", Tab::Gear, MD),
+        ("EQUIPMENT", Tab::Gear, MD()),
     ];
     let bottom = r.1 + r.3 - 8.0;
     for (k, (head, tab, colour)) in sections.into_iter().enumerate() {

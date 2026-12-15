@@ -74,14 +74,14 @@ impl Menu {
         let list = &t.cat.equipment;
         let h = v.prep.highlight(t, Stage::Gear);
         let head = format!("EQUIPMENT  {}/{}", (h + 1).min(list.len()), list.len());
-        self.text(out, c.0 + 12.0, c.1 + 10.0, SMALL, LO, &head);
+        self.text(out, c.0 + 12.0, c.1 + 10.0, SMALL, LO(), &head);
         if list.is_empty() {
             self.text(
                 out,
                 c.0 + 12.0,
                 c.1 + HEAD + 8.0,
                 SMALL,
-                LO,
+                LO(),
                 "NOTHING ON FILE",
             );
         }
@@ -95,14 +95,14 @@ impl Menu {
             );
             let focus = k == h;
             if focus {
-                self.fill(out, r, LO);
+                self.fill(out, r, LO());
             }
             let (text_c, price_c) = match (focus, allowed, afford) {
-                (true, _, _) => (INV, INV),
-                (_, false, _) => (FAINT, FAINT),
-                (_, _, false) => (FAINT, RED),
-                _ if picked => (HI, HI),
-                _ => (WHITE, MD),
+                (true, _, _) => (INV(), INV()),
+                (_, false, _) => (FAINT(), FAINT()),
+                (_, _, false) => (FAINT(), RED),
+                _ if picked => (HI(), HI()),
+                _ => (WHITE, MD()),
             };
             let right = if allowed {
                 it.price.to_string()
@@ -142,10 +142,10 @@ impl Menu {
             self.term_box(
                 out,
                 r,
-                if hot { PANEL } else { BG },
-                if hot { HI } else { LINE },
+                if hot { PANEL() } else { BG() },
+                if hot { HI() } else { LINE() },
             );
-            self.button_label(out, r, label, hint, if hot { HI } else { MD });
+            self.button_label(out, r, label, hint, if hot { HI() } else { MD() });
         }
     }
 
@@ -163,7 +163,7 @@ impl Menu {
             "TOTAL SCORE MULTIPLIER",
         );
         let (colour, note) = if k > 1.0001 {
-            (HI, "BONUS SCORE")
+            (HI(), "BONUS SCORE")
         } else if k < 0.9999 {
             (AMBER, "REDUCED SCORE")
         } else {

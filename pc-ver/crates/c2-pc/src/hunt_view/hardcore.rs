@@ -35,7 +35,9 @@ impl HuntView {
                         self.hunt.map_mode = false;
                         self.map_cursor = None;
                         self.prev_cam = self.hunt.camera().0;
-                        self.message = Some(("The hunt begins. G calls the ship".into(), 4.0));
+                        let key = keys::name(self.setup.pc.ship_key);
+                        self.message =
+                            Some((format!("The hunt begins. {key} calls the ship"), 4.0));
                     }
                     Ok(()) => {}
                     Err(e) => self.message = Some((e, 3.0)),
@@ -46,7 +48,7 @@ impl HuntView {
         if self.hunt.death.is_some() {
             return;
         }
-        if input.pressed(KeyCode::KeyG) && !self.key_bound(71) {
+        if self.tap_vk(input, self.setup.pc.ship_key) {
             let mut ev = Vec::new();
             if let Err(e) = self.hunt.call_ship(&mut ev) {
                 self.message = Some((e, 2.5));
@@ -55,7 +57,7 @@ impl HuntView {
         }
         // F is the dialect weapons' rack; with the knife out there is
         // nothing to rack.
-        if input.pressed(KeyCode::KeyF) && self.hunt.knife_ready() {
+        if self.tap_vk(input, self.setup.pc.dodge_key) && self.hunt.knife_ready() {
             let dir = if hin.controls.strafe_left { -1.0 } else { 1.0 };
             self.hunt.dodge(dir);
         }
@@ -129,8 +131,11 @@ impl HuntView {
         };
         // (DHC OS says so in its field menu.)
         if !self.dhc() && self.hunt.show_exit() && self.hunt.exit_forfeits() {
-            let t = "Leaving without the ship forfeits this hunt: trophies and points are lost";
+            let key = keys::name(self.setup.pc.ship_key);
+            let t = "Leaving this way forfeits the hunt: trophies and points are lost";
+            let u = format!("Extract through the green ring ({key}) to keep them");
             centred(out, sh * 0.25, px, [1.0, 0.4, 0.3, 1.0], t);
+            centred(out, sh * 0.25 + px * 1.6, px, [1.0, 0.4, 0.3, 1.0], &u);
         }
         // (Hidden HUD: only the warning above, which belongs to the prompt.)
         if self.hunt.death.is_some() || h.deploy.is_some() || self.hud_hidden() {
@@ -150,6 +155,21 @@ impl HuntView {
         };
         if let Some((t, c)) = ship {
             centred(out, sh * 0.08, px * 1.5, c, &t);
+        }
+        // In the green ring with the ship ready to be called.
+        if h.pickup == Pickup::Idle
+            && self.hunt.in_pickup_zone()
+            && self.hunt.health > 0
+            && !self.hunt.show_exit()
+        {
+            let key = keys::name(self.setup.pc.ship_key);
+            centred(
+                out,
+                sh * 0.14,
+                px * 1.5,
+                GREEN,
+                &format!("Press {key} to escape"),
+            );
         }
         if !self.hunt.map_mode {
             self.draw_beacons(screen, px, out);
@@ -245,7 +265,7 @@ impl HuntView {
             .hardcore_rules()
             .is_some_and(|r| r.knife_dodge)
             .then(|| match k.dodge_cooldown {
-                0 => "F: dodge".to_string(),
+                0 => format!("{}: dodge", keys::name(self.setup.pc.dodge_key)),
                 ms => format!("Dodge in {}s", (ms + 999) / 1000),
             });
         let t = match dodge {

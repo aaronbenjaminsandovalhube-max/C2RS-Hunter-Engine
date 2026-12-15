@@ -184,10 +184,13 @@ pub(super) fn rows(
             OptTab::Controls => {
                 let cols = g.opt_cols();
                 let c = cols[0];
+                // Closer together as more keys are listed, so all of them
+                // end above the help line.
+                let row = (456.0 / action_count() as f32).floor().min(ROW);
                 keys.enumerate()
                     .map(|(i, item)| Placed {
                         item,
-                        rect: Some((c.0, c.1 + i as f32 * ROW, c.2, ROW)),
+                        rect: Some((c.0, c.1 + i as f32 * row, c.2, row)),
                     })
                     .chain(stack(&pointer_rows(pc, classic, in_hunt), cols[1]))
                     .collect()

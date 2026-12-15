@@ -380,7 +380,9 @@ impl HuntView {
             fire,
             // The Modder's Edition's weapons (keys of their own here: the
             // dialect shares Look up, Strafe and Turn right).
-            reload: self.pending.reload || input.held(KeyCode::KeyR) || pad.held(Pad::Reload),
+            reload: self.pending.reload
+                || keys::held(input, self.setup.pc.reload_key)
+                || pad.held(Pad::Reload),
             rack: input.held(KeyCode::KeyF) || pad.held(Pad::Rack),
             switch_mode: input.held(KeyCode::KeyV) || self.pending.switch_mode,
             zoom_in: input.held(KeyCode::Equal) || input.held(KeyCode::NumpadAdd),
@@ -518,7 +520,7 @@ impl HuntView {
         if pressed(k.binoculars) || pad.pressed(Pad::Binoculars) {
             self.pending.toggle_binoculars = true;
         }
-        if input.pressed(KeyCode::Tab) || pad.pressed(Pad::Map) {
+        if self.tap_vk(input, self.setup.pc.map_key) || pad.pressed(Pad::Map) {
             self.pending.toggle_map = true;
         }
         if pressed(k.call) {

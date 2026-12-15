@@ -234,23 +234,36 @@ pub(super) enum Slot {
 }
 
 /// How many of `ACTIONS` this build lists: the last ones are the PC
-/// keyboard's, so the Android build leaves them out.
+/// keyboard's, so the Android build leaves them out; the dodge's, the
+/// last, is listed only when the instance enables the knife.
 pub(super) fn action_count() -> usize {
+    count_with(crate::instance_rules::get().hunt.knife)
+}
+
+fn count_with(knife: bool) -> usize {
     if cfg!(target_os = "android") {
         ACTIONS.len() - PC_ONLY_KEYS
-    } else {
+    } else if knife {
         ACTIONS.len()
+    } else {
+        ACTIONS.len() - 1
     }
 }
 
-/// A key row's height on the original screen (all of them, and the mouse
-/// rows, fit the keys panel).
-const KEY_ROW: f32 = 17.0;
+/// The room under the key rows on the original screen: the mouse rows and
+/// a gap.
+const KEYS_TAIL: f32 = 12.0 + 3.0 * OPT_ROW;
+
+/// A key row's height on the original screen: 17 at most, less as more
+/// rows are listed so all of them and the mouse rows fit the keys panel.
+fn key_row() -> f32 {
+    ((KEYS_PANEL.3 - KEYS_TAIL) / action_count() as f32).clamp(14.0, 17.0)
+}
 
 /// The trailing `ACTIONS` rows kept in `PcSettings`.
-const PC_ONLY_KEYS: usize = 5;
+const PC_ONLY_KEYS: usize = 9;
 
-pub(super) const ACTIONS: [(&str, Slot); 22] = [
+pub(super) const ACTIONS: [(&str, Slot); 26] = [
     ("Forward", Slot::Key(|k| &mut k.forward)),
     ("Backward", Slot::Key(|k| &mut k.backward)),
     ("Look up", Slot::Key(|k| &mut k.up)),
@@ -287,6 +300,20 @@ pub(super) const ACTIONS: [(&str, Slot); 22] = [
     (
         "Fly (observer)",
         Slot::Pc(|p| &mut p.fly_key, |d| d.fly_key),
+    ),
+    (
+        "Reload / Rack",
+        Slot::Pc(|p| &mut p.reload_key, |d| d.reload_key),
+    ),
+    ("Map", Slot::Pc(|p| &mut p.map_key, |d| d.map_key)),
+    (
+        "Call ship / Escape",
+        Slot::Pc(|p| &mut p.ship_key, |d| d.ship_key),
+    ),
+    // Last: listed only when the instance enables the knife.
+    (
+        "Dodge (knife)",
+        Slot::Pc(|p| &mut p.dodge_key, |d| d.dodge_key),
     ),
 ];
 
@@ -343,7 +370,7 @@ impl Menu {
             };
             out.extend(option_scroll::visible_rows(opts, panel, first));
         }
-        let y0 = KEYS_PANEL.1 + action_count() as f32 * KEY_ROW + 12.0;
+        let y0 = KEYS_PANEL.1 + action_count() as f32 * key_row() + 12.0;
         for (i, o) in MOUSE_OPTS.iter().enumerate() {
             out.push((
                 *o,
@@ -362,8 +389,8 @@ impl Menu {
         }
         (0..action_count())
             .map(|i| {
-                let y = KEYS_PANEL.1 + i as f32 * KEY_ROW;
-                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, KEY_ROW))
+                let y = KEYS_PANEL.1 + i as f32 * key_row();
+                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, key_row()))
             })
             .collect()
     }
@@ -617,6 +644,24 @@ impl Menu {
                 value_c
             };
             self.text(out, r.0 + 170.0, y + 4.0, 12.0, kc, &key);
+        }
+    }
+}
+
+#[cfg(test)]
+mod key_panel_tests {
+    use super::*;
+
+    /// Every listed key row and the mouse rows stay inside the panel, in
+    /// both counts (the dodge's row shown or not).
+    #[test]
+    fn the_keys_panel_holds_every_row() {
+        for knife in [false, true] {
+            let n = count_with(knife);
+            let row = ((KEYS_PANEL.3 - KEYS_TAIL) / n as f32).clamp(14.0, 17.0);
+            let end = n as f32 * row + KEYS_TAIL;
+            assert!(end <= KEYS_PANEL.3 + 0.01, "knife {knife}: {end}");
+            assert!(row >= 14.0);
         }
     }
 }

@@ -64,6 +64,7 @@ mod species_identity_tests;
 #[cfg(test)]
 mod species_menu_tests;
 mod species_play;
+mod stamp;
 mod survival_setup;
 pub mod synthetic;
 #[cfg(test)]

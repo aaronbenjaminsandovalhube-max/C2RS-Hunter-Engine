@@ -643,7 +643,7 @@ impl HuntView {
                 self.kill = None;
             }
         }
-        if let Some((_, t)) = &mut self.kill_plaque {
+        if let Some((_, t, _)) = &mut self.kill_plaque {
             *t -= dt;
             if *t <= 0.0 {
                 self.kill_plaque = None;

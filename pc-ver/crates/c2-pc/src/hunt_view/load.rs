@@ -132,6 +132,14 @@ impl HuntView {
                 "TROPHY_G.TGA"
             },
         );
+        let stamp_img = {
+            let ink = std::env::var("C2_STAMP_INK")
+                .ok()
+                .and_then(|n| crate::stamp::INKS.iter().find(|i| i.0 == n).map(|i| i.1))
+                .unwrap_or(crate::stamp::INK);
+            let (w, h, px) = crate::stamp::render(ink);
+            Some(hud.add_image_filtered(gpu, w, h, &px, true))
+        };
         let trophy_exit_img = menu_pic(&mut hud, gpu, &huntdat, "TROPHY_E.TGA");
         let pause_img = menu_pic(&mut hud, gpu, &huntdat, "PAUSE.TGA");
         let (map_img, map_at) = map_picture(gpu, &mut hud, &huntdat, &view, kit.as_ref());
@@ -222,6 +230,7 @@ impl HuntView {
             message: None,
             kill: None,
             kill_plaque: None,
+            stamp_img,
             ask: None,
             picker: None,
             picker_kind: Pick::Weapon,

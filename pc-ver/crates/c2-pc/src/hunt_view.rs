@@ -223,7 +223,9 @@ pub struct HuntView {
     kill: Option<(String, i32, f32, bool, f32, u8)>,
     /// The plaque of a kill that left no trophy (tranquilized, no stand),
     /// with the seconds left, for the plaque setting.
-    kill_plaque: Option<(c2_formats::sav::TrophyItem, f32)>,
+    kill_plaque: Option<(c2_formats::sav::TrophyItem, f32, bool)>,
+    /// The "Tranquilized" stamp's picture (`stamp`).
+    stamp_img: Option<usize>,
     /// The trophy room's question waiting for Y / N.
     ask: Option<Ask>,
     /// The weapon-pick screen (PC only): open with the highlighted row.

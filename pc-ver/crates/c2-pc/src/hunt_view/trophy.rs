@@ -218,7 +218,7 @@ impl HuntView {
             }
             return None;
         }
-        self.kill_plaque.as_ref().map(|(b, _)| *b)
+        self.kill_plaque.as_ref().map(|(b, ..)| *b)
     }
 
     /// A trophy's plaque: its lines of label and value.
@@ -331,6 +331,28 @@ impl HuntView {
             let lines = self.plaque_lines(&item);
             k.plaque(&self.hud, screen, self.hunt.opts.trophy, &lines, out);
         }
+        self.draw_stamp(out);
+    }
+
+    /// The red "Tranquilized" stamp across a tranquilized kill's plaque.
+    fn draw_stamp(&self, out: &mut Vec<Sprite>) {
+        let (Some(id), Some([x, y, w, h]), true) = (
+            self.stamp_img,
+            self.hunt_plaque_rect(),
+            self.plaque_stamped(),
+        ) else {
+            return;
+        };
+        let Some(im) = self.hud.image(id) else {
+            return;
+        };
+        let sw = w * 0.85;
+        let sh = sw * im.h as f32 / im.w as f32;
+        out.push(Sprite {
+            size: Some([sw, sh]),
+            color: [1.0, 1.0, 1.0, 0.45],
+            ..Sprite::new(id, x + (w - sw) / 2.0, y + (h - sh) / 2.0, 1.0)
+        });
     }
 
     /// The trophy room's question over its buttons.

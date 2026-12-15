@@ -322,6 +322,8 @@ replaces another file; each folder keeps the 10 newest complete ones.
   hunt. **Trophy plaque** (default): the trophy's record for 20 s, also for a tranquilized kill that keeps no
   trophy. **Kill notice**: points, range and how, for 6 s, for every kill. **None**: nothing. **C** (when not bound
   to a hunt action) or a tap on a card clears it at once. The trophy room's plaque is unaffected.
+  A tranquilized kill's plaque carries a tilted, semi-transparent "TRANQUILIZED" stamp; **Disable tranq notice**
+  (`no_tranq_stamp`) leaves it off.
 - **Advanced binoculars** (Equipment, 40 points, not in the original): while looking through the
   binoculars, each living huntable animal has a green outline, red while it is after you (an
   alerted or hunting carnivore, or a charging Chasmosaurus). Kills score 40% less. Desktop-only for

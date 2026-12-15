@@ -32,6 +32,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Kill confirmation" => {
             "What a kill shows in a hunt: nothing, the kill notice (points and range, 6 seconds) or the trophy plaque (20 seconds). C or a tap clears it."
         }
+        "Disable tranq notice" => {
+            "Leaves the red Tranquilized stamp off the plaque of a tranquilized kill."
+        }
         "Crosshair dot" => "A small dot at the middle of the view. Hidden with the HUD.",
         "Touch: lefty layout" => "Mirrors the touch controls for the left hand.",
         "Touch: fire button" => {

@@ -127,6 +127,7 @@ pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool, in_hunt: bool
     let mut rows: Vec<Opt> = option_scroll::shown_in(&GAME_OPTS, pc, classic, in_hunt)
         .into_iter()
         .filter(|o| match o {
+            Opt::PcToggle(n, _) | Opt::PcSlider(n, _) if is_control_row(n) => false,
             Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => is_dhc_row(n) == dhc,
             _ => !dhc,
         })
@@ -137,6 +138,26 @@ pub(super) fn game_rows(pc: &PcSettings, dhc: bool, classic: bool, in_hunt: bool
         rows.push(LARGE_MENU);
     }
     rows
+}
+
+/// Whether game row `name` is about how the hunter is controlled (the
+/// touch rows, the gun's handling): shown on CONTROLS, not GAME, whose one
+/// column is full.
+fn is_control_row(name: &str) -> bool {
+    crate::settings_touch::is_row(name)
+        || matches!(
+            name,
+            "Fire reloads when empty" | "Pause weapon / call pickers" | "Map puts the gun away"
+        )
+}
+
+/// The mouse rows and the control rows of the game's: the CONTROLS tab's
+/// second column.
+fn pointer_rows(pc: &PcSettings, classic: bool, in_hunt: bool) -> Vec<Opt> {
+    let touch = option_scroll::shown_in(&GAME_OPTS, pc, classic, in_hunt)
+        .into_iter()
+        .filter(|o| label_of(o).is_some_and(is_control_row));
+    MOUSE_OPTS.into_iter().chain(touch).collect()
 }
 
 /// Tab `tab`'s rows with their places. `first`: the compact tab's first row
@@ -168,7 +189,7 @@ pub(super) fn rows(
                         item,
                         rect: Some((c.0, c.1 + i as f32 * ROW, c.2, ROW)),
                     })
-                    .chain(stack(&MOUSE_OPTS, cols[1]))
+                    .chain(stack(&pointer_rows(pc, classic, in_hunt), cols[1]))
                     .collect()
             }
         };
@@ -188,7 +209,11 @@ pub(super) fn rows(
             .into_iter()
             .map(Item::Row)
             .collect(),
-        OptTab::Controls => MOUSE_OPTS.into_iter().map(Item::Row).chain(keys).collect(),
+        OptTab::Controls => pointer_rows(pc, classic, in_hunt)
+            .into_iter()
+            .map(Item::Row)
+            .chain(keys)
+            .collect(),
     };
     let col = g.opt_wide();
     items
@@ -316,7 +341,9 @@ mod tests {
             let g = g.sized(compact);
             let tab = if compact { 3 } else { 2 };
             let placed = rows(g, tab, &dhc_on(), (false, false), 0, true);
-            assert_eq!(placed.len(), MOUSE_OPTS.len());
+            let pointer = pointer_rows(&dhc_on(), false, false).len();
+            assert!(pointer > MOUSE_OPTS.len());
+            assert_eq!(placed.len(), pointer);
         }
         assert_eq!(tab_in(2, true), 3);
         assert_eq!(tab_in(3, false), 2);

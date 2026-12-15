@@ -88,6 +88,8 @@ pub struct PcSettings {
     /// and range, 6 s) or [`KILL_PLAQUE`] (the trophy's record, 20 s; the
     /// default).
     pub kill_card: i32,
+    /// Leaves the red "Tranquilized" stamp off a tranquilized kill's plaque.
+    pub no_tranq_stamp: i32,
     /// A small dot at the view's exact middle in every hunt look (1 = on;
     /// off by default, not in the original): hidden with the rest of the
     /// HUD, in the binoculars, the scope and the map (`hunt_view::draw`).
@@ -244,6 +246,7 @@ impl Default for PcSettings {
             pause_pickers: 1,
             hide_hud: 0,
             kill_card: KILL_PLAQUE,
+            no_tranq_stamp: 0,
             crosshair_dot: 0,
             touch: crate::settings_touch::TouchPrefs::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
@@ -382,6 +385,7 @@ impl PcSettings {
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "hide_hud" => s.hide_hud = i32::from(v != 0),
+                "no_tranq_stamp" => s.no_tranq_stamp = i32::from(v != 0),
                 "kill_card" => s.kill_card = v.clamp(KILL_NONE, KILL_PLAQUE),
                 "crosshair_dot" => s.crosshair_dot = i32::from(v != 0),
                 "hide_hud_key" if v > 0 => s.hide_hud_key = v,
@@ -480,7 +484,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\nno_tranq_stamp = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -532,7 +536,8 @@ impl PcSettings {
             s.dhc_large_menu,
             s.hide_hud_key,
             s.crosshair_dot,
-            s.kill_card
+            s.kill_card,
+            s.no_tranq_stamp
         ) + &s.touch.to_text()
     }
 
@@ -632,6 +637,12 @@ mod tests {
             assert_eq!(PcSettings::parse(&s.to_text()).kill_card, v);
         }
         assert_eq!(PcSettings::parse("kill_card = 9\n").kill_card, KILL_PLAQUE);
+        assert_eq!(PcSettings::parse("").no_tranq_stamp, 0);
+        let off = PcSettings {
+            no_tranq_stamp: 1,
+            ..Default::default()
+        };
+        assert_eq!(PcSettings::parse(&off.to_text()).no_tranq_stamp, 1);
     }
 
     #[test]

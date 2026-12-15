@@ -236,7 +236,7 @@ impl HuntView {
 
     /// A kill of the first huntable animal (screenshots): its notice, or
     /// its trophy's plaque in stand 0.
-    pub fn show_kill(&mut self, plaque: bool) {
+    pub fn show_kill(&mut self, plaque: bool, tranq: bool) {
         let Some((ctype, s)) = self
             .hunt
             .herd
@@ -252,6 +252,21 @@ impl HuntView {
             return;
         }
         let (y, mo, d, h, mi) = self.hunt.clock;
+        if tranq {
+            let mut b = c2_formats::sav::TrophyItem {
+                ctype: ctype as i32,
+                scale: 1.0,
+                weapon: self.hunt.weapons.current as i32,
+                score: 31,
+                time: (h << 10) + mi,
+                date: (y << 20) + (mo << 10) + d,
+                range: 84.0,
+                ..Default::default()
+            };
+            b.set_area(self.hunt.area_no);
+            self.kill_plaque = Some((b, 60.0, true));
+            return;
+        }
         if let Some(b) = self.hunt.room.bodies.first_mut() {
             *b = c2_formats::sav::TrophyItem {
                 ctype: ctype as i32,

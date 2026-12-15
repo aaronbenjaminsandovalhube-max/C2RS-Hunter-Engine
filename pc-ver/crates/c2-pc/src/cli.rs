@@ -46,7 +46,7 @@ const USAGE: &str = "usage:
   c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
-              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png] [--script-mod MOD_DIR]...   (--touch: an APK game's phone buttons, as after a touch)
+              [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--tranq] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png] [--script-mod MOD_DIR]...   (--touch: an APK game's phone buttons, as after a touch)
 
 model: drag to orbit, wheel zoom, [ ] next/prev file, N/P next/prev animation, Space pause
 hands: as model; click a piece to hide or show it in gun-only views (saved at once), H gun only,
@@ -730,7 +730,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             let bino = o.has("bino");
             let (pause, exit) = (o.has("pause"), o.has("exit"));
             let message = o.value("message").map(str::to_owned);
-            let (kill, plaque) = (o.has("kill"), o.has("plaque"));
+            let (kill, plaque, tranq) = (o.has("kill"), o.has("plaque"), o.has("tranq"));
             let (pick, call) = (o.has("pick"), o.has("call"));
             let fill = o.has("fill");
             let map = o.has("map");
@@ -887,7 +887,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 h.show(pause, exit, message.as_deref());
                 // --kill, --plaque: a made-up kill's notice or plaque.
                 if kill || plaque {
-                    h.show_kill(plaque);
+                    h.show_kill(plaque, tranq);
                 }
                 // --fill: the trophy room's stands all taken (in memory).
                 if fill {

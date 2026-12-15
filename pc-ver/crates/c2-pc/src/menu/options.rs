@@ -20,7 +20,7 @@ pub(super) enum Opt {
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 36] = [
+pub(super) const GAME_OPTS: [Opt; 37] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -45,6 +45,7 @@ pub(super) const GAME_OPTS: [Opt; 36] = [
     Opt::PcToggle(HIDE_HUD, |p| &mut p.hide_hud),
     Opt::PcToggle(CROSSHAIR_DOT, |p| &mut p.crosshair_dot),
     Opt::PcToggle(KILL_CARD, |p| &mut p.kill_card),
+    Opt::PcToggle(NO_TRANQ_STAMP, |p| &mut p.no_tranq_stamp),
     Opt::PcToggle(ROW_LEFTY, |p| &mut p.touch.lefty),
     Opt::PcToggle(ROW_FIRE, |p| &mut p.touch.fire),
     Opt::PcToggle(ROW_TAP_JUMP, |p| &mut p.touch.tap_jump),
@@ -83,6 +84,9 @@ pub(super) const CROSSHAIR_DOT: &str = "Crosshair dot";
 /// What a kill puts up in a hunt: nothing, the kill notice or the trophy
 /// plaque (steps through the words of `settings_touch::choices`).
 pub(crate) const KILL_CARD: &str = "Kill confirmation";
+
+/// Leaves the red "Tranquilized" stamp off a tranquilized kill's plaque.
+pub(crate) const NO_TRANQ_STAMP: &str = "Disable tranq notice";
 
 /// The terminal's switch (its rows are hidden in Play Vanilla).
 pub(super) const DHC_TERMINAL: &str = "DHC OS terminal";

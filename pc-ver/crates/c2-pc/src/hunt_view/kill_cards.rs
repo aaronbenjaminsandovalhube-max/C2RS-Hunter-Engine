@@ -36,7 +36,7 @@ impl HuntView {
             ..Default::default()
         };
         item.set_area(self.hunt.area_no);
-        self.kill_plaque = Some((item, 20.0));
+        self.kill_plaque = Some((item, 20.0, k.tranq));
     }
 
     /// The rectangles `(x, y, w, h)` of the kill cards on screen now.
@@ -63,19 +63,34 @@ impl HuntView {
                 out.push([x, y, w, h]);
             }
         }
-        if self.shown_plaque().is_some() {
-            let image = self
-                .plaque_img
-                .and_then(|i| self.hud.image(i).map(|im| (im.w as f32, im.h as f32)));
-            if let Some((w, h)) = image {
-                let (w, h) = (w * scale, h * scale);
-                let y = screen.1 as f32 - h - 12.0 * scale;
-                out.push([(screen.0 as f32 - w) / 2.0, y, w, h]);
-            } else if self.kit.is_some() {
-                out.push(HuntKit::plaque_box(screen, false));
-            }
-        }
+        out.extend(self.hunt_plaque_rect());
         out
+    }
+
+    /// Where the plaque shows over a hunt, `(x, y, w, h)`, when one does.
+    pub(super) fn hunt_plaque_rect(&self) -> Option<[f32; 4]> {
+        self.shown_plaque()?;
+        let screen = self.screen;
+        let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
+        let image = self
+            .plaque_img
+            .and_then(|i| self.hud.image(i).map(|im| (im.w as f32, im.h as f32)));
+        if let Some((w, h)) = image {
+            let (w, h) = (w * scale, h * scale);
+            let y = screen.1 as f32 - h - 12.0 * scale;
+            Some([(screen.0 as f32 - w) / 2.0, y, w, h])
+        } else {
+            self.kit
+                .is_some()
+                .then(|| HuntKit::plaque_box(screen, false))
+        }
+    }
+
+    /// Whether the plaque shown is a tranquilized kill's, and wears the stamp.
+    pub(super) fn plaque_stamped(&self) -> bool {
+        self.setup.pc.no_tranq_stamp == 0
+            && self.hunt.trophy_body.is_none()
+            && self.kill_plaque.is_some_and(|(_, _, tranq)| tranq)
     }
 
     /// Clears the kill notice and the plaque of the kill just made.

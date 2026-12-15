@@ -29,6 +29,9 @@ pub(super) fn option_help(name: &str) -> &'static str {
         "Hide HUD (menu only)" => {
             "Hides the radar, ammunition, hints and messages over a hunt. Esc (or the menu tab) still opens the menu."
         }
+        "Kill confirmation" => {
+            "What a kill shows in a hunt: nothing, the kill notice (points and range, 6 seconds) or the trophy plaque (20 seconds). C or a tap clears it."
+        }
         "Crosshair dot" => "A small dot at the middle of the view. Hidden with the HUD.",
         "Touch: lefty layout" => "Mirrors the touch controls for the left hand.",
         "Touch: fire button" => {

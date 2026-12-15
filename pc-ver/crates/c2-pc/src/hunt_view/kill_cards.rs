@@ -1,11 +1,44 @@
-//! Dismissing the cards a kill puts up: the kill notice (points, range)
+//! The cards a kill puts up (`PcSettings::kill_card`: none, the kill
+//! notice or the trophy plaque) and their dismissal: the kill notice (points, range)
 //! and the trophy plaque. Both stay for several seconds (6 s and 20 s);
 //! C (when the hunter has not bound it) or a tap on a card clears them
 //! at once. The trophy room's own plaque is left alone.
 
 use super::*;
+use crate::settings::KILL_PLAQUE;
+use c2_formats::sav::TrophyItem;
 
 impl HuntView {
+    /// A kill was scored: puts up the card the setting asks for. The
+    /// notice is set where the kill is read; a trophy's plaque comes with
+    /// the trophy and is hidden unless chosen; a kill that kept no trophy
+    /// (tranquilized, no stand) gets a plaque of its own when chosen.
+    pub(super) fn kill_card_chosen(&mut self, kept: bool) {
+        let choice = self.setup.pc.kill_card;
+        if kept && choice != KILL_PLAQUE {
+            self.hunt.dismiss_trophy_card();
+        }
+        if choice != KILL_PLAQUE || kept {
+            return;
+        }
+        let Some(k) = self.hunt.kills.last() else {
+            return;
+        };
+        let (y, mo, d, h, mi) = self.hunt.clock;
+        let mut item = TrophyItem {
+            ctype: k.ctype as i32,
+            scale: k.scale,
+            weapon: k.weapon as i32,
+            score: k.score,
+            time: (h << 10) + mi,
+            date: (y << 20) + (mo << 10) + d,
+            range: k.range,
+            ..Default::default()
+        };
+        item.set_area(self.hunt.area_no);
+        self.kill_plaque = Some((item, 20.0));
+    }
+
     /// The rectangles `(x, y, w, h)` of the kill cards on screen now.
     pub(super) fn kill_card_rects(&self) -> Vec<[f32; 4]> {
         let screen = self.screen;
@@ -30,7 +63,7 @@ impl HuntView {
                 out.push([x, y, w, h]);
             }
         }
-        if self.hunt.trophy_body.is_some() {
+        if self.shown_plaque().is_some() {
             let image = self
                 .plaque_img
                 .and_then(|i| self.hud.image(i).map(|im| (im.w as f32, im.h as f32)));
@@ -48,13 +81,14 @@ impl HuntView {
     /// Clears the kill notice and the plaque of the kill just made.
     pub(super) fn dismiss_kill_cards(&mut self) {
         self.kill = None;
+        self.kill_plaque = None;
         self.hunt.dismiss_trophy_card();
     }
 
     /// C, or a tap on a card, dismisses the cards; once a frame while the
     /// hunt is live (`update_extras`).
     pub(super) fn update_kill_cards(&mut self, input: &Input) {
-        if self.kill.is_none() && self.hunt.trophy_body.is_none() {
+        if self.shown_plaque().is_none() && self.kill.is_none() {
             return;
         }
         let rects = self.kill_card_rects();

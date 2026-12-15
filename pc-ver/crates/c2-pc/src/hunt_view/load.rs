@@ -221,6 +221,7 @@ impl HuntView {
             kept_options: None,
             message: None,
             kill: None,
+            kill_plaque: None,
             ask: None,
             picker: None,
             picker_kind: Pick::Weapon,

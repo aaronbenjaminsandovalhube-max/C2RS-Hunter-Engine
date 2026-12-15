@@ -6,6 +6,7 @@ use c2_formats::sav::KeyMap;
 use c2_pad::Action as Pad;
 
 use super::*;
+use crate::settings::KILL_NOTICE;
 
 impl HuntView {
     /// Controls from the player's key bindings (`ProcessControls`), and a
@@ -184,6 +185,7 @@ impl HuntView {
     fn reset_view(&mut self) {
         self.message = None;
         self.kill = None;
+        self.kill_plaque = None;
         self.pending = HuntInput::default();
         self.events.clear();
         self.run = false;
@@ -249,6 +251,7 @@ impl HuntView {
             .events
             .iter()
             .any(|e| matches!(e, GameEvent::Message(m) if m == TRANSPORT_CANCELLED));
+        let (mut scored, mut kept) = (false, false);
         for e in self.events.drain(..) {
             match e {
                 GameEvent::Message(m) => self.message = Some((m, 2.0)),
@@ -269,14 +272,21 @@ impl HuntView {
                         .species
                         .get(ctype)
                         .map_or_else(String::new, |s| s.info.name.clone());
-                    self.kill = Some((name, score, range, tranq, 6.0, night_bonus));
+                    if self.setup.pc.kill_card == KILL_NOTICE {
+                        self.kill = Some((name, score, range, tranq, 6.0, night_bonus));
+                    }
+                    scored = true;
                 }
+                GameEvent::Trophy { .. } => kept = true,
                 // A survival has its own kill feedback; the banner is noise there.
                 GameEvent::Killed { trophy: true, .. } if self.hunt.survival.is_none() => {
                     self.message = Some(("Trophy!".into(), 2.0));
                 }
                 _ => {}
             }
+        }
+        if scored {
+            self.kill_card_chosen(kept);
         }
     }
 
@@ -633,9 +643,11 @@ impl HuntView {
                 self.kill = None;
             }
         }
-        // The original's trophy plaque says it already: one notice a kill.
-        if self.hunt.trophy_body.is_some() && !self.hunt.opts.trophy {
-            self.kill = None;
+        if let Some((_, t)) = &mut self.kill_plaque {
+            *t -= dt;
+            if *t <= 0.0 {
+                self.kill_plaque = None;
+            }
         }
     }
 

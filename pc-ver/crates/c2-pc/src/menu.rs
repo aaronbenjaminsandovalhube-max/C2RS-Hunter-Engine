@@ -54,7 +54,7 @@ mod setup;
 mod specimens;
 mod terminal;
 mod tranq_ask;
-pub(crate) use options::{DHC_THEME, THEME_NAMES};
+pub(crate) use options::{DHC_THEME, KILL_CARD, THEME_NAMES};
 pub(crate) use parity::run as run_parity;
 #[cfg(test)]
 pub(crate) use terminal::advanced_ui_look;

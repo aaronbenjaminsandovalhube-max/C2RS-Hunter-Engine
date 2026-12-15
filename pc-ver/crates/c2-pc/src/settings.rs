@@ -31,6 +31,12 @@ pub const HIGH_END_RENDER_CELLS: i32 = 1024;
 /// original's default key map and among the hunt's own keys.
 pub const DEFAULT_HIDE_HUD_KEY: i32 = 72;
 
+/// `PcSettings::kill_card`: nothing after a kill, the kill notice, or the
+/// trophy plaque.
+pub const KILL_NONE: i32 = 0;
+pub const KILL_NOTICE: i32 = 1;
+pub const KILL_PLAQUE: i32 = 2;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PcSettings {
     /// Render distance slider, 0..=255: 0 = the original view range, 255 =
@@ -78,6 +84,10 @@ pub struct PcSettings {
     /// Hide the HUD over a hunt (1 = hidden; off by default): everything
     /// but the way to the menu (`hunt_view::draw`).
     pub hide_hud: i32,
+    /// What a kill puts up in a hunt: [`KILL_NONE`], [`KILL_NOTICE`] (points
+    /// and range, 6 s) or [`KILL_PLAQUE`] (the trophy's record, 20 s; the
+    /// default).
+    pub kill_card: i32,
     /// A small dot at the view's exact middle in every hunt look (1 = on;
     /// off by default, not in the original): hidden with the rest of the
     /// HUD, in the binoculars, the scope and the map (`hunt_view::draw`).
@@ -233,6 +243,7 @@ impl Default for PcSettings {
             ammo_count: 0,
             pause_pickers: 1,
             hide_hud: 0,
+            kill_card: KILL_PLAQUE,
             crosshair_dot: 0,
             touch: crate::settings_touch::TouchPrefs::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
@@ -371,6 +382,7 @@ impl PcSettings {
                 "ammo_count" => s.ammo_count = i32::from(v != 0),
                 "pause_pickers" => s.pause_pickers = i32::from(v != 0),
                 "hide_hud" => s.hide_hud = i32::from(v != 0),
+                "kill_card" => s.kill_card = v.clamp(KILL_NONE, KILL_PLAQUE),
                 "crosshair_dot" => s.crosshair_dot = i32::from(v != 0),
                 "hide_hud_key" if v > 0 => s.hide_hud_key = v,
                 "button_hints" => s.hints = i32::from(v != 0),
@@ -468,7 +480,7 @@ impl PcSettings {
         let s = self;
         format!(
             "render_distance = {}\nfog = {}\nblood = {}\ndeath_animation = {}\nmodel_distance = {}\n\
-             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\n",
+             map_heading = {}\nmap_mobile = {}\nmap_zoom = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\nsecret_dinos = {}\ndynamic_time = {}\nnarrow_flashlight = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nhardcore_survival_enabled = {}\nmap_holsters = {}\nhigh_end_view = {}\nrender_scale = {}\nfire_reloads_empty = {}\nrifle_sway = {}\nammo_count = {}\npause_pickers = {}\nhide_hud = {}\nradar_water = {}\nsecret_radar = {}\npretty_underwater = {}\nclassic_filter = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_crt = {}\ndhc_crt_layers = {}\ndhc_beeps = {}\ndhc_theme = {}\ndhc_models = {}\ndhc_advanced = {}\nmodern_waves = {}\nmodern_water_tint = {}\nmodern_sky_glow = {}\nmodern_reflections = {}\nmodern_fog_glow = {}\ndesaturated_night = {}\npitch_black_night = {}\noriginal_underwater_fog = {}\nmodern_underwater = {}\nremember_hunt = {}\ndhc_large_menu = {}\nhide_hud_key = {}\ncrosshair_dot = {}\nkill_card = {}\n",
             s.render,
             s.fog,
             s.blood,
@@ -519,7 +531,8 @@ impl PcSettings {
             s.remember_hunt,
             s.dhc_large_menu,
             s.hide_hud_key,
-            s.crosshair_dot
+            s.crosshair_dot,
+            s.kill_card
         ) + &s.touch.to_text()
     }
 
@@ -606,6 +619,19 @@ mod tests {
             ..PcSettings::default()
         };
         assert_eq!(PcSettings::parse(&on.to_text()), on);
+    }
+
+    #[test]
+    fn kill_card_defaults_to_the_plaque_and_round_trips() {
+        assert_eq!(PcSettings::parse("").kill_card, KILL_PLAQUE);
+        for v in [KILL_NONE, KILL_NOTICE, KILL_PLAQUE] {
+            let s = PcSettings {
+                kill_card: v,
+                ..Default::default()
+            };
+            assert_eq!(PcSettings::parse(&s.to_text()).kill_card, v);
+        }
+        assert_eq!(PcSettings::parse("kill_card = 9\n").kill_card, KILL_PLAQUE);
     }
 
     #[test]

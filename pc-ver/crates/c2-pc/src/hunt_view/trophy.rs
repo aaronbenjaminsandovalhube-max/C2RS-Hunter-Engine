@@ -1,6 +1,8 @@
 //! The trophy room's keys and prompts, and trophy plaques.
 
 use super::*;
+use crate::settings::KILL_PLAQUE;
+use c2_formats::sav::TrophyItem;
 
 /// What the trophy room asks before doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,11 +208,21 @@ impl HuntView {
         button_row(screen, scale, &widths)
     }
 
+    /// The record the plaque shows: the trophy's (the room's, or a kill's
+    /// when the setting is the plaque), or a kill's that left no trophy.
+    pub(super) fn shown_plaque(&self) -> Option<TrophyItem> {
+        if let Some(slot) = self.hunt.trophy_body {
+            let in_hunt = !self.hunt.opts.trophy;
+            if !in_hunt || self.setup.pc.kill_card == KILL_PLAQUE {
+                return self.hunt.room.bodies.get(slot).cloned();
+            }
+            return None;
+        }
+        self.kill_plaque.as_ref().map(|(b, _)| b.clone())
+    }
+
     /// A trophy's plaque: its lines of label and value.
-    pub(super) fn plaque_lines(&self, slot: usize) -> Vec<Vec<(&'static str, String)>> {
-        let Some(b) = self.hunt.room.bodies.get(slot) else {
-            return Vec::new();
-        };
+    pub(super) fn plaque_lines(&self, b: &TrophyItem) -> Vec<Vec<(&'static str, String)>> {
         let info = self
             .hunt
             .herd
@@ -261,8 +273,8 @@ impl HuntView {
     }
 
     /// `DrawTrophyText`: the trophy's record on its plaque.
-    pub(super) fn plaque_text(&self, slot: usize, x0: f32, y0: f32, scale: f32) -> Vec<Sprite> {
-        let lines = self.plaque_lines(slot);
+    pub(super) fn plaque_text(&self, b: &TrophyItem, x0: f32, y0: f32, scale: f32) -> Vec<Sprite> {
+        let lines = self.plaque_lines(b);
         let (grey, yellow) = ([0.75, 0.75, 0.75, 1.0], [0.75, 0.75, 0.0, 1.0]);
         let px = 8.0 * scale;
         let mut out = Vec::new();
@@ -300,7 +312,7 @@ impl HuntView {
     /// The plaque of the trophy shown: the game's picture with its record,
     /// or the kit's.
     pub(super) fn draw_plaque(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        let Some(slot) = self.hunt.trophy_body else {
+        let Some(item) = self.shown_plaque() else {
             return;
         };
         if let Some((id, w, h)) = self
@@ -314,9 +326,9 @@ impl HuntView {
                 (screen.0 as f32 - w * scale) / 2.0
             };
             out.push(Sprite::new(id, x, y, scale));
-            out.extend(self.plaque_text(slot, x, y, scale));
+            out.extend(self.plaque_text(&item, x, y, scale));
         } else if let Some(k) = &self.kit {
-            let lines = self.plaque_lines(slot);
+            let lines = self.plaque_lines(&item);
             k.plaque(&self.hud, screen, self.hunt.opts.trophy, &lines, out);
         }
     }

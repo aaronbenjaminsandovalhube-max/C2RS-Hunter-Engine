@@ -107,6 +107,8 @@ mod tests {
                 let v = match v.as_str() {
                     "0" => "1",
                     "1" => "0",
+                    // A three-way choice whose default is its last (`kill_card`).
+                    "2" => "1",
                     // A mask whose default is every bit (`dhc_crt_layers`).
                     "7" => "3",
                     _ => "7",

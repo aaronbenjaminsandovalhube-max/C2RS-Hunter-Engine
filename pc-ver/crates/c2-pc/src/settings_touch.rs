@@ -34,6 +34,7 @@ pub fn choices(label: &str) -> Option<&'static [&'static str]> {
     match label {
         ROW_FIRE => Some(&["Left", "Tap lower screen", "On weapon"]),
         ROW_LOOK_INVERT => Some(&["Off", "Up and down", "Left and right", "Both"]),
+        crate::menu::CONTROLS_LIST => Some(&["Keyboard", "Controller"]),
         crate::menu::KILL_CARD => Some(&["None", "Kill notice", "Trophy plaque"]),
         crate::menu::DHC_THEME => Some(&crate::menu::THEME_NAMES),
         _ => None,

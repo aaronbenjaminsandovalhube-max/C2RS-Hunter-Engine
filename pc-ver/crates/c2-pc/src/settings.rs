@@ -122,6 +122,12 @@ pub struct PcSettings {
     pub map_key: i32,
     pub ship_key: i32,
     pub dodge_key: i32,
+    /// Which controller button does what (the CONTROLS tab's controller
+    /// list); the PC layout until changed.
+    pub pad_map: c2_pad::PadMap,
+    /// The CONTROLS tab lists the controller's buttons (1) in place of the
+    /// keyboard's keys (0).
+    pub pad_controls: i32,
     /// Every huntable animal in the hunt menu (1 = on): a dialect game's
     /// roaming add-ons too, which their makers left out of the menu to be
     /// come across on their own maps; off, they only roam there.
@@ -280,6 +286,8 @@ impl Default for PcSettings {
             map_key: DEFAULT_MAP_KEY,
             ship_key: DEFAULT_SHIP_KEY,
             dodge_key: DEFAULT_DODGE_KEY,
+            pad_map: c2_pad::PadMap::pc_default(),
+            pad_controls: 0,
             all_huntable: 0,
             secret_dinos: 10,
             dynamic_time: 0,
@@ -383,6 +391,10 @@ impl PcSettings {
     /// Makes the settings the frame loop reads ([`resolution_scale`]) these.
     pub(crate) fn publish(&self) {
         RENDER_SCALE.store(self.render_scale as u32, Ordering::Relaxed);
+        // The default layout is the frontends' own (its face-button swaps
+        // stay in `Frame::pc_layout`).
+        let custom = self.pad_map != c2_pad::PadMap::pc_default();
+        c2_pad::set_map(custom.then_some(self.pad_map));
     }
 
     /// The share of the screen's pixels the frame is drawn at, per side:
@@ -397,6 +409,12 @@ impl PcSettings {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
             };
+            if k.trim() == "pad_map" {
+                if let Some(m) = c2_pad::PadMap::from_text(v) {
+                    s.pad_map = m;
+                }
+                continue;
+            }
             let v: i32 = v.trim().parse().unwrap_or(0);
             match k.trim() {
                 "render_distance" => s.render = v.clamp(0, 255),
@@ -427,6 +445,7 @@ impl PcSettings {
                 "map_key" if v > 0 => s.map_key = v,
                 "ship_key" if v > 0 => s.ship_key = v,
                 "dodge_key" if v > 0 => s.dodge_key = v,
+                "controls_pad" => s.pad_controls = i32::from(v != 0),
                 "button_hints" => s.hints = i32::from(v != 0),
                 "narrow_flashlight" => s.narrow_flashlight = i32::from(v != 0),
                 "multi_ammo" => s.multi_ammo = i32::from(v != 0),
@@ -584,7 +603,12 @@ impl PcSettings {
             s.map_key,
             s.ship_key,
             s.dodge_key
-        ) + &s.touch.to_text()
+        ) + &format!(
+            "controls_pad = {}\npad_map = {}\n",
+            s.pad_controls,
+            s.pad_map.to_text()
+        )
+            + &s.touch.to_text()
     }
 
     /// Cells out to which objects are models, given the cells drawn

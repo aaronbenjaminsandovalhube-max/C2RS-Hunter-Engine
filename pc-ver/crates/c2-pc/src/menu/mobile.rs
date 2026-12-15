@@ -1079,16 +1079,22 @@ impl Menu {
         self.kit_layout(rows)
     }
 
+    /// How many rows the Controls tab lists.
+    pub(super) fn kit_control_rows(&self) -> usize {
+        1 + MOUSE_OPTS.len() + control_count(&self.pc)
+    }
+
     fn kit_all_rows(&self) -> Vec<KitRow> {
         match self.opt_tab {
             0 => option_scroll::shown(&GAME_OPTS, &self.pc, self.settings_only)
                 .into_iter()
                 .map(KitRow::Opt)
                 .collect(),
-            1 => MOUSE_OPTS
-                .iter()
-                .map(|&o| KitRow::Opt(o))
-                .chain((0..action_count()).map(KitRow::Key))
+            // The Controls row first: it switches the list below between the
+            // keyboard's keys and the controller's buttons.
+            1 => std::iter::once(KitRow::Opt(CONTROLS_MODE))
+                .chain(MOUSE_OPTS.iter().map(|&o| KitRow::Opt(o)))
+                .chain((0..control_count(&self.pc)).map(KitRow::Key))
                 .collect(),
             _ => option_scroll::shown(&VIDEO_OPTS, &self.pc, self.settings_only)
                 .into_iter()
@@ -1098,21 +1104,28 @@ impl Menu {
     }
 
     fn kit_layout(&self, rows: Vec<KitRow>) -> (Vec<(KitRow, Rect)>, f32) {
-        // The phone's spacing; the keys in two columns.
-        let per = if self.opt_tab == 0 || rows.len() <= 11 {
+        // The phone's spacing. The Game and Controls tabs scroll nine rows
+        // at a time; Video, longer than the phone's list, takes two columns.
+        let scrolls = self.opt_tab < 2;
+        let per = if scrolls || rows.len() <= 11 {
             11
         } else {
             rows.len().div_ceil(2)
         };
+        let first = match self.opt_tab {
+            0 => self.game_scroll.first,
+            1 => self.controls_scroll.first,
+            _ => 0,
+        };
         let (y0, step) = (60.0, 42.0);
         let out = rows
             .into_iter()
-            .skip(if self.opt_tab == 0 {
-                self.game_scroll.first
+            .skip(if scrolls { first } else { 0 })
+            .take(if scrolls {
+                option_scroll::KIT_ROWS
             } else {
-                0
+                usize::MAX
             })
-            .take(if self.opt_tab == 0 { 9 } else { usize::MAX })
             .enumerate()
             .map(|(i, r)| {
                 let rect = if per == 11 {
@@ -1242,13 +1255,19 @@ impl Menu {
     /// The tab's settings back to a new hunter's (keys too).
     fn kit_reset(&mut self, rows: &[(KitRow, Rect)]) {
         let mut pc_default = PcSettings::default();
+        // The controller's buttons are the PC settings'.
+        let pad = self.pc.pad_controls != 0;
+        if pad && rows.iter().any(|(r, _)| matches!(r, KitRow::Key(_))) {
+            self.pc.pad_map = pc_default.pad_map;
+            self.pc.publish();
+        }
         if let Some(s) = self.me_mut() {
             let mut d = s.clone();
             d.options = c2_core::profile::default_options();
             for (r, _) in rows {
                 match *r {
                     KitRow::Opt(Opt::Slider(_, f) | Opt::Toggle(_, _, f)) => *f(s) = *f(&mut d),
-                    KitRow::Key(i) => {
+                    KitRow::Key(i) if !pad => {
                         if let Slot::Key(f) = ACTIONS[i].1 {
                             *f(&mut s.options.keys) = *f(&mut d.options.keys);
                         }
@@ -1262,7 +1281,7 @@ impl Menu {
                 KitRow::Opt(Opt::PcSlider(_, f) | Opt::PcToggle(_, f)) => {
                     *f(&mut self.pc) = *f(&mut pc_default);
                 }
-                KitRow::Key(i) => {
+                KitRow::Key(i) if !pad => {
                     if let Slot::Pc(f, d) = ACTIONS[i].1 {
                         *f(&mut self.pc) = d(&pc_default);
                     }
@@ -1408,16 +1427,16 @@ impl Menu {
                     }
                 }
                 KitRow::Key(i) => {
-                    let n = ACTIONS[i].0;
-                    label(out, n);
+                    label(out, control_label(&self.pc, i));
                     if self.binding == Some(i) {
-                        value(out, "Press a key...", RED);
+                        let ask = if self.pc.pad_controls != 0 {
+                            "Press a button..."
+                        } else {
+                            "Press a key..."
+                        };
+                        value(out, ask, RED);
                     } else {
-                        value(
-                            out,
-                            &keys::name(self.key_of(i, &mut copy.options.keys)),
-                            PALE,
-                        );
+                        value(out, &self.control_value(i, &mut copy.options.keys), PALE);
                     }
                 }
             }

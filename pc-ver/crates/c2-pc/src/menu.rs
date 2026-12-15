@@ -54,7 +54,7 @@ mod setup;
 mod specimens;
 mod terminal;
 mod tranq_ask;
-pub(crate) use options::{DHC_THEME, KILL_CARD, THEME_NAMES};
+pub(crate) use options::{CONTROLS_LIST, DHC_THEME, KILL_CARD, THEME_NAMES};
 pub(crate) use parity::run as run_parity;
 #[cfg(test)]
 pub(crate) use terminal::advanced_ui_look;
@@ -251,6 +251,8 @@ pub struct Menu {
     game_scroll: option_scroll::Scroll,
     /// The board's Video panel, likewise.
     video_scroll: option_scroll::Scroll,
+    /// The phone-style screen's Controls tab, likewise.
+    controls_scroll: option_scroll::Scroll,
     drag: Option<Opt>,
     /// Hunt to start after the loading picture has been shown.
     launch: Option<HuntSetup>,

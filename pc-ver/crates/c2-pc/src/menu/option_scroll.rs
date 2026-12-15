@@ -26,6 +26,9 @@ impl Scroll {
         }
     }
 }
+/// The rows the phone-style screen's scrolling tabs show at once.
+pub(super) const KIT_ROWS: usize = 9;
+
 /// `opts` without the rows whose setting the instance fixes
 /// (`crate::instance_rules`), and without the Advanced DHC OS UI's while
 /// the terminal is off (`pc`: the settings as they stand).
@@ -84,6 +87,8 @@ pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bo
 pub(super) enum Panel {
     Game,
     Video,
+    /// The phone-style screen's Controls tab.
+    Controls,
 }
 
 impl Panel {
@@ -91,6 +96,7 @@ impl Panel {
         match self {
             Panel::Game => GAME_PANEL,
             Panel::Video => VIDEO_PANEL,
+            Panel::Controls => KEYS_PANEL,
         }
     }
 
@@ -98,6 +104,7 @@ impl Panel {
         match self {
             Panel::Game => shown(&GAME_OPTS, pc, in_hunt),
             Panel::Video => shown(&VIDEO_OPTS, pc, in_hunt),
+            Panel::Controls => Vec::new(),
         }
     }
 }
@@ -145,6 +152,7 @@ impl Menu {
         match which {
             Panel::Game => &self.game_scroll,
             Panel::Video => &self.video_scroll,
+            Panel::Controls => &self.controls_scroll,
         }
     }
 
@@ -158,7 +166,11 @@ impl Menu {
         };
         let opts = which.opts(&self.pc, self.settings_only);
         let max = if mobile {
-            opts.len().saturating_sub(9)
+            let rows = match which {
+                Panel::Controls => self.kit_control_rows(),
+                _ => opts.len(),
+            };
+            rows.saturating_sub(KIT_ROWS)
         } else {
             max_first(&opts, panel.3)
         };
@@ -175,8 +187,10 @@ impl Menu {
     /// screen's GAME tab.
     pub(super) fn scroll_options(&mut self, input: &Input, mobile: bool) {
         if mobile {
-            if self.opt_tab == 0 {
-                self.scroll_panel(input, true, Panel::Game);
+            match self.opt_tab {
+                0 => self.scroll_panel(input, true, Panel::Game),
+                1 => self.scroll_panel(input, true, Panel::Controls),
+                _ => {}
             }
             return;
         }
@@ -186,10 +200,7 @@ impl Menu {
 
     fn scroll_panel(&mut self, input: &Input, mobile: bool, which: Panel) {
         let (panel, up, down, max) = self.scroll_layout(mobile, which);
-        let mut scroll = std::mem::take(match which {
-            Panel::Game => &mut self.game_scroll,
-            Panel::Video => &mut self.video_scroll,
-        });
+        let mut scroll = std::mem::take(self.scroll_mut(which));
         let old = scroll.first;
         if inside(self.cursor, panel) {
             scroll.wheel(input.scroll, max);
@@ -223,17 +234,23 @@ impl Menu {
             self.drag = None;
             self.clear_armed = false;
         }
-        *match which {
+        *self.scroll_mut(which) = scroll;
+    }
+
+    fn scroll_mut(&mut self, which: Panel) -> &mut Scroll {
+        match which {
             Panel::Game => &mut self.game_scroll,
             Panel::Video => &mut self.video_scroll,
-        } = scroll;
+            Panel::Controls => &mut self.controls_scroll,
+        }
     }
     pub(super) fn draw_option_scroll(&self, out: &mut Vec<Sprite>, mobile: bool) {
-        if mobile && self.opt_tab != 0 {
-            return;
-        }
         let panels: &[Panel] = if mobile {
-            &[Panel::Game]
+            match self.opt_tab {
+                0 => &[Panel::Game],
+                1 => &[Panel::Controls],
+                _ => return,
+            }
         } else {
             &[Panel::Game, Panel::Video]
         };

@@ -30,8 +30,10 @@ left stick moves. The DHC OS terminal has none: the D-pad or left stick moves a
 focus, LB / RB change tabs and LT / RT move a page down a long list.
 
 - **System Options:** up and down pick a row, left and right change it, A
-  switches it. The CONTROLS tab shows the fixed controller layout instead of
-  the key list, which needs a keyboard.
+  switches it. The CONTROLS tab starts with a Controls row (Keyboard or
+  Controller): Controller lists every action with its button; select an action
+  and press the button for it, and the two buttons swap actions. The layout is
+  saved as `pad_map` in `c2rs.cfg`.
 - **Hunter authentication:** A logs in, or opens the on-screen keyboard on NEW
   HUNTER; Y opens it too; X deletes the hunter picked, after asking. On the
   keyboard, A types, X erases, Y types a space, LB / RB change case, Start

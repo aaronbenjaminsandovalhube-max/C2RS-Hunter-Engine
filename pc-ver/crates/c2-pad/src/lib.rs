@@ -56,6 +56,57 @@ pub enum Button {
     DPadRight,
 }
 
+impl Button {
+    /// Every button, in the order [`PadMap`] stores them.
+    pub const ALL: [Button; BUTTONS] = [
+        Button::South,
+        Button::East,
+        Button::West,
+        Button::North,
+        Button::L1,
+        Button::R1,
+        Button::L2,
+        Button::R2,
+        Button::Select,
+        Button::Start,
+        Button::LeftThumb,
+        Button::RightThumb,
+        Button::DPadUp,
+        Button::DPadDown,
+        Button::DPadLeft,
+        Button::DPadRight,
+    ];
+
+    /// The position in [`Button::ALL`].
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|&b| b == self).unwrap_or(0)
+    }
+
+    /// The button's Xbox-style label, as the PC and Android menus show it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Button::South => "A",
+            Button::East => "B",
+            Button::West => "X",
+            Button::North => "Y",
+            Button::L1 => "LB",
+            Button::R1 => "RB",
+            Button::L2 => "LT",
+            Button::R2 => "RT",
+            Button::Select => "Back",
+            Button::Start => "Start",
+            Button::LeftThumb => "Left stick click",
+            Button::RightThumb => "Right stick click",
+            Button::DPadUp => "D-pad up",
+            Button::DPadDown => "D-pad down",
+            Button::DPadLeft => "D-pad left",
+            Button::DPadRight => "D-pad right",
+        }
+    }
+}
+
+const BUTTONS: usize = 16;
+
 /// SDL-format mappings for pads `gilrs`'s database lacks (more can come from
 /// `SDL_GAMECONTROLLERCONFIG`, which gilrs also reads). Without one, a pad's
 /// raw codes are guessed at: the owner's PowerA Nano (Switch layout) came
@@ -92,6 +143,138 @@ pub enum Action {
 }
 
 const ACTIONS: usize = 16;
+
+impl Action {
+    /// Every action, by its number.
+    pub const ALL: [Action; ACTIONS] = [
+        Action::Draw,
+        Action::Fire,
+        Action::Binoculars,
+        Action::Map,
+        Action::Jump,
+        Action::Run,
+        Action::Call,
+        Action::NextWeapon,
+        Action::Crouch,
+        Action::NextCall,
+        Action::Pause,
+        Action::Exit,
+        Action::Recenter,
+        Action::Reload,
+        Action::Rack,
+        Action::FireMode,
+    ];
+
+    /// What the PC and Android menus call the action (`Recenter` is the
+    /// lights there).
+    pub fn name(self) -> &'static str {
+        match self {
+            Action::Draw => "Draw / holster",
+            Action::Fire => "Fire",
+            Action::Binoculars => "Binoculars",
+            Action::Map => "Map",
+            Action::Jump => "Jump",
+            Action::Run => "Sprint",
+            Action::Call => "Call (hold: choose)",
+            Action::NextWeapon => "Next weapon",
+            Action::Crouch => "Crouch",
+            Action::NextCall => "Next call",
+            Action::Pause => "Pause",
+            Action::Exit => "Leave hunt",
+            Action::Recenter => "Lights",
+            Action::Reload => "Reload",
+            Action::Rack => "Rack",
+            Action::FireMode => "Firing mode",
+        }
+    }
+}
+
+/// Which button does which action: every button one action and every action
+/// one button, so a rebinding swaps two buttons' actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PadMap([u8; BUTTONS]);
+
+impl PadMap {
+    /// The PC and Android layout: [`action`] with [`Frame::pc_layout`]'s
+    /// face-button changes.
+    pub fn pc_default() -> Self {
+        let mut map = [0; BUTTONS];
+        for b in Button::ALL {
+            let mut f = Frame::default();
+            if let Some(a) = action(b) {
+                f.press(a);
+            }
+            let f = f.pc_layout();
+            if let Some(a) = Action::ALL.into_iter().find(|&a| f.pressed(a)) {
+                map[b.index()] = a as u8;
+            }
+        }
+        Self(map)
+    }
+
+    pub fn action(&self, b: Button) -> Action {
+        Action::ALL[usize::from(self.0[b.index()]).min(ACTIONS - 1)]
+    }
+
+    /// The button that does `a`.
+    pub fn button_of(&self, a: Action) -> Button {
+        Button::ALL
+            .into_iter()
+            .find(|&b| self.action(b) == a)
+            .unwrap_or(Button::South)
+    }
+
+    /// Makes `b` do `a`: the button that did `a` takes what `b` did.
+    pub fn bind(&mut self, a: Action, b: Button) {
+        let (from, to) = (self.button_of(a).index(), b.index());
+        self.0.swap(from, to);
+    }
+
+    /// The map as a comma-separated list of action numbers, by button.
+    pub fn to_text(&self) -> String {
+        let n: Vec<String> = self.0.iter().map(u8::to_string).collect();
+        n.join(",")
+    }
+
+    /// The map `to_text` wrote; none unless it is a whole assignment.
+    pub fn from_text(t: &str) -> Option<Self> {
+        let mut map = [0u8; BUTTONS];
+        let mut seen = [false; ACTIONS];
+        let mut n = 0;
+        for (i, v) in t.split(',').enumerate() {
+            let v: usize = v.trim().parse().ok()?;
+            if i >= BUTTONS || v >= ACTIONS || seen[v] {
+                return None;
+            }
+            seen[v] = true;
+            map[i] = v as u8;
+            n += 1;
+        }
+        (n == BUTTONS).then_some(Self(map))
+    }
+}
+
+impl Default for PadMap {
+    fn default() -> Self {
+        Self::pc_default()
+    }
+}
+
+/// The buttons' layout set by the PC or Android settings; none: the
+/// consoles' [`action`] layout.
+static MAP: std::sync::Mutex<Option<PadMap>> = std::sync::Mutex::new(None);
+
+/// Applies the player's layout to every [`Pads`] (`None`: the frontend's
+/// own, the console layout).
+pub fn set_map(map: Option<PadMap>) {
+    if let Ok(mut m) = MAP.lock() {
+        *m = map;
+    }
+}
+
+fn custom_map() -> Option<PadMap> {
+    MAP.lock().ok().and_then(|m| *m)
+}
 
 /// The layout: which button does what.
 fn action(b: Button) -> Option<Action> {
@@ -140,11 +323,21 @@ pub struct Frame {
     pub dpad: [i8; 2],
     held: [bool; ACTIONS],
     pressed: [bool; ACTIONS],
+    /// The last button that went down since the previous frame, whatever it
+    /// does (the settings' rebinding waits for it).
+    pub button: Option<Button>,
+    /// The buttons were read through the player's [`PadMap`], which is the
+    /// PC layout already.
+    mapped: bool,
 }
 
 impl Frame {
-    /// Xbox-labelled layout used by the PC and Android frontends.
+    /// Xbox-labelled layout used by the PC and Android frontends (a
+    /// [`PadMap`] set by the player is that layout already).
     pub fn pc_layout(mut self) -> Self {
+        if self.mapped {
+            return self;
+        }
         for values in [&mut self.held, &mut self.pressed] {
             let old = *values;
             for (to, from) in [
@@ -221,6 +414,8 @@ pub struct Pads {
     /// Sticks fed in by the frontend (Android), before the deadzone.
     walk: [f32; 2],
     look: [f32; 2],
+    /// The last button that went down since the last poll.
+    last: Option<Button>,
 }
 
 impl Default for Pads {
@@ -241,6 +436,7 @@ impl Pads {
             dpad: [false; 4],
             walk: [0.0; 2],
             look: [0.0; 2],
+            last: None,
         }
     }
 
@@ -264,7 +460,11 @@ impl Pads {
         if let Some(d) = d {
             self.dpad[d] = down;
         }
-        if let Some(a) = action(b) {
+        if down {
+            self.last = Some(b);
+        }
+        let layout = custom_map().map(|m| m.action(b));
+        if let Some(a) = layout.or_else(|| action(b)) {
             let i = a as usize;
             self.pressed[i] |= down && !self.held[i];
             self.held[i] = down;
@@ -293,6 +493,8 @@ impl Pads {
         let mut f = Frame {
             held: self.held,
             pressed: std::mem::take(&mut self.pressed),
+            button: self.last.take(),
+            mapped: custom_map().is_some(),
             ..Frame::default()
         };
         let axis = |neg: bool, pos: bool| i8::from(pos) - i8::from(neg);
@@ -336,6 +538,21 @@ mod tests {
         let mut f = Frame::default();
         f.press(Action::Reload);
         assert!(f.pc_layout().pressed(Action::Reload));
+    }
+
+    #[test]
+    fn the_pc_default_map_is_the_pc_layout_and_rebinding_swaps() {
+        let mut map = PadMap::pc_default();
+        assert_eq!(map.action(Button::South), Action::Jump);
+        assert_eq!(map.action(Button::R2), Action::Fire);
+        map.bind(Action::Fire, Button::South);
+        assert_eq!(map.action(Button::South), Action::Fire);
+        // R2 took what A did.
+        assert_eq!(map.action(Button::R2), Action::Jump);
+        assert_eq!(map.button_of(Action::Fire), Button::South);
+        assert_eq!(PadMap::from_text(&map.to_text()), Some(map));
+        assert_eq!(PadMap::from_text("1,2,3"), None);
+        assert_eq!(PadMap::from_text(&"0,".repeat(16)), None);
     }
 
     #[test]

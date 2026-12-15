@@ -258,6 +258,7 @@ impl Menu {
             pad_used: false,
             game_scroll: option_scroll::Scroll::default(),
             video_scroll: option_scroll::Scroll::default(),
+            controls_scroll: option_scroll::Scroll::default(),
             drag: None,
             launch: None,
             shown_loading: false,

@@ -3,6 +3,7 @@
 /// The help for the options row labelled `name` (`options.rs`'s labels).
 pub(super) fn option_help(name: &str) -> &'static str {
     match name {
+        "Controls" => "Keyboard: bind keys. Controller: choose which button does what.",
         "Aggressiveness" => "How readily the animals attack.",
         "Density" => "How many animals a hunt puts on the map.",
         "Sensitivity" => "How fast the view turns in a hunt.",
@@ -96,19 +97,25 @@ pub(super) fn clear_help(unlocked: usize) -> String {
 }
 
 /// The help for a key binding row.
-pub(super) fn key_help(action: &str) -> String {
-    format!("{action}: select, then press the new key or mouse button.")
+pub(super) fn key_help(action: &str, pad: bool) -> String {
+    if pad {
+        format!("{action}: select, then press the controller button to use.")
+    } else {
+        format!("{action}: select, then press the new key or mouse button.")
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::options::{Opt, GAME_OPTS, LARGE_MENU, MOUSE_OPTS, VIDEO_OPTS};
+    use super::super::super::options::{
+        Opt, CONTROLS_MODE, GAME_OPTS, LARGE_MENU, MOUSE_OPTS, VIDEO_OPTS,
+    };
     use super::*;
 
     #[test]
     fn every_option_has_a_help_line() {
         let all = GAME_OPTS.iter().chain(&VIDEO_OPTS).chain(&MOUSE_OPTS);
-        for o in all.chain([&LARGE_MENU]) {
+        for o in all.chain([&LARGE_MENU, &CONTROLS_MODE]) {
             let name = match o {
                 Opt::Slider(n, _)
                 | Opt::Toggle(n, _, _)

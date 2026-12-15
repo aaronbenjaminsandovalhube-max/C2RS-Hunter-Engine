@@ -146,16 +146,29 @@ menu_test! {
 }
 
 menu_test! {
-    fn a_pad_player_sees_the_pad_layout_on_the_controls_tab(root) {
+    fn the_controls_row_lists_the_controllers_buttons_and_rebinds_them(root) {
         let mut r = Rig::signed_in(root);
         r.options(2);
-        r.pad(Button::DPadDown);
-        assert!(r.shows("RIGHT TRIGGER"), "{:?}", r.text());
-        assert!(!r.shows("Step left"), "no key list for a pad");
+        // The Controls row is the first: A switches it to the controller.
+        assert!(r.shows("Controls"), "{:?}", r.text());
+        assert!(r.shows("Step left"), "the keys first");
+        r.pad(A);
+        assert_eq!(r.m.pc.pad_controls, 1);
+        r.frame();
+        assert!(r.shows("Draw / holster"), "{:?}", r.text());
+        assert!(!r.shows("Step left"), "no keys on the controller's list");
         let keys = r.save().options.keys;
+        // Select Fire (the second) and press Y for it.
+        r.pad(Button::DPadDown);
+        r.pad(Button::DPadDown);
         r.pad(A);
-        r.pad(A);
+        assert!(r.m.binding.is_some());
+        r.pad(Button::North);
         assert_eq!(r.m.binding, None);
+        assert_eq!(
+            r.m.pc.pad_map.action(Button::North),
+            c2_pad::Action::Fire
+        );
         assert_eq!(r.save().options.keys, keys);
     }
 }
@@ -271,5 +284,21 @@ menu_test! {
         r.m.suspend();
         assert_eq!(stored(), sys);
         assert_eq!(PcSettings::load().blood, blood);
+    }
+}
+
+menu_test! {
+    fn a_key_row_s_name_starts_past_its_longest_label(root) {
+        let mut r = Rig::signed_in(root);
+        for pad in [0, 1] {
+            r.m.pc.pad_controls = pad;
+            for px in [12.0, 18.0] {
+                let at = r.m.key_value_offset(px, 170.0);
+                for i in 0..control_count(&r.m.pc) {
+                    let w = r.m.text_width(px, control_label(&r.m.pc, i));
+                    assert!(w + 8.0 <= at, "{} is {w} wide, the name starts at {at}", control_label(&r.m.pc, i));
+                }
+            }
+        }
     }
 }

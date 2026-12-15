@@ -8,7 +8,7 @@
 
 use super::draw::{PX, SMALL};
 use super::help;
-use super::option_rows::{self, Item, OptTab, Placed, ROW};
+use super::option_rows::{self, Item, Placed};
 use super::options_input::{slider_track, Target};
 use super::palette::*;
 use super::*;
@@ -30,23 +30,6 @@ const HELP_Y: f32 = 546.0;
 const BIND_PANEL: Rect = (170.0, 180.0, 460.0, 230.0);
 pub(in crate::menu) const BIND_CANCEL: Rect = (300.0, 320.0, 200.0, 56.0);
 
-/// The pad's hunt controls (`pc-ver/CONTROLLER.md`), which are fixed.
-const PAD_LAYOUT: [(&str, &str); 13] = [
-    ("LEFT / RIGHT STICK", "Move / look"),
-    ("RIGHT TRIGGER", "Fire"),
-    ("LEFT TRIGGER", "Draw / holster"),
-    ("A", "Jump"),
-    ("B", "Firing mode"),
-    ("X", "Call (hold: choose)"),
-    ("Y", "Next weapon (hold)"),
-    ("LB / RB", "Binoculars / map"),
-    ("D-PAD UP / DOWN", "Crouch / next call"),
-    ("D-PAD LEFT / RIGHT", "Reload / rack"),
-    ("LEFT STICK CLICK", "Sprint"),
-    ("RIGHT STICK CLICK", "Lights"),
-    ("START / SELECT", "Pause / leave"),
-];
-
 impl Menu {
     /// The shown tab's rows and where they are.
     pub(in crate::menu) fn term_rows(&self) -> Vec<Placed> {
@@ -56,7 +39,6 @@ impl Menu {
             &self.pc,
             (crate::classic::on(), self.settings_only),
             self.ui.opt_first,
-            self.pad_used,
         )
     }
 
@@ -82,12 +64,6 @@ impl Menu {
             .collect()
     }
 
-    /// The tab shown.
-    fn shown_tab(&self) -> OptTab {
-        let tabs = option_rows::tabs(self.ui.compact);
-        tabs[self.term_opt_tab.min(tabs.len() - 1)]
-    }
-
     /// Switches tabs by a click on one, `1`..`5`, or Tab (Shift+Tab
     /// back; the pad's shoulders). True when the input was taken.
     pub(in crate::menu) fn term_options_tabs(&mut self, input: &Input) -> bool {
@@ -106,12 +82,6 @@ impl Menu {
         (self.ui.opt_focus, self.ui.opt_first) = (0, 0);
         self.drag = None;
         true
-    }
-
-    /// Whether the CONTROLS tab shows the pad's layout in place of the
-    /// keys (the pad is in use).
-    pub(in crate::menu) fn pad_layout_shown(&self) -> bool {
-        self.pad_used && self.shown_tab() == OptTab::Controls
     }
 
     /// The frame, title, tabs and panel the option rows are drawn into.
@@ -170,16 +140,14 @@ impl Menu {
         for (o, r) in self.option_rows() {
             self.draw_term_option(out, &mut copy, o, r);
         }
+        let value_dx = self.key_value_offset(SMALL, 170.0);
         for (i, r) in self.key_rows() {
-            let name = ACTIONS[i].0;
+            let name = control_label(&self.pc, i);
             let y = self.row_text_y(r, SMALL, 4.0);
             self.text(out, r.0, y, SMALL, MD(), name);
-            let key = keys::name(self.key_of(i, &mut copy.options.keys));
-            let x = r.0 + self.sized(170.0, r.2 - 268.0);
+            let key = self.control_value(i, &mut copy.options.keys);
+            let x = r.0 + self.sized(value_dx, value_dx.max(r.2 - 268.0));
             self.text(out, x, y, SMALL, HI(), &key);
-        }
-        if self.pad_layout_shown() {
-            self.draw_pad_layout(out);
         }
         self.draw_option_scrolled(out);
         self.term_status(out, hints, "");
@@ -187,7 +155,7 @@ impl Menu {
             self.draw_option_help(out, target);
         }
         if let Some(a) = self.binding {
-            self.draw_binding(out, ACTIONS[a].0);
+            self.draw_binding(out, control_label(&self.pc, a));
         }
         if let Some(remove) = self.ui.clear_confirm {
             self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.75]);
@@ -285,33 +253,11 @@ impl Menu {
         }
     }
 
-    /// The pad's layout: in the keys' column, or compact under the
-    /// mouse's rows.
-    fn draw_pad_layout(&self, out: &mut Vec<Sprite>) {
-        let g = self.geom();
-        let (x, y, w, split) = if g.compact {
-            let w = g.opt_wide();
-            let top = w.1 + MOUSE_OPTS.len() as f32 * g.opt_row() + 6.0;
-            (w.0, top, w.2, 300.0)
-        } else {
-            let c = g.opt_cols()[0];
-            // The descriptions may use part of the gap to the mouse's column.
-            (c.0, c.1 + 4.0, c.2 + 40.0, 190.0)
-        };
-        self.text(out, x, y, SMALL, HI(), "CONTROLLER (FIXED LAYOUT)");
-        let pitch = self.sized(ROW, 19.0);
-        for (i, (button, does)) in PAD_LAYOUT.iter().enumerate() {
-            let y = y + self.sized(24.0, 22.0) + i as f32 * pitch;
-            self.text(out, x, y, SMALL, LO(), button);
-            self.term_text(out, x + split, y, SMALL, MD(), does, w - split);
-        }
-    }
-
     /// The focused row's help: its line in the panel, or compact beside the
     /// Back button.
     fn draw_option_help(&self, out: &mut Vec<Sprite>, target: Target) {
         let text = match target {
-            Target::Key(i) => help::key_help(ACTIONS[i].0),
+            Target::Key(i) => help::key_help(control_label(&self.pc, i), self.pc.pad_controls != 0),
             Target::Row(Opt::ClearTrophies) => help::clear_help(self.unlocked_trophies()),
             Target::Row(o) => option_rows::label_of(&o)
                 .map(help::option_help)
@@ -338,16 +284,30 @@ impl Menu {
         self.fill(out, self.cover(), [0.0, 0.0, 0.0, 0.75]);
         let p = BIND_PANEL;
         self.term_box(out, p, INV(), HI());
+        let pad = self.pc.pad_controls != 0;
         for (line, dy, c) in [
-            ("PRESS A KEY".to_string(), 24.0, HI()),
+            (
+                if pad { "PRESS A BUTTON" } else { "PRESS A KEY" }.to_string(),
+                24.0,
+                HI(),
+            ),
             (format!("FOR: {}", action.to_uppercase()), 56.0, MD()),
-            ("A mouse button works too.".into(), 90.0, LO()),
+            (
+                if pad {
+                    "On the controller."
+                } else {
+                    "A mouse button works too."
+                }
+                .into(),
+                90.0,
+                LO(),
+            ),
         ] {
             let w = self.text_width(PX, &line);
             self.text(out, p.0 + (p.2 - w) / 2.0, p.1 + dy, PX, c, &line);
         }
         self.term_choice(out, BIND_CANCEL, "CANCEL", true, false);
-        let keys = if self.pad_used {
+        let keys = if self.pad_used && !pad {
             "[B] CANCELS"
         } else {
             "ESC CANCELS"

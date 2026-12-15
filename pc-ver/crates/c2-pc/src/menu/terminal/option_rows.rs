@@ -81,7 +81,8 @@ pub(super) fn label_of(o: &Opt) -> Option<&'static str> {
 #[derive(Debug, Clone, Copy)]
 pub(in crate::menu) enum Item {
     Row(Opt),
-    /// A key binding, by its index in `ACTIONS`.
+    /// A key binding, by its index in `ACTIONS`, or while the controller is
+    /// listed, in `c2_pad::Action::ALL`.
     Key(usize),
 }
 
@@ -161,19 +162,20 @@ fn pointer_rows(pc: &PcSettings, classic: bool, in_hunt: bool) -> Vec<Opt> {
 }
 
 /// Tab `tab`'s rows with their places. `first`: the compact tab's first row
-/// shown; `pad`: the pad's layout shows in place of the key bindings.
+/// shown.
 pub(super) fn rows(
     g: Geom,
     tab: usize,
     pc: &PcSettings,
     (classic, in_hunt): (bool, bool),
     first: usize,
-    pad: bool,
 ) -> Vec<Placed> {
     let list = tabs(g.compact);
     let tab = list[tab.min(list.len() - 1)];
     let video = || option_scroll::shown_in(&VIDEO_OPTS, pc, classic, in_hunt);
-    let keys = (0..if pad { 0 } else { action_count() }).map(Item::Key);
+    let count = control_count(pc);
+    // The Controls row, then the keys or buttons.
+    let keys = std::iter::once(Item::Row(CONTROLS_MODE)).chain((0..count).map(Item::Key));
     if !g.compact {
         return match tab {
             OptTab::Game | OptTab::Hunt => {
@@ -186,7 +188,7 @@ pub(super) fn rows(
                 let c = cols[0];
                 // Closer together as more keys are listed, so all of them
                 // end above the help line.
-                let row = (456.0 / action_count() as f32).floor().min(ROW);
+                let row = (456.0 / (count + 1) as f32).floor().min(ROW);
                 keys.enumerate()
                     .map(|(i, item)| Placed {
                         item,
@@ -266,12 +268,12 @@ mod tests {
 
     /// Every row of every tab, scrolled through, in the sizes of `g`.
     fn all(g: Geom, tab: usize, pc: &PcSettings, classic: bool) -> Vec<Placed> {
-        let n = rows(g, tab, pc, (classic, false), 0, false).len();
-        let mut out = rows(g, tab, pc, (classic, false), 0, false);
+        let n = rows(g, tab, pc, (classic, false), 0).len();
+        let mut out = rows(g, tab, pc, (classic, false), 0);
         for (i, p) in out.iter_mut().enumerate() {
             if p.rect.is_none() {
                 let first = (i + 1).saturating_sub(g.opt_rows()).min(n);
-                p.rect = rows(g, tab, pc, (classic, false), first, false)[i].rect;
+                p.rect = rows(g, tab, pc, (classic, false), first)[i].rect;
             }
         }
         out
@@ -295,7 +297,7 @@ mod tests {
         let mut names = Vec::new();
         let mut keys = Vec::new();
         for tab in 0..tabs(g.compact).len() {
-            let placed = rows(g, tab, &pc, (false, false), 0, false);
+            let placed = rows(g, tab, &pc, (false, false), 0);
             let shown: Vec<Rect> = placed.iter().filter_map(|p| p.rect).collect();
             for r in &shown {
                 assert!(r.0 >= panel.0 && r.0 + r.2 <= panel.0 + panel.2);
@@ -328,7 +330,7 @@ mod tests {
             .iter()
             .chain(&option_scroll::shown_in(&VIDEO_OPTS, &pc, false, false))
             .chain(&MOUSE_OPTS)
-            .chain([&LARGE_MENU])
+            .chain([&LARGE_MENU, &CONTROLS_MODE])
             .map(name)
             .collect();
         every.sort_unstable();
@@ -337,16 +339,25 @@ mod tests {
         assert_eq!(keys, (0..action_count()).collect::<Vec<_>>());
     }
 
+    /// The Controls row switches the list to the controller's buttons.
     #[test]
-    fn the_pads_layout_takes_the_keys_place() {
+    fn the_controller_list_takes_the_keys_place() {
         let g = Geom::for_width(800.0);
+        let pad = PcSettings {
+            pad_controls: 1,
+            ..dhc_on()
+        };
         for compact in [false, true] {
             let g = g.sized(compact);
             let tab = if compact { 3 } else { 2 };
-            let placed = rows(g, tab, &dhc_on(), (false, false), 0, true);
-            let pointer = pointer_rows(&dhc_on(), false, false).len();
-            assert!(pointer > MOUSE_OPTS.len());
-            assert_eq!(placed.len(), pointer);
+            let count = |pc: &PcSettings| {
+                all(g, tab, pc, false)
+                    .iter()
+                    .filter(|p| matches!(p.item, Item::Key(_)))
+                    .count()
+            };
+            assert_eq!(count(&pad), c2_pad::Action::ALL.len());
+            assert_eq!(count(&dhc_on()), action_count());
         }
         assert_eq!(tab_in(2, true), 3);
         assert_eq!(tab_in(3, false), 2);
@@ -356,7 +367,7 @@ mod tests {
     #[test]
     fn a_focused_row_scrolls_into_view_with_its_heading() {
         let g = Geom::for_width(800.0).sized(true);
-        let placed = rows(g, 2, &dhc_on(), (false, false), 0, false);
+        let placed = rows(g, 2, &dhc_on(), (false, false), 0);
         let heading = placed
             .iter()
             .position(|p| matches!(p.item, Item::Row(Opt::Header(_))))
@@ -372,7 +383,7 @@ mod tests {
     fn the_advanced_row_shows_only_with_dhc_os() {
         let g = Geom::for_width(800.0);
         let has = |pc: &PcSettings, tab: usize| {
-            rows(g, tab, pc, (false, false), 0, false)
+            rows(g, tab, pc, (false, false), 0)
                 .iter()
                 .any(|p| matches!(p.item, Item::Row(o) if name(&o) == ADVANCED_DHC_UI))
         };
@@ -384,6 +395,6 @@ mod tests {
             .iter()
             .any(|o| name(o) == ADVANCED_DHC_UI));
         // Play Vanilla shows no DHC OS rows at all.
-        assert!(rows(g, 3, &on, (true, false), 0, false).is_empty());
+        assert!(rows(g, 3, &on, (true, false), 0).is_empty());
     }
 }

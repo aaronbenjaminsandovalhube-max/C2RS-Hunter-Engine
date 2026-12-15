@@ -255,9 +255,34 @@ fn count_with(knife: bool) -> usize {
 const KEYS_TAIL: f32 = 12.0 + 3.0 * OPT_ROW;
 
 /// A key row's height on the original screen: 17 at most, less as more
-/// rows are listed so all of them and the mouse rows fit the keys panel.
-fn key_row() -> f32 {
-    ((KEYS_PANEL.3 - KEYS_TAIL) / action_count() as f32).clamp(14.0, 17.0)
+/// rows are listed (`rows`, the Controls row included) so all of them and
+/// the mouse rows fit the keys panel.
+fn key_row_for(rows: usize) -> f32 {
+    ((KEYS_PANEL.3 - KEYS_TAIL) / rows as f32).clamp(14.0, 17.0)
+}
+
+/// The Controls row's switch: the CONTROLS tab lists the keyboard's keys or
+/// the controller's buttons (steps through `settings_touch::choices`).
+pub(crate) const CONTROLS_LIST: &str = "Controls";
+pub(super) const CONTROLS_MODE: Opt = Opt::PcToggle(CONTROLS_LIST, |p| &mut p.pad_controls);
+
+/// How many rows the CONTROLS tab lists under its Controls row: the
+/// controller's buttons or the keyboard's keys.
+pub(super) fn control_count(pc: &PcSettings) -> usize {
+    if pc.pad_controls != 0 {
+        c2_pad::Action::ALL.len()
+    } else {
+        action_count()
+    }
+}
+
+/// Binding row `i`'s label.
+pub(super) fn control_label(pc: &PcSettings, i: usize) -> &'static str {
+    if pc.pad_controls != 0 {
+        c2_pad::Action::ALL[i].name()
+    } else {
+        ACTIONS[i].0
+    }
 }
 
 /// The trailing `ACTIONS` rows kept in `PcSettings`.
@@ -318,6 +343,35 @@ pub(super) const ACTIONS: [(&str, Slot); 26] = [
 ];
 
 impl Menu {
+    /// How far right of a key row's left edge its key name starts, at text
+    /// size `px`: `base`, or past the widest listed label when that is
+    /// longer ("Swap ammo / stop time" would run into the key's name).
+    pub(super) fn key_value_offset(&self, px: f32, base: f32) -> f32 {
+        let widest = (0..control_count(&self.pc))
+            .map(|i| self.text_width(px, control_label(&self.pc, i)))
+            .fold(0.0, f32::max);
+        base.max(widest + 12.0)
+    }
+
+    /// Binding row `i`'s key or button as words (`keys`: the hunter's key
+    /// map).
+    pub(super) fn control_value(&self, i: usize, keys: &mut KeyMap) -> String {
+        if self.pc.pad_controls != 0 {
+            self.pc
+                .pad_map
+                .button_of(c2_pad::Action::ALL[i])
+                .name()
+                .into()
+        } else {
+            keys::name(self.key_of(i, keys))
+        }
+    }
+
+    /// A key row's height with the rows now listed.
+    pub(super) fn key_row(&self) -> f32 {
+        key_row_for(control_count(&self.pc) + 1)
+    }
+
     /// The key bound to action `a` (`keys`: the hunter's key map).
     pub(super) fn key_of(&self, a: usize, keys: &mut KeyMap) -> i32 {
         match ACTIONS[a].1 {
@@ -370,7 +424,12 @@ impl Menu {
             };
             out.extend(option_scroll::visible_rows(opts, panel, first));
         }
-        let y0 = KEYS_PANEL.1 + action_count() as f32 * key_row() + 12.0;
+        let rows = control_count(&self.pc) + 1;
+        let y0 = KEYS_PANEL.1 + rows as f32 * self.key_row() + 12.0;
+        out.push((
+            CONTROLS_MODE,
+            (KEYS_PANEL.0, KEYS_PANEL.1, KEYS_PANEL.2, self.key_row()),
+        ));
         for (i, o) in MOUSE_OPTS.iter().enumerate() {
             out.push((
                 *o,
@@ -387,10 +446,12 @@ impl Menu {
         if self.terminal_style() {
             return self.term_key_rows();
         }
-        (0..action_count())
+        let row = self.key_row();
+        (0..control_count(&self.pc))
             .map(|i| {
-                let y = KEYS_PANEL.1 + i as f32 * key_row();
-                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, key_row()))
+                // The Controls row is the first.
+                let y = KEYS_PANEL.1 + (i + 1) as f32 * row;
+                (i, (KEYS_PANEL.0, y, KEYS_PANEL.2, row))
             })
             .collect()
     }
@@ -407,6 +468,10 @@ impl Menu {
     /// button, on the original screen a new touch cancels.
     fn update_binding(&mut self, a: usize, input: &Input) {
         let term = self.terminal_style();
+        if self.pc.pad_controls != 0 {
+            self.update_pad_binding(a, input, term);
+            return;
+        }
         if input.pressed(KeyCode::Escape) || term && self.tapped(terminal::BIND_CANCEL) {
             self.binding = None;
             return;
@@ -430,6 +495,25 @@ impl Menu {
         };
         if let Some(vk) = vk {
             self.set_key(a, vk);
+            self.binding = None;
+        }
+    }
+
+    /// The controller binding waiting for action `a`'s button: the next
+    /// one pressed, which takes the action (swapping with the button that
+    /// did it). The keyboard, a click or a touch cancels: the pad's own
+    /// buttons are the ones to bind.
+    fn update_pad_binding(&mut self, a: usize, input: &Input, term: bool) {
+        let cancelled = input.pressed(KeyCode::Escape)
+            || (term && self.tapped(terminal::BIND_CANCEL))
+            || (!term && !input.taps.is_empty());
+        if cancelled {
+            self.binding = None;
+            return;
+        }
+        if let Some(b) = input.pad.button {
+            self.pc.pad_map.bind(c2_pad::Action::ALL[a], b);
+            self.pc.publish();
             self.binding = None;
         }
     }
@@ -627,23 +711,28 @@ impl Menu {
                 }
             }
         }
+        let value_dx = self.key_value_offset(12.0, 170.0);
         for (i, r) in self.key_rows() {
-            let name = ACTIONS[i].0;
+            let name = control_label(&self.pc, i);
             let y = r.1;
             let hover = inside(self.cursor, r);
             let color = if hover { hover_c } else { label_c };
             self.text(out, r.0, y + 4.0, 12.0, color, name);
             let key = if self.binding == Some(i) {
-                "press a key...".to_string()
+                if self.pc.pad_controls != 0 {
+                    "press a button...".to_string()
+                } else {
+                    "press a key...".to_string()
+                }
             } else {
-                keys::name(self.key_of(i, &mut copy.options.keys))
+                self.control_value(i, &mut copy.options.keys)
             };
             let kc = if self.binding == Some(i) {
                 PICKED
             } else {
                 value_c
             };
-            self.text(out, r.0 + 170.0, y + 4.0, 12.0, kc, &key);
+            self.text(out, r.0 + value_dx, y + 4.0, 12.0, kc, &key);
         }
     }
 }
@@ -658,8 +747,8 @@ mod key_panel_tests {
     fn the_keys_panel_holds_every_row() {
         for knife in [false, true] {
             let n = count_with(knife);
-            let row = ((KEYS_PANEL.3 - KEYS_TAIL) / n as f32).clamp(14.0, 17.0);
-            let end = n as f32 * row + KEYS_TAIL;
+            let row = key_row_for(n + 1);
+            let end = (n + 1) as f32 * row + KEYS_TAIL;
             assert!(end <= KEYS_PANEL.3 + 0.01, "knife {knife}: {end}");
             assert!(row >= 14.0);
         }

@@ -80,6 +80,9 @@ menu_test! {
             check(&format!("options-{tab}"), &mut r, rects);
         }
         r.options(3);
+        // The mouse rows and the Controls row come first: scroll to the keys.
+        r.m.ui.opt_first = 8;
+        r.frame();
         r.tap(middle(r.m.key_rows()[3].1));
         assert!(r.m.binding.is_some());
         r.snapshot("binding");

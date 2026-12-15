@@ -330,18 +330,16 @@ impl HuntView {
         }
     }
 
-    /// The last kill: a box in the bottom right.
-    fn draw_kill_notice(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
-        let Some((name, score, range, tranq, _, night_bonus)) = &self.kill else {
-            return;
-        };
+    /// The last kill's four lines: name, points, range, how.
+    pub(super) fn kill_lines(&self) -> Option<[String; 4]> {
+        let (name, score, range, tranq, _, night_bonus) = self.kill.as_ref()?;
         let us = self.hunt.room.options.sys != 0;
         let dist = if us {
             format!("Range: {:.0} ft", range / 0.3)
         } else {
             format!("Range: {range:.0} m")
         };
-        let lines = [
+        Some([
             name.clone(),
             if *night_bonus != 0 {
                 format!("+{score} points (night +{night_bonus}%)")
@@ -354,7 +352,14 @@ impl HuntView {
             } else {
                 "Killed".to_string()
             },
-        ];
+        ])
+    }
+
+    /// The last kill: a box in the bottom right.
+    fn draw_kill_notice(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        let Some(lines) = self.kill_lines() else {
+            return;
+        };
         if let Some(k) = &self.kit {
             let lines: Vec<_> = lines
                 .into_iter()

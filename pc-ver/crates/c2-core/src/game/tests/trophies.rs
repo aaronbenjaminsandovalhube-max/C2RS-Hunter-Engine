@@ -654,3 +654,16 @@ fn a_dialect_spots_plaque_shows_where_the_spot_says() {
         Some(1)
     );
 }
+
+#[test]
+fn a_kills_plaque_can_be_dismissed_but_the_rooms_stays() {
+    let (_, mut h, _) = setup(true);
+    h.trophy_time = 20_000;
+    h.trophy_body = Some(0);
+    h.dismiss_trophy_card();
+    assert_eq!((h.trophy_time, h.trophy_body), (0, None));
+    h.opts.trophy = true;
+    h.trophy_body = Some(0);
+    h.dismiss_trophy_card();
+    assert_eq!(h.trophy_body, Some(0));
+}

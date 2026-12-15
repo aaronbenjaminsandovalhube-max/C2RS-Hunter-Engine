@@ -318,6 +318,8 @@ replaces another file; each folder keeps the 10 newest complete ones.
   flashlight (only one at a time). Dynamic-time night kills earn +20% while night vision is off; the
   flashlight keeps that bonus. **K** switches (silently) the flashlight beam between wide and a narrow one that
   reaches farther (remembered for the next hunt). Details: [DYNAMIC_TIME.md](DYNAMIC_TIME.md).
+- **Kill cards**: after a kill the kill notice (6 s) and the trophy plaque (20 s) stay up. **C** (when not
+  bound to a hunt action) or a tap on a card clears them at once. The trophy room's plaque stays.
 - **Advanced binoculars** (Equipment, 40 points, not in the original): while looking through the
   binoculars, each living huntable animal has a green outline, red while it is after you (an
   alerted or hunting carnivore, or a charging Chasmosaurus). Kills score 40% less. Desktop-only for

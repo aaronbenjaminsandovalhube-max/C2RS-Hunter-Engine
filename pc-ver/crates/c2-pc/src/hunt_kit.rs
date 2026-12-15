@@ -744,6 +744,27 @@ impl HuntKit {
         }
     }
 
+    /// The kill notice's box on the phone's stats panel: its text size and
+    /// `(x, y, w, h)`, clear of the round buttons' column (`buttons`).
+    pub fn kill_box(
+        &self,
+        screen: (u32, u32),
+        lines: &[(String, [f32; 4])],
+    ) -> Option<(f32, [f32; 4])> {
+        let f = self.kit.body.as_ref()?;
+        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
+        let px = (sh / 48.0).round().max(10.0);
+        let pad = px * 1.2;
+        let tw = lines
+            .iter()
+            .map(|(l, _)| f.width(px, l))
+            .fold(0.0, f32::max);
+        let (w, h) = (tw + pad * 2.0, px * 1.3 * lines.len() as f32 + pad * 1.6);
+        let button = sh / 9.0;
+        let (x, y) = (sw - button * 1.3 - w - button * 0.3, sh - h - sh / 12.0);
+        Some((px, [x, y, w, h]))
+    }
+
     /// The last kill, on the phone's stats panel left of the buttons:
     /// lines of text, each with its colour.
     pub fn kill_notice(
@@ -754,22 +775,30 @@ impl HuntKit {
         out: &mut Vec<Sprite>,
     ) {
         let Some(f) = &self.kit.body else { return };
-        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-        let px = (sh / 48.0).round().max(10.0);
+        let Some((px, [x, y, w, h])) = self.kill_box(screen, lines) else {
+            return;
+        };
         let pad = px * 1.2;
-        let tw = lines
-            .iter()
-            .map(|(l, _)| f.width(px, l))
-            .fold(0.0, f32::max);
-        let (w, h) = (tw + pad * 2.0, px * 1.3 * lines.len() as f32 + pad * 1.6);
-        // Clear of the round buttons' column (`buttons`).
-        let button = sh / 9.0;
-        let (x, y) = (sw - button * 1.3 - w - button * 0.3, sh - h - sh / 12.0);
         Self::quarters(hud, self.stats, (x, y, w, h), [0.0, 0.0, 0.0, 0.7], out);
         for (i, (l, c)) in lines.iter().enumerate() {
             let ly = y + pad * 0.8 + px * 1.3 * i as f32;
             f.sprites(out, (1.0, 0.0, 0.0), (x + pad, ly), px, *c, l);
         }
+    }
+
+    /// The phone's plaque: `(x, y, w, h)`, along the bottom (to the right
+    /// in the trophy room).
+    pub fn plaque_box(screen: (u32, u32), right: bool) -> [f32; 4] {
+        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
+        let w = if right {
+            (sh * 0.75).min(sw * 0.9)
+        } else {
+            (sh * 0.42).min(sw * 0.45)
+        };
+        let h = w * 176.0 / 336.0;
+        let m = sh / 40.0;
+        let x = if right { sw - w - m } else { (sw - w) / 2.0 };
+        [x, sh - h - m, w, h]
     }
 
     /// A trophy's record on the phone's plaque, along the bottom (to the
@@ -782,16 +811,7 @@ impl HuntKit {
         lines: &[Vec<(&str, String)>],
         out: &mut Vec<Sprite>,
     ) {
-        let (sw, sh) = (screen.0 as f32, screen.1 as f32);
-        let w = if right {
-            (sh * 0.75).min(sw * 0.9)
-        } else {
-            (sh * 0.42).min(sw * 0.45)
-        };
-        let h = w * 176.0 / 336.0;
-        let m = sh / 40.0;
-        let x = if right { sw - w - m } else { (sw - w) / 2.0 };
-        let y = sh - h - m;
+        let [x, y, w, h] = Self::plaque_box(screen, right);
         match Self::size(hud, self.plaque) {
             Some((id, _, _)) => out.push(Sprite {
                 size: Some([w, h]),

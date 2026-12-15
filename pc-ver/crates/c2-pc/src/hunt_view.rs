@@ -47,6 +47,7 @@ mod hardcore;
 mod health_bar;
 mod hide_key;
 mod hud_look;
+mod kill_cards;
 mod lights;
 pub(crate) use lights::bought as lights_bought;
 #[cfg(test)]

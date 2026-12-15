@@ -69,6 +69,15 @@ impl Hunt {
                 .is_some_and(|s| s.tuning.trophy_spot)
     }
 
+    /// Hides the plaque a kill put up before its time runs out. The trophy
+    /// room's own plaque stays.
+    pub fn dismiss_trophy_card(&mut self) {
+        if !self.opts.trophy {
+            self.trophy_time = 0;
+            self.trophy_body = None;
+        }
+    }
+
     /// `AddShipTask`: call the ship for a trophy and record it.
     pub(super) fn add_ship_task(&mut self, area: &Area, index: usize, out: &mut Vec<GameEvent>) {
         let Some(c) = self.herd.chars.get(index) else {

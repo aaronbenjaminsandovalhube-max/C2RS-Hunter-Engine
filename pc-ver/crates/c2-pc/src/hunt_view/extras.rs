@@ -2,6 +2,7 @@
 //! - K: the flashlight's beam, wide (the original) or narrow (reaching
 //!   farther, lighting less); remembered in `c2rs.cfg`.
 //! - T: multi ammo's swap between lethal rounds and tranquilizer darts.
+//! - C: dismisses the kill notice and the trophy plaque (`kill_cards`).
 //! - Advanced observer mode: F flies, T stops time (P still pauses all).
 //!
 //! Keys bound to something in the hunter's key map are left to that.
@@ -36,7 +37,7 @@ impl HuntView {
         .contains(&vk)
     }
 
-    fn tap(&self, input: &Input, key: KeyCode) -> bool {
+    pub(super) fn tap(&self, input: &Input, key: KeyCode) -> bool {
         input.pressed(key) && self.unbound(key)
     }
 
@@ -47,6 +48,7 @@ impl HuntView {
             return;
         }
         self.update_hide_hud_key(input);
+        self.update_kill_cards(input);
         if self.setup.flashlight && self.view.area.cycle.is_some() && self.tap(input, KeyCode::KeyK)
         {
             self.toggle_beam();

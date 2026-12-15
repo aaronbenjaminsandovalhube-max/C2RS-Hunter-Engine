@@ -38,6 +38,7 @@ use c2_core::sound::SoundCmd;
 
 mod breath;
 mod debug;
+mod dhc_cards;
 mod draw;
 mod extras;
 mod flow;

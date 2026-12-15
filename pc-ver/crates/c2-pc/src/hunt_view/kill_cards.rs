@@ -39,28 +39,39 @@ impl HuntView {
         self.kill_plaque = Some((item, 20.0, k.tranq));
     }
 
+    /// The classic kill notice's rectangle: its lines' width, bottom right.
+    pub(super) fn kill_notice_rect(
+        &self,
+        lines: &[String; 4],
+        screen: (u32, u32),
+        scale: f32,
+    ) -> [f32; 4] {
+        let px = 8.0 * scale;
+        let w = lines
+            .iter()
+            .map(|l| self.hud.label_width(px, l))
+            .fold(0.0, f32::max)
+            + 16.0 * scale;
+        let h = (lines.len() as f32 * 12.0 + 12.0) * scale;
+        [
+            screen.0 as f32 - w - 12.0 * scale,
+            screen.1 as f32 - h - 12.0 * scale,
+            w,
+            h,
+        ]
+    }
+
     /// The rectangles `(x, y, w, h)` of the kill cards on screen now.
     pub(super) fn kill_card_rects(&self) -> Vec<[f32; 4]> {
         let screen = self.screen;
         let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
         let mut out = Vec::new();
         if let Some(lines) = self.kill_lines() {
-            if let Some(k) = &self.kit {
+            if let Some(k) = self.kit.as_ref().filter(|_| !self.dhc()) {
                 let lines: Vec<_> = lines.into_iter().map(|l| (l, [1.0; 4])).collect();
                 out.extend(k.kill_box(screen, &lines).map(|(_, r)| r));
             } else {
-                let px = 8.0 * scale;
-                let w = lines
-                    .iter()
-                    .map(|l| self.hud.label_width(px, l))
-                    .fold(0.0, f32::max)
-                    + 16.0 * scale;
-                let h = (lines.len() as f32 * 12.0 + 12.0) * scale;
-                let (x, y) = (
-                    screen.0 as f32 - w - 12.0 * scale,
-                    screen.1 as f32 - h - 12.0 * scale,
-                );
-                out.push([x, y, w, h]);
+                out.push(self.kill_notice_rect(&lines, screen, scale));
             }
         }
         out.extend(self.hunt_plaque_rect());
@@ -72,18 +83,12 @@ impl HuntView {
         self.shown_plaque()?;
         let screen = self.screen;
         let scale = (screen.1 as f32 / 480.0).floor().max(1.0);
-        let image = self
-            .plaque_img
-            .and_then(|i| self.hud.image(i).map(|im| (im.w as f32, im.h as f32)));
-        if let Some((w, h)) = image {
-            let (w, h) = (w * scale, h * scale);
-            let y = screen.1 as f32 - h - 12.0 * scale;
-            Some([(screen.0 as f32 - w) / 2.0, y, w, h])
-        } else {
-            self.kit
-                .is_some()
-                .then(|| HuntKit::plaque_box(screen, false))
+        if self.plaque_img.is_some() || self.dhc() {
+            return self.plaque_rect(screen, scale);
         }
+        self.kit
+            .is_some()
+            .then(|| HuntKit::plaque_box(screen, false))
     }
 
     /// Whether the plaque shown is a tranquilized kill's, and wears the stamp.

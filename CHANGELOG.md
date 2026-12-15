@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- PC and Android: with the DHC OS look on, the kill notice and the trophy plaque are drawn in the terminal's
+  theme, at the original's size, place and rows (a long area name or weapon shrinks its row to fit).
+
 ## 0.11.0 — 2026-12-14
 
 Lua script mods for PC and Android, following The Herbivores Project's shared script API 1, and the groundwork

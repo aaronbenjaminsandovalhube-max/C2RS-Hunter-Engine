@@ -315,7 +315,11 @@ impl HuntView {
         let Some(item) = self.shown_plaque() else {
             return;
         };
-        if let Some((id, w, h)) = self
+        if self.dhc() {
+            if let Some(rect) = self.plaque_rect(screen, scale) {
+                self.draw_dhc_plaque(&item, rect, scale, out);
+            }
+        } else if let Some((id, w, h)) = self
             .plaque_img
             .and_then(|i| self.hud.image(i).map(|im| (i, im.w as f32, im.h as f32)))
         {

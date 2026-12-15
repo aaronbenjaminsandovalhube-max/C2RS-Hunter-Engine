@@ -360,6 +360,11 @@ impl HuntView {
         let Some(lines) = self.kill_lines() else {
             return;
         };
+        if self.dhc() {
+            let rect = self.kill_notice_rect(&lines, screen, scale);
+            self.draw_dhc_kill_notice(&lines, rect, scale, out);
+            return;
+        }
         if let Some(k) = &self.kit {
             let lines: Vec<_> = lines
                 .into_iter()

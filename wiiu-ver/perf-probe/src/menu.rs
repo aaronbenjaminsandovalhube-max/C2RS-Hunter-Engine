@@ -837,8 +837,8 @@ impl Menu {
                 // Settings the instance fixes aren't shown.
                 let rows = SETTINGS_ROWS.into_iter().filter(|&id| !lock_of(id).is_some_and(|l| self.inst().is_some_and(|r| r.is_locked(l))));
                 for (i, id) in rows.enumerate() {
-                    // Seventeen rows above the help line at 586.
-                    v.push((id, rect(200.0, 90.0 + i as f32 * 29.0, 880.0, 27.0)));
+                    // Eighteen rows above the help line at 586.
+                    v.push((id, rect(200.0, 90.0 + i as f32 * 27.6, 880.0, 26.0)));
                 }
             }
             Page::Death => {

@@ -43,9 +43,9 @@ featured = ["c2-all-in-one", "c2-everything", "c2-mee-addons", "c2-apk", "ice-ag
 # `img` names a screenshot in static/img/ (made by scripts/make_images.py); `caption` is its label.
 platforms = [
   { name = "PC", note = "Windows or Linux. Playable, feature-rich, MEE mods supported", img = "platform-pc.webp", caption = "PC, max settings" },
-  { name = "Android", note = "Playable, feature-rich APK, MEE mods supported", img = "platform-android.webp", caption = "Android, medium settings" },
-  { name = "Nintendo 3DS", note = "Playable homebrew, MEE mods supported", img = "platform-3ds.webp", caption = "Nintendo 3DS" },
-  { name = "Wii U", note = "Playable homebrew (Aroma), MEE mods supported", img = "platform-wiiu.webp", caption = "Wii U" },
-  { name = "PC VR", note = "Early first draft" },
+  { name = "Android", note = "Playable, feature-rich APK, MEE mods supported", img = "platform-android.webp", caption = "Android, medium settings", anchor = "android" },
+  { name = "Nintendo 3DS", note = "Playable homebrew, MEE mods supported", img = "platform-3ds.webp", caption = "Nintendo 3DS", anchor = "nintendo-3ds" },
+  { name = "Wii U", note = "Playable homebrew (Aroma), MEE mods supported", img = "platform-wiiu.webp", caption = "Wii U", anchor = "wii-u" },
+  { name = "PC VR", note = "Early first draft", anchor = "pc-vr-experimental" },
   { name = "PS5 / PS VR2", note = "Research only" },
 ]

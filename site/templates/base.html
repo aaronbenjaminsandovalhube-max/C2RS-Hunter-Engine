@@ -54,9 +54,11 @@
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
       <span class="nav-toggle-bars" aria-hidden="true"></span><span class="nav-toggle-label">Menu</span>
     </button>
+    {%- set cp = current_path | default(value="") %}
     <nav class="topnav" id="site-nav" aria-label="Main">
-      <a href="{{ get_url(path='@/start.md') }}">Get started</a>
-      <a href="{{ get_url(path='@/recipes/_index.md') }}">Recipes</a>
+      <a href="{{ get_url(path='@/start.md') }}"{% if cp == "/start/" %} aria-current="page"{% endif %}>Get started</a>
+      <a href="{{ get_url(path='@/platforms.md') }}"{% if cp == "/platforms/" %} aria-current="page"{% endif %}>Consoles &amp; VR</a>
+      <a href="{{ get_url(path='@/recipes/_index.md') }}"{% if "/recipes/" in cp %} aria-current="page"{% endif %}>Recipes</a>
       <details class="docs-menu">
         <summary>Docs <span class="caret" aria-hidden="true"></span></summary>
         <div class="docs-list">

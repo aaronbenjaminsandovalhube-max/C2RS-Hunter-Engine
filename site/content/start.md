@@ -50,18 +50,15 @@ and file hashes. Pick one in the [recipe directory](https://isaiahboland-dotcom.
 `recipe.toml`, then press **Import recipe...** in the launcher. The launcher lists the mod files you
 still need and where each one is published; download them yourself, and **Play** combines them.
 
-## Play on a console or phone
+## Play on a console, phone or VR headset
 
 Press **Build** on an instance and choose **Android**, **3DS** or **Wii U**. The launcher packages
 the same game for that device. You can then copy it across, or turn on
 [sending games over your network](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/docs/LAN.md)
 and download it from the console.
 
-> The 3DS and Wii U builds are homebrew and need a console that can run homebrew. Each platform
-> has its own guide with what is supported:
-> [Android](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/android-ver/README.md),
-> [Nintendo 3DS](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/docs/3DS.md),
-> [Wii U](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/blob/main/docs/WIIU.md).
+The [Consoles, Android and VR](https://isaiahboland-dotcom.github.io/C2RS-Hunter-Engine/platforms/) page has the steps for each
+device, and the experimental PC VR mode.
 
 ## Going further
 

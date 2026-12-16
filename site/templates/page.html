@@ -1,0 +1,15 @@
+{# ---------- plain content pages, such as content/start.md ---------- #}
+{% extends "base.html" %}
+
+{%- block content %}
+<article class="guide">
+  <div class="wrap narrow">
+    <a class="crumb" href="{{ get_url(path='/') }}">← Home</a>
+    <h1 class="page-title">{{ page.title }}</h1>
+    {%- if page.description %}<p class="lede">{{ page.description }}</p>{% endif %}
+    <div class="prose">
+      {{ page.content | safe }}
+    </div>
+  </div>
+</article>
+{%- endblock content %}

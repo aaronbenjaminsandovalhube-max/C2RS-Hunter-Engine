@@ -1,0 +1,41 @@
+{#- Shared components (Tera 2 registers them globally, no import needed). A recipe card, used by the home page and the directory. -#}
+{%- component recipe_card(r, show_base: bool = true) -%}
+{%- set name = r.extra.display | default(value=r.title) %}
+<a class="recipe-card" href="{{ r.permalink }}"
+   data-category="{{ r.extra.category }}"
+   data-free="{{ r.extra.free }}"
+   data-search="{{ r.extra.search }}">
+  <div class="card-cover theme-{{ r.extra.theme }}">
+    {%- if r.extra.cover %}
+    <img src="{{ r.permalink }}{{ r.extra.cover }}" width="640" height="360" alt="" loading="lazy">
+    {%- else %}
+    <span class="cover-fallback" aria-hidden="true"><span class="cover-kicker mono">{{ r.extra.base }}</span>{{ name }}</span>
+    {%- endif %}
+    <div class="cover-overlay"></div>
+    <div class="card-tags">
+      <span>{{ r.extra.category }}</span>
+      {%- if r.extra.free %}<span class="tag-free">everything free</span>{% endif %}
+    </div>
+  </div>
+  <div class="card-body">
+    <div>
+      <h3>{{ name }}</h3>
+      <p class="card-desc">{{ r.extra.blurb | default(value=r.extra.description) }}</p>
+    </div>
+    <div class="card-meta">
+      {%- if r.extra.mod_count > 0 %}<span class="pill pill-green">{{ r.extra.mod_count }} {% if r.extra.mod_count == 1 %}mod or game{% else %}mods &amp; games{% endif %}</span>{% else %}<span class="pill pill-green">base game only</span>{% endif %}
+      <span class="pill">{{ r.extra.file_count | num_format }} hashed files</span>
+      {%- if show_base %}<span class="pill pill-amber">base: {{ r.extra.base }}</span>{% endif %}
+      <span class="card-link" aria-hidden="true">Install →</span>
+    </div>
+  </div>
+</a>
+{%- endcomponent recipe_card %}
+
+{#- Feature-matrix cell: a glyph with a text name for screen readers and a hover title. -#}
+{%- component support(v: string) -%}
+{%- if v == "yes" %}<span class="ok" title="Supported" aria-label="Supported">●</span>
+{%- elif v == "partial" %}<span class="warn" title="Partial or experimental" aria-label="Partial or experimental">◐</span>
+{%- elif v == "docs" %}<span class="info" title="Not stated in the docs" aria-label="Not stated in the docs">?</span>
+{%- else %}<span class="dim" title="Not on this platform" aria-label="Not on this platform">—</span>{% endif %}
+{%- endcomponent support %}

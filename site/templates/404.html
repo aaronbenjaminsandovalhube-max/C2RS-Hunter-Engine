@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{%- block content %}
+<section class="section">
+  <div class="wrap narrow">
+    <div class="kicker">404</div>
+    <h1 class="page-title">This trail goes cold.</h1>
+    <p class="sub">The page you followed isn't here. It may have been a recipe that was renamed or removed.</p>
+    <div class="hero-actions">
+      <a class="btn btn-rust" href="{{ get_url(path='/') }}">Home</a>
+      <a class="btn btn-ghost" href="{{ get_url(path='@/recipes/_index.md') }}">Recipe directory</a>
+    </div>
+  </div>
+</section>
+{%- endblock content %}

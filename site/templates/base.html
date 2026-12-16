@@ -3,67 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}{{ config.title }}{% endblock title %}</title>
-  <meta name="description" content="{{ config.description }}">
-  <link rel="stylesheet" href="{{ get_url(path='site.css') }}">
-  {%- if page %}
-  {%- if page.extra.og_description %}
-  <meta property="og:description" content="{{ page.extra.og_description }}">
+  {#- One title and description per page, for the tab, search engines and link previews. -#}
+  {%- if page and page.extra.display %}
+    {%- set meta_title = page.extra.display ~ " — " ~ config.title %}
+  {%- elif page %}
+    {%- set meta_title = page.title ~ " — " ~ config.title %}
+  {%- elif section and section.path != "/" %}
+    {%- set meta_title = section.title ~ " — " ~ config.title %}
   {%- else %}
-  <meta property="og:description" content="{{ config.description }}">
+    {%- set meta_title = config.title ~ " — Carnivores 2, rebuilt in Rust" %}
   {%- endif %}
-  <meta property="og:title" content="{{ page.title }}">
+  {%- if page and page.description %}
+    {%- set meta_desc = page.description %}
+  {%- elif page and page.extra.description %}
+    {%- set meta_desc = page.extra.description %}
+  {%- elif section and section.extra.og_description %}
+    {%- set meta_desc = section.extra.og_description %}
+  {%- else %}
+    {%- set meta_desc = config.description %}
   {%- endif %}
+  <title>{{ meta_title }}</title>
+  <meta name="description" content="{{ meta_desc }}">
+  <link rel="canonical" href="{{ current_url | safe }}">
+  <meta name="theme-color" content="#0d1117">
+  <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ get_url(path='img/favicon-32.png') }}" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="{{ get_url(path='img/apple-touch-icon.png') }}">
+  <meta property="og:site_name" content="{{ config.title }}">
+  <meta property="og:type" content="{% if page %}article{% else %}website{% endif %}">
+  <meta property="og:title" content="{{ meta_title }}">
+  <meta property="og:description" content="{{ meta_desc }}">
+  <meta property="og:url" content="{{ current_url | safe }}">
+  <meta property="og:image" content="{{ get_url(path='img/og.jpg') }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="C2RS Hunter Engine: Carnivores 2, rebuilt in Rust">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="{{ get_url(path='site.css') }}">
+  {%- block head %}{% endblock head %}
 </head>
 <body>
-{# ---------- sticky nav ---------- #}
+<a class="skip-link" href="#main">Skip to content</a>
+{#- ---------- sticky nav ---------- #}
 <header class="topbar">
   <div class="bar-inner">
-    <a href="{{ get_url(path='/') }}" class="brand">
+    <a href="{{ get_url(path='/') }}" class="brand" aria-label="C2RS Hunter Engine home">
       <span class="brand-chip">C2RS</span>
       <span class="brand-name">Hunter Engine</span>
     </a>
-    <nav class="topnav">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span><span class="nav-toggle-label">Menu</span>
+    </button>
+    <nav class="topnav" id="site-nav" aria-label="Main">
+      <a href="{{ get_url(path='@/start.md') }}">Get started</a>
       <a href="{{ get_url(path='@/recipes/_index.md') }}">Recipes</a>
       <details class="docs-menu">
-        <summary>Docs</summary>
+        <summary>Docs <span class="caret" aria-hidden="true"></span></summary>
         <div class="docs-list">
-          <a href="{{ config.extra.readme }}" target="_blank" rel="noopener noreferrer">README</a>
-          <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Playing on PC</a>
-          <a href="{{ config.extra.docs_base }}/MODDING.md" target="_blank" rel="noopener noreferrer">Modding</a>
-          <a href="{{ config.extra.docs_base }}/RECIPES.md" target="_blank" rel="noopener noreferrer">Recipe format</a>
-          <a href="{{ config.extra.docs_base }}/RECIPE-SETTINGS.md" target="_blank" rel="noopener noreferrer">Recipe settings</a>
-          <a href="{{ config.extra.repo_blob }}/android-ver/README.md" target="_blank" rel="noopener noreferrer">Android</a>
-          <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">Nintendo 3DS</a>
-          <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a>
-          <a href="{{ config.extra.docs_base }}/LAN.md" target="_blank" rel="noopener noreferrer">Sending games to consoles</a>
-          <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
+          {%- for d in config.extra.docs %}
+          <a href="{{ config.extra.repo_blob }}/{{ d.path }}" target="_blank" rel="noopener noreferrer">{{ d.label }}</a>
+          {%- endfor %}
         </div>
       </details>
-      <a href="{{ config.extra.github_repo }}" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
-      <a class="btn btn-rust" href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">
-        + Submit a Recipe
-      </a>
+      <a href="{{ config.extra.github_repo }}" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a class="btn btn-ghost btn-sm nav-cta" href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">+ Submit a recipe</a>
     </nav>
   </div>
 </header>
 
-{% block content %}{% endblock content %}
+<main id="main" tabindex="-1">
+{%- block content %}{% endblock content %}
+</main>
 
-{# ---------- footer ---------- #}
+{#- ---------- footer ---------- #}
+{%- set stats = load_data(path="data/stats.json", required=false) %}
 <footer class="footer">
   <div class="bar-inner footer-inner">
-    <div>Unofficial fan project — not affiliated with Action Forms, Tatem Games or mod authors.
-      No game or mod files hosted here; you must own the games.</div>
+    <div>Unofficial fan project, not affiliated with Action Forms, Tatem Games or mod authors.
+      No game or mod files are hosted here; you need your own copy of the games.
+      {%- if stats and stats.latest_version %}
+      <span class="footer-stat mono">{{ stats.latest_version }}{% if stats.release_downloads_total %} · {{ stats.release_downloads_total }} release downloads{% endif %}</span>
+      {%- endif %}
+    </div>
     <div class="footer-links">
-      <a href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Docs</a>
+      <a href="{{ get_url(path='@/start.md') }}">Get started</a>
       <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
       <a href="{{ config.extra.github_repo }}" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">Submit a Recipe</a>
+      <a href="{{ config.extra.submit_issue }}" target="_blank" rel="noopener noreferrer">Submit a recipe</a>
     </div>
   </div>
 </footer>
 
-<script src="{{ get_url(path='site.js') }}"></script>
+<script src="{{ get_url(path='site.js') }}" defer></script>
 </body>
 </html>

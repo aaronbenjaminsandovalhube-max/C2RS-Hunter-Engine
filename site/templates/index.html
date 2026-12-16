@@ -1,124 +1,192 @@
 {# ---------- home page (content/_index.md) ---------- #}
 {% extends "base.html" %}
-{% block title %}{{ config.title }} — Rust rewrite of Carnivores 2{% endblock title %}
 
-{% block content %}
-{% set recipes_section = get_section(path="recipes/_index.md") %}
-{% set stats = load_data(path="data/stats.json", required=false) %}
+{%- block head %}
+  <link rel="preload" as="image" href="{{ get_url(path='img/hero.webp') }}" fetchpriority="high">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "VideoGame",
+   "name": {{ config.title | json_encode | safe }},
+   "description": {{ config.description | json_encode | safe }},
+   "url": {{ config.base_url | json_encode | safe }},
+   "image": {{ get_url(path='img/og.jpg') | json_encode | safe }},
+   "gamePlatform": ["Windows", "Linux", "Android", "Nintendo 3DS", "Wii U"],
+   "applicationCategory": "Game",
+   "isAccessibleForFree": true,
+   "codeRepository": {{ config.extra.github_repo | json_encode | safe }},
+   "downloadUrl": {{ config.extra.latest_release | json_encode | safe }}}
+  </script>
+{%- endblock head %}
+
+{%- block content %}
+{%- set recipes_section = get_section(path="recipes/_index.md") %}
+{%- set rstats = recipes_section.extra %}
+{%- set stats = load_data(path="data/stats.json", required=false) %}
 <section class="hero hero-grid-bg">
+  <div class="wrap hero-layout">
+    <div class="hero-copy">
+      <div class="hero-grid-badge"><span class="dot-live"></span> C2RS HUNTER ENGINE • UNOFFICIAL FAN PROJECT</div>
+      <h1 class="hero-title">Carnivores&nbsp;2, rebuilt in&nbsp;Rust.</h1>
+      <p class="hero-sub">The 1999 hunting classic, Ice Age and the community's mods, on PC,
+        Nintendo&nbsp;3DS, Wii&nbsp;U and Android.</p>
+      <p class="hero-note">Free and open source. You bring your own copy of the game: nothing from it is hosted here.</p>
+      <div class="hero-actions">
+        <a class="btn btn-rust btn-lg" href="{{ get_url(path='@/start.md') }}">Get started <span aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost btn-lg" href="{{ get_url(path='@/recipes/_index.md') }}">Browse recipes</a>
+      </div>
+      <p class="hero-release mono">
+        <a href="{% if stats and stats.latest_url %}{{ stats.latest_url }}{% else %}{{ config.extra.latest_release }}{% endif %}" target="_blank" rel="noopener noreferrer">Latest release{% if stats and stats.latest_version %} <span class="badge-ver">{{ stats.latest_version }}</span>{% endif %}</a>
+        <span class="dim">· Windows · Linux</span>
+      </p>
+    </div>
+    <figure class="hero-shot">
+      <img src="{{ get_url(path='img/hero.webp') }}" width="1600" height="500"
+           alt="A Ceratosaurus chasing a Parasaurolophus over a grassy hill, in C2RS on PC">
+      <div class="cover-overlay"></div>
+      <figcaption class="mono">Gameplay captured in C2RS, not the original 1999 release</figcaption>
+    </figure>
+  </div>
   <div class="wrap">
-    <div class="hero-grid-badge"><span class="dot-live"></span> RUST ENGINE • RECIPE.TOML MOD SYSTEM</div>
-    <h1 class="hero-title">C2RS-Hunter-Engine</h1>
-    <p class="hero-sub">
-      An unofficial Rust rewrite of Carnivores&nbsp;2 (1999) that also runs Ice Age, standalone
-      games and community mods, with mod support on PC, Nintendo&nbsp;3DS, Wii&nbsp;U and Android
-      (PC VR is an early first draft). A <code>recipe.toml</code> describes a modded game; recipes carry credits,
-      download pages and SHA-256 hashes only; bring your own game files.
-    </p>
-    <div class="hero-actions">
-      <a class="btn btn-rust btn-lg" href="{{ get_url(path='@/recipes/_index.md') }}">Browse Recipes</a>
-      <a class="btn btn-ghost btn-lg" href="{% if stats and stats.latest_url %}{{ stats.latest_url }}{% else %}{{ config.extra.latest_release }}{% endif %}" target="_blank" rel="noopener noreferrer">
-        {% if stats and stats.latest_version %}Latest release <span class="badge-ver">{{ stats.latest_version }}</span>{% else %}Latest release{% endif %}
-      </a>
-      <a class="btn btn-ghost btn-lg" href="{{ config.extra.docs_base }}/PLAYING.md" target="_blank" rel="noopener noreferrer">Read the docs</a>
-    </div>
-    {% if stats and stats.release_downloads_total %}
-    <div class="stat-strip mono">{{ stats.release_downloads_total }} release downloads in total</div>
-    {% endif %}
-
-    <div class="platform-strip">
-      <div class="platform-label">Platforms — the same recipe format; feature support varies by platform</div>
-      <div class="platform-grid">
-        {% for p in config.extra.platforms %}
-        <div class="platform-card">
-          <div class="platform-name">{{ p.name }}</div>
-          <div class="platform-note">{{ p.note }}</div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
+    <ul class="stat-row mono" aria-label="Project at a glance">
+      <li><strong>4</strong> playable platforms</li>
+      <li><strong>{{ rstats.recipe_count }}</strong> community recipes (mod packs)</li>
+      <li><strong>{{ rstats.hashed_entries | num_format }}</strong> files pinned by SHA-256</li>
+    </ul>
   </div>
 </section>
 
-<section class="wrap section">
-  <div class="section-head">
-    <div>
-      <div class="kicker">recipes/</div>
-      <h2>Recipe Directory</h2>
-      <p class="sub">Every recipe committed to the repository. Each page shows the mods and
-        credits it references, how many files are pinned by SHA-256 and the commands to verify
-        and play it.</p>
+{#- ---------- how to play ---------- #}
+<section class="section">
+  <div class="wrap">
+    <div class="section-head"><div>
+      <div class="kicker">get started</div>
+      <h2>Playing in four steps</h2>
+      <p class="sub">On Windows or Linux. Consoles and Android are built from the same launcher afterwards.</p>
     </div>
-    <div class="section-stat">
-      <a class="btn btn-rust" href="{{ get_url(path='@/recipes/_index.md') }}">
-        {{ recipes_section.pages | length }} recipes →
-      </a>
-    </div>
-  </div>
-
-  <div class="home-cards">
-    {% set pages = recipes_section.pages %}
-    {% for r in pages %}
-    {% if loop.index <= 6 %}
-    <a class="recipe-card" href="{{ r.permalink }}">
-      <div class="card-cover theme-{{ r.extra.theme }}">
-        {% if r.extra.cover %}<img src="{{ r.permalink }}{{ r.extra.cover }}" alt="{{ r.title }} cover" loading="lazy">
-        {% else %}<span class="cover-fallback">{{ r.title }}</span>{% endif %}
-        <div class="cover-overlay"></div>
-        <div class="card-tags">
-          <span>{{ r.extra.category }}</span>
-          {% if r.extra.free %}<span class="tag-free">everything free</span>{% endif %}
-        </div>
-      </div>
-      <div class="card-body">
-        <h3>{{ r.title }}</h3>
-        <p class="card-desc">{{ r.extra.description }}</p>
-        <div class="card-meta">
-          {% if r.extra.mod_count > 0 %}<span class="pill pill-green">{{ r.extra.mod_count }} mods &amp; games</span>{% else %}<span class="pill pill-green">base game only</span>{% endif %}
-          <span class="pill">{{ r.extra.file_count }} hashed files</span>
-          <span class="card-link">How to Install →</span>
-        </div>
-      </div>
-    </a>
-    {% endif %}
-    {% endfor %}
+    <div class="section-stat"><a class="btn btn-ghost" href="{{ get_url(path='@/start.md') }}">Full guide →</a></div></div>
+    <ol class="quick-steps">
+      <li><span class="qs-num mono">1</span><div><h3>Have the game</h3>
+        <p>Your own Carnivores&nbsp;2 install: the folder that contains <code>HUNTDAT</code>.</p></div></li>
+      <li><span class="qs-num mono">2</span><div><h3>Get the launcher</h3>
+        <p>Download <a href="{{ config.extra.release_download }}/windows.zip">Windows</a> or
+          <a href="{{ config.extra.release_download }}/linux.tar">Linux</a> and extract the whole archive.</p></div></li>
+      <li><span class="qs-num mono">3</span><div><h3>Point it at your game</h3>
+        <p>Open the launcher, press <b>+ New</b>, then <b>Choose game folder...</b> and <b>Save and exit</b>.</p></div></li>
+      <li><span class="qs-num mono">4</span><div><h3>Hunt</h3>
+        <p>Press <b>Play</b>. Want mods? Import a <a href="{{ get_url(path='@/recipes/_index.md') }}">recipe</a> instead of starting from scratch.</p></div></li>
+    </ol>
   </div>
 </section>
-<section class="wrap section">
-  <div class="section-head"><div>
-    <div class="kicker">features</div>
-    <h2>What the engine adds</h2>
-    <p class="sub">The core game is the original Carnivores&nbsp;2; the rest is optional.</p>
-  </div></div>
-  <ul class="feature-list">
-    <li><strong>Mods combined automatically:</strong> add-ons, Modder's Edition games, standalone games
-      and mobile-game animals in one install, checked against pinned hashes.
-      <a href="{{ config.extra.docs_base }}/MODDING.md#recipes" target="_blank" rel="noopener noreferrer">Modding guide</a></li>
-    <li><strong>Worlds (map groups):</strong> named sets of maps, usually one modpack's, with optional
-      per-World exclusive dinosaurs and guns, in the Advanced DHC OS UI on PC and Android.
-      <a href="{{ config.extra.docs_base }}/MODDING.md#worlds-map-groups" target="_blank" rel="noopener noreferrer">Worlds</a></li>
-    <li><strong>DHC OS terminal, dynamic time, survival and optional AI behaviour:</strong>
-      see the <a href="{{ config.extra.readme }}#features" target="_blank" rel="noopener noreferrer">feature list</a> and
-      <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">roadmap</a>.</li>
-    <li><strong>Script mods (Lua):</strong> optional Lua 5.4 mods using The Herbivores Project's script API 1,
-      run by the PC launcher and on Android from a <code>scripts/</code> folder.
-      <a href="{{ config.extra.docs_base }}/MODDING.md#script-mods-lua" target="_blank" rel="noopener noreferrer">Script mods</a></li>
-    <li><strong>Sending games over the local network:</strong> games and app updates can be sent from the PC
-      launcher to the 3DS, Wii U and Android.
-      <a href="{{ config.extra.docs_base }}/LAN.md" target="_blank" rel="noopener noreferrer">LAN transfer</a></li>
-    <li><strong>Handhelds and consoles:</strong>
-      <a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">Nintendo 3DS</a> and
-      <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a> homebrew built from your own files.</li>
-  </ul>
+
+{#- ---------- featured recipes ---------- #}
+<section class="section section-alt">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="kicker">recipes</div>
+        <h2>Modpacks, ready to import</h2>
+        <p class="sub">A recipe is a small file that lists the mods a game combines, with their credits,
+          download pages and file hashes. The launcher uses it to build the modded game from files you download yourself.</p>
+      </div>
+      <div class="section-stat">
+        <a class="btn btn-rust" href="{{ get_url(path='@/recipes/_index.md') }}">All {{ recipes_section.pages | length }} recipes →</a>
+      </div>
+    </div>
+
+    <div class="home-cards">
+      {%- set featured = config.extra.featured | default(value=[]) %}
+      {%- if featured | length > 0 %}
+        {%- for slug in featured %}
+          {%- for r in recipes_section.pages %}
+            {%- if r.slug == slug %}{{<recipe_card r={r} show_base={false}/>}}{% endif %}
+          {%- endfor %}
+        {%- endfor %}
+      {%- else %}
+        {%- for r in recipes_section.pages %}{% if loop.index <= 6 %}{{<recipe_card r={r} show_base={false}/>}}{% endif %}{% endfor %}
+      {%- endif %}
+    </div>
+    <p class="photo-hint mono">Most recipes also come in an <em>everything free</em> variant where every menu price is 0; each recipe page links its variant.</p>
+  </div>
 </section>
 
-<section class="wrap section">
-  <div class="kicker">why this exists</div>
-  <h2>A fan project</h2>
-  <p class="sub">Carnivores Classic is a favourite game, and C2RS is a way to show how much it is admired.
-    The goal is to make the game more accessible while staying faithful to it: the original behaviour is
-    the reference, and any difference is a bug or a documented choice. Carnivores&nbsp;2 and all mods
-    belong to their authors; this site hosts no game or mod files.
-    <a href="{{ config.extra.readme }}" target="_blank" rel="noopener noreferrer">Read the README</a>.</p>
+{#- ---------- platforms, with screenshots ---------- #}
+<section class="section">
+  <div class="wrap">
+    <div class="section-head"><div>
+      <div class="kicker">platforms</div>
+      <h2>Same hunt, four machines</h2>
+      <p class="sub">The same spot in Carnivores&nbsp;2 on each platform. These are screenshots of C2RS; differences
+        come from resolution, draw distance and hardware. Feature support varies by platform.</p>
+    </div></div>
+    <div class="platform-shots">
+      {%- for p in config.extra.platforms %}{% if p.img %}
+      <figure class="shot">
+        <div class="shot-img"><img src="{{ get_url(path='img/' ~ p.img) }}" width="640" height="360" loading="lazy"
+             alt="C2RS gameplay on {{ p.name }}"><div class="cover-overlay"></div></div>
+        <figcaption><span class="platform-name">{{ p.caption }}</span><span class="platform-note">{{ p.note }}</span></figcaption>
+      </figure>
+      {%- endif %}{% endfor %}
+    </div>
+    <ul class="platform-later mono">
+      {%- for p in config.extra.platforms %}{% if not p.img %}
+      <li><strong>{{ p.name }}</strong> {{ p.note | lower }}</li>
+      {%- endif %}{% endfor %}
+    </ul>
+  </div>
 </section>
-{% endblock content %}
+
+{#- ---------- features ---------- #}
+<section class="section section-alt">
+  <div class="wrap">
+    <div class="section-head"><div>
+      <div class="kicker">features</div>
+      <h2>What the engine adds</h2>
+      <p class="sub">The core game is the original Carnivores&nbsp;2. Everything below is optional, and most of it is off by default.</p>
+    </div></div>
+    <div class="feature-shots">
+      <figure class="shot">
+        <div class="shot-img"><img src="{{ get_url(path='img/shot-predation.webp') }}" width="960" height="540" loading="lazy"
+             alt="A Ceratosaurus attacking a Stegosaurus in a forest clearing"><div class="cover-overlay"></div></div>
+        <figcaption><span class="platform-name">Predation</span><span class="platform-note">Carnivores hunt herbivores during your hunt.</span></figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="shot-img"><img src="{{ get_url(path='img/shot-night-vision.webp') }}" width="960" height="540" loading="lazy"
+             alt="A pine forest at night through the green night-vision tint"><div class="cover-overlay"></div></div>
+        <figcaption><span class="platform-name">Dynamic time</span><span class="platform-note">A 60-minute day and night, with night vision and a flashlight.</span></figcaption>
+      </figure>
+    </div>
+    <ul class="feature-grid">
+      <li><h3>Mods combined automatically</h3>
+        <p>Add-ons, Modder's Edition (MEE, the community's extended engine) games, standalone games and mobile-game animals in one install, checked against pinned hashes.
+        <a href="{{ config.extra.docs_base }}/MODDING.md#recipes" target="_blank" rel="noopener noreferrer">Modding guide</a></p></li>
+      <li><h3>DHC OS terminal</h3>
+        <p>Menus and hunt setup as an in-world DinoHunt Corp computer, with optional CRT effects. On PC, 3DS and Wii U.
+        <a href="{{ config.extra.readme }}#features" target="_blank" rel="noopener noreferrer">Feature list</a></p></li>
+      <li><h3>Worlds (map groups)</h3>
+        <p>Named sets of maps, usually one modpack's, with their own dinosaurs and guns, in the Advanced DHC OS UI on PC and Android.
+        <a href="{{ config.extra.docs_base }}/MODDING.md#worlds-map-groups" target="_blank" rel="noopener noreferrer">Worlds</a></p></li>
+      <li><h3>Script mods (Lua)</h3>
+        <p>Optional Lua 5.4 mods using The Herbivores Project's script API 1, on the PC launcher and Android.
+        <a href="{{ config.extra.docs_base }}/MODDING.md#script-mods-lua" target="_blank" rel="noopener noreferrer">Script mods</a></p></li>
+      <li><h3>Send games to consoles</h3>
+        <p>Games and app updates go from the PC launcher to the 3DS, Wii U and Android over your local network.
+        <a href="{{ config.extra.docs_base }}/LAN.md" target="_blank" rel="noopener noreferrer">LAN transfer</a></p></li>
+      <li><h3>Handhelds and consoles</h3>
+        <p><a href="{{ config.extra.docs_base }}/3DS.md" target="_blank" rel="noopener noreferrer">Nintendo 3DS</a> and
+          <a href="{{ config.extra.docs_base }}/WIIU.md" target="_blank" rel="noopener noreferrer">Wii U</a> homebrew, built from your own files.
+          <a href="{{ config.extra.docs_base }}/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a></p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap narrow">
+    <div class="kicker">why this exists</div>
+    <h2>A fan project</h2>
+    <p class="sub">Carnivores Classic is a favourite game, and C2RS is a way to show how much it is admired.
+      The goal is to make the game more accessible while staying faithful to it: the original behaviour is
+      the reference, and any difference is a bug or a documented choice. Carnivores&nbsp;2 and all mods
+      belong to their authors; this site hosts no game or mod files.
+      <a href="{{ config.extra.readme }}" target="_blank" rel="noopener noreferrer">Read the README</a>.</p>
+  </div>
+</section>
+{%- endblock content %}

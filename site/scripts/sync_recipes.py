@@ -37,6 +37,33 @@ BASE_NOTES = {
     "triassic-mee": "the Triassic MEE standalone download",
 }
 
+# Short display names for cards and headings, keyed by recipe file stem (without the
+# -everything-free suffix). The full [recipe] name stays on the recipe page and in the TOML.
+# A recipe not listed here shows its own name, minus the "everything free" suffix.
+DISPLAY_NAMES = {
+    "c2-all-in-one": "C2 All-in-One Modpack",
+    "c2-everything": "C2 Tested Add-ons Modpack",
+    "c2-mee-addons": "C2 Modder's Edition Add-ons",
+    "genesis-20-mobile": "Carnivores Genesis Mobile",
+}
+FREE_SUFFIX = re.compile(r"\s*(?:[-–—]\s*everything free|\(everything free\))\s*$", re.I)
+
+
+def display_name(stem: str, name: str) -> str:
+    base = stem.removesuffix("-everything-free")
+    return DISPLAY_NAMES.get(base) or FREE_SUFFIX.sub("", name).strip() or name
+
+
+def blurb(description: str, name: str) -> str:
+    """The description without a leading "<recipe name>: " (cards already show the name)."""
+    plain = FREE_SUFFIX.sub("", name).strip()
+    for prefix in (name, plain):
+        if prefix and description.lower().startswith(prefix.lower() + ":"):
+            rest = description[len(prefix) + 1:].strip()
+            return rest[:1].upper() + rest[1:] if rest else description
+    return description
+
+
 # Settings keys shown on the "Advanced Features" tab.
 # Support per platform: yes / partial / no / docs ("see docs": not stated clearly).
 # Sources: README (features, status; the source of truth), docs/3DS.md, docs/WIIU.md, docs/MODDING.md.
@@ -327,11 +354,11 @@ def build_steps(r: dict) -> list[tuple[str, str, str]]:
     s5 = ("Optional. In the launcher press <b>Build</b> on the instance's box, pick a platform and follow the "
           "instructions. Pick a platform below to see what you need to install.")
     return [
-        ("Get the base game", s1, "assets"),
-        ("Gather the downloads", s2, "recipe"),
-        ("Import the recipe in the launcher", s3, "cook"),
-        ("Play", s4, "launch"),
-        ("Build for Android, Wii U or 3DS", s5, "launch"),
+        ("Get the base game", s1, "base"),
+        ("Gather the downloads", s2, "downloads"),
+        ("Import the recipe in the launcher", s3, "import"),
+        ("Play", s4, "play"),
+        ("Build for Android, Wii U or 3DS", s5, "build"),
     ]
 
 
@@ -343,6 +370,7 @@ def build_page(r: dict, sibling: str, weight: int) -> str:
     total = len(r["components"])
     fm = ["+++\n",
           f"title = {ts(r['name'])}\n",
+          f"description = {ts(r['description'])}\n",
           'template = "recipe.html"\n',
           f"weight = {weight}\n\n",
           "[extra]\n",
@@ -351,6 +379,8 @@ def build_page(r: dict, sibling: str, weight: int) -> str:
           f"base = {ts(r['base'])}\n",
           f"schema = {ts(r['schema'])}\n",
           f"description = {ts(r['description'])}\n",
+          f"display = {ts(display_name(slug, r['name']))}\n",
+          f"blurb = {ts(blurb(r['description'], r['name']))}\n",
           f"free = {'true' if r['free'] else 'false'}\n",
           f"sibling = {ts(sibling)}\n",
           f"theme = {ts(theme_for(slug))}\n",

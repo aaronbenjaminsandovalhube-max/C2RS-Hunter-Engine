@@ -23,7 +23,7 @@ revision only: nothing was published to download.
 | 0.9.0 | 2026-12-06 | yes | 2026-12-07 | yes | [notes](v0.9.0.md) |
 | 0.10.0 | 2026-12-10 | yes | 2026-12-11 | yes | [notes](v0.10.0.md) |
 | 0.10.1 | 2026-12-11 | yes | 2026-12-11 | yes | [notes](v0.10.1.md) |
-| 0.11.0 | 2026-12-14 | no (release candidate) | none | no | [notes](v0.11.0.md) |
+| 0.11.0 | 2026-12-15 | no (release candidate) | none | no | [notes](v0.11.0.md) |
 
 ## Gaps
 

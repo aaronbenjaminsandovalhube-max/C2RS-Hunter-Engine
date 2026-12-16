@@ -2,16 +2,22 @@
 
 ## Unreleased
 
-### Added
-
-- PC and Android: with the DHC OS look on, the kill notice and the trophy plaque are drawn in the terminal's
-  theme, at the original's size, place and rows (a long area name or weapon shrinks its row to fit).
-
-## 0.11.0 — 2026-12-14
+## 0.11.0 — 2026-12-15
 
 Lua script mods for PC and Android, following The Herbivores Project's shared script API 1, and the groundwork
 for multiplayer. Multiplayer itself is not playable yet; it is planned for v0.12.0. Notes:
 `docs/releases/v0.11.0.md`.
+
+### DHC OS, hunt feedback and controls
+
+- DHC OS colour themes on PC, Android, 3DS and Wii U: green, orange, red, purple and blue.
+- Kill confirmation setting on PC and Android: none, kill notice or trophy plaque (the default). C or a tap dismisses either card. A tranquilized kill's plaque has a "Tranquilized" stamp, which can be turned off.
+- DHC OS kill notice and trophy plaque follow the terminal's theme.
+- Remappable controller buttons on PC and Android.
+- More rebindable keys, including Reload / Rack, Map, Call ship and knife Dodge. A prompt shows the escape key inside the extraction ring.
+- Options layout: long labels no longer hide toggle values or run into key names, and the Android Controls list scrolls.
+- Faster start to dense hunts: the line-of-sight check visits only the cells the ray crosses.
+- Launcher warns before building a 3DS or Wii U game with a console app older than its source.
 
 ### Added
 

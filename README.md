@@ -8,13 +8,20 @@
 
 # C2RS-Hunter-Engine: Carnivores 2, rebuilt in Rust for PC, 3DS and beyond
 
+[![Latest release](https://img.shields.io/github/v/release/isaiahboland-dotcom/C2RS-Hunter-Engine?label=release&color=2ea043)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/isaiahboland-dotcom/C2RS-Hunter-Engine/total?label=downloads&color=0969da)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/isaiahboland-dotcom/C2RS-Hunter-Engine/ci.yml?branch=main&label=CI)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/actions/workflows/ci.yml)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20Android%20%C2%B7%203DS%20%C2%B7%20Wii%20U-8250df)](#status)
+[![Rust](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fisaiahboland-dotcom%2FC2RS-Hunter-Engine%2Fmain%2Fpc-ver%2FCargo.toml&query=%24.workspace.package%5B%27rust-version%27%5D&prefix=%3E%3D%20&label=rust&color=b7410e&logo=rust)](pc-ver/Cargo.toml)
+[![License: MIT](https://img.shields.io/github/license/isaiahboland-dotcom/C2RS-Hunter-Engine?color=lightgrey)](LICENSE)
+
 **C2RS-Hunter-Engine** (short name **C2RS**) is an unofficial, fan-made, ground-up Rust rewrite of **Carnivores 2** (Action Forms, 1999), with a mod system that combines community add-ons automatically, and ports to **Android**, the **Nintendo 3DS**, **Wii U** and **PC VR** (early).
 
 You need your own copy of Carnivores 2. This project contains **no game files and no mod files**: only code, documentation and recipes (credits, download links and file hashes).
 
 **v0.11.0:** [Download Windows ZIP or Linux TAR](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest) · [Release notes](docs/releases/v0.11.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
 
-**Previous:** [v0.10.1 notes](docs/releases/v0.10.1.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md)
+**Also:** [Project site and recipe directory](https://isaiahboland-dotcom.github.io/C2RS-Hunter-Engine/) · [Previous release notes (v0.10.1)](docs/releases/v0.10.1.md)
 
 ---
 
@@ -40,7 +47,7 @@ To build from source, install stable Rust and run `cargo run --release -p c2-lau
 
 Carnivores Classic is one of my favourite games. I grew up with it, and the tense feeling of hunting while possibly being hunted has stayed with me. This project is my way of showing how much I admire the game and the community that has kept it alive for over twenty-five years.
 
-The goal is to make the game **more accessible while staying faithful to it**. The original behaviour is the vision: any difference is either a bug or a documented choice ([`docs/DECISIONS.md`](docs/DECISIONS.md)), never a quiet "improvement". If you want a fully modernized Carnivores, check out [Carnis](https://cce.carnivoressaga.com) (Carnis and C2RS are not affiliated)
+The goal is to make the game **more accessible while staying faithful to it**. The original behaviour is the vision: any difference is either a bug or a documented choice ([`docs/DECISIONS.md`](docs/DECISIONS.md)), never a quiet "improvement". If you want a fully modernized Carnivores, check out [Carnis](https://cce.carnivoressaga.com) (Carnis and C2RS are not affiliated).
 
 The project also explores what AI can do when adapting code to very different systems, from the original C++ to the 3DS's PICA200 GPU and the Wii U's PowerPC CPU. Much of the work was done together with Claude and ChatGPT.
 
@@ -50,7 +57,7 @@ The project also explores what AI can do when adapting code to very different sy
 
 The core game is the original Carnivores 2. These optional features go beyond it. Most are off by default.
 
-- **Modern graphics:** optional looks from the modernized Modder's Edition Engine on PC, each with its own switch: animated waves, depth-tinted water, sun and moon glow, water reflections, sun through fog and desaturated night. See [PC options](docs/PLAYING.md#pc-options).
+- **Modern graphics:** optional looks from the modernized Modder's Edition Engine (MEE) on PC, each with its own switch: animated waves, depth-tinted water, sun and moon glow, water reflections, sun through fog and desaturated night. See [PC options](docs/PLAYING.md#pc-options).
 - **DHC OS terminal:** the hunter list, main menu and hunt setup as a DinoHunt Corp terminal, with the game's pictures and prices, a field manual, optional CRT effects and UI beeps. Also on the 3DS and Wii U. See [Playing on PC](docs/PLAYING.md#with-the-dhc-os-terminal).
 - **Advanced DHC OS UI:** an optional preparation screen for hunt setup on PC and Android, with a carousel of areas drawn in 3D relief, then dinosaur, gun and equipment stages. **Worlds** (map groups) are named sets of maps with their own exclusive animals and weapons, and the screen opens on a World stage. See [PC options](docs/PLAYING.md#pc-options) and [Worlds](docs/MODDING.md#worlds-map-groups).
 - **Spawn ecosystem (experimental):** recipe-driven rules for which animals appear in which zone, how many, and how readily, with spawn-safety distances and per-species caps. Opt-in and off by default, on PC and Android. See [Modding](docs/MODDING.md#spawn-ecosystem).
@@ -107,14 +114,14 @@ The core game is the original Carnivores 2. These optional features go beyond it
 
 | Platform | State | Notes |
 |---|---|---|
-| **PC** (Linux and Windows) | Playable, feature-rich + MEE mods support | The full original game, plus add-ons, Modder's Edition and standalone games, Carnivores: Ice Age, mobile-game animals, survival and a balance editor. Bugs mostly appear when many mods are combined. |
-| **Nintendo 3DS** (homebrew) | Playable MEE mods support | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; v0.10.0 introduced optimizations. Expect 30 fps or more depending on mods, with vanilla closer to 50 fps on the old 3DS. |
-| **Wii U** (homebrew) | Playable MEE mods support | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
+| **PC** (Linux and Windows) | Playable, feature-rich, with MEE mod support | The full original game, plus add-ons, Modder's Edition and standalone games, Carnivores: Ice Age, mobile-game animals, survival and a balance editor. Bugs mostly appear when many mods are combined. |
+| **Nintendo 3DS** (homebrew) | Playable, with MEE mod support | Full hunts, touch menus, bottom-screen map, sound, saves, trophy room, add-on and standalone packs, `.cia` installs. Earlier releases were tested on real 3DS and 2DS hardware; v0.10.0 introduced optimizations. Expect 30 fps or more depending on mods, with vanilla closer to 50 fps on the old 3DS. |
+| **Wii U** (homebrew) | Playable, with MEE mod support | Stock Carnivores 2: HD menus (TV and GamePad), all five maps, nine animals, six weapons, calls, radar and GamePad map. Runs on real hardware under Aroma (`.wuhb`) and exits to the HOME menu. Any game can be installed as its own Wii U Menu entry. |
 | **PC VR** (OpenXR) | Early first draft | Menus, hunt setup and walking the areas, with animals that hunt you. No weapons yet. Tested with a PS VR2 on Linux through Monado. |
-| **Android** | Playable, Feature-rich + MEE mods support | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work, and a PC base or a standalone mod plays with the phone's menus and touch HUD from a UI-only overlay of your own APK. Tested on an Android device; some v0.9.0 touch options are host-tested only (see its notes). Not yet 1:1 with the mobile game: the differences are mostly visual, as work so far has focused on gameplay and mod support. See [`android-ver/README.md`](android-ver/README.md). |
+| **Android** | Playable, feature-rich, with MEE mod support | The PC game in an APK, from your PC Carnivores 2 install or a game built from your own mobile APK (Dinosaur Hunter or Ice Age). Controller and touch controls work, and a PC base or a standalone mod plays with the phone's menus and touch HUD from a UI-only overlay of your own APK. Tested on an Android device; some v0.9.0 touch options are host-tested only (see its notes). Not yet 1:1 with the mobile game: the differences are mostly visual, as work so far has focused on gameplay and mod support. See [`android-ver/README.md`](android-ver/README.md). |
 | **PS5 / PS VR2** | Not started | Research notes only: [`psvr2-ver/gameplan.md`](psvr2-ver/gameplan.md). |
 
-Controller supported on PC and Android; the 3DS and Wii U are played with the console's own controls. The DHC OS menu is also touch, controller and keyboard friendly!
+Controller supported on PC and Android; the 3DS and Wii U are played with the console's own controls. The DHC OS menu also works with touch, a controller or a keyboard.
 
 ---
 

@@ -41,7 +41,6 @@
     <figure class="hero-shot">
       <img src="{{ get_url(path='img/hero.webp') }}" width="1600" height="500"
            alt="A Ceratosaurus chasing a Parasaurolophus over a grassy hill, in C2RS on PC">
-      <div class="cover-overlay"></div>
       <figcaption class="mono">Gameplay captured in C2RS, not the original 1999 release</figcaption>
     </figure>
   </div>
@@ -121,7 +120,7 @@
       {%- for p in config.extra.platforms %}{% if p.img %}
       <figure class="shot">
         <div class="shot-img"><img src="{{ get_url(path='img/' ~ p.img) }}" width="640" height="360" loading="lazy"
-             alt="C2RS gameplay on {{ p.name }}"><div class="cover-overlay"></div></div>
+             alt="C2RS gameplay on {{ p.name }}"></div>
         <figcaption><span class="platform-name">{{ p.caption }}</span><span class="platform-note">{{ p.note }}</span></figcaption>
       </figure>
       {%- endif %}{% endfor %}
@@ -145,12 +144,12 @@
     <div class="feature-shots">
       <figure class="shot">
         <div class="shot-img"><img src="{{ get_url(path='img/shot-predation.webp') }}" width="960" height="540" loading="lazy"
-             alt="A Ceratosaurus attacking a Stegosaurus in a forest clearing"><div class="cover-overlay"></div></div>
+             alt="A Ceratosaurus attacking a Stegosaurus in a forest clearing"></div>
         <figcaption><span class="platform-name">Predation</span><span class="platform-note">Carnivores hunt herbivores during your hunt.</span></figcaption>
       </figure>
       <figure class="shot">
         <div class="shot-img"><img src="{{ get_url(path='img/shot-night-vision.webp') }}" width="960" height="540" loading="lazy"
-             alt="A pine forest at night through the green night-vision tint"><div class="cover-overlay"></div></div>
+             alt="A pine forest at night through the green night-vision tint"></div>
         <figcaption><span class="platform-name">Dynamic time</span><span class="platform-note">A 60-minute day and night, with night vision and a flashlight.</span></figcaption>
       </figure>
     </div>

@@ -216,12 +216,6 @@ img { max-width: 100%; height: auto; display: block; }
     repeating-radial-gradient(circle at 50% 50%, rgba(63,185,80,0.14) 0 1px, transparent 1px 28px),
     radial-gradient(circle at 50% 50%, #10301c 0%, #07120c 70%);
 }
-.cover-overlay {
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0px, rgba(0,0,0,0.14) 1px, transparent 1px, transparent 3px),
-    radial-gradient(circle at center, transparent 48%, rgba(13,17,23,0.72) 100%);
-}
 .card-tags { position: absolute; top: 0.625rem; left: 0.625rem; display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .card-tags span {
   font-family: var(--mono); font-size: 0.65rem; padding: 0.125rem 0.5rem; border-radius: 4px;

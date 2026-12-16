@@ -39,7 +39,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="C2RS Hunter Engine: Carnivores 2, rebuilt in Rust">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="{{ get_url(path='site.css') }}">
+  <link rel="stylesheet" href="{{ get_url(path='site.css') }}?v={{ get_hash(path='site.css', sha_type=256, base64=false) }}">
   {%- block head %}{% endblock head %}
 </head>
 <body>
@@ -94,6 +94,6 @@
   </div>
 </footer>
 
-<script src="{{ get_url(path='site.js') }}" defer></script>
+<script src="{{ get_url(path='site.js') }}?v={{ get_hash(path='site.js', sha_type=256, base64=false) }}" defer></script>
 </body>
 </html>

@@ -11,14 +11,12 @@ your Carnivores&nbsp;2 folder and check that **Play** works on PC.
 Then press **Build** on the instance and pick a platform. The launcher packages the same game,
 with the same mods, for that device.
 
-<div class="platform-jump">
-
-- [Android](#android)
-- [Nintendo 3DS](#nintendo-3ds)
-- [Wii U](#wii-u)
-- [PC VR (experimental)](#pc-vr-experimental)
-
-</div>
+<nav class="platform-jump" aria-label="On this page">
+  <a href="#android">Android</a>
+  <a href="#nintendo-3ds">Nintendo 3DS</a>
+  <a href="#wii-u">Wii U</a>
+  <a href="#pc-vr-experimental">PC VR (experimental)</a>
+</nav>
 
 ## Android
 

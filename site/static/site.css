@@ -559,8 +559,7 @@ p a:focus-visible, li a:focus-visible, td a:focus-visible, .footer a:focus-visib
   justify-self: start; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--rust-hover); border: 1px solid var(--rust); border-radius: 999px; padding: 0.15rem 0.6rem;
 }
-.platform-jump ul { list-style: none; padding: 0; margin: 1.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.platform-jump li { margin: 0; }
+.platform-jump { margin: 1.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .prose .platform-jump a {
   display: inline-block; text-decoration: none; color: var(--text-primary); font-size: 0.85rem;
   background: var(--bg-surface); border: 1px solid var(--border-crisp); border-radius: 6px; padding: 0.35rem 0.75rem;

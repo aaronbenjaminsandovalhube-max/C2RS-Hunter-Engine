@@ -37,7 +37,7 @@ png = "0.18.1"
 gilrs = "0.11.2"
 c2-pad = { path = "crates/c2-pad" }
 # PC VR (c2-vr only): the OpenXR loader opened at run time, Vulkan as wgpu uses it.
-openxr = "0.22.0"
+openxr = "0.23.0"
 ash = "0.38.0"
 # PC VR: the PC's WGSL terrain shader to SPIR-V (the version wgpu uses).
 naga = { version = "31.0.1", features = ["wgsl-in", "spv-out"] }

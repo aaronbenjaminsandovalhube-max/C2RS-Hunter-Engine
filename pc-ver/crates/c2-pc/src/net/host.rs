@@ -112,14 +112,7 @@ impl HostSession {
             .context("host adapter step failed")?;
 
         for (player, seen, hits) in &out.shots {
-            let weapon_power = self
-                .weapon_refs
-                .iter()
-                .position(|&r| r == seen.weapon)
-                .and_then(|w| hunt.weapons.info.get(w))
-                .map(|w| w.power as i32)
-                .unwrap_or(1)
-                .max(1);
+            let weapon = self.weapon_refs.iter().position(|&r| r == seen.weapon);
             for hit in hits {
                 if hit.effect == HitEffect::EffectsOnly {
                     continue;
@@ -131,15 +124,23 @@ impl HostSession {
                 if ch.puppet || ch.health == 0 {
                     continue;
                 }
-                ch.damaged = true;
-                if hit.dart {
-                    ch.darted = true;
-                }
-                if hit.effect == HitEffect::Lethal {
-                    ch.health = 0;
-                } else {
-                    ch.health = (ch.health - weapon_power).max(0);
-                }
+                let Some(weapon) = weapon else { continue };
+                // The shared hit path (wound/flee, trust, kill state). Its
+                // `Killed` events are dropped: the kill is reported below
+                // with the client as the killer, so the host's own event
+                // loop must not report it a second time.
+                let mut ignored = Vec::new();
+                hunt.apply_remote_hit(
+                    area,
+                    weapon,
+                    idx,
+                    hit.effect == HitEffect::Lethal,
+                    hit.dart,
+                    &mut ignored,
+                );
+                let Some(ch) = hunt.herd.chars.get(idx) else {
+                    continue;
+                };
                 if ch.health == 0 {
                     if let Some(species) = self.species_ref(ch.ctype) {
                         let s = shared(ch.pos);

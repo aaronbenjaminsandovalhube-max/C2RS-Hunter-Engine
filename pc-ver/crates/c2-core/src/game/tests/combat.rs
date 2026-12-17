@@ -142,3 +142,42 @@ fn a_hit_on_a_puppet_is_an_event_and_changes_nothing() {
     // The impact itself still shows.
     assert!(ev.iter().any(|e| matches!(e, GameEvent::Impact { .. })));
 }
+
+#[test]
+fn a_remote_body_hit_alarms_like_a_local_one() {
+    let (area, mut h, _car) = setup(false);
+    let mut ev = Vec::new();
+    h.apply_remote_hit(&area, 0, 0, false, false, &mut ev);
+    let c = &h.herd.chars[0];
+    assert_eq!(c.health, 1, "5 - power 4");
+    assert!(c.damaged && c.aware_hunter);
+    assert_eq!(c.state, 2, "alarmed");
+    assert!(c.afraid_time > 0 && c.blood_ttime > 0);
+    assert_eq!(c.hit_weapon, Some(0));
+}
+
+#[test]
+fn a_remote_kill_sets_the_same_state_as_a_local_one() {
+    let (area, mut h, _car) = setup(true);
+    h.herd.chars[0].ai = crate::dino::ai::TREX;
+    h.herd.chars[0].state = 0;
+    let mut ev = Vec::new();
+    h.apply_remote_hit(&area, 0, 0, true, false, &mut ev);
+    assert_eq!(h.herd.chars[0].health, 0);
+    assert_eq!(h.herd.chars[0].state, 1, "a T-Rex's post-hit state");
+    assert!(ev.contains(&GameEvent::Killed {
+        index: 0,
+        trophy: true
+    }));
+}
+
+#[test]
+fn a_remote_hit_on_a_puppet_changes_nothing() {
+    let (area, mut h, _car) = setup(true);
+    h.herd.set_puppet_uid(0, 7).unwrap();
+    let health = h.herd.chars[0].health;
+    let mut ev = Vec::new();
+    h.apply_remote_hit(&area, 0, 0, true, false, &mut ev);
+    assert_eq!(h.herd.chars[0].health, health);
+    assert!(ev.is_empty());
+}

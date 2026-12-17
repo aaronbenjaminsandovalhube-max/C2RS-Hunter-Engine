@@ -320,6 +320,48 @@ impl Hunt {
                 damage = d.max(0.0);
             }
         }
+        self.hurt_animal(area, info, weapon, index, damage, mortal, dart, out);
+    }
+
+    /// A remote player's hit on animal `index` (a client's accepted shot):
+    /// the same reaction as a local hit (trust, wound or kill state, trophy,
+    /// secondary spawn), without the impact effects or tally. `mortal` is a
+    /// lethal hit. Events (`Killed`) are pushed to `out`.
+    pub fn apply_remote_hit(
+        &mut self,
+        area: &Area,
+        weapon: usize,
+        index: usize,
+        mortal: bool,
+        dart: bool,
+        out: &mut Vec<GameEvent>,
+    ) {
+        let Some(info) = self.weapons.info.get(weapon).cloned() else {
+            return;
+        };
+        match self.herd.chars.get(index) {
+            Some(c) if c.health > 0 && !c.puppet => {}
+            _ => return,
+        }
+        let damage = (info.power as i32).max(1) as f32;
+        let mortal = mortal && !info.mee.as_ref().is_some_and(|m| m.cannot_mortal);
+        self.hurt_animal(area, &info, weapon, index, damage, mortal, dart, out);
+    }
+
+    /// The animal's side of a hit (`registerDamage`, kill and wound reaction),
+    /// shared by local and remote hits.
+    #[allow(clippy::too_many_arguments)]
+    fn hurt_animal(
+        &mut self,
+        area: &Area,
+        info: &WeaponInfo,
+        weapon: usize,
+        index: usize,
+        damage: f32,
+        mortal: bool,
+        dart: bool,
+        out: &mut Vec<GameEvent>,
+    ) {
         // The hunter relationship: hitting an animal makes it and its herd
         // hostile (scoring is unchanged).
         if let Some(t) = self.herd.trust.as_deref_mut() {

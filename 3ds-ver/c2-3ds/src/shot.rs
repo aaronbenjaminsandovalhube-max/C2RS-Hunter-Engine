@@ -34,6 +34,9 @@ fn save(screen: ctru_sys::gfxScreen_t, width: usize, path: &str) -> std::io::Res
         return Err(std::io::Error::other("no framebuffer"));
     }
     let bpp = if screen == ctru_sys::GFX_TOP { 3 } else { 2 };
+    // The GPU wrote it: drop any older copy in the CPU cache (frame ends
+    // with `fast_frame_flush` on no longer flush the whole linear heap).
+    let _ = unsafe { ctru_sys::GSPGPU_InvalidateDataCache(fb as *const _, (w * h * bpp) as u32) };
     let px = unsafe { std::slice::from_raw_parts(fb, w * h * bpp) };
     let mut out = Vec::with_capacity(18 + width * 240 * 3);
     out.extend_from_slice(&[0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);

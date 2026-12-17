@@ -26,6 +26,15 @@ use crate::{camera, dir, loading_screen, sound, ticks, ui, Io, TICKS_PER_SEC};
 
 const GOLD: [u8; 4] = [240, 200, 70, 255];
 
+/// The `perf_ab.rs` settings each scene is played with, in order: the
+/// suffix its rows' scene names get, `fast_frame_flush`,
+/// `split_animal_buffers`.
+const VARIANTS: [(&str, bool, bool); 3] = [
+    ("", false, false),
+    ("+flush", true, false),
+    ("+both", true, true),
+];
+
 /// Whether this install was built as a benchmark.
 pub fn requested() -> bool {
     std::path::Path::new(&format!("{}/benchmark.txt", dir())).is_file()
@@ -62,7 +71,8 @@ fn page(vfs: &Vfs, gpu: &mut Gpu, io: &mut Io, lines: &[String], keys: KeyPad) -
 
 pub fn offer(vfs: &Vfs, gpu: &mut Gpu, io: &mut Io) -> Choice {
     let lines = [
-        format!("{} fixed scenes, about 4 minutes.", plan::SCENES.len()),
+        format!("{} fixed scenes, about 12 minutes:", plan::SCENES.len()),
+        "each three times, to compare two speed-ups.".into(),
         "Leave the console alone while it runs,".into(),
         "plugged in and with the lid open.".into(),
         String::new(),
@@ -109,35 +119,44 @@ pub fn run(vfs: &Vfs, info: &PackInfo, gpu: &mut Gpu, io: &mut Io) -> Result<()>
     let path = results_file()?;
     let header = plan::header(env!("CARGO_PKG_VERSION"), console_name(), &info.target);
     append(&path, &header)?;
-    let mut summary = Vec::new();
-    for (n, scene) in plan::SCENES.iter().enumerate() {
-        let title = format!("{} ({}/{})", scene.name, n + 1, plan::SCENES.len());
-        match measure(vfs, info, scene, &title, gpu, io) {
-            Ok(Some(m)) => {
-                append(
-                    &path,
-                    &plan::rows(scene.name, &m.samples, m.animals, m.state),
-                )?;
-                let t = plan::stats(&m.samples[0]);
-                summary.push(format!(
-                    "{:<14} {:5.1} fps  p95 {:5.1} ms",
-                    scene.name,
-                    1000.0 / t.mean.max(1e-3),
-                    t.p95
-                ));
-            }
-            Ok(None) => {
-                append(&path, "# stopped before the end\n")?;
-                summary.push("Stopped".into());
-                break;
-            }
-            // A pack without the area, say: the others still count.
-            Err(e) => {
-                append(&path, &format!("# {} skipped: {e:#}\n", scene.name))?;
-                summary.push(format!("{:<14} skipped", scene.name));
+    append(
+        &path,
+        "# A/B: each scene three times: as released, \"+flush\" with fast_frame_flush, \
+         \"+both\" with fast_frame_flush and split_animal_buffers (perf_ab.rs)\n",
+    )?;
+    let mut summary = vec![format!(
+        "{:<14} {:>6} {:>6} {:>6}",
+        "fps", "off", "flush", "both"
+    )];
+    let runs = plan::SCENES.len() * VARIANTS.len();
+    'scenes: for (n, scene) in plan::SCENES.iter().enumerate() {
+        let mut line = format!("{:<14}", scene.name);
+        for (k, &(suffix, flush, split)) in VARIANTS.iter().enumerate() {
+            crate::perf_ab::set(flush, split);
+            let name = format!("{}{suffix}", scene.name);
+            let title = format!("{name} ({}/{runs})", n * VARIANTS.len() + k + 1);
+            match measure(vfs, info, scene, &title, gpu, io) {
+                Ok(Some(m)) => {
+                    append(&path, &plan::rows(&name, &m.samples, m.animals, m.state))?;
+                    let t = plan::stats(&m.samples[0]);
+                    line.push_str(&format!(" {:6.1}", 1000.0 / t.mean.max(1e-3)));
+                }
+                Ok(None) => {
+                    append(&path, "# stopped before the end\n")?;
+                    summary.push(line);
+                    summary.push("Stopped".into());
+                    break 'scenes;
+                }
+                // A pack without the area, say: the others still count.
+                Err(e) => {
+                    append(&path, &format!("# {name} skipped: {e:#}\n"))?;
+                    line.push_str(&format!(" {:>6}", "-"));
+                }
             }
         }
+        summary.push(line);
     }
+    crate::perf_ab::set(false, false);
     summary.push(String::new());
     summary.push(format!("Saved {}", path.display()));
     summary.push("START: quit".into());

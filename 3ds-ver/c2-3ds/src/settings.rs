@@ -73,6 +73,12 @@ pub struct Settings {
     /// Basic shadows under the animals (off by default: more to draw in
     /// big modded games). Turned on after a warning in the settings.
     pub shadows: bool,
+    /// Performance test (`perf_ab.rs`): flush only this frame's GPU
+    /// buffers from the CPU cache. Off by default; no menu entry yet.
+    pub frame_flush: bool,
+    /// Performance test (`perf_ab.rs`): animals' texture coordinates kept
+    /// apart from their per-frame positions. Off by default.
+    pub split_animals: bool,
 }
 
 /// How the hunter crouches.
@@ -176,6 +182,8 @@ impl Default for Settings {
             dhc_theme: 0,
             secret_dinos: 10,
             shadows: false,
+            frame_flush: false,
+            split_animals: false,
         }
     }
 }
@@ -189,6 +197,7 @@ impl Settings {
         let rules = crate::instance_rules::get();
         let s = crate::instance_rules::apply(Self::read(), &rules);
         crate::dhc_look::set_theme(s.dhc_theme);
+        crate::perf_ab::set(s.frame_flush, s.split_animals);
         s
     }
 
@@ -228,6 +237,8 @@ impl Settings {
                     s.dhc_theme = c2_core::dhc::theme::clamp(v.parse().unwrap_or(0)) as i32
                 }
                 ("shadows", v) => s.shadows = v != "0",
+                ("fast_frame_flush", v) => s.frame_flush = v != "0",
+                ("split_animal_buffers", v) => s.split_animals = v != "0",
                 ("secret_dinos", v) => {
                     if let Ok(n) = v.parse::<i32>() {
                         s.secret_dinos = n.clamp(0, 255);
@@ -265,7 +276,8 @@ impl Settings {
                 "run_speed = {}\nambient = {}\nblood = {}\ndeath_animation = {}\n\
                  friendly = {}\nstealth_crouch = {}\nrandom_ambients = {}\ncrouch_button = {}\ngyro_aim = {}\n\
                  hunter = {}\nmap_mobile = {}\nteleport = {}\nbutton_hints = {}\nall_huntable = {}\n\
-                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_theme = {}\nsecret_dinos = {}\nsecret_radar = {}\nshadows = {}\n",
+                 test_points = {}\ntree_sprites = {}\nmulti_ammo = {}\nhalf_tranq = {}\nadvanced_observer = {}\nbounded_flee = {}\ndhc_terminal = {}\ndhc_theme = {}\nsecret_dinos = {}\nsecret_radar = {}\nshadows = {}\n\
+                 fast_frame_flush = {}\nsplit_animal_buffers = {}\n",
                 s.run_pct,
                 i32::from(s.ambient),
                 i32::from(s.blood),
@@ -290,7 +302,9 @@ impl Settings {
                 s.dhc_theme,
                 s.secret_dinos,
                 i32::from(s.secret_radar),
-                i32::from(s.shadows)
+                i32::from(s.shadows),
+                i32::from(s.frame_flush),
+                i32::from(s.split_animals)
             ),
         )
     }

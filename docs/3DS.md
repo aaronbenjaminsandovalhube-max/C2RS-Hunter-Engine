@@ -326,6 +326,22 @@ with the same value did the same work. Frame times step in multiples of the
 Compare runs only with the same console, pack target and benchmark number (in
 the file's first line). Emulator timings say nothing about the console.
 
+### Old 3DS speed-ups under test (`perf_ab.rs`)
+For now the benchmark plays every scene three times, so one run compares two
+changes taken from the OoT 3DS port's Old 3DS notes (about twelve minutes):
+
+| Rows | Settings |
+|---|---|
+| `<scene>` | both off, as released |
+| `<scene>+flush` | `fast_frame_flush`: a frame's end flushes from the CPU cache only the GPU buffers written that frame, not the whole linear heap |
+| `<scene>+both` | that and `split_animal_buffers`: an animal drawn by index writes only its posed positions each frame (12 bytes a corner, not 24); its texture coordinates stay in a buffer per species written at load |
+
+The `state` checksum should match across a scene's three rows. On the Old 3DS
+the flush cost lands in `2d` (it ends with the frame end) and the animal writes
+in `world`. To play with either on, set `fast_frame_flush = 1` or
+`split_animal_buffers = 1` in `settings.txt` (no menu entry yet). Both are off
+by default; once measured, the A/B goes and what helps becomes the default.
+
 ## Measuring on the console
 In a hunt, SELECT (pause) then X runs the predation bench: 20, 40 and 60
 animals, placed and then gathered about the player, with frame times for

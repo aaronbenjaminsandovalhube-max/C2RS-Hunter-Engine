@@ -18,9 +18,10 @@ fn rename(w: &mut Window, name: &str) {
     w.settle();
 }
 
-/// Cancel: the editor is left and `path` is still there, holding `name`.
+/// Cancel (Back to instances when nothing changed): the editor is left and
+/// `path` is still there, holding `name`.
 fn cancel_keeps(w: &mut Window, path: &Path, name: &str) {
-    w.click("Cancel");
+    w.leave_editor();
     assert!(w.app.ui.recipe_edit.is_none(), "left the editor");
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("removed: {e}"));
     assert!(text.contains(name), "{text}");

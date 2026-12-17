@@ -11122,3 +11122,39 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
 - **The off-hand trigger takes the next carried gun while the gun is put away**, standing in for the map until the handheld map exists.
 - **Guns are scaled by their own hands** (0.19 m a hand); a gun with no hands takes the median of the others.
 
+## 2026-12-17 - Launcher: a Clean look by default, pictures behind the instance boxes
+
+- **Clean is the launcher's default look.** Dark grey panels, a proportional font, rounded corners and one amber
+  accent; DHC OS and Legacy stay in Settings > Look. A `launcher.toml` without `look` gets Clean. A file that
+  already says `look = "dhc"` keeps DHC OS, since a saved value cannot tell a choice from the old default. This
+  replaces "a file without it gets DHC OS" (2026-11-16). The game's own DHC OS terminal settings are unchanged.
+- **Each instance box shows a picture from that instance's own files**, darkened so its words and buttons read
+  over it. Only `.TGA` and `.PNG` files under a `MENU` folder, at least 200 x 112, count; weapon, call and other
+  icon names are left out. The last loaded add-on's pictures come first, then standalones, overlays and the base
+  game. The automatic pick is the main menu picture (`MENUM`) from the first of those folders that has one.
+  Without one it is an area picture (then another menu screen, then a dinosaur picture), the same each time for
+  an instance (by its recipe path).
+- **Options > Picture... chooses another picture**, no picture, or automatic. The choice is `card_art` in
+  `launcher.toml`, by recipe path, not in the recipe: the pictures are the player's own files and nothing is
+  copied. Folders are read only for boxes on screen, two reads a frame, so a large add-on folder never stalls the
+  home screen.
+- **Quieter boxes and edit bar.** A box has Play and Build on its bottom edge and its options behind `⋯`;
+  missing files show as a Fix link. The edit bar shows only "Back to instances" while nothing is unsaved, and
+  Save, Save and exit, Discard and Cancel once something is (a new instance keeps them all).
+- **Secret is beside each placed skin** in the variant manager, not only under Advanced, and a Needs review
+  card's Separate option or Move takes "Secret too", so a skin is placed and made secret in one step.
+- **Variant manager drop-downs stay open while their search box is typed in** (`PopupCloseBehavior::
+  CloseOnClickOutside`); egui closed them on the click into the search box.
+- **Add-ons and standalone games are rows**: place in the load order, name and credit, where the files come
+  from, the reorder arrows and a `⋯` menu (its folder, credit and download page, Remove). The credit and page
+  edit under the row. There is no on/off switch: the recipe has no way to keep an entry but leave it out, and
+  adding one is a recipe format change, not a launcher one.
+- **Settings shows one section at a time**, picked on its left: Appearance, Folders, Script mods, Consoles,
+  Storage, Advanced. The tools folder says how many tools were found, with each behind a toggle.
+- **The job log is one line** (spinner, Done or Failed, the job and its newest line) with Show log for the rest.
+  A failed job opens its log.
+- **Other games take the same box** (merged with the Other games change): the played time on the info line, a
+  **⚠ Fix** link to Edit for a warning, **Play** on the bottom edge and `⋯` for the options. They have no
+  picture: there are no game folders to take one from. **+ Other game** is above the grid beside
+  **+ New instance**, and stays in the New box, which shows only when there is neither an instance nor another
+  game.

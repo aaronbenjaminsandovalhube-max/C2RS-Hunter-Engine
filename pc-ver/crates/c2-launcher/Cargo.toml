@@ -27,5 +27,6 @@ flate2 = "1.1"
 # The LAN endpoint (`src/lan.rs`): transfer hashes, pairing secrets, and the
 # list of network interfaces to tell the local network from VPNs.
 sha2.workspace = true
+png.workspace = true
 getrandom = "0.4"
 if-addrs = "0.16"

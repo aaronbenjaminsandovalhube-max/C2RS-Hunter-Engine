@@ -16,6 +16,7 @@ use crate::app::help;
 use crate::config::Config;
 use crate::theme;
 
+pub mod art;
 mod copy;
 mod grid;
 
@@ -33,6 +34,9 @@ pub struct Item {
     pub missing: usize,
     /// Seconds played from the launcher.
     pub played: u64,
+    /// The folders its box's picture may come from, best first: the last
+    /// loaded add-on first, then standalones, overlays and the base game.
+    pub art_folders: Vec<(String, PathBuf)>,
 }
 
 impl Item {
@@ -51,7 +55,33 @@ impl Item {
             + recipe::entries(&recipe)
                 .filter(|(_, m, _)| gone(used.and_then(|u| u.folders.get(&m.id))))
                 .count();
+        let mut art_folders = Vec::new();
+        if let Some(u) = used {
+            let named = |m: &recipe::RecipeMod| {
+                u.folders.get(&m.id).map(|d| {
+                    let n = if m.folder.is_empty() {
+                        &m.id
+                    } else {
+                        &m.folder
+                    };
+                    (n.clone(), d.clone())
+                })
+            };
+            art_folders.extend(recipe.mods.iter().rev().filter_map(named));
+            art_folders.extend(recipe.standalones.iter().filter_map(named));
+            art_folders.extend(recipe.overlays.iter().filter_map(named));
+            for o in u.overlays.iter().flatten() {
+                let n = o
+                    .file_name()
+                    .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                art_folders.push((n, o.clone()));
+            }
+        }
+        if let Some(g) = game.as_ref().or(cfg.base.as_ref()) {
+            art_folders.push(("Base game".into(), g.clone()));
+        }
         Item {
+            art_folders,
             shown: path
                 .strip_prefix(dir)
                 .unwrap_or(&path)
@@ -106,6 +136,8 @@ pub enum Ask {
     Build(PathBuf),
     Edit(PathBuf),
     Clone(PathBuf),
+    /// Choose the picture behind its box.
+    Picture(PathBuf),
     Delete(PathBuf),
     FixMissing(PathBuf),
     Export(PathBuf),
@@ -137,6 +169,8 @@ pub struct List {
     /// The recipes under the folder that failed to load.
     pub unloadable: Vec<Unloadable>,
     looked: bool,
+    /// The boxes' pictures (`art.rs`).
+    pub art: art::Pictures,
 }
 
 /// The reason a recipe did not load, without the file's own path (the
@@ -157,6 +191,7 @@ impl List {
     fn scan(&mut self, dir: PathBuf, cfg: &Config) {
         self.dir = dir;
         self.items.clear();
+        self.art.clear_found();
         self.unloadable.clear();
         for path in recipe::find_recipes(&self.dir) {
             match Recipe::load(&path) {
@@ -182,12 +217,21 @@ impl List {
             self.refresh(cfg);
         }
         let mut ask = Ask::Nothing;
-        help(
-            ui,
-            "Each instance is a whole game: a base game, its add-ons and its choices. Play it, \
-             build it for another platform, or use Options (or right click) to edit it.",
-        );
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::Button::new(RichText::new("+ New instance").color(theme::bg()).strong())
+                        .fill(theme::yellow()),
+                )
+                .on_hover_text(
+                    "Each instance is a whole game: a base game, its add-ons and its choices.",
+                )
+                .clicked()
+            {
+                ask = Ask::New;
+            }
+            grid::add_other(ui, mode, busy, &mut ask);
             if ui
                 .add_enabled(!busy, egui::Button::new("Import recipe..."))
                 .on_hover_text("A recipe someone shared (.toml): copied in as a new instance.")
@@ -195,27 +239,31 @@ impl List {
             {
                 ask = Ask::Import;
             }
-            if ui.button("Refresh").clicked() {
-                self.refresh(cfg);
-            }
-            if ui.button("Open the instances folder").clicked() {
-                let _ = std::fs::create_dir_all(&self.dir);
-                ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-                    "file://{}",
-                    self.dir.display()
-                )));
-            }
-            if cfg.base.is_some()
-                && ui
-                    .add_enabled(!busy, egui::Button::new("Instance from the old setup..."))
-                    .on_hover_text(
-                        "The game, overlays, add-ons and standalone games set up on the old \
-                         Game and Add-ons tabs, saved as an instance.",
-                    )
-                    .clicked()
-            {
-                ask = Ask::FromOldSetup;
-            }
+            ui.menu_button("⋯", |ui| {
+                if ui.button("Refresh").clicked() {
+                    self.refresh(cfg);
+                }
+                if ui.button("Open the instances folder").clicked() {
+                    let _ = std::fs::create_dir_all(&self.dir);
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+                        "file://{}",
+                        self.dir.display()
+                    )));
+                }
+                if cfg.base.is_some()
+                    && ui
+                        .add_enabled(!busy, egui::Button::new("Instance from the old setup..."))
+                        .on_hover_text(
+                            "The game, overlays, add-ons and standalone games set up on the old \
+                             Game and Add-ons tabs, saved as an instance.",
+                        )
+                        .clicked()
+                {
+                    ask = Ask::FromOldSetup;
+                }
+            })
+            .response
+            .on_hover_text("Refresh, the instances folder, and more");
         });
         ui.add_space(6.0);
         for u in &self.unloadable {
@@ -241,6 +289,8 @@ impl List {
             ui,
             &self.items,
             others,
+            &mut self.art,
+            &cfg.card_art,
             in_use.as_deref(),
             mode,
             busy,

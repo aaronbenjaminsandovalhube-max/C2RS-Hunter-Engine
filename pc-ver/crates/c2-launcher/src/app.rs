@@ -23,6 +23,7 @@ mod lan;
 mod menu;
 mod new_instance;
 mod other_games;
+mod picture;
 mod play;
 mod recipes;
 mod screen;
@@ -87,6 +88,8 @@ pub struct Launcher {
 struct View {
     mode: Mode,
     tab: Tab,
+    /// The Settings page's section on show.
+    settings_section: settings::Section,
     note: Option<(String, Color32)>,
     balance: crate::balance::Editor,
     recipe_page: Option<crate::recipe_page::Page>,
@@ -157,11 +160,18 @@ pub(crate) fn style(ctx: &egui::Context) {
     ctx.set_visuals(v);
     let family = match theme::look() {
         theme::Look::Dhc => egui::FontFamily::Monospace,
-        theme::Look::Legacy => egui::FontFamily::Proportional,
+        theme::Look::Legacy | theme::Look::Clean => egui::FontFamily::Proportional,
     };
+    let clean = theme::look() == theme::Look::Clean;
     ctx.all_styles_mut(|s| {
         for font in s.text_styles.values_mut() {
             font.family = family.clone();
+        }
+        // Clean: roomier rows and buttons, easier to hit on a touch screen.
+        if clean {
+            s.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            s.spacing.button_padding = egui::vec2(10.0, 4.0);
+            s.spacing.interact_size.y = 24.0;
         }
     });
     screen::scroll_style(ctx);
@@ -294,6 +304,7 @@ impl Launcher {
         let ui = View {
             mode,
             tab: Tab::Instances,
+            settings_section: Default::default(),
             note: (!notes.is_empty()).then(|| (notes.join("\n"), theme::red())),
             balance,
             recipe_page: None,
@@ -555,27 +566,53 @@ impl Launcher {
     }
 }
 
+/// The current job as one line (what it is, how it went and its newest
+/// line), with its whole log behind Show log. A failed job opens its log.
 fn log_panel(ui: &mut egui::Ui, job: &Job) {
-    let (status, col) = match job.result() {
-        None => ("working...", theme::gold()),
-        Some(true) => ("done", theme::text()),
-        Some(false) => ("failed", theme::red()),
-    };
+    let failed = job.result() == Some(false);
+    let id = ui.make_persistent_id(("job-log-open", job.serial));
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(failed);
+    let lines = job.lines();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&job.title).color(theme::sand()).strong());
-        ui.label(RichText::new(status).color(col));
-        if job.result().is_none() {
-            ui.spinner();
-        }
-    });
-    egui::ScrollArea::vertical()
-        .stick_to_bottom(true)
-        .max_height(160.0)
-        .show(ui, |ui| {
-            for l in job.lines() {
-                ui.label(RichText::new(l).monospace().size(12.0));
+        match job.result() {
+            None => {
+                ui.spinner();
             }
+            Some(true) => {
+                ui.label(RichText::new("✓ Done").color(theme::text()));
+            }
+            Some(false) => {
+                ui.label(RichText::new("⚠ Failed").color(theme::red()));
+            }
+        }
+        ui.label(RichText::new(&job.title).color(theme::sand()).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if !lines.is_empty() {
+                let label = if open { "Hide log" } else { "Show log" };
+                if ui.small_button(label).clicked() {
+                    open = !open;
+                    // Only the player's choice is kept: until then the log
+                    // follows the result, which arrives while it shows.
+                    ui.data_mut(|d| d.insert_temp(id, open));
+                }
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                if let Some(last) = lines.last().filter(|_| !open) {
+                    ui.add(egui::Label::new(RichText::new(last).color(theme::dim())).truncate());
+                }
+            });
         });
+    });
+    if open {
+        egui::ScrollArea::vertical()
+            .stick_to_bottom(true)
+            .max_height(160.0)
+            .show(ui, |ui| {
+                for l in lines {
+                    ui.label(RichText::new(l).monospace().size(12.0));
+                }
+            });
+    }
 }
 
 impl eframe::App for Launcher {

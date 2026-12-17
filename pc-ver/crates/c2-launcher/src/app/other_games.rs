@@ -256,9 +256,7 @@ impl Launcher {
         if let Err(e) = self
             .job
             .start_task(format!("Starting {}", g.name), move |job| {
-                let t = std::time::Instant::now();
-                let result = job.run(Step::LaunchOther(command)).err();
-                let secs = t.elapsed().as_secs();
+                let (secs, result) = job.run_game(Step::LaunchOther(command));
                 Ok(crate::jobs::Completion::PlayedOther(Box::new((
                     id, secs, result,
                 ))))

@@ -57,9 +57,25 @@ pub enum Kind {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Kind::Overlay => "Overlays (copied over the base game first)",
-            Kind::Standalone => "Standalone games (combined beside the base)",
-            Kind::AddOn => "Add-ons (in load order: later ones win)",
+            Kind::Overlay => "Overlays",
+            Kind::Standalone => "Standalone games",
+            Kind::AddOn => "Add-ons",
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            Kind::Overlay => "copied over the base game first",
+            Kind::Standalone => "combined beside the base game",
+            Kind::AddOn => "in load order: later ones win",
+        }
+    }
+
+    fn empty(self) -> &'static str {
+        match self {
+            Kind::Overlay => "No overlays.",
+            Kind::Standalone => "No standalone games.",
+            Kind::AddOn => "No add-ons yet. Drop their folders on the window, or use Add folders.",
         }
     }
 }

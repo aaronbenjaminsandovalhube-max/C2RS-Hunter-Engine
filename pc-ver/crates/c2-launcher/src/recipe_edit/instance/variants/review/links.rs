@@ -61,7 +61,10 @@ fn species_combo(
 ) -> Option<String> {
     let mut picked = None;
     let key = ui.scope_id().with((salt, "search"));
+    // Closes on a click outside or a pick, not on a click in its search
+    // box (owner's report 2026-12-17).
     egui::ComboBox::from_id_salt(salt)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .selected_text(text)
         .width(width)
         .show_ui(ui, |ui| {
@@ -79,6 +82,7 @@ fn species_combo(
                         }
                         if ui.selectable_label(false, name).clicked() {
                             picked = Some(id.to_string());
+                            ui.close();
                         }
                     }
                 });
@@ -235,4 +239,77 @@ pub(super) fn links_ui(
                 acts.push(Act::Links(links));
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Owner's report 2026-12-17: typing in a drop-down's search box
+    /// closed the list. Clicking into the box and typing keeps it open;
+    /// picking a species closes it.
+    #[test]
+    fn the_search_box_keeps_the_list_open() {
+        let ctx = egui::Context::default();
+        let all = [
+            ("a", "a:alpha", "Alpha".to_string()),
+            ("a", "a:beta", "Beta".to_string()),
+        ];
+        let mut button = egui::Rect::NOTHING;
+        let mut picked = None;
+        let mut frame = |events: Vec<egui::Event>, button: &mut egui::Rect| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let top = ui.cursor().min;
+                    if let Some(p) = species_combo(ui, "t", "Choose", 260.0, &all, |_, _| true) {
+                        picked = Some(p);
+                    }
+                    let below = ui.cursor().min.y - ui.spacing().item_spacing.y;
+                    *button = egui::Rect::from_min_max(top, egui::pos2(top.x + 200.0, below));
+                });
+            });
+            out.textures_delta.clear();
+        };
+        let click = |p: egui::Pos2| {
+            [
+                vec![egui::Event::PointerMoved(p)],
+                vec![egui::Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                }],
+                vec![egui::Event::PointerButton {
+                    pos: p,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+                vec![],
+            ]
+        };
+        frame(vec![], &mut button);
+        let b = button;
+        for e in click(b.center()) {
+            frame(e, &mut button);
+        }
+        assert!(egui::Popup::is_any_open(&ctx), "the list opens");
+        // The search box is the list's first row, just under the button.
+        for e in click(egui::pos2(b.min.x + 60.0, b.max.y + 16.0)) {
+            frame(e, &mut button);
+        }
+        assert!(egui::Popup::is_any_open(&ctx), "a click in the search box");
+        frame(vec![egui::Event::Text("be".into())], &mut button);
+        frame(vec![], &mut button);
+        assert!(egui::Popup::is_any_open(&ctx), "typing");
+        assert_eq!(picked, None);
+    }
 }

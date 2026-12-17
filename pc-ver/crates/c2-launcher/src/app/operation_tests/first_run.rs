@@ -144,6 +144,16 @@ impl Window {
         self.drawn.iter().any(|(t, _)| t.contains(part))
     }
 
+    /// Leaves the instance editor: Cancel, or Back to instances where the
+    /// bar has nothing to save.
+    fn leave_editor(&mut self) {
+        if self.drawn.iter().any(|(t, _)| t == "Cancel") {
+            self.click("Cancel");
+        } else {
+            self.click("← Back to instances");
+        }
+    }
+
     /// Clicks the widget labelled `label`.
     fn click(&mut self, label: &str) {
         let pos = self
@@ -576,7 +586,9 @@ fn the_dhc_terminal_switch_applies_at_once_and_survives_cancel() {
             w.click("DHC OS terminal (main menu and hunt setup)");
             let on = "fog = 1\ndhc_terminal = 1\n";
             assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
-            w.click("Cancel");
+            // The recipe is unchanged, so the bar offers only the way back.
+            assert!(!w.shows("Save and exit"), "nothing to save in the recipe");
+            w.click("← Back to instances");
             assert!(w.app.ui.recipe_edit.is_none(), "left the editor");
             assert_eq!(std::fs::read_to_string(&settings).unwrap(), on);
         },

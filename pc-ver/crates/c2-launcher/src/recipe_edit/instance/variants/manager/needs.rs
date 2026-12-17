@@ -11,6 +11,9 @@
 //! - **Move to existing menu entry**: placed in a chosen species
 //!   (`[[settings.species.skin]] entry`), a gendered group merged first.
 //!
+//! Separate option and Move also take a Secret tick (owner, 2026-12-17:
+//! a skin could be placed or made secret, not both, from its card).
+//!
 //! None of them touches the mod's files or changes the skin's source.
 
 use c2_mods::species::review::Review;
@@ -35,6 +38,8 @@ pub(super) struct Card {
     pub action: Option<Action>,
     pub dest: Option<String>,
     pub search: String,
+    /// Separate option or Move, and secret too.
+    pub secret: bool,
 }
 
 /// What a card's Apply asks for.
@@ -46,6 +51,7 @@ pub(super) enum Do {
     },
     Own {
         id: String,
+        secret: bool,
     },
     /// A model-only skin's own entry: the Fix window asks for the template.
     Template {
@@ -57,6 +63,7 @@ pub(super) enum Do {
         label: String,
         model_only: bool,
         to: Choice,
+        secret: bool,
     },
 }
 
@@ -71,8 +78,11 @@ pub(super) fn apply(d: Do, s: &mut SpeciesSettings, all: &[Choice]) -> Option<Fi
             s.set_secret(&id, true);
             None
         }
-        Do::Own { id } => {
+        Do::Own { id, secret } => {
             s.set_own(&id, None, None);
+            if secret {
+                s.set_secret(&id, true);
+            }
             None
         }
         Do::Template { id, label } => {
@@ -85,10 +95,13 @@ pub(super) fn apply(d: Do, s: &mut SpeciesSettings, all: &[Choice]) -> Option<Fi
             label,
             model_only,
             to,
+            secret,
         } => {
             let mut f = Fix::new(&id, &label, model_only, None, all);
             f.target = Some(to);
-            f.apply(s);
+            if f.apply(s) && secret {
+                s.set_secret(&id, true);
+            }
             None
         }
     }
@@ -162,7 +175,11 @@ pub(super) fn card(
                 .iter()
                 .find(|x| Some(&x.id) == c.dest.as_ref())
                 .map_or("Choose a menu entry".to_string(), |x| x.label.clone());
+            // Closes on a click outside or a pick, not on a click in its
+            // search box (owner's report 2026-12-17: typing a search
+            // closed the list).
             egui::ComboBox::from_id_salt(("needs-dest", &i.id))
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .width(260.0)
                 .selected_text(label)
                 .show_ui(ui, |ui| {
@@ -173,6 +190,18 @@ pub(super) fn card(
                         ui.close();
                     }
                 });
+        }
+        // A model-only skin's own entry is made in the Fix window: its
+        // secret mark is set once it has one (a mark alone would answer the
+        // card as "kept secret").
+        let tick = match c.action {
+            Some(Action::Move) => true,
+            Some(Action::Separate) => !i.model_only,
+            _ => false,
+        };
+        if tick {
+            ui.checkbox(&mut c.secret, "Secret too")
+                .on_hover_text("Also hidden in the Field Guide until found.");
         }
         let ready = match c.action {
             None => false,
@@ -190,7 +219,10 @@ pub(super) fn card(
                         id: i.id.clone(),
                         label: i.label.clone(),
                     }),
-                    Some(Action::Separate) => Some(Do::Own { id: i.id.clone() }),
+                    Some(Action::Separate) => Some(Do::Own {
+                        id: i.id.clone(),
+                        secret: c.secret,
+                    }),
                     Some(Action::Move) => {
                         all.iter()
                             .find(|x| Some(&x.id) == c.dest.as_ref())
@@ -199,6 +231,7 @@ pub(super) fn card(
                                 label: i.label.clone(),
                                 model_only: i.model_only,
                                 to: to.clone(),
+                                secret: c.secret,
                             })
                     }
                     None => None,
@@ -270,7 +303,14 @@ mod tests {
     fn separate_and_move_save_the_skin_and_secrecy_stays_independent() {
         let mut s = SpeciesSettings::default();
         s.set_secret("g:a", true);
-        apply(Do::Own { id: "g:a".into() }, &mut s, &[]);
+        apply(
+            Do::Own {
+                id: "g:a".into(),
+                secret: false,
+            },
+            &mut s,
+            &[],
+        );
         assert_eq!(s.entry_of("g:a"), Some(Entry::Own));
         assert!(s.secret("g:a"), "placement keeps the secret mark");
         let to = choice("b:menu:stego");
@@ -280,6 +320,7 @@ mod tests {
                 label: "A".into(),
                 model_only: false,
                 to,
+                secret: false,
             },
             &mut s,
             &[],
@@ -289,6 +330,39 @@ mod tests {
             Some(Entry::Species("b:menu:stego".into()))
         );
         assert!(s.secret("g:a"));
+    }
+
+    /// Owner, 2026-12-17: placed and secret from one card.
+    #[test]
+    fn a_card_places_a_skin_and_makes_it_secret_at_once() {
+        let mut s = SpeciesSettings::default();
+        apply(
+            Do::Own {
+                id: "g:a".into(),
+                secret: true,
+            },
+            &mut s,
+            &[],
+        );
+        assert_eq!(s.entry_of("g:a"), Some(Entry::Own));
+        assert!(s.secret("g:a"));
+        apply(
+            Do::Move {
+                id: "g:b".into(),
+                label: "B".into(),
+                model_only: false,
+                to: choice("b:menu:stego"),
+                secret: true,
+            },
+            &mut s,
+            &[],
+        );
+        assert_eq!(
+            s.entry_of("g:b"),
+            Some(Entry::Species("b:menu:stego".into()))
+        );
+        assert!(s.secret("g:b"));
+        assert!(!kept_secret(&s, "g:b"), "placed, not only kept secret");
     }
 
     #[test]

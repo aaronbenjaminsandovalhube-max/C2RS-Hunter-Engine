@@ -20,21 +20,19 @@ impl Editor {
         let r = &mut self.recipe;
         panel(ui, |ui| {
             ui.label(RichText::new("Instance").color(theme::section()));
-            egui::Grid::new("recipe-edit-info")
-                .spacing([10.0, 4.0])
-                .show(ui, |ui| {
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut r.recipe.name);
-                    ui.end_row();
-                    ui.label("Id");
-                    ui.text_edit_singleline(&mut r.recipe.id).on_hover_text(
-                        "Lower case letters, digits and '-': the built game's folder name.",
-                    );
-                    ui.end_row();
-                    ui.label("Version");
-                    ui.text_edit_singleline(&mut r.recipe.version);
-                    ui.end_row();
-                });
+            // Rows of their own, not a grid: in a grid the fields stayed as
+            // narrow as three letters.
+            let row = |ui: &mut egui::Ui, name: &str, text: &mut String, w: f32| {
+                ui.horizontal(|ui| {
+                    ui.add_sized([64.0, 20.0], egui::Label::new(name));
+                    ui.add(egui::TextEdit::singleline(text).desired_width(w))
+                })
+                .inner
+            };
+            row(ui, "Name", &mut r.recipe.name, 340.0);
+            row(ui, "Id", &mut r.recipe.id, 340.0)
+                .on_hover_text("Lower case letters, digits and '-': the built game's folder name.");
+            row(ui, "Version", &mut r.recipe.version, 120.0);
         });
         ui.add_space(6.0);
         panel(ui, |ui| {

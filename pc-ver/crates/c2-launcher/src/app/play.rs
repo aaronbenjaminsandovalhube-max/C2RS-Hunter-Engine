@@ -40,9 +40,7 @@ impl Launcher {
         // The time played goes to the instance in use.
         let instance = self.active_recipe().map(|r| r.path.clone());
         if let Err(e) = self.job.start_task("Starting the game", move |job| {
-            let t = std::time::Instant::now();
-            let result = job.run(step).err();
-            let secs = t.elapsed().as_secs();
+            let (secs, result) = job.run_game(step);
             Ok(crate::jobs::Completion::Played(Box::new((
                 instance, secs, result,
             ))))

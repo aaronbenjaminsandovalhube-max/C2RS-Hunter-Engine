@@ -59,29 +59,30 @@ Windows source builds need Visual Studio Build Tools; see [Windows builds](WINDO
 
 The launcher sets up the game, manages mods, plays on PC, and packages instances for Windows,
 Android, the 3DS and the Wii U. It opens on **Instances**: one box per instance (a whole game: a
-base game, its add-ons and its choices), plus the **New instance** box with **+ New**. Each box shows
-the base game, the number of add-ons, a yellow **⚠ N missing** when files can't be found, and the
-time played (or **Unplayed**). **Import recipe...** copies in a recipe someone shared. **Settings**
-is the only other tab.
+base game, its add-ons and its choices). Each box shows a picture from its own files, the base game,
+the number of add-ons, the time played, and a **⚠ N missing · Fix** link when files can't be found.
+**+ New instance**, **+ Other game** and **Import recipe...** (which copies in a recipe someone
+shared) are above the boxes. **Settings** is the only other tab.
 
 - **Play** checks the instance's downloads and base game, builds the combined game (cached until
   something changes) and starts it. Missing downloads are listed with their download pages.
 - **Build** asks for a platform: **Windows** (experimental), **Android**
   ([Android](../android-ver/README.md)), **3DS** or **Wii U**. Output, packaging and artwork choices
   are remembered separately for each instance.
-- **Options** (or a right click on the box): **Play Vanilla**, **Edit**, **Clone**, **Fix missing**,
+- **⋯** (or a right click on the box): **Play Vanilla**, **Edit**, **Clone**, **Picture...**, **Fix missing**,
   **Export...** (the recipe to share, with its base game's hash list and patches), **Play in VR**,
   **Weapon hands...** (the instance's weapon hands editor: choose which parts of each gun are the
   hunter's arms; the editor's **Save** keeps the changed guns in the instance, and the instance's Save keeps it) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
   Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
   base game that can't be checked and one that differs.
-- **+ Other game** (in the **New instance** box) keeps any other game on the home screen, like
+- **+ Other game** (above the boxes) keeps any other game on the home screen, like
   Steam's "Add a Non-Steam Game": the original Carnivores releases, a Modder's Edition `.exe` or
   anything else. Choose its **Program** (a `.exe` on Windows, an executable file on Linux), typed or
   with **Browse...**. **Launch with** goes before the program, like Steam's launch options: `wine`,
   `umu-run` or a Proton path runs a Windows game on Linux, and `NAME=value` words at its start are set
   for it (`WINEPREFIX=~/.wine-c2 wine`). **Arguments** go after it. It runs in the program's own
-  folder unless **Runs in** names another. Its box has **Play** and the time played; **Options** has
+  folder unless **Runs in** names another. Its box has **Play** and the time played, and a
+  **⚠ Fix** link to **Edit** when it may not start; **⋯** has
   **Edit**, **Open its folder** and **Delete** (which takes it off the launcher and leaves its files).
   Nothing in it is checked, combined or built, and it is kept in the launcher's settings, not as a
   recipe.

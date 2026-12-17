@@ -11,6 +11,7 @@ pub(super) fn launcher() -> Launcher {
         ui: View {
             mode: Mode::Full,
             tab: Tab::Instances,
+            settings_section: Default::default(),
             note: None,
             balance: Default::default(),
             recipe_page: None,
@@ -91,6 +92,14 @@ fn all_tabs_render_without_game_data() {
                 app.top_bar(ui);
                 app.page(ui);
             });
+        });
+        output.textures_delta.clear();
+    }
+    app.ui.tab = Tab::Settings;
+    for section in super::settings::Section::ALL {
+        app.ui.settings_section = section;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.page(ui));
         });
         output.textures_delta.clear();
     }
@@ -543,4 +552,112 @@ fn settings_lay_out_the_script_mods_as_last_read() {
     out.textures_delta.clear();
     // Not read again each frame.
     assert_eq!(app.ui.scripts, Some(mods));
+}
+
+fn wait(job: &Job) {
+    for _ in 0..1000 {
+        if job.result().is_some() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("job did not finish");
+}
+
+/// Draws the job log once: whether it is open (it offers to hide itself).
+fn log_shows_open(ctx: &egui::Context, job: &Job) -> bool {
+    fn says(shape: &egui::Shape, text: &str) -> bool {
+        match shape {
+            egui::Shape::Text(t) => t.galley.text() == text,
+            egui::Shape::Vec(v) => v.iter().any(|s| says(s, text)),
+            _ => false,
+        }
+    }
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| super::log_panel(ui, job));
+    });
+    output.textures_delta.clear();
+    output.shapes.iter().any(|s| says(&s.shape, "Hide log"))
+}
+
+#[test]
+fn the_job_log_is_one_line_until_shown_and_a_failed_job_opens_it() {
+    let done = Job::start("fine", Vec::new());
+    done.log("a line");
+    wait(&done);
+    assert_eq!(done.result(), Some(true));
+    assert!(
+        !log_shows_open(&egui::Context::default(), &done),
+        "a finished job shows one line"
+    );
+
+    let failed = Job::start(
+        "broken",
+        vec![Step::Run {
+            program: "/no/such/program".into(),
+            args: Vec::new(),
+        }],
+    );
+    wait(&failed);
+    assert_eq!(failed.result(), Some(false));
+    assert!(
+        log_shows_open(&egui::Context::default(), &failed),
+        "a failed job shows its log"
+    );
+}
+
+/// A game that exited with an error left the log saying Done, and collapsed:
+/// both instance Play's step and another game's.
+#[test]
+fn a_game_that_fails_marks_the_job_failed_and_opens_its_log() {
+    // This test binary, refusing an argument: a program that fails everywhere.
+    let program = std::env::current_exe().unwrap();
+    let args = vec!["--no-such-flag".to_string()];
+    let steps = [
+        Step::Launch {
+            program: program.clone(),
+            args: args.clone(),
+        },
+        Step::LaunchOther(crate::other_games::Command {
+            program,
+            args,
+            env: Vec::new(),
+            dir: PathBuf::new(),
+        }),
+    ];
+    let ctx = egui::Context::default();
+    for step in steps {
+        let mut handle = crate::jobs::Handle::default();
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        handle
+            .start_task("Starting the game", move |job| {
+                gate.recv().map_err(|e| e.to_string())?;
+                let (secs, error) = job.run_game(step);
+                Ok(crate::jobs::Completion::Played(Box::new((
+                    None, secs, error,
+                ))))
+            })
+            .unwrap();
+        // Drawn while the game runs, as in the launcher.
+        let job = handle.current().unwrap().clone();
+        assert!(!log_shows_open(&ctx, &job));
+        go.send(()).unwrap();
+        wait(&job);
+        assert_eq!(job.result(), Some(false), "{:?}", job.lines());
+        assert!(log_shows_open(&ctx, &job), "{:?}", job.lines());
+        assert!(job.lines().iter().any(|l| l.starts_with("Failed: ")));
+        // The result still arrives, for the time played.
+        let got = handle.poll();
+        assert!(matches!(
+            got,
+            Some(Ok(crate::jobs::Completion::Played(p))) if p.2.is_some()
+        ));
+    }
 }

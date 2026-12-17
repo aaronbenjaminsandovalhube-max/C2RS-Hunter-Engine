@@ -210,10 +210,6 @@ fn skin_row(
             )
             .on_hover_text("Its mod. Placing a skin never changes where it comes from.");
         }
-        if k.secret {
-            ui.label(RichText::new("secret").color(theme::gold()).small())
-                .on_hover_text("Hidden in the Field Guide until found.");
-        }
         if k.modified {
             ui.label(RichText::new("●").color(theme::gold()).small())
                 .on_hover_text("You changed this skin's place or settings.");
@@ -232,6 +228,24 @@ fn skin_row(
             };
             if b.clicked() {
                 acts.push(Act::Remove(k.id.clone()));
+            }
+            // Owner, 2026-12-17: secret was only under Advanced.
+            let mut secret = k.secret;
+            if ui
+                .toggle_value(
+                    &mut secret,
+                    RichText::new("Secret").small().color(if k.secret {
+                        theme::gold()
+                    } else {
+                        theme::dim()
+                    }),
+                )
+                .on_hover_text(
+                    "Hidden in the Field Guide until found. Where it spawns does not change.",
+                )
+                .changed()
+            {
+                acts.push(Act::Secret(k.id.clone(), secret));
             }
             let shared = !k.default && d.species.iter().any(|i| s.radar_same_color_of(i));
             review::skin_dot_ui(ui, s, &k.id, shared, acts);

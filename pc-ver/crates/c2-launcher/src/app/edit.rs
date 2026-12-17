@@ -269,23 +269,36 @@ impl Launcher {
         let mut exit = false;
         let mut cancel = false;
         let mut discard = false;
+        let new_file = e.unsaved_file.is_some();
         ui.horizontal_wrapped(|ui| {
+            // Nothing to save: one way back (owner, 2026-12-17: a row of
+            // greyed-out Save buttons on every page).
+            if !changed && !new_file {
+                if ui
+                    .add_enabled(!working, egui::Button::new("← Back to instances"))
+                    .clicked()
+                {
+                    exit = true;
+                }
+                ui.label(RichText::new("All changes saved").color(theme::dim()));
+                e.note_ui(ui);
+                return;
+            }
+            if changed {
+                ui.label(RichText::new("● Unsaved changes").color(theme::gold()));
+            }
             if ui
                 .add_enabled(
                     changed && !working,
-                    egui::Button::new(RichText::new("Save").color(theme::gold()).strong())
-                        .fill(theme::green()),
+                    egui::Button::new(RichText::new("Save").color(theme::bg()).strong())
+                        .fill(theme::yellow()),
                 )
                 .clicked()
             {
                 save = true;
             }
             if ui
-                .add_enabled(
-                    !working,
-                    egui::Button::new(RichText::new("Save and exit").color(theme::gold()).strong())
-                        .fill(theme::green()),
-                )
+                .add_enabled(!working, egui::Button::new("Save and exit"))
                 .clicked()
             {
                 save = changed;

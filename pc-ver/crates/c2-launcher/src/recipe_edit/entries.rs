@@ -12,12 +12,9 @@ impl Editor {
     pub fn addons_ui(&mut self, ui: &mut egui::Ui) {
         help(
             ui,
-            "Add-ons are new animals, maps and weapons loaded over the base game, in load order \
-             (later ones win where two change the same thing). Standalone games can be added \
-             too: their animals, maps and weapons are combined beside the base game, and \
-             \"Pick parts\" keeps only the ones you want. Drop folders on the window to add them \
-             as add-ons. Folders shown in red aren't there any more: Browse to the new one, or \
-             use Fix missing on the Instances page.",
+            "Add-ons load over the base game in order, and later ones win where two change the \
+             same thing. Standalone games are combined beside it, and Pick parts keeps only the \
+             parts you want. Drop folders on the window to add them.",
         );
         ui.add_space(6.0);
         if self.draft.game.is_none() {
@@ -60,26 +57,30 @@ impl Editor {
         let folders = &self.draft.folders;
         let extras = &mut self.extras;
         panel(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
                 ui.label(RichText::new(kind.label()).color(theme::sand()).strong());
-                if ui
-                    .add_enabled(can_add, egui::Button::new("Add folders..."))
-                    .on_hover_text("Each folder picked is pinned (its files hashed) and added.")
-                    .clicked()
-                {
-                    add = true;
-                }
-                if ui
-                    .add_enabled(can_add, egui::Button::new("Choose from list..."))
-                    .on_hover_text(
-                        "Reuse a download another of your instances already has: its folder is \
-                         checked against that instance's file list first.",
-                    )
-                    .clicked()
-                {
-                    choose = true;
-                }
+                ui.label(RichText::new(kind.hint()).color(theme::dim()).small());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(can_add, egui::Button::new("Choose from list..."))
+                        .on_hover_text(
+                            "Reuse a download another of your instances already has: its folder \
+                             is checked against that instance's file list first.",
+                        )
+                        .clicked()
+                    {
+                        choose = true;
+                    }
+                    if ui
+                        .add_enabled(can_add, add_button(kind))
+                        .on_hover_text("Each folder picked is pinned (its files hashed) and added.")
+                        .clicked()
+                    {
+                        add = true;
+                    }
+                });
             });
+            ui.add_space(4.0);
             if kind == Kind::Standalone {
                 if let Some(c) = &mut r.combine {
                     ui.horizontal_wrapped(|ui| {
@@ -103,57 +104,28 @@ impl Editor {
                 }
             };
             if list.is_empty() {
-                ui.label(RichText::new("none").color(theme::dim()));
+                ui.label(RichText::new(kind.empty()).color(theme::dim()));
                 return;
             }
             let n = list.len();
+            // Tall enough for the rows wherever the page is scrolled to (by
+            // default a nested list shrinks to the space left on screen).
+            let rows_h = (n as f32 * 52.0).min(420.0);
             egui::ScrollArea::vertical()
                 .max_height(420.0)
+                .min_scrolled_height(rows_h)
                 .id_salt(("recipe-edit-rows", kind as u8))
                 .show(ui, |ui| {
-                    egui::Grid::new(("recipe-edit", kind as u8))
-                        .striped(true)
-                        .spacing([8.0, 4.0])
-                        .show(ui, |ui| {
-                            for h in ["id", "by", "download page", "folder", ""] {
-                                ui.label(RichText::new(h).color(theme::dim()));
-                            }
-                            ui.end_row();
-                            for (i, m) in list.iter_mut().enumerate() {
-                                ui.label(&m.id)
-                                    .on_hover_text(format!("{} files", m.files.len()));
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut m.credit).desired_width(120.0),
-                                );
-                                ui.add(egui::TextEdit::singleline(&mut m.url).desired_width(200.0));
-                                folder_cell(ui, folders.get(&m.id));
-                                ui.horizontal(|ui| {
-                                    if ui.small_button("Browse...").clicked() {
-                                        browse = Some(m.id.clone());
-                                    }
-                                    if kind == Kind::AddOn {
-                                        if ui
-                                            .add_enabled(i > 0, egui::Button::new("⏶").small())
-                                            .on_hover_text("Load earlier")
-                                            .clicked()
-                                        {
-                                            shift = Some((m.id.clone(), -1));
-                                        }
-                                        if ui
-                                            .add_enabled(i + 1 < n, egui::Button::new("⏷").small())
-                                            .on_hover_text("Load later")
-                                            .clicked()
-                                        {
-                                            shift = Some((m.id.clone(), 1));
-                                        }
-                                    }
-                                    if ui.small_button("Remove").clicked() {
-                                        remove = Some(m.id.clone());
-                                    }
-                                });
-                                ui.end_row();
-                            }
-                        });
+                    for (i, m) in list.iter_mut().enumerate() {
+                        let act = entry_row(ui, kind, i, n, m, folders.get(&m.id));
+                        match act {
+                            Some(RowAct::Remove) => remove = Some(m.id.clone()),
+                            Some(RowAct::Shift(by)) => shift = Some((m.id.clone(), by)),
+                            Some(RowAct::Browse) => browse = Some(m.id.clone()),
+                            None => {}
+                        }
+                        ui.add_space(3.0);
+                    }
                     if kind == Kind::Standalone {
                         extras.parts_ui(ui, &mut list, folders);
                     }
@@ -181,24 +153,167 @@ impl Editor {
     }
 }
 
-/// An entry's folder: its name (the path on hover), red when unset or gone.
+/// The Add folders button: the page's main action on the Add-ons list.
+fn add_button(kind: Kind) -> egui::Button<'static> {
+    if kind == Kind::AddOn {
+        egui::Button::new(RichText::new("+ Add folders...").color(theme::bg()))
+            .fill(theme::yellow())
+    } else {
+        egui::Button::new("+ Add folders...")
+    }
+}
+
+/// What a row asks for.
+enum RowAct {
+    Remove,
+    Shift(isize),
+    Browse,
+}
+
+/// One entry as a row: its place in the load order (add-ons), name and
+/// credit, where its files come from, and its actions; the credit and
+/// download page open for editing under it.
+fn entry_row(
+    ui: &mut egui::Ui,
+    kind: Kind,
+    i: usize,
+    n: usize,
+    m: &mut RecipeMod,
+    folder: Option<&PathBuf>,
+) -> Option<RowAct> {
+    let mut act = None;
+    let open_id = ui.make_persistent_id(("entry-details", kind as u8, &m.id));
+    let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+    egui::Frame::new()
+        .fill(theme::panel_hi())
+        .stroke(egui::Stroke::new(1.0, theme::card_line()))
+        .corner_radius(theme::corner())
+        .inner_margin(egui::Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let right = if kind == Kind::AddOn { 92.0 } else { 40.0 };
+                let w = (ui.available_width() - right).max(80.0);
+                if kind == Kind::AddOn {
+                    ui.add_sized(
+                        [20.0, 18.0],
+                        egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::dim())),
+                    )
+                    .on_hover_text("Load order: later add-ons win");
+                }
+                ui.vertical(|ui| {
+                    ui.set_max_width(w - 28.0);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&m.id).color(theme::text()).strong())
+                            .on_hover_text(format!("{} files", m.files.len()));
+                        if !m.credit.is_empty() {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("by {}", m.credit)).color(theme::dim()),
+                                )
+                                .truncate(),
+                            );
+                        }
+                    });
+                    folder_cell(ui, folder);
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.menu_button("⋯", |ui| {
+                        if ui.button("Choose its folder...").clicked() {
+                            act = Some(RowAct::Browse);
+                            ui.close();
+                        }
+                        let edit = if open {
+                            "Hide credit and page"
+                        } else {
+                            "Edit credit and page"
+                        };
+                        if ui.button(edit).clicked() {
+                            open = !open;
+                            ui.close();
+                        }
+                        if !m.url.is_empty() {
+                            ui.hyperlink_to("Open download page", &m.url);
+                        }
+                        ui.separator();
+                        if ui
+                            .button(RichText::new("Remove").color(theme::red()))
+                            .clicked()
+                        {
+                            act = Some(RowAct::Remove);
+                            ui.close();
+                        }
+                    })
+                    .response
+                    .on_hover_text("Options");
+                    if kind == Kind::AddOn {
+                        if ui
+                            .add_enabled(i + 1 < n, egui::Button::new("⏷").frame(false))
+                            .on_hover_text("Load later")
+                            .clicked()
+                        {
+                            act = Some(RowAct::Shift(1));
+                        }
+                        if ui
+                            .add_enabled(i > 0, egui::Button::new("⏶").frame(false))
+                            .on_hover_text("Load earlier")
+                            .clicked()
+                        {
+                            act = Some(RowAct::Shift(-1));
+                        }
+                    }
+                });
+            });
+            if open {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_sized([96.0, 20.0], egui::Label::new("Made by"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut m.credit)
+                            .desired_width(ui.available_width().min(460.0)),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.add_sized([96.0, 20.0], egui::Label::new("Download page"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut m.url)
+                            .desired_width(ui.available_width().min(460.0)),
+                    );
+                });
+            }
+        });
+    ui.data_mut(|d| d.insert_temp(open_id, open));
+    act
+}
+
+/// Where an entry's files come from: its folder's name (the path on
+/// hover), or a warning when it is unset or gone.
 fn folder_cell(ui: &mut egui::Ui, folder: Option<&PathBuf>) {
-    match folder {
-        None => {
-            ui.label(RichText::new("no folder").color(theme::red()));
-        }
+    let (text, col, hover) = match folder {
+        None => ("⚠ No folder chosen".to_string(), theme::red(), None),
         Some(f) => {
             let name = f.file_name().map_or_else(
                 || f.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
-            let col = if f.is_dir() {
-                theme::sand()
+            if f.is_dir() {
+                (
+                    format!("from {name}"),
+                    theme::dim(),
+                    Some(f.display().to_string()),
+                )
             } else {
-                theme::red()
-            };
-            ui.label(RichText::new(name).color(col))
-                .on_hover_text(f.display().to_string());
+                (
+                    format!("⚠ {name} is missing"),
+                    theme::red(),
+                    Some(f.display().to_string()),
+                )
+            }
         }
+    };
+    let r = ui.label(RichText::new(text).color(col));
+    if let Some(h) = hover {
+        r.on_hover_text(h);
     }
 }

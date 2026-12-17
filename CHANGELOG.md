@@ -8,7 +8,19 @@
   "Add a Non-Steam Game": a `.exe` on Windows or an executable file on Linux, with an optional launch prefix
   (`wine`, `umu-run`, a Proton path) for a Windows game on Linux, arguments and the folder it runs in. Play
   starts it in its own folder and counts the time played.
+- Launcher: each instance box shows a darkened picture from its own base game and add-ons, picked automatically or
+  chosen in Options > Picture...
 - VR: hold real 3D guns in the hunt. The grip draws the gun into your hand, the trigger fires from its muzzle, the off-hand trigger switches guns, and shots buzz the controller. Guns that are only pictures (scopes and similar) are dimmed in the setup with the reason, so mods with both kinds work. The crossbow, which has no hands in its model, is held whole. `c2-vr play --left-handed` swaps the hands.
+
+### Changed
+
+- Launcher: a cleaner default look (Clean); DHC OS and Legacy stay in Settings > Look.
+- Launcher: add-ons as rows with their load order and an options menu; Settings in sections; the job log is one
+  line until opened.
+
+### Fixed
+
+- Variant manager: typing in a drop-down's search box no longer closes it.
 
 ## 0.11.0 — 2026-12-15
 

@@ -13,10 +13,13 @@ const MIN_W: f32 = 250.0;
 const H: f32 = 132.0;
 const GAP: f32 = 8.0;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut egui::Ui,
     items: &[Item],
     others: &[OtherGame],
+    art: &mut art::Pictures,
+    choices: &std::collections::BTreeMap<PathBuf, art::Choice>,
     in_use: Option<&Path>,
     mode: crate::Mode,
     busy: bool,
@@ -25,7 +28,9 @@ pub(super) fn show(
     let avail = ui.available_width().max(MIN_W);
     let cols = (((avail + GAP) / (MIN_W + GAP)).floor() as usize).max(1);
     let w = ((avail - GAP * (cols - 1) as f32) / cols as f32).floor();
-    let n = items.len() + others.len() + 1;
+    // The New box only where there is nothing else (New is above the grid).
+    let n = (items.len() + others.len()).max(1);
+    art.begin_frame();
     for row in 0..n.div_ceil(cols) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
@@ -34,12 +39,26 @@ pub(super) fn show(
                 let using = items
                     .get(i)
                     .is_some_and(|it| Some(it.path.as_path()) == in_use);
-                let width = if using { 2.5 } else { 1.5 };
-                ui.painter().rect(
+                let (width, line) = if using {
+                    (2.0, theme::gold())
+                } else {
+                    (1.0, theme::card_line())
+                };
+                ui.painter().rect_filled(rect, 6.0, theme::panel());
+                // Only a box that shows on screen reads its folders.
+                if let Some(it) = items.get(i).filter(|_| ui.is_rect_visible(rect)) {
+                    let picture = art
+                        .found(&it.path, &it.art_folders)
+                        .and_then(|f| art::Pictures::chosen(f, &it.path, choices.get(&it.path)))
+                        .map(Path::to_path_buf);
+                    if let Some(tex) = picture.and_then(|p| art.texture(ui.ctx(), &p)) {
+                        art::paint(ui, rect.shrink(1.0), 6, &tex);
+                    }
+                }
+                ui.painter().rect_stroke(
                     rect,
                     6.0,
-                    theme::panel(),
-                    egui::Stroke::new(width, theme::yellow()),
+                    egui::Stroke::new(width, line),
                     egui::StrokeKind::Inside,
                 );
                 let mut inner = ui.new_child(
@@ -76,6 +95,9 @@ pub(super) fn show(
         });
         ui.add_space(GAP);
     }
+    if art.waiting() {
+        ui.ctx().request_repaint();
+    }
 }
 
 fn instance_box(
@@ -106,40 +128,65 @@ fn instance_box(
     if !r.standalones.is_empty() {
         line += &format!(" · {} standalone", r.standalones.len());
     }
+    if it.played > 0 {
+        line += &format!(" · {} played", played_text(it.played));
+    }
     ui.add(egui::Label::new(RichText::new(line).color(theme::text())).truncate());
-    ui.horizontal(|ui| {
-        if it.missing > 0 {
-            ui.label(RichText::new(format!("⚠ {} missing", it.missing)).color(theme::warn()))
-                .on_hover_text(
-                    "Its base game or downloads have no folder here (or it moved): Fix missing \
-                     in Options looks for them.",
-                );
-        }
-        if it.played == 0 {
-            ui.label(RichText::new("Unplayed").color(theme::dim()));
-        } else {
-            ui.label(RichText::new(played_text(it.played)).color(theme::dim()))
-                .on_hover_text("Played from this launcher");
-        }
-    });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        if mode == crate::Mode::Full
-            && ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(RichText::new("Play").color(theme::bg()).strong())
-                        .fill(theme::yellow()),
+    if it.missing > 0 {
+        let fix = ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(
+                    RichText::new(format!("⚠ {} missing · Fix", it.missing)).color(theme::warn()),
                 )
-                .clicked()
-        {
+                .frame(false),
+            )
+            .on_hover_text(
+                "Its base game or downloads have no folder here (or it moved). Fix looks for \
+                 them in the mod and add-on folders (Settings).",
+            );
+        if fix.clicked() {
+            *ask = Ask::FixMissing(it.path.clone());
+        }
+    }
+    buttons_row(ui, |ui| {
+        if mode == crate::Mode::Full && play_button(ui, busy) {
             *ask = Ask::Play(it.path.clone());
         }
-        if ui.add_enabled(!busy, egui::Button::new("Build")).clicked() {
+        if ui
+            .add_enabled(!busy, egui::Button::new("Build"))
+            .on_hover_text("Make it for Windows, Android, 3DS or Wii U.")
+            .clicked()
+        {
             *ask = Ask::Build(it.path.clone());
         }
+        more_button(ui, busy, |ui| options_menu(ui, it, mode, ask));
+    });
+}
+
+/// A box's buttons, on its bottom edge whatever is above them.
+fn buttons_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        ui.horizontal(add);
+    });
+}
+
+fn play_button(ui: &mut egui::Ui, busy: bool) -> bool {
+    ui.add_enabled(
+        !busy,
+        egui::Button::new(RichText::new("  Play  ").color(theme::bg()).strong())
+            .fill(theme::yellow()),
+    )
+    .clicked()
+}
+
+/// The `⋯` at a box's right end: its options.
+fn more_button(ui: &mut egui::Ui, busy: bool, menu: impl FnOnce(&mut egui::Ui)) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.add_enabled_ui(!busy, |ui| {
-            ui.menu_button("Options", |ui| options_menu(ui, it, mode, ask));
+            ui.menu_button("⋯", menu)
+                .response
+                .on_hover_text("Options (or right click the box)");
         });
     });
 }
@@ -163,6 +210,13 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
     }
     if ui.button("Clone").clicked() {
         *ask = Ask::Clone(p());
+    }
+    if ui
+        .button("Picture...")
+        .on_hover_text("The picture behind this box, from its base game and add-ons.")
+        .clicked()
+    {
+        *ask = Ask::Picture(p());
     }
     if ui
         .button("Fix missing")
@@ -217,8 +271,9 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
     }
 }
 
-/// Another game's box: its name, what it runs, the time played, Play and
-/// Options (Edit, Open its folder, Delete).
+/// Another game's box, laid out as an instance's: its name, what it runs
+/// and the time played, Play and `⋯` (Edit, Open its folder, Delete). It
+/// has no picture: there are no game folders here to take one from.
 fn other_box(ui: &mut egui::Ui, g: &OtherGame, busy: bool, ask: &mut Ask) {
     ui.add(
         egui::Label::new(
@@ -244,33 +299,28 @@ fn other_box(ui: &mut egui::Ui, g: &OtherGame, busy: bool, ask: &mut Ask) {
             .map_or(first.clone(), |n| n.to_string_lossy().into_owned());
         line += &format!(" · with {runner}");
     }
+    if g.played > 0 {
+        line += &format!(" · {} played", played_text(g.played));
+    }
     ui.add(egui::Label::new(RichText::new(line).color(theme::text())).truncate());
-    ui.horizontal(|ui| {
-        if let Some(w) = g.warning() {
-            ui.label(RichText::new(format!("⚠ {w}")).color(theme::warn()));
-        }
-        if g.played == 0 {
-            ui.label(RichText::new("Unplayed").color(theme::dim()));
-        } else {
-            ui.label(RichText::new(played_text(g.played)).color(theme::dim()))
-                .on_hover_text("Played from this launcher");
-        }
-    });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        if ui
+    if let Some(w) = g.warning() {
+        let fix = ui
             .add_enabled(
                 !busy,
-                egui::Button::new(RichText::new("Play").color(theme::bg()).strong())
-                    .fill(theme::yellow()),
+                egui::Button::new(RichText::new(format!("⚠ Fix: {w}")).color(theme::warn()))
+                    .frame(false)
+                    .truncate(),
             )
-            .clicked()
-        {
+            .on_hover_text(format!("{w}. Fix opens Edit."));
+        if fix.clicked() {
+            *ask = Ask::EditOther(g.id.clone());
+        }
+    }
+    buttons_row(ui, |ui| {
+        if play_button(ui, busy) {
             *ask = Ask::PlayOther(g.id.clone());
         }
-        ui.add_enabled_ui(!busy, |ui| {
-            ui.menu_button("Options", |ui| other_menu(ui, g, ask));
-        });
+        more_button(ui, busy, |ui| other_menu(ui, g, ask));
     });
 }
 
@@ -318,8 +368,9 @@ fn new_box(ui: &mut egui::Ui, mode: crate::Mode, busy: bool, ask: &mut Ask) {
     });
 }
 
-/// "+ Other game" beside "+ New", in the launcher that plays.
-fn add_other(ui: &mut egui::Ui, mode: crate::Mode, busy: bool, ask: &mut Ask) {
+/// "+ Other game" beside "+ New" (above the grid and in the New box), in
+/// the launcher that plays.
+pub(super) fn add_other(ui: &mut egui::Ui, mode: crate::Mode, busy: bool, ask: &mut Ask) {
     if mode == crate::Mode::Full
         && ui
             .add_enabled(!busy, egui::Button::new("+ Other game"))
@@ -347,20 +398,19 @@ mod tests {
             base: "c2".into(),
             missing: 2,
             played: 0,
+            art_folders: Vec::new(),
         }
     }
 
     /// One click at `pos` (press, then release a frame later): what the
     /// home screen asked for, and whether a menu opened.
-    fn click(pos: egui::Pos2, button: egui::PointerButton) -> (Option<String>, bool) {
+    fn click(
+        items: &[Item],
+        others: &[OtherGame],
+        pos: egui::Pos2,
+        button: egui::PointerButton,
+    ) -> (Option<String>, bool) {
         let ctx = egui::Context::default();
-        let items = [item()];
-        let others = [crate::other_games::OtherGame {
-            id: "c3".into(),
-            name: "Carnivores 3".into(),
-            program: "c3.exe".into(),
-            ..Default::default()
-        }];
         let mut got = None;
         let mut frame = |events: Vec<egui::Event>| {
             let input = egui::RawInput {
@@ -376,8 +426,10 @@ mod tests {
                     let mut ask = Ask::Nothing;
                     show(
                         ui,
-                        &items,
-                        &others,
+                        items,
+                        others,
+                        &mut art::Pictures::default(),
+                        &Default::default(),
                         None,
                         crate::Mode::Full,
                         false,
@@ -387,6 +439,8 @@ mod tests {
                         Ask::Nothing => {}
                         Ask::Play(_) => got = Some("play".to_string()),
                         Ask::PlayOther(_) => got = Some("play other".to_string()),
+                        Ask::EditOther(_) => got = Some("fix other".to_string()),
+                        Ask::FixMissing(_) => got = Some("fix".to_string()),
                         Ask::AddOther => got = Some("add other".to_string()),
                         Ask::Build(_) => got = Some("build".to_string()),
                         Ask::New => got = Some("new".to_string()),
@@ -410,33 +464,45 @@ mod tests {
         (got, menu)
     }
 
-    /// Owner's report 2026-11-05: Play, Build and Options did nothing.
-    #[test]
-    fn the_box_buttons_take_clicks() {
+    /// Everything a left click across the grid's first row asks for.
+    fn clicked(items: &[Item], others: &[OtherGame]) -> std::collections::BTreeSet<String> {
         let mut found = std::collections::BTreeSet::new();
-        let mut menu = false;
         for y in (0..150).step_by(8) {
             for x in (0..780).step_by(12) {
                 let pos = egui::pos2(x as f32 + 8.0, y as f32 + 8.0);
-                if let (Some(a), _) = click(pos, egui::PointerButton::Primary) {
+                if let (Some(a), _) = click(items, others, pos, egui::PointerButton::Primary) {
                     found.insert(a);
                 }
             }
         }
-        // A right click on the box (its title row) opens Options.
-        for y in (0..40).step_by(4) {
-            menu |= click(
-                egui::pos2(200.0, y as f32 + 8.0),
-                egui::PointerButton::Secondary,
-            )
-            .1;
+        found
+    }
+
+    /// Owner's report 2026-11-05: Play, Build and Options did nothing.
+    #[test]
+    fn the_box_buttons_take_clicks() {
+        let items = [item()];
+        // A program that is not there, so its box has a Fix link.
+        let others = [OtherGame {
+            id: "c3".into(),
+            name: "Carnivores 3".into(),
+            program: "no-such-c3.exe".into(),
+            ..Default::default()
+        }];
+        let found = clicked(&items, &others);
+        for want in ["play", "build", "fix", "play other", "fix other"] {
+            assert!(found.contains(want), "{want}: {found:?}");
         }
-        assert!(found.contains("play"), "{found:?}");
-        // Another game's box (the second) and + Other game (the third).
-        assert!(found.contains("play other"), "{found:?}");
-        assert!(found.contains("add other"), "{found:?}");
-        assert!(found.contains("new"), "{found:?}");
-        assert!(found.contains("build"), "{found:?}");
+        // The New box only where there is nothing else.
+        assert!(!found.contains("new"), "{found:?}");
+        let empty = clicked(&[], &[]);
+        assert!(empty.contains("new"), "{empty:?}");
+        assert!(empty.contains("add other"), "{empty:?}");
+        // A right click on a box (its title row) opens its options.
+        let menu = (0..40).step_by(4).any(|y| {
+            let pos = egui::pos2(200.0, y as f32 + 8.0);
+            click(&items, &others, pos, egui::PointerButton::Secondary).1
+        });
         assert!(menu, "right click opens Options");
     }
 
@@ -461,7 +527,17 @@ mod tests {
                     .show(ui, |ui| {
                         view = ui.clip_rect();
                         let mut ask = Ask::Nothing;
-                        show(ui, &items, &[], None, crate::Mode::Full, false, &mut ask);
+                        show(
+                            ui,
+                            &items,
+                            &[],
+                            &mut art::Pictures::default(),
+                            &Default::default(),
+                            None,
+                            crate::Mode::Full,
+                            false,
+                            &mut ask,
+                        );
                     });
             });
         });

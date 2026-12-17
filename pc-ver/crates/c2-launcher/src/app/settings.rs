@@ -1,9 +1,88 @@
 //! Launcher settings and first-run preferences.
 use super::*;
 
+/// A part of the Settings page, picked on its left.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Section {
+    #[default]
+    Appearance,
+    Folders,
+    Scripts,
+    Consoles,
+    Storage,
+    Advanced,
+}
+
+impl Section {
+    pub(super) const ALL: [Section; 6] = [
+        Section::Appearance,
+        Section::Folders,
+        Section::Scripts,
+        Section::Consoles,
+        Section::Storage,
+        Section::Advanced,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Section::Appearance => "Appearance",
+            Section::Folders => "Folders",
+            Section::Scripts => "Script mods",
+            Section::Consoles => "Consoles",
+            Section::Storage => "Storage",
+            Section::Advanced => "Advanced",
+        }
+    }
+}
+
 impl Launcher {
     pub(super) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Settings");
+        let full = self.ui.mode == Mode::Full;
+        if self.ui.settings_section == Section::Scripts && !full {
+            self.ui.settings_section = Section::Appearance;
+        }
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(150.0, 0.0),
+                egui::Layout::top_down_justified(egui::Align::Min),
+                |ui| {
+                    ui.set_width(150.0);
+                    ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
+                    for section in Section::ALL {
+                        if section == Section::Scripts && !full {
+                            continue;
+                        }
+                        let on = self.ui.settings_section == section;
+                        let text = RichText::new(section.label()).color(if on {
+                            theme::gold()
+                        } else {
+                            theme::text()
+                        });
+                        if ui.add(egui::Button::selectable(on, text)).clicked() {
+                            self.ui.settings_section = section;
+                        }
+                    }
+                },
+            );
+            ui.add_space(8.0);
+            ui.vertical(|ui| match self.ui.settings_section {
+                Section::Appearance => self.appearance_ui(ui),
+                Section::Folders => {
+                    self.search_dirs_ui(ui);
+                    ui.add_space(8.0);
+                    self.tools_ui(ui);
+                }
+                Section::Scripts => self.script_mods_ui(ui),
+                Section::Consoles => self.lan_panel(ui),
+                Section::Storage => self.storage_panel(ui),
+                Section::Advanced => self.advanced_ui(ui),
+            });
+        });
+    }
+
+    /// The launcher's look and window size.
+    fn appearance_ui(&mut self, ui: &mut egui::Ui) {
         if panel(ui, |ui| {
             ui.label(RichText::new("Look").color(theme::section()));
             help(
@@ -13,7 +92,8 @@ impl Launcher {
             );
             let mut changed = false;
             for (look, name) in [
-                (theme::Look::Dhc, "DHC OS (default)"),
+                (theme::Look::Clean, "Clean (default)"),
+                (theme::Look::Dhc, "DHC OS"),
                 (theme::Look::Legacy, "Legacy"),
             ] {
                 changed |= ui.radio_value(&mut self.cfg.look, look, name).changed();
@@ -31,7 +111,11 @@ impl Launcher {
         }) {
             self.save();
         }
-        ui.add_space(8.0);
+    }
+
+    /// Where the game programs and build tools are, and whether each is
+    /// found: a one-line summary, with the list behind it.
+    fn tools_ui(&mut self, ui: &mut egui::Ui) {
         panel(ui, |ui| {
             ui.label(RichText::new("Tools folder").color(theme::section()));
             help(
@@ -59,7 +143,7 @@ impl Launcher {
                     self.save();
                 }
             });
-            for tool in [
+            let found: Vec<(&str, Option<PathBuf>)> = [
                 "c2-pc",
                 "c2-vr",
                 "c2-cook",
@@ -68,32 +152,42 @@ impl Launcher {
                 "makerom",
                 "bannertool",
                 crate::wiiu::APP,
-            ] {
-                if (["c2-3ds.3dsx", "c2-3ds.elf", "makerom", "bannertool"].contains(&tool)
+            ]
+            .into_iter()
+            .filter(|tool| {
+                !((["c2-3ds.3dsx", "c2-3ds.elf", "makerom", "bannertool"].contains(tool)
                     && !self.shows_3ds())
-                    || (tool == crate::wiiu::APP && !self.shows_wiiu())
-                {
-                    continue;
-                }
-                let found = find_tool(tool, self.cfg.tools.as_deref());
-                let (text, col) = match &found {
-                    Some(p) => (format!("{tool}: {}", p.display()), theme::path()),
-                    None => (format!("{tool}: not found"), theme::red()),
-                };
-                ui.label(RichText::new(text).color(col));
-            }
+                    || (*tool == crate::wiiu::APP && !self.shows_wiiu()))
+            })
+            .map(|tool| (tool, find_tool(tool, self.cfg.tools.as_deref())))
+            .collect();
+            let missing = found.iter().filter(|(_, p)| p.is_none()).count();
+            let (summary, col) = if missing == 0 {
+                (format!("All {} tools found.", found.len()), theme::text())
+            } else {
+                (
+                    format!("{missing} of {} tools not found.", found.len()),
+                    theme::red(),
+                )
+            };
+            ui.label(RichText::new(summary).color(col));
+            egui::CollapsingHeader::new("Each tool")
+                .id_salt("settings-tools")
+                .default_open(false)
+                .show(ui, |ui| {
+                    for (tool, p) in &found {
+                        let (text, col) = match p {
+                            Some(p) => (format!("{tool}: {}", p.display()), theme::path()),
+                            None => (format!("{tool}: not found"), theme::red()),
+                        };
+                        ui.label(RichText::new(text).color(col));
+                    }
+                });
         });
-        ui.add_space(8.0);
-        self.search_dirs_ui(ui);
-        if self.ui.mode == Mode::Full {
-            ui.add_space(8.0);
-            self.script_mods_ui(ui);
-        }
-        ui.add_space(8.0);
-        self.lan_panel(ui);
-        ui.add_space(8.0);
-        self.storage_panel(ui);
-        ui.add_space(8.0);
+    }
+
+    /// Options for modpack makers.
+    fn advanced_ui(&mut self, ui: &mut egui::Ui) {
         if panel(ui, |ui| {
             ui.label(RichText::new("Advanced").color(theme::section()));
             let changed = ui

@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
@@ -109,12 +110,15 @@ impl Handle {
     pub fn poll(&mut self) -> Option<Result<Completion, String>> {
         let ok = self.result()?;
         let rx = self.completion.take()?;
-        Some(if ok {
-            rx.try_recv()
-                .map_err(|_| "Worker stopped without a result.".into())
-        } else {
-            Err("Operation failed: see the job log.".into())
-        })
+        // A failed game still delivers its result (`Job::run_game`), so the
+        // time played is kept.
+        Some(rx.try_recv().map_err(|_| {
+            if ok {
+                "Worker stopped without a result.".into()
+            } else {
+                "Operation failed: see the job log.".into()
+            }
+        }))
     }
 }
 
@@ -160,18 +164,24 @@ struct State {
     lines: Vec<String>,
     /// `None` while running.
     ok: Option<bool>,
+    /// Failed, though its steps returned ([`Job::fail`]).
+    failed: bool,
 }
 
 #[derive(Clone)]
 pub struct Job {
     pub title: String,
+    /// Tells jobs of the same title apart.
+    pub(crate) serial: u64,
     state: Arc<Mutex<State>>,
 }
 
 impl Job {
     pub fn start(title: impl Into<String>, steps: Vec<Step>) -> Self {
+        static SERIAL: AtomicU64 = AtomicU64::new(0);
         let job = Job {
             title: title.into(),
+            serial: SERIAL.fetch_add(1, Ordering::Relaxed),
             state: Arc::default(),
         };
         let j = job.clone();
@@ -192,7 +202,7 @@ impl Job {
                 false
             });
             if let Ok(mut s) = j.state.lock() {
-                s.ok = Some(ok);
+                s.ok = Some(ok && !s.failed);
             }
         });
         job
@@ -202,6 +212,26 @@ impl Job {
         if let Ok(mut s) = self.state.lock() {
             s.lines.push(line.into());
         }
+    }
+
+    /// Marks the job failed and logs why, without ending its step.
+    fn fail(&self, why: &str) {
+        self.log(format!("Failed: {why}"));
+        if let Ok(mut s) = self.state.lock() {
+            s.failed = true;
+        }
+    }
+
+    /// Runs a game until it exits: the seconds it ran, and why it failed if
+    /// it did. A failure fails the job but not the caller's step, so the
+    /// time played still reaches the launcher.
+    pub(crate) fn run_game(&self, step: Step) -> (u64, Option<String>) {
+        let started = std::time::Instant::now();
+        let error = self.run(step).err();
+        if let Some(e) = &error {
+            self.fail(e);
+        }
+        (started.elapsed().as_secs(), error)
     }
 
     pub fn lines(&self) -> Vec<String> {
@@ -485,6 +515,7 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let job = Job {
             title: "test".into(),
+            serial: 0,
             state: Arc::default(),
         };
         let command = |code: &str| crate::other_games::Command {
@@ -582,6 +613,7 @@ mod tests {
         std::fs::write(out.join("old"), b"old").unwrap();
         let job = Job {
             title: "test".into(),
+            serial: 0,
             state: Arc::default(),
         };
         assert!(unpack(&input, &out, &job).is_err());

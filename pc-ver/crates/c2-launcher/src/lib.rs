@@ -44,170 +44,161 @@ pub enum Mode {
     WiiU,
 }
 
-/// The launcher's colours, in two looks. The default is the DHC OS
-/// terminal's phosphor (`c2-pc` `menu/terminal/palette.rs`): near-black
-/// green, monospace text, square panels. Legacy is the game menus' look
-/// (`c2-pc` `menu.rs`, `c2-3ds` `menu.rs`): dark olive panels, pale green
-/// text, gold for what is picked, sand for titles, rounded panels. No
-/// original artwork is used.
+/// The launcher's colours, in three looks. The default, Clean, is a quiet
+/// neutral dark with one warm accent for what you act on (Play, what is
+/// picked) and colour kept for status (red problems, amber warnings).
+/// DHC OS is the in-game terminal's phosphor (`c2-pc`
+/// `menu/terminal/palette.rs`): near-black green, monospace text, square
+/// panels. Legacy is the game menus' look (`c2-pc` `menu.rs`, `c2-3ds`
+/// `menu.rs`): dark olive panels, pale green text, gold for what is
+/// picked, sand for titles, rounded panels. No original artwork is used.
 ///
 /// Each colour is a function, because the look is chosen in the settings
 /// and switches while the launcher runs ([`set_look`]).
 pub mod theme {
     use eframe::egui::Color32;
     use serde::{Deserialize, Serialize};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicU8, Ordering};
 
     /// Which colours and shapes the launcher draws with.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(rename_all = "lowercase")]
     pub enum Look {
-        /// The DHC OS terminal's phosphor and square frames.
+        /// Neutral dark panels, one warm accent, proportional text.
         #[default]
+        Clean,
+        /// The DHC OS terminal's phosphor and square frames.
         Dhc,
         /// The game menus' olive panels, as before the DHC look.
         Legacy,
     }
 
-    static LEGACY: AtomicBool = AtomicBool::new(false);
+    static LOOK: AtomicU8 = AtomicU8::new(0);
 
     /// Chooses the look the colour functions return from now on. The
     /// caller restyles the egui context (`app::style`) to match.
     pub fn set_look(look: Look) {
-        LEGACY.store(look == Look::Legacy, Ordering::Relaxed);
+        let n = match look {
+            Look::Clean => 0,
+            Look::Dhc => 1,
+            Look::Legacy => 2,
+        };
+        LOOK.store(n, Ordering::Relaxed);
     }
 
     /// The current look.
     pub fn look() -> Look {
-        if LEGACY.load(Ordering::Relaxed) {
-            Look::Legacy
-        } else {
-            Look::Dhc
+        match LOOK.load(Ordering::Relaxed) {
+            1 => Look::Dhc,
+            2 => Look::Legacy,
+            _ => Look::Clean,
         }
     }
 
-    fn pick<T>(legacy: T, dhc: T) -> T {
-        if look() == Look::Legacy {
-            legacy
-        } else {
-            dhc
+    fn pick<T>(clean: T, legacy: T, dhc: T) -> T {
+        match look() {
+            Look::Clean => clean,
+            Look::Legacy => legacy,
+            Look::Dhc => dhc,
         }
+    }
+
+    const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+        Color32::from_rgb(r, g, b)
     }
 
     /// Corner radius of frames and buttons (square under the DHC look).
     pub fn corner() -> u8 {
-        pick(4, 0)
+        pick(6, 4, 0)
     }
 
     /// The fill behind text fields and inside scroll bars.
     pub fn well() -> Color32 {
-        pick(Color32::from_rgb(10, 14, 10), Color32::from_rgb(0, 3, 1))
+        pick(rgb(15, 17, 20), rgb(10, 14, 10), rgb(0, 3, 1))
     }
 
     pub fn bg() -> Color32 {
-        pick(Color32::from_rgb(16, 22, 16), Color32::from_rgb(1, 6, 3))
+        pick(rgb(21, 23, 27), rgb(16, 22, 16), rgb(1, 6, 3))
     }
 
     /// Panel fill.
     pub fn panel() -> Color32 {
-        pick(Color32::from_rgb(32, 44, 30), Color32::from_rgb(5, 24, 13))
+        pick(rgb(29, 32, 37), rgb(32, 44, 30), rgb(5, 24, 13))
     }
 
     /// Frame lines and the panels' strokes.
     pub fn panel_hi() -> Color32 {
-        pick(Color32::from_rgb(48, 66, 44), Color32::from_rgb(18, 64, 31))
+        pick(rgb(46, 50, 58), rgb(48, 66, 44), rgb(18, 64, 31))
     }
 
     pub fn button() -> Color32 {
-        pick(Color32::from_rgb(60, 82, 52), Color32::from_rgb(9, 40, 21))
+        pick(rgb(42, 46, 54), rgb(60, 82, 52), rgb(9, 40, 21))
     }
 
     /// Selection and the big action buttons.
     pub fn green() -> Color32 {
-        pick(
-            Color32::from_rgb(60, 110, 60),
-            Color32::from_rgb(20, 74, 41),
-        )
+        pick(rgb(70, 54, 26), rgb(60, 110, 60), rgb(20, 74, 41))
     }
 
     /// Body text.
     pub fn text() -> Color32 {
-        pick(
-            Color32::from_rgb(158, 209, 128),
-            Color32::from_rgb(84, 217, 138),
-        )
+        pick(rgb(222, 225, 230), rgb(158, 209, 128), rgb(84, 217, 138))
     }
 
     /// Text under the pointer and focus.
     pub fn hover() -> Color32 {
-        pick(
-            Color32::from_rgb(230, 255, 191),
-            Color32::from_rgb(148, 255, 191),
-        )
+        pick(rgb(255, 255, 255), rgb(230, 255, 191), rgb(148, 255, 191))
     }
 
-    /// Accents: section labels, buttons, links and what is picked.
+    /// Accents: buttons, links and what is picked.
     pub fn gold() -> Color32 {
-        pick(
-            Color32::from_rgb(240, 200, 70),
-            Color32::from_rgb(148, 255, 191),
-        )
+        pick(rgb(240, 172, 66), rgb(240, 200, 70), rgb(148, 255, 191))
     }
 
-    /// Section labels: white in both looks, so they read apart from the
-    /// gold accents and buttons around them.
+    /// Section labels: white in every look, so they read apart from the
+    /// accents and buttons around them.
     pub fn section() -> Color32 {
-        Color32::from_rgb(255, 255, 255)
+        rgb(255, 255, 255)
     }
 
-    /// Instance borders and the Play button: yellow in both looks.
+    /// The Play button: the accent under Clean, yellow in the others.
     pub fn yellow() -> Color32 {
-        Color32::from_rgb(255, 214, 64)
+        pick(rgb(240, 172, 66), rgb(255, 214, 64), rgb(255, 214, 64))
     }
 
-    /// Folder and file paths: white, so they stand out from the green
-    /// text around them.
+    /// Instance box borders: a quiet line under Clean, yellow in the
+    /// others.
+    pub fn card_line() -> Color32 {
+        pick(rgb(52, 57, 66), rgb(255, 214, 64), rgb(255, 214, 64))
+    }
+
+    /// Folder and file paths: white, so they stand out from the text
+    /// around them.
     pub fn path() -> Color32 {
-        Color32::from_rgb(255, 255, 255)
+        pick(rgb(186, 196, 212), rgb(255, 255, 255), rgb(255, 255, 255))
     }
 
-    /// Warnings, such as an instance's missing files: yellow in Legacy,
-    /// the terminal's red under DHC OS.
+    /// Warnings, such as an instance's missing files.
     pub fn warn() -> Color32 {
-        pick(
-            Color32::from_rgb(240, 200, 70),
-            Color32::from_rgb(255, 94, 94),
-        )
+        pick(rgb(240, 172, 66), rgb(240, 200, 70), rgb(255, 94, 94))
     }
 
     /// Titles.
     pub fn sand() -> Color32 {
-        pick(
-            Color32::from_rgb(230, 199, 153),
-            Color32::from_rgb(148, 255, 191),
-        )
+        pick(rgb(245, 246, 248), rgb(230, 199, 153), rgb(148, 255, 191))
     }
 
     /// Help text and what is not available.
     pub fn dim() -> Color32 {
-        pick(
-            Color32::from_rgb(92, 107, 77),
-            Color32::from_rgb(43, 148, 87),
-        )
+        pick(rgb(140, 147, 160), rgb(92, 107, 77), rgb(43, 148, 87))
     }
 
     pub fn red() -> Color32 {
-        pick(
-            Color32::from_rgb(240, 80, 60),
-            Color32::from_rgb(255, 94, 94),
-        )
+        pick(rgb(236, 99, 88), rgb(240, 80, 60), rgb(255, 94, 94))
     }
 
     pub fn blue() -> Color32 {
-        pick(
-            Color32::from_rgb(140, 199, 242),
-            Color32::from_rgb(148, 255, 191),
-        )
+        pick(rgb(122, 172, 235), rgb(140, 199, 242), rgb(148, 255, 191))
     }
 }
 

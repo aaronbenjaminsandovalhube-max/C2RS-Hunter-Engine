@@ -21,7 +21,7 @@ use interfaces::{lans, Lan};
 use pairing::{Event, Gate};
 use server::Server;
 
-use c2_formats::net::lan::{DISCOVERY_PORT, PORT};
+use c2_net::lan::{DISCOVERY_PORT, PORT};
 
 /// What the launcher calls itself to a device. Not the computer's name,
 /// which would be broadcast to the whole network.

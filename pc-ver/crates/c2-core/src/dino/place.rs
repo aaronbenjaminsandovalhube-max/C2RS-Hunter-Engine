@@ -247,6 +247,19 @@ impl Herd {
     /// Places ambient animals near the hunter, brachiosaurs in shallow water
     /// and the main huntable population around the map centre.
     pub fn place(&mut self, area: &Area, hunter: (f32, f32), rng: &mut MsRand, o: PlaceOptions) {
+        self.place_with_others(area, hunter, &[], rng, o);
+    }
+
+    /// Places animals as [`Self::place`], also keeping the main population
+    /// clear of `others`.
+    pub fn place_with_others(
+        &mut self,
+        area: &Area,
+        hunter: (f32, f32),
+        others: &[(f32, f32)],
+        rng: &mut MsRand,
+        o: PlaceOptions,
+    ) {
         self.chars.clear();
         let (px, pz) = hunter;
 
@@ -342,7 +355,7 @@ impl Herd {
                 if tr > 10240 {
                     break 'main;
                 }
-                if !self.hunter_clear(Spawn::Initial, ctype, &p, hunter) {
+                if !self.hunter_clear_points(Spawn::Initial, ctype, &p, hunter, others) {
                     continue;
                 }
                 if !ctype.is_none_or(|ct| self.eco_spot(ct, &p, rng)) {
@@ -580,6 +593,19 @@ impl Herd {
         rng: &mut MsRand,
         opt_agres: i32,
     ) {
+        self.add_secondary_in_with_others(area, index, hunter, &[], rng, opt_agres);
+    }
+
+    /// As [`Self::add_secondary_in`], also keeping replacements clear of `others`.
+    pub fn add_secondary_in_with_others(
+        &mut self,
+        area: &Area,
+        index: usize,
+        hunter: (f32, f32),
+        others: &[(f32, f32)],
+        rng: &mut MsRand,
+        opt_agres: i32,
+    ) {
         let Some(src) = self.chars.get(index) else {
             return;
         };
@@ -587,7 +613,7 @@ impl Herd {
             ctype: src.ctype,
             group: src.spawn_group,
         };
-        if self.replace_in(area, d, hunter, rng, opt_agres) == Some(false) {
+        if self.replace_in_with_others(area, d, hunter, others, rng, opt_agres) == Some(false) {
             if let Some(e) = &mut self.eco {
                 e.defer(d);
             }
@@ -601,6 +627,18 @@ impl Herd {
         area: &Area,
         d: eco::Deferred,
         hunter: (f32, f32),
+        rng: &mut MsRand,
+        opt_agres: i32,
+    ) -> Option<bool> {
+        self.replace_in_with_others(area, d, hunter, &[], rng, opt_agres)
+    }
+
+    pub(crate) fn replace_in_with_others(
+        &mut self,
+        area: &Area,
+        d: eco::Deferred,
+        hunter: (f32, f32),
+        others: &[(f32, f32)],
         rng: &mut MsRand,
         opt_agres: i32,
     ) -> Option<bool> {
@@ -625,7 +663,7 @@ impl Herd {
             if !g.regions.iter().any(|r| in_region(r, p[0], p[2]))
                 || g.avoid.iter().any(|r| in_region(r, p[0], p[2]))
                 || self.spot_blocked(area, ctype, &mut p)
-                || !self.hunter_clear(Spawn::Respawn, Some(ctype), &p, hunter)
+                || !self.hunter_clear_points(Spawn::Respawn, Some(ctype), &p, hunter, others)
                 || !self.eco_spot(ctype, &p, rng)
             {
                 continue;
@@ -648,6 +686,18 @@ impl Herd {
             return Some(true);
         }
         Some(false)
+    }
+
+    fn hunter_clear_points(
+        &self,
+        kind: Spawn,
+        ctype: Option<usize>,
+        p: &[f32; 3],
+        hunter: (f32, f32),
+        others: &[(f32, f32)],
+    ) -> bool {
+        self.hunter_clear(kind, ctype, p, hunter)
+            && (others.is_empty() || others.iter().all(|&o| self.hunter_clear(kind, ctype, p, o)))
     }
 
     /// Where a species of the dialect's water families may be put

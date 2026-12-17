@@ -3,7 +3,7 @@
 
 use alloc::{format, string::String, vec::Vec};
 
-use c2_formats::net::app::{parse_version, AppForm};
+use c2_net::app::{parse_version, AppForm};
 
 use super::super::pairing::Address;
 use super::super::remote::{mb, Build, Credentials};

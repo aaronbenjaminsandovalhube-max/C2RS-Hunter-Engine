@@ -14,6 +14,7 @@ workspace = true
 # c2-pc.
 [features]
 lua = ["c2-script/runtime"]
+multiplayer = ["dep:c2-multiplayer"]
 
 [dependencies]
 anyhow.workspace = true
@@ -21,13 +22,15 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 # `lan`: getting a game from the PC launcher (the Android app, `from_pc.rs`).
 c2-core = { workspace = true, features = ["lan"] }
-c2-formats = { workspace = true, features = ["lan"] }
+c2-formats.workspace = true
+c2-net = { workspace = true, features = ["lan"] }
 c2-mods.workspace = true
 c2-vfs.workspace = true
 c2-pad.workspace = true
 c2-regress = { path = "../c2-regress" }
 # Without `lua` only its plain values and weather types (no Lua runtime).
 c2-script = { path = "../c2-script", default-features = false }
+c2-multiplayer = { path = "../c2-multiplayer", optional = true }
 serde_json = "1"
 serde.workspace = true
 png.workspace = true
@@ -45,6 +48,7 @@ font8x8.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { workspace = true, features = ["android-native-activity"] }
 android-activity = { version = "0.6.1", features = ["native-activity"] }
+jni-sys = "0.4.1"
 raw-window-handle = "0.6"
 
 # The PC's shaders parsed and checked without a GPU (render_shader_tests.rs).

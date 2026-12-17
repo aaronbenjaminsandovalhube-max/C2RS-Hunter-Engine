@@ -465,6 +465,7 @@ fn new_hunt(
         scuba: false,
         distant_every: crate::settings::distant_every(),
         no_call_bonus: setup.roamers.iter().map(|r| r.slot + 10).collect(),
+        session: false,
     };
     // The instance's locks on blood and the death animation, in every mode.
     opts.apply_content_locks(&crate::instance_rules::get());

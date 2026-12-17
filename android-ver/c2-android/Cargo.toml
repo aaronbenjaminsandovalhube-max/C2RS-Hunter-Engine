@@ -22,8 +22,8 @@ anyhow = "1"
 libc = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# `lua`: script mods from the `scripts` folder.
-c2-pc = { path = "../../pc-ver/crates/c2-pc", features = ["lua"] }
+# `lua`: script mods from the `scripts` folder; `multiplayer`: LAN/UDP multiplayer.
+c2-pc = { path = "../../pc-ver/crates/c2-pc", features = ["lua", "multiplayer"] }
 c2-mods = { path = "../../pc-ver/crates/c2-mods" }
 
 [target.'cfg(target_os = "android")'.dependencies]

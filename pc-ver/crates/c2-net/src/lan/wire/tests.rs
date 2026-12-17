@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::net::lan::auth::TAG_LEN;
-use crate::net::lan::{MAX_REPLY, MAX_REQUEST};
+use crate::lan::auth::TAG_LEN;
+use crate::lan::{MAX_REPLY, MAX_REQUEST};
 use alloc::vec::Vec;
 
 fn split(message: &[u8]) -> (u8, &[u8]) {

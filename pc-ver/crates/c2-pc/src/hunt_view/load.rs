@@ -53,10 +53,32 @@ impl HuntView {
     /// A shader or resource the driver cannot build fails the load with a
     /// message (`Gpu::guarded`) rather than aborting the game.
     pub fn load(gpu: &Gpu, setup: HuntSetup) -> Result<Self> {
-        gpu.guarded("the hunt", || Self::build(gpu, setup))
+        #[cfg(feature = "multiplayer")]
+        {
+            Self::load_session(gpu, setup, None)
+        }
+        #[cfg(not(feature = "multiplayer"))]
+        {
+            gpu.guarded("the hunt", || Self::build(gpu, setup))
+        }
     }
 
-    fn build(gpu: &Gpu, mut setup: HuntSetup) -> Result<Self> {
+    /// Loads a hunt with an optional multiplayer session attached before
+    /// single-player world/herd setup and `scripts::hunt_new` run.
+    #[cfg(feature = "multiplayer")]
+    pub fn load_session(
+        gpu: &Gpu,
+        setup: HuntSetup,
+        session: Option<crate::net::ObserverSession>,
+    ) -> Result<Self> {
+        gpu.guarded("the hunt", || Self::build(gpu, setup, session))
+    }
+
+    fn build(
+        gpu: &Gpu,
+        mut setup: HuntSetup,
+        #[cfg(feature = "multiplayer")] session: Option<crate::net::ObserverSession>,
+    ) -> Result<Self> {
         if let Some(kind) = setup.survival {
             survival_setup(&mut setup, kind)?;
         }
@@ -154,7 +176,15 @@ impl HuntView {
             &view.area().rsc,
             setup.targets,
         );
-        let mut hunt = Self::new_hunt(
+        #[cfg(feature = "multiplayer")]
+        let (is_session, is_client) = (
+            session.is_some(),
+            session.as_ref().is_some_and(|s| s.host().is_none()),
+        );
+        #[cfg(not(feature = "multiplayer"))]
+        let is_client = false;
+
+        let mut hunt = Self::new_hunt_inner(
             &view,
             species,
             &weapon_infos,
@@ -162,6 +192,7 @@ impl HuntView {
             seed,
             &setup,
             mee.as_ref(),
+            is_client,
         );
         anyhow::ensure!(
             hunt.survival.as_ref().is_none_or(|s| s.opts.budget_ready()),
@@ -171,6 +202,17 @@ impl HuntView {
         hunt.opts.rifle_sway = crate::instance_rules::sways(kit.is_some(), &setup.pc);
         if let Some(ms) = weapons.muzzle_ms() {
             hunt.weapons.muzzle_ms = ms;
+        }
+        #[cfg(feature = "multiplayer")]
+        if is_session {
+            hunt.opts.session = true;
+            hunt.opts.apply_session_rules();
+            if let Some((pos, alpha)) = session.as_ref().and_then(|s| s.drop_point()) {
+                hunt.player.x = pos[0];
+                hunt.player.y = pos[1];
+                hunt.player.z = pos[2];
+                hunt.player.alpha = alpha;
+            }
         }
         fit_view(&mut view, &hunt, &setup);
         let prev_cam = hunt.camera().0;
@@ -246,9 +288,24 @@ impl HuntView {
             droplets: crate::render::DropletRenderer::new(gpu),
             glare: Default::default(),
             look: Default::default(),
+            #[cfg(feature = "multiplayer")]
+            observer: session,
+            #[cfg(feature = "multiplayer")]
+            mp_streaks: None,
+            #[cfg(feature = "multiplayer")]
+            mp_shots: Vec::new(),
+            #[cfg(feature = "multiplayer")]
+            chat_open: false,
+            #[cfg(feature = "multiplayer")]
+            chat_input: String::new(),
+            debug_hud: false,
+            perf_step_ms: 0.0,
+            perf_net_ms: 0.0,
+            perf_draw_ms: 0.0,
+            perf_ticks: 0,
         };
         #[cfg(feature = "lua")]
-        if !loaded.setup.trophy() {
+        if !loaded.setup.trophy() && !loaded.hunt.opts.session {
             crate::scripts::hunt_new(
                 &mut loaded.hunt,
                 loaded.view.area(),

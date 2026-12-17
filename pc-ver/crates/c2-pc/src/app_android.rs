@@ -95,6 +95,7 @@ pub fn run(app: AndroidApp, make: MakeScene) -> Result<()> {
         scale: crate::settings::PcSettings::load().resolution_scale(),
         ..State::default()
     };
+    st.input.touch_mode = true;
     let mut last = Instant::now();
     let mut stats = FrameStats::default();
     while !st.quit {

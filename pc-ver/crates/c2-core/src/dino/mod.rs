@@ -399,6 +399,8 @@ pub struct Ctx<'a> {
     pub real_time: i32,
     /// The player. Sounds are heard and animals re-placed relative to him.
     pub hunter: HunterView,
+    /// Other hunters in multiplayer (empty in single player).
+    pub others: &'a [HunterView],
     /// What the stepping AI chases or flees ([`Herd::step`] sets it).
     pub target: Target,
     /// Set by [`Ctx::strike`] when the AI struck an animal target; read
@@ -426,6 +428,16 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// The hunter closest to `(x, z)` in XZ (`self.hunter` when `others` is empty).
+    pub fn nearest_hunter(&self, x: f32, z: f32) -> HunterView {
+        nearest_hunter(self.hunter, self.others, x, z)
+    }
+
+    /// Whether at least one hunter is alive.
+    pub fn any_hunter_alive(&self) -> bool {
+        self.hunter.alive || (!self.others.is_empty() && self.others.iter().any(|h| h.alive))
+    }
+
     /// Character `index` strikes its target: kills the player (an event for
     /// the game) or, for an animal target, records the strike for the herd.
     /// A survival waypoint or a place is never struck.
@@ -442,4 +454,31 @@ impl Ctx<'_> {
             _ => {}
         }
     }
+}
+
+/// The hunter closest to `(x, z)` in XZ, preferring living hunters when
+/// `others` is non-empty. Returns `hunter` directly when `others` is empty.
+pub(crate) fn nearest_hunter(
+    hunter: HunterView,
+    others: &[HunterView],
+    x: f32,
+    z: f32,
+) -> HunterView {
+    if others.is_empty() {
+        return hunter;
+    }
+    let dist2 = |h: &HunterView| {
+        let (dx, dz) = (h.x - x, h.z - z);
+        dx * dx + dz * dz
+    };
+    let mut best = hunter;
+    let mut best_d2 = dist2(&best);
+    for h in others {
+        let d2 = dist2(h);
+        if (!best.alive && h.alive) || (best.alive == h.alive && d2 < best_d2) {
+            best = *h;
+            best_d2 = d2;
+        }
+    }
+    best
 }

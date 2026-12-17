@@ -163,6 +163,11 @@ impl Hunt {
             locked: false,
         };
         let opts = opts.for_hunt();
+        let mut player = player;
+        player.session = opts.session;
+        if opts.session {
+            player.y = area.land_qh_with(player.x, player.z, f32::MAX, true);
+        }
         let ship = Ship::new(area, (player.x, player.z));
         let mut weapons = weapons;
         if opts.half_tranq && !opts.observer && !opts.trophy {

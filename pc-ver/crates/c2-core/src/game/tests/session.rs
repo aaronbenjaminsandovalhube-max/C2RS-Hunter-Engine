@@ -147,3 +147,127 @@ fn death_during_the_countdown_says_the_transport_is_cancelled() {
         assert!(said.iter().all(|&i| i < died));
     }
 }
+
+#[test]
+fn session_mode_enforces_rules_and_refuses_pause_teleport_survival_hardcore_and_hooks() {
+    use super::support::blank_save;
+    use crate::dino::Herd;
+    use crate::game::{validate_session, Hook, Hooks, HuntOptions, SessionRefusal, SESSION_VIEW_R};
+    use crate::player::Player;
+    use crate::rng::MsRand;
+    use alloc::boxed::Box;
+    use c2_formats::hardcore::Hunt as HardcoreRules;
+
+    // 1. Refusal table for mods, script mods, and balance files.
+    let refusal_cases = [
+        (false, false, false, Ok(())),
+        (true, false, false, Err(SessionRefusal::Mods)),
+        (false, true, false, Err(SessionRefusal::ScriptMods)),
+        (false, false, true, Err(SessionRefusal::BalanceFiles)),
+        (true, true, true, Err(SessionRefusal::Mods)),
+    ];
+    for (mods, scripts, balance, expected) in refusal_cases {
+        assert_eq!(validate_session(mods, scripts, balance), expected);
+    }
+
+    // 2. Session options normalize range, teleport, sway, 3DS-friendly, day cycle, etc.
+    let (area, base_hunt, car) = setup(true);
+    let opts = HuntOptions {
+        session: true,
+        view_r: 42,
+        render_r: 384,
+        teleport: true,
+        rifle_sway: false,
+        notice_k: 0.5,
+        dynamic_night: Some(true),
+        stealth: true,
+        dino_run_k: 0.5,
+        afraid_every: 4,
+        distant_every: 8,
+        scuba: true,
+        free_observer: true,
+        ..Default::default()
+    };
+    let mut h = Hunt::new(
+        &area,
+        Player::new(&area, (512, 512)),
+        Herd::default(),
+        base_hunt.weapons,
+        MsRand::new(1),
+        opts,
+        blank_save(),
+    );
+    assert!(h.opts.session);
+    assert_eq!(h.opts.view_r, SESSION_VIEW_R);
+    assert_eq!(h.opts.render_r, SESSION_VIEW_R);
+    assert!(!h.opts.teleport);
+    assert!(h.opts.rifle_sway);
+    assert_eq!(h.opts.notice_k, 1.0);
+    assert_eq!(h.opts.dynamic_night, None);
+    assert!(!h.opts.stealth);
+    assert_eq!(h.opts.dino_run_k, 1.0);
+    assert_eq!(h.opts.afraid_every, 1);
+    assert_eq!(h.opts.distant_every, 1);
+    assert!(!h.opts.scuba);
+    assert!(!h.opts.free_observer);
+    assert!(h.player.session);
+
+    // 3. No pausing the session tick.
+    h.toggle_pause();
+    assert!(!h.paused);
+    h.paused = true;
+    h.time_stopped = true;
+    let mut ev = Vec::new();
+    h.tick(
+        &area,
+        &[None, Some(&car)],
+        &HuntInput::default(),
+        10,
+        &mut ev,
+    );
+    assert!(!h.paused);
+    assert_eq!(h.real_time, 10);
+
+    // 4. Teleport, survival, and hardcore are refused.
+    assert!(!h.can_teleport());
+    assert!(h
+        .request_teleport(&area, 500.0 * 256.0, 500.0 * 256.0)
+        .is_err());
+
+    h.start_survival(
+        &area,
+        SurvivalOptions {
+            roster: vec![(1, 0)],
+            ..Default::default()
+        },
+    );
+    assert!(h.survival.is_none());
+
+    let hc = HardcoreRules {
+        no_radar: true,
+        ..Default::default()
+    };
+    h.start_hardcore(&area, &hc);
+    assert!(h.hardcore.is_none());
+
+    // 5. Script hooks are refused and cleared from the first live step.
+    struct DummyHooks;
+    impl Hooks for DummyHooks {
+        fn wants(&self, _name: &str) -> bool {
+            true
+        }
+        fn run(&mut self, _hunt: &mut Hunt, _area: &crate::area::Area, _hook: &mut Hook) -> bool {
+            true
+        }
+    }
+    h.hooks = Some(Box::new(DummyHooks));
+    assert!(!h.hooked("player_damage"));
+    h.tick(
+        &area,
+        &[None, Some(&car)],
+        &HuntInput::default(),
+        10,
+        &mut ev,
+    );
+    assert!(h.hooks.is_none());
+}

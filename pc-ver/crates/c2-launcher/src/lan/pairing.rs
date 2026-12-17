@@ -1,5 +1,5 @@
 //! Who may download. A device pairs by proving it knows the 4-digit code the
-//! launcher is showing, without sending it (`c2_formats::net::lan::pake`),
+//! launcher is showing, without sending it (`c2_net::lan::pake`),
 //! and both ends come away with a key. The launcher keeps each device's key,
 //! so its file is as private as a password. Wrong codes are counted per
 //! device and kept on disk: the fifth blocks the device until someone removes
@@ -10,9 +10,9 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use c2_formats::net::lan::auth::{same, Side, Tag};
-use c2_formats::net::lan::pake::{Agreed, Pairing, Share};
-use c2_formats::net::lan::{ClientId, ErrorCode, Key, CODE_LEN, MAX_NAME};
+use c2_net::lan::auth::{same, Side, Tag};
+use c2_net::lan::pake::{Agreed, Pairing, Share};
+use c2_net::lan::{ClientId, ErrorCode, Key, CODE_LEN, MAX_NAME};
 use serde::{Deserialize, Serialize};
 
 /// How long a code is shown.

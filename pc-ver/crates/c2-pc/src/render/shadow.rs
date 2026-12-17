@@ -3,11 +3,10 @@
 //! into one vertex and one index buffer.
 //!
 //! A flattened model covers most of its shadow several times over, and
-//! blending each triangle would leave dark patches. With no stencil in the
-//! depth buffer, the frame's alpha stands in: one pass writes into it how
-//! much of the ground each covered pixel keeps, a second blends the shadow
-//! by that and puts the alpha back to 1, after which further triangles on
-//! the pixel do nothing. Nothing else in the frame reads its alpha.
+//! blending each triangle would leave dark patches. The depth buffer's
+//! stencil (cleared to 0 each pass) makes each pixel take the shadow once:
+//! the first triangle to cover it passes and raises the stencil, the rest
+//! fail `Equal 0`. This does not depend on the target's format.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -63,31 +62,28 @@ pub struct ShadowRenderer {
     tris: Vec<u32>,
 }
 
-/// Whether a target of `format` has alpha fine enough for the two passes.
-fn has_alpha(format: wgpu::TextureFormat) -> bool {
-    use wgpu::TextureFormat as F;
-    matches!(
-        format,
-        F::Rgba8Unorm | F::Rgba8UnormSrgb | F::Bgra8Unorm | F::Bgra8UnormSrgb | F::Rgba16Float
-    )
+/// Lets the first shadow triangle on a pixel through and shuts the pixel
+/// to the rest: stencil 0 passes, and passing makes it 1.
+fn once_per_pixel() -> wgpu::StencilState {
+    let face = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::Equal,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op: wgpu::StencilOperation::IncrementClamp,
+    };
+    wgpu::StencilState {
+        front: face,
+        back: face,
+        read_mask: 0xff,
+        write_mask: 0xff,
+    }
 }
-
-/// The blend of the pass that puts the shadow on the ground: by what the
-/// first pass left in the frame's alpha, which becomes 1.
-const APPLY: wgpu::BlendState = wgpu::BlendState {
-    color: wgpu::BlendComponent {
-        src_factor: wgpu::BlendFactor::OneMinusDstAlpha,
-        dst_factor: wgpu::BlendFactor::DstAlpha,
-        operation: wgpu::BlendOperation::Add,
-    },
-    alpha: wgpu::BlendComponent::REPLACE,
-};
 
 impl ShadowRenderer {
     pub fn new(gpu: &Gpu, globals: &Globals) -> Self {
         let layout = pipeline_layout(gpu, "shadows", &[&globals.layout]);
         let module = shader(gpu, "shadows", SHADOW_WGSL);
-        let pipeline = |fs, blend, write_mask| {
+        let pipeline = || {
             gpu.device
                 .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                     label: Some("shadows"),
@@ -107,31 +103,32 @@ impl ShadowRenderer {
                         ..Default::default()
                     },
                     // Hidden by what is in front, hiding nothing.
-                    depth_stencil: depth_state(false, wgpu::CompareFunction::Less),
+                    depth_stencil: depth_state(false, wgpu::CompareFunction::Less).map(|d| {
+                        wgpu::DepthStencilState {
+                            stencil: once_per_pixel(),
+                            ..d
+                        }
+                    }),
                     multisample: Default::default(),
                     fragment: Some(wgpu::FragmentState {
                         module: &module,
-                        entry_point: Some(fs),
+                        entry_point: Some("fs_plain"),
                         compilation_options: Default::default(),
                         targets: &[Some(wgpu::ColorTargetState {
                             format: gpu.color_format,
-                            blend,
-                            write_mask,
+                            // The frame's alpha is left alone.
+                            blend: Some(wgpu::BlendState {
+                                color: wgpu::BlendState::ALPHA_BLENDING.color,
+                                alpha: wgpu::BlendComponent::REPLACE,
+                            }),
+                            write_mask: wgpu::ColorWrites::COLOR,
                         })],
                     }),
                     multiview_mask: None,
                     cache: None,
                 })
         };
-        let passes = if has_alpha(gpu.color_format) {
-            vec![
-                pipeline("fs_mark", None, wgpu::ColorWrites::ALPHA),
-                pipeline("fs_apply", Some(APPLY), wgpu::ColorWrites::ALL),
-            ]
-        } else {
-            let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-            vec![pipeline("fs_plain", blend, wgpu::ColorWrites::ALL)]
-        };
+        let passes = vec![pipeline()];
         Self {
             passes,
             vertices: Growing::new(gpu, wgpu::BufferUsages::VERTEX, 1 << 16),

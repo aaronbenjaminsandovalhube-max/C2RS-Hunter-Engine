@@ -193,6 +193,7 @@ fn ctx<'a>(
         dt,
         real_time: t as i32 * STEP_MS,
         hunter,
+        others: &[],
         target: Default::default(),
         struck: None,
         opt_agres: 128,

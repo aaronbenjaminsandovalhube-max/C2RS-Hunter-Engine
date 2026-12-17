@@ -237,6 +237,21 @@ impl Herding {
         awareness: bool,
         dt: i32,
     ) {
+        self.think_with_others(chars, predators, hunter, &[], flee, awareness, dt);
+    }
+
+    /// As [`Self::think`], considering `others` in multiplayer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn think_with_others(
+        &mut self,
+        chars: &mut [Character],
+        predators: Option<&mut Predators>,
+        hunter: HunterView,
+        others: &[HunterView],
+        flee: Option<&flee::FleeTable>,
+        awareness: bool,
+        dt: i32,
+    ) {
         self.since += dt;
         if self.since < THINK_MS {
             return;
@@ -253,12 +268,12 @@ impl Herding {
             }
         }
         let herds = self.group(chars);
-        self.share_alarms(chars, hunter, flee, awareness);
+        self.share_alarms(chars, hunter, others, flee, awareness);
         if let Some(p) = predators {
             self.share_goals(chars, &p.rules);
             p.set_allies(self.members.iter().map(|m| m.herd.zip(m.flank)).collect());
         }
-        self.rings(chars, &herds, hunter, flee, awareness);
+        self.rings(chars, &herds, hunter, others, flee, awareness);
         self.cohere(chars);
     }
 
@@ -358,6 +373,7 @@ impl Herding {
         &mut self,
         chars: &mut [Character],
         hunter: HunterView,
+        others: &[HunterView],
         flee: Option<&flee::FleeTable>,
         awareness: bool,
     ) {
@@ -393,7 +409,8 @@ impl Herding {
                 {
                     continue;
                 }
-                if alarm(&mut chars[j], ticks, flee, awareness.then_some(hunter)) {
+                let near = super::nearest_hunter(hunter, others, c.pos[0], c.pos[2]);
+                if alarm(&mut chars[j], ticks, flee, awareness.then_some(near)) {
                     self.members[j].shared = true;
                 }
             }

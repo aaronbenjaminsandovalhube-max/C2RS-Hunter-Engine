@@ -1,7 +1,7 @@
 // Characters' shadows (renderd3d.cpp: RenderShadowClip): the posed model
 // already laid on the ground by the CPU (c2_core::dino::shadow), in flat
-// dark triangles, unfogged. render/shadow.rs draws them in two passes so
-// that where triangles overlap the ground darkens once.
+// dark triangles, unfogged. render/shadow.rs uses the stencil so that
+// where triangles overlap the ground darkens once.
 
 struct VIn {
     // World space.
@@ -37,26 +37,7 @@ fn look_left(a: f32) -> f32 {
     return clamp((1.0 - a) * k, 0.0, 1.0);
 }
 
-// First pass, alpha only: what is to be left of the ground.
-@fragment
-fn fs_mark(i: VOut) -> @location(0) vec4<f32> {
-    if (look_on()) {
-        return vec4<f32>(0.0, 0.0, 0.0, look_left(i.color.a));
-    }
-    return vec4<f32>(0.0, 0.0, 0.0, 1.0 - i.color.a);
-}
-
-// Second pass: blended by the frame's alpha, which it then sets back to 1,
-// so a pixel's later triangles change nothing.
-@fragment
-fn fs_apply(i: VOut) -> @location(0) vec4<f32> {
-    if (look_on()) {
-        return vec4<f32>(texel(i.color.rgb) * TINT * g.shade.xyz, 1.0);
-    }
-    return vec4<f32>(texel(i.color.rgb) * TINT, 1.0);
-}
-
-// For a frame without a usable alpha channel: one ordinary blended pass.
+// One ordinary blended pass; the stencil admits a pixel's first triangle only.
 @fragment
 fn fs_plain(i: VOut) -> @location(0) vec4<f32> {
     if (look_on()) {

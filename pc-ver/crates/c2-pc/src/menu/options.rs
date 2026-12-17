@@ -16,11 +16,13 @@ pub(super) enum Opt {
     PcToggle(&'static str, fn(&mut PcSettings) -> &mut i32),
     /// Removes every trophy not locked (asked first: a second click).
     ClearTrophies,
+    /// Android only: opens the "Get from PC" download screen.
+    GetFromPc,
     /// A group's heading over the rows after it; not a setting.
     Header(&'static str),
 }
 
-pub(super) const GAME_OPTS: [Opt; 37] = [
+pub(super) const GAME_OPTS: [Opt; 38] = [
     Opt::Slider("Aggressiveness", |s| &mut s.options.agres),
     Opt::Slider("Density", |s| &mut s.options.dens),
     Opt::Slider("Sensitivity", |s| &mut s.options.sens),
@@ -59,6 +61,7 @@ pub(super) const GAME_OPTS: [Opt; 37] = [
     Opt::PcToggle(DHC_MODELS, |p| &mut p.dhc_models),
     Opt::PcToggle(ADVANCED_DHC_UI, |p| &mut p.dhc_advanced),
     Opt::PcToggle("Remember last hunt", |p| &mut p.remember_hunt),
+    Opt::GetFromPc,
     Opt::ClearTrophies,
 ];
 
@@ -583,6 +586,11 @@ impl Menu {
                         *v = toggle_next(name, *v);
                         self.offer_animals();
                     }
+                    Opt::GetFromPc => {
+                        self.store_me();
+                        self.pc.store();
+                        self.open_from_pc = true;
+                    }
                     Opt::ClearTrophies | Opt::Header(_) => {}
                 }
             }
@@ -695,6 +703,7 @@ impl Menu {
                     let v = toggle_word(name, *f(&mut self.pc.clone()));
                     self.toggle_row(out, r, color, value_c, name, v);
                 }
+                Opt::GetFromPc => self.text(out, r.0, r.1 + 4.0, 12.0, color, "Get game from PC"),
                 Opt::ClearTrophies => {
                     let n = copy
                         .bodies

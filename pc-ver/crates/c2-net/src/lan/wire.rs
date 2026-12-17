@@ -8,8 +8,8 @@ use super::{
     is_safe_name, is_safe_path, ClientId, ErrorCode, PackageId, PackageKind, DISCOVER_LEN,
     HEADER_LEN, MAGIC, MAX_AREAS, MAX_FOLDER, MAX_NAME, MAX_PATH, MAX_TARGET, MAX_TITLE, VERSION,
 };
-use crate::net::app::MAX_VERSION;
-use crate::net::{Fingerprint, PackIdentity};
+use crate::app::MAX_VERSION;
+use crate::{Fingerprint, PackIdentity};
 
 const HELLO: u8 = 0x01;
 const PAIR: u8 = 0x02;
@@ -286,7 +286,7 @@ impl<'a> Request<'a> {
 /// What a launcher says about itself, to discovery and to `Hello`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerInfo<'a> {
-    /// The launcher's [`PROTOCOL_VERSION`](crate::net::PROTOCOL_VERSION):
+    /// The launcher's [`PROTOCOL_VERSION`](crate::PROTOCOL_VERSION):
     /// higher than the app's means the app needs an update.
     pub protocol: u32,
     /// The TCP port to connect to.

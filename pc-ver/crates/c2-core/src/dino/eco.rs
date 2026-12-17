@@ -124,6 +124,8 @@ pub struct State {
     time: usize,
     /// The hunter as of the last step, and how far he sees (world units).
     view: Option<(HunterView, f32)>,
+    /// Other hunters in multiplayer (empty in single player).
+    other_views: Vec<HunterView>,
     /// Replacements that found no spot, oldest first.
     pub deferred: Vec<Deferred>,
     retry_in: i32,
@@ -314,6 +316,7 @@ impl State {
             rules: Arc::new(Eco::load(world, stem, species)?),
             time: time as usize,
             view: None,
+            other_views: Vec::new(),
             deferred: Vec::new(),
             retry_in: RETRY_MS,
         })
@@ -327,7 +330,16 @@ impl State {
 
     /// The hunter as the step sees him, and the cells he sees.
     pub fn set_view(&mut self, hunter: HunterView, render_r: i32) {
+        self.set_views(hunter, &[], render_r);
+    }
+
+    /// All hunters as the step sees them, and the cells they see.
+    pub fn set_views(&mut self, hunter: HunterView, others: &[HunterView], render_r: i32) {
         self.view = Some((hunter, (render_r * 256) as f32));
+        self.other_views.clear();
+        if !others.is_empty() {
+            self.other_views.extend_from_slice(others);
+        }
     }
 
     fn table(&self) -> &Table {
@@ -420,20 +432,24 @@ impl State {
         !(kind == Spawn::Respawn && e.unseen && self.sees(p[0], p[2]))
     }
 
-    /// Whether the hunter is looking towards (x, z) and it is within his
+    /// Whether any hunter is looking towards (x, z) and it is within his
     /// sight: within 60 degrees of where he faces.
     fn sees(&self, x: f32, z: f32) -> bool {
         let Some((h, sight)) = self.view else {
             return false;
         };
-        let (dx, dz) = (x - h.x, z - h.z);
-        let d = (dx * dx + dz * dz).sqrt();
-        if d >= sight {
-            return false;
-        }
-        // He faces (sin alpha, -cos alpha), as `ReplaceCharacterForward`.
-        let (sa, ca) = h.alpha.sin_cos();
-        d < CELL || (dx * sa - dz * ca) / d > 0.5
+        let seen_by = |h: HunterView| {
+            let (dx, dz) = (x - h.x, z - h.z);
+            let d = (dx * dx + dz * dz).sqrt();
+            if d >= sight {
+                return false;
+            }
+            // He faces (sin alpha, -cos alpha), as `ReplaceCharacterForward`.
+            let (sa, ca) = h.alpha.sin_cos();
+            d < CELL || (dx * sa - dz * ca) / d > 0.5
+        };
+        seen_by(h)
+            || (!self.other_views.is_empty() && self.other_views.iter().copied().any(seen_by))
     }
 
     /// The zone an animal put at (x, z) keeps to: the first one there that

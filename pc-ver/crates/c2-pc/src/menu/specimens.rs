@@ -265,17 +265,24 @@ impl Specimens {
                     }
                     continue;
                 }
-                let k = match facts
+                let (k, kind) = match facts
                     .iter()
                     .position(|f| f.name.trim().eq_ignore_ascii_case(n))
                 {
-                    Some(k) => k,
+                    Some(k) => {
+                        let aquatic = k >= menu_animals
+                            && menu
+                                .huntables
+                                .get(k)
+                                .is_some_and(|h| (30..=34).contains(&h.ai));
+                        (k, if aquatic { Find::Aquatic } else { Find::Secret })
+                    }
                     None => {
                         extra.push(n.to_string());
-                        listed + extra.len() - 1
+                        (listed + extra.len() - 1, Find::Secret)
                     }
                 };
-                unlisted.push((n.to_string(), vec![a], k, Find::Secret));
+                unlisted.push((n.to_string(), vec![a], k, kind));
             }
         }
         // Ambient wildlife and aquatic animals (P12): aquatic dinosaurs get a

@@ -122,7 +122,17 @@ impl Rules {
                 .and_then(|t| t.characters.get(i))
                 .is_none_or(|c| c2_core::mee::offered(&c.block))
         };
-        let roamers = (0..neutral.roles.len()).filter(|&i| neutral.roles[i] == Role::Roamer && offered(i));
+        let is_roamer = |i: usize| {
+            let role_ok = neutral.roles[i] == Role::Roamer
+                || (neutral.roles[i] == Role::Off
+                    && neutral.tables.as_ref().is_some_and(|t| {
+                        t.characters
+                            .get(i)
+                            .is_some_and(|c| c2_core::mee::is_roaming_ai(t, i, &c.block))
+                    }));
+            role_ok && offered(i)
+        };
+        let roamers = (0..neutral.roles.len()).filter(|&i| is_roamer(i));
         let first = neutral
             .roles
             .iter()

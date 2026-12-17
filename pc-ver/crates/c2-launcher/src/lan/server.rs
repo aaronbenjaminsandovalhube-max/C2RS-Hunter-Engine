@@ -13,12 +13,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use c2_formats::net::lan::auth::{launcher_proof, Side, TAG_LEN};
-use c2_formats::net::lan::{
+use c2_net::lan::auth::{launcher_proof, Side, TAG_LEN};
+use c2_net::lan::{
     is_discover, ClientId, ErrorCode, FileEntry, Key, Nonce, PackageId, PageWriter, Reply, Request,
     ServerInfo, Session, HEADER_LEN, MAX_REPLY, MAX_REQUEST, VERSION,
 };
-use c2_formats::net::PROTOCOL_VERSION;
+use c2_net::PROTOCOL_VERSION;
 
 use super::catalog::Library;
 use super::interfaces::Subnet;
@@ -179,8 +179,8 @@ fn discovery_socket(at: SocketAddrV4) -> io::Result<UdpSocket> {
 
 fn announce(shared: &Shared, udp: &UdpSocket) {
     // One byte more than a discovery datagram, to tell a longer one apart.
-    let mut asked = [0; c2_formats::net::lan::DISCOVER_LEN + 1];
-    let mut reply = [0; c2_formats::net::lan::DISCOVER_LEN];
+    let mut asked = [0; c2_net::lan::DISCOVER_LEN + 1];
+    let mut reply = [0; c2_net::lan::DISCOVER_LEN];
     while shared.running() {
         match udp.recv_from(&mut asked) {
             Ok((n, from)) => {

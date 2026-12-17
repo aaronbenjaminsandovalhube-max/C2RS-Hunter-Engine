@@ -161,6 +161,12 @@ impl Area {
     /// `GetLandQHNoObj`: highest ground within ~128 units (keeps the camera
     /// above slopes).
     pub fn land_qh_no_obj(&self, x: f32, z: f32) -> f32 {
+        self.land_qh_no_obj_with(x, z, false)
+    }
+
+    /// Like [`Self::land_qh_no_obj`], using NETWORK 3.3's rule M when
+    /// `rule_m` is true.
+    pub fn land_qh_no_obj_with(&self, x: f32, z: f32, rule_m: bool) -> f32 {
         const OFFS: [(f32, f32); 9] = [
             (0.0, 0.0),
             (-90.0, -90.0),
@@ -173,14 +179,26 @@ impl Area {
             (0.0, -128.0),
         ];
         OFFS.iter()
-            .map(|(dx, dz)| self.land_height(x + dx, z + dz))
+            .map(|(dx, dz)| {
+                if rule_m {
+                    self.land_height_m(x + dx, z + dz)
+                } else {
+                    self.land_height(x + dx, z + dz)
+                }
+            })
             .fold(f32::MIN, f32::max)
     }
 
     /// `GetLandQH`: like [`Self::land_qh_no_obj`] but also standing on objects
     /// whose top is within reach of `player_y`.
     pub fn land_qh(&self, x: f32, z: f32, player_y: f32) -> f32 {
-        let mut h = self.land_qh_no_obj(x, z);
+        self.land_qh_with(x, z, player_y, false)
+    }
+
+    /// Like [`Self::land_qh`], using NETWORK 3.3's rule M when `rule_m` is
+    /// true.
+    pub fn land_qh_with(&self, x: f32, z: f32, player_y: f32, rule_m: bool) -> f32 {
+        let mut h = self.land_qh_no_obj_with(x, z, rule_m);
         for n in self.objects_near(x, z, 4) {
             let s = n.shape;
             if s.has(object_flags::BOUND) {

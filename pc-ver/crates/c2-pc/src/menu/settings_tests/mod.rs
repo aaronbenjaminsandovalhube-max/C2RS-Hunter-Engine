@@ -372,6 +372,7 @@ impl Rig {
                     Some(r)
                 }
                 Opt::ClearTrophies if name == "clear" => Some(r),
+                Opt::GetFromPc if name == "get from pc" => Some(r),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no row {name:?} shown"))

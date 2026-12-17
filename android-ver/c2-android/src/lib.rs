@@ -44,6 +44,9 @@ pub const BALANCE_FILE: &str = "balance.toml";
 /// Empty marker file: the instance offers survival (`--offer-survival`);
 /// the launcher's Android package writes it.
 pub const SURVIVAL_FILE: &str = "offer-survival";
+/// Empty marker file: the instance offers multiplayer (`--offer-multiplayer`);
+/// the launcher's Android package writes it.
+pub const MULTIPLAYER_FILE: &str = "offer-multiplayer";
 pub const RECOVERY_DIR: &str = "c2rs-recovery";
 
 /// The `c2-pc` arguments for the files in `root`; an error says what is
@@ -80,6 +83,11 @@ pub fn launch_args(root: &Path) -> Result<Vec<String>> {
     }
     if root.join(SURVIVAL_FILE).is_file() {
         args.push("--offer-survival".into());
+    }
+    if root.join(MULTIPLAYER_FILE).is_file() {
+        args.push("--offer-multiplayer".into());
+    } else {
+        args.push("--no-multiplayer".into());
     }
     Ok(args)
 }
@@ -216,6 +224,7 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
         }
     };
     tracing::info!("c2rs {}: {args:?}", env!("CARGO_PKG_VERSION"));
+    c2_pc::set_from_pc_host(root, free_space);
     c2_pc::cli::run(args)
 }
 
@@ -344,6 +353,20 @@ mod tests {
         assert!(!launch_args(&root)?.contains(&"--offer-survival".to_string()));
         std::fs::write(root.join(SURVIVAL_FILE), "")?;
         assert!(launch_args(&root)?.contains(&"--offer-survival".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn multiplayer_is_offered_when_the_package_says_so() -> Result<()> {
+        let root = temp("multiplayer");
+        std::fs::create_dir_all(root.join(GAME_DIR))?;
+        let off = launch_args(&root)?;
+        assert!(off.contains(&"--no-multiplayer".to_string()));
+        assert!(!off.contains(&"--offer-multiplayer".to_string()));
+        std::fs::write(root.join(MULTIPLAYER_FILE), "")?;
+        let on = launch_args(&root)?;
+        assert!(on.contains(&"--offer-multiplayer".to_string()));
+        assert!(!on.contains(&"--no-multiplayer".to_string()));
         Ok(())
     }
 

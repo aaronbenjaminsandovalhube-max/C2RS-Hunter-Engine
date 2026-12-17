@@ -12,12 +12,12 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use c2_formats::cooked::{parse_pack_header, parse_pack_index, PACK_HEADER_LEN};
-use c2_formats::net::app::AppForm;
-use c2_formats::net::lan::{
+use c2_net::app::AppForm;
+use c2_net::lan::{
     is_safe_name, is_safe_path, Package, PackageId, PackageKind, MAX_AREAS, MAX_FOLDER, MAX_TARGET,
     MAX_TITLE,
 };
-use c2_formats::net::{PackIdentity, INFO_PATH};
+use c2_net::{PackIdentity, INFO_PATH};
 use sha2::{Digest, Sha256};
 
 use super::lock;
@@ -432,7 +432,7 @@ fn android_package(folder: &str, dir: &Path) -> Option<Build> {
         })
         .collect();
     areas.sort();
-    for name in ["balance.toml", "offer-survival", INFO] {
+    for name in ["balance.toml", "offer-survival", "offer-multiplayer", INFO] {
         let source = top.join(name);
         match std::fs::symlink_metadata(&source) {
             Ok(m) if m.is_file() => files.push(File {

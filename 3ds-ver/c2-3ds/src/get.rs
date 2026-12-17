@@ -15,8 +15,8 @@ use c2_core::from_pc::{
     self, wrap, Address, Card, Config, Found, Input, Other, Outcome, Platform, PollLink,
     RunningApp, StdCard, Target, View, KEY_COLUMNS,
 };
-use c2_formats::net::app::{AppForm, STAMP_3DS};
-use c2_formats::net::lan::DISCOVERY_PORT;
+use c2_net::app::{AppForm, STAMP_3DS};
+use c2_net::lan::DISCOVERY_PORT;
 use ctru::prelude::*;
 use ctru::services::soc::Soc;
 

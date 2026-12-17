@@ -95,6 +95,7 @@ fn run(h: &mut Herd, area: &Area, hv: HunterView, ms: i32, until: impl Fn(&Herd)
             dt: 20,
             real_time: t * 20,
             hunter: hv,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,

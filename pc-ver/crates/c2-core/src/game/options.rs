@@ -7,6 +7,47 @@ use crate::portable_math::FloatMath;
 use c2_formats::bits::Bits;
 use c2_formats::rules::{Lock, Rules};
 
+/// Canonical view and shot range for multiplayer sessions, in cells
+/// (`76 * 256 = 19456` units, matching NETWORK 3.7 `DH_SHOT_RANGE`).
+pub const SESSION_VIEW_R: i32 = 76;
+
+/// Reason a multiplayer session refused to start or step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionRefusal {
+    Mods,
+    ScriptMods,
+    BalanceFiles,
+}
+
+impl core::fmt::Display for SessionRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Mods => f.write_str("sessions refuse mods and add-ons"),
+            Self::ScriptMods => f.write_str("sessions refuse script mods"),
+            Self::BalanceFiles => f.write_str("sessions refuse balance files"),
+        }
+    }
+}
+
+/// Validates that no mods, script mods, or balance files are active for a
+/// multiplayer session.
+pub fn validate_session(
+    has_mods: bool,
+    has_script_mods: bool,
+    has_balance_file: bool,
+) -> Result<(), SessionRefusal> {
+    if has_mods {
+        return Err(SessionRefusal::Mods);
+    }
+    if has_script_mods {
+        return Err(SessionRefusal::ScriptMods);
+    }
+    if has_balance_file {
+        return Err(SessionRefusal::BalanceFiles);
+    }
+    Ok(())
+}
+
 /// Hunt options (from the menu / save file).
 #[derive(Debug, Clone, Copy)]
 pub struct HuntOptions {
@@ -96,6 +137,10 @@ pub struct HuntOptions {
     /// The aim sways (the original's; false: the phone game's, which has
     /// none). Holding the breath steadies it.
     pub rifle_sway: bool,
+    /// Multiplayer session mode (NETWORK 3.8.1 movement, ground rule M,
+    /// canonical range, no day cycle, no pausing, no teleport/sway changes/
+    /// 3DS-friendly/survival/hardcore, no mods/scripts/balance files).
+    pub session: bool,
 }
 
 impl Default for HuntOptions {
@@ -132,16 +177,44 @@ impl Default for HuntOptions {
             scuba: false,
             rifle_sway: true,
             teleport: false,
+            session: false,
         }
     }
 }
 
 impl HuntOptions {
+    /// Enforces multiplayer session policy over these options when
+    /// `self.session` is true.
+    pub fn apply_session_rules(&mut self) {
+        if !self.session {
+            return;
+        }
+        self.view_r = SESSION_VIEW_R;
+        self.render_r = SESSION_VIEW_R;
+        self.teleport = false;
+        self.rifle_sway = true;
+        self.notice_k = 1.0;
+        self.dynamic_night = None;
+        self.stealth = false;
+        self.dino_run_k = 1.0;
+        self.afraid_every = 1;
+        self.distant_every = 1;
+        self.free_observer = false;
+        self.trophy = false;
+        self.score_factor = 1.0;
+        self.half_tranq = false;
+        self.scuba = false;
+        self.advanced_binoculars = false;
+        self.no_call_bonus = Bits::NONE;
+        self.auto_chamber = false;
+    }
+
     /// The options a hunt runs with. An observer carries none of the saved
     /// accessories that act on the hunter or his kills (camouflage, scent,
     /// tranquilizer); the radar stays, to show the picked animals. The save
     /// keeps the hunter's loadout for his next hunt.
     pub fn for_hunt(mut self) -> Self {
+        self.apply_session_rules();
         if self.observer {
             self.camo = false;
             self.scent = false;

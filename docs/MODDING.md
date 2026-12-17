@@ -1,3 +1,21 @@
+### DHC OS menu theme
+
+`[settings.dhc.theme]` sets any colour of the terminal's menu by slot, as `#rrggbb`. It is written into the
+game's `_DHC.TXT` as `theme <slot> #rrggbb` lines and needs `enabled = true` in `[settings.dhc]`. A slot left
+out keeps following the player's own colour theme (Options > Game); a slot set here is drawn in that colour
+in every player theme. Unknown slots and bad colours are ignored and reported by recipe validation. PC.
+
+```toml
+[settings.dhc.theme]
+bg = "#0a0a14"
+hi = "#ffd070"
+blue = "#7fd0ff"
+```
+
+The recipe editor's Advanced page has **Menu colours (theme) with live viewer**: a colour button per slot and
+a viewer of the main menu, the dinosaur carousel and the map carousel (placeholder names, no models) that
+follows each change; edits are saved in the recipe. Slots: `bg` (background), `panel` (panels), `line` (rules and frames), `hi` (bright text), `md` (text), `lo` (dim text), `faint` (faint text), `inv` (text on the selected row), `amber` (notices), `red` (warnings), `blue` (dinosaur names), `white` (map and gun names), `yellow` (total points), `orange` (points left), `ok` (confirmed readings), `button` (buttons), `button_hi` (hovered button), `probe` (probe bar), `probe_hi` (hovered probe bar).
+
 # Modding
 
 This build supports **add-on mods**: data-only mods that add or replace files

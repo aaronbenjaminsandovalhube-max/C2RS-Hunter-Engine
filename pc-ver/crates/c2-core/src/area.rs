@@ -342,6 +342,13 @@ impl Area {
         land_height(&self.map, x, z)
     }
 
+    /// Ground height in world units at world (x, z) by NETWORK 3.3's rule M
+    /// (bilinear interpolation of the cell's four corners, quantized to 1/16
+    /// units).
+    pub fn land_height_m(&self, x: f32, z: f32) -> f32 {
+        land_height_m(&self.map, x, z)
+    }
+
     /// Water surface height in world units for a cell, if it has water.
     pub fn water_level(&self, cx: usize, cy: usize) -> Option<f32> {
         let w = *self.map.water.get(idx(cx, cy))?;
@@ -470,6 +477,33 @@ pub fn land_height(map: &Map, x: f32, z: f32) -> f32 {
     }
     let hh = (h1 * (256 - dx) + h2 * dx) * (256 - dy) + (h4 * (256 - dx) + h3 * dx) * dy;
     hh as f32 / 256.0 / 256.0 * H_SCALE
+}
+
+/// Ground height in world units at world (x, z) by NETWORK 3.3's rule M:
+/// the point is quantized to 1/16 units (`i24` range), then the cell's four
+/// corners are bilinearly interpolated in 64-bit integer arithmetic.
+pub fn land_height_m(map: &Map, x: f32, z: f32) -> f32 {
+    const I24_MIN: f64 = -(1 << 23) as f64;
+    const I24_MAX: f64 = ((1 << 23) - 1) as f64;
+    let q = |v: f32| -> i64 {
+        if v.is_nan() {
+            0
+        } else {
+            libm::floor(f64::from(v) * 16.0 + 0.5).clamp(I24_MIN, I24_MAX) as i64
+        }
+    };
+    let px = q(x);
+    let pz = q(z);
+    let max = (MAP_SIZE - 2) as i64;
+    let cx = px.div_euclid(4096).clamp(0, max);
+    let cy = pz.div_euclid(4096).clamp(0, max);
+    let dx = (px - cx * 4096).clamp(0, 4096);
+    let dy = (pz - cy * 4096).clamp(0, 4096);
+    let (cx, cy) = (cx as usize, cy as usize);
+    let h = |x, y| i64::from(map.height[idx(x, y)]);
+    let [h1, h2, h3, h4] = [h(cx, cy), h(cx + 1, cy), h(cx + 1, cy + 1), h(cx, cy + 1)];
+    let hh = (h1 * (4096 - dx) + h2 * dx) * (4096 - dy) + (h4 * (4096 - dx) + h3 * dx) * dy;
+    (hh.div_euclid(16384) as i32) as f32 / 16.0
 }
 
 /// `Resources.cpp: GetObjectH`.
@@ -740,6 +774,21 @@ mod tests {
         assert!(land_height(&m, 5.0 * 256.0 - 1.0, 5.0 * 256.0 - 1.0) > 640.0);
         // Out-of-range positions clamp instead of panicking.
         let _ = land_height(&m, -1e9, 1e9);
+    }
+
+    #[test]
+    fn land_height_m_bilinear_corners_and_middle() {
+        let mut m = flat_map(0);
+        // Cell (0, 0): corners h1=0, h2=4, h3=0, h4=0 (a twisted cell).
+        m.height[idx(1, 0)] = 4;
+        assert_eq!(land_height_m(&m, 256.0, 0.0), 4.0 * 64.0);
+        assert_eq!(land_height_m(&m, 0.0, 0.0), 0.0);
+        // Middle of the cell: bilinear quarter of h2 (Rule P gives 0 on the
+        // other triangle; Rule M gives 64.0).
+        assert_eq!(land_height_m(&m, 128.0, 128.0), 64.0);
+        // Out-of-range and NaN clamp cleanly.
+        assert_eq!(land_height_m(&m, -1e9, 1e9), 0.0);
+        assert_eq!(land_height_m(&m, f32::NAN, 0.0), 0.0);
     }
 
     #[test]

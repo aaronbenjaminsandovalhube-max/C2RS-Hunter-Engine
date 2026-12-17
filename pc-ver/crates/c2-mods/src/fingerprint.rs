@@ -1,4 +1,4 @@
-//! The content fingerprint of a merged game (`c2_formats::net`): what lets
+//! The content fingerprint of a merged game (`c2_net`): what lets
 //! two devices tell whether they have the same modset.
 //!
 //! It is computed over the merged game as the recipe (or the add-ons) make
@@ -14,8 +14,8 @@
 
 use std::path::Path;
 
-use c2_formats::net::{Fingerprint, PackIdentity, INFO_PATH};
 use c2_formats::species_reg::Registry;
+use c2_net::{Fingerprint, PackIdentity, INFO_PATH};
 use c2_vfs::Vfs;
 use sha2::{Digest, Sha256};
 

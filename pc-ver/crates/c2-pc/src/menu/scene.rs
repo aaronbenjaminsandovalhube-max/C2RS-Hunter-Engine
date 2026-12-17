@@ -43,7 +43,11 @@ impl Scene for Menu {
             });
         // Nor the system's keyboard over ours.
         let ours = self.terminal_style() && self.ui.keyboard.is_some();
-        (matches!(self.screen, Screen::Register) || search) && !pad && !ours
+        #[cfg(feature = "multiplayer")]
+        let mp = self.screen == Screen::Multiplayer;
+        #[cfg(not(feature = "multiplayer"))]
+        let mp = false;
+        (matches!(self.screen, Screen::Register) || search || mp) && !pad && !ours
     }
 
     fn before_update(&mut self, input: &mut Input) {
@@ -153,6 +157,8 @@ impl Scene for Menu {
             }
             Screen::Loading => {}
             Screen::Terminal => self.update_terminal(gpu, dt, input),
+            #[cfg(feature = "multiplayer")]
+            Screen::Multiplayer => self.update_multiplayer(input),
         }
     }
 
@@ -209,12 +215,23 @@ impl Scene for Menu {
     }
 
     fn next(&mut self) -> Option<MakeScene> {
+        #[cfg(target_os = "android")]
+        if self.open_from_pc {
+            self.open_from_pc = false;
+            return Some(crate::from_pc::menu_scene());
+        }
         if !self.shown_loading {
             return None;
         }
         let setup = self.launch.take()?;
+        #[cfg(feature = "multiplayer")]
+        let mp_session = self.take_mp_session();
         Some(Box::new(move |gpu| {
-            Ok(Box::new(HuntView::load(gpu, setup)?) as Box<dyn Scene>)
+            #[cfg(feature = "multiplayer")]
+            let view = HuntView::load_session(gpu, setup, mp_session)?;
+            #[cfg(not(feature = "multiplayer"))]
+            let view = HuntView::load(gpu, setup)?;
+            Ok(Box::new(view) as Box<dyn Scene>)
         }))
     }
 }
@@ -259,6 +276,8 @@ impl Menu {
                 self.shown_loading = true;
             }
             Screen::Terminal => self.draw_terminal(&mut out),
+            #[cfg(feature = "multiplayer")]
+            Screen::Multiplayer => self.draw_multiplayer(&mut out),
         }
         if self.tranq_ask && matches!(self.screen, Screen::Setup | Screen::Terminal) {
             self.draw_tranq_ask(&mut out);

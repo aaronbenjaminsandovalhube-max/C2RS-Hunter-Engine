@@ -15,7 +15,7 @@ BINARIES = {
     '3ds-ver': ('c2-cook',),
 }
 # The features the release builds turn on, by workspace.
-FEATURES = {'pc-ver': ('c2-pc/lua',)}
+FEATURES = {'pc-ver': ('c2-pc/lua', 'c2-pc/multiplayer')}
 # Build dependencies whose sources are compiled into the executables, and
 # the file holding the notice of what they compile in: Lua for `mlua` (the
 # `lua` feature), whose MIT notice ends its `lua.h`.

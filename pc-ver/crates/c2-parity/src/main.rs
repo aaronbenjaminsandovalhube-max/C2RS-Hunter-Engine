@@ -333,6 +333,7 @@ fn dinos_sim(map_path: &Path, seconds: u32) -> Result<()> {
             dt: 10,
             real_time: (t * 10) as i32,
             hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,
@@ -530,6 +531,7 @@ fn mee_sim(game: &Path, area_n: u32, seconds: u32, picked: &str) -> Result<()> {
             dt: 10,
             real_time: (t * 10) as i32,
             hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,
@@ -687,6 +689,7 @@ fn tick_bench(game: &Path, area_n: u32) -> Result<()> {
         advanced_binoculars: false,
         scuba: false,
         rifle_sway: true,
+        session: false,
     };
     // The first weapon, drawn and aimed at the animal: real hits (blood
     // trail, hit reactions) rather than a scripted kill.

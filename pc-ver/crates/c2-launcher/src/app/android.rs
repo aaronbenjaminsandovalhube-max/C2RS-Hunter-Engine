@@ -450,6 +450,7 @@ impl Launcher {
             .find(|p| p[0] == "--balance")
             .map(|p| PathBuf::from(&p[1]));
         let survival = !self.survival_args().is_empty();
+        let multiplayer = self.cfg.multiplayer;
         // The APK is relabelled and given the game's launcher icon: as an
         // app of its own when named, else as the shared app. Without the
         // SDK's tools only a name needs them.
@@ -501,6 +502,7 @@ impl Launcher {
                     &apk,
                     balance.as_deref(),
                     survival,
+                    multiplayer,
                     &app_id,
                     &out,
                 )

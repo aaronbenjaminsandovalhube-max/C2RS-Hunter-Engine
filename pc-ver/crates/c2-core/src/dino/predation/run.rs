@@ -773,7 +773,8 @@ fn view(x: f32, y: f32, z: f32) -> HunterView {
 /// way (as the AI's `CheckPossiblePath` counts them, 64 units apart; a long
 /// line is sampled at most [`REACH_SAMPLES`] times).
 pub(super) fn hunter_reachable(c: &Character, ctx: &Ctx<'_>) -> bool {
-    let (dx, dz) = (ctx.hunter.x - c.pos[0], ctx.hunter.z - c.pos[2]);
+    let h = ctx.nearest_hunter(c.pos[0], c.pos[2]);
+    let (dx, dz) = (h.x - c.pos[0], h.z - c.pos[2]);
     let d = (dx * dx + dz * dz).sqrt();
     let n = ((d / 64.0) as usize).clamp(1, REACH_SAMPLES);
     let mut p = c.pos;

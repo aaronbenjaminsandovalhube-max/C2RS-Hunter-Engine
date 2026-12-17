@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use c2_formats::net::app::AppForm;
+use c2_net::app::AppForm;
 
 use crate::console_app::record_step;
 use crate::jobs::Step;

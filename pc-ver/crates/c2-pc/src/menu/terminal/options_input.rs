@@ -304,7 +304,7 @@ impl Menu {
                 self.term_option_activate(target);
                 focus
             }
-            Target::Row(Opt::ClearTrophies | Opt::Header(_)) => focus,
+            Target::Row(Opt::ClearTrophies | Opt::GetFromPc | Opt::Header(_)) => focus,
         }
     }
 
@@ -328,6 +328,11 @@ impl Menu {
                     // The safe answer first.
                     self.ui.clear_confirm = Some(false);
                 }
+            }
+            Target::Row(Opt::GetFromPc) => {
+                self.store_me();
+                self.pc.store();
+                self.open_from_pc = true;
             }
             Target::Row(Opt::Slider(..) | Opt::PcSlider(..) | Opt::Header(_)) => {}
         }

@@ -5,7 +5,7 @@
 use alloc::{format, string::String, vec::Vec};
 use core::fmt::{self, Write as _};
 
-use c2_formats::net::lan::{ClientId, Key, PORT};
+use c2_net::lan::{ClientId, Key, PORT};
 
 use super::{Card, Kind};
 

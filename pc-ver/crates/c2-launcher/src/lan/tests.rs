@@ -1,5 +1,5 @@
 //! The endpoint end to end over loopback, with the client the consoles use
-//! (`c2_formats::net::lan`). Builds are synthetic.
+//! (`c2_net::lan`). Builds are synthetic.
 
 #![allow(clippy::expect_used)]
 
@@ -9,12 +9,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use c2_formats::net::lan::auth::Side;
-use c2_formats::net::lan::{
+use c2_net::lan::auth::Side;
+use c2_net::lan::{
     decode_announce, encode_discover, Client, ClientError, ErrorCode, FileCheck, Key, Link,
     Package, PackageId, PackageKind, Request, Session, StdLink, HEADER_LEN, MAX_REPLY, VERSION,
 };
-use c2_formats::net::{Fingerprint, PackIdentity, PROTOCOL_VERSION};
+use c2_net::{Fingerprint, PackIdentity, PROTOCOL_VERSION};
 
 use super::catalog::{Library, Roots};
 use super::interfaces::Subnet;

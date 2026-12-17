@@ -1,5 +1,6 @@
 //! The launcher's screens and entry points, without game data.
 use super::*;
+use crate::jobs::Job;
 
 mod accepted_base;
 mod first_run;
@@ -27,6 +28,8 @@ pub(super) fn launcher() -> Launcher {
             apk_ui_for: None,
             storage: Default::default(),
             lan: Default::default(),
+            multiplayer: Default::default(),
+            log_window: false,
             scripts: None,
             // Not the real one, which may hold the tester's script mods, and
             // never made, so no stray folder is read either.
@@ -444,6 +447,29 @@ mod play_vanilla {
     }
 
     #[test]
+    fn game_args_respects_multiplayer_toggle() {
+        let mut app = launcher();
+        app.ui.multiplayer = crate::app::multiplayer::MultiplayerLaunch {
+            mode: crate::app::multiplayer::MultiplayerLaunchMode::Host {
+                port: 29170,
+                session_name: "Test".into(),
+            },
+            player_name: String::new(),
+            password: String::new(),
+        };
+        let off = app.game_args(false);
+        assert!(off.contains(&"--no-multiplayer".into()), "{off:?}");
+        assert!(!off.contains(&"--offer-multiplayer".into()), "{off:?}");
+        assert!(!off.contains(&"--mp-host".into()), "{off:?}");
+
+        app.cfg.multiplayer = true;
+        let on = app.game_args(false);
+        assert!(on.contains(&"--offer-multiplayer".into()), "{on:?}");
+        assert!(!on.contains(&"--no-multiplayer".into()), "{on:?}");
+        assert!(on.contains(&"--mp-host".into()), "{on:?}");
+    }
+
+    #[test]
     fn the_button_is_enabled_only_for_an_instance_with_advanced_rules() {
         let plain = Recipe::parse("[recipe]\nid = 'p'\n[settings.balance]\nstart = 5\n").unwrap();
         assert!(advanced_summary(&plain).is_empty());
@@ -554,6 +580,36 @@ fn settings_lay_out_the_script_mods_as_last_read() {
     assert_eq!(app.ui.scripts, Some(mods));
 }
 
+#[test]
+fn script_mod_instances_are_refused_for_3ds_and_wiiu() {
+    let t = crate::safe_file::tests::Temp::new("console-script-blocker");
+    let script_mod = t.0.join("my-script-mod");
+    std::fs::create_dir_all(&script_mod).unwrap();
+    std::fs::write(script_mod.join("main.lua"), "-- lua").unwrap();
+
+    let mut app = launcher();
+    app.cfg.overlays.push(script_mod);
+    assert!(app.console_script_mod_blocker().is_some());
+
+    app.build_3ds_now(None);
+    assert!(!app.busy());
+
+    app.build_wiiu_now();
+    assert!(!app.busy());
+}
+
+#[test]
+fn lan_panel_disables_pairing_while_a_job_is_running() {
+    let mut app = launcher();
+    app.job
+        .start_task("building", |_| Ok(crate::jobs::Completion::Recipe(vec![])))
+        .unwrap();
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.lan_panel(ui));
+    out.textures_delta.clear();
+    assert!(app.busy());
+}
+
 fn wait(job: &Job) {
     for _ in 0..1000 {
         if job.result().is_some() {
@@ -581,7 +637,7 @@ fn log_shows_open(ctx: &egui::Context, job: &Job) -> bool {
         ..Default::default()
     };
     let mut output = ctx.run_ui(input, |ui| {
-        egui::CentralPanel::default().show(ui, |ui| super::log_panel(ui, job));
+        egui::CentralPanel::default().show(ui, |ui| super::log_panel(ui, job, &mut false));
     });
     output.textures_delta.clear();
     output.shapes.iter().any(|s| says(&s.shape, "Hide log"))

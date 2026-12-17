@@ -89,7 +89,10 @@ pub fn check_apk(base: &Base, game: &Path) -> Option<bool> {
         return None;
     }
     let got = std::fs::read_to_string(game.join(crate::mobile_base::SOURCE_APK)).ok();
-    Some(got.is_some_and(|g| g.trim().eq_ignore_ascii_case(base.base.apk.trim())))
+    Some(got.is_some_and(|g| {
+        crate::mobile_base::parse_source_apk_hash(&g)
+            .is_some_and(|h| h.eq_ignore_ascii_case(base.base.apk.trim()))
+    }))
 }
 
 /// `sha256:<hex>` of a file, read in pieces (APKs are hundreds of MiB).

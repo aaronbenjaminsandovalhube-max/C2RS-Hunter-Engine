@@ -12,7 +12,7 @@ use c2_core::dhc::Tab;
 use super::draw::{PX, SMALL};
 use super::palette::*;
 use super::prep::PrepHit;
-use super::prep_draw::{PrepGeom, WHITE};
+use super::prep_draw::PrepGeom;
 use super::*;
 
 const HEAD: f32 = 30.0;
@@ -100,9 +100,9 @@ impl Menu {
             let (text_c, price_c) = match (focus, allowed, afford) {
                 (true, _, _) => (INV(), INV()),
                 (_, false, _) => (FAINT(), FAINT()),
-                (_, _, false) => (FAINT(), RED),
+                (_, _, false) => (FAINT(), RED()),
                 _ if picked => (HI(), HI()),
-                _ => (WHITE, MD()),
+                _ => (WHITE(), MD()),
             };
             let right = if allowed {
                 it.price.to_string()
@@ -159,15 +159,15 @@ impl Menu {
             r.0 + 10.0,
             r.1 + 8.0,
             SMALL,
-            WHITE,
+            WHITE(),
             "TOTAL SCORE MULTIPLIER",
         );
         let (colour, note) = if k > 1.0001 {
             (HI(), "BONUS SCORE")
         } else if k < 0.9999 {
-            (AMBER, "REDUCED SCORE")
+            (AMBER(), "REDUCED SCORE")
         } else {
-            (WHITE, "NORMAL SCORE")
+            (WHITE(), "NORMAL SCORE")
         };
         self.text(out, r.0 + 10.0, r.1 + 28.0, PX, colour, &format!("x{k:.2}"));
         let w = self.text_width(SMALL, note);

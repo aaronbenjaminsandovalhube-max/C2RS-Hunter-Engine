@@ -23,6 +23,9 @@ const BALANCE: &str = "balance.toml";
 /// Marker beside the game: the app offers survival (`--offer-survival`),
 /// since it takes no arguments. Read by `c2-android`.
 const SURVIVAL: &str = "offer-survival";
+/// Marker beside the game: the app offers multiplayer (`--offer-multiplayer`),
+/// since it takes no arguments. Read by `c2-android`.
+const MULTIPLAYER: &str = "offer-multiplayer";
 
 /// The package of the app named `name` on the phone: the shared app when
 /// empty, else one of its own (`io.github.c2rs.<name>`), so that instances
@@ -134,12 +137,14 @@ pub fn phone_kit_problem(layers: &[PathBuf]) -> Option<&'static str> {
 
 /// Writes `out`: `c2rs.apk` and `files/` (`game/` from the merged `game`,
 /// with the base's APK marker and Survive waves, and `balance.toml`).
+#[allow(clippy::too_many_arguments)]
 pub fn package(
     game: &Path,
     base: &Path,
     apk: &Path,
     balance: Option<&Path>,
     survival: bool,
+    multiplayer: bool,
     app: &str,
     out: &Path,
 ) -> io::Result<()> {
@@ -163,6 +168,9 @@ pub fn package(
         }
         if survival {
             fs::write(files.join(SURVIVAL), "")?;
+        }
+        if multiplayer {
+            fs::write(files.join(MULTIPLAYER), "")?;
         }
         fs::copy(apk, stage.join(APK))?;
         fs::write(
@@ -219,6 +227,11 @@ pub fn install_steps(adb: &Path, package: &Path, app: &str) -> Vec<Step> {
         shell(format!(": > '{r}/{SURVIVAL}'"))
     } else {
         shell(format!("rm -f '{r}/{SURVIVAL}'"))
+    });
+    steps.push(if package.join("files").join(MULTIPLAYER).is_file() {
+        shell(format!(": > '{r}/{MULTIPLAYER}'"))
+    } else {
+        shell(format!("rm -f '{r}/{MULTIPLAYER}'"))
     });
     steps.push(shell(format!(
         "rm -rf '{r}/game.old' && if [ -d '{r}/game' ]; then mv '{r}/game' '{r}/game.old'; fi \
@@ -366,7 +379,7 @@ mod tests {
         fs::create_dir_all(&base).unwrap();
         fs::write(game.join("HUNTDAT/_RES.TXT"), "synthetic").unwrap();
         // The build's identity (`c2-pc recipe build`) goes with the game.
-        let identity = c2_formats::net::PackIdentity::new(c2_formats::net::Fingerprint([7; 32]));
+        let identity = c2_net::PackIdentity::new(c2_net::Fingerprint([7; 32]));
         c2_mods::fingerprint::write_info(&game, identity.fingerprint).unwrap();
         fs::write(base.join(c2_mods::mobile_base::SOURCE_APK), "sha256:0").unwrap();
         let apk = t.0.join("engine.apk");
@@ -378,12 +391,12 @@ mod tests {
         assert!(validate_base(&game).is_ok(), "a PC game is taken too");
         assert!(validate_base(&base).is_ok());
         assert!(validate_base(&t.0.join("nothing")).is_err());
-        package(&game, &base, &apk, Some(&bal), true, PACKAGE, &out).unwrap();
+        package(&game, &base, &apk, Some(&bal), true, true, PACKAGE, &out).unwrap();
         assert!(out.join(APK).is_file());
         assert!(out.join("files/game/HUNTDAT/_RES.TXT").is_file());
-        let info = out.join("files/game").join(c2_formats::net::INFO_PATH);
+        let info = out.join("files/game").join(c2_net::INFO_PATH);
         assert_eq!(
-            c2_formats::net::PackIdentity::parse(&fs::read_to_string(info).unwrap()),
+            c2_net::PackIdentity::parse(&fs::read_to_string(info).unwrap()),
             Some(identity)
         );
         assert!(out
@@ -392,15 +405,17 @@ mod tests {
             .is_file());
         assert!(out.join("files/balance.toml").is_file());
         assert!(out.join("files/offer-survival").is_file());
+        assert!(out.join("files/offer-multiplayer").is_file());
         // A rebuild replaces it; a folder it did not make is left alone.
-        package(&game, &base, &apk, None, false, PACKAGE, &out).unwrap();
+        package(&game, &base, &apk, None, false, false, PACKAGE, &out).unwrap();
         assert!(!out.join("files/balance.toml").exists());
         assert!(!out.join("files/offer-survival").exists());
-        assert!(package(&game, &base, &apk, None, false, PACKAGE, &game).is_err());
+        assert!(!out.join("files/offer-multiplayer").exists());
+        assert!(package(&game, &base, &apk, None, false, false, PACKAGE, &game).is_err());
         fs::write(&apk, b"ELF").unwrap();
-        assert!(package(&game, &base, &apk, None, false, PACKAGE, &out).is_err());
+        assert!(package(&game, &base, &apk, None, false, false, PACKAGE, &out).is_err());
         let steps = install_steps(Path::new("adb"), &out, PACKAGE);
-        assert_eq!(steps.len(), 6);
+        assert_eq!(steps.len(), 7);
     }
 
     /// A PC game with the UI-only overlay merged over it: the package keeps
@@ -420,7 +435,7 @@ mod tests {
         let out = t.0.join("out/instance");
         assert!(phone_kit_problem(std::slice::from_ref(&base)).is_some());
         assert!(phone_kit_problem(&[base.clone(), game.clone()]).is_none());
-        package(&game, &base, &apk, None, false, PACKAGE, &out).unwrap();
+        package(&game, &base, &apk, None, false, false, PACKAGE, &out).unwrap();
         let shipped = out.join("files/game");
         assert!(has_phone_kit(&shipped));
         assert!(shipped.join(c2_mods::mobile_base::UI_MARKER).is_file());

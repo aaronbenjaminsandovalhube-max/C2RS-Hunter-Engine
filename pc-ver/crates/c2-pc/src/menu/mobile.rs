@@ -1227,6 +1227,11 @@ impl Menu {
                         *v = toggle_next(name, *v);
                         self.offer_animals();
                     }
+                    KitRow::Opt(Opt::GetFromPc) => {
+                        self.store_me();
+                        self.pc.store();
+                        self.open_from_pc = true;
+                    }
                     KitRow::Opt(Opt::ClearTrophies | Opt::Header(_)) => {}
                 }
             }
@@ -1415,6 +1420,7 @@ impl Menu {
                     value(out, toggle_word(n, *f(&mut pc)), PALE);
                 }
                 KitRow::Opt(Opt::Header(n)) => label(out, n),
+                KitRow::Opt(Opt::GetFromPc) => label(out, "Get game from PC"),
                 KitRow::Opt(Opt::ClearTrophies) => {
                     label(out, "Remove unlocked trophies");
                     if self.clear_armed {

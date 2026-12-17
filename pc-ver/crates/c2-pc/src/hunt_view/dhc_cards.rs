@@ -119,7 +119,7 @@ impl HuntView {
         for (i, l) in lines.iter().enumerate() {
             let c = match i {
                 1 => HI(),
-                3 if tranq => AMBER,
+                3 if tranq => AMBER(),
                 _ => MD(),
             };
             let ly = y + (6.0 + 12.0 * i as f32) * scale;

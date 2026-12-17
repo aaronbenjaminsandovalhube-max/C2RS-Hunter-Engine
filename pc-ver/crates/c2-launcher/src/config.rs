@@ -273,6 +273,9 @@ pub struct Config {
     /// (its recipe's `[settings]`; off by default). A game built from the
     /// APK always offers it.
     pub survival: bool,
+    /// Multiplayer enabled for the instance in use (its recipe's
+    /// `[settings] enable_multiplayer`; off by default).
+    pub multiplayer: bool,
     /// The instance in use's survival setup (Game modes > Survival mode;
     /// its recipe's `[settings.rules.survival]`): Modded and Hardcore's wave
     /// source and animals, and whether Hardcore survival is offered. The
@@ -582,6 +585,7 @@ impl Config {
         }
         // Always taken, so one instance's survival never carries to another.
         self.survival = s.offer_survival;
+        self.multiplayer = s.enable_multiplayer;
         self.survival_setup = s.rules.survival;
         self.survival_budget = s.rules.locks.survival_budget.unwrap_or(0);
         self.advanced_dhc_ui = s.rules.advanced_dhc_ui;
@@ -608,6 +612,7 @@ impl Config {
             three_ds_target: self.three_ds.target.arg().into(),
             ice_age_title: Some(self.three_ds.ice_age_title),
             offer_survival: self.survival,
+            enable_multiplayer: self.multiplayer,
             rules: c2_mods::rules::Rules {
                 advanced_dhc_ui: self.advanced_dhc_ui,
                 survival: self.survival_setup,
@@ -737,6 +742,27 @@ mod tests {
         assert!(!toml::to_string(&Settings::default())
             .unwrap()
             .contains("offer_survival"));
+    }
+
+    #[test]
+    fn multiplayer_is_per_instance_and_off_by_default() {
+        let mut c = Config::default();
+        assert!(!c.multiplayer);
+        let on = Settings {
+            enable_multiplayer: true,
+            ..Default::default()
+        };
+        c.apply(&on);
+        assert!(c.multiplayer);
+        assert!(c.settings(&Settings::default()).enable_multiplayer);
+        c.apply(&Settings::default());
+        assert!(!c.multiplayer);
+        assert!(!c.settings(&on).enable_multiplayer);
+        let text = toml::to_string(&on).unwrap();
+        assert!(text.contains("enable_multiplayer = true"));
+        assert!(!toml::to_string(&Settings::default())
+            .unwrap()
+            .contains("enable_multiplayer"));
     }
 
     #[test]

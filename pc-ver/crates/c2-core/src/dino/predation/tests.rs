@@ -219,6 +219,7 @@ fn run(h: &mut Herd, area: &Area, ms: i32, mut until: impl FnMut(&Herd) -> bool)
             dt: 20,
             real_time: t * 20,
             hunter: hv,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,

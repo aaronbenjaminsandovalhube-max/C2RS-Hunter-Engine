@@ -460,7 +460,7 @@ pub fn steps(c: &Cia<'_>) -> Vec<Step> {
     steps.push(crate::console_app::record_step(
         c.elf.clone(),
         c.out.clone(),
-        c2_formats::net::app::AppForm::Cia,
+        c2_net::app::AppForm::Cia,
     ));
     steps
 }

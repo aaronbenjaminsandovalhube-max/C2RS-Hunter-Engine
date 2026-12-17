@@ -27,6 +27,7 @@ fn step(herd: &mut Herd, area: &Area, ms: i32) -> i32 {
             dt: 10,
             real_time: t * 10,
             hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,

@@ -11,6 +11,8 @@ pub struct Manifest {
     pub res: Res,
     pub deps: Deps,
     pub engine: Engine,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiplayer: Option<toml::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -70,6 +72,25 @@ impl Manifest {
     pub fn to_toml(&self) -> String {
         // Serialising plain structs of strings cannot fail.
         toml::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// Parses the optional `[multiplayer]` block using `hnet_mods`'s `mod.toml` naming rules.
+    pub fn multiplayer_block(
+        &self,
+    ) -> (
+        Option<hnet_mods::role::MultiplayerBlock>,
+        Vec<hnet_mods::role::RoleWarning>,
+    ) {
+        match &self.multiplayer {
+            None => (None, Vec::new()),
+            Some(v) => match serde_json::to_value(v) {
+                Ok(json) => hnet_mods::role::MultiplayerBlock::from_value(
+                    &json,
+                    hnet_mods::role::Naming::Toml,
+                ),
+                Err(_) => (None, vec![hnet_mods::role::RoleWarning::NotABlock]),
+            },
+        }
     }
 }
 

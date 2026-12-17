@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 
 use super::{GameEvent, Harm, Hook, Hunt, HuntInput, WeaponState};
 use crate::area::Area;
-use crate::dino::{hunt, Ctx, DinoEvent, PI};
+use crate::dino::{hunt, Ctx, DinoEvent, HunterView, PI};
 use crate::player::PlayerEvent;
 use crate::ship::ShipEvent;
 use c2_formats::car::Car;
@@ -23,11 +23,30 @@ impl Hunt {
         dt: i32,
         out: &mut Vec<GameEvent>,
     ) {
+        self.tick_with_others(area, cars, input, dt, &[], out);
+    }
+
+    /// Advances one tick of `dt` ms with remote hunters visible to the AI.
+    pub fn tick_with_others(
+        &mut self,
+        area: &Area,
+        cars: &[Option<&Car>],
+        input: &HuntInput,
+        dt: i32,
+        others: &[HunterView],
+        out: &mut Vec<GameEvent>,
+    ) {
+        if self.opts.session {
+            self.paused = false;
+            self.opts.dynamic_night = None;
+            self.hooks = None;
+        }
         if !self.queued.is_empty() {
             out.append(&mut self.queued);
         }
-        // The main loop skips processing while paused, unless dead.
-        if self.paused && self.health > 0 {
+        // The main loop skips processing while paused, unless dead (or in a
+        // multiplayer session, which never pauses).
+        if self.paused && self.health > 0 && !self.opts.session {
             return;
         }
         // Hardcore hunt: nothing moves until the zones are picked.
@@ -36,7 +55,7 @@ impl Hunt {
             self.exit_step(dt);
             return;
         }
-        if self.time_stopped && self.free_observer() && self.health > 0 {
+        if self.time_stopped && self.free_observer() && self.health > 0 && !self.opts.session {
             self.stopped_tick(area, input, dt, out);
             return;
         }
@@ -84,6 +103,7 @@ impl Hunt {
             }
             // Kept on the hunter across teleports and respawns.
             self.player.scuba = self.opts.scuba;
+            self.player.session = self.opts.session;
             if !self.fly_step(area, input, dt) {
                 self.player.tick(area, &controls, dt as u32, &mut pev);
             }
@@ -157,6 +177,7 @@ impl Hunt {
             dt,
             real_time: self.real_time,
             hunter: hv,
+            others,
             target: Default::default(),
             struck: None,
             opt_agres: self.opts.opt_agres,

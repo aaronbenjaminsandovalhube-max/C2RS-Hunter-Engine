@@ -143,10 +143,19 @@ pub(crate) struct Scripts {
     pub(crate) lines: Vec<Line>,
 }
 
-/// The base game's id (MOD-FORMAT section 5) and content namespace. The
-/// mobile games are the ones built from an APK (`HUNTDAT/MOBILE`), Ice
-/// Age's too.
+/// The base game's id (MOD-FORMAT section 5) and content namespace.
+/// Reads `game_id` from `from-apk.txt` when present; otherwise falls back to
+/// `HUNTDAT/MOBILE` and `is_ice_age` for legacy builds and PC installs.
 fn game_id(game_dir: &Path) -> (&'static str, &'static str) {
+    if let Some(p) = crate::area_view::find_file(game_dir, c2_mods::mobile_base::SOURCE_APK) {
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            match c2_mods::mobile_base::parse_source_game_id(&text) {
+                Some("iceage-apk") => return ("iceage-apk", "ia"),
+                Some("dinohunter-apk") => return ("dinohunter-apk", "dh"),
+                _ => {}
+            }
+        }
+    }
     let mobile = crate::area_view::find_file(game_dir, "HUNTDAT/MOBILE").is_some();
     match (crate::mods_cli::is_ice_age(game_dir), mobile) {
         (true, true) => ("iceage-apk", "ia"),
@@ -797,6 +806,35 @@ mod tests {
         assert_eq!(game("ia", "mamm.car", false), ("iceage-pc", "iapc"));
         assert_eq!(game("dh", "par2.car", true), ("dinohunter-apk", "dh"));
         assert_eq!(game("iam", "mamm.car", true), ("iceage-apk", "ia"));
+
+        // `from-apk.txt` with `game_id` takes precedence even without `HUNTDAT/MOBILE`.
+        let from_apk_dh = scratch.path().join("from_apk_dh");
+        std::fs::create_dir_all(from_apk_dh.join("HUNTDAT")).unwrap();
+        std::fs::write(
+            from_apk_dh.join(c2_mods::mobile_base::SOURCE_APK),
+            "sha256:00\ngame_id dinohunter-apk\n",
+        )
+        .unwrap();
+        assert_eq!(super::game_id(&from_apk_dh), ("dinohunter-apk", "dh"));
+
+        let from_apk_ia = scratch.path().join("from_apk_ia");
+        std::fs::create_dir_all(from_apk_ia.join("HUNTDAT")).unwrap();
+        std::fs::write(
+            from_apk_ia.join(c2_mods::mobile_base::SOURCE_APK),
+            "sha256:00\ngame_id iceage-apk\n",
+        )
+        .unwrap();
+        assert_eq!(super::game_id(&from_apk_ia), ("iceage-apk", "ia"));
+
+        // Legacy `from-apk.txt` without `game_id` falls back to `HUNTDAT/MOBILE`.
+        let legacy_dh = scratch.path().join("legacy_dh");
+        std::fs::create_dir_all(legacy_dh.join("HUNTDAT/MOBILE")).unwrap();
+        std::fs::write(
+            legacy_dh.join(c2_mods::mobile_base::SOURCE_APK),
+            "sha256:00\n",
+        )
+        .unwrap();
+        assert_eq!(super::game_id(&legacy_dh), ("dinohunter-apk", "dh"));
     }
 
     #[test]

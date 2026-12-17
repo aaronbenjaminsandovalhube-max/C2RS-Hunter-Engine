@@ -10,6 +10,7 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 c2-formats = { path = "crates/c2-formats" }
+c2-net = { path = "crates/c2-net" }
 c2-vfs = { path = "crates/c2-vfs" }
 c2-mods = { path = "crates/c2-mods" }
 c2-core = { path = "crates/c2-core" }
@@ -41,6 +42,10 @@ openxr = "0.23.0"
 ash = "0.38.0"
 # PC VR: the PC's WGSL terrain shader to SPIR-V (the version wgpu uses).
 naga = { version = "31.0.1", features = ["wgsl-in", "spv-out"] }
+# Multiplayer (`c2-multiplayer` / `c2-pc --features multiplayer`): pinned until published on crates.io (v0.12.0 release gate).
+hnet = { git = "https://github.com/The-Herbivores-Project/Herbivores-Net", rev = "1e7266788fd6c50288c9390160f23e0590dfabd2" }
+hnet-proto = { git = "https://github.com/The-Herbivores-Project/Herbivores-Net", rev = "1e7266788fd6c50288c9390160f23e0590dfabd2" }
+hnet-mods = { git = "https://github.com/The-Herbivores-Project/Herbivores-Net", rev = "1e7266788fd6c50288c9390160f23e0590dfabd2" }
 
 # Dev builds keep line tables for backtraces but drop full debug info, which
 # shrinks target/ considerably (docs/DEVELOPMENT.md, Build artifacts).

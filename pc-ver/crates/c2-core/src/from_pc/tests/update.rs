@@ -1,8 +1,8 @@
 //! Replacing the app itself: a power cut after every single write, a console
 //! that will not move a running app, and files that must be refused.
 
-use c2_formats::net::app::{AppForm, STAMP_3DS};
-use c2_formats::net::lan::PackageKind;
+use c2_net::app::{AppForm, STAMP_3DS};
+use c2_net::lan::PackageKind;
 
 use super::*;
 use crate::from_pc::update::swap;

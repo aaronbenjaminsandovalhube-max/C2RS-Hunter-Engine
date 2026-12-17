@@ -10,12 +10,8 @@ use c2_core::dhc::terminal::Terminal;
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
-use super::prep_draw::{points_colour, PrepGeom, BUTTON, BUTTON_HI, WHITE, YELLOW};
+use super::prep_draw::{points_colour, PrepGeom};
 use super::*;
-
-/// The observation probe button's fills.
-const PROBE: [f32; 4] = [0.55, 0.42, 0.08, 1.0];
-const PROBE_HI: [f32; 4] = [0.72, 0.55, 0.12, 1.0];
 
 impl Menu {
     /// The points remaining (orange towards red as the balance is spent),
@@ -41,7 +37,7 @@ impl Menu {
         );
         let k = t.earnings();
         let line = format!("PERMITS -{}   EARNINGS x{k:.2}", t.spent());
-        self.text(out, b.0 + 12.0, b.1 + 32.0, SMALL, WHITE, &line);
+        self.text(out, b.0 + 12.0, b.1 + 32.0, SMALL, WHITE(), &line);
         if let Some(n) = t.notice {
             let room = pg.buttons_left(stage) - b.0 - 24.0;
             self.term_text(
@@ -49,7 +45,7 @@ impl Menu {
                 b.0 + 12.0,
                 b.1 + 52.0,
                 SMALL,
-                AMBER,
+                AMBER(),
                 &format!("! {}", n.text()),
                 room,
             );
@@ -90,7 +86,7 @@ impl Menu {
                 if let Some(n) = pg.side_button(stage) {
                     let hot = inside(self.cursor, n);
                     self.term_box(out, n, if hot { PANEL() } else { BG() }, MD());
-                    let c = if hot { HI() } else { WHITE };
+                    let c = if hot { HI() } else { WHITE() };
                     self.button_label(out, n, "NEXT", key("(ENTER)", "(R)"), c);
                 }
             }
@@ -104,12 +100,12 @@ impl Menu {
                         "BEGIN OBSERVER MODE"
                     };
                     let fill = if inside(self.cursor, p) {
-                        PROBE_HI
+                        PROBE_HI()
                     } else {
-                        PROBE
+                        PROBE()
                     };
-                    self.term_box(out, p, fill, YELLOW);
-                    self.button_label(out, p, label, key("(O)", "(Y)"), WHITE);
+                    self.term_box(out, p, fill, YELLOW());
+                    self.button_label(out, p, label, key("(O)", "(Y)"), WHITE());
                 }
             }
         }
@@ -126,11 +122,11 @@ impl Menu {
     ) {
         let fill = match (ok, inside(self.cursor, b)) {
             (false, _) => PANEL(),
-            (true, true) => BUTTON_HI,
-            (true, false) => BUTTON,
+            (true, true) => BUTTON_HI(),
+            (true, false) => BUTTON(),
         };
-        self.term_box(out, b, fill, if ok { RED } else { LINE() });
-        self.button_label(out, b, label, hint, if ok { WHITE } else { FAINT() });
+        self.term_box(out, b, fill, if ok { RED() } else { LINE() });
+        self.button_label(out, b, label, hint, if ok { WHITE() } else { FAINT() });
     }
 
     /// A button's label, centred; its key under it in parentheses when

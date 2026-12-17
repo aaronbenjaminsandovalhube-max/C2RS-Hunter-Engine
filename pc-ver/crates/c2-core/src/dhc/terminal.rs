@@ -52,6 +52,8 @@ pub enum MainItem {
     HardcoreHunt,
     /// Survival modes, when the platform offers any.
     Survival,
+    /// LAN / online multiplayer, when the platform offers it.
+    Multiplayer,
     Manual,
     Trophy,
     Options,
@@ -68,6 +70,7 @@ impl MainItem {
             MainItem::Hunt => "HUNT SETUP",
             MainItem::HardcoreHunt => "HARDCORE HUNT",
             MainItem::Survival => "SURVIVAL",
+            MainItem::Multiplayer => "MULTIPLAYER",
             MainItem::Manual => "FIELD MANUAL",
             MainItem::Trophy => "TROPHY ROOM",
             MainItem::Options => "SYSTEM OPTIONS",
@@ -126,6 +129,7 @@ pub enum Outcome {
     Deploy(Loadout),
     /// Start survival mode `i` of [`Terminal::survival`].
     Survival(usize),
+    Multiplayer,
     /// Flip the tranquilizer setting (then set [`Terminal::tranq`]).
     ToggleTranq,
     TrophyRoom,
@@ -203,6 +207,8 @@ pub struct Terminal {
     pub hardcore: bool,
     /// The survival modes the platform offers, by label (none: no entry).
     pub survival: Vec<String>,
+    /// Whether the platform offers multiplayer.
+    pub multiplayer: bool,
     /// The limits of a regular hunt, and of a hardcore one (none: the
     /// recipe leaves the hardcore hunt off and the menu has no entry).
     regular_limits: Limits,
@@ -269,6 +275,7 @@ impl Terminal {
             tranq: false,
             hardcore: false,
             survival: Vec::new(),
+            multiplayer: false,
             hardcore_limits: None,
             survival_row: 0,
             observer: false,
@@ -348,6 +355,9 @@ impl Terminal {
         }
         if !self.survival.is_empty() {
             v.push(MainItem::Survival);
+        }
+        if self.multiplayer {
+            v.push(MainItem::Multiplayer);
         }
         v.extend([
             MainItem::Manual,
@@ -487,6 +497,7 @@ impl Terminal {
                 self.survival_row = 0;
                 self.go(Screen::Survival);
             }
+            MainItem::Multiplayer => self.outcome = Some(Outcome::Multiplayer),
             MainItem::Manual if self.specimen_db => self.go(Screen::Specimens),
             MainItem::Manual => self.go(Screen::Manual),
             MainItem::Trophy => self.outcome = Some(Outcome::TrophyRoom),
@@ -845,4 +856,30 @@ pub fn boot_log(cat: &Catalog, rules: &Rules) -> Vec<String> {
     }
     v.push("READY.".into());
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multiplayer_entry_follows_flag_and_sets_outcome() {
+        let mut t = Terminal::new(Catalog::default(), Rules::default(), 0, false);
+        assert!(!t.multiplayer);
+        assert!(!t.main_items().contains(&MainItem::Multiplayer));
+
+        t.multiplayer = true;
+        t.survival = vec!["CLASSIC SURVIVAL".into()];
+        let items = t.main_items();
+        let survival_idx = items.iter().position(|&m| m == MainItem::Survival).unwrap();
+        let mp_idx = items
+            .iter()
+            .position(|&m| m == MainItem::Multiplayer)
+            .unwrap();
+        assert_eq!(mp_idx, survival_idx + 1);
+        assert_eq!(t.main_label(MainItem::Multiplayer), "MULTIPLAYER");
+
+        t.act(Action::Pick(mp_idx));
+        assert_eq!(t.take_outcome(), Some(Outcome::Multiplayer));
+    }
 }

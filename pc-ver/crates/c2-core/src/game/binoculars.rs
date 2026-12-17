@@ -27,7 +27,7 @@ impl Hunt {
             return None;
         }
         let c = self.herd.chars.get(i)?;
-        if c.health == 0 || !self.is_huntable(c) {
+        if c.health == 0 || !(self.is_huntable(c) || self.is_target(c)) {
             return None;
         }
         Some(if self.hostile(c) {

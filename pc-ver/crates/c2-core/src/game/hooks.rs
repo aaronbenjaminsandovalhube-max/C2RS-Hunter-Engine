@@ -115,7 +115,7 @@ pub trait Hooks {
 impl Hunt {
     /// Whether hook `name` is handled.
     pub(super) fn hooked(&self, name: &str) -> bool {
-        self.hooks.as_ref().is_some_and(|h| h.wants(name))
+        !self.opts.session && self.hooks.as_ref().is_some_and(|h| h.wants(name))
     }
 
     /// After the herd's step: the hooks hear of the kills predation
@@ -176,6 +176,9 @@ impl Hunt {
 
     /// Runs `hook`'s handlers; whether they cancelled it.
     pub(super) fn hook(&mut self, area: &Area, hook: &mut Hook) -> bool {
+        if self.opts.session {
+            return false;
+        }
         let Some(mut h) = self.hooks.take() else {
             return false;
         };

@@ -40,7 +40,7 @@ TOP_KEYS = {"recipe", "mods", "overlays", "standalones", "combine", "load_order"
             "resolve", "patches", "variants", "settings", "missions"}
 RECIPE_KEYS = {"id", "name", "version", "schema", "base", "skip"}
 ENTRY_KEYS = {"id", "credit", "url", "folder", "loose", "files", "skip"}
-SETTINGS_KEYS = {"menu", "offer_survival", "mobile_card_layout", "three_ds_target",
+SETTINGS_KEYS = {"menu", "offer_survival", "enable_multiplayer", "mobile_card_layout", "three_ds_target",
                  "ice_age_title", "advanced_dhc_ui", "pictures", "tuning", "balance",
                  "weapon_restrictions", "hands", "rules", "predation", "flee",
                  "behavior", "hunt", "dhc", "world", "species"}

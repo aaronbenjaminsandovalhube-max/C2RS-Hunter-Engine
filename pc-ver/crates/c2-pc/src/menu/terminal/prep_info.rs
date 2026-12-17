@@ -8,7 +8,7 @@ use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
-use super::prep_draw::{PrepGeom, BLUE, WHITE};
+use super::prep_draw::PrepGeom;
 use super::*;
 
 impl Menu {
@@ -42,17 +42,17 @@ impl Menu {
         let col = &self.columns[0];
         let mut y = p.1 + 26.0;
         y += self.term_picture(out, col.pics.get(k).copied().flatten(), (x, y, w, 104.0)) + 8.0;
-        self.term_text(out, x, y, PX, WHITE, &it.name.to_uppercase(), w);
+        self.term_text(out, x, y, PX, WHITE(), &it.name.to_uppercase(), w);
         y += 18.0;
         self.text(out, x, y, SMALL, MD(), &format!("PERMIT {} PTS", it.price));
         y += 16.0;
         let (allowed, afford) = (t.allowed(Tab::Area, h), t.affordable(Tab::Area, h));
         let status = if !allowed {
-            ("RESTRICTED", AMBER)
+            ("RESTRICTED", AMBER())
         } else if h == t.area {
             ("IN YOUR LOADOUT", HI())
         } else if !afford {
-            ("INSUFFICIENT FUNDS", RED)
+            ("INSUFFICIENT FUNDS", RED())
         } else {
             ("AVAILABLE", MD())
         };
@@ -79,8 +79,8 @@ impl Menu {
         let appear = self.specimens.appear.get(k).map_or(&[][..], |a| &a[..]);
         let unknown = t.unknown(appear);
         for (head, tab, colour, all) in [
-            ("DINOSAURS", Tab::Targets, BLUE, "ALL REGULAR SPECIES"),
-            ("WEAPONS", Tab::Arms, WHITE, "ALL WEAPONS"),
+            ("DINOSAURS", Tab::Targets, DINO(), "ALL REGULAR SPECIES"),
+            ("WEAPONS", Tab::Arms, WHITE(), "ALL WEAPONS"),
         ] {
             if y + 30.0 > limit {
                 break;

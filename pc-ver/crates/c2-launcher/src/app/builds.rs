@@ -2,6 +2,45 @@
 use super::*;
 
 impl Launcher {
+    pub(super) fn console_script_mod_blocker(&self) -> Option<String> {
+        let check = |dir: &std::path::Path| {
+            crate::scripts::dir_has_script_mods(dir).then(|| {
+                format!(
+                    "{} contains script mods, which are not supported on 3DS or Wii U",
+                    dir.display()
+                )
+            })
+        };
+        if let Some(r) = self.active_recipe() {
+            return self
+                .recipe_game_with_overlays(r)
+                .iter()
+                .map(PathBuf::as_path)
+                .chain(r.folders.values().map(PathBuf::as_path))
+                .find_map(check);
+        }
+        self.cfg
+            .base
+            .iter()
+            .chain(&self.cfg.overlays)
+            .map(PathBuf::as_path)
+            .find_map(check)
+            .or_else(|| {
+                self.cfg
+                    .enabled_addons()
+                    .iter()
+                    .map(PathBuf::as_path)
+                    .find_map(check)
+            })
+            .or_else(|| {
+                self.cfg
+                    .enabled_standalones()
+                    .iter()
+                    .map(PathBuf::as_path)
+                    .find_map(check)
+            })
+    }
+
     pub(super) fn build_3ds(&mut self) {
         if !self.can_start_operation() {
             return;
@@ -15,6 +54,10 @@ impl Launcher {
     /// Builds the install; `rebuild` first rebuilds the app from source.
     pub(super) fn build_3ds_now(&mut self, rebuild: Option<Step>) {
         if !self.can_start_operation() {
+            return;
+        }
+        if let Some(why) = self.console_script_mod_blocker() {
+            self.ui.note = Some((format!("Cannot build for 3DS: {why}."), theme::red()));
             return;
         }
         let tools = self.cfg.tools.clone();
@@ -156,7 +199,7 @@ impl Launcher {
         steps.push(crate::console_app::record_step(
             app,
             installed,
-            c2_formats::net::app::AppForm::Threedsx,
+            c2_net::app::AppForm::Threedsx,
         ));
         if t.cia {
             let (Some(elf), Some(makerom), Some(bannertool)) = (
@@ -320,6 +363,10 @@ impl Launcher {
 
     pub(super) fn build_wiiu_now(&mut self) {
         if !self.can_start_operation() {
+            return;
+        }
+        if let Some(why) = self.console_script_mod_blocker() {
+            self.ui.note = Some((format!("Cannot build for Wii U: {why}."), theme::red()));
             return;
         }
         let tools = self.cfg.tools.clone();

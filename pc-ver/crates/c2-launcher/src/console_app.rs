@@ -9,7 +9,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use c2_formats::net::app::{find_stamp, parse_version, AppForm, APP_VERSION, MAX_VERSION};
+use c2_net::app::{find_stamp, parse_version, AppForm, APP_VERSION, MAX_VERSION};
 
 use crate::jobs::Step;
 

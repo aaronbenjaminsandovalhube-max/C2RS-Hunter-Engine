@@ -23,7 +23,7 @@ use c2_core::model::PreparedModel;
 use c2_core::sound::SAMPLE_RATE;
 use c2_formats::cooked::{tile, write_pack_sharing, write_texture, TexFormat};
 use c2_formats::limits::{bounded, MAX_SOUND_BYTES};
-use c2_formats::net::PackIdentity;
+use c2_net::PackIdentity;
 use c2_vfs::{MemBackend, Vfs};
 
 mod area_sounds;
@@ -575,10 +575,43 @@ fn has_addons(a: &Args, game: &Path) -> bool {
         })
 }
 
+fn is_script_mod_dir(dir: &Path) -> bool {
+    dir.join("mod.json").is_file() || dir.join("main.lua").is_file()
+}
+
+fn dir_has_script_mods(dir: &Path) -> bool {
+    if is_script_mod_dir(dir) {
+        return true;
+    }
+    let Ok(entries) = std::fs::read_dir(dir.join("scripts")) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let p = e.path();
+        (p.is_dir() && is_script_mod_dir(&p))
+            || (p.is_file()
+                && p.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("lua")))
+    })
+}
+
+fn refuse_script_mods(dir: &Path) -> Result<()> {
+    if dir_has_script_mods(dir) {
+        bail!(
+            "{} contains script mods, which are not supported on 3DS or Wii U",
+            dir.display()
+        );
+    }
+    Ok(())
+}
+
 fn merged_game(a: &Args, game: &Path) -> Result<Vfs> {
     let mut bases: Vec<PathBuf> = std::iter::once(game.to_path_buf())
         .chain(a.overlays.iter().cloned())
         .collect();
+    for dir in bases.iter().chain(&a.mods) {
+        refuse_script_mods(dir)?;
+    }
     if let Some(r) = &a.recipe {
         let (recipe, warnings) = c2_mods::recipe::Recipe::load_checked(r)?;
         for w in warnings {
@@ -638,6 +671,12 @@ fn recipe_pack(
     let game = bases;
     let vanilla = c2_mods::vanilla(game)?;
     let found = c2_mods::recipe::locate(recipe, &a.mods_dirs);
+    for dir in bases
+        .iter()
+        .chain(found.iter().filter_map(|l| l.root.as_ref()))
+    {
+        refuse_script_mods(dir)?;
+    }
     for l in found.iter().filter(|l| !l.complete()) {
         eprintln!(
             "mod '{}': {} missing, {} different — get it from {}",
@@ -1397,11 +1436,10 @@ fn roam_areas<'a>(
         let t = c2_formats::mee::Tables::read(raw, &h);
         let raw_chars = raw.section("characters").map_or(&[][..], |s| &s.blocks);
         for (i, ch) in t.characters.iter().enumerate() {
-            let ai = ch.block.get(&["ai"]).map(c2_formats::res_txt::c_atoi);
             // `menuSlot = -2`: never offered, spawning by its own rules.
             let roams = c2_formats::mee::menu_identity(raw_chars.get(i), &ch.block)
                 == c2_formats::mee::MenuIdentity::Roaming
-                && ai.is_some_and(|a| (10..30).contains(&a));
+                && c2_core::mee::is_roaming_ai(&t, i, &ch.block);
             if roams && (!ch.spawn.is_empty() || !ch.packs.is_empty()) {
                 by_char.entry(i).or_default().push(name);
             }
@@ -2139,5 +2177,35 @@ mod tests {
         assert_eq!(downscale(&px, 2, 2, 1, 1), vec![255, 0, 0, 255]);
         let clear = [0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 255, 0, 0, 0, 0];
         assert_eq!(downscale(&clear, 2, 2, 1, 1)[3], 0);
+    }
+
+    #[test]
+    fn script_mod_instances_are_refused() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("c2-cook-script-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let plain = root.join("plain");
+        let direct = root.join("direct");
+        let nested = root.join("nested");
+        std::fs::create_dir_all(&plain)?;
+        std::fs::create_dir_all(&direct)?;
+        std::fs::create_dir_all(nested.join("scripts/my-mod"))?;
+        std::fs::write(direct.join("main.lua"), "-- lua")?;
+        std::fs::write(nested.join("scripts/my-mod/mod.json"), "{}")?;
+
+        assert!(refuse_script_mods(&plain).is_ok());
+        assert!(refuse_script_mods(&direct).is_err());
+        assert!(refuse_script_mods(&nested).is_err());
+
+        let args = Args {
+            mods: vec![direct],
+            ..Args::default()
+        };
+        let Err(err) = merged_game(&args, &plain) else {
+            panic!("must refuse --mod with main.lua");
+        };
+        assert!(err.to_string().contains("script mods"), "{err}");
+
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 }

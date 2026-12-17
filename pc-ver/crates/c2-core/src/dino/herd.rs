@@ -134,6 +134,23 @@ impl Herd {
         }
     }
 
+    /// Whether a new animal of `ctype` at `p` is far enough from `hunter`
+    /// and every hunter in `others`.
+    pub(crate) fn hunter_clear_all(
+        &self,
+        kind: eco::Spawn,
+        ctype: Option<usize>,
+        p: &[f32; 3],
+        hunter: (f32, f32),
+        others: &[HunterView],
+    ) -> bool {
+        self.hunter_clear(kind, ctype, p, hunter)
+            && (others.is_empty()
+                || others
+                    .iter()
+                    .all(|h| self.hunter_clear(kind, ctype, p, (h.x, h.z))))
+    }
+
     /// The time of day changed (dynamic time): the ecosystem's rules for
     /// it are in force from now on.
     pub fn set_eco_time(&mut self, time: crate::area::TimeOfDay) {
@@ -185,7 +202,7 @@ impl Herd {
             h.begin(&self.chars, base_dt);
         }
         if let Some(e) = &mut self.eco {
-            e.set_view(hunter, ctx.render_r);
+            e.set_views(hunter, ctx.others, ctx.render_r);
         }
         ctx.eco = self.eco.as_ref().map(|e| e.rules.clone());
         for p in &mut self.packs {
@@ -197,17 +214,24 @@ impl Herd {
             self.respawn_kills(ctx);
         }
         if let Some(h) = self.herding.as_deref_mut() {
-            h.think(
+            h.think_with_others(
                 &mut self.chars,
                 self.predation.as_deref_mut(),
                 hunter,
+                ctx.others,
                 self.flee.as_deref(),
                 self.awareness.is_some(),
                 base_dt,
             );
         }
         if let Some(t) = self.trust.as_deref_mut() {
-            t.think(&mut self.chars, hunter, self.herding.as_deref(), base_dt);
+            t.think_with_others(
+                &mut self.chars,
+                hunter,
+                ctx.others,
+                self.herding.as_deref(),
+                base_dt,
+            );
         }
         for i in 0..self.chars.len() {
             // A puppet is posed from outside: nothing of the AI, not even
@@ -215,6 +239,7 @@ impl Herd {
             if self.chars[i].puppet {
                 continue;
             }
+            let hunter = ctx.nearest_hunter(self.chars[i].pos[0], self.chars[i].pos[2]);
             ctx.dt = base_dt;
             ctx.run_k = base_run_k;
             self.chars[i].predation.tick(base_dt);

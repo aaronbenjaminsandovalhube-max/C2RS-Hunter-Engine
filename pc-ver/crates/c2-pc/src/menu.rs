@@ -40,6 +40,8 @@ mod load;
 mod load_lists;
 mod main_menu;
 mod mobile;
+#[cfg(feature = "multiplayer")]
+mod multiplayer;
 mod option_scroll;
 mod options;
 mod parity;
@@ -83,6 +85,9 @@ enum Screen {
     /// The DinoHunt Corp terminal (`terminal`), standing in for the main
     /// menu and hunt setup when its option is on.
     Terminal,
+    /// Multiplayer host, join, LAN discovery, and lobby (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    Multiplayer,
 }
 
 /// Hunt setup choices.
@@ -268,6 +273,8 @@ pub struct Menu {
     /// (0 maps, 1 animals, 2 weapons and gear).
     mobile: Option<mobile::Art>,
     mobile_page: usize,
+    #[cfg(feature = "multiplayer")]
+    mp: multiplayer::MpState,
     /// The current sheet of each mobile selection page.
     comb_page: [usize; 3],
     mobile_card_layout: bool,
@@ -302,6 +309,7 @@ pub struct Menu {
     /// the options screen, which never writes the save and, leaving, sets
     /// `settings_done` instead of going to the main menu.
     settings_only: bool,
+    open_from_pc: bool,
     settings_done: bool,
     /// Script mods' sounds in the menus: an output made when the first
     /// comes (the menus play nothing else).
@@ -317,6 +325,11 @@ pub static MENU_ART: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// switch). The instance's `survival` rule and a game built from the
 /// mobile APK offer it too; otherwise the menus never show it.
 pub static OFFER_SURVIVAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Multiplayer offered on the main menu (`--offer-multiplayer` /
+/// `--no-multiplayer`). Unset defaults to offered when compiled with the
+/// `multiplayer` feature.
+pub static OFFER_MULTIPLAYER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 /// The experimental mobile layout of the hunt setup (`--mobile-menu`).
 pub static MOBILE_MENU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -373,6 +386,11 @@ impl Menu {
             "register" => Screen::Register,
             "loading" => Screen::Loading,
             "quit" => Screen::Quit,
+            #[cfg(feature = "multiplayer")]
+            "multiplayer" => {
+                self.open_multiplayer();
+                Screen::Multiplayer
+            }
             // The terminal, on for this run only (not stored).
             "terminal"
             | "terminal-hunt"

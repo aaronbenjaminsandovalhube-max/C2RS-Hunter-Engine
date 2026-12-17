@@ -44,7 +44,7 @@ impl Menu {
             self.term_box(out, r, PANEL(), if hover { HI() } else { LINE() });
             for (line, dy, c) in [
                 (label, 8.0, LO()),
-                (value, 31.0, if on { AMBER } else { MD() }),
+                (value, 31.0, if on { AMBER() } else { MD() }),
             ] {
                 let w = self.text_width(PX, line).min(r.2 - 4.0);
                 self.term_text(out, r.0 + (r.2 - w) / 2.0, r.1 + dy, PX, c, line, r.2 - 4.0);
@@ -80,14 +80,14 @@ impl Menu {
         let y = d.1 + d.3 + 8.0;
         let left = t.remaining();
         let line = format!("BALANCE {left} OF {}", t.score);
-        let c = if left < 0 { RED } else { MD() };
+        let c = if left < 0 { RED() } else { MD() };
         self.term_text(out, x, y, PX, c, &line, w);
         let (line, c) = match t.notice {
-            Some(n) => (format!("! {}", n.text()), AMBER),
+            Some(n) => (format!("! {}", n.text()), AMBER()),
             None => {
                 let k = t.earnings();
                 let hard = if t.hardcore { "HARDCORE  " } else { "" };
-                let c = if k < 1.0 || t.hardcore { AMBER } else { MD() };
+                let c = if k < 1.0 || t.hardcore { AMBER() } else { MD() };
                 (format!("{hard}EARNINGS x{k:.2}"), c)
             }
         };

@@ -37,10 +37,10 @@ impl Hunt {
     /// the hunter (nothing holds them up); Classic's hunter stands on the
     /// ravine's spot with its view, the weapon in hand.
     ///
-    /// Refused (nothing changes) while puppets exist: the wildlife purge
-    /// would remove another machine's animals (P8 adds a session flag).
+    /// Refused (nothing changes) in session mode or while puppets exist: the
+    /// wildlife purge would remove another machine's animals.
     pub fn start_survival(&mut self, area: &Area, mut opts: SurvivalOptions) {
-        if self.herd.has_puppets() {
+        if self.opts.session || self.herd.has_puppets() {
             return;
         }
         opts.arena = opts.arena.fitted(area);

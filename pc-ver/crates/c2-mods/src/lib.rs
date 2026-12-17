@@ -29,6 +29,7 @@ pub mod mission;
 pub mod mobile;
 mod mobile_anims;
 pub mod mobile_base;
+pub mod net_mods;
 pub mod pack;
 pub mod patch;
 pub mod predation;
@@ -51,6 +52,7 @@ pub mod world;
 
 use std::path::PathBuf;
 
+pub use hnet_mods;
 pub use manifest::Manifest;
 pub use pack::{
     build, build_with, expand_addons, load_mod, materialize, vanilla, BuildOptions, ModSource, Pack,

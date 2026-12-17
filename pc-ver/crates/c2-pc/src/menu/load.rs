@@ -207,6 +207,9 @@ impl Menu {
             crt: None,
             crt_frame: Default::default(),
             settings_only: false,
+            open_from_pc: false,
+            #[cfg(feature = "multiplayer")]
+            mp: super::multiplayer::MpState::default(),
             settings_done: false,
             hud,
             game_dir,

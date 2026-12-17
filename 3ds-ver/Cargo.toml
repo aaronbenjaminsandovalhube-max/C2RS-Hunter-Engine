@@ -15,6 +15,7 @@ license = "MIT"
 
 [workspace.dependencies]
 c2-formats = { path = "../pc-ver/crates/c2-formats" }
+c2-net = { path = "../pc-ver/crates/c2-net" }
 c2-vfs = { path = "../pc-ver/crates/c2-vfs" }
 c2-mods = { path = "../pc-ver/crates/c2-mods" }
 c2-core = { path = "../pc-ver/crates/c2-core" }

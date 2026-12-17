@@ -1,0 +1,628 @@
+{
+  "format": "hnet-dump",
+  "version": 1,
+  "recording": "hunters.hnrec",
+  "species": {
+    "dh:parasaurolophus": {"clips": [2000, 1000, 700, 1500, 1200, 3000], "sounds": 0},
+    "dh:velociraptor": {"clips": [1500, 800, 600, 1100, 900, 1300, 2500, 3000], "sounds": 0},
+    "dh:dimorphodon": {"clips": [1200, 1600, 900, 1100], "sounds": 0}
+  },
+  "figure": [2500, 733, 800, 2933, 1000, 1500, 3333, 1500, 2500, 2000, 300, 1500, 500, 500, 2500, 3000, 1500, 33],
+  "frames": [
+    {"t": 637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 360, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 0, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 37, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 137, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 237, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 337, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 437, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129572, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 537, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129573.4766, 5376, -131772], "yaw": 90, "clip": "idle", "clip_time": 637, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129591.3984, 5376, -131772], "yaw": 90, "clip": "walk", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129611.3984, 5376, -131772], "yaw": 90, "clip": "walk", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129631.3984, 5376, -131772], "yaw": 90, "clip": "walk", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129654.3594, 5376, -131772], "yaw": 90, "clip": "walk", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129710.2031, 5376, -131772], "yaw": 90, "clip": "run", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129770.2031, 5376, -131772], "yaw": 90, "clip": "run", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129830.2031, 5385.5498, -131772], "yaw": 90, "clip": "run", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129885.7578, 5399.4399, -131772], "yaw": 90, "clip": "run", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "aim", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "aim", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "aim", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "aim", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "crouch_idle", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "crouch_idle", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892, 5401, -131772], "yaw": 90, "clip": "crouch_idle", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129892.875, 5401.1851, -131772], "yaw": 90, "clip": "crouch_idle", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129903.625, 5403.8599, -131772], "yaw": 90, "clip": "crouch_walk", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129915.625, 5406.8599, -131772], "yaw": 90, "clip": "crouch_walk", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129927.625, 5409.8599, -131772], "yaw": 90, "clip": "crouch_walk", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129940.2266, 5472.2451, -131772], "yaw": 90, "clip": "crouch_walk", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129959.3984, 5497.8501, -131772], "yaw": 90, "clip": "fall", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129979.3984, 5502.8501, -131772], "yaw": 90, "clip": "fall", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [129999.3984, 5507.8501, -131772], "yaw": 90, "clip": "fall", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130019.0312, 5290.7573, -131772], "yaw": 90, "clip": "fall", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130034.5469, 5216.6377, -131772], "yaw": 90, "clip": "swim", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130049.5469, 5219.7402, -131772], "yaw": 90, "clip": "swim", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130064.5469, 5220, -131772], "yaw": 90, "clip": "swim", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130078.4375, 5220, -131772], "yaw": 90, "clip": "swim", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130080, 5220, -131772], "yaw": 90, "clip": "swim_idle", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130080, 5220, -131772], "yaw": 90, "clip": "swim_idle", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130080, 5220, -131772], "yaw": 90, "clip": "swim_idle", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130081.1094, 4938.7998, -131772], "yaw": 90, "clip": "swim_idle", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130094.5469, 4840, -131772], "yaw": 90, "clip": "dive", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130109.5469, 4840, -131772], "yaw": 90, "clip": "dive", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130124.5469, 4840, -131772], "yaw": 90, "clip": "dive", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130134, 4840, -131772], "yaw": 90, "clip": "dive", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "reload", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "reload", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "reload", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "reload", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "draw", "clip_time": 87, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "draw", "clip_time": 187, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "draw", "clip_time": 287, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "draw", "clip_time": 387, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "holster", "clip_time": 87, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "holster", "clip_time": 187, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "holster", "clip_time": 287, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "holster", "clip_time": 387, "weapon": "dh:shotgun"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "idle", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "idle", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "idle", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "idle", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "call", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "call", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "call", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "call", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "binoculars", "clip_time": 87, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "binoculars", "clip_time": 187, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "binoculars", "clip_time": 287, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "binoculars", "clip_time": 387, "weapon": null}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1197, "life": 0, "health": 255}],
+     "hunters": [],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1297, "life": 0, "health": 255}],
+     "hunters": [],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1397, "life": 0, "health": 255}],
+     "hunters": [],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "idle", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "shoot", "clip_time": 97, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130140, 5440, -131772], "yaw": 90, "clip": "shoot", "clip_time": 197, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130142.2188, 5440, -131772], "yaw": 90, "clip": "shoot", "clip_time": 297, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130169.1016, 5440, -131772], "yaw": 90, "clip": "walk", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130199.1016, 5440, -131772], "yaw": 90, "clip": "walk", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130229.1016, 5440, -131772], "yaw": 90, "clip": "walk", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130256.8828, 5440, -131772], "yaw": 90, "clip": "walk", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 87, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 487, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 587, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 687, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 787, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 887, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 987, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 1087, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 1187, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 1287, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 9937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 1387, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "die", "clip_time": 1487, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "dead", "clip_time": 21, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "dead", "clip_time": 22, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "dead", "clip_time": 23, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "dead", "clip_time": 24, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 10537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131672, 5782, -130472], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130260, 5440, -131772], "yaw": 90, "clip": "dead", "clip_time": 25, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}}
+  ],
+  "sounds": [
+    {"time": 2340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131672, 5782, -130472]},
+    {"time": 4340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131672, 5782, -130472]},
+    {"time": 4940, "kind": "action", "source": "hunter 0", "sound": "reload", "pos": [130134, 4840, -131772]},
+    {"time": 5340, "kind": "action", "source": "hunter 0", "sound": "draw", "pos": [130140, 5440, -131772]},
+    {"time": 5740, "kind": "action", "source": "hunter 0", "sound": "holster", "pos": [130140, 5440, -131772]},
+    {"time": 6340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131672, 5782, -130472]},
+    {"time": 6540, "kind": "call", "source": "hunter 0", "sound": "dh:parasaurolophus 1", "pos": [130140, 5440, -131772]},
+    {"time": 6940, "kind": "action", "source": "hunter 0", "sound": "binocularsup", "pos": [130140, 5440, -131772]},
+    {"time": 7340, "kind": "action", "source": "hunter 0", "sound": "binocularsdown", "pos": [130140, 5440, -131772]},
+    {"time": 7840, "kind": "impact", "source": "hunter 0", "sound": "ground", "pos": [131072, 5568, -131772]},
+    {"time": 7840, "kind": "shot", "source": "hunter 0", "sound": "dh:rifle", "pos": [130140, 5600, -131772]},
+    {"time": 8140, "kind": "action", "source": "hunter 0", "sound": "jump", "pos": [130140, 5440, -131772]},
+    {"time": 8340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131672, 5782, -130472]},
+    {"time": 8540, "kind": "death", "source": "hunter 0", "sound": "", "pos": [130260, 5440, -131772]},
+    {"time": 10340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131672, 5782, -130472]}
+  ],
+  "trophies": [
+  ]
+}

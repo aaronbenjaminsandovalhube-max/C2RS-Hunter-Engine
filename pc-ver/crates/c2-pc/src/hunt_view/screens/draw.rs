@@ -200,14 +200,14 @@ impl HuntView {
             let x = lay.panel.0 + lay.panel.2 - 16.0 * k - self.hud.label_width(size, text.status);
             out.extend(
                 self.hud
-                    .label(x, lay.panel.1 + 12.0 * k, size, AMBER, text.status),
+                    .label(x, lay.panel.1 + 12.0 * k, size, AMBER(), text.status),
             );
         }
         self.fill(lay.at(12.0, 28.0, width - 24.0, 1.0), LINE(), out);
         match d.page() {
             Page::Menu => {
                 let at = (20.0, 38.0);
-                self.panel_text(&lay, at, 11.0, width - 40.0, AMBER, text.status, out);
+                self.panel_text(&lay, at, 11.0, width - 40.0, AMBER(), text.status, out);
                 for (i, line) in text.lines.iter().enumerate() {
                     let y = 56.0 + 18.0 * i as f32;
                     self.panel_text(&lay, (20.0, y), 13.0, width - 40.0, MD(), line, out);
@@ -215,14 +215,14 @@ impl HuntView {
             }
             Page::Recap { summary, .. } => {
                 let colour = if summary.ending == Ending::Died {
-                    RED
+                    RED()
                 } else {
                     HI()
                 };
                 self.draw_recap(&lay, &summary.recap(), colour, out);
             }
             _ => {
-                self.centred(&lay, 46.0, 20.0, AMBER, text.title, out);
+                self.centred(&lay, 46.0, 20.0, AMBER(), text.title, out);
                 let size = 13.0 * k;
                 let lines = text
                     .lines
@@ -275,7 +275,7 @@ impl HuntView {
             // say the same without it.
             if let Some(line) = summary.recap().vitals {
                 let alpha = if d.blink_bright() { 1.0 } else { DIM };
-                let c = [AMBER[0], AMBER[1], AMBER[2], alpha];
+                let c = [AMBER()[0], AMBER()[1], AMBER()[2], alpha];
                 self.centred(&lay, bottom - 40.0, 12.0, c, line, out);
             }
         }
@@ -300,7 +300,7 @@ impl HuntView {
         let first = self.flow.screens.dialog().map_or(0, |d| d.first_row(ROWS));
         let n = recap.rows.len();
         if let Some(heading) = recap.heading {
-            self.panel_text(lay, (ANIMAL.0, 104.0), 11.0, 300.0, AMBER, heading, out);
+            self.panel_text(lay, (ANIMAL.0, 104.0), 11.0, 300.0, AMBER(), heading, out);
         } else if n > 0 {
             let mut columns = vec![(ANIMAL, "ANIMAL"), (WEAPON, "WEAPON"), (RANGE, "RANGE")];
             if recap.trophies {
@@ -359,7 +359,7 @@ impl HuntView {
         self.panel_text(lay, (ANIMAL.0, y), 12.0, ANIMAL.1, HI(), &name, out);
         if !tags.is_empty() {
             let at = (ANIMAL.0 + name_w + 6.0, y + 2.0);
-            self.panel_text(lay, at, 10.0, tag_w, AMBER, &tags, out);
+            self.panel_text(lay, at, 10.0, tag_w, AMBER(), &tags, out);
         }
         for ((x, w), t) in [
             (WEAPON, &row.weapon),

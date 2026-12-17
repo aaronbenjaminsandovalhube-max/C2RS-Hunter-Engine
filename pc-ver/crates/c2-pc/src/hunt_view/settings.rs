@@ -105,6 +105,7 @@ impl HuntView {
         o.teleport = fresh.teleport;
         o.map_holsters = fresh.map_holsters;
         o.rifle_sway = crate::instance_rules::sways(self.kit.is_some(), &pc);
+        o.apply_session_rules();
         self.map_heading = pc.map_heading != 0;
         self.map_mobile = pc.map_mobile != 0 || self.kit.is_some();
         load::fit_view(&mut self.view, &self.hunt, &self.setup);

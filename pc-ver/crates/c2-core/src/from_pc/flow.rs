@@ -3,9 +3,9 @@
 
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
-use c2_formats::net::lan::pake::RANDOM_LEN;
-use c2_formats::net::lan::{Client, ErrorCode, Nonce, PackageKind, CODE_LEN, MAX_REPLY};
-use c2_formats::net::PROTOCOL_VERSION;
+use c2_net::lan::pake::RANDOM_LEN;
+use c2_net::lan::{Client, ErrorCode, Nonce, PackageKind, CODE_LEN, MAX_REPLY};
+use c2_net::PROTOCOL_VERSION;
 
 use super::pairing::{Address, Pairing};
 use super::remote::{self, mb, Build, Credentials, Fail, MAX_FILES};

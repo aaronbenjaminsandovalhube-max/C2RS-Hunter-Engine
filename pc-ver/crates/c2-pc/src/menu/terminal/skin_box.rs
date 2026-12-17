@@ -184,7 +184,7 @@ impl Menu {
                 }
             };
             let line = match (focus == Some(i), shown) {
-                (true, _) => AMBER,
+                (true, _) => AMBER(),
                 (_, true) => HI(),
                 _ => LINE(),
             };

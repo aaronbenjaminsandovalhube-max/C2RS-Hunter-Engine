@@ -15,7 +15,7 @@ use c2_core::dhc::{Group, Tab};
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
-use super::prep_draw::{world_colour, PrepGeom, BLUE, WHITE};
+use super::prep_draw::{world_colour, PrepGeom};
 use super::*;
 
 /// The globe's tilt towards the viewer (radians) and its spin (radians a
@@ -321,7 +321,7 @@ impl Menu {
                 tx,
                 y + (row - 6.0) / 2.0 - 7.0,
                 SMALL,
-                WHITE,
+                WHITE(),
                 name,
                 w - thumb_w - 8.0,
             );
@@ -359,7 +359,7 @@ impl Menu {
         t: &c2_core::dhc::terminal::Terminal,
         g: &Group,
     ) -> Vec<(String, [f32; 4])> {
-        [(Tab::Targets, BLUE), (Tab::Arms, WHITE)]
+        [(Tab::Targets, DINO()), (Tab::Arms, WHITE())]
             .into_iter()
             .flat_map(|(tab, c)| {
                 t.rules

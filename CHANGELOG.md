@@ -11,6 +11,8 @@
 - Launcher: each instance box shows a darkened picture from its own base game and add-ons, picked automatically or
   chosen in Options > Picture...
 - VR: hold real 3D guns in the hunt. The grip draws the gun into your hand, the trigger fires from its muzzle, the off-hand trigger switches guns, and shots buzz the controller. Guns that are only pictures (scopes and similar) are dimmed in the setup with the reason, so mods with both kinds work. The crossbow, which has no hands in its model, is held whole. `c2-vr play --left-handed` swaps the hands.
+- PC: a DHC OS theme API. `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's
+  Advanced page edits them beside a live viewer of the main menu and the dinosaur and map carousels.
 
 ### Changed
 

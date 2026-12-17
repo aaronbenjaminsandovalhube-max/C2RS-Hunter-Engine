@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use c2_formats::net::Fingerprint;
 use c2_mods::fingerprint::Files;
 use c2_mods::{build, load_mod, materialize, vanilla};
+use c2_net::Fingerprint;
 
 /// The base game folder (`--base`, or `play`'s game folder) and the
 /// `--overlay` folders copied over it.
@@ -129,6 +129,7 @@ pub fn build_combined(
     // goes by it), with its Survive waves (the 3DS cook takes them).
     for name in [
         c2_mods::mobile_base::SOURCE_APK,
+        c2_mods::mobile_base::CLIP_MAPS,
         c2_mods::mobile::MOBILE_SURVIVAL,
     ] {
         if let Some(src) = bases.first().map(|b| b.join(name)).filter(|p| p.is_file()) {

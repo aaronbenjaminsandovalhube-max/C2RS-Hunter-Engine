@@ -12,13 +12,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use c2_formats::net::PackIdentity;
+use c2_net::PackIdentity;
 use c2_vfs::Vfs;
 
 /// What the app's menus need to know without resolving the rules for
 /// every area (`c2-3ds`'s `PackInfo`).
 pub struct Info<'a> {
-    /// The protocol version and content fingerprint (`c2_formats::net`).
+    /// The protocol version and content fingerprint (`c2_net`).
     pub identity: PackIdentity,
     /// The game's name, for the app's title screen.
     pub name: &'a str,
@@ -93,7 +93,7 @@ mod tests {
         let mut roams = BTreeMap::new();
         roams.insert(31, vec!["AREA2"]);
         let i = Info {
-            identity: PackIdentity::new(c2_formats::net::Fingerprint([0xab; 32])),
+            identity: PackIdentity::new(c2_net::Fingerprint([0xab; 32])),
             name: "Carnivores 2",
             areas: &areas,
             snow: vec!["AREA2"],

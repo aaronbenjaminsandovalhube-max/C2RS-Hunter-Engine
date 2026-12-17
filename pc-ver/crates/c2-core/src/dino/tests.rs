@@ -341,6 +341,7 @@ pub(super) fn run(herd: &mut Herd, area: &Area, hunter: HunterView, ms: i32) -> 
             dt: 10,
             real_time: t * 10,
             hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,
@@ -806,4 +807,179 @@ fn mee_placement_has_no_128_character_cap() {
         (0..N).collect::<Vec<_>>(),
         "the map skin joins on area 2"
     );
+}
+
+fn run_with_others(
+    herd: &mut Herd,
+    area: &Area,
+    hunter: HunterView,
+    others: &[HunterView],
+    ms: i32,
+) -> Vec<DinoEvent> {
+    let mut rng = MsRand::new(3);
+    let mut events = Vec::new();
+    for t in 0..ms / 10 {
+        let mut ctx = Ctx {
+            area,
+            rng: &mut rng,
+            dt: 10,
+            real_time: t * 10,
+            hunter,
+            others,
+            target: Default::default(),
+            struck: None,
+            opt_agres: 128,
+            tranq: false,
+            view_r: 74,
+            render_r: 74,
+            run_k: 1.0,
+            flee: None,
+            eco: None,
+            events: &mut events,
+        };
+        herd.step(&mut ctx);
+    }
+    events
+}
+
+#[test]
+fn parasaurolophus_flees_closer_hunter_in_others() {
+    let area = Area::flat(10);
+    let far_hunter = HunterView {
+        x: 100.0 * 256.0,
+        z: 100.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let close_other = HunterView {
+        x: 512.0 * 256.0,
+        z: 512.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let third_other = HunterView {
+        x: 700.0 * 256.0,
+        z: 700.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let start = [close_other.x + 800.0, 0.0, close_other.z];
+
+    // Single-player (`others: &[]`) with only the far hunter stays calm.
+    let mut sp_herd = herd_with(&area, ai::PARA, 6, start);
+    run_with_others(&mut sp_herd, &area, far_hunter, &[], 5000);
+    assert_eq!(sp_herd.chars[0].state, 0, "far hunter alone does not alarm");
+
+    // With `others`, it flees the closer hunter in `others`.
+    let mut mp_herd = herd_with(&area, ai::PARA, 6, start);
+    let d0 = dist(&mp_herd.chars[0], &close_other);
+    run_with_others(
+        &mut mp_herd,
+        &area,
+        far_hunter,
+        &[third_other, close_other],
+        5000,
+    );
+    let c = &mp_herd.chars[0];
+    assert_eq!(c.state, 1, "alarmed by closer hunter in others");
+    assert!(
+        dist(c, &close_other) > d0 + 2000.0,
+        "ran from {d0} to {}",
+        dist(c, &close_other)
+    );
+}
+
+#[test]
+fn hunting_trex_targets_and_kills_closer_hunter_in_others() {
+    let area = Area::flat(10);
+    let far_hunter = HunterView {
+        x: 100.0 * 256.0,
+        z: 100.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let close_other = HunterView {
+        x: 512.0 * 256.0,
+        z: 512.0 * 256.0,
+        y: 640.0,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    };
+    let mut herd = herd_with(
+        &area,
+        ai::TREX,
+        11,
+        [close_other.x + 3000.0, 0.0, close_other.z],
+    );
+    herd.chars[0].state = 1;
+    let events = run_with_others(&mut herd, &area, far_hunter, &[close_other], 10_000);
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            DinoEvent::KillHunter {
+                kind: hunt::KILL,
+                ..
+            }
+        )),
+        "expected kill on closer hunter in others, got {events:?}"
+    );
+}
+
+#[test]
+fn place_with_others_avoids_all_hunters() {
+    let area = Area::flat(10);
+    let sp_species = (0..17).map(|_| species(ai::PARA, 10)).collect::<Vec<_>>();
+    let opts = PlaceOptions {
+        density: 128,
+        opt_agres: 128,
+        targets: Default::default(),
+        max_ambient: Some(0),
+    };
+    let h1 = (512.0 * 256.0, 512.0 * 256.0);
+    let h2 = (540.0 * 256.0, 540.0 * 256.0);
+
+    // `place` and `place_with_others(..., &[], ...)` produce identical positions.
+    let mut h_sp = Herd {
+        species: sp_species.clone(),
+        ..Default::default()
+    };
+    h_sp.place(&area, h1, &mut MsRand::new(42), opts);
+    let mut h_empty = Herd {
+        species: sp_species.clone(),
+        ..Default::default()
+    };
+    h_empty.place_with_others(&area, h1, &[], &mut MsRand::new(42), opts);
+    assert_eq!(h_sp.chars.len(), h_empty.chars.len());
+    for (a, b) in h_sp.chars.iter().zip(h_empty.chars.iter()) {
+        assert_eq!(a.pos, b.pos);
+    }
+
+    // With `others = &[h2]`, every main-population animal is clear of both h1 and h2.
+    let mut h_mp = Herd {
+        species: sp_species,
+        ..Default::default()
+    };
+    h_mp.place_with_others(&area, h1, &[h2], &mut MsRand::new(42), opts);
+    assert!(!h_mp.chars.is_empty());
+    for c in &h_mp.chars {
+        assert!(
+            super::eco::original_distance(c.pos[0] - h1.0, c.pos[2] - h1.1),
+            "too close to h1: {:?}",
+            c.pos
+        );
+        assert!(
+            super::eco::original_distance(c.pos[0] - h2.0, c.pos[2] - h2.1),
+            "too close to h2: {:?}",
+            c.pos
+        );
+    }
 }

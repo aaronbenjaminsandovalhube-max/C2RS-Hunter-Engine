@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use c2_formats::net::{PackIdentity, INFO_PATH};
+use c2_net::{PackIdentity, INFO_PATH};
 
 use crate::mods_cli::build_recipe;
 
@@ -42,7 +42,7 @@ fn the_pc_and_android_builds_have_the_pinned_fingerprint() {
     let pc = s.0.join("pc");
     let plain = build(&f, std::slice::from_ref(&f.game), None, &pc);
     assert_eq!(plain.fingerprint.to_string(), EXPECTED);
-    assert_eq!(plain.protocol, c2_formats::net::PROTOCOL_VERSION);
+    assert_eq!(plain.protocol, c2_net::PROTOCOL_VERSION);
     // The built folder read back, as `c2-cook` reads a combined instance's.
     assert_eq!(computed(&pc), EXPECTED);
     // The recipe's spawn group is part of it.

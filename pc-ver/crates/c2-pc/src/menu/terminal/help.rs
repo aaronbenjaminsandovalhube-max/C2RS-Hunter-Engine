@@ -121,7 +121,7 @@ mod tests {
                 | Opt::Toggle(n, _, _)
                 | Opt::PcSlider(n, _)
                 | Opt::PcToggle(n, _) => n,
-                Opt::Header(_) | Opt::ClearTrophies => continue,
+                Opt::Header(_) | Opt::ClearTrophies | Opt::GetFromPc => continue,
             };
             assert!(!option_help(name).is_empty(), "{name}");
         }

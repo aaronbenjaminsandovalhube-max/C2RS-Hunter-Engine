@@ -330,7 +330,7 @@ impl Menu {
         for &(i, r) in &shown {
             let y = self.row_text_y(r, SMALL, 2.0);
             match &lines[i] {
-                Line::Head(h) => self.text(out, x, y, SMALL, AMBER, h),
+                Line::Head(h) => self.text(out, x, y, SMALL, AMBER(), h),
                 Line::Fact(label, value) => {
                     self.text(out, x + 8.0, y, SMALL, LO(), label);
                     self.term_text(out, x + value_x, y, SMALL, MD(), value, w - value_x);

@@ -36,6 +36,7 @@ name = "c2-core"
 version = "0.11.0"
 dependencies = [
  "c2-formats",
+ "c2-net",
  "c2-vfs",
  "libm",
 ]
@@ -44,11 +45,17 @@ dependencies = [
 name = "c2-formats"
 version = "0.11.0"
 dependencies = [
- "curve25519-dalek",
  "libm",
+ "thiserror",
+]
+
+[[package]]
+name = "c2-net"
+version = "0.11.0"
+dependencies = [
+ "curve25519-dalek",
  "sha2",
  "subtle",
- "thiserror",
 ]
 
 [[package]]
@@ -66,6 +73,7 @@ dependencies = [
  "ab_glyph",
  "c2-core",
  "c2-formats",
+ "c2-net",
  "c2-vfs",
  "font8x8",
  "libm",

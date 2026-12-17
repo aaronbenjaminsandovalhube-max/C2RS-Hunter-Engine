@@ -402,9 +402,9 @@ impl Menu {
         let hover = on && inside(self.cursor, r);
         let (fill, line, tc) = match (on, hover, danger) {
             (false, _, _) => (PANEL(), LINE(), FAINT()),
-            (true, true, true) => (RED, RED, INV()),
+            (true, true, true) => (RED(), RED(), INV()),
             (true, true, false) => (HI(), HI(), INV()),
-            (true, false, true) => (PANEL(), RED, RED),
+            (true, false, true) => (PANEL(), RED(), RED()),
             (true, false, false) => (MD(), HI(), INV()),
         };
         self.term_box(out, r, fill, line);
@@ -526,11 +526,11 @@ impl Menu {
                 line("a record on the left.", LO());
             }
             None if self.players.len() as i32 >= save::MAX_PLAYERS => {
-                line("ALL HUNTER RECORDS IN USE", AMBER);
+                line("ALL HUNTER RECORDS IN USE", AMBER());
                 line("Delete one to register.", LO());
             }
             None => {
-                line("NEW HUNTER", AMBER);
+                line("NEW HUNTER", AMBER());
                 line(&format!("Opening account: {} PTS", self.start_score), MD());
                 line("A liability waiver follows.", LO());
             }

@@ -38,9 +38,10 @@ pub struct Teleport {
 
 impl Hunt {
     /// Whether teleporting is on for this hunt (the option, not in a
-    /// survival or the trophy room).
+    /// survival, the trophy room, or a multiplayer session).
     pub fn can_teleport(&self) -> bool {
-        (self.opts.teleport || self.free_observer())
+        !self.opts.session
+            && (self.opts.teleport || self.free_observer())
             && self.survival.is_none()
             && !self.opts.trophy
             // Hardcore hunt: the map is picking the zones.

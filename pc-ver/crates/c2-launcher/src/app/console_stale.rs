@@ -26,13 +26,15 @@ impl Launcher {
     }
 
     /// The 3DS rebuild: `cargo 3ds build` in `3ds-ver` with devkitARM on
-    /// the path. Unix shells only.
+    /// the path. Unix shells only. `RUSTUP_TOOLCHAIN` is cleared because a
+    /// launcher started through `cargo run` inherits it, and it overrides the
+    /// nightly pin in `3ds-ver/rust-toolchain.toml` that cargo-3ds requires.
     fn three_ds_rebuild_step(root: &Path) -> Option<Step> {
         cfg!(unix).then(|| Step::Run {
             program: "sh".into(),
             args: vec![
                 "-c".into(),
-                "cd \"$1/3ds-ver\" && PATH=\"${DEVKITPRO:-/opt/devkitpro}/devkitARM/bin:$PATH\" \
+                "cd \"$1/3ds-ver\" && unset RUSTUP_TOOLCHAIN && PATH=\"${DEVKITPRO:-/opt/devkitpro}/devkitARM/bin:$PATH\" \
                  cargo 3ds build --release -p c2-3ds"
                     .into(),
                 "sh".into(),

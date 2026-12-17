@@ -38,12 +38,13 @@ impl Herd {
                 || c.puppet
                 || !t.killed_by_animal
                 || t.respawn > 0
-                || seen(c.pos, ctx.hunter, sight)
+                || seen_any(c.pos, ctx.hunter, ctx.others, sight)
                 || !self.eco_room(c.ctype)
             {
                 continue;
             }
-            let Some(mut pos) = self.spot(i, ctx.area, ctx.hunter, ctx.rng, sight) else {
+            let Some(mut pos) = self.spot(i, ctx.area, ctx.hunter, ctx.others, ctx.rng, sight)
+            else {
                 self.chars[i].predation.respawn = RETRY_MS;
                 continue;
             };
@@ -85,6 +86,7 @@ impl Herd {
         i: usize,
         area: &Area,
         hunter: HunterView,
+        others: &[HunterView],
         rng: &mut MsRand,
         sight: f32,
     ) -> Option<[f32; 3]> {
@@ -98,15 +100,30 @@ impl Herd {
         let mut tr = 0;
         for _ in 0..TRIES {
             let p = match group {
-                Some(g) => self.mee_spot(area, from, rng, &mut tr, g, c.ctype, None)?,
+                Some(g) => {
+                    let p = self.mee_spot(area, from, rng, &mut tr, g, c.ctype, None)?;
+                    if !others.is_empty()
+                        && !others.iter().all(|h| {
+                            self.hunter_clear(Spawn::Respawn, Some(c.ctype), &p, (h.x, h.z))
+                        })
+                    {
+                        continue;
+                    }
+                    p
+                }
                 None => match stock_spot(area, rng) {
                     // Dry ground: an animal of the water waits for a
                     // group with a region to come back in.
                     Some(_) if self.habitat(c.ctype) != Habitat::Land => return None,
                     // (`mee_spot` asks the ecosystem itself.)
                     Some(p)
-                        if !self.hunter_clear(Spawn::Respawn, Some(c.ctype), &p, from)
-                            || !self.eco_spot(c.ctype, &p, rng) =>
+                        if !self.hunter_clear_all(
+                            Spawn::Respawn,
+                            Some(c.ctype),
+                            &p,
+                            from,
+                            others,
+                        ) || !self.eco_spot(c.ctype, &p, rng) =>
                     {
                         continue
                     }
@@ -114,7 +131,7 @@ impl Herd {
                     None => continue,
                 },
             };
-            if !seen(p, hunter, sight) {
+            if !seen_any(p, hunter, others, sight) {
                 return Some(p);
             }
         }
@@ -138,4 +155,9 @@ fn stock_spot(area: &Area, rng: &mut MsRand) -> Option<[f32; 3]> {
 /// Whether the hunter can see `pos`: within his render distance.
 fn seen(pos: [f32; 3], h: HunterView, sight: f32) -> bool {
     (pos[0] - h.x).powi(2) + (pos[2] - h.z).powi(2) < sight * sight
+}
+
+/// Whether `pos` is within `sight` of `hunter` or any hunter in `others`.
+fn seen_any(pos: [f32; 3], hunter: HunterView, others: &[HunterView], sight: f32) -> bool {
+    seen(pos, hunter, sight) || (!others.is_empty() && others.iter().any(|&h| seen(pos, h, sight)))
 }

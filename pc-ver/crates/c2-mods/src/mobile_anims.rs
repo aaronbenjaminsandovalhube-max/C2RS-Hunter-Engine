@@ -242,9 +242,120 @@ fn stand_in(role: &str) -> &'static [&'static str] {
     }
 }
 
+/// Mapping between a rebuilt `.CAR`'s arranged clip indices and the source
+/// APK `.CAR`'s original clip indices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipMap {
+    /// Number of clips in the original APK model.
+    pub apk_clips: usize,
+    /// For each arranged clip `i` in the rebuilt `.CAR`, the corresponding
+    /// clip index in the original APK model.
+    pub local_to_apk: Vec<usize>,
+}
+
+impl ClipMap {
+    /// Identity clip map for models whose clips are kept in APK order.
+    pub fn identity(clips: usize) -> Self {
+        Self {
+            apk_clips: clips,
+            local_to_apk: (0..clips).collect(),
+        }
+    }
+
+    /// Maps a local (arranged) clip index to the original APK clip index.
+    pub fn to_apk(&self, local_clip: usize) -> Option<usize> {
+        self.local_to_apk.get(local_clip).copied()
+    }
+
+    /// Maps an original APK clip index to the first matching local clip index.
+    pub fn to_local(&self, apk_clip: usize) -> Option<usize> {
+        self.local_to_apk.iter().position(|&c| c == apk_clip)
+    }
+
+    /// Whether every local clip maps 1-to-1 to the same APK clip index.
+    pub fn is_identity(&self) -> bool {
+        self.local_to_apk.len() == self.apk_clips
+            && self.local_to_apk.iter().enumerate().all(|(i, &c)| i == c)
+    }
+}
+
+/// Formats `maps` as deterministic lines: `<stem> <apk_clips> <c0>,<c1>,...`.
+pub fn format_clip_maps(maps: &BTreeMap<String, ClipMap>) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    for (stem, map) in maps {
+        let list: Vec<String> = map.local_to_apk.iter().map(usize::to_string).collect();
+        let joined = if list.is_empty() {
+            "-".to_owned()
+        } else {
+            list.join(",")
+        };
+        let _ = writeln!(out, "{stem} {} {joined}", map.apk_clips);
+    }
+    out
+}
+
+/// Parses clip maps produced by [`format_clip_maps`].
+pub fn parse_clip_maps(text: &str) -> Result<BTreeMap<String, ClipMap>, String> {
+    let mut maps = BTreeMap::new();
+    for (line_no, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let stem = parts
+            .next()
+            .ok_or_else(|| format!("line {}: missing stem", line_no + 1))?;
+        let apk_clips: usize = parts
+            .next()
+            .ok_or_else(|| format!("line {}: missing apk clip count", line_no + 1))?
+            .parse()
+            .map_err(|e| format!("line {}: invalid apk clip count: {e}", line_no + 1))?;
+        let indices_raw = parts
+            .next()
+            .ok_or_else(|| format!("line {}: missing clip index list", line_no + 1))?;
+        if parts.next().is_some() {
+            return Err(format!("line {}: unexpected extra fields", line_no + 1));
+        }
+        let local_to_apk = if indices_raw == "-" {
+            Vec::new()
+        } else {
+            indices_raw
+                .split(',')
+                .map(|tok| {
+                    let idx: usize = tok.parse().map_err(|e| {
+                        format!("line {}: invalid clip index '{tok}': {e}", line_no + 1)
+                    })?;
+                    if idx >= apk_clips {
+                        return Err(format!(
+                            "line {}: clip index {idx} out of range for {apk_clips} apk clips",
+                            line_no + 1
+                        ));
+                    }
+                    Ok(idx)
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        maps.insert(
+            stem.to_owned(),
+            ClipMap {
+                apk_clips,
+                local_to_apk,
+            },
+        );
+    }
+    Ok(maps)
+}
+
 /// `car`'s clips (and their sounds) in `layout`'s order, from `roles`
-/// (each clip's). Repeated roles (two idles) take the animal's in turn.
-pub(crate) fn arrange(car: &Car, roles: &[Option<&str>], layout: &[&str]) -> Option<Car> {
+/// (each clip's), together with its [`ClipMap`]. Repeated roles (two idles)
+/// take the animal's in turn.
+pub(crate) fn arrange_with_map(
+    car: &Car,
+    roles: &[Option<&str>],
+    layout: &[&str],
+) -> Option<(Car, ClipMap)> {
     let mut used: BTreeMap<&str, usize> = BTreeMap::new();
     let mut pick = Vec::with_capacity(layout.len());
     for &want in layout {
@@ -272,7 +383,18 @@ pub(crate) fn arrange(car: &Car, roles: &[Option<&str>], layout: &[&str]) -> Opt
         }
         out.anim_sounds = Some(a);
     }
-    Some(out)
+    let map = ClipMap {
+        apk_clips: car.animations.len(),
+        local_to_apk: pick,
+    };
+    Some((out, map))
+}
+
+/// `car`'s clips (and their sounds) in `layout`'s order, from `roles`
+/// (each clip's). Repeated roles (two idles) take the animal's in turn.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn arrange(car: &Car, roles: &[Option<&str>], layout: &[&str]) -> Option<Car> {
+    arrange_with_map(car, roles, layout).map(|(car, _)| car)
 }
 
 #[cfg(test)]
@@ -434,5 +556,58 @@ pub(crate) mod tests {
         let a = arrange(&car, &roles, layout(14)).unwrap_or_else(|| panic!("arranged"));
         let got: Vec<String> = a.animations.iter().map(Animation::name).collect();
         assert_eq!(got[2..5], ["idle", "idle2", "idle"]);
+    }
+
+    #[test]
+    fn arrange_with_map_records_clip_map_and_round_trips() {
+        let names = [
+            "walk", "run", "idle", "idle2", "growl", "die", "sleep", "eat", "attack",
+        ];
+        let car = Car {
+            name_raw: [0; 32],
+            mesh: c2_formats::model::Mesh {
+                vertices: Vec::new(),
+                faces: Vec::new(),
+                texture: Vec::new(),
+            },
+            animations: names.iter().map(|n| clip(n)).collect(),
+            sounds: Vec::new(),
+            anim_sounds: None,
+            trailing: Vec::new(),
+        };
+        let roles = [
+            Some("walk"),
+            Some("run"),
+            Some("idle"),
+            Some("idle"),
+            Some("growl"),
+            Some("die"),
+            Some("sleep"),
+            Some("eat"),
+            Some("attack"),
+        ];
+        let (_, map) = arrange_with_map(&car, &roles, layout(15)).expect("arranged");
+        assert_eq!(map.apk_clips, 9);
+        assert_eq!(map.local_to_apk, vec![1, 0, 1, 0, 8, 5, 7, 6]);
+        assert!(!map.is_identity());
+        assert_eq!(map.to_apk(0), Some(1));
+        assert_eq!(map.to_apk(4), Some(8));
+        assert_eq!(map.to_apk(8), None);
+        assert_eq!(map.to_local(8), Some(4));
+        assert_eq!(map.to_local(4), None);
+
+        let id = ClipMap::identity(4);
+        assert!(id.is_identity());
+        assert_eq!(id.local_to_apk, vec![0, 1, 2, 3]);
+
+        let mut maps = BTreeMap::new();
+        maps.insert("carnotaurus".to_owned(), map.clone());
+        maps.insert("par2".to_owned(), id.clone());
+        let text = format_clip_maps(&maps);
+        let parsed = parse_clip_maps(&text).expect("parses");
+        assert_eq!(parsed, maps);
+
+        assert!(parse_clip_maps("bad 3 0,3\n").is_err());
+        assert!(parse_clip_maps("bad 3\n").is_err());
     }
 }

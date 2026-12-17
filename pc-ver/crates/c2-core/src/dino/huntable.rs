@@ -592,7 +592,7 @@ pub(super) fn calm_phase(
     on_water: bool,
 ) -> bool {
     let carries = m.kill(c.kill_type).is_some_and(|k| k.carry_corpse);
-    if m.idle_groups.is_empty() || !(ctx.hunter.alive || !carries) || on_water {
+    if m.idle_groups.is_empty() || !(ctx.any_hunter_alive() || !carries) || on_water {
         c.phase = m.walk;
         return false;
     }
@@ -833,6 +833,7 @@ mod tests {
                 dt: 10,
                 real_time: t * 10,
                 hunter: h,
+                others: &[],
                 target: Default::default(),
                 struck: None,
                 opt_agres: 128,

@@ -8,6 +8,12 @@ use c2_pad::Action as Pad;
 use super::*;
 use crate::settings::KILL_NOTICE;
 
+#[cfg(feature = "multiplayer")]
+thread_local! {
+    static MP_OTHERS: std::cell::RefCell<Vec<c2_core::dino::HunterView>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl HuntView {
     /// Controls from the player's key bindings (`ProcessControls`), and a
     /// gamepad's (`c2_pad`): the left stick walks (past a third of the way,
@@ -62,62 +68,129 @@ impl HuntView {
             .iter()
             .map(|c| c.as_ref().map(|(c, _)| c))
             .collect();
-        self.prev_cam = self.hunt.camera().0;
-        self.hunt.opts.dynamic_night = self.view.area.cycle.map(|c| c.is_night());
-        // Dynamic time: the spawn ecosystem follows the time of day.
-        if let Some(c) = self.view.area.cycle {
-            self.hunt.herd.set_eco_time(c.period());
-        }
-        self.hunt.opts.night_vision_active = self.view.night_vision == Some(true);
-        let before = self.hunt.real_time;
-        #[cfg(feature = "lua")]
-        let seen = self.events.len();
-        self.hunt.tick(
-            self.view.area(),
+        step_hunt(
+            &mut self.hunt,
+            &mut self.view,
             &cars,
             input,
-            TICK_MS as i32,
             &mut self.events,
-        );
-        if let Some(cycle) = &mut self.view.area.cycle {
-            cycle.advance(self.hunt.real_time.wrapping_sub(before) as u32);
-        }
-        #[cfg(feature = "lua")]
-        crate::scripts::hunt_tick(
-            &mut self.hunt,
-            self.view.area(),
-            &cars,
-            &self.events[seen..],
+            &mut self.prev_cam,
+            self.touch.axes,
+            self.touch.run,
+            #[cfg(feature = "multiplayer")]
+            &[],
+            #[cfg(feature = "lua")]
             &mut self.message,
         );
-        self.limit_touch_walk();
     }
+}
 
-    /// The touch stick's analogue speed: after a tick the hunter's walking
-    /// speeds are held to the stick's share of the top speed (`stick`).
-    /// Not while swimming or diving (the engine's other top speeds) and not
-    /// without a held stick, so keys, pads and the engine's rules are as
-    /// they were.
-    fn limit_touch_walk(&mut self) {
-        let Some(push) = self.touch.axes else { return };
-        let w = stick::walk(push);
-        let h = &mut self.hunt;
-        let p = &mut h.player;
-        if p.swim || p.underwater {
-            return;
+/// Runs one fixed `TICK_MS` simulation step on `hunt` and `view`.
+#[allow(clippy::too_many_arguments)]
+fn step_hunt(
+    hunt: &mut Hunt,
+    view: &mut AreaView,
+    cars: &[Option<&Car>],
+    input: &HuntInput,
+    events: &mut Vec<GameEvent>,
+    prev_cam: &mut [f32; 3],
+    touch_axes: Option<[f32; 2]>,
+    touch_run: bool,
+    #[cfg(feature = "multiplayer")] others: &[c2_core::dino::HunterView],
+    #[cfg(feature = "lua")] message: &mut Option<(String, f32)>,
+) {
+    *prev_cam = hunt.camera().0;
+    if hunt.opts.session {
+        view.area.cycle = None;
+    }
+    hunt.opts.dynamic_night = if hunt.opts.session {
+        None
+    } else {
+        view.area.cycle.map(|c| c.is_night())
+    };
+    if !hunt.opts.session {
+        if let Some(c) = view.area.cycle {
+            hunt.herd.set_eco_time(c.period());
         }
-        // The run's conditions, as the engine's (`Game::tick`).
-        let can_run = h.weapons.state == c2_core::game::WeaponState::Hidden
-            || h.weapons.mee().is_some_and(|m| m.can_run);
-        let top = if self.touch.run && can_run && p.head_y == c2_core::player::HEAD_STAND {
-            0.7
-        } else {
-            0.3
-        };
-        p.vspeed = stick::limit(p.vspeed, w.fwd, top);
-        p.sspeed = stick::limit(p.sspeed, w.side, top);
     }
+    hunt.opts.night_vision_active = view.night_vision == Some(true);
+    let before = hunt.real_time;
+    #[cfg(feature = "lua")]
+    let seen = events.len();
+    #[cfg(feature = "multiplayer")]
+    hunt.tick_with_others(view.area(), cars, input, TICK_MS as i32, others, events);
+    #[cfg(not(feature = "multiplayer"))]
+    hunt.tick(view.area(), cars, input, TICK_MS as i32, events);
+    if !hunt.opts.session {
+        if let Some(cycle) = &mut view.area.cycle {
+            cycle.advance(hunt.real_time.wrapping_sub(before) as u32);
+        }
+    }
+    #[cfg(feature = "lua")]
+    if !hunt.opts.session {
+        crate::scripts::hunt_tick(hunt, view.area(), cars, &events[seen..], message);
+    }
+    if let Some(push) = touch_axes {
+        let w = stick::walk(push);
+        let p = &mut hunt.player;
+        if !(p.swim || p.underwater) {
+            let can_run = hunt.weapons.state == c2_core::game::WeaponState::Hidden
+                || hunt.weapons.mee().is_some_and(|m| m.can_run);
+            let top = if touch_run && can_run && p.head_y == c2_core::player::HEAD_STAND {
+                0.7
+            } else {
+                0.3
+            };
+            if hunt.opts.session {
+                p.vspeed = stick::limit(p.vspeed, w.fwd, 1.3 * top);
+                p.sspeed = stick::limit(p.sspeed, w.side, 0.7 * top);
+            } else {
+                p.vspeed = stick::limit(p.vspeed, w.fwd, top);
+                p.sspeed = stick::limit(p.sspeed, w.side, top);
+            }
+        }
+    }
+}
 
+/// Fixed-step tick accumulator loop shared by [`HuntView::run_ticks`] and unit tests.
+pub(super) fn run_tick_loop<F>(
+    acc_ms: &mut f32,
+    hunt: &mut Hunt,
+    empty_reload: &mut Option<usize>,
+    pending: &mut HuntInput,
+    mut hin: HuntInput,
+    dt: f32,
+    mut step_one: F,
+) where
+    F: FnMut(&mut Hunt, &HuntInput),
+{
+    *acc_ms = (*acc_ms + dt * 1000.0).min(250.0);
+    while *acc_ms >= TICK_MS as f32 {
+        if let Some(weapon) = *empty_reload {
+            let w = &hunt.weapons;
+            if w.current != weapon || w.state == c2_core::game::WeaponState::Hidden {
+                *empty_reload = None;
+            } else if w.state == c2_core::game::WeaponState::Ready && w.ftime == 0 {
+                hin.reload = true;
+                *empty_reload = None;
+            }
+        }
+        step_one(hunt, &hin);
+        hin.controls.mouse = (0.0, 0.0);
+        hin.toggle_weapon = false;
+        hin.select_weapon = None;
+        hin.toggle_binoculars = false;
+        hin.toggle_map = false;
+        hin.call = false;
+        hin.reload = false;
+        hin.switch_mode = false;
+        hin.change_call = false;
+        *pending = HuntInput::default();
+        *acc_ms -= TICK_MS as f32;
+    }
+}
+
+impl HuntView {
     /// A new hunt asked for: the one given up is recorded first.
     pub(super) fn restart_hunt(&mut self) {
         if self.flow.restart(&mut self.hunt) == flow::Step::Restart {
@@ -325,10 +398,19 @@ impl HuntView {
         if self.dialog_open() {
             return self.update_dialog(gpu, dt, input);
         }
+        #[cfg(feature = "multiplayer")]
+        if self.update_chat_input(input) {
+            self.run_ticks(HuntInput::default(), dt);
+            self.handle_events();
+            self.age_notices(dt);
+            self.check_outcome();
+            self.follow_camera(gpu, dt, &Input::default());
+            return;
+        }
         self.touch_last = input.touch_mode;
         if let Some(row) = self.picker {
             self.update_picker(input, row);
-            if self.setup.pc.pause_pickers == 0 {
+            if self.setup.pc.pause_pickers == 0 || self.hunt.opts.session {
                 let hin = if self.picker.is_none() {
                     self.pending
                 } else {
@@ -597,7 +679,7 @@ impl HuntView {
 
     /// The fixed ticks this frame's time owes; one-shot inputs apply to
     /// the first only.
-    pub(super) fn run_ticks(&mut self, mut hin: HuntInput, dt: f32) {
+    pub(super) fn run_ticks(&mut self, hin: HuntInput, dt: f32) {
         // Script mods' game speed: more or fewer ticks a real second.
         let speed = crate::look::with(|l| l.time_scale);
         let dt = if speed != 1.0 {
@@ -605,29 +687,151 @@ impl HuntView {
         } else {
             dt
         };
-        self.acc_ms = (self.acc_ms + dt * 1000.0).min(250.0);
-        while self.acc_ms >= TICK_MS as f32 {
-            if let Some(weapon) = self.empty_reload {
-                let w = &self.hunt.weapons;
-                if w.current != weapon || w.state == c2_core::game::WeaponState::Hidden {
-                    self.empty_reload = None;
-                } else if w.state == c2_core::game::WeaponState::Ready && w.ftime == 0 {
-                    hin.reload = true;
-                    self.empty_reload = None;
+        let cars: Vec<Option<&Car>> = self
+            .dinos
+            .cars
+            .iter()
+            .map(|c| c.as_ref().map(|(c, _)| c))
+            .collect();
+        let touch_axes = self.touch.axes;
+        let touch_run = self.touch.run;
+        let view = &mut self.view;
+        #[cfg(feature = "multiplayer")]
+        let mp_seen = self.events.len();
+        #[cfg(feature = "multiplayer")]
+        let mut others = MP_OTHERS.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
+        #[cfg(feature = "multiplayer")]
+        {
+            others.clear();
+            if let Some(obs) = self.observer.as_ref() {
+                others.extend(obs.remote_hunters().iter().map(|rh| {
+                    let head_y = if rh.stance == c2_multiplayer::hnet_proto::types::Stance::Crouch {
+                        c2_core::player::HEAD_CROUCH
+                    } else {
+                        c2_core::player::HEAD_STAND
+                    };
+                    c2_core::dino::HunterView {
+                        alpha: rh.alpha,
+                        x: rh.pos[0],
+                        y: rh.pos[1],
+                        z: rh.pos[2],
+                        head_y,
+                        alive: rh.life == c2_multiplayer::hnet_proto::types::Life::Alive,
+                        underwater: rh.stance
+                            == c2_multiplayer::hnet_proto::types::Stance::Underwater,
+                        observer: false,
+                    }
+                }));
+            }
+        }
+        let events = &mut self.events;
+        let prev_cam = &mut self.prev_cam;
+        #[cfg(feature = "lua")]
+        let message = &mut self.message;
+
+        let mut ticks = 0u32;
+
+        run_tick_loop(
+            &mut self.acc_ms,
+            &mut self.hunt,
+            &mut self.empty_reload,
+            &mut self.pending,
+            hin,
+            dt,
+            |hunt, input| {
+                ticks += 1;
+                step_hunt(
+                    hunt,
+                    view,
+                    &cars,
+                    input,
+                    events,
+                    prev_cam,
+                    touch_axes,
+                    touch_run,
+                    #[cfg(feature = "multiplayer")]
+                    &others,
+                    #[cfg(feature = "lua")]
+                    message,
+                );
+            },
+        );
+        self.perf_ticks = ticks;
+
+        #[cfg(feature = "multiplayer")]
+        MP_OTHERS.with(|cell| {
+            *cell.borrow_mut() = others;
+        });
+
+        #[cfg(feature = "multiplayer")]
+        {
+            let net_t0 = std::time::Instant::now();
+            let mp_err = if let Some(obs) = self.observer.as_mut() {
+                obs.step_events_with_area(&mut self.hunt, self.view.area(), &self.events[mp_seen..])
+                    .err()
+            } else {
+                None
+            };
+            self.perf_net_ms = if self.observer.is_some() {
+                net_t0.elapsed().as_secs_f32() * 1000.0
+            } else {
+                0.0
+            };
+            for (_, ttl) in &mut self.mp_shots {
+                *ttl -= dt;
+            }
+            self.mp_shots.retain(|(_, ttl)| *ttl > 0.0);
+
+            if let Some(obs) = self.observer.as_mut() {
+                for shot in obs.drain_shots_seen() {
+                    self.mp_shots.push((shot, 0.25));
+                }
+                if let Some(w) = obs.world().cloned() {
+                    self.apply_world_view(&w);
                 }
             }
-            self.step(&hin);
-            hin.controls.mouse = (0.0, 0.0);
-            hin.toggle_weapon = false;
-            hin.select_weapon = None;
-            hin.toggle_binoculars = false;
-            hin.toggle_map = false;
-            hin.call = false;
-            hin.reload = false;
-            hin.switch_mode = false;
-            hin.change_call = false;
-            self.pending = HuntInput::default();
-            self.acc_ms -= TICK_MS as f32;
+
+            let ended = self.observer.as_ref().and_then(|obs| {
+                if let c2_multiplayer::observer::ObserverState::Ended(_, msg) = obs.state() {
+                    Some(msg.clone())
+                } else {
+                    None
+                }
+            });
+            if let Some(err) = mp_err {
+                tracing::warn!("multiplayer session error, exiting hunt: {err}");
+                self.observer = None;
+                if self.hunt.death.is_none() {
+                    self.flow.done = true;
+                }
+            } else if let Some(msg) = ended {
+                tracing::warn!("multiplayer session ended, exiting hunt: {msg}");
+                self.observer = None;
+                if self.hunt.death.is_none() {
+                    self.flow.done = true;
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "multiplayer")]
+    fn apply_world_view(&mut self, w: &c2_multiplayer::hnet_proto::interp::WorldView) {
+        use c2_multiplayer::hnet_proto::types::TimeOfDay as NetTimeOfDay;
+        let time = match w.time_of_day {
+            NetTimeOfDay::Dawn => TimeOfDay::Dusk,
+            NetTimeOfDay::Day => TimeOfDay::Day,
+            NetTimeOfDay::Night => TimeOfDay::Night,
+        };
+        if self.view.area().time != time || self.view.area().cycle.is_some() {
+            self.view.set_time_of_day(time);
+        }
+        self.hunt.wind.alpha = c2_core::frame::hunter_alpha(f64::from(w.wind_toward));
+        self.hunt.wind.speed = w.wind_speed / 2.0;
+        self.view.look_fog = w.fog_override.map(|f| (f.start as f32, f.end as f32));
+        if w.view_distance > 0 {
+            self.view.radius = ((w.view_distance as f32 * 16.0) / c2_core::CELL)
+                .round()
+                .max(1.0) as u32;
         }
     }
 
@@ -724,6 +928,58 @@ fn fresh_fire(was_down: &mut bool, down: bool, pressed: bool) -> bool {
     let fresh = (down && !*was_down) || pressed;
     *was_down = down;
     fresh
+}
+
+impl HuntView {
+    /// Handles in-hunt multiplayer chat input (`T` to open, `Enter` to send, `Esc` to cancel).
+    /// Returns `true` when chat input consumed this frame.
+    #[cfg(feature = "multiplayer")]
+    fn update_chat_input(&mut self, input: &Input) -> bool {
+        let can_chat = self.observer.as_ref().is_some_and(|o| o.can_chat());
+        if !can_chat {
+            self.chat_open = false;
+            return false;
+        }
+        if !self.chat_open {
+            if !self.hunt.paused
+                && !self.hunt.show_exit()
+                && self.picker.is_none()
+                && input.pressed(KeyCode::KeyT)
+            {
+                self.chat_open = true;
+                self.chat_input.clear();
+                return true;
+            }
+            return false;
+        }
+        if input.pressed(KeyCode::Escape) {
+            self.chat_open = false;
+            self.chat_input.clear();
+            return true;
+        }
+        if input.pressed(KeyCode::Enter) {
+            let line = self.chat_input.trim().to_owned();
+            if !line.is_empty() {
+                if let Some(obs) = self.observer.as_mut() {
+                    if let Err(e) = obs.send_chat(&line) {
+                        tracing::warn!("chat send failed: {e}");
+                    }
+                }
+            }
+            self.chat_open = false;
+            self.chat_input.clear();
+            return true;
+        }
+        if input.pressed(KeyCode::Backspace) {
+            self.chat_input.pop();
+        }
+        for c in input.typed.chars() {
+            if !c.is_control() && self.chat_input.len() + c.len_utf8() <= 200 {
+                self.chat_input.push(c);
+            }
+        }
+        true
+    }
 }
 
 #[cfg(test)]

@@ -7,8 +7,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use c2_formats::net::lan::{FileCheck, PackageKind};
-use c2_formats::net::{Fingerprint, PackIdentity};
+use c2_net::lan::{FileCheck, PackageKind};
+use c2_net::{Fingerprint, PackIdentity};
 
 use super::install::{commit, plan, recover, Work};
 use super::remote::{Build, Fail, RemoteFile};
@@ -285,6 +285,15 @@ fn a_build_that_is_not_what_was_listed_is_not_installed() {
     let (mut b, listed) = build("game", 2, &files);
     // The package claimed another modset than its INFO.TXT has.
     b.identity = Some(identity(7));
+    let plan = downloaded(&t.0, &wiiu(), &b, &listed, &files);
+    let r = commit(&mut card(&t.0), &wiiu(), &b, &plan);
+    assert!(matches!(r, Err(Fail::Unusable(_))), "{r:?}");
+    assert!(is_version(&t.0, 1));
+
+    // Same modset, but the package claimed areas its INFO.TXT does not have.
+    let (mut b, listed) = build("game", 2, &files);
+    b.areas = "AREA1,AREA2".into();
+    assert!(!wiiu().installed(&mut card(&t.0), &b));
     let plan = downloaded(&t.0, &wiiu(), &b, &listed, &files);
     let r = commit(&mut card(&t.0), &wiiu(), &b, &plan);
     assert!(matches!(r, Err(Fail::Unusable(_))), "{r:?}");

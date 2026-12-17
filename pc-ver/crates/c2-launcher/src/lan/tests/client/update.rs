@@ -1,6 +1,6 @@
 //! A console updating its own app from the PC, against the real server.
 
-use c2_formats::net::app::{AppForm, STAMP_3DS};
+use c2_net::app::{AppForm, STAMP_3DS};
 
 use super::*;
 

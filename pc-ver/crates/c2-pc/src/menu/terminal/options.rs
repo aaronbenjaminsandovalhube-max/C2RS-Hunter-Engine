@@ -250,6 +250,7 @@ impl Menu {
                 value(out, toggle_word(name, *f(&mut self.pc.clone())));
             }
             Opt::ClearTrophies => label(out, "Remove unlocked trophies"),
+            Opt::GetFromPc => label(out, "Get game from PC"),
         }
     }
 
@@ -259,6 +260,9 @@ impl Menu {
         let text = match target {
             Target::Key(i) => help::key_help(control_label(&self.pc, i), self.pc.pad_controls != 0),
             Target::Row(Opt::ClearTrophies) => help::clear_help(self.unlocked_trophies()),
+            Target::Row(Opt::GetFromPc) => {
+                "Download a game from the PC launcher on your network.".into()
+            }
             Target::Row(o) => option_rows::label_of(&o)
                 .map(help::option_help)
                 .unwrap_or_default()
@@ -267,7 +271,7 @@ impl Menu {
         let g = self.geom();
         if !g.compact {
             let p = g.opt_panel();
-            self.term_text(out, p.0 + 20.0, HELP_Y, SMALL, AMBER, &text, p.2 - 40.0);
+            self.term_text(out, p.0 + 20.0, HELP_Y, SMALL, AMBER(), &text, p.2 - 40.0);
             return;
         }
         let back = self.back_rect();
@@ -275,7 +279,7 @@ impl Menu {
         let px = self.text_size(SMALL);
         let lines = wrap(&self.hud, px, g.right() - x, std::slice::from_ref(&text));
         for (i, l) in lines.iter().take(2).enumerate() {
-            self.text(out, x, 550.0 + i as f32 * 24.0, SMALL, AMBER, l);
+            self.text(out, x, 550.0 + i as f32 * 24.0, SMALL, AMBER(), l);
         }
     }
 

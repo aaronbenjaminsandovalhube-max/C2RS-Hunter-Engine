@@ -172,6 +172,7 @@ impl World {
             dt: DT,
             real_time: self.time,
             hunter: self.hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,

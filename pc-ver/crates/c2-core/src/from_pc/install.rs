@@ -18,8 +18,8 @@ use alloc::{
 };
 use core::fmt::Write as _;
 
-use c2_formats::net::lan::{is_safe_path, FileCheck};
-use c2_formats::net::PackIdentity;
+use c2_net::lan::{is_safe_path, FileCheck};
+use c2_net::PackIdentity;
 
 use super::pairing::{hex, read_small};
 use super::remote::{file_len, Build, Fail, RemoteFile, MAX_FILES};
@@ -217,7 +217,7 @@ pub(crate) fn plan(
         .cloned()
         .collect();
     if *target == Target::Android {
-        for extra in ["balance.toml", "offer-survival"] {
+        for extra in ["balance.toml", "offer-survival", "offer-multiplayer"] {
             if !new.contains(extra) && file_exists(w.card(), &join(&base, extra))? {
                 deletes.push(extra.into());
             }
@@ -369,11 +369,16 @@ impl Plan {
                 return Err(format!("{} did not arrive", m.path));
             }
         }
-        let same = |info: &str| match build.identity {
-            Some(wanted) if PackIdentity::parse(info) != Some(wanted) => {
+        let same = |info: &str| {
+            if build
+                .identity
+                .is_some_and(|wanted| PackIdentity::parse(info) != Some(wanted))
+                || info_value(info, "areas").is_some_and(|a| a != build.areas)
+            {
                 Err(String::from("it is not the build that was listed"))
+            } else {
+                Ok(())
             }
-            _ => Ok(()),
         };
         let read = |card: &mut dyn Card, path: &str| {
             self.new_version(path)

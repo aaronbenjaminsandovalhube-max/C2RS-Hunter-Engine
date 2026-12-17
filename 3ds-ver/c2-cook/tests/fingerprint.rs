@@ -9,7 +9,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
-use c2_formats::net::PackIdentity;
+use c2_net::PackIdentity;
 use c2_vfs::{PackBackend, Vfs};
 use fingerprint_fixture::{fixture, Fixture, EXPECTED};
 use weapon_fixtures::Scratch;
@@ -34,7 +34,7 @@ fn cooked(f: &Fixture, target: &str, extra: &[&OsStr], out: &Path) -> PackIdenti
     } else {
         let mut vfs = Vfs::new();
         vfs.push("pack", Box::new(PackBackend::open(out).expect("pack")));
-        vfs.read(c2_formats::net::INFO_PATH).expect("INFO.TXT")
+        vfs.read(c2_net::INFO_PATH).expect("INFO.TXT")
     };
     PackIdentity::parse(&String::from_utf8_lossy(&info)).expect("an identity")
 }
@@ -43,8 +43,7 @@ fn cooked(f: &Fixture, target: &str, extra: &[&OsStr], out: &Path) -> PackIdenti
 fn every_console_build_has_the_pc_builds_fingerprint() {
     let s = Scratch::new("fingerprint");
     let f = fixture(&s.0);
-    let expected =
-        PackIdentity::new(c2_formats::net::Fingerprint::parse(EXPECTED).expect("EXPECTED"));
+    let expected = PackIdentity::new(c2_net::Fingerprint::parse(EXPECTED).expect("EXPECTED"));
     // What a platform or a player adds does not change it: a phone UI
     // overlay, a balance file, the survival switch.
     let added: [&OsStr; 5] = [

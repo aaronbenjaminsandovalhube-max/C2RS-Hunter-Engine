@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use c2_formats::net::lan::PackageKind;
+use c2_net::lan::PackageKind;
 
 use super::*;
 use crate::lan::{pairing_event_text, Roots};
@@ -76,7 +76,12 @@ impl Launcher {
                     return;
                 }
             };
-            self.lan_switch_ui(ui, &mut problem);
+            let pairing_ready = !self.busy();
+            ui.add_enabled_ui(pairing_ready, |ui| {
+                self.lan_switch_ui(ui, &mut problem);
+            })
+            .response
+            .on_disabled_hover_text("Finish the running job before changing LAN sharing.");
             let running = self.ui.lan.running().is_some();
             let now = Instant::now();
             let (code, event, paired, blocked) = {
@@ -111,12 +116,20 @@ impl Launcher {
                         );
                         let s = left.as_secs();
                         help(ui, &format!("Expires in {}:{:02}.", s / 60, s % 60));
-                        if ui.button("Stop pairing").clicked() {
+                        if ui
+                            .add_enabled(pairing_ready, egui::Button::new("Stop pairing"))
+                            .on_disabled_hover_text("Finish the running job before pairing.")
+                            .clicked()
+                        {
                             action = Some(Action::StopPairing);
                         }
                     }
                     None => {
-                        if ui.button("Pair a console...").clicked() {
+                        if ui
+                            .add_enabled(pairing_ready, egui::Button::new("Pair a console..."))
+                            .on_disabled_hover_text("Finish the running job before pairing.")
+                            .clicked()
+                        {
                             action = Some(Action::Pair);
                         }
                     }
@@ -132,7 +145,10 @@ impl Launcher {
                 for (i, name) in paired.iter().enumerate() {
                     ui.horizontal(|ui| {
                         ui.label(name);
-                        if ui.small_button("Forget").clicked() {
+                        if ui
+                            .add_enabled(pairing_ready, egui::Button::new("Forget").small())
+                            .clicked()
+                        {
                             action = Some(Action::Forget(i));
                         }
                     });
@@ -144,7 +160,10 @@ impl Launcher {
                 for (i, who) in blocked.iter().enumerate() {
                     ui.horizontal(|ui| {
                         ui.label(who);
-                        if ui.small_button("Unblock").clicked() {
+                        if ui
+                            .add_enabled(pairing_ready, egui::Button::new("Unblock").small())
+                            .clicked()
+                        {
                             action = Some(Action::Unblock(i));
                         }
                     });

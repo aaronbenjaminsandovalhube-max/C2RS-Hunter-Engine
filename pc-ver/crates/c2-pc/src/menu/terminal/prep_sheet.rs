@@ -12,7 +12,7 @@ use c2_core::dhc::Tab;
 
 use super::draw::{PX, SMALL};
 use super::palette::*;
-use super::prep_draw::{PrepGeom, BLUE, WHITE};
+use super::prep_draw::PrepGeom;
 use super::*;
 
 /// The picture's slot, so the text starts at the same place on every sheet.
@@ -30,12 +30,11 @@ pub(super) const WHEEL_LINES: usize = 2;
 /// A bar's colour for `level` (0 least sensitive, 1 most): green, through
 /// amber, to red.
 pub(super) fn level_colour(level: f32) -> [f32; 4] {
-    const GREEN: [f32; 4] = [0.25, 0.9, 0.4, 1.0];
     let l = level.clamp(0.0, 1.0);
     let (a, b, k) = if l < 0.5 {
-        (GREEN, AMBER, l * 2.0)
+        (OK(), AMBER(), l * 2.0)
     } else {
-        (AMBER, RED, (l - 0.5) * 2.0)
+        (AMBER(), RED(), (l - 0.5) * 2.0)
     };
     let mut c = a;
     for i in 0..4 {
@@ -93,8 +92,8 @@ impl Menu {
             .into_iter()
             .map(|l| {
                 let c = match danger_of(&l) {
-                    Some(false) => WHITE,
-                    Some(true) => RED,
+                    Some(false) => WHITE(),
+                    Some(true) => RED(),
                     None => LO(),
                 };
                 (l, c)
@@ -145,9 +144,9 @@ impl Menu {
         let tab = stage.tab();
         let (x, w) = (p.0 + 10.0, p.2 - 20.0);
         let (title, colour) = match stage {
-            Stage::Dinos => ("SPECIMEN SHEET", BLUE),
-            Stage::Guns => ("ARMOURY FILE", WHITE),
-            _ => ("EQUIPMENT FILE", WHITE),
+            Stage::Dinos => ("SPECIMEN SHEET", DINO()),
+            Stage::Guns => ("ARMOURY FILE", WHITE()),
+            _ => ("EQUIPMENT FILE", WHITE()),
         };
         self.text(out, x, p.1 + 8.0, SMALL, LO(), title);
         let h = v.prep.highlight(t, stage);
@@ -171,11 +170,11 @@ impl Menu {
         y += 16.0;
         let (allowed, afford, picked) = (t.allowed(tab, h), t.affordable(tab, h), t.picked(tab, h));
         let status = if !allowed {
-            ("RESTRICTED", AMBER)
+            ("RESTRICTED", AMBER())
         } else if picked {
             ("ADDED TO YOUR LOADOUT", HI())
         } else if !afford {
-            ("INSUFFICIENT FUNDS", RED)
+            ("INSUFFICIENT FUNDS", RED())
         } else {
             ("AVAILABLE", MD())
         };
@@ -275,7 +274,7 @@ impl Menu {
                 break;
             }
             self.text(out, x, y, SMALL, LO(), label);
-            self.term_text(out, x + 84.0, y, SMALL, WHITE, value, w - 84.0);
+            self.term_text(out, x + 84.0, y, SMALL, WHITE(), value, w - 84.0);
             y += LINE_H;
         }
     }

@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::config::{describe_game, install_name, AddOn, Config, MenuStyle, RecipeUse, Target};
-use crate::jobs::{is_archive, Job, Step};
+use crate::jobs::{is_archive, Step};
 use crate::theme;
 use crate::{find_tool, Mode};
+use job_log::{log_panel, log_popout_window};
 
 mod android;
 mod builds;
@@ -19,8 +20,10 @@ mod dhc_hint;
 mod edit;
 mod hands_offer;
 mod home;
+mod job_log;
 mod lan;
 mod menu;
+mod multiplayer;
 mod new_instance;
 mod other_games;
 mod picture;
@@ -120,6 +123,10 @@ struct View {
     /// Their folder: [`crate::scripts::dir`] (a folder of their own in
     /// tests).
     scripts_dir: PathBuf,
+    /// Multiplayer launch options forwarded to `c2-pc play`.
+    multiplayer: multiplayer::MultiplayerLaunch,
+    /// Whether the bottom job log is popped out into a separate window.
+    log_window: bool,
 }
 
 /// The egui style for the chosen look: colours, square or rounded frames,
@@ -322,6 +329,8 @@ impl Launcher {
             lan: Default::default(),
             scripts: None,
             scripts_dir: crate::scripts::dir(),
+            multiplayer: multiplayer::MultiplayerLaunch::default(),
+            log_window: false,
         };
         Self {
             cfg,
@@ -566,55 +575,6 @@ impl Launcher {
     }
 }
 
-/// The current job as one line (what it is, how it went and its newest
-/// line), with its whole log behind Show log. A failed job opens its log.
-fn log_panel(ui: &mut egui::Ui, job: &Job) {
-    let failed = job.result() == Some(false);
-    let id = ui.make_persistent_id(("job-log-open", job.serial));
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(failed);
-    let lines = job.lines();
-    ui.horizontal(|ui| {
-        match job.result() {
-            None => {
-                ui.spinner();
-            }
-            Some(true) => {
-                ui.label(RichText::new("✓ Done").color(theme::text()));
-            }
-            Some(false) => {
-                ui.label(RichText::new("⚠ Failed").color(theme::red()));
-            }
-        }
-        ui.label(RichText::new(&job.title).color(theme::sand()).strong());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if !lines.is_empty() {
-                let label = if open { "Hide log" } else { "Show log" };
-                if ui.small_button(label).clicked() {
-                    open = !open;
-                    // Only the player's choice is kept: until then the log
-                    // follows the result, which arrives while it shows.
-                    ui.data_mut(|d| d.insert_temp(id, open));
-                }
-            }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if let Some(last) = lines.last().filter(|_| !open) {
-                    ui.add(egui::Label::new(RichText::new(last).color(theme::dim())).truncate());
-                }
-            });
-        });
-    });
-    if open {
-        egui::ScrollArea::vertical()
-            .stick_to_bottom(true)
-            .max_height(160.0)
-            .show(ui, |ui| {
-                for l in lines {
-                    ui.label(RichText::new(l).monospace().size(12.0));
-                }
-            });
-    }
-}
-
 impl eframe::App for Launcher {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -680,7 +640,7 @@ impl eframe::App for Launcher {
                     ui.label(RichText::new(n).color(*c));
                 }
                 match self.job.current() {
-                    Some(j) => log_panel(ui, j),
+                    Some(j) => log_panel(ui, j, &mut self.ui.log_window),
                     None => help(
                         ui,
                         "Drop game folders, APKs or add-ons on an instance's Edit pages.",
@@ -730,6 +690,11 @@ impl eframe::App for Launcher {
         self.dialogs(&ctx);
         self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
+        if let Some(j) = self.job.current() {
+            log_popout_window(&ctx, j, &mut self.ui.log_window, &mut self.ui.note);
+        } else {
+            self.ui.log_window = false;
+        }
     }
 }
 
@@ -813,6 +778,23 @@ impl Launcher {
                     .clicked()
                 {
                     self.ui.tab = t;
+                }
+            }
+            if let Some((lan, port, _)) = self.ui.lan.running() {
+                ui.add_space(12.0);
+                let label = RichText::new(format!("LAN sharing on ({}:{})", lan.address, port))
+                    .size(13.0)
+                    .color(theme::green())
+                    .strong();
+                if self.ui.tab.editing() || self.ui.tab.building() {
+                    ui.label(label)
+                        .on_hover_text("Send games to consoles is on (Settings).");
+                } else if ui
+                    .selectable_label(false, label)
+                    .on_hover_text("Send games to consoles is on (Settings).")
+                    .clicked()
+                {
+                    self.ui.tab = Tab::Settings;
                 }
             }
         });

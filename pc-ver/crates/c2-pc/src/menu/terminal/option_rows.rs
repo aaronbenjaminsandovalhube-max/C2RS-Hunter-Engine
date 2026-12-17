@@ -73,7 +73,7 @@ pub(super) fn label_of(o: &Opt) -> Option<&'static str> {
         | Opt::PcSlider(n, _)
         | Opt::PcToggle(n, _)
         | Opt::Header(n) => Some(n),
-        Opt::ClearTrophies => None,
+        Opt::ClearTrophies | Opt::GetFromPc => None,
     }
 }
 

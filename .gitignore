@@ -23,6 +23,11 @@ HUNTDAT/
 # Cooked 3DS packs (built from your game files)
 *.c2pk
 
+# Private hunter skin maps and mobile model/animation assets: never commit
+skinmap_*.bin
+*.3dn
+*.ani
+
 # ReShade / wrapper DLL configs that ship alongside some installs
 reshade-shaders/
 dxgi.ini

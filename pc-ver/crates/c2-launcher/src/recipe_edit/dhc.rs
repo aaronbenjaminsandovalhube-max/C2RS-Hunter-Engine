@@ -295,6 +295,11 @@ impl Extras {
                 });
             }
         }
+        if d.enabled {
+            egui::CollapsingHeader::new("Menu colours (theme) with live viewer")
+                .id_salt("dhc-theme-header")
+                .show(ui, |ui| super::dhc_theme::theme_ui(ui, &mut d));
+        }
         if d != before {
             r.settings.dhc = (d != Dhc::default()).then_some(d);
         }

@@ -3,10 +3,8 @@
 
 use alloc::{format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{
-    Client, ClientError, ClientId, ErrorCode, Key, Link, PackageId, PackageKind,
-};
-use c2_formats::net::PackIdentity;
+use c2_net::lan::{Client, ClientError, ClientId, ErrorCode, Key, Link, PackageId, PackageKind};
+use c2_net::PackIdentity;
 
 use super::Kind;
 

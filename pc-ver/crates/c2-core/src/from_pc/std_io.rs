@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use alloc::{string::String, vec::Vec};
-use c2_formats::net::lan::{decode_announce, encode_discover, Link, DISCOVER_LEN};
+use c2_net::lan::{decode_announce, encode_discover, Link, DISCOVER_LEN};
 
 use super::{Address, Card, Found, Kind};
 
@@ -175,7 +175,18 @@ impl<F: FnMut() -> bool> PollLink<F> {
     /// Over a stream the app connected itself. `go_on` is asked while a read
     /// or write waits.
     pub fn new(stream: TcpStream, go_on: F) -> Result<Self, String> {
+        #[cfg(target_os = "horizon")]
         stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+        #[cfg(not(target_os = "horizon"))]
+        {
+            stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+            stream
+                .set_read_timeout(Some(ASK_EVERY))
+                .map_err(|e| e.to_string())?;
+            stream
+                .set_write_timeout(Some(ASK_EVERY))
+                .map_err(|e| e.to_string())?;
+        }
         Ok(Self { stream, go_on })
     }
 }
@@ -191,6 +202,7 @@ pub fn connect<F: FnMut() -> bool>(at: Address, go_on: F) -> Result<PollLink<F>,
 }
 
 impl<F: FnMut() -> bool> PollLink<F> {
+    #[cfg(target_os = "horizon")]
     fn wait<T>(&mut self, mut op: impl FnMut(&mut TcpStream) -> io::Result<T>) -> io::Result<T> {
         let started = Instant::now();
         let mut asked = started;
@@ -208,6 +220,30 @@ impl<F: FnMut() -> bool> PollLink<F> {
                         }
                     }
                     std::thread::sleep(Duration::from_millis(2));
+                }
+                done => return done,
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "horizon"))]
+    fn wait<T>(&mut self, mut op: impl FnMut(&mut TcpStream) -> io::Result<T>) -> io::Result<T> {
+        let started = Instant::now();
+        loop {
+            match op(&mut self.stream) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if started.elapsed() > SILENCE {
+                        return Err(io::ErrorKind::TimedOut.into());
+                    }
+                    if !(self.go_on)() {
+                        return Err(io::ErrorKind::ConnectionAborted.into());
+                    }
                 }
                 done => return done,
             }
@@ -285,4 +321,38 @@ pub fn discover(to: &[SocketAddrV4], wait: Duration) -> Vec<Found> {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::net::TcpListener;
+
+    use super::*;
+
+    #[test]
+    fn poll_link_reads_and_cancels_via_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = TcpStream::connect(addr).unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+
+        let checks = Cell::new(0usize);
+        let mut link = PollLink::new(client, || {
+            let n = checks.get() + 1;
+            checks.set(n);
+            n < 3
+        })
+        .unwrap();
+
+        peer.write_all(b"hi").unwrap();
+        let mut buf = [0u8; 2];
+        assert_eq!(link.read(&mut buf).unwrap(), 2);
+        assert_eq!(&buf, b"hi");
+        assert_eq!(checks.get(), 0);
+
+        let err = link.read(&mut buf).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::ConnectionAborted);
+        assert_eq!(checks.get(), 3);
+    }
 }

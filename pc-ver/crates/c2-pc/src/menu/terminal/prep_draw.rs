@@ -19,13 +19,7 @@ use super::previews::State;
 pub(in crate::menu) type PrepView = (Tab, usize, (f32, f32, f32, f32), (f32, f32), f32);
 use super::*;
 
-/// The colour language (spec §8); outlines stay the terminal's green.
-pub(super) const BLUE: [f32; 4] = [0.45, 0.72, 1.0, 1.0];
-pub(super) const WHITE: [f32; 4] = [0.93, 0.96, 0.94, 1.0];
-pub(super) const YELLOW: [f32; 4] = [1.0, 0.86, 0.3, 1.0];
-const ORANGE: [f32; 4] = [1.0, 0.62, 0.2, 1.0];
-pub(super) const BUTTON: [f32; 4] = [0.62, 0.13, 0.13, 1.0];
-pub(super) const BUTTON_HI: [f32; 4] = [0.78, 0.2, 0.2, 1.0];
+// The colour language (spec §8; `palette.rs`): outlines stay the terminal's green.
 
 const TOP: f32 = 72.0;
 const PANEL_H: f32 = 404.0;
@@ -53,9 +47,11 @@ const GREY_FOOT: f32 = 0.6;
 /// reaching red as the share left falls (spec §8, linear between them).
 pub(super) fn points_colour(score: i32, remaining: i32) -> [f32; 4] {
     let left = c2_core::dhc::prep::points_left(score, remaining);
-    let mut c = RED;
-    for k in 0..3 {
-        c[k] = RED[k] + (ORANGE[k] - RED[k]) * left;
+    let red = RED();
+    let orange = ORANGE();
+    let mut c = red;
+    for (k, ch) in c[..3].iter_mut().enumerate() {
+        *ch = red[k] + (orange[k] - red[k]) * left;
     }
     c
 }
@@ -494,7 +490,7 @@ impl Menu {
         }
         let total = format!("TOTAL POINTS: {}", t.score);
         let w = self.text_width(PX, &total);
-        self.text(out, g.right() - w, 46.0, PX, YELLOW, &total);
+        self.text(out, g.right() - w, 46.0, PX, YELLOW(), &total);
     }
 
     /// The carousel: neighbours first (farthest first), cut to the panel
@@ -583,7 +579,11 @@ impl Menu {
             .list(tab)
             .get(h)
             .map_or(String::new(), |it| it.name.trim().to_uppercase());
-        let name_colour = if stage == Stage::Dinos { BLUE } else { WHITE };
+        let name_colour = if stage == Stage::Dinos {
+            DINO()
+        } else {
+            WHITE()
+        };
         let y = mid.1 + mid.3 + 12.0;
         self.term_text(
             out,
@@ -595,7 +595,7 @@ impl Menu {
             c.2 - 20.0,
         );
         let tag = if !t.affordable(tab, h) && tab != Tab::Gear {
-            ("NOT ENOUGH POINTS", RED)
+            ("NOT ENOUGH POINTS", RED())
         } else if t.picked(tab, h) {
             (
                 match stage {
@@ -692,7 +692,7 @@ impl Menu {
                 Line::Name(tab, i, colour) => {
                     let (mut tx, mut tw) = (x, w);
                     if removable(tab) {
-                        self.text(out, x, line.y, SMALL, RED, "x");
+                        self.text(out, x, line.y, SMALL, RED(), "x");
                         (tx, tw) = (x + X_W, w - X_W);
                     }
                     let name = t.cat.list(tab).get(i).map_or("", |it| it.name.as_str());
@@ -789,9 +789,9 @@ fn record_lines(t: &Terminal, r: Rect, world: Option<&(String, [f32; 4])>) -> Ve
         y += 8.0;
     }
     let sections: [(&'static str, Tab, [f32; 4]); 4] = [
-        ("MAP", Tab::Area, WHITE),
-        ("DINOSAURS", Tab::Targets, BLUE),
-        ("GUNS", Tab::Arms, WHITE),
+        ("MAP", Tab::Area, WHITE()),
+        ("DINOSAURS", Tab::Targets, DINO()),
+        ("GUNS", Tab::Arms, WHITE()),
         ("EQUIPMENT", Tab::Gear, MD()),
     ];
     let bottom = r.1 + r.3 - 8.0;
@@ -895,10 +895,10 @@ mod tests {
 
     #[test]
     fn points_go_from_orange_to_red_by_the_share_spent() {
-        assert_eq!(points_colour(1000, 1000), ORANGE);
-        assert_eq!(points_colour(1000, 0), RED);
-        assert_eq!(points_colour(1000, -5), RED);
-        assert_eq!(points_colour(0, 0), ORANGE);
+        assert_eq!(points_colour(1000, 1000), ORANGE());
+        assert_eq!(points_colour(1000, 0), RED());
+        assert_eq!(points_colour(1000, -5), RED());
+        assert_eq!(points_colour(0, 0), ORANGE());
         // 20,000 down to 2,000 warns more than 100 down to 80 (spec §8).
         let (big, small) = (points_colour(20_000, 2_000), points_colour(100, 80));
         assert!(big[1] < small[1], "{big:?} {small:?}");

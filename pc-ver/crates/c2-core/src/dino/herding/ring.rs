@@ -63,6 +63,7 @@ impl Herding {
         chars: &mut [Character],
         herds: &[Vec<usize>],
         hunter: HunterView,
+        others: &[HunterView],
         flee: Option<&flee::FleeTable>,
         awareness: bool,
     ) {
@@ -79,6 +80,9 @@ impl Herding {
             }
         }
         for h in herds {
+            let hunter = h.first().map_or(hunter, |&i| {
+                crate::dino::nearest_hunter(hunter, others, chars[i].pos[0], chars[i].pos[2])
+            });
             let young: Vec<usize> = h
                 .iter()
                 .copied()

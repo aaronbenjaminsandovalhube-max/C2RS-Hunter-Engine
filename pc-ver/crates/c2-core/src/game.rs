@@ -51,7 +51,9 @@ pub use health_bar::{
 pub use hooks::{Harm, Hook, Hooks, HuntTuning};
 pub use hunt_record::{HuntEnd, HuntRecord};
 pub use mee_weapon::{Aqua, MeeWeapon};
-pub use options::{Aim, HuntInput, HuntOptions, MAX_CALL};
+pub use options::{
+    validate_session, Aim, HuntInput, HuntOptions, SessionRefusal, MAX_CALL, SESSION_VIEW_R,
+};
 pub use scuba::SCUBA_SCORE;
 pub use session::Outcome;
 pub use spawn_rules::{index_named, species_named};

@@ -86,7 +86,13 @@ impl Hunt {
     }
 
     /// The pause key: toggle `PAUSE`, closing the exit prompt.
+    /// Multiplayer sessions never pause.
     pub fn toggle_pause(&mut self) {
+        if self.opts.session {
+            self.paused = false;
+            self.exit_prompt = false;
+            return;
+        }
         self.paused = !self.paused;
         self.exit_prompt = false;
     }

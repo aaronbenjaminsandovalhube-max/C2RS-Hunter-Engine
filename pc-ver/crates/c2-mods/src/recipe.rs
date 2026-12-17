@@ -101,6 +101,10 @@ pub struct Settings {
     /// offers it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub offer_survival: bool,
+    /// Multiplayer enabled for this instance (shown in the game's main menu
+    /// and configurable in the launcher). Off unless set.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enable_multiplayer: bool,
     /// Preserve full map, dinosaur and weapon pictures in a six-card mobile grid.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub mobile_card_layout: bool,

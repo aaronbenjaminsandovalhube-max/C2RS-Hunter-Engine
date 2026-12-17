@@ -307,11 +307,30 @@ pub fn offered(b: &Block) -> bool {
         && !never
 }
 
-/// The roaming add-ons of a dialect game (a huntable AI, 10-29, with no
-/// menu slot, [`c2_formats::mee::menu_slot`]: they only roam; not one
-/// marked [`c2_formats::mee::MENU_SLOT_UNSELECTABLE`]): their
-/// character indices, each with the menu slot it is picked by, from
-/// `first_slot` on (after the menu's own).
+/// Whether character `i` in `tables` has a huntable roaming AI: normal
+/// huntable AIs (`10..30`), or an aquatic dinosaur AI (`30..=34`) with a
+/// score or a trophy spot (leaving out water ambients such as fish).
+pub fn is_roaming_ai(tables: &Tables, i: usize, b: &Block) -> bool {
+    let Some(ai) = b.get(&["ai"]).map(c_atoi) else {
+        return false;
+    };
+    if (10..30).contains(&ai) {
+        return true;
+    }
+    if (30..=34).contains(&ai) {
+        let has_score = b.get(&["basescore"]).is_some_and(|v| c_atof(v) != 0.0);
+        let has_trophy = tables.trophies.iter().any(|t| t.chars.contains(&i));
+        return has_score || has_trophy;
+    }
+    false
+}
+
+/// The roaming add-ons of a dialect game (a huntable AI, `10..30`, or a
+/// scored/trophy aquatic dinosaur AI, `30..=34`, with no menu slot,
+/// [`c2_formats::mee::menu_slot`]: they only roam; not one marked
+/// [`c2_formats::mee::MENU_SLOT_UNSELECTABLE`]): their character
+/// indices, each with the menu slot it is picked by, from `first_slot`
+/// on (after the menu's own).
 pub fn roamers(res: &ResTxt, first_slot: usize) -> Vec<(usize, usize)> {
     let raw = res.section("characters").map_or(&[][..], |s| &s.blocks);
     let all = Tables::read(
@@ -325,11 +344,10 @@ pub fn roamers(res: &ResTxt, first_slot: usize) -> Vec<(usize, usize)> {
     all.characters
         .iter()
         .enumerate()
-        .filter(|(i, c)| {
-            let ai = c.block.get(&["ai"]).map(c_atoi);
-            let roams = c2_formats::mee::menu_identity(raw.get(*i), &c.block)
+        .filter(|&(i, c)| {
+            let roams = c2_formats::mee::menu_identity(raw.get(i), &c.block)
                 == c2_formats::mee::MenuIdentity::Roaming;
-            roams && ai.is_some_and(|a| (10..30).contains(&a)) && offered(&c.block)
+            roams && is_roaming_ai(&all, i, &c.block) && offered(&c.block)
         })
         .map(|(i, _)| i)
         .zip(first_slot..c2_formats::bits::Bits::LEN - 10)
@@ -1083,5 +1101,20 @@ mod tests {
         ));
         assert!(!native_block(b, 0));
         assert!(!native_block(b, 19));
+    }
+
+    #[test]
+    fn aquatic_dinos_are_roamers_while_water_ambients_are_not() {
+        let res = ResTxt::parse(
+            "trophytable {\n trophygroup {\n  tropinfo {\n   tropPos = 1\n  }\n }\n}\n\
+             characters {\n\
+             {\n name = 'Fish'\n file = 'fish.car'\n ai = 32\n}\n\
+             {\n name = 'Mosasaurus'\n file = 'mosa.car'\n ai = 33\n basescore = 40\n}\n\
+             {\n name = 'Eel'\n file = 'eel.car'\n ai = 32\n tropgroup = 0\n}\n\
+             {\n name = 'HiddenMosa'\n file = 'hmosa.car'\n ai = 33\n basescore = 40\n menuSlot = -2\n}\n\
+             }\n.\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(roamers(&res, 10), [(1, 10), (2, 11)]);
     }
 }

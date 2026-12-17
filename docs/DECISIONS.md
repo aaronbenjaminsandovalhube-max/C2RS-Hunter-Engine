@@ -1,5 +1,16 @@
 # Decisions and deviations
 
+## 2026-12-15 — DHC OS menu colours are named slots in the recipe
+
+- **Decision.** The terminal's colours are the 19 slots of `c2_formats::dhc_theme`, overridden by
+  `[settings.dhc.theme]` and carried to the game as `theme` lines in `_DHC.TXT`. An override wins over the
+  player's hue theme; unset slots still follow it. The slot list and defaults live in one table, and a test
+  keeps the PC palette's base colours equal to those defaults.
+- **Viewer.** The launcher's live viewer redraws the layout with egui from the same slots (placeholder names,
+  empty picture frames, no CRT effects). It is a picture of the colours, not the game's renderer; a layout
+  change in `menu/terminal` needs the viewer updated by hand.
+- **Not themed.** Map group (World) hologram colours keep their own `color` keys; the 3D plinth is unchanged.
+
 ## 2026-12-17 — Other games in the launcher: a launch prefix, no Wine code
 
 - **What.** The home screen keeps other games beside the instances (`c2-launcher` `other_games.rs`): a

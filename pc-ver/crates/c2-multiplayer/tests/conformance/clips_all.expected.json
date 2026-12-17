@@ -1,0 +1,696 @@
+{
+  "format": "hnet-dump",
+  "version": 1,
+  "recording": "clips_all.hnrec",
+  "species": {
+    "dh:parasaurolophus": {"clips": [2000, 1000, 700, 1500, 1200, 3000], "sounds": 0},
+    "dh:velociraptor": {"clips": [1500, 800, 600, 1100, 900, 1300, 2500, 3000], "sounds": 0},
+    "dh:dimorphodon": {"clips": [1200, 1600, 900, 1100], "sounds": 0}
+  },
+  "figure": [2500, 733, 800, 2933, 1000, 1500, 3333, 1500, 2500, 2000, 300, 1500, 500, 500, 2500, 3000, 1500, 33],
+  "frames": [
+    {"t": 637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 360, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 360, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 360, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131469.6875, 5678.1875, -131028.875], "yaw": 186.1853, "clip": "walk", "clip_time": 0, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131469.1719, 5679.1587, -131024.4844], "yaw": 186.8235, "clip": "walk", "clip_time": 37, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131467.5469, 5681.7212, -131012.6094], "yaw": 188.5429, "clip": "walk", "clip_time": 137, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131465.5938, 5684.1914, -131000.7344], "yaw": 190.2622, "clip": "walk", "clip_time": 237, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131463.2656, 5686.5664, -130988.9688], "yaw": 191.9816, "clip": "walk", "clip_time": 337, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131460.6094, 5688.8325, -130977.2578], "yaw": 193.7009, "clip": "walk", "clip_time": 437, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131457.5938, 5690.9736, -130965.6328], "yaw": 195.4162, "clip": "walk", "clip_time": 537, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131454.2031, 5692.9902, -130954.1172], "yaw": 197.1356, "clip": "walk", "clip_time": 637, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131450.5, 5694.9438, -130942.7266], "yaw": 198.8549, "clip": "walk", "clip_time": 4, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131446.4688, 5696.7563, -130931.3984], "yaw": 200.5743, "clip": "walk", "clip_time": 104, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131442.0781, 5698.4136, -130920.2578], "yaw": 202.2937, "clip": "walk", "clip_time": 204, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131437.3906, 5699.9927, -130909.2422], "yaw": 204.013, "clip": "walk", "clip_time": 304, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131432.3125, 5701.4463, -130898.3516], "yaw": 205.7324, "clip": "walk", "clip_time": 404, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 1937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131426.9688, 5702.8213, -130887.6328], "yaw": 207.4503, "clip": "walk", "clip_time": 504, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131421.2656, 5704.041, -130877.0547], "yaw": 209.1697, "clip": "walk", "clip_time": 604, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131415.2344, 5705.1201, -130866.6641], "yaw": 210.8891, "clip": "walk", "clip_time": 704, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131408.9531, 5706.1201, -130856.4375], "yaw": 212.6084, "clip": "walk", "clip_time": 71, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131402.3125, 5706.9487, -130846.4219], "yaw": 214.3278, "clip": "walk", "clip_time": 171, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131395.4062, 5707.6689, -130836.6406], "yaw": 216.0431, "clip": "walk", "clip_time": 271, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131388.2031, 5708.2476, -130827.0469], "yaw": 217.7624, "clip": "walk", "clip_time": 371, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131380.7344, 5708.7476, -130817.6562], "yaw": 219.4818, "clip": "walk", "clip_time": 471, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 897, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131372.9688, 5707.1973, -130808.5469], "yaw": 221.2011, "clip": "walk", "clip_time": 571, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131364.9375, 5705.1973, -130799.5938], "yaw": 222.9205, "clip": "walk", "clip_time": 671, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 2937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131356.6094, 5703.1514, -130790.9375], "yaw": 224.6399, "clip": "walk", "clip_time": 38, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131348.0625, 5700.98, -130782.5234], "yaw": 226.3578, "clip": "walk", "clip_time": 138, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131339.2344, 5698.7925, -130774.3672], "yaw": 228.0772, "clip": "walk", "clip_time": 238, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131330.1875, 5696.5425, -130766.5078], "yaw": 229.7965, "clip": "walk", "clip_time": 338, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131320.9062, 5696, -130758.9141], "yaw": 231.5159, "clip": "walk", "clip_time": 438, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131311.4219, 5696, -130751.5703], "yaw": 233.2352, "clip": "walk", "clip_time": 538, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131301.7031, 5696, -130744.5312], "yaw": 234.9505, "clip": "walk", "clip_time": 638, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131291.7969, 5696, -130737.7969], "yaw": 236.6699, "clip": "walk", "clip_time": 5, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131281.6406, 5696, -130731.3281], "yaw": 238.3893, "clip": "walk", "clip_time": 105, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131271.3438, 5696, -130725.2188], "yaw": 240.1086, "clip": "walk", "clip_time": 205, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 3937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131260.8594, 5696, -130719.375], "yaw": 241.828, "clip": "walk", "clip_time": 305, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131250.1875, 5696, -130713.8828], "yaw": 243.5473, "clip": "walk", "clip_time": 405, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131239.3438, 5696, -130708.7109], "yaw": 245.2653, "clip": "walk", "clip_time": 505, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131228.3906, 5696, -130703.8672], "yaw": 246.9846, "clip": "walk", "clip_time": 605, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131217.2812, 5696, -130699.3203], "yaw": 248.704, "clip": "walk", "clip_time": 705, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131206.0312, 5696, -130695.1484], "yaw": 250.4234, "clip": "walk", "clip_time": 72, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 897, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131194.6719, 5696, -130691.2969], "yaw": 252.1427, "clip": "walk", "clip_time": 172, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131183.1875, 5696, -130687.75], "yaw": 253.858, "clip": "walk", "clip_time": 272, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131171.6406, 5696, -130684.5938], "yaw": 255.5774, "clip": "walk", "clip_time": 372, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131159.9531, 5696, -130681.7969], "yaw": 257.2967, "clip": "walk", "clip_time": 472, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 4937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131148.2188, 5696, -130679.3516], "yaw": 259.0161, "clip": "walk", "clip_time": 572, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131136.4062, 5696, -130677.2422], "yaw": 260.7354, "clip": "walk", "clip_time": 672, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131124.5469, 5696, -130675.4609], "yaw": 262.4548, "clip": "walk", "clip_time": 39, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131112.6094, 5696, -130674.1016], "yaw": 264.1727, "clip": "walk", "clip_time": 139, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131100.6719, 5696, -130673.0547], "yaw": 265.8921, "clip": "walk", "clip_time": 239, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 4, "clip_time": 897, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131088.6875, 5696, -130672.375], "yaw": 267.6115, "clip": "walk", "clip_time": 339, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131076.6875, 5696, -130672.0312], "yaw": 269.3308, "clip": "walk", "clip_time": 439, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131064.6875, 5694.1401, -130672.0938], "yaw": 271.0502, "clip": "walk", "clip_time": 539, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131052.6875, 5691.1401, -130672.4844], "yaw": 272.7695, "clip": "walk", "clip_time": 639, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131040.6875, 5688.1401, -130673.2422], "yaw": 274.4848, "clip": "walk", "clip_time": 6, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 5937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131028.75, 5685.1401, -130674.3359], "yaw": 276.2042, "clip": "walk", "clip_time": 106, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131016.8594, 5682.2026, -130675.8516], "yaw": 277.9236, "clip": "walk", "clip_time": 206, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [131004.9844, 5679.2026, -130677.6797], "yaw": 279.6429, "clip": "walk", "clip_time": 306, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130993.2188, 5676.2651, -130679.8359], "yaw": 281.3623, "clip": "walk", "clip_time": 406, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 5, "clip_time": 897, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130981.4688, 5673.3276, -130682.3906], "yaw": 283.0816, "clip": "walk", "clip_time": 506, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130969.8203, 5670.436, -130685.2969], "yaw": 284.7996, "clip": "walk", "clip_time": 606, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 6, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130958.2578, 5667.561, -130688.5], "yaw": 286.5189, "clip": "walk", "clip_time": 706, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 97, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130946.8047, 5664.686, -130692.0938], "yaw": 288.2383, "clip": "walk", "clip_time": 73, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 197, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130935.4766, 5661.8574, -130696.0234], "yaw": 289.9576, "clip": "walk", "clip_time": 173, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 297, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130924.2578, 5659.0449, -130700.3047], "yaw": 291.677, "clip": "walk", "clip_time": 273, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 6937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 397, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130913.1797, 5656.2949, -130704.8828], "yaw": 293.3923, "clip": "walk", "clip_time": 373, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 497, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130902.2266, 5653.5449, -130709.8359], "yaw": 295.1117, "clip": "walk", "clip_time": 473, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 597, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130891.4609, 5650.8413, -130715.0547], "yaw": 296.831, "clip": "walk", "clip_time": 573, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 697, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130880.8203, 5648.1699, -130720.6406], "yaw": 298.5504, "clip": "walk", "clip_time": 673, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 797, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 7, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130870.3672, 5645.5913, -130726.5312], "yaw": 300.2697, "clip": "walk", "clip_time": 40, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 897, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 997, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130860.0859, 5643.0127, -130732.75], "yaw": 301.9891, "clip": "walk", "clip_time": 140, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 997, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 1097, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130850.0469, 5640.5127, -130739.2656], "yaw": 303.707, "clip": "walk", "clip_time": 240, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1097, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130840.1406, 5638.0127, -130746.0469], "yaw": 305.4264, "clip": "walk", "clip_time": 340, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7737,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1197, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130830.4844, 5635.6211, -130753.1797], "yaw": 307.1458, "clip": "walk", "clip_time": 440, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7837,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1297, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 297, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130821.0312, 5633.2461, -130760.5234], "yaw": 308.8651, "clip": "walk", "clip_time": 540, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 7937,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1397, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 597, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 397, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130811.8125, 5632, -130768.2266], "yaw": 310.5845, "clip": "walk", "clip_time": 640, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8037,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1497, "life": 1, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 697, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 497, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130802.7812, 5632, -130776.1484], "yaw": 312.2998, "clip": "walk", "clip_time": 7, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8137,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 0, "clip_time": 797, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 597, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130794.0625, 5632, -130784.3672], "yaw": 314.0191, "clip": "walk", "clip_time": 107, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8237,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 97, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 697, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130785.5234, 5632, -130792.8359], "yaw": 315.7385, "clip": "walk", "clip_time": 207, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8337,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 197, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 797, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130777.3047, 5632, -130801.5469], "yaw": 317.4579, "clip": "walk", "clip_time": 307, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8437,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 297, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 897, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130769.3359, 5632, -130810.5156], "yaw": 319.1772, "clip": "walk", "clip_time": 407, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8537,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 397, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 97, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130761.6172, 5631.0586, -130819.7188], "yaw": 320.8966, "clip": "walk", "clip_time": 507, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}},
+    {"t": 8637,
+     "creatures": [
+       {"id": 1, "species": "dh:parasaurolophus", "pos": [131472, 5732, -130572], "heading": 45, "tilt": [0, 0], "clip": 3, "clip_time": 1500, "life": 2, "health": 0},
+       {"id": 2, "species": "dh:velociraptor", "pos": [130572, 5632, -130672], "heading": 45, "tilt": [0, 0], "clip": 1, "clip_time": 497, "life": 0, "health": 255},
+       {"id": 3, "species": "dh:dimorphodon", "pos": [131272, 6368, -131772], "heading": 45, "tilt": [0, 0], "clip": 2, "clip_time": 197, "life": 0, "health": 255}],
+     "hunters": [
+       {"player": 0, "pos": [130754.1953, 5628.6836, -130829.1406], "yaw": 322.6145, "clip": "walk", "clip_time": 607, "weapon": "dh:rifle"}],
+     "world": {"time_of_day": 1, "wind": [45, 4], "rain": 0, "snow": 0, "cover": 0.102, "fog": 0, "lightning": 0, "view_distance": 0, "clouds_speed": 0, "fog_override": null, "color_override": null}}
+  ],
+  "sounds": [
+    {"time": 940, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131472, 5732, -130572]},
+    {"time": 940, "kind": "clip", "source": "creature 2", "sound": "0", "pos": [130572, 5632, -130672]},
+    {"time": 940, "kind": "clip", "source": "creature 3", "sound": "0", "pos": [131272, 6368, -131772]},
+    {"time": 1740, "kind": "clip", "source": "creature 2", "sound": "1", "pos": [130572, 5632, -130672]},
+    {"time": 1840, "kind": "clip", "source": "creature 1", "sound": "1", "pos": [131472, 5732, -130572]},
+    {"time": 2040, "kind": "clip", "source": "creature 3", "sound": "1", "pos": [131272, 6368, -131772]},
+    {"time": 2540, "kind": "clip", "source": "creature 2", "sound": "2", "pos": [130572, 5632, -130672]},
+    {"time": 2740, "kind": "clip", "source": "creature 1", "sound": "2", "pos": [131472, 5732, -130572]},
+    {"time": 3140, "kind": "clip", "source": "creature 2", "sound": "2", "pos": [130572, 5632, -130672]},
+    {"time": 3140, "kind": "clip", "source": "creature 3", "sound": "2", "pos": [131272, 6368, -131772]},
+    {"time": 3340, "kind": "clip", "source": "creature 2", "sound": "3", "pos": [130572, 5632, -130672]},
+    {"time": 3440, "kind": "clip", "source": "creature 1", "sound": "2", "pos": [131472, 5732, -130572]},
+    {"time": 3640, "kind": "clip", "source": "creature 1", "sound": "3", "pos": [131472, 5732, -130572]},
+    {"time": 4040, "kind": "clip", "source": "creature 3", "sound": "2", "pos": [131272, 6368, -131772]},
+    {"time": 4140, "kind": "clip", "source": "creature 2", "sound": "4", "pos": [130572, 5632, -130672]},
+    {"time": 4240, "kind": "clip", "source": "creature 3", "sound": "3", "pos": [131272, 6368, -131772]},
+    {"time": 4540, "kind": "clip", "source": "creature 1", "sound": "4", "pos": [131472, 5732, -130572]},
+    {"time": 4940, "kind": "clip", "source": "creature 2", "sound": "5", "pos": [130572, 5632, -130672]},
+    {"time": 5340, "kind": "clip", "source": "creature 3", "sound": "0", "pos": [131272, 6368, -131772]},
+    {"time": 5440, "kind": "clip", "source": "creature 1", "sound": "5", "pos": [131472, 5732, -130572]},
+    {"time": 5740, "kind": "clip", "source": "creature 2", "sound": "6", "pos": [130572, 5632, -130672]},
+    {"time": 6340, "kind": "clip", "source": "creature 1", "sound": "0", "pos": [131472, 5732, -130572]},
+    {"time": 6440, "kind": "clip", "source": "creature 3", "sound": "1", "pos": [131272, 6368, -131772]},
+    {"time": 6540, "kind": "clip", "source": "creature 1", "sound": "3", "pos": [131472, 5732, -130572]},
+    {"time": 6540, "kind": "clip", "source": "creature 2", "sound": "7", "pos": [130572, 5632, -130672]},
+    {"time": 7340, "kind": "clip", "source": "creature 2", "sound": "0", "pos": [130572, 5632, -130672]},
+    {"time": 7540, "kind": "creature", "source": "creature 2", "sound": "64", "pos": [130572, 5632, -130672]},
+    {"time": 7540, "kind": "clip", "source": "creature 3", "sound": "2", "pos": [131272, 6368, -131772]},
+    {"time": 8140, "kind": "clip", "source": "creature 2", "sound": "1", "pos": [130572, 5632, -130672]},
+    {"time": 8440, "kind": "clip", "source": "creature 3", "sound": "2", "pos": [131272, 6368, -131772]},
+    {"time": 8640, "kind": "clip", "source": "creature 3", "sound": "3", "pos": [131272, 6368, -131772]}
+  ],
+  "trophies": [
+  ]
+}

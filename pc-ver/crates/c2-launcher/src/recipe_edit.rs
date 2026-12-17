@@ -11,6 +11,8 @@
 mod area_rules;
 mod base_tab;
 mod dhc;
+mod dhc_preview;
+mod dhc_theme;
 mod ecosystem;
 mod map_groups;
 pub use base_tab::BaseAsk;

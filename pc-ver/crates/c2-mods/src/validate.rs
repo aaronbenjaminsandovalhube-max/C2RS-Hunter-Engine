@@ -483,6 +483,15 @@ fn dhc_values(r: &Recipe, warn: &mut impl FnMut(String, String)) {
             ),
         );
     }
+    for p in s.theme_problems() {
+        warn("settings.dhc.theme".into(), format!("{p}; it is ignored"));
+    }
+    if !s.enabled && !s.theme.is_empty() {
+        warn(
+            "settings.dhc.enabled".into(),
+            "[settings.dhc.theme] does nothing without `enabled = true` in [settings.dhc]".into(),
+        );
+    }
     mode("settings.dhc.discovery".into(), &s.discovery, "off", warn);
     cost("settings.dhc.licence_cost".into(), s.licence_cost, warn);
     for (i, a) in s.animals.iter().enumerate() {

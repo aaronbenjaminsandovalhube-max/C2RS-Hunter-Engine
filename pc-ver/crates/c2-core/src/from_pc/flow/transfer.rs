@@ -3,7 +3,7 @@
 
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
-use c2_formats::net::lan::{Client, ClientError, FileCheck, Link, MAX_REPLY};
+use c2_net::lan::{Client, ClientError, FileCheck, Link, MAX_REPLY};
 
 use super::super::install::{self, Fetch, Plan, Work};
 use super::super::pairing::Address;

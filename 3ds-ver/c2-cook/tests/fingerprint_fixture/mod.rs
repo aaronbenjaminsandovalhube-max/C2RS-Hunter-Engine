@@ -14,7 +14,7 @@ use super::weapon_fixtures::{game, gun, model, write};
 
 /// The fixture's content fingerprint. It changes when a build writes the
 /// recipe's game differently, or when the fingerprint's rules do (then raise
-/// `c2_formats::net::PROTOCOL_VERSION`).
+/// `c2_net::PROTOCOL_VERSION`).
 pub const EXPECTED: &str = "46489f24a1bf7a91f1a143363de98c5cda47412667a924918d73a0af50025064";
 
 const RES: &str = "weapons {\r\n{\r\n name = 'Pistol'\r\n file = 'pistol.car'\r\n power = 1\r\n\

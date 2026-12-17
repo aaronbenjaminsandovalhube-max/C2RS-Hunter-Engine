@@ -207,7 +207,10 @@ fn flashlight_and_manual_night_vision_change_actual_pixels() -> anyhow::Result<(
                         load: wgpu::LoadOp::Clear(1.),
                         store: wgpu::StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
                 }),
                 ..Default::default()
             });

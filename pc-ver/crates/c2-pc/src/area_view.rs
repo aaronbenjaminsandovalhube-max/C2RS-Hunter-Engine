@@ -480,6 +480,13 @@ impl AreaView {
         &self.area
     }
 
+    /// Updates the area's time of day (for multiplayer world sync).
+    #[cfg(feature = "multiplayer")]
+    pub(crate) fn set_time_of_day(&mut self, time: c2_core::area::TimeOfDay) {
+        self.area.time = time;
+        self.area.cycle = None;
+    }
+
     /// A script mod's weather for the shaders (the default: none).
     pub(crate) fn set_look(&mut self, gpu: &Gpu, l: crate::render::LookGlobals) {
         if l != self.look_globals {

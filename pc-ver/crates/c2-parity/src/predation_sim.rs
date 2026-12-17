@@ -201,6 +201,7 @@ fn simulate(w: &World, herd: &mut Herd, mut rng: MsRand, seconds: u32) {
             dt: 20,
             real_time: t as i32 * 20,
             hunter,
+            others: &[],
             target: Default::default(),
             struck: None,
             opt_agres: 128,

@@ -27,7 +27,7 @@ mod view;
 
 use alloc::{string::String, vec::Vec};
 
-pub use c2_formats::net::lan::{Link, MAX_REPLY};
+pub use c2_net::lan::{Link, MAX_REPLY};
 pub use flow::{run, Config, Installed, Other, Outcome};
 pub use install::recover;
 pub use pairing::Address;

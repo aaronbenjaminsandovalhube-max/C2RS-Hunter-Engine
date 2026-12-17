@@ -15,7 +15,8 @@
 //! players) and the `map` lines after it are its maps, with an optional
 //! `color` (the World's hologram, `#rrggbb`); a map is in at most one group.
 //! `other_color` colours the automatic World of the maps no group holds.
-//! A World without a colour is [`WORLD_GREEN`].
+//! A World without a colour is [`WORLD_GREEN`]. `theme <slot> #rrggbb` lines
+//! override the menu's own colours ([`crate::dhc_theme`]).
 //!
 //! ```text
 //! discovery sighting       ; default: off, sighting, scan or kill
@@ -28,6 +29,7 @@
 //! equipment Radar
 //! time day
 //! hide animal Velociraptor
+//! theme hi #ffd070        ; a menu colour slot
 //! other_color #5cff9d
 //! group Anachronous
 //! color #46d9ff
@@ -242,6 +244,8 @@ pub struct Dhc {
     /// The hologram colour of the maps no group holds (none:
     /// [`WORLD_GREEN`]).
     pub other_color: Option<[u8; 3]>,
+    /// The menu's colour overrides ([`crate::dhc_theme`]).
+    pub theme: crate::dhc_theme::Theme,
 }
 
 impl Default for Dhc {
@@ -253,6 +257,7 @@ impl Default for Dhc {
             islands: Vec::new(),
             groups: Vec::new(),
             other_color: None,
+            theme: crate::dhc_theme::Theme::default(),
         }
     }
 }
@@ -383,6 +388,7 @@ impl Dhc {
                     }
                 }
                 "other_color" => d.other_color = parse_color(rest),
+                "theme" => d.theme.read_line(rest),
                 "map" if at == In::Group => {
                     if let Some(g) = d.groups.last_mut() {
                         g.maps.push(rest.into());
@@ -434,6 +440,7 @@ impl Dhc {
         if let Some(c) = self.other_color {
             s += &format!("other_color {}\n", color_text(c));
         }
+        s += &self.theme.to_text();
         for a in &self.animals {
             if let Some(m) = a.discovery {
                 s += &format!("discover {} {}\n", m.key(), a.name);
@@ -529,6 +536,11 @@ mod tests {
                 },
             ],
             other_color: Some([1, 2, 3]),
+            theme: {
+                let mut t = crate::dhc_theme::Theme::default();
+                t.set(3, Some([0xff, 0xd0, 0x70]));
+                t
+            },
         }
     }
 

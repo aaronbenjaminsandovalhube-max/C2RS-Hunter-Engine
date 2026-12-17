@@ -149,6 +149,7 @@ impl Launcher {
         let instance = self.active_recipe().is_some();
         let mut blockers: Vec<String> = game_blocker(game.as_deref(), instance)
             .into_iter()
+            .chain(self.console_script_mod_blocker())
             .collect();
         if self.cfg.wiiu.out.is_none() {
             blockers.push("choose the SD card (or a folder) above".into());

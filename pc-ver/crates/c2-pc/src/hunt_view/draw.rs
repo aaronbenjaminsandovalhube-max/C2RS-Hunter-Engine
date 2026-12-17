@@ -43,6 +43,7 @@ impl HuntView {
         let fog = fog.map(|c| crate::water_tint::deepened(c, depth.unwrap_or(0.0)));
         self.view.underwater_fog = fog;
         self.view.water_depth = depth.unwrap_or(0.0);
+        let draw_start = std::time::Instant::now();
         if !self.blacked_out() {
             self.draw_world(gpu, pass, aspect);
             self.draw_weather(gpu, pass);
@@ -75,6 +76,8 @@ impl HuntView {
         } else {
             self.draw_full_hud(screen, scale, aspect, &mut sprites);
         }
+        self.perf_draw_ms = draw_start.elapsed().as_secs_f32() * 1000.0;
+        self.draw_debug_hud(screen, scale, &mut sprites);
         self.hud.draw(gpu, pass, screen, &sprites);
     }
 
@@ -138,9 +141,13 @@ impl HuntView {
         part.part("lights", &self.hud, sprites);
         // Over the map and the call icon, as the original draws it last.
         self.draw_health_bar(screen, sprites);
+        #[cfg(feature = "multiplayer")]
+        self.draw_remote_hunter_names(screen, scale, aspect, sprites);
         part.part("health", &self.hud, sprites);
         self.draw_crosshair_dot(screen, sprites);
         part.part("crosshair", &self.hud, sprites);
+        #[cfg(feature = "multiplayer")]
+        self.draw_chat(screen, scale, sprites);
         self.draw_dialog(screen, sprites);
     }
 
@@ -262,6 +269,9 @@ impl HuntView {
             &self.hunt,
             &mut self.effects,
         );
+        #[cfg(feature = "multiplayer")]
+        let (observer, mp_streaks, mp_shots) =
+            (self.observer.as_ref(), &mut self.mp_streaks, &self.mp_shots);
         let (tints, snow_shown) = (&self.look.tints, self.look.snow_shown);
         // A followed creature's camera: no hands, no gauges.
         let first_person = !self.look.following;
@@ -311,6 +321,17 @@ impl HuntView {
                 }
                 if first_person {
                     weapons.draw(gpu, pass, globals, hunt, view, light, aspect);
+                }
+                #[cfg(feature = "multiplayer")]
+                if let Some(obs) = observer {
+                    let hunter_streaks = build_remote_hunter_streaks(obs.remote_hunters());
+                    let shot_streaks = build_remote_shot_streaks(mp_shots);
+                    if !hunter_streaks.is_empty() || !shot_streaks.is_empty() {
+                        let streaks = mp_streaks.get_or_insert_with(|| {
+                            crate::render::StreakRenderer::new(gpu, globals)
+                        });
+                        streaks.draw(gpu, pass, globals, &hunter_streaks, &shot_streaks);
+                    }
                 }
             },
         );
@@ -638,10 +659,349 @@ pub(super) fn dot_sprites(hud: &Hud, screen: (u32, u32)) -> Vec<Sprite> {
     out
 }
 
+#[cfg(feature = "multiplayer")]
+impl HuntView {
+    /// Projects remote hunter names into HUD space above their heads.
+    fn draw_remote_hunter_names(
+        &self,
+        screen: (u32, u32),
+        scale: f32,
+        aspect: f32,
+        out: &mut Vec<Sprite>,
+    ) {
+        let Some(obs) = &self.observer else {
+            return;
+        };
+        if self.blacked_out() {
+            return;
+        }
+        let far = self.view.radius as f32 * c2_core::CELL;
+        let vp = crate::camera::projection(aspect, far, self.hunt.zoom()) * self.view.cam.view();
+        for rh in obs.remote_hunters() {
+            if matches!(
+                rh.life,
+                c2_multiplayer::hnet_proto::types::Life::None
+                    | c2_multiplayer::hnet_proto::types::Life::Loading
+                    | c2_multiplayer::hnet_proto::types::Life::Spectating
+            ) {
+                continue;
+            }
+            let head_y = match rh.stance {
+                c2_multiplayer::hnet_proto::types::Stance::Crouch => 135.0,
+                _ => 205.0,
+            };
+            let world = glam::Vec4::new(rh.pos[0], rh.pos[1] + head_y, rh.pos[2], 1.0);
+            let clip = vp * world;
+            if clip.w <= 0.1 {
+                continue;
+            }
+            let ndc = clip.truncate() / clip.w;
+            if ndc.x.abs() > 1.05 || ndc.y.abs() > 1.05 || !(0.0..=1.0).contains(&ndc.z) {
+                continue;
+            }
+            let sx = (ndc.x * 0.5 + 0.5) * screen.0 as f32;
+            let sy = (0.5 - ndc.y * 0.5) * screen.1 as f32;
+            let color = if rh.life == c2_multiplayer::hnet_proto::types::Life::Dead {
+                [0.85, 0.35, 0.35, 0.9]
+            } else {
+                [0.9, 0.95, 0.75, 0.95]
+            };
+            let px = 8.0 * scale;
+            let w = self.hud.label_width(px, &rh.name);
+            out.extend(
+                self.hud
+                    .label(sx - w * 0.5, sy - 10.0 * scale, px, color, &rh.name),
+            );
+        }
+    }
+
+    /// Renders recent multiplayer chat lines and the active chat prompt (`T` to type).
+    fn draw_chat(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        let Some(obs) = &self.observer else {
+            return;
+        };
+        let log = obs.chat_log();
+        let shown = log.len().min(6);
+        if shown == 0 && !self.chat_open {
+            return;
+        }
+        let line_h = 12.0 * scale;
+        let x = 12.0 * scale;
+        let bottom = screen.1 as f32 - 36.0 * scale;
+        let rows = shown + usize::from(self.chat_open);
+        let box_h = rows as f32 * line_h + 8.0 * scale;
+        let box_w = (460.0 * scale).min(screen.0 as f32 - 24.0 * scale);
+        let top = bottom - box_h;
+        if self.chat_open {
+            out.extend(
+                self.hud
+                    .rect(x - 4.0 * scale, top, box_w, box_h, [0.0, 0.0, 0.0, 0.55]),
+            );
+        }
+        let start = log.len() - shown;
+        for (i, line) in log[start..].iter().enumerate() {
+            let y = top + 4.0 * scale + i as f32 * line_h;
+            let formatted = format!("{}: {}", line.sender, line.text);
+            out.extend(
+                self.hud
+                    .text(x, y, scale, [0.85, 0.95, 0.85, 1.0], &formatted),
+            );
+        }
+        if self.chat_open {
+            let y = top + 4.0 * scale + shown as f32 * line_h;
+            let prompt = format!("> {}_", self.chat_input);
+            out.extend(self.hud.text(x, y, scale, [1.0, 0.95, 0.55, 1.0], &prompt));
+        }
+    }
+}
+
+impl HuntView {
+    /// Renders the F3 performance/network diagnostics overlay (and unobtrusive
+    /// connection-problem warning badge when the overlay is closed).
+    #[cfg_attr(not(feature = "multiplayer"), allow(unused_mut, unused_variables))]
+    fn draw_debug_hud(&self, screen: (u32, u32), scale: f32, out: &mut Vec<Sprite>) {
+        if !self.debug_hud {
+            #[cfg(feature = "multiplayer")]
+            if let Some(obs) = &self.observer {
+                if let c2_multiplayer::stats::NetStats::Client(c) = obs.net_stats() {
+                    if c.connection_problem {
+                        let badge = "NET!";
+                        let pad = 4.0 * scale;
+                        let w = badge.len() as f32 * 8.0 * scale + pad * 2.0;
+                        let h = 8.0 * scale + pad * 2.0;
+                        let x = (screen.0 as f32 - w - 8.0 * scale).max(8.0 * scale);
+                        let y = 8.0 * scale;
+                        out.extend(self.hud.rect(x, y, w, h, [0.45, 0.08, 0.08, 0.8]));
+                        out.extend(self.hud.text(
+                            x + pad,
+                            y + pad,
+                            scale,
+                            [1.0, 0.45, 0.35, 1.0],
+                            badge,
+                        ));
+                    }
+                }
+            }
+            return;
+        }
+
+        let normal = [0.88, 0.94, 0.86, 1.0];
+        let accent = [1.0, 0.92, 0.55, 1.0];
+        let warn = [1.0, 0.42, 0.35, 1.0];
+
+        let active_herd = self
+            .hunt
+            .herd
+            .chars
+            .iter()
+            .filter(|c| c.health > 0 && c.ai >= 10)
+            .count();
+
+        let mut lines: Vec<(String, [f32; 4])> = vec![
+            (
+                format!(
+                    "{:.0} FPS  step {:.1}ms  net {:.1}ms  draw {:.1}ms",
+                    self.view.fps, self.perf_step_ms, self.perf_net_ms, self.perf_draw_ms
+                ),
+                accent,
+            ),
+            (
+                format!(
+                    "ticks {}  herd {}/{}",
+                    self.perf_ticks,
+                    active_herd,
+                    self.hunt.herd.chars.len()
+                ),
+                normal,
+            ),
+        ];
+
+        #[cfg(feature = "multiplayer")]
+        if let Some(obs) = &self.observer {
+            use c2_multiplayer::stats::NetStats;
+            match obs.net_stats() {
+                NetStats::Client(c) => {
+                    lines.push((
+                        format!(
+                            "RTT {:.0}ms (+-{:.0})  loss {:.1}%  tx/rx {:.1}/{:.1} kbps",
+                            c.rtt_ms, c.rttvar_ms, c.loss_pct, c.tx_kbps, c.rx_kbps
+                        ),
+                        normal,
+                    ));
+                    lines.push((
+                        format!(
+                            "D {:.0}ms  jit {:.1}ms  snap {:.1}% ({:.0}ms)  tracked {}",
+                            c.interp_delay_ms,
+                            c.jitter_ms,
+                            c.snap_loss_pct,
+                            c.snap_interval_ms,
+                            c.tracked_creatures
+                        ),
+                        normal,
+                    ));
+                    if c.connection_problem || c.host_overloaded {
+                        let msg = match (c.connection_problem, c.host_overloaded) {
+                            (true, true) => "WARN: CONNECTION PROBLEM + HOST OVERLOADED",
+                            (true, false) => "WARN: CONNECTION PROBLEM",
+                            (false, true) => "WARN: HOST OVERLOADED",
+                            _ => "",
+                        };
+                        lines.push((msg.to_owned(), warn));
+                    }
+                }
+                NetStats::Host(h) => {
+                    lines.push((
+                        format!(
+                            "HOST {}Hz  up {}/{} B/s{}",
+                            h.snapshot_rate_hz,
+                            h.upload_bps,
+                            h.upload_cap_bps,
+                            if h.overloaded { " [OVERLOAD]" } else { "" }
+                        ),
+                        if h.overloaded { warn } else { accent },
+                    ));
+                    for p in h.peers.iter().take(6) {
+                        lines.push((
+                            format!(
+                                "P{} {}  RTT {:.0}ms  loss {:.1}%  bud {}B  resync {}",
+                                p.player, p.name, p.rtt_ms, p.loss_pct, p.budget_bytes, p.resyncs
+                            ),
+                            normal,
+                        ));
+                    }
+                }
+            }
+        }
+
+        let char_w = 8.0 * scale;
+        let line_h = 10.0 * scale;
+        let pad = 6.0 * scale;
+        let max_chars = lines
+            .iter()
+            .map(|(l, _)| l.chars().count())
+            .max()
+            .unwrap_or(0);
+        let box_w = (max_chars as f32 * char_w + pad * 2.0).min(screen.0 as f32 - 16.0 * scale);
+        let box_h = lines.len() as f32 * line_h + pad * 2.0;
+        let box_x = (screen.0 as f32 - box_w - 8.0 * scale).max(8.0 * scale);
+        let box_y = 8.0 * scale;
+
+        out.extend(
+            self.hud
+                .rect(box_x, box_y, box_w, box_h, [0.0, 0.0, 0.0, 0.65]),
+        );
+        for (i, (line, col)) in lines.iter().enumerate() {
+            let y = box_y + pad + i as f32 * line_h;
+            out.extend(self.hud.text(box_x + pad, y, scale, *col, line));
+        }
+    }
+}
+
 /// Whether a game with (`kit`) or without the phone's kit counts its rounds
 /// in numbers; only the phone's game offers the choice.
 fn ammo_is_count(kit: bool, s: &crate::settings::PcSettings) -> bool {
     kit && s.ammo_count != 0
+}
+
+#[cfg(feature = "multiplayer")]
+fn build_remote_hunter_streaks(
+    hunters: &[c2_multiplayer::hunter::RemoteHunter],
+) -> Vec<crate::render::Streak> {
+    use c2_multiplayer::hnet_proto::types::{Life, Stance};
+    let mut out = Vec::new();
+    for rh in hunters {
+        if matches!(rh.life, Life::None | Life::Loading | Life::Spectating) {
+            continue;
+        }
+        let [x, y, z] = rh.pos;
+        if rh.life == Life::Dead {
+            let color = [0.65, 0.25, 0.25, 0.9];
+            let dx = rh.alpha.cos() * 70.0;
+            let dz = rh.alpha.sin() * 70.0;
+            out.push(crate::render::Streak {
+                a: [x - dx, y + 14.0, z - dz],
+                wa: 18.0,
+                b: [x + dx, y + 14.0, z + dz],
+                wb: 18.0,
+                colour: color,
+            });
+            continue;
+        }
+        let height = if rh.stance == Stance::Crouch {
+            115.0
+        } else {
+            175.0
+        };
+        let body_color = [0.35, 0.65, 0.35, 0.95];
+        let head_color = [0.85, 0.72, 0.58, 0.95];
+        // Torso & legs
+        out.push(crate::render::Streak {
+            a: [x, y, z],
+            wa: 26.0,
+            b: [x, y + height * 0.82, z],
+            wb: 30.0,
+            colour: body_color,
+        });
+        // Head
+        out.push(crate::render::Streak {
+            a: [x, y + height * 0.82, z],
+            wa: 18.0,
+            b: [x, y + height, z],
+            wb: 16.0,
+            colour: head_color,
+        });
+        // Aim / weapon barrel line
+        let eye_y = y + height * 0.78;
+        let cp = rh.beta.cos();
+        let dir = [rh.alpha.cos() * cp, rh.beta.sin(), rh.alpha.sin() * cp];
+        out.push(crate::render::Streak {
+            a: [x, eye_y, z],
+            wa: 6.0,
+            b: [
+                x + dir[0] * 110.0,
+                eye_y + dir[1] * 110.0,
+                z + dir[2] * 110.0,
+            ],
+            wb: 4.0,
+            colour: [0.9, 0.85, 0.5, 0.9],
+        });
+    }
+    out
+}
+
+#[cfg(feature = "multiplayer")]
+fn build_remote_shot_streaks(
+    shots: &[(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)],
+) -> Vec<crate::render::Streak> {
+    let mut out = Vec::new();
+    for (shot, ttl) in shots {
+        let u = shot.origin.to_units();
+        let (ax, az) = c2_core::frame::local(f64::from(u[0]), f64::from(u[2]));
+        let a = [ax, u[1], az];
+        let b = if let Some(imp) = shot.impacts.first() {
+            let iu = imp.point.to_units();
+            let (bx, bz) = c2_core::frame::local(f64::from(iu[0]), f64::from(iu[2]));
+            [bx, iu[1], bz]
+        } else {
+            let alpha = c2_core::frame::hunter_alpha(f64::from(shot.yaw.to_degrees()));
+            let beta = f64::from(shot.pitch.to_degrees()).to_radians() as f32;
+            let cp = beta.cos();
+            [
+                ax + alpha.cos() * cp * 4000.0,
+                u[1] + beta.sin() * 4000.0,
+                az + alpha.sin() * cp * 4000.0,
+            ]
+        };
+        let alpha = (*ttl / 0.25).clamp(0.0, 1.0);
+        out.push(crate::render::Streak {
+            a,
+            wa: 4.0,
+            b,
+            wb: 2.0,
+            colour: [1.0, 0.88, 0.45, alpha],
+        });
+    }
+    out
 }
 
 /// The breath bar starts to fade out below this share of full health.

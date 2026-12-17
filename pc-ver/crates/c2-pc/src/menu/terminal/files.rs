@@ -181,7 +181,7 @@ impl Menu {
             let inner = (r.0 + 2.0, r.1 + 2.0, r.2 - 4.0, r.3 - 4.0);
             self.term_box(out, inner, [0.0; 4], HI());
             let y = self.row_text_y(r, SMALL, 5.0);
-            self.text(out, r.0 - 3.0, y, SMALL, AMBER, ">");
+            self.text(out, r.0 - 3.0, y, SMALL, AMBER(), ">");
         }
         // The rows are the filtered view's: `at` is the row, `i` the guide
         // item behind it.

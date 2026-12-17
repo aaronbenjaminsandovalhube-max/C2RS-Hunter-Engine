@@ -3,6 +3,20 @@
 use crate::{app, area_view, menu, mods_cli, save, scene};
 use crate::{hands_edit, hunt_view, model_view, settings};
 use std::path::PathBuf;
+use std::sync::OnceLock;
+
+static HAS_MODS: OnceLock<bool> = OnceLock::new();
+static HAS_BALANCE_FILE: OnceLock<bool> = OnceLock::new();
+
+/// Whether `--mod` was passed for this run.
+pub fn has_mods() -> bool {
+    HAS_MODS.get().copied().unwrap_or(false)
+}
+
+/// Whether `--balance` was passed for this run.
+pub fn has_balance_file() -> bool {
+    HAS_BALANCE_FILE.get().copied().unwrap_or(false)
+}
 
 use anyhow::{bail, Context, Result};
 use c2_core::area::TimeOfDay;
@@ -135,7 +149,91 @@ const VALUE_FLAGS: &[&str] = &[
     // Lua script mods (the `lua` feature) and `script-test`.
     "script-mod",
     "timeout",
+    // Multiplayer launch flags (`--mp-host`, `--mp-join`, `--mp-observe`).
+    "mp-join",
+    "mp-observe",
+    "mp-name",
+    "mp-port",
+    "mp-session",
+    "mp-password",
 ];
+
+/// Default UDP port for `c2-pc` multiplayer sessions.
+pub const DEFAULT_MP_PORT: u16 = 29170;
+
+/// Multiplayer mode requested via CLI arguments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MultiplayerMode {
+    Host { port: u16, session_name: String },
+    Join { addr: std::net::SocketAddr },
+    Observe { addr: std::net::SocketAddr },
+}
+
+/// Parsed multiplayer launch options from `c2-pc play`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultiplayerLaunch {
+    pub mode: MultiplayerMode,
+    pub player_name: Option<String>,
+    pub password: Option<String>,
+}
+
+fn parse_mp_addr(raw: &str, flag: &str) -> Result<std::net::SocketAddr> {
+    let trimmed = raw.trim();
+    if let Ok(addr) = trimmed.parse::<std::net::SocketAddr>() {
+        return Ok(addr);
+    }
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return Ok(std::net::SocketAddr::new(ip, DEFAULT_MP_PORT));
+    }
+    bail!("--{flag}: invalid address {raw:?} (expected IP or IP:PORT)")
+}
+
+fn parse_multiplayer_args(o: &Opts) -> Result<Option<MultiplayerLaunch>> {
+    let is_host = o.has("mp-host");
+    let join = o.value("mp-join");
+    let observe = o.value("mp-observe");
+    let count = usize::from(is_host) + usize::from(join.is_some()) + usize::from(observe.is_some());
+    if count > 1 {
+        bail!("--mp-host, --mp-join, and --mp-observe are mutually exclusive");
+    }
+    if count == 0 {
+        return Ok(None);
+    }
+    let mode = if is_host {
+        let port = o.num("mp-port", DEFAULT_MP_PORT)?;
+        anyhow::ensure!(port > 0, "--mp-port must be > 0");
+        let session_name = o
+            .value("mp-session")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("C2RS Hunt")
+            .to_owned();
+        MultiplayerMode::Host { port, session_name }
+    } else if let Some(raw) = join {
+        MultiplayerMode::Join {
+            addr: parse_mp_addr(raw, "mp-join")?,
+        }
+    } else {
+        let raw = observe.context("--mp-observe requires an address")?;
+        MultiplayerMode::Observe {
+            addr: parse_mp_addr(raw, "mp-observe")?,
+        }
+    };
+    let player_name = o
+        .value("mp-name")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let password = o
+        .value("mp-password")
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    Ok(Some(MultiplayerLaunch {
+        mode,
+        player_name,
+        password,
+    }))
+}
 
 struct Opts {
     positional: Vec<String>,
@@ -929,6 +1027,12 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
             }
+            // --offer-multiplayer / --no-multiplayer: multiplayer on the main menu.
+            if o.has("no-multiplayer") {
+                let _ = menu::OFFER_MULTIPLAYER.set(false);
+            } else if o.has("offer-multiplayer") {
+                let _ = menu::OFFER_MULTIPLAYER.set(true);
+            }
             // --survival-waves FILE: the instance's scripted waves.
             if let Some(f) = o.value("survival-waves") {
                 let _ = crate::survival_setup::WAVES_FILE.set(PathBuf::from(f));
@@ -952,6 +1056,27 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             }
             // --script: canvas clicks / typing / keys, applied before the shot.
             let script = o.value("script").map(str::to_owned);
+            let mp = parse_multiplayer_args(&o)?;
+            #[cfg(not(feature = "multiplayer"))]
+            if mp.is_some() {
+                bail!(
+                    "multiplayer support is not enabled in this build (compile with --features multiplayer)"
+                );
+            }
+            if mp.is_some() {
+                c2_core::game::validate_session(
+                    o.has("mod"),
+                    o.has("script-mod"),
+                    o.has("balance"),
+                )
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            }
+            if o.has("mod") {
+                let _ = HAS_MODS.set(true);
+            }
+            if o.has("balance") {
+                let _ = HAS_BALANCE_FILE.set(true);
+            }
             // Ice Age's hunters are its own.
             if mods_cli::is_ice_age(&path) {
                 let _ = save::PROFILE.set("ice-age");
@@ -962,6 +1087,10 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 let mut m = menu::Menu::new(g, &path, None)?;
                 if let Some(s) = &screen {
                     m.show(s)?;
+                }
+                #[cfg(feature = "multiplayer")]
+                if let Some(mp) = mp.clone() {
+                    m.open_multiplayer_launch(mp)?;
                 }
                 if let Some(s) = &script {
                     m.script(g, s)?;
@@ -1037,5 +1166,88 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
     match shot {
         Some(out) => app::screenshot((1280, 720), &out, make),
         None => app::run(make),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        parse_multiplayer_args, MultiplayerLaunch, MultiplayerMode, Opts, DEFAULT_MP_PORT,
+    };
+
+    fn parse(args: &[&str]) -> Opts {
+        Opts::parse(args.iter().map(|s| (*s).to_owned()))
+    }
+
+    #[test]
+    fn no_mp_flags_returns_none() {
+        let o = parse(&["play", "game"]);
+        assert_eq!(parse_multiplayer_args(&o).expect("parse"), None);
+    }
+
+    #[test]
+    fn mp_host_parses_port_session_name_and_password() {
+        let o = parse(&[
+            "play",
+            "game",
+            "--mp-host",
+            "--mp-port",
+            "29172",
+            "--mp-session",
+            "Valley",
+            "--mp-name",
+            "Host",
+            "--mp-password",
+            "pw",
+        ]);
+        assert_eq!(
+            parse_multiplayer_args(&o).expect("parse"),
+            Some(MultiplayerLaunch {
+                mode: MultiplayerMode::Host {
+                    port: 29172,
+                    session_name: "Valley".into(),
+                },
+                player_name: Some("Host".into()),
+                password: Some("pw".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn mp_join_and_observe_default_port_when_omitted() {
+        let j = parse(&["play", "game", "--mp-join", "192.168.1.10"]);
+        assert_eq!(
+            parse_multiplayer_args(&j).expect("join"),
+            Some(MultiplayerLaunch {
+                mode: MultiplayerMode::Join {
+                    addr: format!("192.168.1.10:{DEFAULT_MP_PORT}")
+                        .parse()
+                        .expect("addr"),
+                },
+                player_name: None,
+                password: None,
+            })
+        );
+
+        let obs = parse(&["play", "game", "--mp-observe", "127.0.0.1:29175"]);
+        assert_eq!(
+            parse_multiplayer_args(&obs).expect("obs"),
+            Some(MultiplayerLaunch {
+                mode: MultiplayerMode::Observe {
+                    addr: "127.0.0.1:29175".parse().expect("addr"),
+                },
+                player_name: None,
+                password: None,
+            })
+        );
+    }
+
+    #[test]
+    fn mp_flags_reject_conflicting_modes_and_zero_port() {
+        let conflict = parse(&["play", "game", "--mp-host", "--mp-join", "127.0.0.1:29170"]);
+        assert!(parse_multiplayer_args(&conflict).is_err());
+
+        let zero_port = parse(&["play", "game", "--mp-host", "--mp-port", "0"]);
+        assert!(parse_multiplayer_args(&zero_port).is_err());
     }
 }

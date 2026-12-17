@@ -86,6 +86,8 @@ pub struct Player {
     /// Wears scuba gear ([`SCUBA_DIVE_SPEED`], [`SCUBA_SWIM_SPEED`]); set
     /// by the hunt from its options each tick.
     pub scuba: bool,
+    /// Multiplayer session mode (NETWORK 3.8.1 movement and ground rule M).
+    pub session: bool,
     /// Milliseconds since the hunt started (`RealTime`).
     pub time_ms: u32,
     /// Extra round obstacles `(x, z, radius)`: the trophy room's animals.
@@ -120,6 +122,7 @@ impl Player {
             underwater: false,
             on_water: false,
             scuba: false,
+            session: false,
             time_ms: 0,
             obstacles: Vec::new(),
         }
@@ -170,45 +173,82 @@ impl Player {
         self.rbv /= decay;
 
         // Acceleration and friction.
-        let toward = |v: f32| {
-            if v > 0.0 {
-                (v - delta_t * 2.0).max(0.0)
-            } else {
-                (v + delta_t * 2.0).min(0.0)
-            }
-        };
-        if !(c.forward || c.backward) {
-            self.vspeed = toward(self.vspeed);
-        }
-        if !(c.strafe_left || c.strafe_right) {
-            self.sspeed = toward(self.sspeed);
-        }
-        let push = |v: &mut f32, pos: bool, neg: bool| {
-            if pos {
-                *v += if *v > 0.0 { delta_t } else { delta_t * 4.0 };
-            }
-            if neg {
-                *v -= if *v < 0.0 { delta_t } else { delta_t * 4.0 };
-            }
-        };
-        push(&mut self.vspeed, c.forward, c.backward);
-        push(&mut self.sspeed, c.strafe_right, c.strafe_left);
-
-        let max = if self.swim {
-            if self.scuba {
-                SCUBA_SWIM_SPEED
-            } else {
+        if self.session {
+            // NETWORK 3.8.1: pressed inputs start at once; released inputs fall
+            // at 3000 units/s per second (`3.0` units/ms per second).
+            let base = if self.swim {
                 0.25
-            }
-        } else if self.underwater && self.scuba {
-            SCUBA_DIVE_SPEED
-        } else if c.run && self.head_y == HEAD_STAND {
-            0.7
+            } else if c.run && self.head_y == HEAD_STAND {
+                0.7
+            } else {
+                0.3
+            };
+            let fwd_target = if c.forward && !c.backward {
+                1.3 * base
+            } else if c.backward && !c.forward {
+                -base
+            } else {
+                0.0
+            };
+            let side_target = if c.strafe_right && !c.strafe_left {
+                0.7 * base
+            } else if c.strafe_left && !c.strafe_right {
+                -0.7 * base
+            } else {
+                0.0
+            };
+            let approach = |v: f32, target: f32| {
+                if target != 0.0 {
+                    target
+                } else if v > 0.0 {
+                    (v - 3.0 * delta_t).max(0.0)
+                } else {
+                    (v + 3.0 * delta_t).min(0.0)
+                }
+            };
+            self.vspeed = approach(self.vspeed, fwd_target);
+            self.sspeed = approach(self.sspeed, side_target);
         } else {
-            0.3
-        };
-        self.vspeed = self.vspeed.clamp(-max, max);
-        self.sspeed = self.sspeed.clamp(-max, max);
+            let toward = |v: f32| {
+                if v > 0.0 {
+                    (v - delta_t * 2.0).max(0.0)
+                } else {
+                    (v + delta_t * 2.0).min(0.0)
+                }
+            };
+            if !(c.forward || c.backward) {
+                self.vspeed = toward(self.vspeed);
+            }
+            if !(c.strafe_left || c.strafe_right) {
+                self.sspeed = toward(self.sspeed);
+            }
+            let push = |v: &mut f32, pos: bool, neg: bool| {
+                if pos {
+                    *v += if *v > 0.0 { delta_t } else { delta_t * 4.0 };
+                }
+                if neg {
+                    *v -= if *v < 0.0 { delta_t } else { delta_t * 4.0 };
+                }
+            };
+            push(&mut self.vspeed, c.forward, c.backward);
+            push(&mut self.sspeed, c.strafe_right, c.strafe_left);
+
+            let max = if self.swim {
+                if self.scuba {
+                    SCUBA_SWIM_SPEED
+                } else {
+                    0.25
+                }
+            } else if self.underwater && self.scuba {
+                SCUBA_DIVE_SPEED
+            } else if c.run && self.head_y == HEAD_STAND {
+                0.7
+            } else {
+                0.3
+            };
+            self.vspeed = self.vspeed.clamp(-max, max);
+            self.sspeed = self.sspeed.clamp(-max, max);
+        }
 
         // Deviation: the original jumps whenever the key is down and the
         // hunter stands, and stepping onto rising ground counts as landing,
@@ -216,7 +256,11 @@ impl Player {
         let pressed = c.jump && !self.jump_held;
         self.jump_held = c.jump;
         if pressed && self.yspeed == 0.0 && !self.swim {
-            self.yspeed = 600.0 + self.vspeed.abs() * 600.0;
+            self.yspeed = if self.session {
+                800.0 + self.vspeed.abs() * 800.0
+            } else {
+                600.0 + self.vspeed.abs() * 600.0
+            };
             events.push(PlayerEvent::Jump);
         }
         if c.turn_right {
@@ -256,12 +300,12 @@ impl Player {
             self.z += sx / n;
             area.check_collision(&mut self.x, &mut self.z, self.y);
             self.push_out_of_obstacles();
-            if self.y <= area.land_qh_no_obj(self.x, self.z) + 16.0 {
+            if self.y <= area.land_qh_no_obj_with(self.x, self.z, self.session) + 16.0 {
                 self.slide(area);
                 self.slide(area);
             }
         }
-        if self.y <= area.land_qh_no_obj(self.x, self.z) + 16.0 {
+        if self.y <= area.land_qh_no_obj_with(self.x, self.z, self.session) + 16.0 {
             self.slide(area);
             self.slide(area);
         }
@@ -296,7 +340,7 @@ impl Player {
         if self.underwater {
             return;
         }
-        let ch = area.land_qh_no_obj(self.x, self.z);
+        let ch = area.land_qh_no_obj_with(self.x, self.z, self.session);
         const DIRS: [(f32, f32); 8] = [
             (-16.0, 0.0),
             (16.0, 0.0),
@@ -310,7 +354,7 @@ impl Player {
         let mut mh = ch;
         let mut sd = None;
         for (i, (dx, dz)) in DIRS.iter().enumerate() {
-            let h = area.land_qh_no_obj(self.x + dx, self.z + dz);
+            let h = area.land_qh_no_obj_with(self.x + dx, self.z + dz, self.session);
             if h < mh {
                 mh = h;
                 sd = Some(i);
@@ -347,7 +391,7 @@ impl Player {
             self.head_y = self.head_y.min(HEAD_STAND);
         }
 
-        let h = area.land_qh(self.x, self.z, self.y);
+        let h = area.land_qh_with(self.x, self.z, self.y, self.session);
         let hu = area.land_ceil_h(self.x, self.z, self.y) - 64.0;
         let hwater = area.land_up_h(self.x, self.z);
 
@@ -421,7 +465,12 @@ impl Player {
 
         // Water state from the camera position.
         let [cx, cy, cz] = self.eye();
-        self.on_water = area.land_up_h(cx, cz) > area.land_height(cx, cz);
+        let land_h = if self.session {
+            area.land_height_m(cx, cz)
+        } else {
+            area.land_height(cx, cz)
+        };
+        self.on_water = area.land_up_h(cx, cz) > land_h;
         if self.underwater {
             self.underwater = area.land_up_h(cx, cz) - 4.0 >= cy;
             if !self.underwater {
@@ -616,5 +665,192 @@ mod tests {
         let sprint = Controls { run: true, ..walk };
         run(&mut p, &area, &sprint, 2000);
         assert!((p.vspeed - 0.7).abs() < 1e-6, "run cap");
+    }
+
+    #[test]
+    fn session_381_movement_table() {
+        struct Case {
+            name: &'static str,
+            forward: bool,
+            backward: bool,
+            strafe_left: bool,
+            strafe_right: bool,
+            run: bool,
+            crouch: bool,
+            exp_v: f32,
+            exp_s: f32,
+        }
+        let area = Area::flat(10);
+        let cases = [
+            Case {
+                name: "run forward",
+                forward: true,
+                backward: false,
+                strafe_left: false,
+                strafe_right: false,
+                run: true,
+                crouch: false,
+                exp_v: 0.91,
+                exp_s: 0.0,
+            },
+            Case {
+                name: "run diagonal",
+                forward: true,
+                backward: false,
+                strafe_left: false,
+                strafe_right: true,
+                run: true,
+                crouch: false,
+                exp_v: 0.91,
+                exp_s: 0.49,
+            },
+            Case {
+                name: "run backward",
+                forward: false,
+                backward: true,
+                strafe_left: false,
+                strafe_right: false,
+                run: true,
+                crouch: false,
+                exp_v: -0.70,
+                exp_s: 0.0,
+            },
+            Case {
+                name: "run backward+left",
+                forward: false,
+                backward: true,
+                strafe_left: true,
+                strafe_right: false,
+                run: true,
+                crouch: false,
+                exp_v: -0.70,
+                exp_s: -0.49,
+            },
+            Case {
+                name: "weapon out / walk forward",
+                forward: true,
+                backward: false,
+                strafe_left: false,
+                strafe_right: false,
+                run: false,
+                crouch: false,
+                exp_v: 0.39,
+                exp_s: 0.0,
+            },
+            Case {
+                name: "weapon out / walk diagonal",
+                forward: true,
+                backward: false,
+                strafe_left: false,
+                strafe_right: true,
+                run: false,
+                crouch: false,
+                exp_v: 0.39,
+                exp_s: 0.21,
+            },
+            Case {
+                name: "crouch forward",
+                forward: true,
+                backward: false,
+                strafe_left: false,
+                strafe_right: false,
+                run: true,
+                crouch: true,
+                exp_v: 0.39,
+                exp_s: 0.0,
+            },
+        ];
+        for case in &cases {
+            let mut p = Player::new(&area, (500, 500));
+            p.session = true;
+            let c = Controls {
+                forward: case.forward,
+                backward: case.backward,
+                strafe_left: case.strafe_left,
+                strafe_right: case.strafe_right,
+                run: case.run,
+                crouch: case.crouch,
+                ..Default::default()
+            };
+            let mut ev = Vec::new();
+            // 3.8.1 starts pressed inputs at once (after crouch settles).
+            if case.crouch {
+                run(&mut p, &area, &c, 2000);
+            } else {
+                p.tick(&area, &c, 16, &mut ev);
+            }
+            assert!(
+                (p.vspeed - case.exp_v).abs() < 1e-5,
+                "{}: vspeed {} != {}",
+                case.name,
+                p.vspeed,
+                case.exp_v
+            );
+            assert!(
+                (p.sspeed - case.exp_s).abs() < 1e-5,
+                "{}: sspeed {} != {}",
+                case.name,
+                p.sspeed,
+                case.exp_s
+            );
+        }
+
+        // Diagonal run speed is ~1033.5 units/s, and release decays at 3000 units/s^2.
+        let mut p = Player::new(&area, (500, 500));
+        p.session = true;
+        let mut ev = Vec::new();
+        p.tick(
+            &area,
+            &Controls {
+                forward: true,
+                strafe_right: true,
+                run: true,
+                ..Default::default()
+            },
+            16,
+            &mut ev,
+        );
+        let speed_units_s = p.vspeed.hypot(p.sspeed) * 1000.0;
+        assert!(
+            (speed_units_s - 1033.489).abs() < 0.5,
+            "diagonal speed {speed_units_s}"
+        );
+        // Jump at full speed: 800 + 800 * 0.91 = 1528 units/s.
+        p.tick(
+            &area,
+            &Controls {
+                forward: true,
+                run: true,
+                jump: true,
+                ..Default::default()
+            },
+            16,
+            &mut ev,
+        );
+        assert!(ev.contains(&PlayerEvent::Jump));
+        assert!(p.yspeed > 1400.0, "yspeed {}", p.yspeed);
+
+        // Release: falls by 3.0 * 0.1 = 0.3 in 100 ms.
+        p.tick(&area, &Controls::default(), 100, &mut ev);
+        assert!((p.vspeed - 0.61).abs() < 1e-5, "decayed {}", p.vspeed);
+    }
+
+    #[test]
+    fn session_381_swim_and_ground_rule_m() {
+        let mut area = lake();
+        // Twist cell (500, 500): Rule M gives 64.0 at centre, Rule P gives 0.0.
+        area.map.height[500 * c2_formats::map::MAP_SIZE + 501] = 4;
+        let mut p = Player::new(&area, (500, 500));
+        p.session = true;
+        let swim = Controls {
+            forward: true,
+            strafe_right: true,
+            jump: true,
+            ..Default::default()
+        };
+        run(&mut p, &area, &swim, 2000);
+        assert!(p.swim && !p.underwater);
+        assert!((p.vspeed - 0.325).abs() < 1e-5, "swim fwd {}", p.vspeed);
+        assert!((p.sspeed - 0.175).abs() < 1e-5, "swim side {}", p.sspeed);
     }
 }

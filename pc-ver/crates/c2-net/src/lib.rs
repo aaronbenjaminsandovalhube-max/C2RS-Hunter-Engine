@@ -1,10 +1,14 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
 //! What two devices compare before they play together: the network protocol
 //! version and the content fingerprint of the game each one has
 //! (`docs/FORMATS.md`, "Pack identity").
 //!
 //! The builders compute the fingerprint (`c2_mods::fingerprint`) and write
 //! both values into the build's `INFO.TXT`; a client only reads them, so this
-//! module needs no `std` and no hashing.
+//! crate needs no `std` and no hashing without the `lan` feature.
+
+extern crate alloc;
 
 pub mod app;
 #[cfg(feature = "lan")]

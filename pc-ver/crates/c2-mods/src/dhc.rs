@@ -11,6 +11,10 @@
 //! licence_cost = 200           # score points (default 200)
 //! other_maps_color = "#5cff9d" # the automatic "Other maps" World
 //!
+//! [settings.dhc.theme]         # menu colours by slot (c2_formats::dhc_theme)
+//! hi = "#ffd070"
+//! bg = "#0a0a14"
+//!
 //! [[settings.dhc.animals]]
 //! name = "Velociraptor"
 //! discovery = "kill"
@@ -30,9 +34,12 @@
 //! animals = ["Velociraptor"]
 //! ```
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use c2_formats::dhc as fmt;
+use c2_formats::dhc_theme as fmt_theme;
 use c2_vfs::{MemBackend, Vfs};
 
 use crate::variants::Resident;
@@ -59,6 +66,10 @@ pub struct Dhc {
     /// terminal's green).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub other_maps_color: String,
+    /// The menu's colour overrides: slot key (`c2_formats::dhc_theme`) to
+    /// `#rrggbb`. Unset slots keep the player's own colour theme.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub theme: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +116,30 @@ fn clean(list: &[String]) -> Vec<String> {
 }
 
 impl Dhc {
+    /// The theme table as overrides; unknown slots and bad colours are left
+    /// out (see [`Dhc::theme_problems`]).
+    pub fn theme_overrides(&self) -> fmt_theme::Theme {
+        let mut t = fmt_theme::Theme::default();
+        for (key, value) in &self.theme {
+            if let (Some(i), Some(c)) = (fmt_theme::find(key), fmt::parse_color(value)) {
+                t.set(i, Some(c));
+            }
+        }
+        t
+    }
+
+    /// What is wrong in the theme table, one line each.
+    pub fn theme_problems(&self) -> Vec<String> {
+        self.theme
+            .iter()
+            .filter_map(|(k, v)| match (fmt_theme::find(k), fmt::parse_color(v)) {
+                (None, _) => Some(format!("theme: no colour slot called \"{k}\"")),
+                (_, None) => Some(format!("theme: {k} = \"{v}\" is not #rrggbb")),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The file's form; `maps` gives each area name's map (islands whose
     /// area it lacks are skipped). Unknown modes fall back to the default.
     pub fn to_format(&self, maps: &[(String, String)]) -> fmt::Dhc {
@@ -155,6 +190,7 @@ impl Dhc {
                 .collect(),
             groups: Vec::new(),
             other_color: fmt::parse_color(&self.other_maps_color),
+            theme: self.theme_overrides(),
         }
     }
 
@@ -244,6 +280,20 @@ mod tests {
         assert_eq!(f.islands[0].area, "area2");
         assert_eq!(f.islands[0].animals, ["Trike"]);
         assert_eq!(f.islands[0].times, 0, "every time is no restriction");
+        assert_eq!(fmt::Dhc::parse(f.to_text().as_bytes()), f);
+    }
+
+    #[test]
+    fn theme_slots_reach_the_file_and_bad_ones_are_reported() {
+        let d: Dhc = toml::from_str(
+            "enabled = true\n[theme]\nhi = \"#ffd070\"\nnope = \"#000000\"\nbg = \"red\"\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let f = d.to_format(&[]);
+        let hi = fmt_theme::find("hi").unwrap_or(0);
+        assert_eq!(f.theme.get(hi), Some([0xff, 0xd0, 0x70]));
+        assert_eq!(f.theme.to_text().lines().count(), 1);
+        assert_eq!(d.theme_problems().len(), 2);
         assert_eq!(fmt::Dhc::parse(f.to_text().as_bytes()), f);
     }
 

@@ -21,7 +21,8 @@ expect_used = "deny"
 [dependencies]
 anyhow.workspace = true
 # `lan`: getting packs from the PC launcher (`src/get.rs`).
-c2-formats = { workspace = true, features = ["lan"] }
+c2-formats.workspace = true
+c2-net = { workspace = true, features = ["lan"] }
 c2-vfs.workspace = true
 c2-core = { workspace = true, features = ["lan"] }
 font8x8.workspace = true

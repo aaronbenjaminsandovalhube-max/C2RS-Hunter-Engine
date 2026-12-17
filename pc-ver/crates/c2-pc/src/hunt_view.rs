@@ -70,6 +70,8 @@ mod settings;
 mod settings_tests;
 mod stick;
 mod survival_hud;
+#[cfg(test)]
+mod tick_tests;
 mod touch;
 #[cfg(test)]
 mod touch_hud_tests;
@@ -272,6 +274,31 @@ pub struct HuntView {
     kept_options: Option<c2_formats::sav::Options>,
     /// What script mods change of the look and sound (`crate::look`).
     look: script_look::ScriptLook,
+    /// Read-only multiplayer observer session (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    observer: Option<crate::net::ObserverSession>,
+    /// 3D streak renderer for remote hunters and shots (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    mp_streaks: Option<crate::render::StreakRenderer>,
+    /// Recent remote shots with remaining display time in seconds (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    mp_shots: Vec<(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)>,
+    /// Whether the in-hunt chat input prompt is open (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    chat_open: bool,
+    /// Current in-hunt chat line being typed (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    chat_input: String,
+    /// Whether the F3 performance/network diagnostics overlay is visible.
+    debug_hud: bool,
+    /// Most recent `update_hunt` duration in milliseconds.
+    perf_step_ms: f32,
+    /// Most recent multiplayer step duration in milliseconds.
+    perf_net_ms: f32,
+    /// Most recent `draw_frame` duration in milliseconds.
+    perf_draw_ms: f32,
+    /// Fixed simulation ticks executed in the most recent frame.
+    perf_ticks: u32,
 }
 
 impl HuntView {
@@ -326,11 +353,32 @@ impl Scene for HuntView {
         self.open_settings(gpu);
         if self.settings_open() {
             self.update_settings(gpu, dt, input);
+            if self.hunt.opts.session {
+                self.run_ticks(HuntInput::default(), dt);
+                self.handle_events();
+                self.age_notices(dt);
+                self.check_outcome();
+            }
             return self.look_update(true);
         }
+        let chat_open = {
+            #[cfg(feature = "multiplayer")]
+            {
+                self.chat_open
+            }
+            #[cfg(not(feature = "multiplayer"))]
+            {
+                false
+            }
+        };
+        if !chat_open && !self.settings_open() && input.pressed(KeyCode::F3) {
+            self.debug_hud = !self.debug_hud;
+        }
+        let step_start = std::time::Instant::now();
         self.update_hunt(gpu, dt, input);
+        self.perf_step_ms = step_start.elapsed().as_secs_f32() * 1000.0;
         #[cfg(feature = "lua")]
-        {
+        if !self.hunt.opts.session {
             let cars: Vec<_> = self
                 .dinos
                 .cars
@@ -371,9 +419,10 @@ impl Scene for HuntView {
     }
 
     fn before_update(&mut self, input: &mut Input) {
-        // Script mods see the keys first (not while the settings are open).
+        // Script mods see the keys first (not while the settings are open or
+        // in a multiplayer session).
         #[cfg(feature = "lua")]
-        if !self.settings_open() {
+        if !self.settings_open() && !self.hunt.opts.session {
             let cars: Vec<_> = self
                 .dinos
                 .cars

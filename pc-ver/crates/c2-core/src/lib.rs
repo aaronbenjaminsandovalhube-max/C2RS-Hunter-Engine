@@ -22,6 +22,7 @@ pub mod dhc;
 pub mod dino;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod effects;
+pub mod figure;
 pub mod fog;
 // Floats' `rem_euclid` is std-only; no console uses the shared frame.
 #[cfg(feature = "std")]

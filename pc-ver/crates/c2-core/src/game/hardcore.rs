@@ -91,12 +91,13 @@ impl Hunt {
     /// Turns the ruleset on for this hunt. Nothing in a survival, the
     /// trophy room or an observer's hunt, or when no rule is set.
     pub fn start_hardcore(&mut self, area: &Area, rules: &fmt::Hunt) {
-        // Refused while puppets exist: its rules move and alarm animals,
-        // and a puppet is another machine's (P8 adds a session flag).
+        // Refused in session mode or while puppets exist: its rules move and
+        // alarm animals, and a puppet is another machine's.
         if rules.is_empty()
             || self.survival.is_some()
             || self.opts.trophy
             || self.opts.observer
+            || self.opts.session
             || self.herd.has_puppets()
         {
             return;
@@ -201,7 +202,7 @@ impl Hunt {
     /// of it, as the original keeps them from the hunter's landing.
     fn clear_drop_off(&mut self, area: &Area) {
         // A puppet is another machine's: nothing here moves one.
-        if self.herd.has_puppets() {
+        if self.opts.session || self.herd.has_puppets() {
             return;
         }
         let (px, pz) = (self.player.x, self.player.z);

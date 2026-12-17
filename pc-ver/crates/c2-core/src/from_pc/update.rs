@@ -18,10 +18,8 @@
 
 use alloc::{format, string::String};
 
-use c2_formats::net::app::{
-    cia_tmd_offset, find_stamp, tmd_title_id, AppForm, CIA_HEADER_LEN, TMD_LEN,
-};
-use c2_formats::net::lan::PackageKind;
+use c2_net::app::{cia_tmd_offset, find_stamp, tmd_title_id, AppForm, CIA_HEADER_LEN, TMD_LEN};
+use c2_net::lan::PackageKind;
 
 use super::pairing::{read_exact, read_small};
 use super::remote::{Build, Fail, RemoteFile};

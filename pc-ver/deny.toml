@@ -63,9 +63,11 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # The 3DS bindings are not published at the revisions in use; 3ds-ver/Cargo.lock pins each commit.
+# the multiplayer library is pinned by commit SHA until published on crates.io (v0.12.0 release gate).
 allow-git = [
     "https://github.com/rust3ds/citro3d-rs",
     "https://github.com/rust3ds/ctru-rs",
     "https://github.com/rust3ds/pthread-3ds.git",
     "https://github.com/rust3ds/shim-3ds.git",
+    "https://github.com/The-Herbivores-Project/Herbivores-Net",
 ]

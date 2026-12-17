@@ -10,9 +10,9 @@ use c2_core::from_pc::{
     self, Address, Card, Config, Found, Input, Kind, Link, Other, Outcome, Platform, RunningApp,
     Target, View, KEY_COLUMNS,
 };
-use c2_formats::net::app::{AppForm, STAMP_WIIU};
-use c2_formats::net::lan::auth::Entropy;
-use c2_formats::net::lan::{decode_announce, encode_discover, DISCOVERY_PORT, DISCOVER_LEN};
+use c2_net::app::{AppForm, STAMP_WIIU};
+use c2_net::lan::auth::Entropy;
+use c2_net::lan::{decode_announce, encode_discover, DISCOVERY_PORT, DISCOVER_LEN};
 
 use crate::dhc_look::Theme;
 use crate::ui::{self, rect, Canvas, Font, Rect};

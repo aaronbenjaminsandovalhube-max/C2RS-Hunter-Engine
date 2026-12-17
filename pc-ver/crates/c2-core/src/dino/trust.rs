@@ -214,14 +214,29 @@ impl Trust {
         herding: Option<&Herding>,
         dt: i32,
     ) {
+        self.think_with_others(chars, hunter, &[], herding, dt);
+    }
+
+    /// As [`Self::think`], considering `others` in multiplayer.
+    pub fn think_with_others(
+        &mut self,
+        chars: &mut [Character],
+        hunter: HunterView,
+        others: &[HunterView],
+        herding: Option<&Herding>,
+        dt: i32,
+    ) {
         self.since += dt;
         if self.since < THINK_MS {
             return;
         }
         let elapsed = core::mem::take(&mut self.since);
         let called = core::mem::take(&mut self.called);
-        let crouched = hunter.head_y <= CROUCH_Y;
-        let present = hunter.alive && !hunter.observer && !hunter.underwater;
+        let any_present = (hunter.alive && !hunter.observer && !hunter.underwater)
+            || (!others.is_empty()
+                && others
+                    .iter()
+                    .any(|h| h.alive && !h.observer && !h.underwater));
         for (i, c) in chars.iter().enumerate() {
             if c.puppet {
                 continue;
@@ -229,7 +244,10 @@ impl Trust {
             let Some(e) = self.entry(c.ctype) else {
                 continue;
             };
-            let d = flat_dist(c.pos[0], c.pos[2], hunter);
+            let h = super::nearest_hunter(hunter, others, c.pos[0], c.pos[2]);
+            let crouched = h.head_y <= CROUCH_Y;
+            let present = h.alive && !h.observer && !h.underwater;
+            let d = flat_dist(c.pos[0], c.pos[2], h);
             let running = self.running;
             let b = self.bond_mut(i, c);
             let threatened = core::mem::take(&mut b.threatened);
@@ -248,17 +266,27 @@ impl Trust {
                 b.level = b.level.max(level_for(b.ms, e.time_ms));
             }
         }
-        if present {
-            self.attract(chars, hunter, herding);
+        if any_present {
+            self.attract(chars, hunter, others, herding);
         }
     }
 
     /// Calm trusted and friendly animals that lead their herd (or have
     /// none), with the hunter within [`ATTRACT`], wander inside their band
     /// round him. Herd followers keep following their leader.
-    fn attract(&mut self, chars: &mut [Character], hunter: HunterView, herding: Option<&Herding>) {
+    fn attract(
+        &mut self,
+        chars: &mut [Character],
+        hunter: HunterView,
+        others: &[HunterView],
+        herding: Option<&Herding>,
+    ) {
         for (i, c) in chars.iter_mut().enumerate() {
             if c.puppet || self.entry(c.ctype).is_none() {
+                continue;
+            }
+            let hunter = super::nearest_hunter(hunter, others, c.pos[0], c.pos[2]);
+            if !(hunter.alive && !hunter.observer && !hunter.underwater) {
                 continue;
             }
             let b = self.bond(i, c);

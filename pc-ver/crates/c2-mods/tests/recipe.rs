@@ -467,6 +467,26 @@ mobile_card_layout = true
     );
 }
 
+#[test]
+fn enable_multiplayer_is_an_opt_in_recipe_setting() {
+    let plain = Recipe::parse("[recipe]\nid = \"plain\"\n").unwrap();
+    assert!(!plain.settings.enable_multiplayer);
+    assert!(!plain.to_toml().contains("enable_multiplayer"));
+
+    let recipe = Recipe::parse(
+        r#"[recipe]
+id = "mp"
+[settings]
+enable_multiplayer = true
+"#,
+    )
+    .unwrap();
+    assert!(recipe.settings.enable_multiplayer);
+    let toml = recipe.to_toml();
+    assert!(toml.contains("enable_multiplayer = true"));
+    assert!(Recipe::parse(&toml).unwrap().settings.enable_multiplayer);
+}
+
 /// `validate` only reports: a balance entry naming an animal the game lacks
 /// is a warning with its key path, and the balance layer built from the
 /// recipe is what it was without that entry.

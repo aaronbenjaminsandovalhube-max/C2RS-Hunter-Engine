@@ -21,6 +21,11 @@ pub fn set_android_app(app: android_activity::AndroidApp) {
     let _ = ANDROID_APP.set(app);
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn android_app() -> Option<&'static android_activity::AndroidApp> {
+    ANDROID_APP.get()
+}
+
 /// The screen's density in dots per inch, as Android reports it.
 #[cfg(target_os = "android")]
 pub(crate) fn screen_dpi() -> Option<u32> {

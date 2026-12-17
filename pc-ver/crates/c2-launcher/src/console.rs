@@ -28,6 +28,14 @@ impl RecipeInput {
     ) -> Result<Self, String> {
         let source = c2_mods::recipe::Recipe::load(&recipe.path).map_err(|e| e.to_string())?;
         let base = games.first().ok_or("Set the instance's base game first.")?;
+        for dir in games.iter().chain(recipe.folders.values()) {
+            if crate::scripts::dir_has_script_mods(dir) {
+                return Err(format!(
+                    "{} contains script mods, which are not supported on 3DS or Wii U.",
+                    dir.display()
+                ));
+            }
+        }
         let overlays: Vec<String> = games
             .iter()
             .skip(1)
@@ -160,6 +168,17 @@ mod tests {
             "consoles build with the recipe's species registry (P11)"
         );
         assert!(RecipeInput::new(&recipe, &[], &dir, false, &[]).is_err());
+
+        let script_mod = dir.join("script-mod");
+        std::fs::create_dir_all(&script_mod).expect("script mod folder");
+        std::fs::write(script_mod.join("main.lua"), "").expect("main.lua");
+        let mut scripted = recipe.clone();
+        scripted.folders.insert("lua".into(), script_mod);
+        let err = RecipeInput::new(&scripted, &games, &dir, false, &[])
+            .err()
+            .expect("script-mod recipe must be refused");
+        assert!(err.contains("script mods"), "{err}");
+
         std::fs::remove_dir_all(dir).expect("clean fixture");
     }
 }

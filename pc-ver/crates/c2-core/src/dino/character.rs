@@ -348,6 +348,16 @@ impl Character {
         if check_place_collision_p(ctx.area, &mut p) {
             return false;
         }
+        if !ctx.others.is_empty() {
+            let sight = (ctx.render_r * 256) as f32;
+            if ctx
+                .others
+                .iter()
+                .any(|h| (p[0] - h.x).powi(2) + (p[2] - h.z).powi(2) < sight * sight)
+            {
+                return false;
+            }
+        }
         self.state = 0;
         self.pos = p;
         self.set_new_target_place(ctx.area, ctx.rng, 2048.0);
@@ -533,6 +543,16 @@ impl Character {
         };
         if blocked {
             return false;
+        }
+        if !ctx.others.is_empty() {
+            let sight = (ctx.render_r * 256) as f32;
+            if ctx
+                .others
+                .iter()
+                .any(|h| (p[0] - h.x).powi(2) + (p[2] - h.z).powi(2) < sight * sight)
+            {
+                return false;
+            }
         }
         self.pos = p;
         self.reset(sp, ctx.rng, ctx.opt_agres);

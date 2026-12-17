@@ -61,6 +61,20 @@ impl HuntView {
         setup: &HuntSetup,
         mee: Option<&c2_formats::mee::Tables>,
     ) -> Hunt {
+        Self::new_hunt_inner(view, species, infos, anims, seed, setup, mee, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new_hunt_inner(
+        view: &AreaView,
+        species: Vec<c2_core::dino::Species>,
+        infos: &[WeaponInfo],
+        anims: &[c2_core::game::WeaponAnims],
+        seed: u32,
+        setup: &HuntSetup,
+        mee: Option<&c2_formats::mee::Tables>,
+        skip_herd: bool,
+    ) -> Hunt {
         let area = view.area();
         let mut room = crate::save::load(&setup.game_dir, setup.reg);
         c2_core::dino::variants::remap_trophies(&species, &mut room);
@@ -97,8 +111,18 @@ impl HuntView {
                 area.bad_object_cells
             );
         }
-        let herd = place_herd(area, species, &room, &player, &mut rng, setup, mee);
-        if !trophy {
+        let herd = if skip_herd {
+            Herd {
+                species,
+                chars: Vec::new(),
+                demo_index: None,
+                skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)),
+                ..Default::default()
+            }
+        } else {
+            place_herd(area, species, &room, &player, &mut rng, setup, mee)
+        };
+        if !trophy && !skip_herd {
             log_targets(&herd, setup);
         }
         let carried = if trophy {
@@ -286,6 +310,7 @@ fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions 
         // An APK base turns it off by its kit (`instance_rules::sways`), which
         // the caller knows.
         rifle_sway: true,
+        session: false,
     };
     let mut opts = opts;
     opts.render_r = if trophy {

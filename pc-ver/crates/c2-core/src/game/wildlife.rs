@@ -467,7 +467,7 @@ impl Hunt {
                     ..Default::default()
                 };
                 sp.variant.is_none()
-                    && self.is_huntable(&c)
+                    && (self.is_huntable(&c) || sp.tuning.menu_slot.is_some_and(|s| s >= 0))
                     && self
                         .call_bit(&c)
                         .is_some_and(|b| self.opts.targets.has(b as usize))

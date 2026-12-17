@@ -370,6 +370,12 @@ offset asserts, the portable C tests, and `clippy::if_same_then_else` on the Wii
 the MSRV build. The Wii U library as a whole
 is not under `-D warnings`: it has FFI-style lints that predate this gate (see `DECISIONS.md` C6-R1).
 
+The Consoles workflow (`.github/workflows/consoles.yml`) builds the 3DS `.3dsx` and the Wii U
+`.rpx` and boots each one headless (Xvfb, Mesa software GL): the `.3dsx` in Azahar, the `.rpx`
+in Cemu. With no game data, each app must reach its "No compatible pack found" screen while the
+emulator keeps running and logs no crash. That proves the build links and starts, not that a hunt
+plays. The apps, screenshots and emulator logs are uploaded as artifacts.
+
 Tests named `real_*` in `c2-mods` read game installs under `source/`, which are never in the
 repository, so public CI cannot run them. Without the assets such a test calls
 `real_data::skip`, prints a `C2-REAL-SKIP` line and returns: cargo counts that as a pass, but it is

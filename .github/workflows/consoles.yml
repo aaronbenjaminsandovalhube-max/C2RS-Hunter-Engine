@@ -1,0 +1,169 @@
+name: Consoles
+
+# Builds the 3DS app (.3dsx) and the Wii U app (.rpx) and boots each one,
+# headless, in an emulator on a virtual X display (Xvfb, Mesa software GL).
+# Public CI has no game data, so each app is expected to stop at its
+# "No compatible pack found" screen: this proves the build links and starts,
+# not that a hunt plays. The screenshots and emulator logs are uploaded.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # Emulators used for the boot checks (images and AppImage pinned).
+  AZAHAR_IMAGE: linuxserver/azahar@sha256:8142bc34afa024b357f80f9fe8b02459291cc3ffaeb6a9caadae979fa8e13fed
+  DEVKITARM_IMAGE: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+  DEVKITPPC_IMAGE: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
+  CEMU_URL: https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage
+  CEMU_SHA256: 0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313
+  # Seconds an app gets to reach its first screen before the check.
+  BOOT_WAIT: 60
+
+permissions:
+  contents: read
+
+jobs:
+  nintendo-3ds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # devkitARM, libctru and citro3d from devkitPro's image, used on the host.
+      - name: devkitARM
+        shell: bash
+        run: |
+          # tar, not `docker cp`: the image has a pacman symlink that points
+          # outside /opt/devkitpro, which `docker cp` refuses.
+          docker run --rm --entrypoint tar "$DEVKITARM_IMAGE" -C /opt -cf - devkitpro | sudo tar -C /opt -xf -
+          test -d "$DEVKITPRO/libctru/lib"
+          echo "$DEVKITARM/bin" >> "$GITHUB_PATH"
+          echo "$DEVKITPRO/tools/bin" >> "$GITHUB_PATH"
+      # libclang for ctru-sys's bindgen; Xvfb and ImageMagick for the boot check.
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev xvfb imagemagick
+      - run: echo "LIBCLANG_PATH=$(dirname "$(ls /usr/lib/llvm-*/lib/libclang.so | sort -V | tail -n 1)")" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; nightly selected below
+        with:
+          toolchain: nightly
+          components: rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: 3ds-ver
+      - run: cargo install cargo-3ds --version 0.1.5 --locked
+      - name: Build c2-3ds.3dsx
+        working-directory: 3ds-ver
+        run: cargo 3ds build --release -p c2-3ds
+      - name: Boot in Azahar
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/azahar"
+          mkdir -p "$work/app" "$work/config/azahar-emu" "$work/data"
+          cp 3ds-ver/target/armv6k-nintendo-3ds/release/c2-3ds.3dsx "$work/app/"
+          printf '[Miscellaneous]\ncheck_for_update_on_start=false\n' > "$work/config/azahar-emu/qt-config.ini"
+          Xvfb :99 -screen 0 1280x960x24 > /dev/null 2>&1 &
+          trap 'kill $!' EXIT
+          sleep 2
+          docker run -d --name azahar --entrypoint /opt/azahar/usr/bin/azahar \
+            -e DISPLAY=:99 -e HOME=/work -e XDG_DATA_HOME=/work/data -e XDG_CONFIG_HOME=/work/config \
+            -e LIBGL_ALWAYS_SOFTWARE=1 \
+            -v /tmp/.X11-unix:/tmp/.X11-unix -v "$work:/work" \
+            "$AZAHAR_IMAGE" /work/app/c2-3ds.3dsx
+          sleep "$BOOT_WAIT"
+          mkdir -p boot-3ds
+          DISPLAY=:99 import -window root boot-3ds/screen.png
+          docker logs azahar > boot-3ds/stdout.txt 2>&1 || true
+          log="$work/data/azahar-emu/log/azahar_log.txt"
+          cp "$log" boot-3ds/ || true
+          running=$(docker inspect -f '{{.State.Running}}' azahar)
+          docker rm -f azahar
+          test "$running" = true || { echo "::error::Azahar exited before the check"; exit 1; }
+          test -s "$log" || { echo "::error::no Azahar log"; exit 1; }
+          # The runner has no sound card, so the audio sink's Critical line is expected.
+          if grep '<Critical>' "$log" | grep -v 'Audio.Sink'; then
+            echo "::error::Azahar logged a critical error"; exit 1
+          fi
+          spread=$(convert boot-3ds/screen.png -format '%[fx:standard_deviation]' info:)
+          echo "screenshot standard deviation: $spread"
+          awk -v s="$spread" 'BEGIN { exit !(s > 0.01) }' || { echo "::error::the screen is blank"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c2-3ds
+          path: |
+            3ds-ver/target/armv6k-nintendo-3ds/release/c2-3ds.3dsx
+            boot-3ds/
+          if-no-files-found: warn
+
+  wii-u:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y xvfb imagemagick
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; nightly selected below
+        with:
+          toolchain: nightly
+          components: rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: wiiu-ver/perf-probe
+      # The build in wiiu-ver/perf-probe/README.md, with the image pinned.
+      - name: Build c2-wiiu-perf-probe.rpx
+        run: |
+          cargo +nightly build --release --manifest-path wiiu-ver/perf-probe/Cargo.toml --target wiiu-ver/perf-probe/powerpc-wiiu.json -Z json-target-spec -Z build-std=core,alloc,compiler_builtins
+          docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/wiiu-ver/perf-probe:/src" -w /src "$DEVKITPPC_IMAGE" sh -c '/opt/devkitpro/devkitPPC/bin/powerpc-eabi-objcopy --remove-section .note.GNU-stack target/powerpc-wiiu/release/libc2_wiiu_terrain_probe.a target/wiiu-terrain.a && /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S . -B build && cmake --build build'
+          test -s wiiu-ver/perf-probe/build/c2-wiiu-perf-probe.rpx
+      # Cemu runs inside the Azahar image, which has the Mesa and X libraries it
+      # needs; --ipc=host lets Mesa share images with Xvfb.
+      - name: Boot in Cemu
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/cemu"
+          mkdir -p "$work/app" "$work/home/.config/Cemu"
+          cd "$work"
+          curl -fsSL -o Cemu.AppImage "$CEMU_URL"
+          echo "$CEMU_SHA256  Cemu.AppImage" | sha256sum -c -
+          chmod +x Cemu.AppImage
+          ./Cemu.AppImage --appimage-extract > /dev/null
+          cd "$GITHUB_WORKSPACE"
+          cp wiiu-ver/perf-probe/build/c2-wiiu-perf-probe.rpx "$work/app/"
+          # An existing settings.xml skips the first-start window.
+          printf '<?xml version="1.0" encoding="UTF-8"?>\n<content>\n  <check_update>false</check_update>\n  <use_discord_presence>false</use_discord_presence>\n</content>\n' > "$work/home/.config/Cemu/settings.xml"
+          Xvfb :99 -screen 0 1280x960x24 > /dev/null 2>&1 &
+          trap 'kill $!' EXIT
+          sleep 2
+          docker run -d --ipc=host --name cemu --entrypoint sh \
+            -e DISPLAY=:99 -e HOME=/cemu/home -e XDG_CONFIG_HOME=/cemu/home/.config \
+            -e XDG_DATA_HOME=/cemu/home/.local/share -e XDG_CACHE_HOME=/cemu/home/.cache \
+            -v /tmp/.X11-unix:/tmp/.X11-unix -v "$work:/cemu" \
+            "$AZAHAR_IMAGE" -c 'cd /cemu && ./squashfs-root/AppRun -g /cemu/app/c2-wiiu-perf-probe.rpx --forward-console-logging > /cemu/stdout.txt 2>&1'
+          sleep "$BOOT_WAIT"
+          mkdir -p boot-wiiu
+          DISPLAY=:99 import -window root boot-wiiu/screen.png
+          log="$work/home/.local/share/Cemu/log.txt"
+          cp "$log" "$work/stdout.txt" boot-wiiu/ || true
+          running=$(docker inspect -f '{{.State.Running}}' cemu)
+          docker rm -f cemu
+          test "$running" = true || { echo "::error::Cemu exited before the check"; exit 1; }
+          grep -q -- '------- Run title -------' "$log" || { echo "::error::Cemu did not start the title"; exit 1; }
+          if grep -iE 'crash|unhandled exception|fatal' "$log"; then
+            echo "::error::Cemu logged a crash"; exit 1
+          fi
+          spread=$(convert boot-wiiu/screen.png -format '%[fx:standard_deviation]' info:)
+          echo "screenshot standard deviation: $spread"
+          awk -v s="$spread" 'BEGIN { exit !(s > 0.01) }' || { echo "::error::the screen is blank"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c2-wiiu
+          path: |
+            wiiu-ver/perf-probe/build/c2-wiiu-perf-probe.rpx
+            boot-wiiu/
+          if-no-files-found: warn

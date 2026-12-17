@@ -22,6 +22,7 @@ mod home;
 mod lan;
 mod menu;
 mod new_instance;
+mod other_games;
 mod play;
 mod recipes;
 mod screen;
@@ -374,6 +375,10 @@ impl Launcher {
                 Ok(crate::jobs::Completion::Played(p)) => {
                     let (instance, secs, error) = *p;
                     self.played(instance, secs, error);
+                }
+                Ok(crate::jobs::Completion::PlayedOther(p)) => {
+                    let (id, secs, error) = *p;
+                    self.played_other(&id, secs, error);
                 }
                 Ok(crate::jobs::Completion::Saved(saved)) => {
                     let (r, u) = *saved;

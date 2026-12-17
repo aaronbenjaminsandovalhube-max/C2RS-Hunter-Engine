@@ -1,5 +1,21 @@
 # Decisions and deviations
 
+## 2026-12-17 — Other games in the launcher: a launch prefix, no Wine code
+
+- **What.** The home screen keeps other games beside the instances (`c2-launcher` `other_games.rs`): a
+  program, a launch prefix, arguments and the folder it runs in, each Played as it is.
+- **Kept in `launcher.toml`, not as recipes.** A path to a program only means something on one computer,
+  and a recipe is shared and checked by hashes; nothing in another game is checked, combined or built, so it
+  has no Build, Play Vanilla, VR, Weapon hands, Export or Fix missing. The 3DS-only and Wii U-only launchers
+  show none.
+- **A prefix, not Wine support (owner, 2026-12-17).** A Windows game on Linux runs through what the player
+  types before the program (`wine`, `umu-run`, a Proton path), like Steam's launch options; leading
+  `NAME=value` words go into its environment. The launcher finds, installs and configures no Wine or Proton
+  of its own.
+- **Its own folder.** It runs in the program's folder unless the player names another, since the original
+  games read `HUNTDAT` beside the executable (picking `wine` as the program would have run it in Wine's).
+- **Its output.** Its stderr is kept, and its last 20 lines go to the log only when it stops with an error.
+
 ## 2026-12-14 — APK-built areas disable visual zone fog
 
 - **Cause.** APK area data (`.man` fog map and `.rst` `[fog]`) matches the PC `AREA1` data, but the mobile Dinosaur Hunter engine parses `[fog]` only for gameplay (`altitude` and `poisonous`, e.g., `AREA5`'s volcanic gas). Its terrain shader has no zone-fog colour or density uniform and draws only distance fog. The PC renderer draws zone fog via `CalcFogLevel`; when the camera or spawn lands inside a zone patch below its altitude, ground and cliffs saturate with that zone's colour (about 78% olive on `AREA1` with `distance = 200`, `density = 200`).

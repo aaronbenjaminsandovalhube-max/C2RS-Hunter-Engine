@@ -75,6 +75,16 @@ is the only other tab.
   hunter's arms; the editor's **Save** keeps the changed guns in the instance, and the instance's Save keeps it) and **Delete**. **Fix missing** looks through the mod and add-on folders set in
   Settings and keeps what it finds. It reports separately what is still missing, no game folder, a
   base game that can't be checked and one that differs.
+- **+ Other game** (in the **New instance** box) keeps any other game on the home screen, like
+  Steam's "Add a Non-Steam Game": the original Carnivores releases, a Modder's Edition `.exe` or
+  anything else. Choose its **Program** (a `.exe` on Windows, an executable file on Linux), typed or
+  with **Browse...**. **Launch with** goes before the program, like Steam's launch options: `wine`,
+  `umu-run` or a Proton path runs a Windows game on Linux, and `NAME=value` words at its start are set
+  for it (`WINEPREFIX=~/.wine-c2 wine`). **Arguments** go after it. It runs in the program's own
+  folder unless **Runs in** names another. Its box has **Play** and the time played; **Options** has
+  **Edit**, **Open its folder** and **Delete** (which takes it off the launcher and leaves its files).
+  Nothing in it is checked, combined or built, and it is kept in the launcher's settings, not as a
+  recipe.
 - **Play Vanilla** plays the instance without its enhanced rules (predation, custom flee limits,
   spawn rules, locked settings), with the same prices and saves; its hover text lists what is left
   out. It is greyed out for an instance that has none. The instance itself is not changed

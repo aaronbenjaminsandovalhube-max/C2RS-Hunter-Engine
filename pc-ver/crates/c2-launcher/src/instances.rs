@@ -113,6 +113,12 @@ pub enum Ask {
     Import,
     /// Make an instance from the old Game and Add-ons tabs' setup.
     FromOldSetup,
+    /// Other games (`crate::other_games`), by id: add one, Play, Edit and
+    /// Delete.
+    AddOther,
+    PlayOther(String),
+    EditOther(String),
+    DeleteOther(String),
 }
 
 /// A recipe file that does not load: left off the home screen, and named
@@ -225,7 +231,21 @@ impl List {
             ui.add_space(6.0);
         }
         let in_use = cfg.recipe.as_ref().map(|r| r.path.clone());
-        grid::show(ui, &self.items, in_use.as_deref(), mode, busy, &mut ask);
+        // Other games only play here: not in a 3DS or Wii U launcher.
+        let others: &[crate::other_games::OtherGame] = if mode == crate::Mode::Full {
+            &cfg.other_games
+        } else {
+            &[]
+        };
+        grid::show(
+            ui,
+            &self.items,
+            others,
+            in_use.as_deref(),
+            mode,
+            busy,
+            &mut ask,
+        );
         ask
     }
 }

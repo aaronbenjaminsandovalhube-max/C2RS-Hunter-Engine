@@ -49,6 +49,8 @@ pub(crate) enum Completion {
     Addons(Vec<PathBuf>),
     /// The game closed: the instance played, seconds, and any error.
     Played(Box<(Option<PathBuf>, u64, Option<String>)>),
+    /// Another game closed: its id, seconds, and any error.
+    PlayedOther(Box<(String, u64, Option<String>)>),
     Saved(Box<(c2_mods::recipe::Recipe, crate::config::RecipeUse)>),
     ApkBase {
         out: PathBuf,
@@ -130,6 +132,9 @@ pub enum Step {
         program: PathBuf,
         args: Vec<String>,
     },
+    /// Start another game (`crate::other_games`) in its folder, with its
+    /// environment; its job active until it exits, for the time played.
+    LaunchOther(crate::other_games::Command),
     Copy {
         from: PathBuf,
         to: PathBuf,
@@ -278,6 +283,47 @@ impl Job {
                 }
             }
 
+            Step::LaunchOther(c) => {
+                self.log(format!(
+                    "> {} {} (in {})",
+                    c.program.display(),
+                    c.args.join(" "),
+                    c.dir.display()
+                ));
+                let mut cmd = Command::new(&c.program);
+                cmd.args(&c.args)
+                    .envs(c.env.iter().map(|(k, v)| (k, v)))
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped());
+                if !c.dir.as_os_str().is_empty() {
+                    cmd.current_dir(&c.dir);
+                }
+                let mut child = cmd
+                    .spawn()
+                    .map_err(|e| format!("{}: {e}", c.program.display()))?;
+                self.log("Started.");
+                // Its own output is not the launcher's to judge: the last
+                // lines are kept for a game that stops with an error.
+                let mut last: Vec<String> = Vec::new();
+                if let Some(err) = child.stderr.take() {
+                    for line in BufReader::new(err).lines().map_while(Result::ok) {
+                        last.push(line);
+                        if last.len() > 20 {
+                            last.remove(0);
+                        }
+                    }
+                }
+                let status = child.wait().map_err(|e| e.to_string())?;
+                if status.success() {
+                    Ok(())
+                } else {
+                    for line in last {
+                        self.log(line);
+                    }
+                    Err(format!("The game stopped ({status}): see the log above."))
+                }
+            }
             Step::Copy { from, to } => {
                 if let Some(d) = to.parent() {
                     std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -420,6 +466,41 @@ mod tests {
     use super::*;
     use crate::publish::tests::Temp;
     use std::io::Write;
+
+    /// Another game (owner request 2026-12-17) runs in its own folder with
+    /// its environment, and a failing one leaves its last lines in the log.
+    #[cfg(unix)]
+    #[test]
+    fn another_game_runs_in_its_folder_with_its_environment() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = Temp::new();
+        let game = t.0.join("game");
+        std::fs::create_dir(&game).unwrap();
+        let script = game.join("run.sh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\necho \"$PWD $C2RS_TEST $1\" > ran.txt\necho bad data >&2\nexit \"$2\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let job = Job {
+            title: "test".into(),
+            state: Arc::default(),
+        };
+        let command = |code: &str| crate::other_games::Command {
+            program: script.clone(),
+            args: vec!["-window".into(), code.into()],
+            env: vec![("C2RS_TEST".into(), "yes".into())],
+            dir: game.clone(),
+        };
+        job.run(Step::LaunchOther(command("0"))).unwrap();
+        let ran = std::fs::read_to_string(game.join("ran.txt")).unwrap();
+        assert_eq!(ran.trim(), format!("{} yes -window", game.display()));
+        assert!(!job.lines().iter().any(|l| l == "bad data"));
+        let err = job.run(Step::LaunchOther(command("3"))).unwrap_err();
+        assert!(err.contains("stopped"), "{err}");
+        assert!(job.lines().iter().any(|l| l == "bad data"));
+    }
 
     fn archive(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
         let path = root.join("test.zip");

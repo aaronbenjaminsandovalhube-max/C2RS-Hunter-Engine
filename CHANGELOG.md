@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Launcher: **+ Other game** keeps any other game on the home screen beside the instances, like Steam's
+  "Add a Non-Steam Game": a `.exe` on Windows or an executable file on Linux, with an optional launch prefix
+  (`wine`, `umu-run`, a Proton path) for a Windows game on Linux, arguments and the folder it runs in. Play
+  starts it in its own folder and counts the time played.
+
 ## 0.11.0 — 2026-12-15
 
 Lua script mods for PC and Android, following The Herbivores Project's shared script API 1, and the groundwork

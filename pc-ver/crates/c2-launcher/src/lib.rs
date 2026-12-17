@@ -19,6 +19,7 @@ mod hands;
 mod instances;
 mod jobs;
 mod lan;
+mod other_games;
 mod publish;
 mod recipe_edit;
 mod recipe_page;

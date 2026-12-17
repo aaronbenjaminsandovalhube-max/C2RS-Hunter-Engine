@@ -341,6 +341,10 @@ pub struct Config {
     pub tuning: Tuning,
     /// Seconds each instance (by recipe path) was played from the launcher.
     pub playtime: BTreeMap<PathBuf, u64>,
+    /// Other games on the home screen (`crate::other_games`): any program,
+    /// started as it is, beside the instances.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_games: Vec<crate::other_games::OtherGame>,
     /// Instances (by recipe path) that have had the DHC OS terminal
     /// recommended (`app/dhc_hint.rs`): it is asked once each.
     pub dhc_recommended: std::collections::BTreeSet<PathBuf>,

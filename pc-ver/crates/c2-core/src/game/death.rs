@@ -78,6 +78,14 @@ pub fn death_cam_view(
 }
 
 impl Hunt {
+    /// The host says a creature killed this hunter (a remote client of a
+    /// hosted hunt): the death runs here, where the player is.
+    pub fn killed_by_host(&mut self, area: &Area, kind: i32, out: &mut Vec<GameEvent>) {
+        if !self.opts.observer {
+            self.kill_hunter(area, None, kind, true, out);
+        }
+    }
+
     /// `AddDeadBody`: the hunter dies; a body is added and the camera
     /// switches to the death cam.
     pub(super) fn kill_hunter(

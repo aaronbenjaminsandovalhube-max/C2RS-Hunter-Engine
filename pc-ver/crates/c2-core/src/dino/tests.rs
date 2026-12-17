@@ -932,6 +932,20 @@ fn hunting_trex_targets_and_kills_closer_hunter_in_others() {
         )),
         "expected kill on closer hunter in others, got {events:?}"
     );
+    // The strike names the remote hunter, so the local player is not the victim.
+    assert!(
+        events
+            .iter()
+            .all(|e| !matches!(e, DinoEvent::KillHunter { victim: None, .. })),
+        "the far local hunter must not take the strike: {events:?}"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DinoEvent::KillHunter {
+            victim: Some(0),
+            ..
+        }
+    )));
 }
 
 #[test]

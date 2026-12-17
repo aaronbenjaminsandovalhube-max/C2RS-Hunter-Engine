@@ -822,8 +822,21 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
             .expect("client step");
     }
 
+    let remote = session
+        .host()
+        .expect("host session")
+        .remote_hunters()
+        .to_vec();
+    assert_eq!(remote.len(), 1);
     assert_eq!(
-        session.host().expect("host session").remote_hunters().len(),
-        1
+        remote[0].life,
+        c2_multiplayer::hnet_proto::types::Life::Alive,
+        "a client that has arrived must be a living target on the host"
+    );
+    assert!(
+        (remote[0].pos[0] - base.hunt.player.x).abs() < 64.0
+            && (remote[0].pos[2] - base.hunt.player.z).abs() < 64.0,
+        "remote hunter position {:?} should match the client's hunter",
+        remote[0].pos
     );
 }

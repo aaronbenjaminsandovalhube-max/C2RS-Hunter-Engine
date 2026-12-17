@@ -364,6 +364,9 @@ pub enum DinoEvent {
         index: usize,
         kind: i32,
         scream: bool,
+        /// The struck hunter's place in [`Ctx::others`] (a remote hunter
+        /// on a hosted hunt); `None` is the local player.
+        victim: Option<usize>,
     },
     /// `AddBloodTrail`.
     BloodTrail { pos: [f32; 3] },
@@ -433,6 +436,20 @@ impl Ctx<'_> {
         nearest_hunter(self.hunter, self.others, x, z)
     }
 
+    /// Which of [`Self::others`] the target is, when it is nearer one of
+    /// them than the local player (the target is a copy of a hunter view).
+    fn struck_other(&self) -> Option<usize> {
+        let t = &self.target.view;
+        let d2 = |h: &HunterView| (h.x - t.x).powi(2) + (h.z - t.z).powi(2);
+        let (best, best_d2) = self
+            .others
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i, d2(h)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        (best_d2 < d2(&self.hunter)).then_some(best)
+    }
+
     /// Whether at least one hunter is alive.
     pub fn any_hunter_alive(&self) -> bool {
         self.hunter.alive || (!self.others.is_empty() && self.others.iter().any(|h| h.alive))
@@ -444,10 +461,12 @@ impl Ctx<'_> {
     pub fn strike(&mut self, index: usize, kind: i32, scream: bool) {
         match self.target.kind {
             TargetKind::Hunter if self.target.view.alive => {
+                let victim = self.struck_other();
                 self.events.push(DinoEvent::KillHunter {
                     index,
                     kind,
                     scream,
+                    victim,
                 });
             }
             TargetKind::Animal(n) => self.struck = Some(n),

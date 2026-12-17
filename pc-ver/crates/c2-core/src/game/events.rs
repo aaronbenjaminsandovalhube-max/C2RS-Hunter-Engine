@@ -50,6 +50,13 @@ pub enum GameEvent {
         index: usize,
         trophy: bool,
     },
+    /// A creature killed a remote hunter of a hosted hunt: `other` is its
+    /// place in the `others` the tick was given, `killer` the character.
+    RemoteHunterKilled {
+        other: usize,
+        killer: usize,
+        kind: i32,
+    },
     HunterDied {
         kind: i32,
         /// The hunter screams (a dialect kill type may say not to).

@@ -65,6 +65,8 @@ pub struct ObserverSession {
     chat_log: Vec<ChatLine>,
     cached_state: ObserverState,
     pending_shots: Vec<ShotSeen>,
+    /// Hunt events the session produced itself (the host's kill of this hunter).
+    pending_events: Vec<GameEvent>,
     drop_point: Option<([f32; 3], f32)>,
 }
 
@@ -107,6 +109,7 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
         })
     }
@@ -119,6 +122,7 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
         }
     }
@@ -131,6 +135,7 @@ impl ObserverSession {
             chat_log: Vec::new(),
             cached_state,
             pending_shots: Vec::new(),
+            pending_events: Vec::new(),
             drop_point: None,
         }
     }
@@ -210,6 +215,16 @@ impl ObserverSession {
                     })
                     .collect();
                 let shots = hunter.last_output().shots_seen.clone();
+                let me = hunter.client().player();
+                let killed = hunter
+                    .last_output()
+                    .hunter_killed
+                    .iter()
+                    .any(|k| Some(k.victim) == me);
+                if let (true, Some(area)) = (killed, area) {
+                    // A creature killed this hunter on the host: the death runs here.
+                    hunt.killed_by_host(area, c2_core::dino::hunt::KILL, &mut self.pending_events);
+                }
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -239,6 +254,11 @@ impl ObserverSession {
         };
         self.refresh_state();
         res
+    }
+
+    /// Takes the hunt events the session itself produced this step.
+    pub fn drain_events(&mut self) -> Vec<GameEvent> {
+        std::mem::take(&mut self.pending_events)
     }
 
     fn push_chat(&mut self, lines: Vec<ChatLine>) {

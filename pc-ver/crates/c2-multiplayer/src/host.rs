@@ -33,8 +33,8 @@ use hnet_mods::{ModSettings, SessionModEntry, SetHash};
 use hnet_proto::clip::ClipTriple;
 use hnet_proto::ground::{Ground, Rule};
 use hnet_proto::msg::{
-    Ammo, Call, CreatureFlags, CreatureLife, DespawnReason, DropPoint, IdKind, IdTable, Impact,
-    ImpactTarget, Kill, LifeCause, LobbySettings, Message, Shot, ShotSeen, Zone,
+    Ammo, Call, CreatureFlags, CreatureLife, DespawnReason, DropPoint, HunterKilled, IdKind,
+    IdTable, Impact, ImpactTarget, Kill, LifeCause, LobbySettings, Message, Shot, ShotSeen, Zone,
 };
 use hnet_proto::rules::base_species;
 use hnet_proto::snapshot::{
@@ -524,6 +524,9 @@ pub struct HostAdapter<S: DatagramSocket, C: Clock> {
     removed_scratch: Vec<u16>,
     /// Set once the caller picks the host's loadout, so the lobby default no longer replaces it.
     loadout_chosen: bool,
+    /// When each remote hunter's death was last announced, so a creature
+    /// striking again before the client reports it dead does not repeat it.
+    kill_sent: BTreeMap<u8, Time32>,
 }
 
 impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
@@ -542,6 +545,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             active_ids_scratch: BTreeSet::new(),
             removed_scratch: Vec::new(),
             loadout_chosen: false,
+            kill_sent: BTreeMap::new(),
         })
     }
 
@@ -983,6 +987,44 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             .map_err(|e| Error::Session(e.to_string()))
     }
 
+    /// A creature struck remote hunter `other` (an index of the list the
+    /// tick's AI saw): HUNTER_KILLED tells the victim's game to run the death.
+    fn announce_hunter_killed(&mut self, hunt: &Hunt, other: usize, killer: usize, now: Time32) {
+        let Some(rh) = self.remote_hunters.get(other) else {
+            return;
+        };
+        let player = rh.player;
+        if rh.life != Life::Alive {
+            return;
+        }
+        if self
+            .kill_sent
+            .get(&player)
+            .is_some_and(|t| now.wrapping_sub(*t) < 3000)
+        {
+            return;
+        }
+        let s = shared(rh.pos);
+        let killer = hunt
+            .herd
+            .chars
+            .get(killer)
+            .filter(|c| !c.puppet)
+            .and_then(|c| u16::try_from(c.uid()).ok())
+            .unwrap_or(0);
+        let sent = self.host.session_mut().hunter_killed(HunterKilled {
+            hunt: 0,
+            victim: player,
+            killer,
+            kill_clip: 0xFF,
+            at: Pos::from_units(s[0], s[1], s[2]),
+            time: now,
+        });
+        if sent.is_ok() {
+            self.kill_sent.insert(player, now);
+        }
+    }
+
     fn send_local_events(
         &mut self,
         hunt: &mut Hunt,
@@ -1037,6 +1079,11 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                         .session_mut()
                         .set_local_life(Life::Dead, LifeCause::Creature);
                 }
+                GameEvent::RemoteHunterKilled {
+                    other,
+                    killer,
+                    kind: _,
+                } => self.announce_hunter_killed(hunt, *other, *killer, now_ms),
                 GameEvent::Call {
                     call,
                     variant,

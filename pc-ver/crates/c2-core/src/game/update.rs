@@ -202,7 +202,20 @@ impl Hunt {
                 DinoEvent::KillHunter {
                     index,
                     kind,
+                    victim: Some(other),
+                    ..
+                } => {
+                    out.push(GameEvent::RemoteHunterKilled {
+                        other,
+                        killer: index,
+                        kind,
+                    });
+                }
+                DinoEvent::KillHunter {
+                    index,
+                    kind,
                     scream,
+                    victim: None,
                 } => {
                     // An observer is never a kill, whatever reached him.
                     // Nor does a strike land mid-dodge (hardcore hunt).

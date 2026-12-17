@@ -783,6 +783,7 @@ impl HuntView {
             self.mp_shots.retain(|(_, ttl)| *ttl > 0.0);
 
             if let Some(obs) = self.observer.as_mut() {
+                self.events.extend(obs.drain_events());
                 for shot in obs.drain_shots_seen() {
                     self.mp_shots.push((shot, 0.25));
                 }

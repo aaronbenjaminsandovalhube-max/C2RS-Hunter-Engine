@@ -381,7 +381,7 @@ impl ObserverSession {
                     ids: Some(s.ids().clone()),
                     player,
                     player_weapons,
-                    drops: Vec::new(),
+                    drops: host.drops().to_vec(),
                 }
             }
         }

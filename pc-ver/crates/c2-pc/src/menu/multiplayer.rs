@@ -871,6 +871,7 @@ impl Menu {
             &players,
             [128.0, 0.0, 128.0],
             0.0,
+            hunt_seed(),
         )
         .drops
     }
@@ -1430,3 +1431,10 @@ const MP_ROSTER_VISIBLE_ROWS: usize = 10;
 const MP_CHAT_INPUT_RECT: Rect = (60.0, 444.0, 480.0, 32.0);
 const MP_ACTION_BTN: Rect = (556.0, 444.0, 184.0, 32.0);
 const MP_LEAVE_BTN: Rect = (556.0, 488.0, 184.0, 32.0);
+
+/// A per-hunt seed for shuffling the map's spawn markers.
+fn hunt_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64)
+}

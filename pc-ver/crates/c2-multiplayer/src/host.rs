@@ -307,6 +307,10 @@ fn cell_to_shared_pos(cell: [f32; 2], ground: &dyn Ground) -> Pos {
 /// Builds [`MapDropPlan`] from `_WORLD.TXT` (`Area.spawns`, `Area.fixed_start`,
 /// `Area.extractions`, `Area.fixed_exit`), falling back to `fallback_local`
 /// when `_WORLD.TXT` defines no starts for `map_stem`.
+///
+/// Without a `fixed_start`, the map's spawn markers are shuffled by `seed` so
+/// each hunt starts in different places; players take consecutive markers, so
+/// none share one unless there are more players than markers.
 pub fn drop_plan_from_world(
     world: &World,
     map_stem: &str,
@@ -314,6 +318,7 @@ pub fn drop_plan_from_world(
     players: &[u8],
     fallback_local: [f32; 3],
     fallback_heading_deg: f32,
+    seed: u64,
 ) -> MapDropPlan {
     let area = world
         .areas
@@ -323,7 +328,7 @@ pub fn drop_plan_from_world(
     let mut drops = Vec::new();
     let heading = Heading::from_degrees(f64::from(fallback_heading_deg));
 
-    let spawn_positions: Vec<Pos> = match area {
+    let mut spawn_positions: Vec<Pos> = match area {
         Some(a) => {
             if let Some(fixed_id) = &a.fixed_start {
                 if let Some(marker) = a
@@ -347,6 +352,9 @@ pub fn drop_plan_from_world(
         }
         None => Vec::new(),
     };
+    if area.is_some_and(|a| a.fixed_start.is_none()) {
+        shuffle(&mut spawn_positions, seed);
+    }
 
     let fallback_s = shared(fallback_local);
     let fallback_y = ground.ground(fallback_s[0], fallback_s[2]);
@@ -386,6 +394,22 @@ pub fn drop_plan_from_world(
         drops,
         extractions,
         fixed_exit,
+    }
+}
+
+/// Fisher-Yates shuffle driven by a splitmix64 stream seeded with `seed`.
+fn shuffle<T>(items: &mut [T], seed: u64) {
+    let mut state = seed;
+    let mut next = move || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    for i in (1..items.len()).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        items.swap(i, j);
     }
 }
 
@@ -1738,6 +1762,42 @@ mod tests {
     }
 
     #[test]
+    fn drop_plan_shuffles_markers_per_seed_without_sharing() {
+        let base = SyntheticBase::new().expect("synthetic base");
+        let marker = |n: u32| Marker {
+            id: format!("m{n}"),
+            at: [100.0 + 40.0 * n as f32, 200.0 + 25.0 * n as f32],
+        };
+        let mut world = World {
+            areas: vec![WorldArea {
+                map: "area1".to_owned(),
+                spawns: (0..6).map(marker).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let plan = |w: &World, seed: u64| {
+            drop_plan_from_world(w, "area1", &base.terrain, &[0, 1, 2], [0.0; 3], 0.0, seed)
+        };
+        let mut firsts = std::collections::HashSet::new();
+        for seed in 0..16 {
+            let p = plan(&world, seed);
+            assert_eq!(p.drops.len(), 3);
+            assert_ne!(p.drops[0].pos, p.drops[1].pos);
+            assert_ne!(p.drops[0].pos, p.drops[2].pos);
+            assert_ne!(p.drops[1].pos, p.drops[2].pos);
+            assert_eq!(p, plan(&world, seed), "same seed, same plan");
+            firsts.insert(format!("{:?}", p.drops[0].pos));
+        }
+        assert!(firsts.len() > 1, "starts vary across seeds");
+
+        world.areas[0].fixed_start = Some("m3".to_owned());
+        let a = plan(&world, 1);
+        assert_eq!(a, plan(&world, 2), "a fixed start ignores the seed");
+        assert_eq!(a.drops[0].pos, a.drops[1].pos);
+    }
+
+    #[test]
     fn world_txt_drop_points_and_extractions_with_fallback() {
         let base = SyntheticBase::new().expect("synthetic base");
         let world = World {
@@ -1790,6 +1850,7 @@ mod tests {
             &[0, 1, 2],
             [0.0, 0.0, 0.0],
             0.0,
+            0,
         );
         assert_eq!(plan1.drops.len(), 3);
         assert_ne!(plan1.drops[0].pos, plan1.drops[1].pos);
@@ -1806,6 +1867,7 @@ mod tests {
             &[0, 1],
             [0.0, 0.0, 0.0],
             90.0,
+            0,
         );
         assert_eq!(plan2.drops[0].pos, plan2.drops[1].pos);
         let camp_s = shared([320.0 * 256.0, 0.0, 420.0 * 256.0]);
@@ -1821,6 +1883,7 @@ mod tests {
             &[0],
             [512.0 * 256.0, 0.0, 512.0 * 256.0],
             45.0,
+            0,
         );
         assert_eq!(plan_fb.drops.len(), 1);
         let fb_s = shared([512.0 * 256.0, 0.0, 512.0 * 256.0]);

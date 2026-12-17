@@ -772,11 +772,18 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         ..Default::default()
     });
 
+    let planned = c2_multiplayer::hnet_proto::msg::DropPoint {
+        player: c2_multiplayer::host::HOST_PLAYER_ID,
+        pos: c2_multiplayer::hnet_proto::types::Pos::from_units(300.0, 0.0, 400.0),
+        heading: c2_multiplayer::hnet_proto::types::Heading::from_degrees(90.0),
+    };
     session
         .host_mut()
         .expect("host session")
-        .start_hunt(&[], &[])
+        .start_hunt(std::slice::from_ref(&planned), &[])
         .expect("start hunt");
+    // The host launches at the drop point its authority was given.
+    assert_eq!(session.launch_info().drops, vec![planned]);
 
     for _ in 0..40 {
         clock.advance_ms(TICK_MS as u64);

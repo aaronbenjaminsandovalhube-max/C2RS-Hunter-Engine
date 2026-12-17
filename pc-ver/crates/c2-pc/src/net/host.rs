@@ -33,6 +33,8 @@ pub struct HostSession {
     last_output: HostStepOutput,
     has_mods: bool,
     has_balance_file: bool,
+    /// Drop points of the current hunt, as handed to the host authority.
+    drops: Vec<DropPoint>,
 }
 
 impl HostSession {
@@ -71,6 +73,7 @@ impl HostSession {
             last_output: HostStepOutput::default(),
             has_mods: false,
             has_balance_file: false,
+            drops: Vec::new(),
         })
     }
 
@@ -225,9 +228,17 @@ impl HostSession {
 
     /// Starts a hunt on the host with `drops` and `required` refs.
     pub fn start_hunt(&mut self, drops: &[DropPoint], required: &[Ref]) -> Result<u8> {
-        self.adapter
+        let started = self
+            .adapter
             .start_hunt(drops, required)
-            .context("failed to start host hunt")
+            .context("failed to start host hunt")?;
+        self.drops = drops.to_vec();
+        Ok(started)
+    }
+
+    /// Drop points given to the host authority when the hunt started.
+    pub fn drops(&self) -> &[DropPoint] {
+        &self.drops
     }
 
     /// Ends the active hunt and returns everyone to the lobby.

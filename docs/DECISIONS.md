@@ -11115,3 +11115,10 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
 - **The key name starts past the widest label** (`Menu::key_value_offset`): "Swap ammo / stop time" and "Call ship / Escape" ran into the key name in the original board and the terminal.
 - **The Android phone-style Controls tab scrolls nine rows at a time**, like its Game tab, so Back no longer covers the last rows.
 
+## 2026-12-17 - Holding guns in VR
+
+- **A gun is holdable in VR only if it is a real 3D model** (`c2_vr::guns::VrKind`). Optics, guns marked as menu art in `_HANDS.TXT`, and flat meshes are pictures: the setup dims them with "Picture only: no 3D model to hold". A 3D gun whose arms are not recognised is left out too ("Its arms weren't found"), unless it is armless with a fall animation, like the crossbow, which is held whole at a grip a quarter of the way from its rear. Modded guns take the same test, so mods with both kinds work without per-mod settings.
+- **A held shot leaves from the muzzle along the gun** through `HuntInput::aim` in `c2-core`; with no aim the flat game's eye shot, sway and recoil are unchanged, so PC parity holds. An aimed shot has no sway and no recoil, as the VR plan says.
+- **The off-hand trigger takes the next carried gun while the gun is put away**, standing in for the map until the handheld map exists.
+- **Guns are scaled by their own hands** (0.19 m a hand); a gun with no hands takes the median of the others.
+

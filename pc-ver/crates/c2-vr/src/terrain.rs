@@ -502,6 +502,11 @@ impl TerrainScene {
     }
 
     /// A point in the tracking space, in the world.
+    /// The turn from the tracking space to the world (snap turns).
+    pub fn yaw_rot(&self) -> Quat {
+        Quat::from_rotation_y(self.yaw)
+    }
+
     pub fn world(&self, p: Vec3, floor: f32) -> Vec3 {
         self.origin + Quat::from_rotation_y(self.yaw) * ((p - Vec3::Y * floor) * UNITS_PER_M)
     }

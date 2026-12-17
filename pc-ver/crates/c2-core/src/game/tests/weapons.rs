@@ -110,6 +110,54 @@ fn weapons_past_slot_32_get_ammo() {
 }
 
 #[test]
+fn a_held_gun_shoots_from_its_muzzle_its_own_way() {
+    use crate::game::Aim;
+    let (area, mut h, car) = setup(false);
+    let cars = [Some(&car), Some(&car)];
+    let mut ev = Vec::new();
+    let toggle = HuntInput {
+        toggle_weapon: true,
+        ..Default::default()
+    };
+    weapon_ticks(&mut h, &area, &cars, toggle, 1, &mut ev);
+    weapon_ticks(&mut h, &area, &cars, HuntInput::default(), 12, &mut ev);
+    assert_eq!(h.weapons.state, WeaponState::Ready);
+    // The head looks away from the target (it is 2000 ahead, to -z).
+    h.player.alpha = crate::dino::PI / 2.0;
+    let target = h.herd.chars[0].pos;
+    let (x, z) = (h.player.x + 30.0, h.player.z);
+    let y = h.player.y + 120.0;
+    let aim = |dir: [f32; 3]| HuntInput {
+        fire: true,
+        aim: Some(Aim {
+            origin: [x, y, z],
+            dir,
+        }),
+        ..Default::default()
+    };
+    // Pointed back: a miss, whatever the head does.
+    let health = h.herd.chars[0].health;
+    weapon_ticks(&mut h, &area, &cars, aim([0.0, 0.0, 1.0]), 1, &mut ev);
+    assert_eq!(h.herd.chars[0].health, health);
+    assert_eq!(h.weapons.rounds(0), 13, "fired");
+    weapon_ticks(&mut h, &area, &cars, HuntInput::default(), 120, &mut ev);
+    // Pointed at the target from the muzzle: a hit.
+    let dir = [target[0] - x, target[1] + 60.0 - y, target[2] - z];
+    weapon_ticks(&mut h, &area, &cars, aim(dir), 1, &mut ev);
+    assert!(h.herd.chars[0].health < health, "hit");
+    // The angles turn back into the direction.
+    let a = Aim {
+        origin: [0.0; 3],
+        dir: [0.3, -0.4, -0.866],
+    };
+    let (al, be) = a.angles();
+    let nv = [al.sin() * be.cos(), -be.sin(), -al.cos() * be.cos()];
+    for (n, d) in nv.iter().zip(a.dir) {
+        assert!((n - d).abs() < 0.01, "{nv:?}");
+    }
+}
+
+#[test]
 fn crouching_steadies_aim_and_standing_restores_sway() {
     let (_, mut h, _) = setup(false);
     h.weapons.shakel = 4.0;

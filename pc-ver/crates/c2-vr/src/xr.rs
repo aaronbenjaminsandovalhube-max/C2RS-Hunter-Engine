@@ -23,7 +23,7 @@ use glam::{Quat, Vec2, Vec3};
 use openxr as xr;
 
 use crate::gpu::{Cleanup, Gpu};
-use crate::scene::{Eye, Frame, Input, MakeScene, Next, Ray, Scene};
+use crate::scene::{Eye, Frame, Input, MakeScene, Next, Pose, Ray, Scene};
 
 const VIEW_TYPE: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
 const VIEWS: usize = 2;
@@ -69,10 +69,13 @@ struct Actions {
     walk: xr::Action<xr::Vector2f>,
     turn: xr::Action<xr::Vector2f>,
     select: [xr::Action<bool>; 2],
+    /// The grip buttons (squeeze): hold the gun.
+    grab: [xr::Action<bool>; 2],
+    buzz: [xr::Action<xr::Haptic>; 2],
 }
 
 impl Actions {
-    fn new(instance: &xr::Instance) -> Result<Self> {
+    fn new(instance: &xr::Instance, sense: bool) -> Result<Self> {
         let set = instance
             .create_action_set("hunt", "Hunt", 0)
             .map_err(xr_err("creating actions"))?;
@@ -96,6 +99,18 @@ impl Actions {
                 set.create_action("right_select", "Select (right)", &[])
                     .map_err(xr_err("creating actions"))?,
             ],
+            grab: [
+                set.create_action("left_grab", "Grab (left)", &[])
+                    .map_err(xr_err("creating actions"))?,
+                set.create_action("right_grab", "Grab (right)", &[])
+                    .map_err(xr_err("creating actions"))?,
+            ],
+            buzz: [
+                set.create_action("left_buzz", "Vibrate (left)", &[])
+                    .map_err(xr_err("creating actions"))?,
+                set.create_action("right_buzz", "Vibrate (right)", &[])
+                    .map_err(xr_err("creating actions"))?,
+            ],
             quit: set
                 .create_action("quit", "Quit", &[])
                 .map_err(xr_err("creating actions"))?,
@@ -108,60 +123,100 @@ impl Actions {
             set,
         };
         a.suggest(instance);
+        if sense {
+            a.suggest_sense(instance);
+        }
         Ok(a)
     }
 
-    /// The poses per hand, the quit button, the sticks and the triggers, for
-    /// each controller kind OpenXR names (the runtime takes the ones it has).
+    /// The bindings every profile shares: the poses per hand, the triggers,
+    /// the grip buttons (`squeeze`, if the controller has them) and the
+    /// vibration.
+    fn hand_bindings<'a>(
+        &'a self,
+        instance: &xr::Instance,
+        trigger: &str,
+        squeeze: Option<&str>,
+    ) -> std::result::Result<Vec<xr::Binding<'a>>, xr::sys::Result> {
+        let path = |p: &str| instance.string_to_path(p);
+        let mut b = vec![
+            xr::Binding::new(&self.left, path("/user/hand/left/input/grip/pose")?),
+            xr::Binding::new(&self.right, path("/user/hand/right/input/grip/pose")?),
+            xr::Binding::new(&self.left_aim, path("/user/hand/left/input/aim/pose")?),
+            xr::Binding::new(&self.right_aim, path("/user/hand/right/input/aim/pose")?),
+        ];
+        for (k, hand) in ["left", "right"].into_iter().enumerate() {
+            b.push(xr::Binding::new(
+                &self.select[k],
+                path(&format!("/user/hand/{hand}/input/{trigger}"))?,
+            ));
+            if let Some(sq) = squeeze {
+                b.push(xr::Binding::new(
+                    &self.grab[k],
+                    path(&format!("/user/hand/{hand}/input/{sq}"))?,
+                ));
+            }
+            b.push(xr::Binding::new(
+                &self.buzz[k],
+                path(&format!("/user/hand/{hand}/output/haptic"))?,
+            ));
+        }
+        Ok(b)
+    }
+
+    /// The poses per hand, the quit button, the sticks, the triggers and the
+    /// grip buttons, for each controller kind OpenXR names (the runtime
+    /// takes the ones it has).
     fn suggest(&self, instance: &xr::Instance) {
-        // (profile, quit button, stick or trackpad, trigger)
-        let profiles: [(&str, Option<&str>, Option<&str>, &str); 5] = [
+        // (profile, quit button, stick or trackpad, trigger, grip button)
+        type Profile<'a> = (
+            &'a str,
+            Option<&'a str>,
+            Option<&'a str>,
+            &'a str,
+            Option<&'a str>,
+        );
+        let profiles: [Profile; 5] = [
             (
                 "/interaction_profiles/khr/simple_controller",
                 Some("/user/hand/left/input/menu/click"),
                 None,
                 "select/click",
+                None,
             ),
             (
                 "/interaction_profiles/valve/index_controller",
                 Some("/user/hand/left/input/b/click"),
                 Some("thumbstick"),
                 "trigger/click",
+                Some("squeeze/value"),
             ),
             (
                 "/interaction_profiles/oculus/touch_controller",
                 Some("/user/hand/left/input/menu/click"),
                 Some("thumbstick"),
                 "trigger/value",
+                Some("squeeze/value"),
             ),
             (
                 "/interaction_profiles/htc/vive_controller",
                 Some("/user/hand/left/input/menu/click"),
                 Some("trackpad"),
                 "trigger/click",
+                Some("squeeze/click"),
             ),
             (
                 "/interaction_profiles/microsoft/motion_controller",
                 None,
                 Some("thumbstick"),
                 "trigger/value",
+                Some("squeeze/click"),
             ),
         ];
-        for (profile, quit, stick, trigger) in profiles {
+        for (profile, quit, stick, trigger, squeeze) in profiles {
             let path = |p: &str| instance.string_to_path(p);
             let r = (|| -> std::result::Result<(), xr::sys::Result> {
-                let mut b = vec![
-                    xr::Binding::new(&self.left, path("/user/hand/left/input/grip/pose")?),
-                    xr::Binding::new(&self.right, path("/user/hand/right/input/grip/pose")?),
-                    xr::Binding::new(&self.left_aim, path("/user/hand/left/input/aim/pose")?),
-                    xr::Binding::new(&self.right_aim, path("/user/hand/right/input/aim/pose")?),
-                ];
-                for (act, hand) in self.select.iter().zip(["left", "right"]) {
-                    b.push(xr::Binding::new(
-                        act,
-                        path(&format!("/user/hand/{hand}/input/{trigger}"))?,
-                    ));
-                }
+                let mut b = self.hand_bindings(instance, trigger, squeeze)?;
                 if let Some(q) = quit {
                     b.push(xr::Binding::new(&self.quit, path(q)?));
                 }
@@ -179,6 +234,48 @@ impl Actions {
             })();
             if let Err(e) = r {
                 println!("  controller bindings for {profile}: {e}");
+            }
+        }
+    }
+
+    /// The PS VR2 Sense controllers under Monado (`XR_MNDX_...pssense...`):
+    /// the profile's input names aren't published where we could read them,
+    /// so the likeliest sets are tried, fullest first, and the one taken is
+    /// printed.
+    fn suggest_sense(&self, instance: &xr::Instance) {
+        let profile = "/interaction_profiles/mndx/pssense_controller_mndx";
+        // (trigger, grip button, stick)
+        let tries: [(&str, Option<&str>, Option<&str>); 3] = [
+            ("trigger/value", Some("squeeze/value"), Some("thumbstick")),
+            ("trigger/value", None, Some("thumbstick")),
+            ("trigger/value", None, None),
+        ];
+        for (trigger, squeeze, stick) in tries {
+            let path = |p: &str| instance.string_to_path(p);
+            let r = (|| -> std::result::Result<(), xr::sys::Result> {
+                let mut b = self.hand_bindings(instance, trigger, squeeze)?;
+                if let Some(s) = stick {
+                    b.push(xr::Binding::new(
+                        &self.walk,
+                        path(&format!("/user/hand/left/input/{s}"))?,
+                    ));
+                    b.push(xr::Binding::new(
+                        &self.turn,
+                        path(&format!("/user/hand/right/input/{s}"))?,
+                    ));
+                }
+                instance.suggest_interaction_profile_bindings(path(profile)?, &b)
+            })();
+            match r {
+                Ok(()) => {
+                    println!(
+                        "  Sense controllers: {trigger}{}{}",
+                        squeeze.map_or(String::new(), |s| format!(", grip {s}")),
+                        stick.map_or(String::new(), |s| format!(", {s}"))
+                    );
+                    return;
+                }
+                Err(e) => println!("  Sense controller bindings ({trigger}, {squeeze:?}): {e}"),
             }
         }
     }
@@ -213,6 +310,21 @@ pub fn run(make: MakeScene, limit: Option<Duration>) -> Result<Report> {
     }
     let mut exts = xr::ExtensionSet::default();
     exts.khr_vulkan_enable2 = true;
+    // Monado's PS VR2 Sense controller profile, where the runtime has it.
+    let sense: Vec<Vec<u8>> = available
+        .other
+        .iter()
+        .filter(|n| {
+            String::from_utf8_lossy(n)
+                .to_ascii_lowercase()
+                .contains("pssense")
+        })
+        .cloned()
+        .collect();
+    for n in &sense {
+        println!("OpenXR extension: {}", String::from_utf8_lossy(n));
+    }
+    exts.other.clone_from(&sense);
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
@@ -320,7 +432,15 @@ pub fn run(make: MakeScene, limit: Option<Duration>) -> Result<Report> {
         };
         let gpu = Gpu::new(vk_instance, device, physical, family);
 
-        let result = session(&instance, system, blend, &gpu, make, limit);
+        let result = session(
+            &instance,
+            system,
+            blend,
+            &gpu,
+            make,
+            limit,
+            !sense.is_empty(),
+        );
         let _ = gpu.device.device_wait_idle();
         gpu.device.destroy_device(None);
         gpu.instance.destroy_instance(None);
@@ -347,6 +467,7 @@ fn session(
     gpu: &Gpu,
     make: MakeScene,
     limit: Option<Duration>,
+    sense: bool,
 ) -> Result<Measured> {
     // SAFETY: the handles are the runtime's own, for this system.
     let (session, mut frame_wait, mut frame_stream) = unsafe {
@@ -370,7 +491,7 @@ fn session(
         .find(|f| formats.contains(&(f.as_raw() as u32)))
         .ok_or_else(|| anyhow!("the runtime offers no 8-bit colour format"))?;
 
-    let actions = Actions::new(instance)?;
+    let actions = Actions::new(instance, sense)?;
     session
         .attach_action_sets(&[&actions.set])
         .map_err(xr_err("attaching actions"))?;
@@ -604,12 +725,11 @@ impl Scene for Gone {
     fn destroy(&mut self, _: &Gpu) {}
 }
 
-/// A pose's -z (where it points) as a ray.
-fn ray(p: &xr::Posef) -> Ray {
+fn pose(p: &xr::Posef) -> Pose {
     let (o, q) = (p.position, p.orientation);
-    Ray {
+    Pose {
         pos: Vec3::new(o.x, o.y, o.z),
-        dir: Quat::from_xyzw(q.x, q.y, q.z, q.w) * Vec3::NEG_Z,
+        rot: Quat::from_xyzw(q.x, q.y, q.z, q.w),
     }
 }
 
@@ -685,6 +805,24 @@ fn frame_loop(l: FrameLoop<'_>) -> Result<Measured> {
                         _ => {}
                     },
                     xr::Event::InstanceLossPending(_) => break 'frames,
+                    xr::Event::InteractionProfileChanged(_) => {
+                        for hand in ["left", "right"] {
+                            let name = l
+                                .instance
+                                .string_to_path(&format!("/user/hand/{hand}"))
+                                .and_then(|p| l.session.current_interaction_profile(p))
+                                .and_then(|p| {
+                                    if p == xr::Path::NULL {
+                                        Ok("none".to_string())
+                                    } else {
+                                        l.instance.path_to_string(p)
+                                    }
+                                });
+                            if let Ok(name) = name {
+                                println!("Controller profile ({hand}): {name}");
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -750,16 +888,31 @@ fn frame_loop(l: FrameLoop<'_>) -> Result<Measured> {
                 }
                 0
             };
-            let mut aim = [None; 2];
-            for (i, s) in l.aims.iter().enumerate() {
-                if let Ok(loc) = s.locate(l.space, state.predicted_display_time) {
-                    let valid = xr::SpaceLocationFlags::POSITION_VALID
-                        | xr::SpaceLocationFlags::ORIENTATION_VALID;
-                    if loc.location_flags.contains(valid) {
-                        aim[i] = Some(ray(&loc.pose));
-                    }
-                }
-            }
+            let held = |act: &xr::Action<bool>| {
+                act.state(l.session, xr::Path::NULL)
+                    .is_ok_and(|s| s.is_active && s.current_state)
+            };
+            let posed = |spaces: [&xr::Space; 2]| {
+                spaces.map(|s| {
+                    s.locate(l.space, state.predicted_display_time)
+                        .ok()
+                        .filter(|loc| {
+                            loc.location_flags.contains(
+                                xr::SpaceLocationFlags::POSITION_VALID
+                                    | xr::SpaceLocationFlags::ORIENTATION_VALID,
+                            )
+                        })
+                        .map(|loc| pose(&loc.pose))
+                })
+            };
+            let pointer = posed(l.aims);
+            let grip = posed(l.hands);
+            let aim = pointer.map(|p| {
+                p.map(|p| Ray {
+                    pos: p.pos,
+                    dir: p.rot * Vec3::NEG_Z,
+                })
+            });
             let input = Input {
                 walk: match stick(&a.walk) {
                     w if w != Vec2::ZERO => w,
@@ -768,6 +921,10 @@ fn frame_loop(l: FrameLoop<'_>) -> Result<Measured> {
                 snap_turn,
                 aim,
                 select: [went_down(&a.select[0]), went_down(&a.select[1])],
+                trigger: [held(&a.select[0]), held(&a.select[1])],
+                grab: [held(&a.grab[0]), held(&a.grab[1])],
+                grip,
+                pointer,
                 back,
                 recenter,
                 pad,
@@ -849,6 +1006,15 @@ fn frame_loop(l: FrameLoop<'_>) -> Result<Measured> {
                     input,
                 },
             )?;
+            for (act, buzz) in a.buzz.iter().zip(l.scene.haptics()) {
+                let Some(b) = buzz else { continue };
+                let v = xr::HapticVibration::new()
+                    .amplitude(b.amplitude.clamp(0.0, 1.0))
+                    .frequency(xr::FREQUENCY_UNSPECIFIED)
+                    .duration(xr::Duration::from_nanos((b.seconds * 1e9) as i64));
+                // A controller without vibration is fine.
+                let _ = act.apply_feedback(l.session, xr::Path::NULL, &v);
+            }
             l.swapchain
                 .wait_image(xr::Duration::INFINITE)
                 .map_err(xr_err("waiting for a swapchain image"))?;

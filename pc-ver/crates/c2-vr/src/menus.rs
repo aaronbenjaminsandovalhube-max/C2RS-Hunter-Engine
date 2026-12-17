@@ -4,10 +4,12 @@
 //! it is focused, the trigger takes it); the D-pad or the left stick moves
 //! the focus, A or + takes it, B goes back. The focus is a gold box.
 //!
-//! In VR so far: HUNT (the setup: area, animals, time of day, observer
-//! mode), TROPHY and QUIT. Options, credits, statistics, fog, the
-//! tranquilizer, weapons and equipment are dimmed (no guns in VR yet), and
-//! hunts cost nothing (there's no account in VR yet).
+//! In VR so far: HUNT (the setup: area, animals, weapons, time of day,
+//! observer mode), TROPHY and QUIT. Only weapons with a real 3D model whose
+//! arms were found can be taken (`guns::VrKind`); the rest are dimmed and
+//! say why when focused. Options, credits, statistics, fog, the
+//! tranquilizer and equipment are dimmed, and hunts cost nothing (there's
+//! no account in VR yet).
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +20,7 @@ use c2_formats::menu_txt::{MenuArea, MenuData};
 use c2_formats::res_txt::ResTxt;
 
 use crate::canvas::{self, text_width, Canvas, Rect, Rgba};
+use crate::guns::VrKind;
 use crate::panel::find_ci;
 use crate::scene::{Input, Ray};
 
@@ -220,6 +223,8 @@ enum Focus {
     Observer,
     Area(usize),
     Dino(usize),
+    /// A weapon's menu slot.
+    Weapon(usize),
     Back,
     Go,
 }
@@ -238,6 +243,8 @@ pub struct Launch {
     /// Bit per AI (`TargetDino`).
     pub targets: Bits,
     pub observer: bool,
+    /// Bit per weapon carried (`_RES.TXT`'s order).
+    pub weapons: Bits,
 }
 
 pub enum Action {
@@ -257,6 +264,10 @@ pub struct Menus {
     dinos: List,
     maps: Vec<PathBuf>,
     weapons: List,
+    /// Per weapon menu slot: its `_RES.TXT` weapon, and what it is in VR
+    /// (none: its model didn't load).
+    weapon_res: Vec<Option<usize>>,
+    weapon_kind: Vec<Option<VrKind>>,
     equipment: List,
     day_texts: Vec<Vec<String>>,
     observe_text: Vec<String>,
@@ -266,6 +277,8 @@ pub struct Menus {
     area: usize,
     /// Bit per menu slot.
     dinos_picked: Bits,
+    /// Bit per weapon menu slot.
+    weapons_picked: Bits,
     focus: Focus,
     /// The list item whose picture and text show.
     shown: Option<Focus>,
@@ -385,6 +398,25 @@ impl Menus {
             .iter()
             .map(|w| plain(&w.name, w.price))
             .collect();
+        // Which weapons can be held: the game's (`_RES.TXT`) models, each
+        // menu slot's by `weapon_defs`.
+        let res = huntdat
+            .iter()
+            .find_map(|h| find_ci(h, "_RES.TXT"))
+            .and_then(|p| std::fs::read(p).ok())
+            .and_then(|d| ResTxt::parse(&String::from_utf8_lossy(&d)).ok())
+            .map(|r| r.to_data())
+            .unwrap_or_default();
+        let guns = crate::guns::load(huntdat, &res);
+        let weapon_res: Vec<Option<usize>> = menu
+            .weapon_defs(&res)
+            .into_iter()
+            .map(|d| d.and_then(|d| res.weapons.iter().position(|w| std::ptr::eq(w, d))))
+            .collect();
+        let weapon_kind = weapon_res
+            .iter()
+            .map(|r| r.and_then(|r| guns.get(r)?.as_ref()).map(|g| g.kind))
+            .collect();
         let equipment = EQUIPMENT
             .iter()
             .enumerate()
@@ -401,6 +433,8 @@ impl Menus {
             dinos: List::new(DINOS_RECT, dinos),
             maps,
             weapons: List::new(WEAPONS_RECT, weapons),
+            weapon_res,
+            weapon_kind,
             equipment,
             day_texts: (1..=3)
                 .map(|n| wrap(read_text(txt.as_deref(), &format!("DAY{n}.NFO"))))
@@ -410,6 +444,7 @@ impl Menus {
             observer: false,
             area: 0,
             dinos_picked: Bits::NONE,
+            weapons_picked: Bits::NONE,
             focus: Focus::Area(0),
             shown: None,
             note: None,
@@ -495,6 +530,12 @@ impl Menus {
             match f {
                 Focus::Area(i) => self.areas.show(i),
                 Focus::Dino(i) => self.dinos.show(i),
+                Focus::Weapon(i) => {
+                    self.weapons.show(i);
+                    if !self.holdable(i) {
+                        self.note = Some(self.why_not(i));
+                    }
+                }
                 _ => {}
             }
             self.dirty = true;
@@ -547,7 +588,28 @@ impl Menus {
         for row in self.dinos.visible() {
             v.push((Focus::Dino(self.dinos.order[row]), self.dinos.row_rect(row)));
         }
+        for row in self.weapons.visible() {
+            v.push((
+                Focus::Weapon(self.weapons.order[row]),
+                self.weapons.row_rect(row),
+            ));
+        }
         v
+    }
+
+    /// Whether weapon slot `i` can be taken into a VR hunt.
+    fn holdable(&self, i: usize) -> bool {
+        self.weapon_kind.get(i).copied().flatten() == Some(VrKind::Model)
+    }
+
+    /// Why weapon slot `i` can't be taken.
+    fn why_not(&self, i: usize) -> &'static str {
+        match self.weapon_kind.get(i).copied().flatten() {
+            Some(VrKind::Picture) => "Picture only: no 3D model to hold",
+            Some(VrKind::NoArms) => "Its arms weren't found: not in VR yet",
+            Some(VrKind::Model) => "",
+            None => "Its model didn't load",
+        }
     }
 
     fn focus_at(&self, c: (f32, f32)) -> Option<Focus> {
@@ -562,6 +624,7 @@ impl Menus {
         match f {
             Focus::Area(i) => self.areas.row_of(i).map(|r| self.areas.row_rect(r)),
             Focus::Dino(i) => self.dinos.row_of(i).map(|r| self.dinos.row_rect(r)),
+            Focus::Weapon(i) => self.weapons.row_of(i).map(|r| self.weapons.row_rect(r)),
             _ => self
                 .targets()
                 .into_iter()
@@ -590,10 +653,11 @@ impl Menus {
             let (list, wrap): (&List, fn(usize) -> Focus) = match self.focus {
                 Focus::Area(_) => (&self.areas, Focus::Area),
                 Focus::Dino(_) => (&self.dinos, Focus::Dino),
+                Focus::Weapon(_) => (&self.weapons, Focus::Weapon),
                 _ => (&self.areas, Focus::Area),
             };
             let item = match self.focus {
-                Focus::Area(i) | Focus::Dino(i) => Some(i),
+                Focus::Area(i) | Focus::Dino(i) | Focus::Weapon(i) => Some(i),
                 _ => None,
             };
             if let Some(row) = item.and_then(|i| list.row_of(i)) {
@@ -669,6 +733,15 @@ impl Menus {
                     self.dinos_picked.set(i);
                 }
             }
+            Focus::Weapon(i) => {
+                if !self.holdable(i) {
+                    self.note = Some(self.why_not(i));
+                } else if self.weapons_picked.has(i) {
+                    self.weapons_picked.clear(i);
+                } else {
+                    self.weapons_picked.set(i);
+                }
+            }
             Focus::Back => self.screen = Screen::Main,
             Focus::Go => {
                 if !self.observer && self.dinos_picked.is_empty() {
@@ -685,10 +758,22 @@ impl Menus {
                     time: [TimeOfDay::Dusk, TimeOfDay::Day, TimeOfDay::Night][self.time],
                     targets: self.dinos_picked.up(10),
                     observer: self.observer,
+                    weapons: self.carried(),
                 });
             }
         }
         Action::None
+    }
+
+    /// The weapons picked, by their `_RES.TXT` place.
+    fn carried(&self) -> Bits {
+        let mut b = Bits::NONE;
+        for (slot, r) in self.weapon_res.iter().enumerate() {
+            if let Some(r) = r.filter(|_| self.weapons_picked.has(slot) && self.holdable(slot)) {
+                b.set(r);
+            }
+        }
+        b
     }
 
     /// Draws the screen showing.
@@ -733,9 +818,17 @@ impl Menus {
                 TEXT
             }
         });
-        self.weapons.draw(out, |_| DIM);
+        self.weapons.draw(out, |i| {
+            if !self.holdable(i) {
+                DIM
+            } else if self.weapons_picked.has(i) {
+                PICKED
+            } else {
+                TEXT
+            }
+        });
         self.equipment.draw(out, |_| DIM);
-        let (wx, wy, ww, wh) = WEAPONS_RECT;
+        let (wx, wy, ww, wh) = EQUIP_RECT;
         let note = "Not in VR yet";
         out.text(
             wx + (ww - text_width(12.0, note)) / 2.0,

@@ -1,14 +1,15 @@
 //! The hunt's simulation in the headset: `c2_core::game::Hunt`, the same
 //! as the PC's, ticked every 10 ms (`c2-pc hunt_view.rs: TICK_MS`) with the
 //! hunter where the head is. The menu's setup picks the area, time of day,
-//! animals and observer mode; there are no weapons or calls in VR yet.
+//! animals, observer mode and the weapons (held as `held.rs` says); there
+//! are no calls in VR yet.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 use c2_core::area::Area;
 use c2_core::dino::{pose, DinoInfo, Herd, PlaceOptions, Species};
-use c2_core::game::{GameEvent, Hunt, HuntInput, HuntOptions, Weapons};
+use c2_core::game::{GameEvent, Hunt, HuntInput, HuntOptions, WeaponAnims, WeaponInfo, Weapons};
 use c2_core::model::PreparedModel;
 use c2_core::player::Player;
 use c2_core::rng::MsRand;
@@ -51,8 +52,13 @@ pub struct Roster {
     /// the player asked for it (`c2-vr play --bounded-flee`).
     pub flee: Option<Box<c2_core::dino::flee::FleeTable>>,
     /// The game's weapons as held guns, arms left out (`guns.rs`); none
-    /// where a model doesn't load. Not drawn yet.
+    /// where a model doesn't load.
     pub guns: Vec<Option<crate::guns::HeldGun>>,
+    /// Per gun: metres to one of its prepared units (`guns::scales`).
+    pub gun_scales: Vec<f32>,
+    /// The weapons' definitions and animation times (`_RES.TXT`'s order).
+    pub weapon_infos: Vec<WeaponInfo>,
+    pub weapon_anims: Vec<WeaponAnims>,
 }
 
 impl Roster {
@@ -119,21 +125,57 @@ impl Roster {
         });
         let guns = crate::guns::load(huntdat, &res);
         println!("{}", crate::guns::summary(&guns));
+        let weapon_infos: Vec<WeaponInfo> = res.weapons.iter().map(WeaponInfo::from_def).collect();
+        let weapon_anims = weapon_infos
+            .iter()
+            .zip(&guns)
+            .map(|(i, g)| {
+                g.as_ref()
+                    .map_or_else(WeaponAnims::default, |g| WeaponAnims::from_car(i, &g.car))
+            })
+            .collect();
         Ok(Self {
             species,
             cars,
             predation,
             flee,
+            gun_scales: crate::guns::scales(&guns),
             guns,
+            weapon_infos,
+            weapon_anims,
         })
     }
 
-    /// The prepared models, a texture layer each (`animals::Animals`).
+    /// The prepared models, a texture layer each (`animals::Animals`): the
+    /// characters', then the guns' ([`Roster::gun_model`]).
     pub fn models(&self) -> Vec<Option<&PreparedModel>> {
         self.cars
             .iter()
             .map(|c| c.as_ref().map(|(_, p)| p))
+            .chain(self.guns.iter().map(|g| g.as_ref().map(|g| &g.model)))
             .collect()
+    }
+
+    /// Weapon `k`'s model among [`Roster::models`].
+    pub fn gun_model(&self, k: usize) -> usize {
+        self.cars.len() + k
+    }
+
+    /// Weapon `k` held where `place` puts it, posed for drawing.
+    pub fn posed_gun(&self, k: usize, place: &crate::held::Place) -> Option<Posed> {
+        let g = self.guns.get(k)?.as_ref()?;
+        Some(Posed {
+            model: self.gun_model(k),
+            positions: g
+                .model
+                .positions
+                .iter()
+                .map(|p| place.point(Vec3::from(*p)).to_array())
+                .collect(),
+            offset: [0.0; 3],
+            turns: 0.0,
+            light: CHAR_LIGHT,
+        })
     }
 }
 
@@ -163,7 +205,7 @@ impl HuntWorld {
     /// A new hunt with the hunter at world (`x`, `z`): `targets` a bit per
     /// AI (none: the original's random mix); an observer's animals ignore
     /// the hunter. `locks` are the instance's on blood and the death
-    /// animation.
+    /// animation; `weapons` a bit per weapon carried.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         area: &Area,
@@ -174,6 +216,7 @@ impl HuntWorld {
         targets: Bits,
         observer: bool,
         locks: &Rules,
+        weapons: Bits,
     ) -> Self {
         let cell = ((x / CELL) as u16, (z / CELL) as u16);
         let mut player = Player::new(area, cell);
@@ -212,7 +255,12 @@ impl HuntWorld {
             }
         );
         let opts = options(targets, observer, locks);
-        let weapons = Weapons::new(Vec::new(), Vec::new(), Bits::NONE, false);
+        let weapons = Weapons::new(
+            roster.weapon_infos.clone(),
+            roster.weapon_anims.clone(),
+            weapons,
+            false,
+        );
         let hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
         Self {
             prev: hunt.herd.chars.iter().map(|c| c.pos).collect(),
@@ -228,8 +276,17 @@ impl HuntWorld {
     }
 
     /// Advances the hunt by `dt` seconds with the hunter's head at `head`
-    /// (world) looking along `heading` (0 looks to -z).
-    pub fn step(&mut self, area: &Area, roster: &Roster, head: Vec3, heading: f32, dt: f32) {
+    /// (world) looking along `heading` (0 looks to -z), and the hands'
+    /// `input` (what is pressed this frame goes to the first tick only).
+    pub fn step(
+        &mut self,
+        area: &Area,
+        roster: &Roster,
+        head: Vec3,
+        heading: f32,
+        dt: f32,
+        mut input: HuntInput,
+    ) {
         let cars: Vec<Option<&Car>> = roster
             .cars
             .iter()
@@ -244,13 +301,10 @@ impl HuntWorld {
             (p.vspeed, p.sspeed) = (0.0, 0.0);
             self.prev.clear();
             self.prev.extend(self.hunt.herd.chars.iter().map(|c| c.pos));
-            self.hunt.tick(
-                area,
-                &cars,
-                &HuntInput::default(),
-                TICK_MS as i32,
-                &mut self.events,
-            );
+            self.hunt
+                .tick(area, &cars, &input, TICK_MS as i32, &mut self.events);
+            input.toggle_weapon = false;
+            input.select_weapon = None;
             self.events.clear();
             self.acc_ms -= TICK_MS;
         }

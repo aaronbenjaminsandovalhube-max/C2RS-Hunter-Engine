@@ -7,7 +7,7 @@ use crate::portable_math::FloatMath;
 use alloc::vec::Vec;
 
 use super::survival::tuning;
-use super::{weapon_anim, Bullet, GameEvent, Hook, Hunt, WeaponInfo, WeaponState};
+use super::{weapon_anim, Aim, Bullet, GameEvent, Hook, Hunt, WeaponInfo, WeaponState};
 use crate::area::Area;
 use crate::dino::{ai, PI};
 use crate::trace::{trace_shot_world, Hit};
@@ -19,6 +19,7 @@ impl Hunt {
         &mut self,
         area: &Area,
         cars: &[Option<&Car>],
+        aim: Option<Aim>,
         out: &mut Vec<GameEvent>,
     ) {
         let cur = self.weapons.current;
@@ -64,16 +65,24 @@ impl Hunt {
         let info = self.weapons.info[cur].clone();
         let dart = info.allow_tranq && (self.opts.tranq || self.weapons.fires_darts(cur));
         let under = self.player.underwater;
-        let (da, db) = self.weapon_sway();
+        // A gun held in VR aims itself: no sway, no recoil.
+        let (da, db) = match aim {
+            Some(_) => (0.0, 0.0),
+            None => self.weapon_sway(),
+        };
         let p = &self.player;
-        let origin = [p.x, p.y + p.head_y, p.z];
-        let (alpha, beta) = (p.alpha, p.beta);
+        let (origin, (alpha, beta)) = match aim {
+            Some(a) => (a.origin, a.angles()),
+            None => ([p.x, p.y + p.head_y, p.z], (p.alpha, p.beta)),
+        };
         let reach = 256.0 * self.opts.render_r.max(self.opts.view_r) as f32;
         if let Some(m) = &info.mee {
             // ProcessShoot: Recoil.y = -recoil / 100; x by up to half that.
-            let r = m.recoil / 100.0;
-            self.recoil[1] = -r;
-            self.recoil[0] += (self.rng.r_rand(8) - 4) as f32 / 8.0 * r;
+            if aim.is_none() {
+                let r = m.recoil / 100.0;
+                self.recoil[1] = -r;
+                self.recoil[0] += (self.rng.r_rand(8) - 4) as f32 / 8.0 * r;
+            }
             if m.muzz_flash || m.cham_flash {
                 self.weapons.flash = 1;
             }

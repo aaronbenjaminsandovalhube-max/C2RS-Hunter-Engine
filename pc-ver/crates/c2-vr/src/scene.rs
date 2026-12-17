@@ -31,6 +31,21 @@ pub struct Ray {
     pub dir: Vec3,
 }
 
+/// Where a controller is and which way it faces, in the tracking space
+/// (-z forward, y up, as OpenXR poses are).
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub pos: Vec3,
+    pub rot: Quat,
+}
+
+/// A controller's vibration: how strong (0..1) and how long.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Buzz {
+    pub amplitude: f32,
+    pub seconds: f32,
+}
+
 /// The controllers (sticks: Index, Touch, WMR; Vive trackpads) and the
 /// gamepad.
 #[derive(Clone, Copy, Debug, Default)]
@@ -43,6 +58,14 @@ pub struct Input {
     pub aim: [Option<Ray>; 2],
     /// A controller's trigger went down this frame (left, right).
     pub select: [bool; 2],
+    /// A controller's trigger is held (left, right).
+    pub trigger: [bool; 2],
+    /// A controller's grip (squeeze) is held (left, right).
+    pub grab: [bool; 2],
+    /// Each hand's grip pose (where the palm holds), where tracked.
+    pub grip: [Option<Pose>; 2],
+    /// Each hand's aim pose (where it points), where tracked.
+    pub pointer: [Option<Pose>; 2],
     /// The left controller's menu button or the pad's - / Select went down:
     /// quits, unless the scene `handles_back`.
     pub back: bool,
@@ -85,6 +108,11 @@ pub trait Scene {
     /// `Input::back` is the scene's (back to the menu) rather than quitting.
     fn handles_back(&self) -> bool {
         false
+    }
+    /// After each frame: the vibration to start on each controller (left,
+    /// right), if any.
+    fn haptics(&mut self) -> [Option<Buzz>; 2] {
+        [None; 2]
     }
     /// After each frame: carry on, quit, or swap to another scene.
     fn next(&mut self) -> Next {

@@ -12,6 +12,7 @@ pub mod game;
 pub mod gpu;
 pub mod guns;
 pub mod health_bar;
+pub mod held;
 pub mod hunt;
 pub mod menus;
 pub mod objects;

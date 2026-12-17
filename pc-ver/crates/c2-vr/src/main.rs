@@ -5,9 +5,10 @@
 //! - `c2-vr area PATH/AREA1.MAP [--seconds N]`: that area's terrain.
 //! - `c2-vr play GAME [--overlay DIR].. [--mod DIR].. [--standalone DIR]..
 //!   [--recipe FILE [--mods DIR|ID=FOLDER].. [--accept-overlay ID]..]
-//!   [--bounded-flee]`
+//!   [--bounded-flee] [--left-handed]`
 //!   (what the launcher's "Play in VR" passes, the same as `c2-pc play`;
-//!   `--bounded-flee` is ours: scared animals stay on the map):
+//!   `--bounded-flee` is ours: scared animals stay on the map;
+//!   `--left-handed` puts the gun in the left hand):
 //!   checks the game and the runtime, then the main menu in the first
 //!   area's camp (`game`). Of a `--recipe`, only its pinned overlays
 //!   (`play`) and its locks on blood and the death animation (`rules`) are
@@ -80,6 +81,7 @@ fn play(args: &[String]) -> Result<()> {
     if game.bounded_flee {
         println!("Bounded fleeing: on");
     }
+    game.left_handed = a.left_handed;
     run(c2_vr::game::menu(game)?, seconds(args)?)
 }
 
@@ -163,7 +165,7 @@ fn main() -> Result<()> {
         _ => bail!(
             "usage: c2-vr check | c2-vr scene [--seconds N] | c2-vr area MAP [--seconds N] | \
              c2-vr play GAME [--overlay DIR].. [--mod DIR].. [--recipe FILE [--mods DIR].. \
-             [--accept-overlay ID]..] [--bounded-flee]"
+             [--accept-overlay ID]..] [--bounded-flee] [--left-handed]"
         ),
     }
 }

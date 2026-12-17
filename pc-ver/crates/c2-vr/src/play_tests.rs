@@ -136,6 +136,7 @@ fn play_args_as_the_launcher_sends_them() {
             mods: paths(&["me=/m", "/downloads"]),
             accept_overlays: strings(&["me", "two"]),
             bounded_flee: true,
+            left_handed: false,
         }
     );
 }
@@ -145,6 +146,7 @@ fn a_flag_without_a_value_takes_nothing() {
     for flag in [
         "--accept-base",
         "--bounded-flee",
+        "--left-handed",
         "--classic",
         "--dhc-only",
         "--mobile-menu",

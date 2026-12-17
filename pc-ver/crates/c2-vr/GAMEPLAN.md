@@ -222,3 +222,20 @@ left out of VR hunts until per-gun VR configs exist (below).
   is checked there first. The owner's PS VR2 under Monado tracks the head
   only; a headset run with hands needs Sense controller support in Monado,
   SteamVR on Windows, or another headset.
+- **Held guns, 2026-12-17 (first cut).** Every gun is sorted when the hunt
+  data loads: a 3D model with its arms found (held at the hand's grip), a
+  3D model with no arms but a fall animation (the crossbow, held whole at
+  a stock grip near its rear), or a picture only (an optic, a menu-art
+  model in `_HANDS.TXT`, or a flat mesh), which is not holdable. Modded
+  guns go through the same check, so a mod's 3D guns can be carried and
+  its picture guns are dimmed in the setup with the reason. Guns are sized
+  by their hands (a real hand is 0.19 m). In the hunt the dominant grip
+  draws the gun and letting go puts it away; the dominant trigger fires
+  from the muzzle along the gun; with the gun away the off-hand trigger
+  takes the next carried gun (in place of the map, until the map exists);
+  a shot buzzes the hand. `--left-handed` swaps the hands. With no
+  controller poses the gun floats in front and the pad's Draw, Fire and
+  Next weapon work. Sense controllers are tried through Monado's
+  `pssense` profile when the runtime offers it. Not yet: two-handed
+  support, sight snapping, reloading, the handheld map. Not tried in a
+  headset.

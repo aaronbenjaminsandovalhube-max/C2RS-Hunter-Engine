@@ -42,7 +42,7 @@ impl Hunt {
         // A dialect weapon fires once per pull unless in its full-auto mode;
         // the original's fire whenever ready while the trigger is held.
         if input.fire {
-            self.process_shoot(area, cars, out);
+            self.process_shoot(area, cars, input.aim, out);
         }
         self.fire_held = input.fire;
         if self

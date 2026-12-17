@@ -57,6 +57,8 @@ pub struct PlayArgs {
     pub accept_overlays: Vec<String>,
     /// `--bounded-flee` (ours: scared animals stay on the map).
     pub bounded_flee: bool,
+    /// `--left-handed` (ours: the gun in the left hand).
+    pub left_handed: bool,
 }
 
 impl PlayArgs {
@@ -70,6 +72,7 @@ impl PlayArgs {
                 continue;
             }
             p.bounded_flee |= a == "--bounded-flee";
+            p.left_handed |= a == "--left-handed";
             if !VALUE_OPTIONS.contains(&a.as_str()) {
                 continue;
             }

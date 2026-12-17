@@ -6,7 +6,8 @@
 //!
 //! - HUNT, the setup, then the hunt: the chosen area at the chosen time,
 //!   from one of its landing spots, among the chosen animals (`hunt`; an
-//!   observer's ignore you). No weapons yet.
+//!   observer's ignore you), with the weapons picked held in the hand
+//!   (`held`).
 //! - TROPHY: the trophy room (empty: trophies aren't drawn yet).
 //! - QUIT.
 //!
@@ -27,10 +28,11 @@ use glam::Vec3;
 use crate::canvas::Canvas;
 use crate::gpu::Gpu;
 use crate::health_bar::HealthHud;
+use crate::held::{self, Holster, Place};
 use crate::hunt::{HuntWorld, Roster};
 use crate::menus::{Action, Launch, Menus};
 use crate::panel::{self, Panel, Placement};
-use crate::scene::{Frame, MakeScene, Next, Scene};
+use crate::scene::{Buzz, Frame, MakeScene, Next, Scene};
 use crate::terrain::{self, TerrainScene};
 
 /// Where the menu stands: AREA1's camp, south of the bunker, looking north
@@ -48,6 +50,8 @@ pub struct Game {
     pub huntdat: Vec<PathBuf>,
     /// Bounded fleeing (`--bounded-flee`; off: the original's).
     pub bounded_flee: bool,
+    /// The gun goes in the left hand (`--left-handed`).
+    pub left_handed: bool,
     /// The instance's locks on blood and the death animation
     /// ([`crate::rules`]).
     pub locks: Rules,
@@ -68,6 +72,7 @@ impl Game {
         Ok(Self {
             huntdat,
             bounded_flee: false,
+            left_handed: false,
             locks: Rules::default(),
         })
     }
@@ -131,6 +136,7 @@ fn hunt(game: Game, launch: Launch) -> Result<MakeScene> {
     );
     Ok(Box::new(move |gpu, format| {
         let mut terrain = TerrainScene::new(gpu, format, area, sun)?;
+        // The characters' models and the guns'.
         if let Err(e) = terrain.add_animals(gpu, &roster.models()) {
             terrain.destroy(gpu);
             return Err(e);
@@ -143,7 +149,9 @@ fn hunt(game: Game, launch: Launch) -> Result<MakeScene> {
             }
         };
         let start = (f32::from(lx) + 0.5, f32::from(ly) + 0.5, 0.0);
+        let left_handed = game.left_handed;
         let mut scene = GameScene::new(terrain, game, start);
+        scene.holster = Holster::new(left_handed);
         scene.health = Some(health);
         scene.roster = Some(roster);
         scene.launch = Some((launch, seed));
@@ -185,6 +193,8 @@ pub struct GameScene {
     world: Option<HuntWorld>,
     /// The hunt to start once the head is placed (and its seed).
     launch: Option<(Launch, u32)>,
+    /// The hands holding the gun (the hunt's scene).
+    holster: Holster,
     next: Option<Next>,
 }
 
@@ -200,6 +210,7 @@ impl GameScene {
             roster: None,
             world: None,
             launch: None,
+            holster: Holster::default(),
             next: None,
         }
     }
@@ -278,12 +289,39 @@ impl Scene for GameScene {
                 l.targets,
                 l.observer,
                 &self.game.locks,
+                l.weapons,
             ));
         }
         let posed = match (&mut self.world, &self.roster) {
             (Some(w), Some(r)) => {
-                w.step(self.terrain.area(), r, head, heading, f.dt);
-                w.posed(r, head, self.terrain.view_range())
+                let (ask, pose) = self.holster.read(f);
+                let weapons = &mut w.hunt.weapons;
+                if ask.next && weapons.state == c2_core::game::WeaponState::Hidden {
+                    if let Some(n) = held::next_carried(weapons) {
+                        (weapons.current, weapons.target) = (n, n);
+                    }
+                }
+                let k = weapons.current;
+                let gun = r
+                    .guns
+                    .get(k)
+                    .and_then(Option::as_ref)
+                    .filter(|g| g.holdable() && weapons.carried(k));
+                let place = gun.map(|g| Place {
+                    pos: self.terrain.world(pose.pos, f.floor),
+                    rot: self.terrain.yaw_rot() * pose.rot,
+                    scale: r.gun_scales.get(k).copied().unwrap_or(1.0) * terrain::UNITS_PER_M,
+                    grip: g.grip.unwrap_or(Vec3::ZERO),
+                });
+                let mut input = held::input(ask, weapons);
+                input.aim = gun.zip(place).map(|(g, p)| p.aim(g));
+                w.step(self.terrain.area(), r, head, heading, f.dt, input);
+                self.holster.after(w.hunt.shots_made);
+                let mut posed = w.posed(r, head, self.terrain.view_range());
+                if ask.out {
+                    posed.extend(place.and_then(|p| r.posed_gun(k, &p)));
+                }
+                posed
             }
             _ => Vec::new(),
         };
@@ -345,6 +383,10 @@ impl Scene for GameScene {
 
     fn handles_back(&self) -> bool {
         self.menu.is_none()
+    }
+
+    fn haptics(&mut self) -> [Option<Buzz>; 2] {
+        self.holster.take_buzz()
     }
 
     fn next(&mut self) -> Next {

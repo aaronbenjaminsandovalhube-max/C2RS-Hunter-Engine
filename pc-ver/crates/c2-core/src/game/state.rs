@@ -138,6 +138,12 @@ pub struct Hunt {
     /// smell, his shots' noise); `world.frozen`: every animal stands still.
     pub invisible: bool,
     pub frozen: bool,
+    /// Multiplayer session: the hunter waits for the host's respawn before
+    /// a death restarts the hunt (a frontend sets it every step; [`Hunt::outcome`]).
+    pub respawn_hold: bool,
+    /// Ms left of the respawn shield: no animal's strike lands on the hunter
+    /// ([`Hunt::grant_respawn_shield`]).
+    pub shield_ms: i32,
     /// Script mods' fog volumes (`rsc.fogs` by index: the top in height
     /// units, as `Fog::y_begin`, and whether it is poisonous); `None`: the
     /// map's own. The poison check reads them each tick; a view draws them.
@@ -235,6 +241,8 @@ impl Hunt {
             rules: Default::default(),
             invisible: false,
             frozen: false,
+            respawn_hold: false,
+            shield_ms: 0,
             fogs: None,
             queued: Vec::new(),
             player,

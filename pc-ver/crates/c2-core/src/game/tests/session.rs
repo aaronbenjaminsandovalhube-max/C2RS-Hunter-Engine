@@ -271,3 +271,44 @@ fn session_mode_enforces_rules_and_refuses_pause_teleport_survival_hardcore_and_
     );
     assert!(h.hooks.is_none());
 }
+
+/// A respawned hunter cannot be struck for [`RESPAWN_SHIELD_MS`]; after it a
+/// strike kills as ever.
+#[test]
+fn respawn_shield_blocks_strikes_for_ten_seconds() {
+    use crate::game::{HuntInput, RESPAWN_SHIELD_MS};
+    let (area, mut h, car) = setup(false);
+    let cars = [None, Some(&car)];
+    let mut out = Vec::new();
+    assert_eq!(RESPAWN_SHIELD_MS, 10_000);
+    h.grant_respawn_shield();
+    assert!(h.shielded());
+    h.strike_hunter(&area, 0, 0, false, &mut out);
+    assert!(h.death.is_none(), "the shield stops the strike");
+    for _ in 0..(RESPAWN_SHIELD_MS / 10 - 1) {
+        h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    }
+    assert!(h.shielded(), "still up just before 10 s");
+    h.strike_hunter(&area, 0, 0, false, &mut out);
+    assert!(h.death.is_none());
+    h.tick(&area, &cars, &HuntInput::default(), 10, &mut out);
+    assert!(!h.shielded(), "down after 10 s");
+    h.strike_hunter(&area, 0, 0, false, &mut out);
+    assert!(h.death.is_some(), "the strike lands afterwards");
+}
+
+/// A session hunt waits for the host's respawn: a held death does not end
+/// the hunt however long the death camera runs.
+#[test]
+fn held_death_does_not_restart_until_released() {
+    let (area, mut h, _) = setup(false);
+    let mut out = Vec::new();
+    h.kill_hunter(&area, Some(0), 0, false, &mut out);
+    h.respawn_hold = true;
+    if let Some(d) = h.death.as_mut() {
+        d.time = 20_000;
+    }
+    assert_eq!(h.outcome(), None);
+    h.respawn_hold = false;
+    assert_eq!(h.outcome(), Some(crate::game::Outcome::Died));
+}

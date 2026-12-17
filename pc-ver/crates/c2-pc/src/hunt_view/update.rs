@@ -230,6 +230,8 @@ impl HuntView {
             &self.setup,
             self.mee.as_ref(),
         );
+        #[cfg(feature = "multiplayer")]
+        self.respawn_in_session();
         let muzzle = self.weapons.muzzle_ms();
         self.hunt.opts.rifle_sway =
             crate::instance_rules::sways(self.kit.is_some(), &self.setup.pc);
@@ -251,6 +253,16 @@ impl HuntView {
                 &mut self.message,
             );
         }
+    }
+
+    /// A session's hunter comes back at its original drop point, untouchable for
+    /// [`c2_core::game::RESPAWN_SHIELD_MS`], instead of at a seeded landing.
+    #[cfg(feature = "multiplayer")]
+    fn respawn_in_session(&mut self) {
+        let Some(obs) = self.observer.as_ref() else {
+            return;
+        };
+        respawn_at_drop_point(&mut self.hunt, obs.drop_point());
     }
 
     /// What the last hunt left on the view, for the DHC OS screens' Retry and
@@ -981,6 +993,21 @@ impl HuntView {
         }
         true
     }
+}
+
+/// Puts a respawned session hunter at its drop point (`pos`, `alpha`; the seeded
+/// landing stays when there is none) and shields it from strikes.
+#[cfg(feature = "multiplayer")]
+pub(super) fn respawn_at_drop_point(hunt: &mut Hunt, drop: Option<([f32; 3], f32)>) {
+    hunt.opts.session = true;
+    hunt.opts.apply_session_rules();
+    if let Some((pos, alpha)) = drop {
+        hunt.player.x = pos[0];
+        hunt.player.y = pos[1];
+        hunt.player.z = pos[2];
+        hunt.player.alpha = alpha;
+    }
+    hunt.grant_respawn_shield();
 }
 
 #[cfg(test)]

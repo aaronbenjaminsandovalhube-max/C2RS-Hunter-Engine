@@ -12,10 +12,25 @@ pub enum Outcome {
     Died,
 }
 
+/// How long a respawned multiplayer hunter cannot be struck, ms.
+pub const RESPAWN_SHIELD_MS: i32 = 10_000;
+
 impl Hunt {
-    /// How the hunt ended, once it has (death: 12 s after dying).
+    /// Starts the respawn shield: animals' strikes do not land for
+    /// [`RESPAWN_SHIELD_MS`].
+    pub fn grant_respawn_shield(&mut self) {
+        self.shield_ms = RESPAWN_SHIELD_MS;
+    }
+
+    /// Whether the respawn shield is up.
+    pub fn shielded(&self) -> bool {
+        self.shield_ms > 0
+    }
+
+    /// How the hunt ended, once it has (death: 12 s after dying, and in a
+    /// session not before the host lets the hunter respawn).
     pub fn outcome(&self) -> Option<Outcome> {
-        if self.death.is_some_and(|d| d.time > 12_000) {
+        if self.death.is_some_and(|d| d.time > 12_000) && !self.respawn_hold {
             return Some(Outcome::Died);
         }
         self.outcome

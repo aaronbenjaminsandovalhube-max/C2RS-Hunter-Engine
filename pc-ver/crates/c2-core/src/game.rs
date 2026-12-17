@@ -55,7 +55,7 @@ pub use options::{
     validate_session, Aim, HuntInput, HuntOptions, SessionRefusal, MAX_CALL, SESSION_VIEW_R,
 };
 pub use scuba::SCUBA_SCORE;
-pub use session::Outcome;
+pub use session::{Outcome, RESPAWN_SHIELD_MS};
 pub use spawn_rules::{index_named, species_named};
 pub use state::{Hunt, Wind, MAX_HEALTH};
 pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill};

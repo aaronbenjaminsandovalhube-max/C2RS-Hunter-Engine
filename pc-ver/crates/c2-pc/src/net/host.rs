@@ -253,6 +253,16 @@ impl HostSession {
             .context("failed to update lobby settings")
     }
 
+    /// Sets where the host player re-enters after a death (its original drop point).
+    pub fn set_respawn_point(&mut self, pos: [f32; 3]) {
+        self.adapter.set_respawn_point(pos);
+    }
+
+    /// Whether a dead host player still waits for its respawn.
+    pub fn respawn_held(&self) -> bool {
+        self.adapter.respawn_held()
+    }
+
     /// Sets the host player's loadout in the lobby.
     pub fn set_loadout(&mut self, weapons: &[Ref], equipment: &[Ref]) -> Result<()> {
         self.adapter

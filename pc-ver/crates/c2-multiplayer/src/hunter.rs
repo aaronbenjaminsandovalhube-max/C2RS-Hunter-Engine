@@ -31,6 +31,7 @@ use hnet_proto::types::{
 
 use crate::mod_join::{apply_client_caps, ModJoinConfig, ModJoinState};
 use crate::puppets::PuppetBridge;
+use crate::respawn::{respawn_wait_ms, Respawn};
 use crate::stats::{client_net_stats, BandwidthMeter, ClientNetStats};
 use crate::synthetic::SpeciesMap;
 use crate::Error;
@@ -171,6 +172,8 @@ pub struct HunterClient<S: DatagramSocket, C: Clock> {
     bandwidth: BandwidthMeter,
     /// Set once the caller picks a loadout, so the lobby default no longer replaces it.
     loadout_chosen: bool,
+    /// Where the hunter re-enters after a death, and when to ask.
+    respawn: Respawn,
 }
 
 impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
@@ -207,6 +210,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             connection_problem: false,
             bandwidth: BandwidthMeter::default(),
             loadout_chosen: false,
+            respawn: Respawn::default(),
         })
     }
 
@@ -439,20 +443,53 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
     /// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`] and
     /// submits it to the underlying `hnet` client.
     pub fn sync_local_from_hunt(&mut self, hunt: &Hunt, weapon_refs: &[Ref]) {
-        if self.client.phase() == ClientPhase::Hunting
-            && self.client.life() == Life::Arriving
-            && hunt.death.is_none()
-        {
-            let p = &hunt.player;
-            let _ = self.set_life(Life::Alive, LifeCause::None, [p.x, p.y, p.z]);
+        if self.client.phase() == ClientPhase::Hunting {
+            self.drive_life(hunt);
         }
-        let life = if hunt.death.is_some() {
+        let life = if hunt.death.is_some()
+            && !matches!(self.client.life(), Life::Spectating | Life::Arriving)
+        {
             Life::Dead
         } else {
             self.client.life()
         };
         let entry = hunter_entry_from_hunt(hunt, weapon_refs, life);
         self.client.set_local_hunter(entry);
+    }
+
+    /// Sets where the hunter re-enters after dying: its original drop point.
+    pub fn set_respawn_point(&mut self, pos: [f32; 3]) {
+        self.respawn.set_point(pos);
+    }
+
+    /// Whether a dead hunter must still wait for the host's respawn: the
+    /// hunt does not restart until the host has taken it as `Arriving`.
+    pub fn respawn_held(&self) -> bool {
+        self.client.life() != Life::Arriving
+    }
+
+    /// Drives the life machine after a death (`Dead -> Spectating ->
+    /// Arriving -> Alive`); the host allows `Arriving` after the lobby's
+    /// respawn delay.
+    fn drive_life(&mut self, hunt: &Hunt) {
+        let p = &hunt.player;
+        let here = [p.x, p.y, p.z];
+        match self.client.life() {
+            Life::Arriving if hunt.death.is_none() => {
+                let _ = self.set_life(Life::Alive, LifeCause::None, here);
+            }
+            Life::Dead if hunt.death.is_some() => {
+                let _ = self.set_life(Life::Spectating, LifeCause::None, here);
+            }
+            Life::Spectating => {
+                let wait = self.client.lobby().and_then(respawn_wait_ms);
+                if self.respawn.due(hunt.death.map(|d| d.time), wait) {
+                    let at = self.respawn.point_or(here);
+                    let _ = self.set_life(Life::Arriving, LifeCause::Respawn, at);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Sends a `SHOT` in C2RS local coordinates, returning the assigned shot id.

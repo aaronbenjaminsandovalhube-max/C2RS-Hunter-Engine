@@ -252,6 +252,7 @@ impl ObserverSession {
                 Ok(())
             }
         };
+        hunt.respawn_hold = self.respawn_held();
         self.refresh_state();
         res
     }
@@ -321,8 +322,24 @@ impl ObserverSession {
     }
 
     /// Sets the local player's initial spawn `(pos, alpha)` from `HUNT_START` drops.
+    /// The point is also where the hunter re-enters after a death.
     pub fn set_drop_point(&mut self, pos: [f32; 3], alpha: f32) {
         self.drop_point = Some((pos, alpha));
+        match &mut self.inner {
+            SessionInner::Hunter(hunter) => hunter.client_mut().set_respawn_point(pos),
+            SessionInner::Host(host) => host.set_respawn_point(pos),
+            SessionInner::Observer(_) => {}
+        }
+    }
+
+    /// Whether a dead local hunter still waits for the host's respawn, so the hunt
+    /// is not restarted yet.
+    pub fn respawn_held(&self) -> bool {
+        match &self.inner {
+            SessionInner::Hunter(hunter) => hunter.client().respawn_held(),
+            SessionInner::Host(host) => host.respawn_held(),
+            SessionInner::Observer(_) => false,
+        }
     }
 
     /// Returns the initial spawn `(pos, alpha)` if set from `HUNT_START`.

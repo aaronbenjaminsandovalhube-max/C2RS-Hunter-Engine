@@ -847,3 +847,29 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         remote[0].pos
     );
 }
+
+#[cfg(feature = "multiplayer")]
+#[test]
+fn a_session_restart_reapplies_the_drop_point_and_shields_the_hunter() {
+    let area = minimal_area();
+    let mut hunt = minimal_hunt(&area);
+    let landing = (hunt.player.x, hunt.player.z);
+    let drop = ([1234.0, 77.0, 4321.0], 1.25);
+    super::update::respawn_at_drop_point(&mut hunt, Some(drop));
+    assert_eq!(
+        (
+            hunt.player.x,
+            hunt.player.y,
+            hunt.player.z,
+            hunt.player.alpha
+        ),
+        (drop.0[0], drop.0[1], drop.0[2], drop.1)
+    );
+    assert!(hunt.opts.session && hunt.shielded());
+
+    // Without a drop point the seeded landing stays.
+    let mut other = minimal_hunt(&area);
+    super::update::respawn_at_drop_point(&mut other, None);
+    assert_eq!((other.player.x, other.player.z), landing);
+    assert!(other.shielded());
+}

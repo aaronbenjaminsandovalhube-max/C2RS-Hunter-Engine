@@ -86,6 +86,22 @@ impl Hunt {
         }
     }
 
+    /// Animal `index`'s strike on the hunter. An observer is never a kill,
+    /// whatever reached him; nor does a strike land mid-dodge (hardcore
+    /// hunt), on a tame animal's part, or while the respawn shield is up.
+    pub(super) fn strike_hunter(
+        &mut self,
+        area: &Area,
+        index: usize,
+        kind: i32,
+        scream: bool,
+        out: &mut Vec<GameEvent>,
+    ) {
+        if !self.opts.observer && !self.dodging() && !self.spared(index) && !self.shielded() {
+            self.kill_hunter(area, Some(index), kind, scream, out);
+        }
+    }
+
     /// `AddDeadBody`: the hunter dies; a body is added and the camera
     /// switches to the death cam.
     pub(super) fn kill_hunter(

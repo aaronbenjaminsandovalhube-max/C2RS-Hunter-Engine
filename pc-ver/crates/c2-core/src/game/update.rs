@@ -41,6 +41,7 @@ impl Hunt {
             self.opts.dynamic_night = None;
             self.hooks = None;
         }
+        self.shield_ms = (self.shield_ms - dt).max(0);
         if !self.queued.is_empty() {
             out.append(&mut self.queued);
         }
@@ -217,11 +218,7 @@ impl Hunt {
                     scream,
                     victim: None,
                 } => {
-                    // An observer is never a kill, whatever reached him.
-                    // Nor does a strike land mid-dodge (hardcore hunt).
-                    if !self.opts.observer && !self.dodging() && !self.spared(index) {
-                        self.kill_hunter(area, Some(index), kind, scream, out);
-                    }
+                    self.strike_hunter(area, index, kind, scream, out);
                 }
                 DinoEvent::BloodTrail { pos } if self.opts.blood => {
                     self.effects.blood_trail(area, &mut self.rng, pos);

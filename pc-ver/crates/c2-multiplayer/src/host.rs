@@ -18,7 +18,7 @@ use c2_core::dino::Character;
 use c2_core::frame::{
     creature_yaw, hunter_alpha, hunter_beta, hunter_pitch, hunter_yaw, local, shared,
 };
-use c2_core::game::{GameEvent, Hunt, KNIFE_WEAPON};
+use c2_core::game::{GameEvent, Hunt, KNIFE_WEAPON, RESPAWN_SHIELD_MS};
 use c2_core::trace::Hit;
 use c2_formats::dhc::Dhc;
 use c2_formats::world::World;
@@ -46,6 +46,7 @@ use hnet_proto::types::{
 };
 
 use crate::hunter::{hunter_entry_from_hunt, RemoteHunter};
+use crate::respawn::{respawn_wait_ms, Respawn};
 use crate::Error;
 
 /// Host player wire id (`0`).
@@ -551,6 +552,14 @@ pub struct HostAdapter<S: DatagramSocket, C: Clock> {
     /// When each remote hunter's death was last announced, so a creature
     /// striking again before the client reports it dead does not repeat it.
     kill_sent: BTreeMap<u8, Time32>,
+    /// Where the host player re-enters after a death, and when to ask.
+    respawn: Respawn,
+    /// Remote hunters seen dead, awaiting their respawn.
+    died: BTreeSet<u8>,
+    /// Until when (session ms) a respawned remote hunter cannot be struck.
+    shield_until: BTreeMap<u8, Time32>,
+    /// The life each remote hunter had at the last refresh.
+    last_life: BTreeMap<u8, Life>,
 }
 
 impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
@@ -570,6 +579,10 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             removed_scratch: Vec::new(),
             loadout_chosen: false,
             kill_sent: BTreeMap::new(),
+            respawn: Respawn::default(),
+            died: BTreeSet::new(),
+            shield_until: BTreeMap::new(),
+            last_life: BTreeMap::new(),
         })
     }
 
@@ -796,6 +809,9 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             self.refresh_remote_hunters();
         } else {
             self.remote_hunters.clear();
+            self.died.clear();
+            self.shield_until.clear();
+            self.last_life.clear();
         }
 
         self.host.flush();
@@ -985,6 +1001,49 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
         Ok(())
     }
 
+    fn local_life(&self) -> Life {
+        self.host
+            .session()
+            .player(HOST_PLAYER_ID)
+            .map_or(Life::Alive, |info| info.life)
+    }
+
+    /// Sets where the host player re-enters after dying: its original drop point
+    /// (C2RS local coordinates).
+    pub fn set_respawn_point(&mut self, pos: [f32; 3]) {
+        self.respawn.set_point(pos);
+    }
+
+    /// Whether the dead host player must still wait for its respawn: the hunt does
+    /// not restart until the host's own life is `Arriving`.
+    pub fn respawn_held(&self) -> bool {
+        self.local_life() != Life::Arriving
+    }
+
+    /// Drives the host player's life after a death (`Dead -> Spectating ->
+    /// Arriving -> Alive`); `hnet` allows `Arriving` after the lobby's respawn delay.
+    fn drive_local_life(&mut self, hunt: &Hunt, current: Life) {
+        let session = self.host.session_mut();
+        match current {
+            Life::Arriving if hunt.death.is_none() => {
+                let _ = session.set_local_life(Life::Alive, LifeCause::None);
+            }
+            Life::Dead if hunt.death.is_some() => {
+                let _ = session.set_local_life(Life::Spectating, LifeCause::None);
+            }
+            Life::Spectating => {
+                let wait = respawn_wait_ms(session.lobby());
+                if self.respawn.due(hunt.death.map(|d| d.time), wait) {
+                    let _ = self
+                        .host
+                        .session_mut()
+                        .set_local_life(Life::Arriving, LifeCause::Respawn);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn sync_local_hunter(&mut self, hunt: &Hunt, weapon_refs: &[Ref]) -> Result<(), Error> {
         let current_life = self
             .host
@@ -992,15 +1051,13 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             .player(HOST_PLAYER_ID)
             .map_or(Life::Alive, |info| info.life);
 
-        if current_life == Life::Arriving && hunt.death.is_none() {
-            let _ = self
-                .host
-                .session_mut()
-                .set_local_life(Life::Alive, LifeCause::None);
-        }
+        self.drive_local_life(hunt, current_life);
 
         let life = if hunt.death.is_some() {
-            Life::Dead
+            match self.local_life() {
+                Life::Spectating | Life::Arriving => self.local_life(),
+                _ => Life::Dead,
+            }
         } else {
             Life::Alive
         };
@@ -1019,6 +1076,13 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
         };
         let player = rh.player;
         if rh.life != Life::Alive {
+            return;
+        }
+        if self
+            .shield_until
+            .get(&player)
+            .is_some_and(|&until| now.wrapping_sub(until) > u32::MAX / 2)
+        {
             return;
         }
         if self
@@ -1182,6 +1246,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
 
     fn refresh_remote_hunters(&mut self) {
         self.remote_hunters.clear();
+        let now = self.host.session().session_time();
         let Some(world) = self.host.session().world() else {
             return;
         };
@@ -1213,6 +1278,26 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 speed: h.speed.units_per_second(),
                 figure: None,
             });
+        }
+        let seen: Vec<(u8, Life)> = self
+            .remote_hunters
+            .iter()
+            .map(|r| (r.player, r.life))
+            .collect();
+        for (player, life) in seen {
+            self.track_respawn_shield(player, life, now);
+        }
+    }
+
+    /// A remote hunter that comes back `Alive` after a death cannot be struck for
+    /// [`RESPAWN_SHIELD_MS`]: the host runs the animals, so it holds the shield.
+    fn track_respawn_shield(&mut self, player: u8, life: Life, now: Time32) {
+        let before = self.last_life.insert(player, life);
+        if matches!(life, Life::Dead | Life::Spectating) {
+            self.died.insert(player);
+        } else if life == Life::Alive && before != Some(Life::Alive) && self.died.remove(&player) {
+            self.shield_until
+                .insert(player, now.wrapping_add(RESPAWN_SHIELD_MS as u32));
         }
     }
 
@@ -2050,6 +2135,214 @@ mod tests {
         );
         assert!(!bot1.remote_hunters().is_empty());
         assert!(!bot2.remote_hunters().is_empty());
+    }
+
+    /// After a death the client walks `Dead -> Spectating`, is refused `Arriving`
+    /// before the lobby's respawn delay, re-enters at its original drop point
+    /// afterwards, and the host shields it from creatures for ten seconds.
+    #[test]
+    fn respawn_follows_the_life_machine_at_the_drop_point_with_a_shield() {
+        let clock = SimClock::new();
+        let net = VirtualNet::new();
+        let host_addr: SocketAddr = "127.0.0.1:29210".parse().expect("addr");
+        let bot_addr: SocketAddr = "127.0.0.1:40110".parse().expect("addr");
+        let host_sock = net.bind(host_addr).expect("bind host");
+
+        let mut base = SyntheticBase::new().expect("synthetic base");
+        let mut base2 = SyntheticBase::new().expect("synthetic base");
+        let ids = test_id_table(&SYNTHETIC_SPECIES, &["c2:area1"], &["c2:rifle"]);
+        let w_ref = Ref((SYNTHETIC_SPECIES.len() + 1) as u16);
+        let mut cfg = HostAdapterConfig::classic("Respawn", "Host", "0.11.0", [4u8; 32], ids);
+        cfg.weapon_rules.insert(w_ref, WeaponRules::new(500, 1));
+        let mut host = HostAdapter::open(cfg, host_sock, clock.clone()).expect("open host");
+        host.set_ground(Box::new(base.terrain.clone()));
+        let mut bot = connect_virtual_hunter(
+            &net,
+            &clock,
+            host_addr,
+            bot_addr,
+            "Bot",
+            Engine::Classic,
+            "c2",
+            [4u8; 32],
+        );
+        let mut herd = c2_core::dino::Herd::default();
+        let species_ids: Vec<&str> = SYNTHETIC_SPECIES.iter().map(|(s, _)| *s).collect();
+        for _ in 0..40 {
+            clock.advance_ms(16);
+            host.step(&mut base.hunt, &base.area, &[], &species_ids, &[w_ref], &[])
+                .expect("host step");
+            bot.step(&mut herd, &base.terrain, &species_ids)
+                .expect("bot step");
+            if *bot.state() == HunterState::Lobby {
+                break;
+            }
+        }
+        let mut lobby = host.host.session().lobby().clone();
+        lobby.respawn_delay = 5;
+        host.set_lobby(lobby).expect("lobby");
+        let me = bot.player().expect("player");
+        let (lx, y, lz) = {
+            let p = &base2.hunt.player;
+            (p.x, p.y, p.z)
+        };
+        let s = shared([lx, y, lz]);
+        let pos = Pos::from_units(s[0], s[1], s[2]);
+        let heading = Heading::from_degrees(0.0);
+        host.start_hunt(
+            &[DropPoint {
+                player: me,
+                pos,
+                heading,
+            }],
+            &[],
+        )
+        .expect("start hunt");
+        let drop = [lx, y, lz];
+        bot.set_respawn_point(drop);
+        let player = |bot: &HunterClient<VirtualSocket, SimClock>| bot.player().expect("player");
+
+        let mut step = |host: &mut HostAdapter<VirtualSocket, SimClock>,
+                        bot: &mut HunterClient<VirtualSocket, SimClock>,
+                        hunt: &c2_core::game::Hunt,
+                        host_hunt: &mut c2_core::game::Hunt,
+                        n: usize| {
+            for _ in 0..n {
+                clock.advance_ms(16);
+                host.step(host_hunt, &base.area, &[], &species_ids, &[w_ref], &[])
+                    .expect("host step");
+                bot.sync_local_from_hunt(hunt, &[w_ref]);
+                bot.step(&mut herd, &base.terrain, &species_ids)
+                    .expect("bot step");
+            }
+        };
+        let host_life = |host: &HostAdapter<VirtualSocket, SimClock>, p: u8| {
+            host.host.session().player(p).expect("player").life
+        };
+
+        step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 40);
+        assert_eq!(*bot.state(), HunterState::Hunting);
+        bot.arrive(drop).expect("arrive");
+        step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 10);
+        assert_eq!(host_life(&host, player(&bot)), Life::Alive);
+
+        // Death: the client reports Dead (as the HunterDied event does) and spectates.
+        base2.hunt.killed_by_host(&base.area, 0, &mut Vec::new());
+        bot.set_life(Life::Dead, LifeCause::Creature, drop)
+            .expect("dead");
+        step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 10);
+        assert_eq!(host_life(&host, player(&bot)), Life::Spectating);
+        assert!(bot.respawn_held(), "the hunt waits");
+
+        // Before the delay (5 s) the host takes no Arriving, so the hunt stays held.
+        let t0 = clock.get_us();
+        let mut early_arriving = false;
+        let mut arrived_at = None;
+        for _ in 0..600 {
+            let death_ms = ((clock.get_us() - t0) / 1000) as i32;
+            if let Some(d) = base2.hunt.death.as_mut() {
+                d.time = death_ms + 2;
+            }
+            step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 1);
+            if host_life(&host, player(&bot)) == Life::Arriving {
+                arrived_at.get_or_insert(death_ms);
+            }
+            early_arriving |= death_ms < 5_000 && !bot.respawn_held();
+            if arrived_at.is_some() {
+                break;
+            }
+        }
+        assert!(!early_arriving, "refused before the delay");
+        let at = arrived_at.expect("the host took Arriving");
+        assert!(at >= 5_000, "after the 5 s delay, got {at} ms");
+        assert!(!bot.respawn_held(), "the hunt may restart now");
+
+        // The restarted hunt stands at the drop point and goes Alive.
+        base2.hunt.death = None;
+        base2.hunt.health = 100;
+        step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 20);
+        assert_eq!(host_life(&host, player(&bot)), Life::Alive);
+        let rh = host.remote_hunters().first().expect("remote hunter");
+        assert!(
+            (rh.pos[0] - drop[0]).abs() < 2.0 && (rh.pos[2] - drop[2]).abs() < 2.0,
+            "respawned at {:?}, drop {:?}",
+            rh.pos,
+            drop
+        );
+
+        // Ten seconds of shield on the host: a creature's strike announces nothing.
+        let now = host.host.session().session_time();
+        host.announce_hunter_killed(&base.hunt, 0, 0, now);
+        assert!(host.kill_sent.is_empty(), "shielded");
+        step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 700);
+        let now = host.host.session().session_time();
+        host.announce_hunter_killed(&base.hunt, 0, 0, now);
+        assert_eq!(host.kill_sent.len(), 1, "struck after the shield");
+    }
+
+    /// The host player's own death goes `Dead -> Spectating` and `Arriving` only
+    /// after the lobby's respawn delay; the hunt is held until then.
+    #[test]
+    fn host_player_respawn_waits_for_the_delay() {
+        let clock = SimClock::new();
+        let net = VirtualNet::new();
+        let host_sock = net
+            .bind("127.0.0.1:29211".parse().expect("addr"))
+            .expect("bind host");
+        let mut base = SyntheticBase::new().expect("synthetic base");
+        let ids = test_id_table(&SYNTHETIC_SPECIES, &["c2:area1"], &["c2:rifle"]);
+        let w_ref = Ref((SYNTHETIC_SPECIES.len() + 1) as u16);
+        let cfg = HostAdapterConfig::classic("HostRespawn", "Host", "0.11.0", [5u8; 32], ids);
+        let mut host = HostAdapter::open(cfg, host_sock, clock.clone()).expect("open host");
+        host.set_ground(Box::new(base.terrain.clone()));
+        let mut lobby = host.host.session().lobby().clone();
+        lobby.respawn_delay = 5;
+        host.set_lobby(lobby).expect("lobby");
+        host.start_hunt(&[], &[]).expect("start hunt");
+        let species_ids: Vec<&str> = SYNTHETIC_SPECIES.iter().map(|(s, _)| *s).collect();
+        let life = |host: &HostAdapter<VirtualSocket, SimClock>| host.local_life();
+        let step =
+            |host: &mut HostAdapter<VirtualSocket, SimClock>, hunt: &mut Hunt, ev: &[GameEvent]| {
+                clock.advance_ms(16);
+                host.step(hunt, &base.area, ev, &species_ids, &[w_ref], &[])
+                    .expect("host step");
+            };
+        for _ in 0..20 {
+            step(&mut host, &mut base.hunt, &[]);
+        }
+        assert_eq!(life(&host), Life::Alive);
+
+        base.hunt.killed_by_host(&base.area, 0, &mut Vec::new());
+        let died = [GameEvent::HunterDied {
+            kind: 0,
+            scream: false,
+        }];
+        step(&mut host, &mut base.hunt, &died);
+        assert_eq!(life(&host), Life::Dead);
+        step(&mut host, &mut base.hunt, &[]);
+        assert_eq!(life(&host), Life::Spectating);
+        assert!(host.respawn_held());
+
+        let t0 = clock.get_us();
+        let mut arrived = None;
+        for _ in 0..600 {
+            let ms = ((clock.get_us() - t0) / 1000) as i32;
+            if let Some(d) = base.hunt.death.as_mut() {
+                d.time = ms + 2;
+            }
+            step(&mut host, &mut base.hunt, &[]);
+            if !host.respawn_held() {
+                arrived = Some(ms);
+                break;
+            }
+        }
+        let at = arrived.expect("Arriving taken");
+        assert!(at >= 5_000, "after the 5 s delay, got {at} ms");
+        assert_eq!(life(&host), Life::Arriving);
+        base.hunt.death = None;
+        base.hunt.health = 100;
+        step(&mut host, &mut base.hunt, &[]);
+        assert_eq!(life(&host), Life::Alive);
     }
 
     #[test]

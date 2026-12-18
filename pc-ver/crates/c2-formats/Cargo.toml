@@ -12,7 +12,14 @@ workspace = true
 [features]
 default = ["std"]
 std = ["thiserror/std"]
+# Touch control themes (`touch_theme`): the sheet spec, checks, import and the
+# generated template. Needs files and PNG, so not for the consoles.
+touch-theme = ["std", "dep:png", "dep:toml", "dep:serde", "dep:font8x8"]
 
 [dependencies]
 thiserror = { version = "2", default-features = false }
 libm = "0.2"
+png = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+font8x8 = { workspace = true, optional = true }

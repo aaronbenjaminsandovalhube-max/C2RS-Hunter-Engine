@@ -54,6 +54,8 @@ pub mod species_reg;
 pub mod survival_waves;
 pub mod tga;
 pub mod three_df;
+#[cfg(feature = "touch-theme")]
+pub mod touch_theme;
 pub mod wav;
 pub mod world;
 pub mod zone;

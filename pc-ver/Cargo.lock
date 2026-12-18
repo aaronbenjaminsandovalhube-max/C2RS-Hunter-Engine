@@ -618,8 +618,12 @@ dependencies = [
 name = "c2-formats"
 version = "0.11.0"
 dependencies = [
+ "font8x8",
  "libm",
+ "png",
+ "serde",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

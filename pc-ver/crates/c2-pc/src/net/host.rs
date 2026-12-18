@@ -35,8 +35,6 @@ pub struct HostSession {
     has_balance_file: bool,
     /// Drop points of the current hunt, as handed to the host authority.
     drops: Vec<DropPoint>,
-    /// Kill-feed lines for the host's screen: remote hunters' kills of this step.
-    feed: Vec<String>,
     /// When the remote hunters were last logged (diagnostics).
     last_diag: Option<std::time::Instant>,
 }
@@ -78,7 +76,6 @@ impl HostSession {
             has_mods: false,
             has_balance_file: false,
             drops: Vec::new(),
-            feed: Vec::new(),
             last_diag: None,
         })
     }
@@ -120,7 +117,6 @@ impl HostSession {
             )
             .context("host adapter step failed")?;
 
-        self.feed.clear();
         for (player, seen, hits) in &out.shots {
             let weapon = self.weapon_refs.iter().position(|&r| r == seen.weapon);
             // The shot is heard by the animals as one of the host's own.
@@ -141,7 +137,10 @@ impl HostSession {
                 if hit.effect == HitEffect::EffectsOnly {
                     continue;
                 }
-                let idx = hit.creature.saturating_sub(1) as usize;
+                // Wire ids are the herd's stable uids, not slot numbers.
+                let Some(idx) = hunt.herd.index_of_uid(u32::from(hit.creature)) else {
+                    continue;
+                };
                 let Some(ch) = hunt.herd.chars.get_mut(idx) else {
                     continue;
                 };
@@ -166,7 +165,6 @@ impl HostSession {
                 let Some(ch) = hunt.herd.chars.get(idx) else {
                     continue;
                 };
-                let ch_ctype = ch.ctype;
                 if ch.health == 0 {
                     if let Some(species) = self.species_ref(ch.ctype) {
                         let s = shared(ch.pos);
@@ -189,13 +187,6 @@ impl HostSession {
                                     score = kill.score,
                                     "remote hunter kill confirmed"
                                 );
-                                let who = self.player_name(*player);
-                                let what = hunt
-                                    .herd
-                                    .species
-                                    .get(ch_ctype)
-                                    .map_or("a creature", |s| s.info.name.as_str());
-                                self.feed.push(format!("{who} killed {what}"));
                             }
                             Err(e) => tracing::warn!(
                                 player,
@@ -219,7 +210,9 @@ impl HostSession {
                 let Some(species) = self.species_ref(ch.ctype) else {
                     continue;
                 };
-                let wire_id = (*index as u16).saturating_add(1);
+                let Ok(wire_id) = u16::try_from(ch.uid()) else {
+                    continue;
+                };
                 let killer = out.host_shots.iter().find_map(|accepted| {
                     accepted
                         .hits
@@ -258,11 +251,6 @@ impl HostSession {
         self.last_output = out;
         self.log_remote_hunters(hunt);
         Ok(())
-    }
-
-    /// Kill-feed lines of the last step (remote hunters' kills).
-    pub fn feed(&self) -> &[String] {
-        &self.feed
     }
 
     /// Every few seconds: each remote hunter's life, position and the

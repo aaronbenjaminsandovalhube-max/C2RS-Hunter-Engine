@@ -518,6 +518,11 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                     let _ = self.set_life(Life::Arriving, LifeCause::Respawn, at);
                 }
             }
+            Life::Alive | Life::Evacuating if hunt.death.is_some() => {
+                // A death the hunt ran itself (a host creature's kill) is
+                // reported even when the event reaches the hunt late.
+                let _ = self.set_life(Life::Dead, LifeCause::Creature, here);
+            }
             Life::Alive | Life::Evacuating if hunt.death.is_none() => {
                 // The hunter's exit is its extraction: the others see it
                 // evacuating and then gone.

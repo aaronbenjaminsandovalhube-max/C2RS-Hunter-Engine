@@ -183,6 +183,18 @@ mod tests {
     }
 
     #[test]
+    fn a_wire_id_is_the_uid_not_the_slot_plus_one() {
+        let mut h = herd(3);
+        h.assign_uids();
+        let wire = h.chars[2].uid();
+        h.chars.remove(0);
+        h.forget(0);
+        // Slot 1 now; `wire - 1` would name slot 2, which is past the end.
+        assert_eq!(h.index_of_uid(wire), Some(1));
+        assert!(h.chars.get(wire as usize - 1).is_none());
+    }
+
+    #[test]
     fn a_clone_gets_a_number_of_its_own() {
         let mut h = herd(2);
         h.assign_uids();

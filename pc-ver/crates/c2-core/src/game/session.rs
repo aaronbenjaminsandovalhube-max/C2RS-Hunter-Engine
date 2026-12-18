@@ -75,6 +75,13 @@ impl Hunt {
         }
     }
 
+    /// Calls off an evacuation that has just been confirmed (a session's exit
+    /// is refused away from its extraction points).
+    pub fn cancel_exit(&mut self) {
+        self.exit_time = 0;
+        self.exit_prompt = false;
+    }
+
     /// Whole seconds left of a pending evacuation, as the original counts
     /// them (`1 + ExitTime / 1000`).
     pub fn evacuation_seconds(&self) -> Option<i32> {

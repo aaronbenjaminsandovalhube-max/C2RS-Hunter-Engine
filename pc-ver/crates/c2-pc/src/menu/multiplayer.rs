@@ -482,6 +482,9 @@ impl Menu {
             }
         }
 
+        if let Some(plan) = self.map_plan(&map, &[0]) {
+            session.set_extraction((&plan).into());
+        }
         self.mp.pending_session = Some(session);
         let observer = self.mp.session.is_none() && !session_can_play(&self.mp.pending_session);
         self.start(map, time, targets, weapons, false, observer);
@@ -825,29 +828,6 @@ impl Menu {
         let Some(area_path) = self.areas.get(self.choice.area) else {
             return fallback;
         };
-        let Ok(bytes) = std::fs::read(area_path) else {
-            return fallback;
-        };
-        let Ok(map) = c2_formats::map::parse(&bytes) else {
-            return fallback;
-        };
-        let Ok(grid) = grid_from_map(&map) else {
-            return fallback;
-        };
-        let terrain = Terrain {
-            grid,
-            rule: Rule::M,
-        };
-        let map_stem = area_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("area1");
-        let world = area_path
-            .parent()
-            .and_then(|d| crate::area_view::find_file(d, "_WORLD.TXT"))
-            .and_then(|p| std::fs::read(p).ok())
-            .map(|b| World::parse(&b))
-            .unwrap_or_else(|| World::parse(&[]));
         let players: Vec<u8> = match &self.mp.session {
             Some(LobbySession::Host(host)) => {
                 let mut ids: Vec<u8> = host
@@ -864,16 +844,42 @@ impl Menu {
             }
             _ => vec![0],
         };
-        drop_plan_from_world(
+        self.map_plan(area_path, &players)
+            .map_or(fallback, |plan| plan.drops)
+    }
+
+    /// The drop and extraction plan `_WORLD.TXT` gives the map at `area_path`.
+    fn map_plan(
+        &self,
+        area_path: &std::path::Path,
+        players: &[u8],
+    ) -> Option<c2_multiplayer::host::MapDropPlan> {
+        let bytes = std::fs::read(area_path).ok()?;
+        let map = c2_formats::map::parse(&bytes).ok()?;
+        let grid = grid_from_map(&map).ok()?;
+        let terrain = Terrain {
+            grid,
+            rule: Rule::M,
+        };
+        let map_stem = area_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("area1");
+        let world = area_path
+            .parent()
+            .and_then(|d| crate::area_view::find_file(d, "_WORLD.TXT"))
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| World::parse(&b))
+            .unwrap_or_else(|| World::parse(&[]));
+        Some(drop_plan_from_world(
             &world,
             map_stem,
             &terrain,
-            &players,
+            players,
             [128.0, 0.0, 128.0],
             0.0,
             hunt_seed(),
-        )
-        .drops
+        ))
     }
 
     pub(super) fn draw_multiplayer(&self, out: &mut Vec<Sprite>) {

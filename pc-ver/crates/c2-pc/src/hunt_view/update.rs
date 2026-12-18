@@ -411,6 +411,8 @@ impl HuntView {
             return self.update_dialog(gpu, dt, input);
         }
         #[cfg(feature = "multiplayer")]
+        self.session_keys(input);
+        #[cfg(feature = "multiplayer")]
         if self.update_chat_input(input) {
             self.run_ticks(HuntInput::default(), dt);
             self.handle_events();
@@ -789,6 +791,7 @@ impl HuntView {
             } else {
                 0.0
             };
+            self.pump_session_events(dt);
             for (_, ttl) in &mut self.mp_shots {
                 *ttl -= dt;
             }
@@ -873,6 +876,15 @@ impl HuntView {
     /// What came of the ticks: the hunt's ending, or in DHC OS the screens
     /// following it.
     pub(super) fn check_outcome(&mut self) {
+        #[cfg(feature = "multiplayer")]
+        {
+            self.gate_extraction();
+            if self.holds_end_for_results() {
+                // Left alive: the hunt is saved now, the view stays for the results.
+                self.flow.bank(&mut self.hunt);
+                return;
+            }
+        }
         let (dhc, from_menu) = (self.dhc(), self.setup.from_menu);
         let unfinished = !self.hunt.finished();
         let step = self.flow.after_ticks(&mut self.hunt, dhc, from_menu);

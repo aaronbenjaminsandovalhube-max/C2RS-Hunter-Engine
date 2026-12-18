@@ -846,6 +846,44 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         "remote hunter position {:?} should match the client's hunter",
         remote[0].pos
     );
+
+    // The client extracts: the host's session reports it for the kill feed,
+    // lists both players on the scoreboard, and the end of the hunt brings results.
+    session.drain_session_events();
+    client
+        .evacuate([lx, y, lz])
+        .expect("the hunter starts its evacuation");
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step");
+    }
+    let events = session.drain_session_events();
+    let names = c2_multiplayer::feed::Names {
+        local: session.local_player(),
+        player: &|p| session.player_label(p),
+        species: &|_| "creature".to_owned(),
+    };
+    let mut feed = c2_multiplayer::feed::KillFeed::default();
+    for e in &events {
+        feed.ingest(e, &names);
+    }
+    assert!(
+        feed.lines()
+            .iter()
+            .any(|l| l.text == "RemoteBot is evacuating"),
+        "feed: {:?}",
+        feed.lines()
+    );
+    assert_eq!(session.scoreboard().len(), 2);
+    session.end_hunt_for_all().expect("end the hunt");
+    let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+    assert!(session
+        .drain_session_events()
+        .iter()
+        .any(|e| matches!(e, c2_multiplayer::feed::SessionEvent::HuntEnd(_))));
 }
 
 #[cfg(feature = "multiplayer")]

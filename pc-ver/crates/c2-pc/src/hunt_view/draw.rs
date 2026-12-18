@@ -148,6 +148,8 @@ impl HuntView {
         part.part("crosshair", &self.hud, sprites);
         #[cfg(feature = "multiplayer")]
         self.draw_chat(screen, scale, sprites);
+        #[cfg(feature = "multiplayer")]
+        self.draw_session_hud(screen, scale, sprites);
         self.draw_dialog(screen, sprites);
     }
 

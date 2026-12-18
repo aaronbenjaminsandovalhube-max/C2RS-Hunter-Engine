@@ -317,6 +317,22 @@ impl HostSession {
             .map(|(i, _)| Ref(i as u16))
     }
 
+    /// The species index (`ctype`) a wire species ref stands for.
+    pub fn ctype_of(&self, species: Ref) -> Option<usize> {
+        let entry = self
+            .adapter
+            .session()
+            .ids()
+            .entries
+            .get(species.0 as usize)?;
+        if entry.kind != IdKind::Species {
+            return None;
+        }
+        self.species_ids
+            .iter()
+            .position(|id| id.as_str() == entry.id.as_str())
+    }
+
     /// Starts a hunt on the host with `drops` and `required` refs.
     pub fn start_hunt(&mut self, drops: &[DropPoint], required: &[Ref]) -> Result<u8> {
         let started = self

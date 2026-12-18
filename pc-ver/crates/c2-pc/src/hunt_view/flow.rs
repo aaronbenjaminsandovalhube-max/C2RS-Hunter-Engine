@@ -139,6 +139,17 @@ impl Flow {
         Some(Step::Over)
     }
 
+    /// Saves a hunt that was left alive without ending the view (a session
+    /// waits for the others' results).
+    #[cfg(feature = "multiplayer")]
+    pub fn bank(&mut self, hunt: &mut Hunt) {
+        if self.done || hunt.outcome().is_none() {
+            return;
+        }
+        self.finish(hunt, false);
+        self.save_quietly();
+    }
+
     /// The next hunt on the same area (what couldn't be written stays).
     pub fn next_hunt(&mut self) {
         self.release();

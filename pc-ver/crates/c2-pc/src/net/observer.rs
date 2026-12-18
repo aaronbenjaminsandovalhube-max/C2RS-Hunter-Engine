@@ -10,6 +10,8 @@ use anyhow::{Context, Result};
 use c2_core::area::Area;
 use c2_core::game::{GameEvent, Hunt};
 use c2_formats::map::Map;
+use c2_multiplayer::extraction::ExtractionPoints;
+use c2_multiplayer::feed::{scoreboard, ScoreRow, SessionEvent};
 use c2_multiplayer::hnet::session::HostPhase;
 use c2_multiplayer::hnet_proto::ground::{Rule, Terrain};
 use c2_multiplayer::hnet_proto::interp::WorldView;
@@ -68,6 +70,10 @@ pub struct ObserverSession {
     /// Hunt events the session produced itself (the host's kill of this hunter).
     pending_events: Vec<GameEvent>,
     drop_point: Option<([f32; 3], f32)>,
+    /// What the others did, for the kill feed and the results.
+    session_events: Vec<SessionEvent>,
+    /// The map's extraction points and whether the exit is limited to them.
+    extraction: ExtractionPoints,
 }
 
 impl ObserverSession {
@@ -111,6 +117,8 @@ impl ObserverSession {
             pending_shots: Vec::new(),
             pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
         })
     }
 
@@ -124,6 +132,8 @@ impl ObserverSession {
             pending_shots: Vec::new(),
             pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
         }
     }
 
@@ -137,6 +147,8 @@ impl ObserverSession {
             pending_shots: Vec::new(),
             pending_events: Vec::new(),
             drop_point: None,
+            session_events: Vec::new(),
+            extraction: ExtractionPoints::default(),
         }
     }
 
@@ -238,6 +250,8 @@ impl ObserverSession {
                     // A creature killed this hunter on the host: the death runs here.
                     hunt.killed_by_host(area, c2_core::dino::hunt::KILL, &mut self.pending_events);
                 }
+                self.session_events
+                    .extend(hunter.last_output().session_events());
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -264,6 +278,8 @@ impl ObserverSession {
                     .iter()
                     .map(|(_, seen, _)| seen.clone())
                     .collect();
+                self.session_events
+                    .extend(host.last_output().session_events());
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -272,6 +288,84 @@ impl ObserverSession {
         hunt.respawn_hold = self.respawn_held();
         self.refresh_state();
         res
+    }
+
+    /// Takes what the others did since the last call (kills, extractions, calls,
+    /// the hunt's end).
+    pub fn drain_session_events(&mut self) -> Vec<SessionEvent> {
+        std::mem::take(&mut self.session_events)
+    }
+
+    /// The local player's id (the host player's in host mode).
+    pub fn local_player(&self) -> Option<u8> {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs.client.client().player(),
+            SessionInner::Hunter(h) => h.client().player(),
+            SessionInner::Host(_) => Some(HOST_PLAYER_ID),
+        }
+    }
+
+    /// The roster ranked for the scoreboard.
+    pub fn scoreboard(&self) -> Vec<ScoreRow> {
+        let local = self.local_player();
+        match &self.inner {
+            SessionInner::Observer(obs) => {
+                let roster: Vec<_> = obs.client.client().roster().values().cloned().collect();
+                scoreboard(&roster, local)
+            }
+            SessionInner::Hunter(h) => {
+                let roster: Vec<_> = h.client().client().roster().values().cloned().collect();
+                scoreboard(&roster, local)
+            }
+            SessionInner::Host(host) => scoreboard(&host.adapter().session().roster(), local),
+        }
+    }
+
+    /// Display name of `player` in this session.
+    pub fn player_label(&self, player: u8) -> String {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs
+                .client
+                .client()
+                .roster()
+                .get(&player)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| format!("Player {player}")),
+            SessionInner::Hunter(h) => h.player_name(player),
+            SessionInner::Host(host) => host.player_name(player),
+        }
+    }
+
+    /// The species index (the herd's `ctype`) a wire species ref stands for.
+    pub fn species_ctype(&self, species: Ref) -> Option<usize> {
+        match &self.inner {
+            SessionInner::Observer(obs) => obs.client.species().ctype_for(species),
+            SessionInner::Hunter(h) => h.client().species().ctype_for(species),
+            SessionInner::Host(host) => host.ctype_of(species),
+        }
+    }
+
+    /// Ends the hunt for everyone (host only).
+    pub fn end_hunt_for_all(&mut self) -> Result<()> {
+        match &mut self.inner {
+            SessionInner::Host(host) => host.end_hunt(),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether this is the host of the session.
+    pub fn is_host(&self) -> bool {
+        matches!(self.inner, SessionInner::Host(_))
+    }
+
+    /// Sets the map's extraction points.
+    pub fn set_extraction(&mut self, extraction: ExtractionPoints) {
+        self.extraction = extraction;
+    }
+
+    /// Where the hunter may leave.
+    pub fn extraction(&self) -> &ExtractionPoints {
+        &self.extraction
     }
 
     /// Takes the hunt events the session itself produced this step.

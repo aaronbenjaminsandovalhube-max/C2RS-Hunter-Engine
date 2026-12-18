@@ -302,6 +302,8 @@ impl HuntView {
             #[cfg(feature = "multiplayer")]
             mp_shots: Vec::new(),
             #[cfg(feature = "multiplayer")]
+            mp_hud: Default::default(),
+            #[cfg(feature = "multiplayer")]
             chat_open: false,
             #[cfg(feature = "multiplayer")]
             chat_input: String::new(),

@@ -65,6 +65,8 @@ mod prompts;
 mod regress;
 mod screens;
 mod script_look;
+#[cfg(feature = "multiplayer")]
+mod session_hud;
 mod settings;
 #[cfg(test)]
 mod settings_tests;
@@ -292,6 +294,9 @@ pub struct HuntView {
     /// Current in-hunt chat line being typed (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     chat_input: String,
+    /// Kill feed, scoreboard, results and the extraction rule (`multiplayer` feature).
+    #[cfg(feature = "multiplayer")]
+    mp_hud: session_hud::SessionHud,
     /// Whether the F3 performance/network diagnostics overlay is visible.
     debug_hud: bool,
     /// Most recent `update_hunt` duration in milliseconds.

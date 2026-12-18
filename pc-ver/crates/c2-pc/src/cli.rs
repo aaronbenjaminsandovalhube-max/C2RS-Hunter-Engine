@@ -1063,14 +1063,6 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     "multiplayer support is not enabled in this build (compile with --features multiplayer)"
                 );
             }
-            if mp.is_some() {
-                c2_core::game::validate_session(
-                    o.has("mod"),
-                    o.has("script-mod"),
-                    o.has("balance"),
-                )
-                .map_err(|e| anyhow::anyhow!("{e}"))?;
-            }
             if o.has("mod") {
                 let _ = HAS_MODS.set(true);
             }

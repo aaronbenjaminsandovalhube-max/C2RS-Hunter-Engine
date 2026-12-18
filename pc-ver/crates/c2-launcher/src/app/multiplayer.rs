@@ -106,6 +106,15 @@ impl super::Launcher {
              c2-pc build with the multiplayer feature), and you can optionally launch straight \
              into hosting, joining, or observing below.",
         );
+        if self.cfg.multiplayer && self.plays_with_balance() {
+            ui.label(
+                super::RichText::new(
+                    "⚠ Multiplayer hunts are refused while balance changes are on. Remove the \
+                     Balance changes and keep PC rules (not Phone) to host or join.",
+                )
+                .color(super::theme::warn()),
+            );
+        }
         ui.add_enabled_ui(self.cfg.multiplayer, |ui| {
             ui.indent("multiplayer_setup", |ui| {
                 let mp = &mut self.ui.multiplayer;
@@ -164,6 +173,21 @@ impl super::Launcher {
             });
         });
         changed
+    }
+
+    /// Play would pass `--balance`, which sessions refuse: the edited
+    /// instance's balance (else the one in use) or the phone's rules.
+    pub(super) fn plays_with_balance(&self) -> bool {
+        let own = match &self.ui.recipe_edit {
+            Some(e) => e
+                .recipe
+                .settings
+                .balance
+                .as_ref()
+                .is_some_and(|b| !b.is_empty()),
+            None => self.ui.balance.file().is_some(),
+        };
+        own || self.phone_rules().is_some_and(|b| !b.is_empty())
     }
 }
 

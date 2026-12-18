@@ -472,6 +472,20 @@ mod play_vanilla {
     }
 
     #[test]
+    fn balance_changes_warn_for_multiplayer() {
+        let t = crate::publish::tests::Temp::new();
+        let mut app = launcher();
+        assert!(!app.plays_with_balance());
+        let mut e = crate::recipe_edit::Editor::open(&instance(&t), Default::default()).unwrap();
+        e.recipe.settings.balance = Some(c2_mods::balance::Balance {
+            start: Some(200),
+            ..Default::default()
+        });
+        app.ui.recipe_edit = Some(e);
+        assert!(app.plays_with_balance());
+    }
+
+    #[test]
     fn a_phone_runs_the_script_mods_in_the_apps_files_folder() {
         let t = crate::publish::tests::Temp::new();
         let mod_dir = t.0.join("files").join("scripts").join("good");

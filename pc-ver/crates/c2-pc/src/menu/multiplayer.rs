@@ -126,6 +126,21 @@ struct SessionAssets {
     game_id: String,
 }
 
+/// Why this run cannot host, join or observe, as the menu says it.
+fn session_refusal() -> Option<String> {
+    #[cfg(feature = "lua")]
+    let scripts = crate::scripts::active();
+    #[cfg(not(feature = "lua"))]
+    let scripts = false;
+    c2_core::game::validate_session(
+        crate::cli::has_mods(),
+        scripts,
+        crate::cli::has_balance_file(),
+    )
+    .err()
+    .map(|why| format!("Multiplayer unavailable: {why}."))
+}
+
 impl Menu {
     /// Opens `Screen::Multiplayer` and starts LAN discovery.
     pub(super) fn open_multiplayer(&mut self) {
@@ -147,6 +162,9 @@ impl Menu {
         } else if let Some(d) = self.mp.discovery.as_mut() {
             d.refresh();
         }
+        if let Some(why) = session_refusal() {
+            self.mp.status = why;
+        }
         self.screen = Screen::Multiplayer;
     }
 
@@ -156,6 +174,10 @@ impl Menu {
             self.sign_in(0);
         }
         self.open_multiplayer();
+        // The screen says why; a launch argument is no reason to quit.
+        if session_refusal().is_some() {
+            return Ok(());
+        }
         let name = launch.player_name.unwrap_or_else(|| self.mp_player_name());
         let password = launch.password;
         match launch.mode {
@@ -205,6 +227,11 @@ impl Menu {
     }
 
     fn mp_assets(&self) -> Result<SessionAssets> {
+        // Hosting, joining and observing all start here: refuse in the
+        // lobby, not once the hunt has loaded.
+        if let Some(why) = session_refusal() {
+            anyhow::bail!(why);
+        }
         let area_path = self
             .areas
             .get(self.choice.area)

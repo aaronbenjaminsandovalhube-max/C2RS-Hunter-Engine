@@ -695,6 +695,12 @@ pub fn enable(dirs: &[PathBuf], game_dir: &Path) {
     }
 }
 
+/// Whether script mods run (multiplayer sessions refuse them).
+#[cfg(feature = "multiplayer")]
+pub(crate) fn active() -> bool {
+    SCRIPTS.with_borrow(Option::is_some)
+}
+
 /// Runs `f` on this run's scripts, if there are any.
 fn with<R: Default>(f: impl FnOnce(&mut Scripts) -> R) -> R {
     SCRIPTS.with_borrow_mut(|slot| slot.as_mut().map(f).unwrap_or_default())

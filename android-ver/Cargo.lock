@@ -674,6 +674,7 @@ dependencies = [
  "toml",
  "toml_edit",
  "tracing",
+ "zip",
 ]
 
 [[package]]

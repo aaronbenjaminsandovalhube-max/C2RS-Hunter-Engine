@@ -30,7 +30,7 @@ impl Menu {
 
 impl Scene for Menu {
     fn title(&self) -> String {
-        "Carnivores 2 (c2rs)".into()
+        "C2RS".into()
     }
 
     fn wants_text(&self) -> bool {

@@ -1,12 +1,12 @@
 <p align="center">
   <img src="assets/banner1.webp"
-       alt="Carnivores Rust Rewrite gameplay"
+       alt="C2RS gameplay"
        width="100%">
 </p>
 
 *Actual gameplay captured from the Rust reimplementation of Carnivores 2 (1999). Not footage from the original PC release.*
 
-# C2RS-Hunter-Engine: Carnivores 2, rebuilt in Rust for PC, 3DS and beyond
+# C2RS Hunter Engine
 
 [![Latest release](https://img.shields.io/github/v/release/isaiahboland-dotcom/C2RS-Hunter-Engine?label=release&color=2ea043)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/isaiahboland-dotcom/C2RS-Hunter-Engine/total?label=downloads&color=0969da)](https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine/releases)

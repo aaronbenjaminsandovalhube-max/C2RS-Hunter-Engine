@@ -472,10 +472,10 @@ pub fn run_android(app: android_activity::AndroidApp, host: phone::PhoneHost) ->
 fn start(mode: Mode, options: eframe::NativeOptions) -> eframe::Result {
     touch::set_phone(mode == Mode::Phone);
     let title = match mode {
-        Mode::Full => "Carnivores 2 (Rust) - Launcher",
-        Mode::ThreeDs => "Carnivores 2 (Rust) - 3DS Builder",
-        Mode::WiiU => "Carnivores 2 (Rust) - Wii U Builder",
-        Mode::Phone => "Carnivores 2 (Rust)",
+        Mode::Full => "C2RS - Launcher",
+        Mode::ThreeDs => "C2RS - 3DS Builder",
+        Mode::WiiU => "C2RS - Wii U Builder",
+        Mode::Phone => "C2RS",
     };
     eframe::run_native(
         title,

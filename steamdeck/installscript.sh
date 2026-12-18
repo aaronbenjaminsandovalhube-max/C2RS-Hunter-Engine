@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-steamdeck.sh — Carnivores Rust rewrite: Steam Deck installer
+# install-steamdeck.sh — C2RS Hunter Engine: Steam Deck installer
 #
 # Repo: https://github.com/isaiahboland-dotcom/C2RS-Hunter-Engine
 #
@@ -369,7 +369,7 @@ mkdir -p "$(dirname "$DESKTOP_FILE")"
 cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Carnivores (Rust rewrite)
+Name=C2RS Hunter Engine
 Comment=Fan-made Rust rewrite of Carnivores 2 — GUI launcher for mods + play
 Exec=$WRAPPER
 Path=$INSTALL_ROOT
@@ -395,7 +395,7 @@ Installed. Next steps:
          $MODS_DIR
   2. Add to Steam (either):
        - Steam: Add a Non-Steam Game -> browse to $WRAPPER
-       - or right-click "Carnivores (Rust rewrite)" in the Desktop Mode
+       - or right-click "C2RS Hunter Engine" in the Desktop Mode
          launcher -> "Add to Steam"
   3. Launch. In the GUI:
        Settings      -> add $MODS_DIR as a mod and add-on folder

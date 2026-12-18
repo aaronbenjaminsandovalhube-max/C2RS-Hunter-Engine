@@ -328,7 +328,7 @@ pub fn run(make: MakeScene, limit: Option<Duration>) -> Result<Report> {
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
-                application_name: "Carnivores 2 (Rust) VR",
+                application_name: "C2RS VR",
                 application_version: 0,
                 engine_name: "c2rs",
                 engine_version: 0,

@@ -402,7 +402,7 @@ pub fn steps(c: &Cia<'_>) -> Vec<Step> {
             "-s".into(),
             c.name.into(),
             "-l".into(),
-            format!("Carnivores 2 (homebrew) - {}", c.name),
+            format!("C2RS (homebrew) - {}", c.name),
             "-p".into(),
             "c2rs".into(),
             "-i".into(),

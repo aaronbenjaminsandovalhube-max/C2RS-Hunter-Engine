@@ -107,7 +107,7 @@ pub fn steps(i: &Install, t: &Tools, sd: &Path, work: &Path) -> Vec<Step> {
         dir.join(format!("{name}.wuhb")).display().to_string(),
         format!("--name={}", i.title),
         format!("--short-name={}", i.title),
-        "--author=Carnivores Rust Rewrite".into(),
+        "--author=C2RS".into(),
         format!("--content={}", content.display()),
     ];
     let cut = i.art_from.and_then(crate::cia::wiiu_art);

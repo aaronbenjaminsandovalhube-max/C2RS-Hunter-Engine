@@ -1,7 +1,9 @@
-//! Walking a mod's folder on disk. Linked folders are followed (a mod or
-//! one of its folders is often a link to where it was unpacked), but a walk
-//! ends: a link back to a folder already being walked, or to one holding
-//! it, is not entered, and depth and folder count are limited.
+//! Walking a mod's folder on disk. Linked folders are followed only when
+//! they stay inside the mod's root (a mod or one of its folders is often a
+//! link to where it was unpacked); links that lead outside are skipped by
+//! `DirBackend::new_confined`. A walk ends: a link back to a folder already
+//! being walked, or to one holding it, is not entered, and depth and folder
+//! count are limited.
 
 use std::path::{Path, PathBuf};
 

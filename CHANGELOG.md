@@ -20,9 +20,8 @@
 - PC: multiplayer, in testing and off by default. It is built only with the `multiplayer` feature of
   `c2-pc`, and each instance has its own multiplayer toggle (`enable_multiplayer` in a recipe's settings). One
   player hosts a session; others join as hunters or watch as read-only observers. Joiners find hosts on the local
-  network or type an address, meet in a lobby with a player roster, and can chat. The host is authoritative, and
-  a hunter whose loadout, movement or shots the host rejects is corrected. Network diagnostics are logged
-  without peer addresses. The 3DS and Wii U builds do not take part yet.
+  network or type an address, meet in a lobby with a player roster, and can chat. The 3DS and Wii U builds do not
+  take part yet.
 
 ### Changed
 
@@ -33,6 +32,9 @@
 ### Fixed
 
 - Variant manager: typing in a drop-down's search box no longer closes it.
+- Mods: a mod folder no longer follows links that lead outside it. Such links are skipped and reported; links
+  inside the mod still work.
+- Building a pack straight from a zip stops at a total unpacked size of 8 GiB and leaves any earlier pack in place.
 
 ## 0.11.0 — 2026-12-15
 

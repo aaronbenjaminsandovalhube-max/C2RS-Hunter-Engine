@@ -350,6 +350,9 @@ pub struct World {
     weapons: Vec<Option<Posed>>,
     /// One buffer per character slot, refilled when it is drawn.
     char_bufs: Vec<Option<LinearBuf<Vertex>>>,
+    /// Per animal, its posed positions alone, when its species has split
+    /// buffers (`perf_ab.rs`).
+    char_pos: Vec<Option<LinearBuf<[f32; 3]>>>,
     /// Animals in view that could not be drawn.
     skips: DrawLog,
     weapon_buf: Option<LinearBuf<Vertex>>,
@@ -561,6 +564,7 @@ impl World {
                 model.map_or_else(String::new, |m| m.texture.clone())
             }),
             char_bufs: Vec::new(),
+            char_pos: Vec::new(),
             skips: DrawLog::default(),
             weapon_buf: None,
             aim_point: None,
@@ -1103,6 +1107,9 @@ impl World {
         if self.char_bufs.len() < herd.chars.len() {
             self.char_bufs.resize_with(herd.chars.len(), || None);
         }
+        if self.char_pos.len() < herd.chars.len() {
+            self.char_pos.resize_with(herd.chars.len(), || None);
+        }
         gpu.set_light(CHAR_LIGHT, None);
         let shadows = self.info.shadows;
         if shadows {
@@ -1157,6 +1164,28 @@ impl World {
                 }
             }
             let indexed = self.species_indexed.get(c.ctype).and_then(Option::as_ref);
+            // Split buffers: only the positions are written.
+            if let Some((ix, attrs)) = indexed.and_then(|ix| Some((ix, ix.attrs()?))) {
+                self.char_bufs[i] = None;
+                let n = ix.vertex_count();
+                let slot = &mut self.char_pos[i];
+                if slot.as_ref().is_none_or(|b| b.cap() < n) {
+                    *slot = LinearBuf::new(n);
+                }
+                let Some(buf) = slot.as_mut() else {
+                    skip(&mut self.skips, Skip::NoMemory);
+                    continue;
+                };
+                buf.write_iter(ix.positions(pos));
+                let a = pose::quarter_turns(c) * std::f32::consts::FRAC_PI_2;
+                let mv =
+                    *view * Mat4::from_translation(Vec3::from(c.pos)) * Mat4::from_rotation_y(a);
+                gpu.set_model_view(&mv);
+                tex.bind();
+                let solid = sp.passes.solid * 3;
+                gpu.draw_indexed_split_faces(buf, attrs, &ix.indices, Lit::Signed, solid);
+                continue;
+            }
             let count = indexed.map_or(sp.prepared.faces.len() * 3, Indexed::vertex_count);
             let slot = &mut self.char_bufs[i];
             if slot.as_ref().is_none_or(|b| b.cap() < count) {

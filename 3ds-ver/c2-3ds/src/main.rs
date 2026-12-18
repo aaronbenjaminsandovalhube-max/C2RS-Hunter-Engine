@@ -23,6 +23,7 @@ mod indexed;
 mod instance_rules;
 mod menu;
 mod pack_info;
+mod perf_ab;
 mod rules;
 mod save;
 mod save_notice;

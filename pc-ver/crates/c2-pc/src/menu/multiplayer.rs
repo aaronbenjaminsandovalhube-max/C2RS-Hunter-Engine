@@ -191,6 +191,19 @@ impl Menu {
             .unwrap_or_else(|| "Hunter".to_owned())
     }
 
+    /// The `HELLO` draw distance for this client: its own hunt view and render range in cells.
+    /// The host's range is not known before the join and hnet fixes the value at connect, so the
+    /// local render range (the largest the player can draw) stands for both.
+    fn mp_view_distance(&self) -> u16 {
+        let o = self.me().map(|s| s.options);
+        let view = o.map_or(42, |o| 42 + o.view_r / 8 * 2);
+        let render = self
+            .pc
+            .render_cells(view)
+            .min(crate::settings::MAX_RENDER_CELLS);
+        c2_multiplayer::hunter::hello_view_distance(render, view)
+    }
+
     fn mp_assets(&self) -> Result<SessionAssets> {
         let area_path = self
             .areas
@@ -349,6 +362,7 @@ impl Menu {
             &assets.game_id,
             assets.base_hash,
         );
+        cfg.view_distance = self.mp_view_distance();
         let pw = self.mp.password.trim();
         if !pw.is_empty() {
             cfg.password = Some(pw.to_owned());
@@ -379,6 +393,7 @@ impl Menu {
             &assets.game_id,
             assets.base_hash,
         );
+        cfg.view_distance = self.mp_view_distance();
         let pw = self.mp.password.trim();
         if !pw.is_empty() {
             cfg.password = Some(pw.to_owned());

@@ -14,6 +14,7 @@ use hnet::authority::{KillCheck, Settled};
 use hnet::clock::{Clock, RealClock};
 use hnet::session::{Client, ClientConfig, ClientEvent, ClientPhase};
 use hnet::socket::DatagramSocket;
+use hnet::sync::CreatureSample;
 use hnet_mods::decision::JoinDecision;
 use hnet_proto::figure::{FigurePose, FIGURE_LENGTHS};
 use hnet_proto::ground::Ground;
@@ -56,6 +57,52 @@ pub struct HunterConfig {
     pub view_distance: u16,
     /// Client-side mod policy and capabilities.
     pub mods: ModJoinConfig,
+}
+
+/// Cells of headroom added to the `HELLO` draw distance, so animals just inside the drawn edge stay
+/// inside the host's relevance radius (`view_distance * 16 + 2048` units).
+const VIEW_HEADROOM_CELLS: i32 = 2;
+/// The wire limits of `HELLO` `view_distance` (16-unit steps).
+const VIEW_DISTANCE_MIN: i32 = 32;
+const VIEW_DISTANCE_MAX: i32 = 3648;
+/// Creatures farther than this (units) from the local hunter count as far in the staleness diagnostic.
+const NEAR_UNITS: f32 = 4096.0;
+/// A puppet whose newest sample is older than this at render time counts as stale in the diagnostic.
+const STALE_MS: u32 = 250;
+/// Interval between staleness diagnostics, microseconds.
+const STALE_LOG_US: u64 = 5_000_000;
+
+/// The `HELLO` draw distance (16-unit steps) for a client that draws `render_cells` cells and whose
+/// host hunts at `host_view_cells`: the larger of the two, plus [`VIEW_HEADROOM_CELLS`], clamped to the
+/// wire limits. hnet takes the value at connect and cannot change it mid-session, so callers pass the
+/// largest range the session may use.
+pub fn hello_view_distance(render_cells: i32, host_view_cells: i32) -> u16 {
+    let cells = render_cells.max(host_view_cells).max(0) + VIEW_HEADROOM_CELLS;
+    // One cell is 256 units, i.e. 16 steps.
+    (cells * 16).clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX) as u16
+}
+
+/// Counts creature samples whose newest record is older than [`STALE_MS`] at their drawn time,
+/// as `(near, far)` by distance from `local_xz` (units).
+fn count_stale(samples: &[CreatureSample], local_xz: Option<[f32; 2]>) -> (usize, usize) {
+    let (mut near, mut far) = (0, 0);
+    for s in samples {
+        // Wrapping millisecond clock: a newest sample ahead of the drawn time is fresh.
+        let age = s.time.wrapping_sub(s.newest);
+        if age == 0 || age > u32::MAX / 2 || age <= STALE_MS {
+            continue;
+        }
+        let is_near = local_xz.is_some_and(|[x, z]| {
+            let (dx, dz) = (s.view.pos[0] - x, s.view.pos[2] - z);
+            dx * dx + dz * dz <= NEAR_UNITS * NEAR_UNITS
+        });
+        if is_near {
+            near += 1;
+        } else {
+            far += 1;
+        }
+    }
+    (near, far)
 }
 
 impl HunterConfig {
@@ -201,6 +248,10 @@ pub struct HunterClient<S: DatagramSocket, C: Clock> {
     loadout_chosen: bool,
     /// Where the hunter re-enters after a death, and when to ask.
     respawn: Respawn,
+    /// Local hunter feet (x, z in units), for the staleness diagnostic.
+    local_xz: Option<[f32; 2]>,
+    /// `now_us` of the last staleness diagnostic.
+    last_stale_log_us: u64,
 }
 
 impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
@@ -238,6 +289,8 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             bandwidth: BandwidthMeter::default(),
             loadout_chosen: false,
             respawn: Respawn::default(),
+            local_xz: None,
+            last_stale_log_us: 0,
         })
     }
 
@@ -396,6 +449,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             if let Some(rt) = self.client.render_time() {
                 if self.last_render_time.is_none_or(|prev| rt >= prev) {
                     let sampled = self.client.creatures_at(rt, ground);
+                    self.log_stale(&sampled);
                     self.puppets.apply_samples(herd, &self.species, &sampled);
                     self.world = self.client.world_at(rt);
                     self.sample_remote_hunters(rt);
@@ -415,6 +469,22 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
     /// Current network and interpolation diagnostics for this hunter client.
     pub fn stats(&self) -> ClientNetStats {
         client_net_stats(&self.client, &self.bandwidth, self.connection_problem)
+    }
+
+    /// Logs, at most every [`STALE_LOG_US`], how many puppets lack a fresh sample, split near/far.
+    fn log_stale(&mut self, sampled: &[CreatureSample]) {
+        let now = self.client.now_us();
+        if now.saturating_sub(self.last_stale_log_us) < STALE_LOG_US {
+            return;
+        }
+        self.last_stale_log_us = now;
+        let (near, far) = count_stale(sampled, self.local_xz);
+        tracing::info!(
+            stale_near = near,
+            stale_far = far,
+            total = sampled.len(),
+            "puppets with newest sample older than {STALE_MS} ms"
+        );
     }
 
     fn sample_remote_hunters(&mut self, rt: Time32) {
@@ -487,6 +557,7 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
             self.client.life()
         };
         let entry = hunter_entry_from_hunt(hunt, weapon_refs, life);
+        self.local_xz = Some([entry.pos.x as f32 / 16.0, entry.pos.z as f32 / 16.0]);
         self.client.set_local_hunter(entry);
     }
 
@@ -958,6 +1029,60 @@ pub fn connect_udp(host: SocketAddr, config: HunterConfig) -> io::Result<BoxedHu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hello_view_distance_covers_the_render_range() {
+        // 16 steps of 16 units per 256-unit cell.
+        for cells in [10, 42, 60, 120, 200] {
+            let hello = hello_view_distance(cells, 0);
+            assert!(i32::from(hello) * 16 >= cells * 256, "{cells} cells");
+            assert_eq!(hello_view_distance(0, cells), hello);
+        }
+        assert_eq!(
+            hello_view_distance(1024, 42),
+            3648,
+            "clamped to the wire maximum"
+        );
+        assert_eq!(
+            hello_view_distance(0, 0),
+            32,
+            "clamped to the wire minimum"
+        );
+    }
+
+    #[test]
+    fn stale_count_splits_near_and_far() {
+        use hnet_proto::interp::CreatureView;
+        use hnet_proto::snapshot::AiFlags;
+        let sample = |x: f32, time: u32, newest: u32| CreatureSample {
+            id: 1,
+            species: Ref::NONE,
+            view: CreatureView {
+                pos: [x, 0.0, 0.0],
+                heading: 0.0,
+                tilt_pitch: 0.0,
+                tilt_roll: 0.0,
+                clip: 0,
+                clip_time: 0,
+                flags: CreatureFlags::default(),
+                health: Frac8(255),
+                ai: AiFlags::default(),
+                ai_player: 0,
+                scale: 1.0,
+            },
+            time,
+            newest,
+        };
+        let samples = [
+            sample(100.0, 1000, 900),  // fresh
+            sample(100.0, 1000, 2000), // newest ahead: fresh
+            sample(100.0, 1000, 500),  // near, stale
+            sample(9000.0, 1000, 500), // far, stale
+            sample(9000.0, 1000, 600), // far, stale
+        ];
+        assert_eq!(count_stale(&samples, Some([0.0, 0.0])), (1, 2));
+        assert_eq!(count_stale(&samples, None), (0, 3));
+    }
     use crate::sim::{SimClock, VirtualNet, VirtualSocket};
     use crate::synthetic::{SyntheticBase, SYNTHETIC_SPECIES};
     use c2_core::frame::{local, shared};

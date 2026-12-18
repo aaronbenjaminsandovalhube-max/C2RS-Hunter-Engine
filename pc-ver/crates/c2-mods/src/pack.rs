@@ -177,13 +177,25 @@ pub fn mod_root(path: &Path) -> Option<PathBuf> {
 
 /// The files of a [`mod_root`].
 pub fn open_root(root: &Path) -> Result<Box<dyn Backend>, ModError> {
+    open_root_noted(root).map(|(b, _)| b)
+}
+
+/// [`open_root`], with a note for each link in the folder that leads outside
+/// it (a mod must not pull in files from elsewhere on the machine).
+pub(crate) fn open_root_noted(root: &Path) -> Result<(Box<dyn Backend>, Vec<String>), ModError> {
     if is_zip(root) {
         return match ZipBackend::find(root, "huntdat")? {
-            Some(z) => Ok(Box::new(z)),
+            Some(z) => Ok((Box::new(z), Vec::new())),
             None => Err(ModError::NoHuntdat(root.to_path_buf())),
         };
     }
-    Ok(Box::new(DirBackend::new(root)?))
+    let dir = DirBackend::new_confined(root)?;
+    let notes = dir
+        .skipped()
+        .iter()
+        .map(|f| format!("skipped `{f}`: a link to something outside the mod folder"))
+        .collect();
+    Ok((Box::new(dir), notes))
 }
 
 /// Only some files of a layer.
@@ -424,7 +436,7 @@ pub fn load_mod(vanilla: &Vfs, dir: &Path) -> Result<ModSource, ModError> {
     if pasted_entries(dir, &root) {
         return load_loose(vanilla, dir, &|_| true);
     }
-    let backend = open_root(&root)?;
+    let (backend, link_notes) = open_root_noted(&root)?;
     let name = if is_zip(dir) {
         dir.file_stem()
     } else {
@@ -489,6 +501,7 @@ pub fn load_mod(vanilla: &Vfs, dir: &Path) -> Result<ModSource, ModError> {
         res_changes: d.res_changes,
         identical: d.identical,
         inferred,
+        notes: link_notes,
         ..Default::default()
     })
 }

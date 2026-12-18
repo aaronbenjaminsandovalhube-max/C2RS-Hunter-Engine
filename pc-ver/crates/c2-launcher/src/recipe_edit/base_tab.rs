@@ -31,7 +31,10 @@ impl Editor {
                 ] {
                     ui.label(label);
                     let w = ui.available_width();
-                    let edit = ui.add_sized([w, 44.0], egui::TextEdit::singleline(value));
+                    let edit = ui.add_sized(
+                        [w, 44.0],
+                        egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER),
+                    );
                     if let Some(t) = tip {
                         edit.on_hover_text(t);
                     }

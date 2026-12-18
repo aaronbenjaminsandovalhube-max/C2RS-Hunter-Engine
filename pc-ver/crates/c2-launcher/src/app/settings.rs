@@ -38,11 +38,15 @@ impl Section {
 impl Launcher {
     pub(super) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Settings");
-        let phone = self.ui.mode == Mode::Phone;
+        let mode = self.ui.mode;
+        let phone = mode == Mode::Phone;
         let plays = self.ui.mode.plays();
         // A phone has no consoles to build for, and its script mods are its own folder.
-        let hidden =
-            |s: Section| (s == Section::Scripts && !plays) || (s == Section::Consoles && phone);
+        let hidden = |s: Section| {
+            (s == Section::Scripts && !plays)
+                || (s == Section::Consoles && phone)
+                || (s == Section::Advanced && !shows_advanced_tab(mode))
+        };
         if hidden(self.ui.settings_section) {
             self.ui.settings_section = Section::Appearance;
         }
@@ -233,13 +237,27 @@ impl Launcher {
                 ui.label(RichText::new("No folders yet.").color(theme::dim()));
             }
             let mut remove = None;
+            let phone = crate::touch::phone();
             for (i, d) in self.cfg.search_dirs().iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(d.display().to_string()).color(theme::path()));
-                    if !self.cfg.mod_dirs.is_empty() && ui.small_button("Remove").clicked() {
+                let removable = !self.cfg.mod_dirs.is_empty();
+                let path = d.display().to_string();
+                if phone {
+                    // Long storage paths: a smaller, dimmer line of their own
+                    // (wrapped, so the whole path shows), then a finger-sized Remove.
+                    ui.add(
+                        egui::Label::new(RichText::new(path).size(12.0).color(theme::dim())).wrap(),
+                    );
+                    if removable && remove_button(ui) {
                         remove = Some(i);
                     }
-                });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(path).color(theme::path()));
+                        if removable && ui.small_button("Remove").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                }
             }
             if let Some(i) = remove {
                 self.cfg.mod_dirs.remove(i);
@@ -299,5 +317,34 @@ impl Launcher {
                 });
             }
         });
+    }
+}
+
+/// A phone-sized Remove button; whether it was tapped.
+fn remove_button(ui: &mut egui::Ui) -> bool {
+    ui.add(egui::Button::new("Remove").min_size(egui::vec2(120.0, crate::touch::TOUCH)))
+        .clicked()
+}
+
+/// Whether the instance editor can show an Advanced tab in `mode`. The
+/// phone leaves the Advanced page's wide tables to the PC, so its Settings
+/// has no switch for it.
+pub(super) fn shows_advanced_tab(mode: Mode) -> bool {
+    mode != Mode::Phone
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_phone_has_no_advanced_tab_to_switch_on() {
+        assert!(!shows_advanced_tab(Mode::Phone));
+        assert!(shows_advanced_tab(Mode::Full));
+    }
+
+    #[test]
+    fn a_touch_target_is_finger_sized() {
+        const { assert!(crate::touch::TOUCH >= 44.0) };
     }
 }

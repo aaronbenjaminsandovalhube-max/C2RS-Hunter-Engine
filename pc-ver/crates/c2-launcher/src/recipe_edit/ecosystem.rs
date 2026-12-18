@@ -250,7 +250,7 @@ pub(super) fn zone_rule_ui(ui: &mut egui::Ui, w: &mut World, i: usize, animals: 
     let mut rule = rule_of(&e, &id);
     let was = rule.clone();
     let ruled = !is_blank(&rule) || tagged;
-    let title = format!("Which animals spawn here{}", if ruled { "  ●" } else { "" });
+    let title = format!("Which animals spawn here{}", if ruled { "  •" } else { "" });
     egui::CollapsingHeader::new(RichText::new(title).color(theme::text()))
         .id_salt(("map-zone-rule", i))
         .default_open(ruled)
@@ -486,7 +486,7 @@ impl Extras {
             let mut rule = rule_of(&e, &id);
             let was = rule.clone();
             let ruled = !is_blank(&rule) || tagged;
-            let title = format!("{id}  ({area}){}", if ruled { "  ●" } else { "" });
+            let title = format!("{id}  ({area}){}", if ruled { "  •" } else { "" });
             egui::CollapsingHeader::new(RichText::new(title).color(theme::text()))
                 .id_salt(("eco-zone", k))
                 .show(ui, |ui| {
@@ -517,7 +517,7 @@ impl Extras {
         let ids: Vec<String> = w.zones.iter().map(|z| z.id.trim().to_string()).collect();
         for (t, label) in ["At dawn", "By day", "At night"].into_iter().enumerate() {
             let set = e.times()[t].is_some();
-            let title = format!("{label}{}", if set { "  ●" } else { "" });
+            let title = format!("{label}{}", if set { "  •" } else { "" });
             egui::CollapsingHeader::new(RichText::new(title).color(theme::text()))
                 .id_salt(("eco-time", t))
                 .show(ui, |ui| {

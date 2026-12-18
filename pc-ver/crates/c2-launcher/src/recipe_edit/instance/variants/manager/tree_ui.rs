@@ -211,12 +211,12 @@ fn skin_row(
             .on_hover_text("Its mod. Placing a skin never changes where it comes from.");
         }
         if k.modified {
-            ui.label(RichText::new("●").color(theme::gold()).small())
+            ui.label(RichText::new("•").color(theme::gold()).small())
                 .on_hover_text("You changed this skin's place or settings.");
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let alone = d.skin_count() < 2;
-            let b = ui.add_enabled(!alone, egui::Button::new("−").small());
+            let b = ui.add_enabled(!alone, egui::Button::new("-").small());
             let b = if alone {
                 b.on_disabled_hover_text("A dinosaur keeps at least one skin.")
             } else {

@@ -178,7 +178,7 @@ impl Launcher {
         if let Some(p) = &problem {
             ui.label(RichText::new(p).color(theme::red()));
         } else if let Some(w) = &warning {
-            ui.label(RichText::new(format!("⚠ {w}")).color(theme::warn()));
+            ui.label(RichText::new(format!("Warning: {w}")).color(theme::warn()));
         }
         let mut done = false;
         ui.horizontal(|ui| {

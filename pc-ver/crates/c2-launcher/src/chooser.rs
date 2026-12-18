@@ -103,62 +103,71 @@ impl Chooser {
         ui.separator();
         egui::ScrollArea::vertical()
             .auto_shrink(false)
-            .show(ui, |ui| match b.cwd() {
-                None => {
-                    for r in &b.roots {
-                        let tag = if r.read_only { " (read only)" } else { "" };
-                        let text = format!("{}{tag}\n{}", r.label, r.path.display());
-                        let btn = egui::Button::new(text)
-                            .min_size(egui::vec2(w, h))
-                            .wrap_mode(egui::TextWrapMode::Wrap);
-                        if ui.add(btn).clicked() {
-                            go = Some(r.path.clone());
-                        }
-                        if let Some(why) = &r.unreadable {
-                            ui.label(RichText::new(why).color(theme::dim()));
-                        }
-                    }
-                }
-                Some(_) => {
-                    if let Some(e) = &b.error {
-                        ui.label(RichText::new(e).color(theme::red()));
-                    } else if let Some(hint) = b.empty_hint() {
-                        ui.label(RichText::new(hint).color(theme::dim()));
-                    } else if b.entries.is_empty() {
-                        ui.label(RichText::new("Nothing to pick here.").color(theme::dim()));
-                    }
-                    for e in &b.entries {
-                        ui.horizontal(|ui| {
-                            let mut tw = w;
-                            if e.is_dir && b.want != Want::File {
-                                let mut on = b.selected.contains(&e.path);
-                                tw -= h;
-                                let c = egui::Checkbox::without_text(&mut on);
-                                let (rect, _) =
-                                    ui.allocate_exact_size(egui::vec2(h, h), egui::Sense::hover());
-                                if ui.put(rect, c).changed() {
-                                    tick = Some(e.path.clone());
-                                }
-                            }
-                            let name = if e.is_dir {
-                                format!("{}/", e.name)
-                            } else {
-                                e.name.clone()
-                            };
-                            let btn = egui::Button::new(name)
-                                .min_size(egui::vec2(tw - 8.0, h))
-                                .wrap_mode(egui::TextWrapMode::Truncate);
+            .show(ui, |ui| {
+                // The rows' width inside the scroll bar, not the page's.
+                let w = ui.available_width();
+                match b.cwd() {
+                    None => {
+                        for r in &b.roots {
+                            let tag = if r.read_only { " (read only)" } else { "" };
+                            let text = format!("{}{tag}\n{}", r.label, r.path.display());
+                            // Left-aligned, like the folder rows below.
+                            let btn = egui::Button::new(text)
+                                .right_text("")
+                                .min_size(egui::vec2(w, h))
+                                .wrap_mode(egui::TextWrapMode::Wrap);
                             if ui.add(btn).clicked() {
-                                if e.is_dir {
-                                    go = Some(e.path.clone());
-                                } else {
-                                    done = Some(Done::Picked(
-                                        self.intent.clone(),
-                                        vec![e.path.clone()],
-                                    ));
-                                }
+                                go = Some(r.path.clone());
                             }
-                        });
+                            if let Some(why) = &r.unreadable {
+                                ui.label(RichText::new(why).color(theme::dim()));
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        if let Some(e) = &b.error {
+                            ui.label(RichText::new(e).color(theme::red()));
+                        } else if let Some(hint) = b.empty_hint() {
+                            ui.label(RichText::new(hint).color(theme::dim()));
+                        } else if b.entries.is_empty() {
+                            ui.label(RichText::new("Nothing to pick here.").color(theme::dim()));
+                        }
+                        for e in &b.entries {
+                            ui.horizontal(|ui| {
+                                let mut tw = w;
+                                if e.is_dir && b.want != Want::File {
+                                    let mut on = b.selected.contains(&e.path);
+                                    tw -= h;
+                                    let c = egui::Checkbox::without_text(&mut on);
+                                    let (rect, _) = ui.allocate_exact_size(
+                                        egui::vec2(h, h),
+                                        egui::Sense::hover(),
+                                    );
+                                    if ui.put(rect, c).changed() {
+                                        tick = Some(e.path.clone());
+                                    }
+                                }
+                                let name = if e.is_dir {
+                                    format!("{}/", e.name)
+                                } else {
+                                    e.name.clone()
+                                };
+                                let btn = egui::Button::new(name)
+                                    .right_text("")
+                                    .min_size(egui::vec2(tw - 8.0, h))
+                                    .wrap_mode(egui::TextWrapMode::Truncate);
+                                if ui.add(btn).clicked() {
+                                    if e.is_dir {
+                                        go = Some(e.path.clone());
+                                    } else {
+                                        done = Some(Done::Picked(
+                                            self.intent.clone(),
+                                            vec![e.path.clone()],
+                                        ));
+                                    }
+                                }
+                            });
+                        }
                     }
                 }
             });

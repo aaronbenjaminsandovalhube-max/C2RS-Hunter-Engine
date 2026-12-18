@@ -422,7 +422,7 @@ impl Extras {
             let title = if found.is_empty() {
                 RichText::new(title).color(theme::text())
             } else {
-                RichText::new(format!("{title}  ⚠ {}", found.len())).color(theme::warn())
+                RichText::new(format!("{title}  ({})", found.len())).color(theme::warn())
             };
             egui::CollapsingHeader::new(title)
                 .id_salt(("mission", k))

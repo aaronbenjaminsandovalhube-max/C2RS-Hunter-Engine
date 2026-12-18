@@ -158,6 +158,8 @@ pub(crate) fn style(ctx: &egui::Context) {
     v.window_corner_radius = corner;
     v.menu_corner_radius = corner;
     v.panel_fill = theme::bg();
+    // Disabled controls stay readable on a phone screen: dimmer, not faded out.
+    v.disabled_alpha = 0.7;
     v.window_fill = theme::panel();
     v.extreme_bg_color = theme::well();
     v.faint_bg_color = theme::panel();
@@ -619,6 +621,11 @@ impl eframe::App for Launcher {
         crate::pick::set_context(&ctx);
         self.poll_job();
         self.open_chooser();
+        // The phone's Back key closes the chooser, then the first-run page.
+        if ctx.input(|i| i.key_pressed(egui::Key::BrowserBack)) && self.ui.chooser.take().is_none()
+        {
+            self.leave_sources();
+        }
         self.handle_picks();
         if self.ui.sources.stage == Some(sources::Stage::Welcome) {
             let at = ctx.input(|i| i.pointer.latest_pos());
@@ -731,7 +738,15 @@ impl eframe::App for Launcher {
                 self.chooser_page(ui);
                 return;
             }
-            if self.sources_page(ui) {
+            if self.ui.sources.stage.is_some() {
+                // The first-run pages scroll like every other page, so the
+                // buttons at their foot are reachable on a short screen.
+                egui::ScrollArea::vertical()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        self.sources_page(ui);
+                    });
                 return;
             }
             // The hands editor fills the page and scrolls its own lists.
@@ -805,7 +820,7 @@ impl Launcher {
                 if !matches!(self.ui.mode, Mode::WiiU | Mode::Phone) {
                     t.push((Tab::Balance, "Balance"));
                 }
-                if self.cfg.show_advanced && self.ui.mode != Mode::Phone {
+                if self.cfg.show_advanced && settings::shows_advanced_tab(self.ui.mode) {
                     t.push((Tab::Advanced, "Advanced"));
                 }
                 t
@@ -841,6 +856,8 @@ impl Launcher {
                     .clicked()
                 {
                     self.ui.tab = t;
+                    // A tab leaves the first-run page it was drawn over.
+                    self.leave_sources();
                 }
             }
             if let Some((lan, port, _)) = self.ui.lan.running() {

@@ -14,8 +14,7 @@ const H: f32 = 132.0;
 /// A phone's box is taller: its buttons are finger-sized.
 const PHONE_H: f32 = 200.0;
 const GAP: f32 = 8.0;
-/// A finger-sized target (points).
-const TOUCH: f32 = 48.0;
+use crate::touch::TOUCH;
 
 /// A button on an instance's box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,8 +100,7 @@ pub(crate) fn more_menu(ui: &mut egui::Ui, it: &Item, ask: &mut Ask) {
         } else {
             RichText::new(e.label())
         };
-        let b =
-            egui::Button::new(text.size(18.0)).min_size(egui::vec2(ui.available_width(), TOUCH));
+        let b = egui::Button::new(text).min_size(egui::vec2(ui.available_width(), TOUCH));
         if ui.add(b).clicked() {
             *ask = e.ask(it.path.clone());
         }
@@ -238,7 +236,7 @@ fn instance_box(
             .add_enabled(
                 !busy,
                 egui::Button::new(
-                    RichText::new(format!("⚠ {} missing · Fix", it.missing)).color(theme::warn()),
+                    RichText::new(format!("{} missing · Fix", it.missing)).color(theme::warn()),
                 )
                 .frame(false),
             )
@@ -297,11 +295,11 @@ fn play_button(ui: &mut egui::Ui, busy: bool, mode: crate::Mode) -> bool {
     ui.add_enabled(!busy, button).clicked()
 }
 
-/// The `⋯` at a box's right end: its options.
+/// The "More" menu at a box's right end: its options.
 fn more_button(ui: &mut egui::Ui, busy: bool, menu: impl FnOnce(&mut egui::Ui)) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.add_enabled_ui(!busy, |ui| {
-            ui.menu_button("⋯", menu)
+            ui.menu_button("More", menu)
                 .response
                 .on_hover_text("Options (or right click the box)");
         });
@@ -390,7 +388,7 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
 }
 
 /// Another game's box, laid out as an instance's: its name, what it runs
-/// and the time played, Play and `⋯` (Edit, Open its folder, Delete). It
+/// and the time played, Play and More (Edit, Open its folder, Delete). It
 /// has no picture: there are no game folders here to take one from.
 fn other_box(ui: &mut egui::Ui, g: &OtherGame, busy: bool, ask: &mut Ask) {
     ui.add(
@@ -425,7 +423,7 @@ fn other_box(ui: &mut egui::Ui, g: &OtherGame, busy: bool, ask: &mut Ask) {
         let fix = ui
             .add_enabled(
                 !busy,
-                egui::Button::new(RichText::new(format!("⚠ Fix: {w}")).color(theme::warn()))
+                egui::Button::new(RichText::new(format!("Fix: {w}")).color(theme::warn()))
                     .frame(false)
                     .truncate(),
             )

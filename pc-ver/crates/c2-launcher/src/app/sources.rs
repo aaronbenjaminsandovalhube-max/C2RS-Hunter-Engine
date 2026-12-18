@@ -59,7 +59,28 @@ impl SourcesUi {
     }
 }
 
+impl SourcesUi {
+    /// Leaves the welcome or confirm page (a tab or Back was used); whether
+    /// it was showing. The scan in progress is not left.
+    pub(super) fn leave(&mut self) -> bool {
+        if !matches!(self.stage, Some(Stage::Welcome | Stage::Confirm)) {
+            return false;
+        }
+        self.stage = None;
+        self.confirm = None;
+        true
+    }
+}
+
 impl Launcher {
+    /// A tab or Back left the first-run page: the same as Skip for now.
+    pub(super) fn leave_sources(&mut self) {
+        if self.ui.sources.leave() {
+            self.cfg.sources.setup_done = true;
+            self.save();
+        }
+    }
+
     /// A path was chosen (`title`: for a tile) or dropped (`None`).
     pub(super) fn source_picked(&mut self, title: Option<Title>, path: PathBuf) {
         if let (Some(t), None) = (title, self.ui.sources.stage) {
@@ -281,9 +302,9 @@ impl Launcher {
         help(
             ui,
             if t.is_apk() {
-                text::TILE_DROP_HINT_APK
+                crate::touch::TILE_HINT_APK.get()
             } else {
-                text::TILE_DROP_HINT
+                crate::touch::TILE_HINT.get()
             },
         );
         let shown = self
@@ -622,4 +643,27 @@ fn yes_no(ui: &mut egui::Ui, on: bool) -> bool {
             .min_size(egui::vec2(88.0, 52.0)),
     )
     .clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tab_or_back_leaves_the_welcome_and_confirm_pages_but_not_a_scan() {
+        let mut s = SourcesUi {
+            stage: Some(Stage::Welcome),
+            ..Default::default()
+        };
+        assert!(s.leave());
+        assert_eq!(s.stage, None);
+        s.stage = Some(Stage::Confirm);
+        assert!(s.leave());
+        assert_eq!(s.stage, None);
+        s.stage = Some(Stage::Scanning);
+        assert!(!s.leave());
+        assert_eq!(s.stage, Some(Stage::Scanning));
+        s.stage = None;
+        assert!(!s.leave());
+    }
 }

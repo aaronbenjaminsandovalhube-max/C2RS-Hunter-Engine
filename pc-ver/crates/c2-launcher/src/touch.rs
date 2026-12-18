@@ -17,6 +17,9 @@ pub(crate) fn phone() -> bool {
     PHONE.load(Ordering::Relaxed)
 }
 
+/// A finger-sized tap target (points), the height of a phone button.
+pub(crate) const TOUCH: f32 = 48.0;
+
 /// A text with its desktop and its touch wording.
 pub(crate) struct Text {
     desktop: &'static str,
@@ -138,6 +141,23 @@ pub(crate) const SCRIPT_MODS_HELP: Text = Text {
             game's log.",
 };
 
+/// The welcome page's hint above a tile's Choose button.
+pub(crate) const TILE_HINT: Text = Text {
+    desktop: "Drop a folder here, or:",
+    phone: "Choose a folder:",
+};
+
+pub(crate) const TILE_HINT_APK: Text = Text {
+    desktop: "Drop the APK here, or:",
+    phone: "Choose the APK:",
+};
+
+/// The job log's button that moves it to a window of its own.
+pub(crate) const LOG_WINDOW: Text = Text {
+    desktop: "Pop out",
+    phone: "Show log window",
+};
+
 /// Every text with a phone variant.
 #[cfg(test)]
 const ALL: &[&Text] = &[
@@ -155,6 +175,9 @@ const ALL: &[&Text] = &[
     &HANDS_UNSAVED,
     &SCALE_HELP,
     &SCRIPT_MODS_HELP,
+    &LOG_WINDOW,
+    &TILE_HINT,
+    &TILE_HINT_APK,
 ];
 
 #[cfg(test)]

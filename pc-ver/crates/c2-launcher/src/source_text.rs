@@ -10,8 +10,6 @@ pub const WELCOME_INTRO: &str =
     "To get started, tell the launcher where your own copies of the games are. \
      It only reads them to recognise them and remembers the paths; nothing is copied.";
 pub const TILE_CHOOSE: &str = "Choose a path";
-pub const TILE_DROP_HINT: &str = "Drop a folder here, or:";
-pub const TILE_DROP_HINT_APK: &str = "Drop the APK here, or:";
 pub const TILE_NOT_SET: &str = "Not set";
 pub const TILE_CLEAR: &str = "Clear";
 pub const SOURCE_HEADING: &str = "Or scan one source folder";

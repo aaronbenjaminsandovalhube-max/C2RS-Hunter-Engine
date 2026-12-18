@@ -252,8 +252,8 @@ impl Launcher {
                     }
                     None => close = true,
                 }
-                let cancel =
-                    egui::Button::new("Close").min_size(egui::vec2(ui.available_width(), 48.0));
+                let cancel = egui::Button::new("Close")
+                    .min_size(egui::vec2(ui.available_width(), crate::touch::TOUCH));
                 close |= ui.add(cancel).clicked();
             });
             if matches!(ask, Ask::Nothing) && !close {

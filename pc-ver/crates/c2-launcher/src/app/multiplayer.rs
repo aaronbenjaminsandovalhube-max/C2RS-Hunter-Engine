@@ -109,7 +109,7 @@ impl super::Launcher {
         if self.cfg.multiplayer && self.plays_with_balance() {
             ui.label(
                 super::RichText::new(
-                    "⚠ Multiplayer hunts are refused while balance changes are on. Remove the \
+                    "Multiplayer hunts are refused while balance changes are on. Remove the \
                      Balance changes and keep PC rules (not Phone) to host or join.",
                 )
                 .color(super::theme::warn()),

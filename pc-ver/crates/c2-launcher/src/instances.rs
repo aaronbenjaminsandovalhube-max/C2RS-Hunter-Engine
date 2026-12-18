@@ -247,7 +247,7 @@ impl List {
             {
                 ask = Ask::Import;
             }
-            ui.menu_button("⋯", |ui| {
+            ui.menu_button("More", |ui| {
                 if ui.button("Refresh").clicked() {
                     self.refresh(cfg);
                 }

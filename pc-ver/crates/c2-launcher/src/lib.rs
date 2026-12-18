@@ -209,7 +209,7 @@ pub mod theme {
 
     /// Help text and what is not available.
     pub fn dim() -> Color32 {
-        pick(rgb(140, 147, 160), rgb(92, 107, 77), rgb(43, 148, 87))
+        pick(rgb(158, 165, 178), rgb(92, 107, 77), rgb(43, 148, 87))
     }
 
     pub fn red() -> Color32 {

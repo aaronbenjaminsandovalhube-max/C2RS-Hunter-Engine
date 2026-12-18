@@ -278,7 +278,7 @@ impl Launcher {
             // greyed-out Save buttons on every page).
             if !changed && !new_file {
                 if ui
-                    .add_enabled(!working, egui::Button::new("← Back to instances"))
+                    .add_enabled(!working, egui::Button::new("Back to instances"))
                     .clicked()
                 {
                     exit = true;
@@ -288,7 +288,7 @@ impl Launcher {
                 return;
             }
             if changed {
-                ui.label(RichText::new("● Unsaved changes").color(theme::gold()));
+                ui.label(RichText::new("• Unsaved changes").color(theme::gold()));
             }
             if ui
                 .add_enabled(

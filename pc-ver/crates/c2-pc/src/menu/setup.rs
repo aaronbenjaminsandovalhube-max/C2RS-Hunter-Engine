@@ -393,12 +393,20 @@ impl Menu {
     }
 
     /// Whether the instance's hardcore hunt ruleset applies to the hunt
-    /// being set up. The terminal's "Hardcore hunt" entry asks for it and
+    /// being set up. A "Hardcore hunt" entry (`hardcore_entry`) asks for it and
     /// its regular "Hunt setup" never has it. The original menu has no
     /// second entry, so there an instance that turns the ruleset on
     /// plays every hunt by it. Survival never does.
     pub(super) fn hardcore_applies(&self) -> bool {
-        self.choice.survival.is_none() && (self.choice.hardcore || !self.terminal_style())
+        self.choice.survival.is_none() && (self.choice.hardcore || !self.hardcore_entry())
+    }
+
+    /// Whether the menu has a Hardcore Hunt entry of its own to ask for the
+    /// ruleset. Only the terminal does; the original and phone menus have
+    /// none, so an instance-locked ruleset (and `--classic`, which plays the
+    /// original menu) keeps applying to their every hunt.
+    pub(super) fn hardcore_entry(&self) -> bool {
+        self.terminal_style()
     }
 
     /// APK-independent modes, with Classic hidden for standalone rosters

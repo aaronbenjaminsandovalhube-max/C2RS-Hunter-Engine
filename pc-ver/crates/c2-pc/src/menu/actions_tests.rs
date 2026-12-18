@@ -1,0 +1,93 @@
+use super::MainAction::*;
+use super::*;
+
+fn actions(o: Offer) -> Vec<MainAction> {
+    o.entries().into_iter().map(|e| e.action).collect()
+}
+
+#[test]
+fn classic_pc_menu_has_no_hardcore_entry_even_with_the_ruleset() {
+    // `--classic` plays the original menu: no terminal, so no entry; the
+    // instance's ruleset applies to every hunt instead.
+    let o = Offer {
+        hardcore_rules: true,
+        hardcore_entry: false,
+        ..Offer::default()
+    };
+    assert_eq!(actions(o), [Hunt, Trophy, Options, Stats, Credits, Quit]);
+}
+
+#[test]
+fn pc_menu_offers_survival_hardcore_and_multiplayer_by_state() {
+    let plain = Offer::default();
+    assert!(!actions(plain).contains(&Survival));
+    let full = Offer {
+        survival: true,
+        hardcore_rules: true,
+        hardcore_entry: true,
+        multiplayer: true,
+        ..Offer::default()
+    };
+    assert_eq!(
+        actions(full),
+        [
+            Hunt,
+            HardcoreHunt,
+            Survival,
+            Trophy,
+            Multiplayer,
+            Options,
+            Stats,
+            Credits,
+            Quit
+        ]
+    );
+    // The entry needs the ruleset, not only the terminal.
+    let no_rules = Offer {
+        hardcore_rules: false,
+        ..full
+    };
+    assert!(!actions(no_rules).contains(&HardcoreHunt));
+    assert!(actions(full).iter().all(|a| full.offers(a)));
+}
+
+#[test]
+fn mee_regions_7_and_8_are_survival_and_multiplayer_without_the_kit() {
+    assert_eq!(region_action(false, 7), Some(Survival));
+    assert_eq!(region_action(false, 8), Some(Multiplayer));
+    assert_eq!(region_action(false, 9), None);
+    let o = Offer::default();
+    // Not offered: the click does nothing, and never opens MORE.
+    assert!(!o.offers(&Survival) && !o.offers(&Multiplayer));
+    assert!(!o.offers(&More));
+}
+
+#[test]
+fn kit_regions_7_to_9_are_survive_more_back() {
+    assert_eq!(region_action(true, 7), Some(Survival));
+    assert_eq!(region_action(true, 8), Some(More));
+    assert_eq!(region_action(true, 9), Some(Back));
+    assert_eq!(region_action(true, 0), None);
+    assert!(Offer {
+        kit: true,
+        ..Offer::default()
+    }
+    .offers(&More));
+}
+
+#[test]
+fn apk_base_main_and_more_pages() {
+    let main = Offer {
+        kit: true,
+        survival: true,
+        ..Offer::default()
+    };
+    assert_eq!(actions(main), [Hunt, Survival, Trophy, More]);
+    let no_survival = Offer {
+        survival: false,
+        ..main
+    };
+    assert_eq!(actions(no_survival), [Hunt, Trophy, More]);
+    let more = Offer { more: true, ..main };
+    assert_eq!(actions(more), [Stats, Options, Credits, Quit, Back]);
+}

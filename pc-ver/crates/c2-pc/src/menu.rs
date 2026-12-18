@@ -30,6 +30,7 @@ use crate::scene::{MakeScene, Scene};
 use crate::settings::PcSettings;
 use c2_formats::bits::Bits;
 
+mod actions;
 mod board;
 mod draw;
 pub(crate) mod kit;

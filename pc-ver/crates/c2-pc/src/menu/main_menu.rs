@@ -1,5 +1,6 @@
 //! The main menu, its statistics panel and the phone's MORE page.
 
+use super::actions::{region_action, MainAction};
 use super::*;
 
 #[cfg(feature = "multiplayer")]
@@ -14,11 +15,6 @@ fn mp_button_rect(has_survival: bool) -> Rect {
     } else {
         SURVIVAL_BUTTON
     }
-}
-
-#[cfg(feature = "multiplayer")]
-fn offer_multiplayer() -> bool {
-    super::OFFER_MULTIPLAYER.get().copied().unwrap_or(true)
 }
 
 impl Menu {
@@ -47,46 +43,50 @@ impl Menu {
             }
             return;
         }
-        let has_survival = !self.survival_modes().is_empty();
-        let survive = if self.kit.is_some() {
-            region == 7
+        let offer = self.offer();
+        let kit = offer.kit;
+        let action = region_action(kit, region).filter(|a| offer.offers(a));
+        let survive = if kit {
+            action == Some(MainAction::Survival)
         } else {
-            has_survival && inside(self.cursor, SURVIVAL_BUTTON)
+            offer.survival
+                && (action == Some(MainAction::Survival) || inside(self.cursor, SURVIVAL_BUTTON))
         };
         if survive {
-            self.survival_pick = has_survival;
+            self.survival_pick = offer.survival;
             return;
         }
         #[cfg(feature = "multiplayer")]
-        if self.kit.is_none()
-            && offer_multiplayer()
-            && inside(self.cursor, mp_button_rect(has_survival))
+        if !kit
+            && offer.multiplayer
+            && (action == Some(MainAction::Multiplayer)
+                || inside(self.cursor, mp_button_rect(offer.survival)))
         {
             self.open_multiplayer();
             return;
         }
         // The name field: change hunter.
-        if (self.kit.is_none() || self.more) && inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
+        if (!kit || self.more) && inside(self.cursor, (84.0, 4.0, 272.0, 34.0)) {
             self.name = self.me().map(|p| p.player_name()).unwrap_or_default();
             self.picked = self.player;
             self.screen = Screen::Register;
             return;
         }
-        match region {
-            1 => self.open_setup(),
-            2 => self.screen = Screen::Options,
-            3 => {
+        match action {
+            Some(MainAction::Hunt) => self.open_setup(),
+            Some(MainAction::Options) => self.screen = Screen::Options,
+            Some(MainAction::Trophy) => {
                 if let Some(trophy) =
                     find_file(&self.huntdat, "AREAS").and_then(|a| find_file(&a, "TROPHY.MAP"))
                 {
                     self.start(trophy, TimeOfDay::Day, Bits::NONE, 0, false, false);
                 }
             }
-            4 => self.screen = Screen::Credits,
-            5 => self.screen = Screen::Quit,
-            8 => self.more = true,
-            9 => (self.more, self.stats) = (false, false),
-            6 => {
+            Some(MainAction::Credits) => self.screen = Screen::Credits,
+            Some(MainAction::Quit) => self.screen = Screen::Quit,
+            Some(MainAction::More) => self.more = true,
+            Some(MainAction::Back) => (self.more, self.stats) = (false, false),
+            Some(MainAction::Stats) => {
                 self.stats = !self.stats;
                 if let (true, Some(p)) = (self.stats, self.me()) {
                     self.record = crate::save::load_record(p.reg_number);
@@ -132,12 +132,18 @@ impl Menu {
                 };
                 buttons.push((Self::pick_rect(i, modes.len()), label));
             }
-        } else if !modes.is_empty() && !kit {
-            buttons.push((SURVIVAL_BUTTON, "SURVIVAL"));
-        }
-        #[cfg(feature = "multiplayer")]
-        if !self.survival_pick && !kit && offer_multiplayer() {
-            buttons.push((mp_button_rect(!modes.is_empty()), "MULTIPLAYER"));
+        } else if !kit {
+            // The buttons the original board has no region for.
+            for e in self.main_entries() {
+                match e.action {
+                    MainAction::Survival => buttons.push((SURVIVAL_BUTTON, e.label)),
+                    #[cfg(feature = "multiplayer")]
+                    MainAction::Multiplayer => {
+                        buttons.push((mp_button_rect(!modes.is_empty()), e.label));
+                    }
+                    _ => {}
+                }
+            }
         }
         for (r, label) in buttons {
             self.fill(out, r, [0.0, 0.0, 0.0, 0.6]);

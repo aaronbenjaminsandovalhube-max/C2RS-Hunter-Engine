@@ -11272,3 +11272,9 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
 ## Multiplayer drop points stay on dry land
 
 A map with no `_WORLD.TXT` spawn markers used to drop every hunter at cell (0, 0), the map corner, which can be open water. Drop points now come from the map's own landing cells (the original game's start spots, `OMap` 254), shuffled by the hunt seed. Marker and landing positions move to the nearest dry cell that has dry neighbours, and fall back to the nearest dry cell to the map centre. Dry means no water flag, no water index, not `NO_WAY`, and inside the walkable cell range.
+
+## Main-menu actions and region ids
+
+`menu/actions.rs` holds `MainAction`, `MenuEntry` and `region_action(kit, region)`, the one place that maps board region ids to actions. The original `MAIN_MAP.RAW` uses 1 to 6 (hunt, options, trophy, credits, quit, statistics); MEE 1.2 maps add 7 (survival) and 8 (multiplayer), and the phone kit's boards use 7 (survive), 8 (more) and 9 (back). Without the kit, 8 now routes to multiplayer instead of opening the empty MORE page. Clicks on an action the game does not offer (no survival, multiplayer off) are ignored. The survival and multiplayer rectangles drawn over boards that have no region for them still work as before.
+
+`hardcore_applies()` asks `hardcore_entry()` (whether the menu has its own Hardcore Hunt entry) instead of the terminal look directly. Only the terminal has such an entry, so behaviour is unchanged: the original and phone menus, and `--classic`, keep applying an instance's hardcore ruleset to every hunt. A classic or phone Hardcore Hunt button is not added: it would change the instance-locked ruleset those menus preserve. `LuaMods`, `Missions` and `Custom` are reserved actions that no menu offers yet.

@@ -1284,6 +1284,8 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             }
         }
 
+        self.send_creature_sounds(&hunt.herd, events);
+
         let shot_weapon = fired_weapon.or(if impacts.is_empty() {
             None
         } else {
@@ -1706,6 +1708,92 @@ mod tests {
             client_herd.chars.iter().any(|c| c.puppet && c.ctype == 1),
             "client should receive synced creature puppet from Classic host"
         );
+    }
+
+    #[test]
+    fn host_creature_sounds_and_lightning_reach_the_client() {
+        let clock = SimClock::new();
+        let net = VirtualNet::new();
+        let host_addr: SocketAddr = "127.0.0.1:29230".parse().expect("addr");
+        let client_addr: SocketAddr = "127.0.0.1:40130".parse().expect("addr");
+        let host_sock = net.bind(host_addr).expect("bind host");
+        let mut base = SyntheticBase::new().expect("synthetic base");
+        let ids = test_id_table(&SYNTHETIC_SPECIES, &["c2:area1"], &["c2:rifle"]);
+        let w_ref = Ref((SYNTHETIC_SPECIES.len() + 1) as u16);
+        let mut cfg = HostAdapterConfig::classic("Fx", "Host", "0.11.0", [1u8; 32], ids);
+        cfg.weapon_rules.insert(w_ref, WeaponRules::new(500, 1));
+        let mut host = HostAdapter::open(cfg, host_sock, clock.clone()).expect("open host");
+        host.set_ground(Box::new(base.terrain.clone()));
+        host.set_loadout(&[w_ref], &[]).expect("loadout");
+        let mut client = connect_virtual_hunter(
+            &net,
+            &clock,
+            host_addr,
+            client_addr,
+            "FxBot",
+            Engine::Classic,
+            "c2",
+            [1u8; 32],
+        );
+        let mut client_herd = c2_core::dino::Herd::default();
+        let species_ids: Vec<&str> = SYNTHETIC_SPECIES.iter().map(|(s, _)| *s).collect();
+        for _ in 0..30 {
+            clock.advance_ms(16);
+            host.step(&mut base.hunt, &base.area, &[], &species_ids, &[w_ref], &[])
+                .expect("host step");
+            client
+                .step(&mut client_herd, &base.terrain, &species_ids)
+                .expect("client step");
+        }
+        let (lx, lz) = local(512.0 * 256.0, 512.0 * 256.0);
+        let y = base.terrain.ground(512.0 * 256.0, 512.0 * 256.0);
+        base.hunt.herd.chars.push(Character {
+            ctype: 1,
+            pos: [lx, y, lz],
+            health: 100,
+            scale: 1.0,
+            ..Default::default()
+        });
+        host.start_hunt(&[], &[]).expect("start hunt");
+        let sound = GameEvent::Dino(c2_core::dino::DinoEvent::Sound {
+            index: 0,
+            sound: 2,
+            pos: [lx, y, lz],
+        });
+        let mut events = Vec::new();
+        let (sx, sz) = crate::world_fx::shared_xz([lx + 100.0, y, lz]);
+        let (mut sounds, mut strikes) = (Vec::new(), Vec::new());
+        for i in 0..60 {
+            clock.advance_ms(16);
+            if i == 20 {
+                events.push(sound.clone());
+            }
+            if i == 40 {
+                host.send_lightning(sx, sz, 0.8).expect("lightning");
+            }
+            host.step(
+                &mut base.hunt,
+                &base.area,
+                &events,
+                &species_ids,
+                &[w_ref],
+                &[],
+            )
+            .expect("host step");
+            events.clear();
+            let out = client
+                .step(&mut client_herd, &base.terrain, &species_ids)
+                .expect("client step");
+            sounds.extend(out.creature_sounds);
+            strikes.extend(out.lightning);
+        }
+        assert_eq!(sounds.len(), 1, "the host's creature sound arrives once");
+        assert_eq!(sounds[0].sound, 2);
+        assert_eq!(strikes.len(), 1);
+        let evs = crate::world_fx::puppet_sound_events(&sounds, &client_herd);
+        assert_eq!(evs.len(), 1, "the puppet of the sounding creature exists");
+        let (pos, d) = crate::world_fx::strike_for(&strikes[0], [lx, y, lz]);
+        assert!((d - 100.0).abs() < 1.0, "{pos:?} {d}");
     }
 
     /// A hunter and a host that never pick a loadout get the lobby's weapons by default. Without it the

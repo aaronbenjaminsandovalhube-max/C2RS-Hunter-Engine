@@ -910,6 +910,20 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         "the call is heard"
     );
 
+    // Lightning the host's scripts strike reaches the client.
+    session.share_lightning(1000.0, 2000.0);
+    let mut strikes = 0;
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        strikes += client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step")
+            .lightning
+            .len();
+    }
+    assert_eq!(strikes, 1, "the client sees the host's strike");
+
     // Supply drops: the client's call reaches the host's feed; the host's own
     // bag is collected by standing at it.
     let (bx, bz) = (base.hunt.player.x, base.hunt.player.z);

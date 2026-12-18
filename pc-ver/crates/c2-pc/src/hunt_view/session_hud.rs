@@ -39,6 +39,15 @@ fn feed_color(kind: FeedKind) -> [f32; 4] {
 }
 
 impl HuntView {
+    /// A hosted hunt's lightning (shared-frame strikes) goes on to the clients.
+    pub(super) fn share_strikes(&mut self, strikes: &[[f64; 2]]) {
+        if let Some(obs) = self.observer.as_mut() {
+            for s in strikes {
+                obs.share_lightning(s[0], s[1]);
+            }
+        }
+    }
+
     /// Turns what the session reported into feed lines and the results.
     pub(super) fn pump_session_events(&mut self, dt: f32) {
         self.mp_hud.feed.tick(dt);

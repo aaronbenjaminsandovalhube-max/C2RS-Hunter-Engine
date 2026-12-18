@@ -149,6 +149,9 @@ impl HuntView {
     /// hunt's audio, the rain's loop, the ambience, and the camera on a
     /// followed creature. `paused`: the settings are over the hunt.
     pub(super) fn look_update(&mut self, paused: bool) {
+        let _struck = crate::look::with(|l| std::mem::take(&mut l.struck));
+        #[cfg(feature = "multiplayer")]
+        self.share_strikes(&_struck);
         let (sounds, thunder, rain, ambience, rain_sound, thunder_sound, follow) =
             crate::look::with(|l| {
                 (

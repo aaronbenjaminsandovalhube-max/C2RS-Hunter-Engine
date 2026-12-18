@@ -19,6 +19,7 @@ pub mod rig;
 pub mod sim;
 pub mod stats;
 pub mod synthetic;
+pub mod world_fx;
 
 pub use hnet;
 pub use hnet_mods;

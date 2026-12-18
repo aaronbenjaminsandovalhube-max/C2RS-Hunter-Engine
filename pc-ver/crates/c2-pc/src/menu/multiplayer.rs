@@ -238,7 +238,8 @@ impl Menu {
                 mod_index: BASE_GAME_MOD,
                 species: Some(SpeciesClips {
                     clips,
-                    sounds: SoundMode::Derived,
+                    // The host sends every creature sound (clients derive none).
+                    sounds: SoundMode::Explicit,
                 }),
             });
         }

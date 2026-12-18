@@ -257,6 +257,7 @@ impl ObserverSession {
                 }
                 let evs = hunter.last_output().session_events();
                 self.hear_calls(&evs);
+                self.hear_world(hunt);
                 self.session_events.extend(evs);
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
@@ -426,6 +427,39 @@ impl ObserverSession {
         match &mut self.inner {
             SessionInner::Host(host) => host.end_hunt(),
             _ => Ok(()),
+        }
+    }
+
+    /// Tells the clients of lightning at (`x`, `z`) in the shared frame (a host only).
+    pub fn share_lightning(&mut self, x: f64, z: f64) {
+        if let SessionInner::Host(host) = &mut self.inner {
+            let _ = host.adapter_mut().send_lightning(x, z, 1.0);
+        }
+    }
+
+    /// What a client hears of the host's world this step: its creatures'
+    /// sounds at the puppets, and lightning as a bolt and thunder by distance.
+    fn hear_world(&mut self, hunt: &Hunt) {
+        let SessionInner::Hunter(h) = &self.inner else {
+            return;
+        };
+        let out = h.last_output();
+        self.pending_events
+            .extend(c2_multiplayer::world_fx::puppet_sound_events(
+                &out.creature_sounds,
+                &hunt.herd,
+            ));
+        let p = &hunt.player;
+        for l in &out.lightning {
+            let (at, distance) = c2_multiplayer::world_fx::strike_for(l, [p.x, p.y, p.z]);
+            crate::look::with(|look| {
+                if look.bolts.len() < 16 {
+                    look.bolts.push(at);
+                }
+                if look.thunder.len() < 16 {
+                    look.thunder.push(distance);
+                }
+            });
         }
     }
 

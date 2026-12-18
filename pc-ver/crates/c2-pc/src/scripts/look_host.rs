@@ -234,6 +234,9 @@ pub(super) fn strike(s: Strike) {
         if l.bolts.len() < FRAME_BOLTS {
             l.bolts.push([x, z]);
         }
+        if l.struck.len() < FRAME_BOLTS {
+            l.struck.push([s.x, s.z]);
+        }
     });
 }
 

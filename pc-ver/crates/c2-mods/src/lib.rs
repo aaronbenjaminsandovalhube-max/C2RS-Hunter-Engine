@@ -38,6 +38,7 @@ pub mod res_merge;
 pub mod resolve;
 pub mod resource_check;
 pub mod rules;
+pub mod script_mod;
 pub mod skin_pictures;
 pub mod species;
 pub mod standalone;

@@ -575,32 +575,21 @@ fn has_addons(a: &Args, game: &Path) -> bool {
         })
 }
 
-fn is_script_mod_dir(dir: &Path) -> bool {
-    dir.join("mod.json").is_file() || dir.join("main.lua").is_file()
-}
-
-fn dir_has_script_mods(dir: &Path) -> bool {
-    if is_script_mod_dir(dir) {
-        return true;
-    }
-    let Ok(entries) = std::fs::read_dir(dir.join("scripts")) else {
-        return false;
-    };
-    entries.flatten().any(|e| {
-        let p = e.path();
-        (p.is_dir() && is_script_mod_dir(&p))
-            || (p.is_file()
-                && p.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("lua")))
-    })
-}
-
 fn refuse_script_mods(dir: &Path) -> Result<()> {
-    if dir_has_script_mods(dir) {
-        bail!(
-            "{} contains script mods, which are not supported on 3DS or Wii U",
-            dir.display()
-        );
+    if let Some(why) = c2_mods::script_mod::refusal(dir) {
+        bail!("{why}");
+    }
+    Ok(())
+}
+
+/// Refuses the games (base, overlays and the recipe's own overlays) and each
+/// mod folder or `.zip` a recipe's mods were found in.
+fn refuse_recipe_script_mods(bases: &[PathBuf], found: &[c2_mods::recipe::Located]) -> Result<()> {
+    for dir in bases
+        .iter()
+        .chain(found.iter().filter_map(|l| l.root.as_ref()))
+    {
+        refuse_script_mods(dir)?;
     }
     Ok(())
 }
@@ -669,14 +658,9 @@ fn recipe_pack(
     report: bool,
 ) -> Result<c2_mods::Pack> {
     let game = bases;
-    let vanilla = c2_mods::vanilla(game)?;
     let found = c2_mods::recipe::locate(recipe, &a.mods_dirs);
-    for dir in bases
-        .iter()
-        .chain(found.iter().filter_map(|l| l.root.as_ref()))
-    {
-        refuse_script_mods(dir)?;
-    }
+    refuse_recipe_script_mods(bases, &found)?;
+    let vanilla = c2_mods::vanilla(game)?;
     for l in found.iter().filter(|l| !l.complete()) {
         eprintln!(
             "mod '{}': {} missing, {} different — get it from {}",
@@ -2205,6 +2189,57 @@ mod tests {
         };
         assert!(err.to_string().contains("script mods"), "{err}");
 
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn script_mod_zips_are_refused() -> Result<()> {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("c2-cook-script-zip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let make = |name: &str, entries: &[&str]| -> Result<PathBuf> {
+            let p = root.join(name);
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&p)?);
+            for e in entries {
+                w.start_file(*e, zip::write::SimpleFileOptions::default())?;
+                w.write_all(b"x")?;
+            }
+            w.finish()?;
+            Ok(p)
+        };
+        let bad = make("bad.zip", &["HUNTDAT/_RES.TXT", "scripts/x.lua"])?;
+        let clean = make("clean.zip", &["HUNTDAT/_RES.TXT"])?;
+        assert!(refuse_script_mods(&bad).is_err());
+        assert!(refuse_script_mods(&clean).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn recipe_script_mods_and_overlays_are_refused() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("c2-cook-script-rcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let clean = root.join("clean/HUNTDAT");
+        let scripted = root.join("scripted");
+        std::fs::create_dir_all(&clean)?;
+        std::fs::create_dir_all(&scripted)?;
+        std::fs::write(scripted.join("main.lua"), "-- lua")?;
+        let located = |dir: &Path| c2_mods::recipe::Located {
+            id: "m".into(),
+            root: Some(dir.to_path_buf()),
+            ..Default::default()
+        };
+        let base = vec![root.join("clean")];
+        // A mod found under `--mods`, and a recipe overlay among the bases.
+        assert!(refuse_recipe_script_mods(&base, &[located(&root.join("clean"))]).is_ok());
+        let Err(err) = refuse_recipe_script_mods(&base, &[located(&scripted)]) else {
+            panic!("a script mod found for the recipe must be refused");
+        };
+        assert!(err.to_string().contains("script mods"), "{err}");
+        let with_overlay = vec![root.join("clean"), scripted];
+        assert!(refuse_recipe_script_mods(&with_overlay, &[]).is_err());
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

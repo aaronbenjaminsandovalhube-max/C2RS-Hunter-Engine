@@ -76,27 +76,6 @@ pub fn play_args(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-fn is_script_mod_dir(dir: &Path) -> bool {
-    dir.join("mod.json").is_file() || dir.join("main.lua").is_file()
-}
-
-/// Whether `dir` is a script mod or contains script mods (`scripts/`).
-pub fn dir_has_script_mods(dir: &Path) -> bool {
-    if is_script_mod_dir(dir) {
-        return true;
-    }
-    let Ok(entries) = std::fs::read_dir(dir.join("scripts")) else {
-        return false;
-    };
-    entries.flatten().any(|e| {
-        let p = e.path();
-        (p.is_dir() && is_script_mod_dir(&p))
-            || (p.is_file()
-                && p.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("lua")))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,26 +177,5 @@ mod tests {
         let t = Temp::new("scripts-none");
         assert!(list(&t.0.join("scripts")).is_empty());
         assert!(play_args(&t.0.join("scripts")).is_empty());
-    }
-
-    #[test]
-    fn dir_has_script_mods_detects_direct_and_nested_scripts() {
-        let t = Temp::new("scripts-detect");
-        let plain = t.0.join("plain");
-        let direct = t.0.join("direct");
-        let nested = t.0.join("nested");
-        let loose_lua = t.0.join("loose-lua");
-        std::fs::create_dir_all(&plain).unwrap();
-        std::fs::create_dir_all(&direct).unwrap();
-        std::fs::create_dir_all(nested.join("scripts/mod-a")).unwrap();
-        std::fs::create_dir_all(loose_lua.join("scripts")).unwrap();
-        std::fs::write(direct.join("main.lua"), "").unwrap();
-        std::fs::write(nested.join("scripts/mod-a/mod.json"), "{}").unwrap();
-        std::fs::write(loose_lua.join("scripts/init.lua"), "").unwrap();
-
-        assert!(!dir_has_script_mods(&plain));
-        assert!(dir_has_script_mods(&direct));
-        assert!(dir_has_script_mods(&nested));
-        assert!(dir_has_script_mods(&loose_lua));
     }
 }

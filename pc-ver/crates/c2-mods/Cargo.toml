@@ -23,9 +23,9 @@ toml_edit.workspace = true
 sha2.workspace = true
 png.workspace = true
 tracing.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
-zip.workspace = true
 # The Wii U's install and hunt setup, tested over combined games
 # (tests/wiiu_weapon_menu.rs); `libm` is for its sources.
 c2-core = { workspace = true, features = ["portable-load"] }

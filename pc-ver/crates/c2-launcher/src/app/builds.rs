@@ -3,14 +3,7 @@ use super::*;
 
 impl Launcher {
     pub(super) fn console_script_mod_blocker(&self) -> Option<String> {
-        let check = |dir: &std::path::Path| {
-            crate::scripts::dir_has_script_mods(dir).then(|| {
-                format!(
-                    "{} contains script mods, which are not supported on 3DS or Wii U",
-                    dir.display()
-                )
-            })
-        };
+        let check = |dir: &std::path::Path| c2_mods::script_mod::refusal(dir);
         if let Some(r) = self.active_recipe() {
             return self
                 .recipe_game_with_overlays(r)

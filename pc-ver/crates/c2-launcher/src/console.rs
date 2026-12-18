@@ -29,11 +29,8 @@ impl RecipeInput {
         let source = c2_mods::recipe::Recipe::load(&recipe.path).map_err(|e| e.to_string())?;
         let base = games.first().ok_or("Set the instance's base game first.")?;
         for dir in games.iter().chain(recipe.folders.values()) {
-            if crate::scripts::dir_has_script_mods(dir) {
-                return Err(format!(
-                    "{} contains script mods, which are not supported on 3DS or Wii U.",
-                    dir.display()
-                ));
+            if let Some(why) = c2_mods::script_mod::refusal(dir) {
+                return Err(why);
             }
         }
         let overlays: Vec<String> = games

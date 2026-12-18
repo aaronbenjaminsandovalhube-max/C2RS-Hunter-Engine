@@ -11295,3 +11295,37 @@ The launcher asks once where the player's own copies of the four base games are 
 ## Product name: C2RS Hunter Engine
 
 The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is short: launcher and game window titles, the in-game menu title, the 3DS CIA title ("C2RS (homebrew) - name"), the Wii U package author, the OpenXR application name, the Steam Deck desktop entry and the README H1. "Carnivores 2" stays only in descriptive text, such as the site headline and page-title suffix ("Carnivores 2, rebuilt in Rust to expand what was originally capable"). Third-party game and mod titles, and the base game's name in code, data and recipes, are unchanged. The Android label (`c2rs`) and the site title ("C2RS Hunter Engine") already used this name. An existing Steam Deck install keeps its old desktop entry until the installer is run again, and a non-Steam shortcut already added to Steam keeps its old title.
+
+## 2026-12-18 — Script-mod refusal is one shared rule in c2-mods
+
+- **Decision.** The 3DS and Wii U builders refuse script-mod instances (the 2026-12-12 "Script mods (Lua)"
+  entry said they should). The rule is `c2_mods::script_mod` (`script_mod_reason`, `refusal`): a folder or
+  `.zip` is a script mod when its root, or the one folder it is wrapped in, has `main.lua` or `mod.json`, or a
+  `scripts/` folder with a `.lua` file or a folder holding `main.lua` or `mod.json`. The launcher
+  (`console_script_mod_blocker`, `RecipeInput::new`) and `c2-cook` call it; the two earlier copies are removed.
+- **Covered.** `.zip` mods are checked by archive entry names. `c2-cook --recipe` refuses the game, the
+  recipe's own overlays and each mod folder or `.zip` found under `--mods`, before any pack work. The launcher's
+  global `scripts/` folder does not block a build; consoles never run it. Per-instance scripts (SCRIPTS-SCAN)
+  must call the same function.
+- **Tests.** Synthetic folders, zips and recipe-found roots written at test time (`c2-mods`, `c2-cook`).
+
+## 2026-12-18 — glTF models: converted to `.CAR`, `.glb` with embedded PNG only
+
+- **Decision.** glTF is converted into the existing `.CAR` model type (`c2_formats::car::Car`), as the mobile
+  import already does (`mobile.rs`, `car_from`). The renderer, cooker and consoles take the result unchanged.
+- **Subset.** Binary `.glb` only, with embedded buffers and a PNG base-colour texture; triangles;
+  `POSITION`, `TEXCOORD_0` and indices. External `.gltf`, JPEG, KTX2/Basis, Draco and meshopt are refused with
+  a clear error. Z is flipped on conversion (glTF is right-handed, +Y up), with a test pinning handedness.
+- **Where.** A std-only `gltf` feature on `c2-formats`, so the 3DS build of `c2-formats` stays `no_std`. The
+  cooker parses glTF on the PC; consoles never see it.
+- **Reader.** A small own reader on the existing `serde_json` and `png` dependencies. The `gltf` crate is not
+  added.
+
+### Proposed, not confirmed by the owner
+
+- **HD textures scope:** model skins only, native size up to 1024x1024, on PC, Android and VR; terrain and
+  object skins keep their sizes; consoles downscale at cook time.
+- **CC0 hunter figure:** not vendored. It is read from a player-supplied folder; tests use a synthetic figure
+  until vendoring is approved.
+- **Animations:** baked into `Car` frames under the cooker's `anim_kb` cap; revisit after the hunter figure
+  with vertex counts measured locally.

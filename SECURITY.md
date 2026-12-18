@@ -101,6 +101,12 @@ transactional installs, parser bounds, VR unsafe-block invariants — is
 documented in [docs/SECURITY-HARDENING.md](docs/SECURITY-HARDENING.md),
 along with the audits that remain open.
 
+## Dependency pins
+
+- `zip` is pinned to `=9.9.0` in `pc-ver/Cargo.toml`, the version `Cargo.lock` resolves. It reads untrusted
+  archives, so it changes only deliberately.
+- `serde_json` is declared once, as `1`, in `[workspace.dependencies]`; crates use `workspace = true`.
+
 ## Acknowledgements
 
 With your permission, reporters are credited in the release notes for

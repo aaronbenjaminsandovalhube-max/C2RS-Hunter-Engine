@@ -124,18 +124,46 @@ pub trait Backend: Send + Sync {
     }
 }
 
+/// `p` with `/` separators.
+#[cfg(feature = "std")]
+fn slash(p: &Path) -> String {
+    p.components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// A directory on disk, indexed once.
 #[cfg(feature = "std")]
 pub struct DirBackend {
     root: PathBuf,
     files: Vec<String>,
+    skipped: Vec<String>,
 }
 
 #[cfg(feature = "std")]
 impl DirBackend {
     /// Indexes `root` recursively. Unreadable entries are skipped.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, VfsError> {
-        let root = root.into();
+        Self::index(root.into(), false)
+    }
+
+    /// [`DirBackend::new`] for an unpacked mod: a link whose target is
+    /// outside `root` (or missing) is not indexed, and a link to a folder is
+    /// not followed; each is listed in [`DirBackend::skipped`]. Links to files
+    /// inside `root` work as plain files.
+    pub fn new_confined(root: impl Into<PathBuf>) -> Result<Self, VfsError> {
+        Self::index(root.into(), true)
+    }
+
+    /// Paths (relative, `/`-separated) left out by [`DirBackend::new_confined`].
+    pub fn skipped(&self) -> &[String] {
+        &self.skipped
+    }
+
+    fn index(root: PathBuf, confined: bool) -> Result<Self, VfsError> {
+        let inside = confined.then(|| root.canonicalize().unwrap_or_else(|_| root.clone()));
+        let mut skipped = Vec::new();
         let mut files = Vec::new();
         let mut stack = vec![PathBuf::new()];
         while let Some(rel) = stack.pop() {
@@ -147,20 +175,34 @@ impl DirBackend {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 let r = rel.join(&name);
+                if let Some(inside) = &inside {
+                    if e.file_type().is_ok_and(|t| t.is_symlink()) {
+                        let ok = e
+                            .path()
+                            .canonicalize()
+                            .ok()
+                            .filter(|t| t.starts_with(inside));
+                        if ok.as_ref().is_none_or(|t| t.is_dir()) {
+                            if ok.is_none() {
+                                skipped.push(slash(&r));
+                            }
+                            continue;
+                        }
+                    }
+                }
                 match e.file_type() {
                     Ok(t) if t.is_dir() => stack.push(r),
-                    Ok(_) => files.push(
-                        r.components()
-                            .map(|c| c.as_os_str().to_string_lossy())
-                            .collect::<Vec<_>>()
-                            .join("/"),
-                    ),
+                    Ok(_) => files.push(slash(&r)),
                     Err(_) => {}
                 }
             }
         }
         files.sort();
-        Ok(Self { root, files })
+        Ok(Self {
+            root,
+            files,
+            skipped,
+        })
     }
 
     pub fn root(&self) -> &Path {

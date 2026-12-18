@@ -171,8 +171,14 @@ fn in_mee_folder(file: &Path, dir: &Path) -> bool {
 /// the Modder's Edition's or the original's, and Ice Age's or Carnivores
 /// 2's (`ice`: the base is Ice Age) where both are given.
 fn gather(dir: &Path, dialect: bool, ice: bool, notes: &mut Vec<String>, out: &mut Vec<PathBuf>) {
-    let mut walk = Walk::default();
+    let mut walk = Walk::confined(dir);
     gather_in(&mut walk, dir, dialect, ice, notes, out);
+    for p in &walk.escaped {
+        notes.push(format!(
+            "skipped `{}`: a link to something outside the mod folder",
+            p.display()
+        ));
+    }
     if walk.cut_short {
         notes.push(format!(
             "`{}` holds too many folders: not all were read",
@@ -219,7 +225,9 @@ fn gather_entries(
         && subs.iter().any(|p| for_plus(&lower_name(p)));
     for p in entries {
         if !p.is_dir() {
-            out.push(p.clone());
+            if walk.allows(p) {
+                out.push(p.clone());
+            }
             continue;
         }
         let name = lower_name(p);

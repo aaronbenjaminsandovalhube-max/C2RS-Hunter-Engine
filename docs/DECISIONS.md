@@ -11355,3 +11355,17 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
   `gauges::TOUCH_LIFT` (0.05 of the height). The rounds now sit in that corner, and the lower edge of the
   compass overlapped them. The desktop game's position and the wind indicator are unchanged.
 - **Where.** `Gauges::draw` takes the lift; `HuntView::draw_world` passes it when `touch.on`.
+
+## 2026-12-18 - Android launcher: Advanced panels, Balance page, secret animals in the Variant manager
+
+- **Advanced tab on the phone.** Shows base game parts, mobile card layout, times of day, locked settings, scuba
+  gear and weapon restrictions. It has no Settings switch on the phone (`settings::has_advanced_switch`). The other
+  panels stay PC-only: spawn rules, hands, predation, behaviour, flee, hunt, world, ecosystem, DHC OS and missions.
+- **Balance tab on the phone.** Shows the balance editor in phone form: stacked item cards, number fields that a drag
+  or a tap changes (touch height), visible hints in place of hover text, and the PC-or-phone rules choice.
+- **Balance reaches the phone's game.** `balance_args` writes the editor's edits to `balance.toml`; the Android
+  package copies it to `files/`, and `c2-android` passes `--balance` to `c2-pc play`, which builds the pack with
+  the prices and scores applied. Checked in code only; a hardware check is listed in `todo/testingrequired`.
+- **Secret animals and "not in the hunt menu" moved to the Variant manager.** Both are set per dinosaur there, and
+  the `[settings.rules]` data is unchanged.
+- **Hints on the phone.** Locked settings and scuba gear show their hint as text under the control, not on hover.

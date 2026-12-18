@@ -13,6 +13,7 @@ mod issues;
 mod legacy;
 mod needs;
 mod picker;
+mod spawn;
 mod tree;
 mod tree_ui;
 
@@ -211,9 +212,14 @@ pub(super) fn ui(
                 list.iter().filter(|i| i.needs_decision()).count(),
             );
             let view = &mut state.manager.view;
+            let mut rules = r.settings.rules.clone();
+            let areas: Vec<String> = rv.maps.iter().map(|m| m.1.clone()).collect();
             review::with_ctx(r, rv, &mut state.review, |ctx| {
-                tree_ui::sources_ui(ui, view, &sources, ctx, rv, &mut acts);
+                tree_ui::sources_ui(ui, view, &sources, ctx, rv, &mut rules, &areas, &mut acts);
             });
+            if rules != r.settings.rules {
+                r.settings.rules = rules;
+            }
             if let Some(add) = view.add.as_mut() {
                 match tree_ui::add_window(ui.ctx(), add, &sources, &list, &names, Some(rv)) {
                     tree_ui::Add::Stay => {}

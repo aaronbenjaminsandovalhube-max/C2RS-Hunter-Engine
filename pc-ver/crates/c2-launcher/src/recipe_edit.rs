@@ -527,55 +527,84 @@ impl Editor {
     /// Behavior and AI" (`predation`, `behavior`), the custom flee limits (`flee`), the
     /// hardcore hunt ruleset (`hunt`), the map editor for world zones
     /// (`world`), the spawn ecosystem (`ecosystem`), the DHC OS terminal's
-    /// rules (`dhc`) and the mission editor (`missions`), a panel each.
-    pub fn advanced_ui(&mut self, ui: &mut egui::Ui, handle: &mut crate::jobs::Handle) {
+    /// rules (`dhc`) and the mission editor (`missions`), a panel each. The
+    /// phone shows only the panels `advanced_panels` lists for it.
+    pub fn advanced_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        handle: &mut crate::jobs::Handle,
+        mode: crate::Mode,
+    ) {
         use crate::app::panel;
         let game = self.draft.game_dirs();
         let (r, extras, folders) = (&mut self.recipe, &mut self.extras, &self.draft.folders);
-        if game.is_empty() {
-            ui.label(
-                RichText::new("Choose the base game first (Base game page).").color(theme::red()),
-            );
-        } else {
-            panel(ui, |ui| extras.base_parts_ui(ui, r, &game, folders));
+        for (i, p) in advanced_panels(mode).iter().enumerate() {
+            if i > 0 {
+                ui.add_space(6.0);
+            }
+            match p {
+                AdvancedPanel::BaseParts if game.is_empty() => {
+                    ui.label(
+                        RichText::new("Choose the base game first (Base game page).")
+                            .color(theme::red()),
+                    );
+                }
+                AdvancedPanel::BaseParts => {
+                    panel(ui, |ui| extras.base_parts_ui(ui, r, &game, folders));
+                }
+                AdvancedPanel::MobileLayout => panel(ui, |ui| {
+                    ui.checkbox(
+                        &mut r.settings.mobile_card_layout,
+                        "Mobile card layout: six maps, dinosaurs or weapons per page",
+                    );
+                    ui.label("perfect for the modded dinosaurs that includes dinosaur summaries in the artwork png's!");
+                    ui.small(crate::touch::MOBILE_LAYOUT_NOTE.get());
+                }),
+                AdvancedPanel::Times => {
+                    panel(ui, |ui| rules::times_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Locks => {
+                    panel(ui, |ui| rules::locks_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Gear => {
+                    panel(ui, |ui| rules::gear_ui(ui, &mut r.settings.rules));
+                }
+                AdvancedPanel::Spawn => {
+                    panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Weapons => {
+                    panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
+                }
+                #[cfg(feature = "hands-editor")]
+                AdvancedPanel::Hands => {
+                    panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Predation => {
+                    panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Behavior => {
+                    panel(ui, |ui| extras.behavior_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Flee => {
+                    panel(ui, |ui| extras.flee_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Hunt => {
+                    panel(ui, |ui| extras.hunt_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::World => {
+                    panel(ui, |ui| extras.world_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Ecosystem => {
+                    panel(ui, |ui| extras.ecosystem_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Dhc => {
+                    panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
+                }
+                AdvancedPanel::Missions => {
+                    panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
+                }
+            }
         }
-        ui.add_space(6.0);
-        panel(ui, |ui| {
-            ui.checkbox(
-                &mut r.settings.mobile_card_layout,
-                "Mobile card layout: six maps, dinosaurs or weapons per page",
-            );
-            ui.label("perfect for the modded dinosaurs that includes dinosaur summaries in the artwork png's!");
-            ui.small(crate::touch::MOBILE_LAYOUT_NOTE.get());
-        });
-        for section in [rules::times_ui, rules::locks_ui, rules::gear_ui] {
-            ui.add_space(6.0);
-            panel(ui, |ui| section(ui, &mut r.settings.rules));
-        }
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.spawn_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.weapons_ui(ui, r, &game, folders, handle));
-        #[cfg(feature = "hands-editor")]
-        ui.add_space(6.0);
-        #[cfg(feature = "hands-editor")]
-        panel(ui, |ui| extras.hands_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.predation_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.behavior_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.flee_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.hunt_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.world_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.ecosystem_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.dhc_ui(ui, r, &game, folders, handle));
-        ui.add_space(6.0);
-        panel(ui, |ui| extras.missions_ui(ui, r, &game, folders, handle));
     }
 
     /// Whether the weapon hands editor was asked for (from the Advanced
@@ -634,9 +663,84 @@ impl Editor {
     }
 }
 
+/// A panel of the Advanced page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AdvancedPanel {
+    BaseParts,
+    MobileLayout,
+    Times,
+    Locks,
+    Gear,
+    Spawn,
+    Weapons,
+    #[cfg(feature = "hands-editor")]
+    Hands,
+    Predation,
+    Behavior,
+    Flee,
+    Hunt,
+    World,
+    Ecosystem,
+    Dhc,
+    Missions,
+}
+
+/// The Advanced page's panels in `mode`, in page order. The phone keeps the
+/// ones that fit a narrow touch screen; the wide tables and map editors stay
+/// on the PC.
+pub(crate) fn advanced_panels(mode: crate::Mode) -> Vec<AdvancedPanel> {
+    use AdvancedPanel::*;
+    if mode == crate::Mode::Phone {
+        return vec![BaseParts, MobileLayout, Times, Locks, Gear, Weapons];
+    }
+    vec![
+        BaseParts,
+        MobileLayout,
+        Times,
+        Locks,
+        Gear,
+        Spawn,
+        Weapons,
+        #[cfg(feature = "hands-editor")]
+        Hands,
+        Predation,
+        Behavior,
+        Flee,
+        Hunt,
+        World,
+        Ecosystem,
+        Dhc,
+        Missions,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_advanced_page_lists_only_its_panels() {
+        use AdvancedPanel::*;
+        assert_eq!(
+            advanced_panels(crate::Mode::Phone),
+            [BaseParts, MobileLayout, Times, Locks, Gear, Weapons]
+        );
+    }
+
+    #[test]
+    fn the_pc_advanced_page_keeps_every_panel_in_order() {
+        let pc = advanced_panels(crate::Mode::Full);
+        assert_eq!(
+            pc.len(),
+            if cfg!(feature = "hands-editor") {
+                16
+            } else {
+                15
+            }
+        );
+        assert_eq!(pc[5], AdvancedPanel::Spawn);
+        assert_eq!(pc.last(), Some(&AdvancedPanel::Missions));
+    }
 
     fn entry(id: &str) -> RecipeMod {
         RecipeMod {

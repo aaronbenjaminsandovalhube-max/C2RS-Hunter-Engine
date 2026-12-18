@@ -5,10 +5,12 @@
 //! identity, Field Guide secrecy, Move) sit under each dinosaur's
 //! Advanced section.
 
+use c2_mods::rules::Rules;
 use c2_mods::species::review::Review;
 use eframe::egui::{self, RichText};
 
 use super::picker::Choice;
+use super::spawn;
 use super::tree::{self, Dino, Filter, Pick, Source, Status};
 use crate::recipe_edit::instance::variants::review::{self, Act, Ctx};
 use crate::theme;
@@ -73,6 +75,8 @@ pub(super) fn sources_ui(
     sources: &[Source],
     ctx: &Ctx<'_>,
     review: &Review,
+    rules: &mut Rules,
+    areas: &[String],
     acts: &mut Vec<Act>,
 ) {
     let needle = v.search.trim().to_lowercase();
@@ -98,7 +102,16 @@ pub(super) fn sources_ui(
             .default_open(open)
             .show(ui, |ui| {
                 for d in shown {
-                    dino_ui(ui, v, src, d, ctx, review, open && !needle.is_empty(), acts);
+                    dino_ui(
+                        ui,
+                        v,
+                        src,
+                        d,
+                        (ctx, review),
+                        (&mut *rules, areas),
+                        open && !needle.is_empty(),
+                        acts,
+                    );
                 }
             });
     }
@@ -113,8 +126,8 @@ fn dino_ui(
     v: &mut View,
     src: &Source,
     d: &Dino,
-    ctx: &Ctx<'_>,
-    review: &Review,
+    (ctx, review): (&Ctx<'_>, &Review),
+    (rules, areas): (&mut Rules, &[String]),
     searching: bool,
     acts: &mut Vec<Act>,
 ) {
@@ -174,6 +187,13 @@ fn dino_ui(
                 review::always_ui(ui, ctx.s, &d.species, acts);
                 review::same_color_ui(ui, ctx.s, &d.species, acts);
             });
+            let mut names: Vec<String> = Vec::new();
+            for sp in d.species.iter().filter_map(species) {
+                if !names.contains(&sp.name) {
+                    names.push(sp.name.clone());
+                }
+            }
+            spawn::ui(ui, rules, &names, areas);
             for sp in d.species.iter().filter_map(species) {
                 review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
             }

@@ -1,20 +1,19 @@
 //! The recipe editor's Advanced page, instance rules
 //! (`[settings.rules]`, `c2_mods::rules`): the times of day offered,
 //! settings fixed by the instance (and hidden from the in-game settings),
-//! and spawn rules: at most so many picked animals per area, extra
-//! unpicked animals on chosen areas, and animals kept off the hunt menu;
-//! and extra equipment (scuba gear). Nothing set: the game is as it was.
+//! and the picked animals allowed per area (secret animals and animals kept
+//! off the hunt menu are the Variant manager's); and extra equipment (scuba gear). Nothing set: the game is as it was.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use c2_formats::rules::{Lock, TIMES};
 use c2_mods::recipe::Recipe;
-use c2_mods::rules::{AreaRule, LockValue, Rules, SecretRule};
+use c2_mods::rules::{AreaRule, LockValue, Rules};
 use eframe::egui::{self, RichText};
 
 use super::instance::Extras;
-use crate::app::help;
+use crate::app::{help, hover_or_note};
 use crate::theme;
 
 /// Each lockable setting's name in the launcher, its hint, and the value
@@ -143,7 +142,15 @@ pub(super) fn locks_ui(ui: &mut egui::Ui, r: &mut Rules) {
                 match r.locks.field(lock) {
                     LockValue::Switch(v) => {
                         let mut locked = v.is_some();
-                        if ui.checkbox(&mut locked, name).on_hover_text(hint).changed() {
+                        let changed = ui
+                            .vertical(|ui| {
+                                let c = ui.checkbox(&mut locked, name);
+                                let changed = c.changed();
+                                hover_or_note(ui, c, hint);
+                                changed
+                            })
+                            .inner;
+                        if changed {
                             *v = locked.then_some(start != 0);
                         }
                         if let Some(b) = v {
@@ -157,7 +164,15 @@ pub(super) fn locks_ui(ui: &mut egui::Ui, r: &mut Rules) {
                     }
                     LockValue::Number(v) => {
                         let mut locked = v.is_some();
-                        if ui.checkbox(&mut locked, name).on_hover_text(hint).changed() {
+                        let changed = ui
+                            .vertical(|ui| {
+                                let c = ui.checkbox(&mut locked, name);
+                                let changed = c.changed();
+                                hover_or_note(ui, c, hint);
+                                changed
+                            })
+                            .inner;
+                        if changed {
                             *v = locked.then_some(start);
                         }
                         if let Some(n) = v {
@@ -190,9 +205,12 @@ pub(super) fn gear_ui(ui: &mut egui::Ui, r: &mut Rules) {
         "Equipment that is not in the original game, offered on the hunt menu's gear list. \
          PC and Android; Play Vanilla leaves it out.",
     );
-    ui.checkbox(&mut r.scuba_gear, "Scuba gear").on_hover_text(
+    let c = ui.checkbox(&mut r.scuba_gear, "Scuba gear");
+    hover_or_note(
+        ui,
+        c,
         "30 points: dive and swim faster, see twice as far under water, and an oxygen \
-             tank that makes drowning take twice as long. Kills score 15% less.",
+         tank that makes drowning take twice as long. Kills score 15% less.",
     );
 }
 
@@ -220,23 +238,16 @@ impl Extras {
         ui.label(RichText::new("Spawn rules").color(theme::sand()).strong());
         help(
             ui,
-            "Secret animals are ones the player never picked that still roam the map. Add some \
-             per area, cap the picked animals per area, and keep animals off the hunt menu: \
-             for a hardcore instance, leave only herbivores to pick and give each area its own \
-             carnivores to track down.",
+            "Cap the picked animals per area. Secret animals and animals kept off the hunt menu \
+             are set per dinosaur in the Variant manager (Add-ons page).",
         );
         let Some(values) = self.read_values(ui, r, game, folders, handle) else {
             return;
         };
         let areas: Vec<String> = values.areas.iter().map(|a| a.name.clone()).collect();
-        let animals: Vec<String> = values.animals.iter().map(|a| a.name.clone()).collect();
         let rules = &mut r.settings.rules;
         ui.add_space(4.0);
         area_caps_ui(ui, rules, &areas);
-        ui.add_space(6.0);
-        secrets_ui(ui, rules, &areas, &animals);
-        ui.add_space(6.0);
-        hidden_ui(ui, rules, &animals);
     }
 }
 
@@ -287,109 +298,6 @@ fn area_caps_ui(ui: &mut egui::Ui, r: &mut Rules, areas: &[String]) {
                 ui.end_row();
             }
         });
-}
-
-/// Extra unpicked animals: which, how many, on which areas.
-fn secrets_ui(ui: &mut egui::Ui, r: &mut Rules, areas: &[String], animals: &[String]) {
-    ui.label(RichText::new("Secret animals").color(theme::text()));
-    help(
-        ui,
-        "Placed at random, at least 40 cells from the hunter, whatever the player picked, on \
-         top of the game's own secret dinos.",
-    );
-    let mut remove = None;
-    for (k, s) in r.secrets.iter_mut().enumerate() {
-        ui.horizontal_wrapped(|ui| {
-            let names = with_missing(animals, std::slice::from_ref(&s.animal));
-            egui::ComboBox::from_id_salt(("rules-secret-animal", k))
-                .selected_text(s.animal.as_str())
-                .show_ui(ui, |ui| {
-                    for (n, here) in names {
-                        let text = if here {
-                            n.clone()
-                        } else {
-                            format!("{n} (not in this game)")
-                        };
-                        ui.selectable_value(&mut s.animal, n, text);
-                    }
-                });
-            ui.add(
-                egui::DragValue::new(&mut s.count)
-                    .range(1..=32)
-                    .prefix("× "),
-            );
-            let shown = if s.areas.is_empty() {
-                "every area".to_string()
-            } else {
-                s.areas.join(", ")
-            };
-            ui.menu_button(format!("on {shown}"), |ui| {
-                let mut every = s.areas.is_empty();
-                if ui.checkbox(&mut every, "Every area").changed() {
-                    s.areas.clear();
-                    if !every {
-                        s.areas.extend(areas.first().cloned());
-                    }
-                }
-                ui.separator();
-                for (a, here) in with_missing(areas, &s.areas) {
-                    let mut on = s.areas.iter().any(|x| x.eq_ignore_ascii_case(&a));
-                    let text = if here {
-                        a.clone()
-                    } else {
-                        format!("{a} (not in this game)")
-                    };
-                    if ui.checkbox(&mut on, text).changed() {
-                        if on {
-                            s.areas.push(a.clone());
-                        } else {
-                            s.areas.retain(|x| !x.eq_ignore_ascii_case(&a));
-                        }
-                    }
-                }
-            });
-            if ui.small_button("Remove").clicked() {
-                remove = Some(k);
-            }
-        });
-    }
-    if let Some(k) = remove {
-        r.secrets.remove(k);
-    }
-    if !animals.is_empty() && ui.button("Add a secret animal").clicked() {
-        r.secrets.push(SecretRule {
-            animal: animals[0].clone(),
-            count: 1,
-            areas: Vec::new(),
-        });
-    }
-}
-
-/// Animals kept off the hunt menu.
-fn hidden_ui(ui: &mut egui::Ui, r: &mut Rules, animals: &[String]) {
-    ui.label(RichText::new("Not in the hunt menu").color(theme::text()));
-    help(
-        ui,
-        "Ticked animals stay in the game but can't be picked; they only appear as secret \
-         animals.",
-    );
-    ui.horizontal_wrapped(|ui| {
-        for (n, here) in with_missing(animals, &r.hidden) {
-            let mut on = r.hidden.iter().any(|h| h.eq_ignore_ascii_case(&n));
-            let text = if here {
-                RichText::new(&n).color(theme::text())
-            } else {
-                RichText::new(format!("{n} (not in this game)")).color(theme::dim())
-            };
-            if ui.checkbox(&mut on, text).changed() {
-                if on {
-                    r.hidden.push(n.clone());
-                } else {
-                    r.hidden.retain(|h| !h.eq_ignore_ascii_case(&n));
-                }
-            }
-        }
-    });
 }
 
 #[cfg(test)]

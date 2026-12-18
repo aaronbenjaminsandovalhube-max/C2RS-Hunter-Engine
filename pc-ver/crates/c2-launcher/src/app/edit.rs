@@ -156,14 +156,21 @@ impl Launcher {
             }
             Tab::Advanced => {
                 heading(ui, "Advanced");
+                let hide = if super::settings::has_advanced_switch(self.ui.mode) {
+                    " Hide this tab in Settings."
+                } else {
+                    ""
+                };
                 help(
                     ui,
-                    "Fine-tuning for modpack makers: what of the base game is kept, the times \
-                     of day, settings fixed for players, spawn rules and experimental options. \
-                     Nothing set here, the game plays as it was. Hide this tab in Settings.",
+                    &format!(
+                        "Fine-tuning for modpack makers: what of the base game is kept, the times \
+                         of day, settings fixed for players, spawn rules and experimental options. \
+                         Nothing set here, the game plays as it was.{hide}"
+                    ),
                 );
                 if let Some(e) = &mut self.ui.recipe_edit {
-                    e.advanced_ui(ui, &mut self.job);
+                    e.advanced_ui(ui, &mut self.job, self.ui.mode);
                     if e.hands_requested() {
                         self.ui.tab = Tab::Hands;
                     }

@@ -49,7 +49,7 @@ impl Launcher {
             (s == Section::Scripts && !plays)
                 || (s == Section::Consoles && phone)
                 || (s == Section::Multiplayer && !phone)
-                || (s == Section::Advanced && !shows_advanced_tab(mode))
+                || (s == Section::Advanced && !has_advanced_switch(mode))
         };
         if hidden(self.ui.settings_section) {
             self.ui.settings_section = Section::Appearance;
@@ -353,11 +353,16 @@ fn remove_button(ui: &mut egui::Ui) -> bool {
         .clicked()
 }
 
-/// Whether the instance editor can show an Advanced tab in `mode`. The
-/// phone leaves the Advanced page's wide tables to the PC, so its Settings
-/// has no switch for it.
-pub(super) fn shows_advanced_tab(mode: Mode) -> bool {
+/// Whether Settings has the switch for the instance editor's Advanced tab.
+/// The phone always shows the tab (a short page), so it has no switch.
+pub(super) fn has_advanced_switch(mode: Mode) -> bool {
     mode != Mode::Phone
+}
+
+/// Whether the instance editor shows the Advanced tab in `mode`, given the
+/// PC's `show_advanced` switch.
+pub(super) fn shows_advanced_tab(mode: Mode, show_advanced: bool) -> bool {
+    !has_advanced_switch(mode) || show_advanced
 }
 
 /// Whether the instance editor offers the Multiplayer page in `mode`: the
@@ -371,9 +376,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_phone_has_no_advanced_tab_to_switch_on() {
-        assert!(!shows_advanced_tab(Mode::Phone));
-        assert!(shows_advanced_tab(Mode::Full));
+    fn the_phone_always_has_the_advanced_tab_and_no_switch() {
+        assert!(!has_advanced_switch(Mode::Phone));
+        assert!(has_advanced_switch(Mode::Full));
+        assert!(shows_advanced_tab(Mode::Phone, false));
+        assert!(
+            !shows_advanced_tab(Mode::Full, false),
+            "the PC's switch rules"
+        );
+        assert!(shows_advanced_tab(Mode::Full, true));
     }
 
     #[test]

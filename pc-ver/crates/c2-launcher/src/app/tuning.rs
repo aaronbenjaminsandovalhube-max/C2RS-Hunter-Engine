@@ -72,12 +72,14 @@ impl Launcher {
             ("Scores and prices", &mut t.scoring),
             ("Animals' health", &mut t.animals),
         ] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!("{name}:"));
-                ui.add_enabled_ui(have, |ui| {
-                    changed |= ui.radio_value(s, Source::Auto, "Auto (PC)").changed();
-                    changed |= ui.radio_value(s, Source::Pc, "PC").changed();
-                    changed |= ui.radio_value(s, Source::Mobile, "Phone").changed();
+                crate::app::phone_size(ui, |ui| {
+                    ui.add_enabled_ui(have, |ui| {
+                        changed |= ui.radio_value(s, Source::Auto, "Auto (PC)").changed();
+                        changed |= ui.radio_value(s, Source::Pc, "PC").changed();
+                        changed |= ui.radio_value(s, Source::Mobile, "Phone").changed();
+                    });
                 });
             });
         }

@@ -261,6 +261,30 @@ pub(crate) fn help(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).color(theme::dim()));
 }
 
+/// A control's hint: a hover on the PC, and small text beside the control on
+/// the phone, which has no hover.
+pub(crate) fn hover_or_note(ui: &mut egui::Ui, control: egui::Response, text: &str) {
+    if crate::touch::phone() {
+        ui.small(RichText::new(text).color(theme::dim()));
+    } else {
+        control.on_hover_text(text);
+    }
+}
+
+/// Runs `add` with the phone's touch height for its buttons, fields and
+/// checkboxes (`interact_size`); on the PC, as it is.
+pub(crate) fn phone_size<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if crate::touch::phone() {
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = crate::touch::TOUCH;
+            add(ui)
+        })
+        .inner
+    } else {
+        add(ui)
+    }
+}
+
 /// A framed box like the game menus' panels.
 pub(crate) fn panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
@@ -815,12 +839,10 @@ impl Launcher {
                 ui.add_space(12.0);
                 let mut t = vec![(Tab::BaseGame, "Base game"), (Tab::AddOns, "Add-ons")];
                 // The Wii U reads the game's files as they are: no balance yet.
-                // The phone leaves the wide tables (the balance and the
-                // Advanced page's grids) to the PC: their recipes keep them.
-                if !matches!(self.ui.mode, Mode::WiiU | Mode::Phone) {
+                if self.ui.mode != Mode::WiiU {
                     t.push((Tab::Balance, "Balance"));
                 }
-                if self.cfg.show_advanced && settings::shows_advanced_tab(self.ui.mode) {
+                if settings::shows_advanced_tab(self.ui.mode, self.cfg.show_advanced) {
                     t.push((Tab::Advanced, "Advanced"));
                 }
                 t

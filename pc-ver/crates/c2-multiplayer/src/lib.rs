@@ -6,12 +6,14 @@
 
 pub mod discovery;
 pub mod host;
+mod host_figures;
 pub mod hunter;
 pub mod mod_join;
 pub mod observer;
 pub mod puppets;
 pub mod replay;
 pub mod respawn;
+pub mod rig;
 pub mod sim;
 pub mod stats;
 pub mod synthetic;

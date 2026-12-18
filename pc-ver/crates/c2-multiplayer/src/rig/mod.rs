@@ -1,0 +1,294 @@
+//! A runtime skeleton for the hunter model, for drawing remote hunters.
+//!
+//! The mesh is the game's own hunter model, read from the player's install
+//! when the hunt loads; nothing of it is stored here. The skeleton is a
+//! fixed set of humanoid joints placed from the mesh's own proportions, and
+//! the skin (which joints move a vertex, and by how much) is computed from
+//! the mesh at load: each vertex follows the nearest bones, blended near a
+//! joint. Clips are procedural joint angles ([`clips`]), keyed by the shared
+//! figure's clip and time, so every player sees the same pose.
+//!
+//! [`HunterRig::pose_into`] writes the posed vertices in the renderer's
+//! model space, facing `+x` like the characters, ready for `set_pose`.
+
+mod clips;
+mod math;
+
+use c2_formats::model::Mesh;
+use hnet_proto::figure::{FigureClip, FIGURE_LENGTHS};
+
+use self::clips::{Pose, BONES};
+use self::math::Affine;
+
+/// A mesh needs at least this many vertices to be taken for a hunter.
+const MIN_VERTICES: usize = 100;
+/// A standing figure is at least this many times taller than it is wide.
+const MIN_ASPECT: f32 = 1.5;
+/// Distance (in model units, as a share of the height) over which a vertex
+/// between two bones follows both.
+const BLEND: f32 = 0.025;
+
+/// A bone: where it turns, what it hangs from, and the segment that
+/// vertices are assigned to (`a` to `b`, in the rest pose).
+struct Bone {
+    parent: Option<usize>,
+    pivot: [f32; 3],
+    seg: ([f32; 3], [f32; 3]),
+    /// `+1` on the `+x` side, `-1` on the other, `0` on the centre line.
+    side: f32,
+}
+
+/// One vertex's skin: its two nearest bones and the first one's weight.
+#[derive(Clone, Copy)]
+struct Skin {
+    bones: [u8; 2],
+    w: f32,
+}
+
+/// A skinned hunter mesh.
+pub struct HunterRig {
+    rest: Vec<[f32; 3]>,
+    skin: Vec<Skin>,
+    bones: Vec<Bone>,
+    /// Which way the model faces along `z` in the mesh (`+1` or `-1`).
+    forward: f32,
+    /// Hip centre, where the whole body leans from.
+    hip: [f32; 3],
+}
+
+impl HunterRig {
+    /// Builds a rig around `mesh`, or `None` when the mesh is not shaped
+    /// like a standing person (the caller then keeps its fallback marker).
+    pub fn from_mesh(mesh: &Mesh) -> Option<Self> {
+        let rest: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| [v.x, v.y, v.z]).collect();
+        if rest.len() < MIN_VERTICES || rest.iter().flatten().any(|c| !c.is_finite()) {
+            return None;
+        }
+        let (min, max) = bounds(&rest);
+        let height = max[1] - min[1];
+        let width = (max[0] - min[0]).max(max[2] - min[2]);
+        if height <= 0.0 || height < width * MIN_ASPECT {
+            return None;
+        }
+        let zc = body_centre_z(&rest, min[1], height);
+        let forward = facing(&rest, min[1], height, zc);
+        let bones = build_bones(min[1], height, zc);
+        let skin = rest.iter().map(|v| assign(&bones, *v, height)).collect();
+        let hip = [0.0, min[1] + height * 0.42, zc];
+        Some(Self {
+            rest,
+            skin,
+            bones,
+            forward,
+            hip,
+        })
+    }
+
+    /// Number of vertices (the pose has as many).
+    pub fn vertex_count(&self) -> usize {
+        self.rest.len()
+    }
+
+    /// The model's height in the renderer's units (twice the mesh's).
+    pub fn height(&self) -> f32 {
+        let (min, max) = bounds(&self.rest);
+        (max[1] - min[1]) * 2.0
+    }
+
+    /// Writes the vertices for `clip` at `time_ms` into `out`, in the
+    /// renderer's model space with the figure facing `+x`.
+    pub fn pose_into(&self, clip: FigureClip, time_ms: u16, out: &mut Vec<[f32; 3]>) {
+        let length = FIGURE_LENGTHS[clip as usize].max(1);
+        let pose = clips::motion(clip, time_ms, length);
+        self.apply(&pose, out);
+    }
+
+    fn apply(&self, pose: &Pose, out: &mut Vec<[f32; 3]>) {
+        let root = Affine::turn_about_x(-self.forward * pose.lean, self.hip);
+        let mut world: Vec<Affine> = Vec::with_capacity(BONES);
+        for (i, bone) in self.bones.iter().enumerate() {
+            let j = pose.joints[i];
+            let local = Affine::joint(-self.forward * j.pitch, bone.side * j.roll, bone.pivot);
+            let parent = bone.parent.map_or(root, |p| world[p]);
+            world.push(parent.then(&local));
+        }
+        out.clear();
+        out.extend(self.rest.iter().zip(&self.skin).map(|(v, s)| {
+            let a = world[s.bones[0] as usize].apply(*v);
+            let b = world[s.bones[1] as usize].apply(*v);
+            let w = s.w;
+            [
+                a[0] * w + b[0] * (1.0 - w),
+                a[1] * w + b[1] * (1.0 - w),
+                a[2] * w + b[2] * (1.0 - w),
+            ]
+        }));
+        // Feet on the ground, whatever the pose leans or bends to.
+        if pose.grounded {
+            let low = out.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+            let rest_low = self.rest.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+            for p in out.iter_mut() {
+                p[1] -= low - rest_low;
+            }
+        }
+        // To the renderer: scaled, z negated, then turned so the figure
+        // faces +x like the characters (which the instance's heading assumes).
+        let prepared_forward = -self.forward;
+        for p in out.iter_mut() {
+            let (x, y, z) = (p[0] * 2.0, p[1] * 2.0, -p[2] * 2.0);
+            *p = [prepared_forward * z, y, -prepared_forward * x];
+        }
+    }
+}
+
+fn bounds(points: &[[f32; 3]]) -> ([f32; 3], [f32; 3]) {
+    let mut min = [f32::INFINITY; 3];
+    let mut max = [f32::NEG_INFINITY; 3];
+    for p in points {
+        for k in 0..3 {
+            min[k] = min[k].min(p[k]);
+            max[k] = max[k].max(p[k]);
+        }
+    }
+    (min, max)
+}
+
+/// The `z` the body is centred on: the mean over the torso and legs, which
+/// stay clear of the head's and the feet's forward bulge.
+fn body_centre_z(rest: &[[f32; 3]], base: f32, height: f32) -> f32 {
+    let (sum, n) = rest
+        .iter()
+        .filter(|v| (0.15..=0.80).contains(&((v[1] - base) / height)))
+        .fold((0.0, 0u32), |(s, n), v| (s + v[2], n + 1));
+    if n == 0 {
+        0.0
+    } else {
+        sum / n as f32
+    }
+}
+
+/// Which way along `z` the model faces: the feet stretch further forward
+/// than back of the shin, which is the surest sign in a stiff rest pose.
+fn facing(rest: &[[f32; 3]], base: f32, height: f32, zc: f32) -> f32 {
+    let share = |v: &[f32; 3]| (v[1] - base) / height;
+    let shin: Vec<f32> = rest
+        .iter()
+        .filter(|v| (0.12..0.32).contains(&share(v)))
+        .map(|v| v[2])
+        .collect();
+    let mid = if shin.is_empty() {
+        zc
+    } else {
+        shin.iter().sum::<f32>() / shin.len() as f32
+    };
+    let (mut front, mut back) = (0.0f32, 0.0f32);
+    for v in rest.iter().filter(|v| share(v) < 0.08) {
+        front = front.max(v[2] - mid);
+        back = back.max(mid - v[2]);
+    }
+    if back > front {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+/// The humanoid skeleton, placed by shares of the mesh's height.
+fn build_bones(base: f32, h: f32, zc: f32) -> Vec<Bone> {
+    use clips::*;
+    let at = |x: f32, y: f32| [x * h, base + y * h, zc];
+    let mut bones: Vec<Option<Bone>> = (0..BONES).map(|_| None).collect();
+    let mut put = |i: usize, parent: Option<usize>, side: f32, a: [f32; 3], b: [f32; 3]| {
+        bones[i] = Some(Bone {
+            parent,
+            pivot: a,
+            seg: (a, b),
+            side,
+        });
+    };
+    put(PELVIS, None, 0.0, at(0.0, 0.36), at(0.0, 0.50));
+    put(CHEST, Some(PELVIS), 0.0, at(0.0, 0.50), at(0.0, 0.82));
+    put(HEAD, Some(CHEST), 0.0, at(0.0, 0.83), at(0.0, 0.97));
+    for (side, thigh, shin, foot, arm, fore) in [
+        (1.0, THIGH_P, SHIN_P, FOOT_P, ARM_P, FOREARM_P),
+        (-1.0, THIGH_N, SHIN_N, FOOT_N, ARM_N, FOREARM_N),
+    ] {
+        put(
+            thigh,
+            Some(PELVIS),
+            side,
+            at(side * 0.065, 0.39),
+            at(side * 0.065, 0.20),
+        );
+        put(
+            shin,
+            Some(thigh),
+            side,
+            at(side * 0.065, 0.20),
+            at(side * 0.065, 0.05),
+        );
+        put(
+            foot,
+            Some(shin),
+            side,
+            at(side * 0.065, 0.05),
+            at(side * 0.065, 0.0),
+        );
+        put(
+            arm,
+            Some(CHEST),
+            side,
+            at(side * 0.14, 0.80),
+            at(side * 0.15, 0.62),
+        );
+        put(
+            fore,
+            Some(arm),
+            side,
+            at(side * 0.15, 0.62),
+            at(side * 0.15, 0.42),
+        );
+    }
+    bones.into_iter().flatten().collect()
+}
+
+/// The two bones nearest `v` and how much the first one leads.
+fn assign(bones: &[Bone], v: [f32; 3], height: f32) -> Skin {
+    let mut best = [(f32::INFINITY, 0usize); 2];
+    for (i, b) in bones.iter().enumerate() {
+        let d = segment_distance(v, b.seg.0, b.seg.1);
+        if d < best[0].0 {
+            best[1] = best[0];
+            best[0] = (d, i);
+        } else if d < best[1].0 {
+            best[1] = (d, i);
+        }
+    }
+    // Follow the second bone only when it is nearly as close as the first.
+    let gap = (best[1].0 - best[0].0) / (BLEND * height);
+    let w = if gap >= 1.0 {
+        1.0
+    } else {
+        0.5 + 0.5 * gap.clamp(0.0, 1.0)
+    };
+    Skin {
+        bones: [best[0].1 as u8, best[1].1 as u8],
+        w,
+    }
+}
+
+fn segment_distance(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
+    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    let len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+    let t = if len2 <= f32::EPSILON {
+        0.0
+    } else {
+        ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2).clamp(0.0, 1.0)
+    };
+    let q = [ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t];
+    (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt()
+}
+
+#[cfg(test)]
+mod tests;

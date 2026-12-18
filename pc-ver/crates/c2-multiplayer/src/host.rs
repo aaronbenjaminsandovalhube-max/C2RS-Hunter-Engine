@@ -31,6 +31,7 @@ use hnet::session::{
 use hnet::socket::DatagramSocket;
 use hnet_mods::{ModSettings, SessionModEntry, SetHash};
 use hnet_proto::clip::ClipTriple;
+use hnet_proto::figure::FIGURE_LENGTHS;
 use hnet_proto::ground::{Ground, Rule};
 use hnet_proto::msg::{
     Ammo, Call, CreatureFlags, CreatureLife, DespawnReason, DropPoint, HunterKilled, IdKind,
@@ -560,6 +561,8 @@ pub struct HostAdapter<S: DatagramSocket, C: Clock> {
     shield_until: BTreeMap<u8, Time32>,
     /// The life each remote hunter had at the last refresh.
     last_life: BTreeMap<u8, Life>,
+    /// Each remote hunter's figure clip, from its states and shots.
+    figures: crate::host_figures::HostFigures,
 }
 
 impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
@@ -583,6 +586,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             died: BTreeSet::new(),
             shield_until: BTreeMap::new(),
             last_life: BTreeMap::new(),
+            figures: Default::default(),
         })
     }
 
@@ -758,9 +762,11 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                     out.joined.push((player, reconnected));
                 }
                 HostEvent::PlayerLeft { player, reason } => {
+                    self.figures.forget(player);
                     out.left.push((player, reason));
                 }
                 HostEvent::Shot { player, seen, hits } => {
+                    self.figures.shot(player, seen.fire_time);
                     out.shots.push((player, seen, hits));
                 }
                 HostEvent::Kill { kill, check } => {
@@ -812,6 +818,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             self.died.clear();
             self.shield_until.clear();
             self.last_life.clear();
+            self.figures.clear();
         }
 
         self.host.flush();
@@ -1263,6 +1270,8 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 .find(|p| p.player == player)
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| format!("Hunter {player}"));
+            self.figures.state(player, stored);
+            let figure = self.figures.pose(player, now, &FIGURE_LENGTHS);
             self.remote_hunters.push(RemoteHunter {
                 player,
                 name,
@@ -1276,7 +1285,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 weapon_state: h.weapon_state,
                 gear: h.gear,
                 speed: h.speed.units_per_second(),
-                figure: None,
+                figure,
             });
         }
         let seen: Vec<(u8, Life)> = self
@@ -2263,6 +2272,10 @@ mod tests {
         step(&mut host, &mut bot, &base2.hunt, &mut base.hunt, 20);
         assert_eq!(host_life(&host, player(&bot)), Life::Alive);
         let rh = host.remote_hunters().first().expect("remote hunter");
+        assert!(
+            rh.figure.is_some(),
+            "the host draws a living hunter's figure"
+        );
         assert!(
             (rh.pos[0] - drop[0]).abs() < 2.0 && (rh.pos[2] - drop[2]).abs() < 2.0,
             "respawned at {:?}, drop {:?}",

@@ -270,8 +270,12 @@ impl HuntView {
             &mut self.effects,
         );
         #[cfg(feature = "multiplayer")]
-        let (observer, mp_streaks, mp_shots) =
-            (self.observer.as_ref(), &mut self.mp_streaks, &self.mp_shots);
+        let (observer, mp_streaks, mp_shots, mp_figures) = (
+            self.observer.as_ref(),
+            &mut self.mp_streaks,
+            &self.mp_shots,
+            &mut self.mp_figures,
+        );
         let (tints, snow_shown) = (&self.look.tints, self.look.snow_shown);
         // A followed creature's camera: no hands, no gauges.
         let first_person = !self.look.following;
@@ -324,7 +328,21 @@ impl HuntView {
                 }
                 #[cfg(feature = "multiplayer")]
                 if let Some(obs) = observer {
-                    let hunter_streaks = build_remote_hunter_streaks(obs.remote_hunters());
+                    // Hunters drawn as the model keep no marker.
+                    let drawn = mp_figures.as_mut().map_or_else(Vec::new, |f| {
+                        f.draw(gpu, pass, globals, obs.remote_hunters(), eye, frustum)
+                    });
+                    let hunter_streaks = if drawn.is_empty() {
+                        build_remote_hunter_streaks(obs.remote_hunters())
+                    } else {
+                        let rest: Vec<_> = obs
+                            .remote_hunters()
+                            .iter()
+                            .filter(|h| !drawn.contains(&h.player))
+                            .cloned()
+                            .collect();
+                        build_remote_hunter_streaks(&rest)
+                    };
                     let shot_streaks = build_remote_shot_streaks(mp_shots);
                     if !hunter_streaks.is_empty() || !shot_streaks.is_empty() {
                         let streaks = mp_streaks.get_or_insert_with(|| {

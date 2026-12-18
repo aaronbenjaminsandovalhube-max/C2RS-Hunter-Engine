@@ -11169,3 +11169,21 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   picture: there are no game folders to take one from. **+ Other game** is above the grid beside
   **+ New instance**, and stays in the New box, which shows only when there is neither an instance nor another
   game.
+
+## Remote hunters are drawn with a runtime-skinned hunter model
+
+- The public repository holds the skeleton and clip code (`c2_multiplayer::rig`): a fixed humanoid joint set, its
+  placement from the mesh's proportions, and procedural joint angles for the shared figure's clips (idle, walk,
+  run, crouch, swim, fall, aim, shoot, reload, call, binoculars, die, dead), keyed by the figure clip and time
+  from the net layer, so every player sees the same pose.
+- The mesh is the game's own `HUNTER1.CAR`, read at runtime from the player's own install when a multiplayer hunt
+  loads. It is not committed, shipped or copied into any tracked file.
+- The skin (which joints move each vertex, and by how much) is computed at model load: each vertex follows its
+  nearest bones in the rest pose, blended near a joint. No stored skin map is needed. A mesh that is not shaped
+  like a standing person is refused.
+- When the file is missing, fails to load or is refused, no model is drawn and the small marker remains the
+  fallback; it also stands in for a hunter beyond the model's draw range.
+- The vanilla model carries only death clips, so the other clips are procedural rather than recorded. The
+  existing `HFIG` UV skin map and `figure::bake_*` code are not used by this path.
+- The host derives its remote hunters' clips from their newest states and accepted shots; clients take them from
+  the net layer's sample buffer, so a client sees the host's hunter too.

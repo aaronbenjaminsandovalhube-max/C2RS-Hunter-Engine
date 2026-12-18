@@ -280,6 +280,9 @@ pub struct HuntView {
     /// 3D streak renderer for remote hunters and shots (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     mp_streaks: Option<crate::render::StreakRenderer>,
+    /// The hunter model remote hunters are drawn with, if the install has one.
+    #[cfg(feature = "multiplayer")]
+    mp_figures: Option<crate::net::hunter_figures::HunterFigures>,
     /// Recent remote shots with remaining display time in seconds (`multiplayer` feature).
     #[cfg(feature = "multiplayer")]
     mp_shots: Vec<(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)>,

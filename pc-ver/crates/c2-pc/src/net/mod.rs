@@ -4,6 +4,7 @@
 
 pub mod host;
 pub mod hunter;
+pub mod hunter_figures;
 pub mod multicast;
 pub mod observer;
 

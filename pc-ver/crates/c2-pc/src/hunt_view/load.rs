@@ -126,6 +126,11 @@ impl HuntView {
             .file_stem()
             .and_then(|s| c2_formats::mee::area_of(&s.to_string_lossy()));
         crate::species_play::play_identity(&huntdat, &mut species, area_no);
+        #[cfg(feature = "multiplayer")]
+        let mp_figures = session
+            .is_some()
+            .then(|| crate::net::hunter_figures::HunterFigures::load(&huntdat))
+            .flatten();
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.survival.is_some() {
@@ -292,6 +297,8 @@ impl HuntView {
             observer: session,
             #[cfg(feature = "multiplayer")]
             mp_streaks: None,
+            #[cfg(feature = "multiplayer")]
+            mp_figures,
             #[cfg(feature = "multiplayer")]
             mp_shots: Vec::new(),
             #[cfg(feature = "multiplayer")]

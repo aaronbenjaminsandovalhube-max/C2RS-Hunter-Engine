@@ -6,7 +6,7 @@
 //! the file is missing, does not load or is not shaped like a person, no
 //! figure is drawn and the caller keeps its small marker.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use c2_core::model::PreparedModel;
@@ -30,6 +30,8 @@ pub struct HunterFigures {
     /// Built on the first frame that has hunters to draw.
     gpu: Option<GpuParts>,
     pose: Vec<[f32; 3]>,
+    /// (player, reason) pairs already logged, so each is said once.
+    noted: BTreeSet<(u8, &'static str)>,
 }
 
 struct GpuParts {
@@ -42,7 +44,14 @@ impl HunterFigures {
     /// Reads `HUNTER1.CAR` from `huntdat`; `None` (with a log line) if it
     /// cannot be used.
     pub fn load(huntdat: &Path) -> Option<Self> {
-        let path = find_file(huntdat, "HUNTER1.CAR")?;
+        let Some(path) = find_file(huntdat, "HUNTER1.CAR") else {
+            tracing::warn!(
+                "hunter model: HUNTER1.CAR not found under {}, keeping the marker",
+                huntdat.display()
+            );
+            return None;
+        };
+        tracing::info!("hunter model: reading {}", path.display());
         let car = match std::fs::read(&path)
             .map_err(anyhow::Error::from)
             .and_then(|d| Ok(c2_formats::car::parse(&d)?))
@@ -67,6 +76,7 @@ impl HunterFigures {
             prepared,
             gpu: None,
             pose: Vec::new(),
+            noted: BTreeSet::new(),
         }
     }
 
@@ -92,12 +102,28 @@ impl HunterFigures {
             .models
             .retain(|p, _| hunters.iter().any(|h| h.player == *p));
         for h in hunters {
-            let Some(figure) = h.figure else { continue };
+            let Some(figure) = h.figure else {
+                if self.noted.insert((h.player, "no pose")) {
+                    tracing::warn!(
+                        "hunter model: player {} has no figure pose from the host, drawing the marker",
+                        h.player
+                    );
+                }
+                continue;
+            };
             let [x, y, z] = h.pos;
             let (dx, dz) = (x - eye[0], z - eye[2]);
             if dx * dx + dz * dz > FIGURE_RANGE * FIGURE_RANGE {
+                if self.noted.insert((h.player, "range")) {
+                    tracing::info!(
+                        "hunter model: player {} is {:.0} units away, beyond {FIGURE_RANGE}, drawing the marker",
+                        h.player,
+                        (dx * dx + dz * dz).sqrt()
+                    );
+                }
                 continue;
             }
+            self.noted.remove(&(h.player, "range"));
             // Counted as drawn once in range, so a turn of the camera does
             // not flash the marker.
             drawn.push(h.player);

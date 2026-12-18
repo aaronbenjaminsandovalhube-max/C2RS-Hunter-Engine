@@ -101,8 +101,11 @@ impl HuntView {
         if !self.ammo_as_count() && self.hunt.survival.is_none() {
             sprites.extend(self.weapons.hud_sprites(&self.hud, &self.hunt, scale));
         }
-        part.part("ammo", &self.hud, sprites);
+        // The survival's box stays under the rounds' top left place, so it
+        // is measured before the phone's touch layout moves them.
         let ammo_end = self.ammo_bottom(&sprites[ammo_start..]);
+        self.touch_rounds_to_corner(&mut sprites[ammo_start..], scale);
+        part.part("ammo", &self.hud, sprites);
         if !self.dialog_open() {
             self.draw_kill_notice(screen, scale, sprites);
         }
@@ -659,7 +662,8 @@ impl HuntView {
     }
 
     /// The ammunition shows as a count (6/6) instead of bullet pictures: an
-    /// APK base with the player's switch on. Either way it is top left.
+    /// APK base with the player's switch on. Bullets are top left, or on the
+    /// phone's touch layout in a bottom corner (`touch_rounds_to_corner`).
     fn ammo_as_count(&self) -> bool {
         ammo_is_count(self.kit.is_some(), &self.setup.pc)
     }

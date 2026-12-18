@@ -11338,3 +11338,13 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
 - **Multiplayer on the phone is a launcher setting, off by default.** `Config::phone_multiplayer` (Settings > Multiplayer, Android only) decides whether the instance editor's Base game page shows the Multiplayer panel; the PC launcher always shows it. The per-instance choice stays `[settings] enable_multiplayer` in the recipe.
 - **No new recipe keys for survival.** Survival on/off is `[settings] offer_survival` and budget or scripted waves is `[settings.rules.survival] waves`, both already on the Base game page (shared with the phone). A game built from an APK always offers survival.
 - **The DHC OS menu is still the game-wide `dhc_terminal` switch**, not a per-instance recipe field. A per-instance choice needs a new `Lock` (c2-formats, c2-mods, c2-core options, c2-pc `instance_rules`) so the game applies it; not done here.
+
+## 2026-12-18 - Phone touch hunt: rounds move to a bottom corner
+
+- **Decision.** On the phone's touch layout the bullet pictures are drawn in the bottom right corner, not the top
+  left, where the menu tab and the compass sit. With the lefty layout they go bottom left, because the move stick
+  is then at the bottom right. The count setting (`ammo_count`) is unchanged: it stays on the weapon button.
+- **Where.** `HuntView::touch_rounds_to_corner` (`hunt_view/touch_draw.rs`) shifts the rounds' sprites after the
+  weapon draws them; the survival wave box keeps its top left place, measured before the shift.
+- **Not verified on a device yet.** The placement is checked by a unit test of the shift only; the phone check is
+  in `todo/testingrequired/pc-windows-android.md`.

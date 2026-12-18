@@ -102,7 +102,7 @@ pub(super) fn place(
 }
 
 /// A sprite's size on the screen, as `Hud::draw` takes it.
-fn sprite_size(hud: &Hud, s: &Sprite) -> [f32; 2] {
+pub(super) fn sprite_size(hud: &Hud, s: &Sprite) -> [f32; 2] {
     s.size.unwrap_or_else(|| {
         let [u0, v0, u1, v1] = s.uv;
         hud.image(s.image).map_or([0.0; 2], |im| {

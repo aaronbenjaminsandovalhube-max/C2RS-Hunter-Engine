@@ -14,6 +14,25 @@ use c2_formats::touch_theme::Ctl;
 
 const INK: [f32; 3] = [0.1, 0.1, 0.1];
 
+/// The shift that moves a block spanning `lo`..`hi` into the bottom corner
+/// of a `screen`: its right edge (or left, when `right` is false) and its
+/// bottom edge `margin` pixels in from the screen's.
+pub(super) fn corner_shift(
+    lo: [f32; 2],
+    hi: [f32; 2],
+    screen: (u32, u32),
+    right: bool,
+    margin: f32,
+) -> [f32; 2] {
+    let dx = if right {
+        screen.0 as f32 - margin - hi[0]
+    } else {
+        margin - lo[0]
+    };
+    let dy = screen.1 as f32 - margin - hi[1];
+    [dx, dy]
+}
+
 impl HuntView {
     /// The buttons' translucent backs, under the compass and the buttons
     /// (not in the map, the trophy room or observing, which have only some
@@ -39,6 +58,29 @@ impl HuntView {
                 color: [1.0, 1.0, 1.0, a.back_alpha],
                 ..Sprite::new(a.image, x, y, 1.0)
             });
+        }
+    }
+
+    /// The rounds (the bullet pictures) on the phone's touch layout move to
+    /// the bottom corner the stick does not take: the right, or the left
+    /// when lefty. The top corners stay clear for the menu tab and the
+    /// compass. The rounds keep their arrangement; `rounds` is what the
+    /// weapon drew this frame.
+    pub(super) fn touch_rounds_to_corner(&self, rounds: &mut [Sprite], scale: f32) {
+        if !self.touch.on || rounds.is_empty() {
+            return;
+        }
+        let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+        for s in rounds.iter() {
+            let [w, h] = super::hud_look::sprite_size(&self.hud, s);
+            lo = [lo[0].min(s.x), lo[1].min(s.y)];
+            hi = [hi[0].max(s.x + w), hi[1].max(s.y + h)];
+        }
+        let right = !self.touch_geom().lefty;
+        let [dx, dy] = corner_shift(lo, hi, self.screen, right, 6.0 * scale);
+        for s in rounds.iter_mut() {
+            s.x += dx;
+            s.y += dy;
         }
     }
 
@@ -330,7 +372,7 @@ fn wrap(text: &str, fit: impl Fn(&str) -> bool) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::wrap;
+    use super::{corner_shift, wrap};
 
     #[test]
     fn long_names_break_at_spaces() {
@@ -338,5 +380,16 @@ mod tests {
         assert_eq!(wrap("Tranquilizer Rifle", fit), ["Tranquilizer", "Rifle"]);
         assert_eq!(wrap("Bow", fit), ["Bow"]);
         assert!(wrap("", fit).is_empty());
+    }
+
+    /// A block at the top left moved to the bottom right ends `margin` in
+    /// from the right and the bottom; to the left it starts `margin` in.
+    #[test]
+    fn a_block_moves_into_the_bottom_corner_with_its_margin() {
+        let (lo, hi, screen) = ([6.0, 6.0], [100.0, 50.0], (1920, 1080));
+        let [dx, dy] = corner_shift(lo, hi, screen, true, 12.0);
+        assert_eq!((hi[0] + dx, hi[1] + dy), (1908.0, 1068.0));
+        let [dx, dy] = corner_shift(lo, hi, screen, false, 12.0);
+        assert_eq!((lo[0] + dx, hi[1] + dy), (12.0, 1068.0));
     }
 }

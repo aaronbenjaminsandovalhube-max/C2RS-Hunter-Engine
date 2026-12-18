@@ -433,6 +433,33 @@ impl HostSession {
             .context("failed to update player mute")
     }
 
+    /// The remote players the host can moderate: player, name, muted.
+    pub fn moderation_rows(&self) -> Vec<(u8, String, bool)> {
+        self.adapter
+            .session()
+            .roster()
+            .iter()
+            .filter(|p| p.player != c2_multiplayer::host::HOST_PLAYER_ID)
+            .map(|p| {
+                (
+                    p.player,
+                    self.player_name(p.player),
+                    self.adapter.is_muted(p.player),
+                )
+            })
+            .collect()
+    }
+
+    /// Carries out a mute, kick or ban; the line to show the host.
+    pub fn moderate(&mut self, action: c2_multiplayer::moderation::ModAction) -> Result<String> {
+        use c2_multiplayer::moderation::ModAction as A;
+        let (A::ToggleMute(p) | A::Kick(p) | A::Ban(p)) = action;
+        let name = self.player_name(p);
+        self.adapter
+            .moderate(action, &name)
+            .context("failed to moderate a player")
+    }
+
     /// The call index (`call - 10`) a wire species ref stands for.
     pub fn call_index(&self, call: Ref) -> Option<usize> {
         self.call_refs.iter().position(|&r| r == call)

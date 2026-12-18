@@ -11,6 +11,7 @@ pub mod host;
 mod host_figures;
 pub mod hunter;
 pub mod mod_join;
+pub mod moderation;
 pub mod observer;
 pub mod puppets;
 pub mod replay;

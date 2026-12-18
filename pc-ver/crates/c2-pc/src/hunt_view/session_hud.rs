@@ -21,6 +21,8 @@ pub(super) struct SessionHud {
     /// Whom the dead hunter watches, and that hunter's name.
     pub(super) spectate: c2_multiplayer::spectate::Spectate,
     pub(super) watching: Option<String>,
+    /// The host's player panel.
+    pub(super) admin: c2_multiplayer::moderation::Moderation,
 }
 
 /// Whether a hunter who has left alive waits for the others' results.
@@ -28,8 +30,8 @@ pub(super) fn holds_for_results(left_alive: bool, results_in: bool, leave: bool)
     left_alive && !results_in && !leave
 }
 
-const WHITE: [f32; 4] = [0.92, 0.95, 0.9, 1.0];
-const GOLD_TEXT: [f32; 4] = [1.0, 0.9, 0.45, 1.0];
+pub(super) const WHITE: [f32; 4] = [0.92, 0.95, 0.9, 1.0];
+pub(super) const GOLD_TEXT: [f32; 4] = [1.0, 0.9, 0.45, 1.0];
 
 fn feed_color(kind: FeedKind) -> [f32; 4] {
     match kind {
@@ -105,6 +107,7 @@ impl HuntView {
             self.call_supply();
         }
         self.spectate_keys(input);
+        self.admin_keys(input);
         if self.session_waits() && input.pressed(KeyCode::Enter) {
             self.leave_session();
         }
@@ -229,6 +232,7 @@ impl HuntView {
             ));
         }
         self.draw_spectating(screen, scale, out);
+        self.draw_admin(screen, scale, out);
         if let Some(r) = &hud.results {
             self.draw_results(screen, scale, r, out);
         } else if self.left_alive() {

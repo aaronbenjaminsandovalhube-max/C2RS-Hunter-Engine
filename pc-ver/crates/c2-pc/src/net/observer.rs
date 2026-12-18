@@ -463,6 +463,22 @@ impl ObserverSession {
         }
     }
 
+    /// The remote players a host can mute, kick or ban (empty for a client).
+    pub fn moderation_rows(&self) -> Vec<(u8, String, bool)> {
+        match &self.inner {
+            SessionInner::Host(h) => h.moderation_rows(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Mutes, kicks or bans a player (a host only); the line to show.
+    pub fn moderate(&mut self, action: c2_multiplayer::moderation::ModAction) -> Result<String> {
+        match &mut self.inner {
+            SessionInner::Host(h) => h.moderate(action),
+            _ => anyhow::bail!("only the host moderates"),
+        }
+    }
+
     /// Whether this is the host of the session.
     pub fn is_host(&self) -> bool {
         matches!(self.inner, SessionInner::Host(_))

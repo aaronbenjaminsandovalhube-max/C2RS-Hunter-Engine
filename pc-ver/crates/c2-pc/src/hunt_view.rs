@@ -66,6 +66,8 @@ mod regress;
 mod screens;
 mod script_look;
 #[cfg(feature = "multiplayer")]
+mod session_admin;
+#[cfg(feature = "multiplayer")]
 mod session_hud;
 #[cfg(feature = "multiplayer")]
 mod session_spectate;

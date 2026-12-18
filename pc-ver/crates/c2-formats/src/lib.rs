@@ -25,6 +25,8 @@ pub mod dhc;
 pub mod dhc_theme;
 pub mod ecosystem;
 pub mod flee;
+#[cfg(feature = "gltf")]
+pub mod gltf;
 pub mod guide_class;
 pub mod hands;
 pub mod hardcore;

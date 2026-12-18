@@ -16,6 +16,10 @@ std = ["thiserror/std"]
 # generated template. Needs files and PNG, so not for the consoles.
 touch-theme = ["std", "dep:png", "dep:toml", "dep:serde", "dep:font8x8"]
 
+# glTF models (`gltf`): a `.glb` with an embedded PNG converted to a `Car`. Std
+# only, so the 3DS build stays `no_std`; the cooker and tools read glTF on the PC.
+gltf = ["std", "dep:png", "dep:serde_json"]
+
 [dependencies]
 thiserror = { version = "2", default-features = false }
 libm = "0.2"
@@ -23,3 +27,4 @@ png = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 font8x8 = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }

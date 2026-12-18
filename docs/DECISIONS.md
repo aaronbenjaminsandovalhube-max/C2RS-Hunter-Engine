@@ -11320,6 +11320,10 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
   cooker parses glTF on the PC; consoles never see it.
 - **Reader.** A small own reader on the existing `serde_json` and `png` dependencies. The `gltf` crate is not
   added.
+- **Conversion details.** `c2_formats::gltf::car_from_glb` applies node transforms, multiplies by
+  `Options::scale` (default 1.0; the game-unit scale is set by the caller), flips z and swaps two corners of
+  each triangle so front faces stay front. The texture goes through the phone import's `car_texture` (256
+  wide, RGB555); UVs clamp to the texture. The result has no animations; skins and clips are ignored.
 
 ### Proposed, not confirmed by the owner
 

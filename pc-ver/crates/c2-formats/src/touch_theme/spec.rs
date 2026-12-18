@@ -28,6 +28,25 @@ pub enum Ctl {
     Back,
 }
 
+impl Ctl {
+    /// Every control, in the order of [`REGIONS`].
+    pub const ALL: [Ctl; 8] = [
+        Ctl::Stick,
+        Ctl::Knob,
+        Ctl::Back,
+        Ctl::Binoculars,
+        Ctl::Call,
+        Ctl::Weapon,
+        Ctl::CallCircle,
+        Ctl::Fire,
+    ];
+
+    /// The control's place in [`Ctl::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&c| c == self).unwrap_or(0)
+    }
+}
+
 /// A region (x, y, width, height) of a 1024 x 1024 sheet.
 pub type Px = (u32, u32, u32, u32);
 

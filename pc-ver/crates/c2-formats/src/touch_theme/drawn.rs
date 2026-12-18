@@ -244,6 +244,32 @@ pub fn render(ctl: Ctl, pressed: bool, side: usize, labelled: bool) -> Pic {
     c.pic
 }
 
+/// A pointy-topped hexagon cell `w` x `h` pixels, for the pickers and the
+/// hunt menu: a dark translucent cell with a light edge, or (`active`) a
+/// bright ring alone, drawn over the cell of the one picked.
+pub fn hex_cell(w: usize, h: usize, active: bool) -> Pic {
+    let mut c = Canvas::new(w, h);
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    let pts = |inset: f32| -> Vec<(f32, f32)> {
+        (0..6)
+            .map(|i| {
+                let a = std::f32::consts::FRAC_PI_3 * i as f32 + std::f32::consts::FRAC_PI_6;
+                (cx + (cx - inset) * a.cos(), cy + (cy - inset) * a.sin())
+            })
+            .collect()
+    };
+    let edge = (w.min(h) as f32 * 0.025).max(1.5);
+    let outer = polygon(pts(1.0));
+    let inner = polygon(pts(1.0 + edge));
+    if active {
+        c.fill(YELLOW, 0.95, |x, y| outer(x, y).max(-inner(x, y)));
+    } else {
+        c.fill(DARK, 0.7, &outer);
+        c.fill(LIGHT, 0.6, |x, y| outer(x, y).max(-inner(x, y)));
+    }
+    c.pic
+}
+
 /// The whole template sheet of `size` pixels (1024 or 2048): every region's
 /// normal and pressed picture on a transparent sheet.
 pub fn sheet(size: u32) -> Pic {
@@ -299,6 +325,13 @@ mod tests {
                 render(ctl, true, 104, false)
             );
         }
+    }
+
+    #[test]
+    fn hex_cells_draw() {
+        assert!(!hex_cell(223, 250, false).is_blank());
+        let ring = hex_cell(223, 250, true);
+        assert_eq!(ring.px[(125 * 223 + 111) * 4 + 3], 0, "the middle is open");
     }
 
     #[test]

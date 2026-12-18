@@ -143,6 +143,17 @@ impl HuntView {
             load_weapons(gpu, view.globals(), &mut hud, &huntdat, &res.weapons);
         let kit = load_kit(gpu, &mut hud, &huntdat, &setup, res.weapons.len());
         weapons.hide_scoped = kit.is_some();
+        let touch_art = (kit.is_some() || crate::touch_theme::kitless_touch()).then(|| {
+            let root = crate::touch_theme::themes_root();
+            let choice = crate::touch_theme::choose(setup.pc.touch_theme, &root);
+            crate::touch_theme::TouchTheme::load(
+                gpu,
+                &mut hud,
+                &choice,
+                &root,
+                kit.as_ref().map(|k| &k.touch),
+            )
+        });
         let gauges = kit
             .is_none()
             .then(|| gauges::Gauges::load(gpu, view.globals(), &huntdat))
@@ -238,6 +249,7 @@ impl HuntView {
             map_heading: setup.pc.map_heading != 0,
             map_mobile: setup.pc.map_mobile != 0 || kit.is_some(),
             kit,
+            touch_art,
             gauges,
             gauges_hidden: false,
             map_cursor: None,

@@ -77,7 +77,11 @@ fn the_buttons_backs_are_drawn_at_both_edges_and_only_with_the_hud() {
     // With and without the picture: the same hunt.
     let mut with = rig.view(|_| {});
     let mut without = rig.view(|_| {});
-    without.kit.as_mut().expect("kit").touch.back = None;
+    without
+        .touch_art
+        .as_mut()
+        .expect("art")
+        .drop_art(c2_formats::touch_theme::Ctl::Back);
     let (a, b) = (rig.pixels(&mut with), rig.pixels(&mut without));
     assert!(differing_in(&a, &b, left) > 100, "the left back is drawn");
     assert!(differing_in(&a, &b, right) > 100, "the right back is drawn");
@@ -86,7 +90,11 @@ fn the_buttons_backs_are_drawn_at_both_edges_and_only_with_the_hud() {
     // The hidden HUD has no backs (the way to the menu stays).
     let mut hidden = rig.view(|p| p.hide_hud = 1);
     let mut hidden_without = rig.view(|p| p.hide_hud = 1);
-    hidden_without.kit.as_mut().expect("kit").touch.back = None;
+    hidden_without
+        .touch_art
+        .as_mut()
+        .expect("art")
+        .drop_art(c2_formats::touch_theme::Ctl::Back);
     let (a, b) = (rig.pixels(&mut hidden), rig.pixels(&mut hidden_without));
     assert_eq!(a, b, "a hidden HUD draws no backs");
     // Not over the map either: its panel is the only one.
@@ -94,7 +102,11 @@ fn the_buttons_backs_are_drawn_at_both_edges_and_only_with_the_hud() {
     map.hunt.map_mode = true;
     let mut map_without = rig.view(|_| {});
     map_without.hunt.map_mode = true;
-    map_without.kit.as_mut().expect("kit").touch.back = None;
+    map_without
+        .touch_art
+        .as_mut()
+        .expect("art")
+        .drop_art(c2_formats::touch_theme::Ctl::Back);
     step(&mut map, &rig.gpu, 0.0, touch_frame());
     step(&mut map_without, &rig.gpu, 0.0, touch_frame());
     let (a, b) = (rig.pixels(&mut map), rig.pixels(&mut map_without));
@@ -281,4 +293,86 @@ fn the_crosshair_dot_is_at_the_exact_middle_in_every_look() {
             assert_eq!(diff_box(&e, &f), None, "{name}: no dot in {mode}");
         }
     }
+}
+
+/// A hunt of the user's own game (no phone kit) with the drawn buttons.
+fn kitless(rig: &Rig) -> HuntView {
+    crate::touch_theme::force_kitless(true);
+    let mut v = load_view(&rig.gpu, &rig.original, 0, true);
+    v.view.capture = Some((1000, false));
+    wait(&mut v, &rig.gpu, 1.0);
+    step(&mut v, &rig.gpu, 0.0, touch_frame());
+    v
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn a_game_without_the_kit_gets_drawn_buttons_at_the_shared_places() {
+    let Some(rig) = Rig::new("kitless_buttons") else {
+        return;
+    };
+    let mut v = kitless(&rig);
+    assert!(v.kit.is_none(), "no phone art");
+    assert!(v.touch.on, "the touch hunt is up");
+    assert_eq!(
+        v.touch_art.as_ref().map(|t| t.source),
+        Some(crate::touch_theme::Source::Drawn)
+    );
+    let a = rig.pixels(&mut v);
+    // The same hunt on the plain game (no touch hunt) differs inside every
+    // control's hit box.
+    crate::touch_theme::force_kitless(false);
+    let mut plain = load_view(&rig.gpu, &rig.original, 0, true);
+    plain.view.capture = Some((1000, false));
+    wait(&mut plain, &rig.gpu, 1.0);
+    step(&mut plain, &rig.gpu, 0.0, touch_frame());
+    assert!(!plain.touch.on);
+    let b = rig.pixels(&mut plain);
+    let lay = v.touch_layout();
+    let boxed = |(x, y, d): (f32, f32, f32)| (x - d / 2.0, y - d / 2.0, d, d);
+    for (name, c) in [
+        ("stick", lay.stick),
+        ("left", lay.left),
+        ("call", lay.call),
+        ("weapon", lay.weapon),
+    ] {
+        assert!(differing_in(&a, &b, boxed(c)) > 100, "{name} is drawn");
+    }
+    // The compass's place is the map button, and a tap there opens the map.
+    let art = lay.compass;
+    assert!(differing_in(&a, &b, art) > 100, "the map button is drawn");
+    crate::touch_theme::force_kitless(true);
+    step(
+        &mut v,
+        &rig.gpu,
+        0.1,
+        super::kit_tests::tap(super::kit_tests::centre(art)),
+    );
+    step(&mut v, &rig.gpu, 0.1, touch_frame());
+    assert!(v.hunt.map_mode, "a tap on the map button opens the map");
+    crate::touch_theme::force_kitless(false);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and C2_ORIGINAL_DIR"]
+fn the_drawn_pickers_answer_where_their_hexagons_are() {
+    let Some(rig) = Rig::new("kitless_picker") else {
+        return;
+    };
+    let mut v = kitless(&rig);
+    v.hunt.weapons.target = 0;
+    v.open_pick(Pick::Weapon, false);
+    step(&mut v, &rig.gpu, 0.1, touch_frame());
+    assert!(v.picker.is_some(), "the picker is open");
+    assert!(v.touch.hexes, "drawn hexagons, not the list");
+    let n = v.pick_list(Pick::Weapon).len();
+    let places = HuntKit::hex_places(v.screen, n);
+    let before = rig.pixels(&mut v);
+    let mut closed = kitless(&rig);
+    let after = rig.pixels(&mut closed);
+    assert!(
+        differing_in(&before, &after, places[0]) > 100,
+        "a hexagon is drawn"
+    );
+    crate::touch_theme::force_kitless(false);
 }

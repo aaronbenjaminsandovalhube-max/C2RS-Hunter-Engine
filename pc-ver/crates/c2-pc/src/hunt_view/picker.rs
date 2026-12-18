@@ -348,7 +348,11 @@ impl HuntView {
             return;
         };
         let Some(k) = self.kit.as_ref().filter(|_| self.touch.hexes) else {
-            out.extend(self.picker_sprites(row, screen, scale));
+            if self.touch.hexes && self.kit.is_none() {
+                self.draw_drawn_hexes(row, out);
+            } else {
+                out.extend(self.picker_sprites(row, screen, scale));
+            }
             return;
         };
         let items: Vec<_> = self

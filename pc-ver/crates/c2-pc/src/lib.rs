@@ -76,6 +76,7 @@ mod texture_review;
 #[cfg(test)]
 mod texture_review_tests;
 mod touch_geom;
+mod touch_theme;
 #[cfg(test)]
 mod verify_refusals_tests;
 mod water_tint;

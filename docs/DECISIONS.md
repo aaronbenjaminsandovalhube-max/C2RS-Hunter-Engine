@@ -11231,3 +11231,26 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   and are hidden in binoculars and scope, when following a creature, dead, swimming or underwater.
 - The rig lives in the feature-gated `c2-multiplayer`, so the legs exist only in builds with `multiplayer` and
   need a session's loaded hunter model. Single player has none until the rig moves into a shared crate.
+
+## 2026-12-17 — Touch control themes and the drawn default
+
+- The touch controls take their pictures from one `TouchTheme` with three sources: the phone game's art
+  (`Apk`), a sprite sheet (`Sheet`) and buttons drawn in code with text labels (`Drawn`). Layout and hit areas
+  (`touch_geom`, `touch_layout`) are shared, so every source draws where the touch answers.
+- The sheet spec, checks, bare-PNG import, drawn buttons and the generated template live in
+  `c2_formats::touch_theme` (feature `touch-theme`, off for the consoles) so the launchers use the same code as
+  the game. Drawing to the screen is `c2-pc`'s `touch_theme`.
+- Sheet spec v1: 1024x1024 or 2048x2048 PNG; the normal row uses the APK `GUI` atlas's own regions; the pressed
+  row is ours, below it (the pressed state is a picture, not only an alpha). One weapon region for every weapon
+  (the game draws the number). A transparent region falls back to the drawn button. A bare `.png` is accepted and
+  wrapped into a theme folder; `.zip` is later.
+- A theme is `<data folder>/touch-themes/<id>/` (`theme.toml`, `sheet.png`), shared by all instances; the game
+  finds it beside the `instances` folder. The choice is the instance's `touch_theme` setting in `c2rs.cfg`, else
+  `touch-themes/default.txt` (the default for all instances, written by the launcher), else the game's own:
+  the APK's art when the game has it, otherwise drawn. A name that is not installed counts as unset.
+- A PC-origin game on Android gets the touch hunt with drawn buttons (the gate is "has the kit or is Android",
+  `touch_theme::kitless_touch`). The touch settings rows show there too. The map button sits at the compass's
+  place, the weapon button taps to the next gun and holds for the picker (as the phone's), the pickers are drawn
+  hexagons with names instead of pictures. The DHC OS screens remain the pause, exit and settings menu, as for
+  every Android game built from a PC install; its MENU tab gives way to the drawn one.
+- Themes are never shipped or exported with instances; art repainted from the APK is for personal use.

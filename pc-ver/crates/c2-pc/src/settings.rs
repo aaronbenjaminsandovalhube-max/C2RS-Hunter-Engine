@@ -105,6 +105,9 @@ pub struct PcSettings {
     pub crosshair_dot: i32,
     /// The phone layout's own settings (`settings_touch`).
     pub touch: crate::settings_touch::TouchPrefs,
+    /// The touch buttons' theme (`touch_theme`): empty = unset, else a theme
+    /// id or `default`.
+    pub touch_theme: crate::touch_theme::ThemeKey,
     /// The PC key (a Windows virtual-key code, as the hunter's key map
     /// holds) that flips `hide_hud` in a hunt; H by default. Kept here, not
     /// in the hunter's save, whose key table is the original's.
@@ -277,6 +280,7 @@ impl Default for PcSettings {
             no_tranq_stamp: 0,
             crosshair_dot: 0,
             touch: crate::settings_touch::TouchPrefs::default(),
+            touch_theme: crate::touch_theme::ThemeKey::default(),
             hide_hud_key: DEFAULT_HIDE_HUD_KEY,
             dismiss_key: DEFAULT_DISMISS_KEY,
             beam_key: DEFAULT_BEAM_KEY,
@@ -413,6 +417,10 @@ impl PcSettings {
                 if let Some(m) = c2_pad::PadMap::from_text(v) {
                     s.pad_map = m;
                 }
+                continue;
+            }
+            if k.trim() == "touch_theme" {
+                s.touch_theme = crate::touch_theme::ThemeKey::parse(v);
                 continue;
             }
             let v: i32 = v.trim().parse().unwrap_or(0);
@@ -609,6 +617,7 @@ impl PcSettings {
             s.pad_map.to_text()
         )
             + &s.touch.to_text()
+            + &s.touch_theme.to_text()
     }
 
     /// Cells out to which objects are models, given the cells drawn

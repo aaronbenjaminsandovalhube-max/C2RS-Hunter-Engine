@@ -147,7 +147,7 @@ impl HuntView {
                 out.extend(self.hud.label(tx, y + dy * k, size, colour, t));
             }
         }
-        if self.touch_last && self.kit.is_none() && !self.hunt.paused {
+        if self.touch_last && self.kit.is_none() && self.touch_art.is_none() && !self.hunt.paused {
             let r = menu_tab(screen);
             self.boxed(r, k.max(1.0), [BG()[0], BG()[1], BG()[2], 0.7], MD(), out);
             let size = 16.0 * k;

@@ -79,6 +79,7 @@ mod survival_hud;
 #[cfg(test)]
 mod tick_tests;
 mod touch;
+mod touch_draw;
 #[cfg(test)]
 mod touch_hud_tests;
 mod touch_layout;
@@ -176,6 +177,9 @@ pub struct HuntView {
     map_at: (f32, f32),
     /// The phone game's hunt screen (an APK-built game).
     kit: Option<HuntKit>,
+    /// The touch buttons' art (`touch_theme`): with the kit, or drawn on
+    /// Android without it.
+    touch_art: Option<crate::touch_theme::TouchTheme>,
     /// The original's wind indicator and compass (not with the kit, which
     /// has its own), and Caps Lock's toggle that hides them.
     gauges: Option<gauges::Gauges>,

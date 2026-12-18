@@ -1358,7 +1358,10 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| format!("Hunter {player}"));
             self.figures.state(player, stored);
-            let figure = self.figures.pose(player, now, &FIGURE_LENGTHS);
+            let figure = crate::rig::holding_weapon(
+                self.figures.pose(player, now, &FIGURE_LENGTHS),
+                h.weapon_state,
+            );
             self.remote_hunters.push(RemoteHunter {
                 player,
                 name,

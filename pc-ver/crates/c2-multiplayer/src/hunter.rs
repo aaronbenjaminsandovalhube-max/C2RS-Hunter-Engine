@@ -430,7 +430,10 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 .get(&player)
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
-            let figure = self.client.figure_at(player, rt, &FIGURE_LENGTHS);
+            let figure = crate::rig::holding_weapon(
+                self.client.figure_at(player, rt, &FIGURE_LENGTHS),
+                view.weapon_state,
+            );
             hunters.push(RemoteHunter {
                 player,
                 name,

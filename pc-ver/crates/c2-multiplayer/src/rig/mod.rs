@@ -12,7 +12,10 @@
 //! model space, facing `+x` like the characters, ready for `set_pose`.
 
 mod clips;
+mod held;
 mod math;
+
+pub use self::held::holding_weapon;
 
 use c2_formats::model::Mesh;
 use hnet_proto::figure::{FigureClip, FIGURE_LENGTHS};

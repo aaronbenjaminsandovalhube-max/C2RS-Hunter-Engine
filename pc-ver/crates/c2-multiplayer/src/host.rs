@@ -419,7 +419,7 @@ fn shuffle<T>(items: &mut [T], seed: u64) {
 /// The sound number weapon `weapon` plays when it fires. Sound `0` is the
 /// draw in the base game, so it is read from the weapon's animation table
 /// (the fire slot when the table has none).
-fn fire_sound(hunt: &Hunt, weapon: usize) -> usize {
+pub(crate) fn fire_sound(hunt: &Hunt, weapon: usize) -> usize {
     use c2_core::game::weapon_anim;
     hunt.weapons
         .anims

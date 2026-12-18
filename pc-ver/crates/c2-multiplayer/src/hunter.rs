@@ -664,7 +664,9 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
 
         for ev in events {
             match ev {
-                GameEvent::WeaponSound { weapon, sound: 0 } => {
+                GameEvent::WeaponSound { weapon, sound }
+                    if *sound == crate::host::fire_sound(hunt, *weapon) =>
+                {
                     fired_weapon = Some(*weapon);
                     self.last_fired_weapon = Some(*weapon);
                 }
@@ -1043,11 +1045,7 @@ mod tests {
             3648,
             "clamped to the wire maximum"
         );
-        assert_eq!(
-            hello_view_distance(0, 0),
-            32,
-            "clamped to the wire minimum"
-        );
+        assert_eq!(hello_view_distance(0, 0), 32, "clamped to the wire minimum");
     }
 
     #[test]
@@ -1349,7 +1347,7 @@ mod tests {
         let events = vec![
             GameEvent::WeaponSound {
                 weapon: 0,
-                sound: 0,
+                sound: c2_core::game::weapon_anim::FIRE,
             },
             GameEvent::Impact {
                 hit: Hit::Character {
@@ -1698,7 +1696,7 @@ mod tests {
                 &base1.hunt,
                 &[GameEvent::WeaponSound {
                     weapon: 0,
-                    sound: 0,
+                    sound: c2_core::game::weapon_anim::FIRE,
                 }],
                 &[w_ref],
                 &[],

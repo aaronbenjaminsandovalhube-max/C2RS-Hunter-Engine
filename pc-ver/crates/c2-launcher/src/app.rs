@@ -797,7 +797,7 @@ impl Launcher {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new("CARNIVORES 2")
+                RichText::new("C2RS")
                     .size(22.0)
                     .color(theme::gold())
                     .strong(),

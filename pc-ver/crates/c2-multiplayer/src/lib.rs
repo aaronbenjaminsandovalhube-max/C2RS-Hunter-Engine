@@ -22,6 +22,9 @@ pub mod stats;
 pub mod synthetic;
 pub mod world_fx;
 
+#[cfg(test)]
+mod rejoin_tests;
+
 pub use hnet;
 pub use hnet_mods;
 pub use hnet_proto;

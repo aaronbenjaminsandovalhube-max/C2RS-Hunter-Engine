@@ -1533,7 +1533,7 @@ pub fn bind_udp(addr: SocketAddr, config: HostAdapterConfig) -> Result<BoxedHost
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::hunter::{HunterClient, HunterConfig, HunterState};
     use crate::sim::{SimClock, VirtualNet, VirtualSocket};
@@ -1546,7 +1546,7 @@ mod tests {
     use hnet_proto::msg::{IdEntry, SoundMode, SpeciesClips, BASE_GAME_MOD};
     use hnet_proto::types::ContentId;
 
-    fn test_id_table(
+    pub(crate) fn test_id_table(
         species_ids: &[(&str, usize)],
         map_ids: &[&str],
         weapon_ids: &[&str],
@@ -1583,7 +1583,7 @@ mod tests {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn connect_virtual_hunter(
+    pub(crate) fn connect_virtual_hunter(
         net: &VirtualNet,
         clock: &SimClock,
         host_addr: SocketAddr,
@@ -1600,7 +1600,7 @@ mod tests {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn pump_host_and_clients(
+    pub(crate) fn pump_host_and_clients(
         host: &mut HostAdapter<VirtualSocket, SimClock>,
         clients: &mut [(
             &mut HunterClient<VirtualSocket, SimClock>,

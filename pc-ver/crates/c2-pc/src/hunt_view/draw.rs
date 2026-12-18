@@ -335,7 +335,12 @@ impl HuntView {
                     // Hunters drawn as the model keep no marker.
                     let drawn = mp_figures.as_mut().map_or_else(Vec::new, |f| {
                         f.set_range(figure_range);
-                        f.draw(gpu, pass, globals, obs.remote_hunters(), eye, frustum)
+                        let refs = obs
+                            .hunter()
+                            .map(|h| h.weapon_refs())
+                            .or_else(|| obs.host().map(|h| h.weapon_refs()))
+                            .unwrap_or(&[]);
+                        f.draw(gpu, pass, globals, obs.remote_hunters(), refs, eye, frustum)
                     });
                     let hunter_streaks = if drawn.is_empty() {
                         build_remote_hunter_streaks(obs.remote_hunters())
@@ -1048,6 +1053,32 @@ mod marker_tests {
     }
 }
 
+/// How long a remote shot's tracer is kept (seconds); the update loop
+/// starts each shot's time to live at this.
+#[cfg(feature = "multiplayer")]
+pub(crate) const SHOT_LIFE: f32 = 0.25;
+/// The muzzle flash is the first part of the shot's life (seconds).
+#[cfg(feature = "multiplayer")]
+const FLASH_LIFE: f32 = 0.07;
+/// The flash starts this far ahead of the shot's origin (the eye) and runs
+/// this long, in world units.
+#[cfg(feature = "multiplayer")]
+const FLASH_START: f32 = 40.0;
+#[cfg(feature = "multiplayer")]
+const FLASH_LENGTH: f32 = 70.0;
+/// Streak widths are two per frame height, so these are thin and keep their
+/// look at any distance and view angle (the streak shader faces the camera).
+#[cfg(feature = "multiplayer")]
+const FLASH_WIDTH: f32 = 0.03;
+#[cfg(feature = "multiplayer")]
+const TRACER_WIDTH: f32 = 0.004;
+/// The tracer is faint beside the flash.
+#[cfg(feature = "multiplayer")]
+const TRACER_STRENGTH: f32 = 0.3;
+
+/// A remote hunter's shots: a short muzzle flash at the gun and a thin faint
+/// tracer along the shot. Both are camera-facing streaks of a fixed screen
+/// width, so they do not depend on the viewing angle.
 #[cfg(feature = "multiplayer")]
 fn build_remote_shot_streaks(
     shots: &[(c2_multiplayer::hnet_proto::msg::ShotSeen, f32)],
@@ -1057,30 +1088,80 @@ fn build_remote_shot_streaks(
         let u = shot.origin.to_units();
         let (ax, az) = c2_core::frame::local(f64::from(u[0]), f64::from(u[2]));
         let a = [ax, u[1], az];
+        let alpha = c2_core::frame::hunter_alpha(f64::from(shot.yaw.to_degrees()));
+        let beta = f64::from(shot.pitch.to_degrees()).to_radians() as f32;
+        let cp = beta.cos();
+        let dir = [alpha.cos() * cp, beta.sin(), alpha.sin() * cp];
+        let at = |d: f32| [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + dir[2] * d];
         let b = if let Some(imp) = shot.impacts.first() {
             let iu = imp.point.to_units();
             let (bx, bz) = c2_core::frame::local(f64::from(iu[0]), f64::from(iu[2]));
             [bx, iu[1], bz]
         } else {
-            let alpha = c2_core::frame::hunter_alpha(f64::from(shot.yaw.to_degrees()));
-            let beta = f64::from(shot.pitch.to_degrees()).to_radians() as f32;
-            let cp = beta.cos();
-            [
-                ax + alpha.cos() * cp * 4000.0,
-                u[1] + beta.sin() * 4000.0,
-                az + alpha.sin() * cp * 4000.0,
-            ]
+            at(4000.0)
         };
-        let alpha = (*ttl / 0.25).clamp(0.0, 1.0);
+        let life = (*ttl / SHOT_LIFE).clamp(0.0, 1.0);
+        let flash = ((*ttl - (SHOT_LIFE - FLASH_LIFE)) / FLASH_LIFE).clamp(0.0, 1.0);
+        if flash > 0.0 {
+            out.push(crate::render::Streak {
+                a: at(FLASH_START),
+                wa: FLASH_WIDTH,
+                b: at(FLASH_START + FLASH_LENGTH),
+                wb: FLASH_WIDTH * 0.2,
+                colour: [1.0, 0.85, 0.4, flash],
+            });
+        }
         out.push(crate::render::Streak {
-            a,
-            wa: 4.0,
+            a: at(FLASH_START + FLASH_LENGTH),
+            wa: TRACER_WIDTH,
             b,
-            wb: 2.0,
-            colour: [1.0, 0.88, 0.45, alpha],
+            wb: TRACER_WIDTH * 0.5,
+            colour: [1.0, 0.88, 0.45, life * TRACER_STRENGTH],
         });
     }
     out
+}
+
+#[cfg(all(test, feature = "multiplayer"))]
+mod shot_streak_tests {
+    use super::*;
+    use c2_multiplayer::hnet_proto::msg::ShotSeen;
+
+    fn seen() -> ShotSeen {
+        use c2_multiplayer::hnet_proto::msg::Ammo;
+        use c2_multiplayer::hnet_proto::types::{Heading, Pitch, Pos, Ref};
+        ShotSeen {
+            hunt: 0,
+            shooter: 1,
+            shot: 1,
+            fire_time: Default::default(),
+            weapon: Ref(1),
+            ammo: Ammo::Regular,
+            origin: Pos::from_units(100.0, 10.0, 100.0),
+            yaw: Heading::from_degrees(30.0),
+            pitch: Pitch::from_degrees(0.0),
+            impacts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_shot_is_a_thin_tracer_and_a_short_flash() {
+        let streaks = build_remote_shot_streaks(&[(seen(), SHOT_LIFE)]);
+        assert_eq!(streaks.len(), 2);
+        for s in &streaks {
+            // Two units are the frame's height: nothing may be a big share.
+            assert!(s.wa <= 0.05 && s.wb <= 0.05, "{s:?}");
+        }
+        assert!(streaks[1].colour[3] <= TRACER_STRENGTH + 1e-6);
+    }
+
+    #[test]
+    fn the_flash_ends_early_and_the_tracer_fades() {
+        let late = build_remote_shot_streaks(&[(seen(), 0.1)]);
+        assert_eq!(late.len(), 1);
+        assert!(late[0].colour[3] < TRACER_STRENGTH);
+        assert!(build_remote_shot_streaks(&[(seen(), 0.0)])[0].colour[3] == 0.0);
+    }
 }
 
 /// The breath bar starts to fade out below this share of full health.

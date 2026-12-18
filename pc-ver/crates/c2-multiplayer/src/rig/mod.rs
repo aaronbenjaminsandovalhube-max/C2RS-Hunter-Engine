@@ -17,6 +17,15 @@ mod math;
 
 pub use self::held::holding_weapon;
 
+/// Where the right hand is, in the renderer's model space (as
+/// [`HunterRig::pose_into`]'s vertices): the wrist, and the direction the
+/// arm points (shoulder to wrist), which is where a held weapon aims.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hand {
+    pub pos: [f32; 3],
+    pub forward: [f32; 3],
+}
+
 use c2_formats::model::Mesh;
 use hnet_proto::figure::{FigureClip, FIGURE_LENGTHS};
 
@@ -106,7 +115,14 @@ impl HunterRig {
         self.apply(&pose, out);
     }
 
-    fn apply(&self, pose: &Pose, out: &mut Vec<[f32; 3]>) {
+    /// [`Self::pose_into`], and where the hand (the `+x` side's wrist) is.
+    pub fn pose_hand_into(&self, clip: FigureClip, time_ms: u16, out: &mut Vec<[f32; 3]>) -> Hand {
+        let length = FIGURE_LENGTHS[clip as usize].max(1);
+        let pose = clips::motion(clip, time_ms, length);
+        self.apply(&pose, out)
+    }
+
+    fn apply(&self, pose: &Pose, out: &mut Vec<[f32; 3]>) -> Hand {
         let root = Affine::turn_about_x(-self.forward * pose.lean, self.hip);
         let mut world: Vec<Affine> = Vec::with_capacity(BONES);
         for (i, bone) in self.bones.iter().enumerate() {
@@ -115,6 +131,8 @@ impl HunterRig {
             let parent = bone.parent.map_or(root, |p| world[p]);
             world.push(parent.then(&local));
         }
+        let wrist = world[clips::FOREARM_P].apply(self.bones[clips::FOREARM_P].seg.1);
+        let shoulder = world[clips::ARM_P].apply(self.bones[clips::ARM_P].pivot);
         out.clear();
         out.extend(self.rest.iter().zip(&self.skin).map(|(v, s)| {
             let a = world[s.bones[0] as usize].apply(*v);
@@ -127,19 +145,36 @@ impl HunterRig {
             ]
         }));
         // Feet on the ground, whatever the pose leans or bends to.
+        let mut drop = 0.0;
         if pose.grounded {
             let low = out.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
             let rest_low = self.rest.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+            drop = low - rest_low;
             for p in out.iter_mut() {
-                p[1] -= low - rest_low;
+                p[1] -= drop;
             }
         }
         // To the renderer: scaled, z negated, then turned so the figure
         // faces +x like the characters (which the instance's heading assumes).
         let prepared_forward = -self.forward;
-        for p in out.iter_mut() {
+        let render = |p: [f32; 3]| {
             let (x, y, z) = (p[0] * 2.0, p[1] * 2.0, -p[2] * 2.0);
-            *p = [prepared_forward * z, y, -prepared_forward * x];
+            [prepared_forward * z, y, -prepared_forward * x]
+        };
+        for p in out.iter_mut() {
+            *p = render(*p);
+        }
+        let wrist = render([wrist[0], wrist[1] - drop, wrist[2]]);
+        let shoulder = render([shoulder[0], shoulder[1] - drop, shoulder[2]]);
+        let d = [
+            wrist[0] - shoulder[0],
+            wrist[1] - shoulder[1],
+            wrist[2] - shoulder[2],
+        ];
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+        Hand {
+            pos: wrist,
+            forward: [d[0] / len, d[1] / len, d[2] / len],
         }
     }
 }

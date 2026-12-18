@@ -815,7 +815,7 @@ impl HuntView {
             if let Some(obs) = self.observer.as_mut() {
                 self.events.extend(obs.drain_events());
                 for shot in obs.drain_shots_seen() {
-                    self.mp_shots.push((shot, 0.25));
+                    self.mp_shots.push((shot, super::draw::SHOT_LIFE));
                 }
                 if let Some(w) = obs.world().cloned() {
                     self.apply_world_view(&w);

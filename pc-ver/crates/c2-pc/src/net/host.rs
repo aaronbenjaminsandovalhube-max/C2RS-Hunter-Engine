@@ -470,6 +470,11 @@ impl HostSession {
         self.adapter.set_hash()
     }
 
+    /// The weapon refs, by weapon slot (for drawing what a hunter holds).
+    pub fn weapon_refs(&self) -> &[Ref] {
+        &self.weapon_refs
+    }
+
     /// Latest remote hunters (excluding the host player).
     pub fn remote_hunters(&self) -> &[RemoteHunter] {
         self.adapter.remote_hunters()

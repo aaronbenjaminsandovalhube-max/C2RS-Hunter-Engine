@@ -163,3 +163,24 @@ fn the_installed_hunter_model_is_accepted() {
     let out = posed(&rig, FigureClip::Walk, 200);
     assert!(out.iter().flatten().all(|c| c.is_finite()));
 }
+
+#[test]
+fn the_aiming_hand_is_above_the_waist_and_the_arm_points_ahead() {
+    let rig = HunterRig::from_mesh(&figure(1.0)).unwrap();
+    let mut out = Vec::new();
+    let hand = rig.pose_hand_into(FigureClip::Aim, 0, &mut out);
+    let height = rig.height();
+    assert!(
+        hand.pos[1] > height * 0.3 && hand.pos[1] < height,
+        "{hand:?}"
+    );
+    let len: f32 = hand.forward.iter().map(|c| c * c).sum::<f32>().sqrt();
+    assert!((len - 1.0).abs() < 1e-3);
+    // The figure faces +x in the renderer's space: the raised arm points
+    // forward (+x) rather than down.
+    assert!(hand.forward[0] > 0.3, "{hand:?}");
+    // The same vertices as `pose_into`.
+    let mut plain = Vec::new();
+    rig.pose_into(FigureClip::Aim, 0, &mut plain);
+    assert_eq!(out, plain);
+}

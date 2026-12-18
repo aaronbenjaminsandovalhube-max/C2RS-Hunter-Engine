@@ -416,6 +416,18 @@ fn shuffle<T>(items: &mut [T], seed: u64) {
     }
 }
 
+/// The sound number weapon `weapon` plays when it fires. Sound `0` is the
+/// draw in the base game, so it is read from the weapon's animation table
+/// (the fire slot when the table has none).
+fn fire_sound(hunt: &Hunt, weapon: usize) -> usize {
+    use c2_core::game::weapon_anim;
+    hunt.weapons
+        .anims
+        .get(weapon)
+        .and_then(|a| usize::try_from(a.fx[weapon_anim::FIRE]).ok())
+        .unwrap_or(weapon_anim::FIRE)
+}
+
 fn content_stem(id: &str) -> &str {
     id.split_once(':').map_or(id, |(_, rest)| rest)
 }
@@ -1219,7 +1231,7 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
 
         for ev in events {
             match ev {
-                GameEvent::WeaponSound { weapon, sound: 0 } => {
+                GameEvent::WeaponSound { weapon, sound } if *sound == fire_sound(hunt, *weapon) => {
                     fired_weapon = Some(*weapon);
                     self.last_fired_weapon = Some(*weapon);
                 }

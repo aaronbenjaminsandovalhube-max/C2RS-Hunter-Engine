@@ -566,7 +566,7 @@ fn run_ticks_hunter_session_syncs_state_shots_and_trophies_over_virtual_net() {
     let shot_events = vec![
         GameEvent::WeaponSound {
             weapon: 0,
-            sound: 0,
+            sound: c2_core::game::weapon_anim::FIRE,
         },
         GameEvent::Impact {
             hit: Hit::Character {

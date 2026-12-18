@@ -10,10 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use c2_core::model::PreparedModel;
+use c2_multiplayer::hnet_proto::types::Ref;
 use c2_multiplayer::hunter::RemoteHunter;
 use c2_multiplayer::rig::HunterRig;
 use glam::Vec3;
 
+use super::held_weapons::{HeldAt, HeldWeapons};
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
 use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer};
@@ -39,6 +41,8 @@ pub struct HunterFigures {
     /// Built on the first frame that has hunters to draw.
     gpu: Option<GpuParts>,
     pose: Vec<[f32; 3]>,
+    /// The weapon in each drawn hunter's hand, if the weapon models load.
+    held: Option<HeldWeapons>,
     /// (player, reason) pairs already logged, so each is said once.
     noted: BTreeSet<(u8, &'static str)>,
 }
@@ -78,7 +82,9 @@ impl HunterFigures {
             return None;
         };
         let prepared = PreparedModel::from_mesh(&car.mesh);
-        Some(Self::new(rig, prepared))
+        let mut figures = Self::new(rig, prepared);
+        figures.held = HeldWeapons::load(huntdat, &res.weapons);
+        Some(figures)
     }
 
     /// Follows the view distance (see [`figure_range`]).
@@ -93,24 +99,28 @@ impl HunterFigures {
             prepared,
             gpu: None,
             pose: Vec::new(),
+            held: None,
             noted: BTreeSet::new(),
         }
     }
 
     /// Draws every hunter in range and sight that has a figure; returns the
     /// players it drew, so the caller leaves their markers out.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &Globals,
         hunters: &[RemoteHunter],
+        weapon_refs: &[Ref],
         eye: [f32; 3],
         frustum: &Frustum,
     ) -> Vec<u8> {
         let (reach, range) = (self.rig.height(), self.range);
         let mut drawn = Vec::new();
         let mut insts: Vec<(u8, [Instance; 1])> = Vec::new();
+        let mut held: Vec<HeldAt> = Vec::new();
         let parts = self.gpu.get_or_insert_with(|| GpuParts {
             renderer: ModelRenderer::new(gpu, globals, &[self.prepared.texture_rgba.as_slice()]),
             models: BTreeMap::new(),
@@ -148,7 +158,17 @@ impl HunterFigures {
             if !frustum.sees_box(Vec3::new(x, y, z) - r, Vec3::new(x, y, z) + r) {
                 continue;
             }
-            self.rig.pose_into(figure.clip, figure.time, &mut self.pose);
+            let hand = self
+                .rig
+                .pose_hand_into(figure.clip, figure.time, &mut self.pose);
+            held.push(HeldAt {
+                player: h.player,
+                weapon: h.weapon,
+                state: h.weapon_state,
+                hand,
+                offset: h.pos,
+                turns: quarter_turns(h.alpha),
+            });
             let prepared = &self.prepared;
             let model = parts
                 .models
@@ -172,6 +192,9 @@ impl HunterFigures {
             .collect();
         if !batches.is_empty() {
             parts.renderer.draw(gpu, pass, globals, &batches);
+        }
+        if let Some(w) = self.held.as_mut() {
+            w.draw(gpu, pass, globals, weapon_refs, &held);
         }
         drawn
     }

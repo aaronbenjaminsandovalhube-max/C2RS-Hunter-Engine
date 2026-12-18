@@ -165,6 +165,11 @@ impl HunterSession {
         self.client.state()
     }
 
+    /// The weapon refs, by weapon slot (for drawing what a hunter holds).
+    pub fn weapon_refs(&self) -> &[Ref] {
+        &self.weapon_refs
+    }
+
     /// Latest sampled world/weather state, if hunting.
     pub fn world(&self) -> Option<&WorldView> {
         self.client.world()

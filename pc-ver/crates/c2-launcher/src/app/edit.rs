@@ -145,12 +145,11 @@ impl Launcher {
                     self.save();
                 }
                 if let BaseAsk::ChooseApk = ask {
-                    if let Some(apk) = rfd::FileDialog::new()
-                        .add_filter("Android app", &["apk"])
-                        .pick_file()
-                    {
-                        self.base_from_apk(apk, true);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::BaseApk,
+                        crate::pick::Spec::new(crate::pick::Want::File)
+                            .filter("Android app", &["apk"]),
+                    );
                 }
             }
             Tab::Advanced => {
@@ -229,7 +228,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    if let Some(p) = rfd::FileDialog::new()
+                    if let Some(p) = crate::pick::FileDialog::new()
                         .add_filter("Android app", &["apk"])
                         .pick_file()
                     {
@@ -244,7 +243,7 @@ impl Launcher {
                     )
                     .clicked()
                 {
-                    let mut d = rfd::FileDialog::new();
+                    let mut d = crate::pick::FileDialog::new();
                     if let Some(s) = &self.cfg.ice_age {
                         d = d.set_directory(s);
                     }
@@ -326,12 +325,7 @@ impl Launcher {
             return;
         }
         if (save || exit && !cancel) && hands_unused {
-            self.ui.note = Some((
-                "Weapon hands changed in the editor and not saved were left out: press Save in \
-                 the editor to keep them."
-                    .into(),
-                theme::gold(),
-            ));
+            self.ui.note = Some((crate::touch::HANDS_UNSAVED.get().into(), theme::gold()));
         }
         if discard {
             self.discard_edit();

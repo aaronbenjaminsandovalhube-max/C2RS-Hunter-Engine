@@ -27,4 +27,8 @@ c2-pc = { path = "../../pc-ver/crates/c2-pc", features = ["lua", "multiplayer"] 
 c2-mods = { path = "../../pc-ver/crates/c2-mods" }
 
 [target.'cfg(target_os = "android")'.dependencies]
+# The launcher activity's screens. No weapon hands editor on the phone.
+c2-launcher = { path = "../../pc-ver/crates/c2-launcher", default-features = false }
 winit = { version = "0.30.13", features = ["android-native-activity"] }
+# Starts the game activity from the launcher's (`src/phone.rs`).
+jni = "0.21.1"

@@ -221,7 +221,7 @@ fn hands_panel(
             )
             .clicked()
         {
-            if let Some(p) = rfd::FileDialog::new()
+            if let Some(p) = crate::pick::FileDialog::new()
                 .add_filter("Weapon hands", &["txt"])
                 .pick_file()
             {

@@ -1,0 +1,161 @@
+//! File and folder pickers. Desktop builds use the system dialogs (`rfd`).
+//! The Android build has no such dialog (the Storage Access Framework needs
+//! the Java side): its pickers, left on the old calls, find nothing, and the
+//! pages that matter ask through [`ask`] instead, which opens the in-app
+//! chooser (`chooser.rs`). That chooser is drawn over a frame loop, so an
+//! answer arrives frames later: a page asks with an [`Intent`] saying what
+//! the answer is for, and the launcher hands the answer ([`take`]) to
+//! whoever the intent names. Desktop builds answer at once through the
+//! same calls.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+pub use crate::browser::Want;
+use crate::recipe_edit::Kind;
+
+/// What a picked path is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Intent {
+    ImportRecipe,
+    /// The editor's base game folder.
+    BaseFolder,
+    /// The player's APK, to build the base game from.
+    BaseApk,
+    /// Folders to pin as entries of a list.
+    Pins(Kind),
+    /// The folder of the entry with this id.
+    EntryFolder(String),
+    /// A folder of downloads for Settings.
+    Downloads,
+}
+
+/// What the picker shows.
+#[derive(Debug, Clone)]
+pub struct Spec {
+    pub want: Want,
+    /// The file extensions listed (none: all).
+    pub exts: &'static [&'static str],
+    pub filter_name: &'static str,
+    pub start: Option<PathBuf>,
+}
+
+impl Spec {
+    pub fn new(want: Want) -> Self {
+        Self {
+            want,
+            exts: &[],
+            filter_name: "",
+            start: None,
+        }
+    }
+    pub fn filter(mut self, name: &'static str, exts: &'static [&'static str]) -> Self {
+        self.filter_name = name;
+        self.exts = exts;
+        self
+    }
+}
+
+static CONTEXT: Mutex<Option<eframe::egui::Context>> = Mutex::new(None);
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+type Answer = (Intent, Vec<PathBuf>);
+
+static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
+#[cfg(target_os = "android")]
+static REQUEST: Mutex<Option<(Intent, Spec)>> = Mutex::new(None);
+
+/// Asks for a pick: the system dialog on desktop (answered at once, read
+/// by [`take`] on this or the next frame), the chooser on the phone.
+pub fn ask(intent: Intent, spec: Spec) {
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut d = rfd::FileDialog::new();
+        if !spec.exts.is_empty() {
+            d = d.add_filter(spec.filter_name, spec.exts);
+        }
+        if let Some(s) = &spec.start {
+            d = d.set_directory(s);
+        }
+        let paths = match spec.want {
+            Want::File => d.pick_file().map(|p| vec![p]),
+            Want::Folder => d.pick_folder().map(|p| vec![p]),
+            Want::Folders => d.pick_folders(),
+        };
+        if let Some(p) = paths {
+            lock(&ANSWERS).push((intent, p));
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        *lock(&REQUEST) = Some((intent, spec));
+    }
+    if let Some(c) = lock(&CONTEXT).as_ref() {
+        c.request_repaint();
+    }
+}
+
+/// The window's context, to wake it when an answer is waiting.
+pub fn set_context(ctx: &eframe::egui::Context) {
+    *lock(&CONTEXT) = Some(ctx.clone());
+}
+
+/// The next answer waiting.
+pub fn take() -> Option<(Intent, Vec<PathBuf>)> {
+    let mut a = lock(&ANSWERS);
+    (!a.is_empty()).then(|| a.remove(0))
+}
+
+/// The chooser's answer, from the launcher.
+#[cfg(target_os = "android")]
+pub fn give(intent: Intent, paths: Vec<PathBuf>) {
+    lock(&ANSWERS).push((intent, paths));
+}
+
+/// A request waiting for the chooser.
+#[cfg(target_os = "android")]
+pub fn take_request() -> Option<(Intent, Spec)> {
+    lock(&REQUEST).take()
+}
+
+#[cfg(not(target_os = "android"))]
+pub use rfd::FileDialog;
+
+#[cfg(target_os = "android")]
+pub use phone::FileDialog;
+
+#[cfg(target_os = "android")]
+mod phone {
+    use std::path::{Path, PathBuf};
+
+    /// The picker's calls with nothing behind them.
+    #[derive(Default)]
+    pub struct FileDialog;
+
+    impl FileDialog {
+        pub fn new() -> Self {
+            Self
+        }
+        pub fn add_filter(self, _name: impl Into<String>, _ext: &[impl ToString]) -> Self {
+            self
+        }
+        pub fn set_directory(self, _dir: impl AsRef<Path>) -> Self {
+            self
+        }
+        pub fn set_file_name(self, _name: impl Into<String>) -> Self {
+            self
+        }
+        pub fn pick_file(self) -> Option<PathBuf> {
+            None
+        }
+        pub fn pick_folder(self) -> Option<PathBuf> {
+            None
+        }
+        pub fn save_file(self) -> Option<PathBuf> {
+            None
+        }
+    }
+}

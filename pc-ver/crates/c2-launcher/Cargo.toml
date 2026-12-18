@@ -10,6 +10,12 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["hands-editor"]
+# The weapon hands editor (a mouse-driven 3D picker, `recipe_edit/hands*.rs`).
+# The Android app leaves it out; recipes keep their `[[settings.hands]]` either way.
+hands-editor = []
+
 [dependencies]
 c2-core = { workspace = true, features = ["lan"] }
 c2-formats.workspace = true
@@ -18,8 +24,6 @@ c2-vfs.workspace = true
 c2-mods.workspace = true
 # Script mods' mod.json and checks, as the game reads them (`src/scripts.rs`).
 c2-script = { path = "../c2-script" }
-eframe.workspace = true
-rfd.workspace = true
 serde.workspace = true
 toml.workspace = true
 zip.workspace = true
@@ -31,3 +35,16 @@ sha2.workspace = true
 png.workspace = true
 getrandom = "0.4"
 if-addrs = "0.16"
+
+# The system file dialogs; Android has none (`src/pick.rs`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe.workspace = true
+rfd.workspace = true
+
+# eframe's Android backend: the same NativeActivity glue the game app uses.
+# Its defaults are left out: `accesskit` needs the GameActivity backend, and
+# the X11 and Wayland features are for desktops. Keep the version equal to the
+# workspace's `eframe`.
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["android-native-activity", "default_fonts", "wgpu"] }
+android-activity = { version = "0.6.1", features = ["native-activity"] }

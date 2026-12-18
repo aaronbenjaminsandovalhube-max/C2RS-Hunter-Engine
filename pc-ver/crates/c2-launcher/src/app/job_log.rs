@@ -71,7 +71,7 @@ fn job_status(job: &Job) -> (&'static str, egui::Color32) {
 }
 
 fn export_log(job: &Job) -> Result<(), String> {
-    let Some(path) = rfd::FileDialog::new()
+    let Some(path) = crate::pick::FileDialog::new()
         .add_filter("Log file", &["log", "txt"])
         .set_file_name("c2rs-launcher.log")
         .save_file()

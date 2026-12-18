@@ -99,6 +99,7 @@ pub(crate) fn read_instance(i: Instance) -> Result<super::Completion, String> {
 
 /// The instance's weapons for the hands editor, in menu order, each with
 /// its model file's hash and the game's own hand rules for it.
+#[cfg(feature = "hands-editor")]
 pub(crate) fn read_hands_weapons(i: Instance) -> Result<super::Completion, String> {
     let list = c2_mods::hands_list::read(&*game(i)?).map_err(|e| e.to_string())?;
     Ok(super::Completion::HandsWeapons(list))
@@ -191,6 +192,7 @@ mod tests {
 
     /// The hands editor's weapons come off a synthetic game folder in the
     /// menu's order, each with the hash the recipe pins its file by.
+    #[cfg(feature = "hands-editor")]
     #[test]
     fn the_hands_weapons_are_read_from_the_game_folder() {
         let t = crate::publish::tests::Temp::new();

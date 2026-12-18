@@ -18,7 +18,19 @@ mod builds;
 mod console_stale;
 mod dhc_hint;
 mod edit;
+#[cfg(feature = "hands-editor")]
 mod hands_offer;
+#[cfg(not(feature = "hands-editor"))]
+mod hands_offer {
+    //! Without the weapon hands editor a shared recipe's hands file is not offered.
+    use super::*;
+
+    impl Launcher {
+        pub(super) fn offer_hands(&mut self, _from: &Path, _to: &Path) {}
+
+        pub(super) fn hands_offer_dialog(&mut self, _ctx: &egui::Context) {}
+    }
+}
 mod home;
 mod job_log;
 mod lan;
@@ -26,6 +38,8 @@ mod menu;
 mod multiplayer;
 mod new_instance;
 mod other_games;
+mod phone;
+mod picks;
 mod picture;
 mod play;
 mod recipes;
@@ -104,6 +118,7 @@ struct View {
     fixing: Option<home::Fixing>,
     dialog: Option<home::Dialog>,
     /// A weapon hands file that came with an imported recipe, to preview.
+    #[cfg(feature = "hands-editor")]
     hands_offer: Option<hands_offer::Offer>,
     /// The Install over adb confirmation is showing.
     adb_confirm: bool,
@@ -115,6 +130,8 @@ struct View {
     console_stale: Option<(crate::console_stale::Console, PathBuf)>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
+    /// The phone's file chooser, while it is open (never on desktop).
+    chooser: Option<crate::chooser::Chooser>,
     storage: storage::Storage,
     /// Sending console builds over the local network; off at start.
     lan: crate::lan::Share,
@@ -182,6 +199,7 @@ pub(crate) fn style(ctx: &egui::Context) {
         }
     });
     screen::scroll_style(ctx);
+    screen::touch_style(ctx);
 }
 
 pub(crate) use screen::steam_game_mode;
@@ -218,7 +236,7 @@ fn art_picker(
             None => help(ui, "from the game's menu picture"),
         }
         if ui.button("Browse...").clicked() {
-            if let Some(p) = rfd::FileDialog::new()
+            if let Some(p) = crate::pick::FileDialog::new()
                 .add_filter(label, &["png"])
                 .pick_file()
             {
@@ -320,11 +338,13 @@ impl Launcher {
             build_for: None,
             fixing: None,
             dialog: None,
+            #[cfg(feature = "hands-editor")]
             hands_offer: None,
             adb_confirm: false,
             engine_confirm: None,
             console_stale: None,
             apk_ui_for: None,
+            chooser: None,
             storage: Default::default(),
             lan: Default::default(),
             scripts: None,
@@ -354,6 +374,7 @@ impl Launcher {
                         editor.values_read(*values);
                     }
                 }
+                #[cfg(feature = "hands-editor")]
                 Ok(crate::jobs::Completion::HandsWeapons(list)) => {
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.hands_weapons_read(list);
@@ -425,11 +446,11 @@ impl Launcher {
 
     /// This launcher builds for the 3DS (the full one, or the 3DS builder).
     fn shows_3ds(&self) -> bool {
-        self.ui.mode != Mode::WiiU
+        !matches!(self.ui.mode, Mode::WiiU | Mode::Phone)
     }
 
     fn shows_wiiu(&self) -> bool {
-        self.ui.mode != Mode::ThreeDs
+        !matches!(self.ui.mode, Mode::ThreeDs | Mode::Phone)
     }
 
     fn save(&mut self) {
@@ -589,7 +610,10 @@ impl eframe::App for Launcher {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.close_window();
         }
+        crate::pick::set_context(&ctx);
         self.poll_job();
+        self.open_chooser();
+        self.handle_picks();
         self.dropped(dropped);
         self.fix_step();
         self.lan_follow_outputs();
@@ -630,21 +654,38 @@ impl eframe::App for Launcher {
         if self.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+        // The phone's system bars cover the window's edges: pad inside them.
+        let [pad_top, pad_bottom, pad_left, pad_right] = if self.ui.mode == Mode::Phone {
+            crate::phone::padding(crate::phone::system_insets(), ctx.pixels_per_point())
+        } else {
+            [0.0; 4]
+        };
+        let margin = |top: f32, bottom: f32| egui::Margin {
+            left: (8.0 + pad_left).round().min(127.0) as i8,
+            right: (8.0 + pad_right).round().min(127.0) as i8,
+            top: (8.0 + top).round().min(127.0) as i8,
+            bottom: (8.0 + bottom).round().min(127.0) as i8,
+        };
         egui::Panel::top("tabs")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(pad_top, 0.0)),
+            )
             .show(ui, |ui| self.top_bar(ui));
         egui::Panel::bottom("log")
-            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(8.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .inner_margin(margin(0.0, pad_bottom)),
+            )
             .show(ui, |ui| {
                 if let Some((n, c)) = &self.ui.note {
                     ui.label(RichText::new(n).color(*c));
                 }
                 match self.job.current() {
                     Some(j) => log_panel(ui, j, &mut self.ui.log_window),
-                    None => help(
-                        ui,
-                        "Drop game folders, APKs or add-ons on an instance's Edit pages.",
-                    ),
+                    None => help(ui, crate::touch::FOOTER_HINT.get()),
                 }
             });
         if self.ui.tab.editing() {
@@ -675,6 +716,10 @@ impl eframe::App for Launcher {
             .is_some_and(|e| e.reading() || e.working());
         let enabled = !self.busy() || editor_job;
         egui::CentralPanel::default().show(ui, |ui| {
+            if self.ui.chooser.is_some() {
+                self.chooser_page(ui);
+                return;
+            }
             // The hands editor fills the page and scrolls its own lists.
             if self.ui.tab == Tab::Hands {
                 ui.add_enabled_ui(enabled, |ui| self.page(ui));
@@ -739,10 +784,12 @@ impl Launcher {
                 ui.add_space(12.0);
                 let mut t = vec![(Tab::BaseGame, "Base game"), (Tab::AddOns, "Add-ons")];
                 // The Wii U reads the game's files as they are: no balance yet.
-                if self.ui.mode != Mode::WiiU {
+                // The phone leaves the wide tables (the balance and the
+                // Advanced page's grids) to the PC: their recipes keep them.
+                if !matches!(self.ui.mode, Mode::WiiU | Mode::Phone) {
                     t.push((Tab::Balance, "Balance"));
                 }
-                if self.cfg.show_advanced {
+                if self.cfg.show_advanced && self.ui.mode != Mode::Phone {
                     t.push((Tab::Advanced, "Advanced"));
                 }
                 t

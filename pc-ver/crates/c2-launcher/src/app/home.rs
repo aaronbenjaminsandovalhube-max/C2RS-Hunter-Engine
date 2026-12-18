@@ -14,6 +14,8 @@ pub(super) enum Dialog {
     /// A name for a copy of the instance.
     Clone(PathBuf, String),
     Delete(PathBuf),
+    /// The phone's More menu of the instance.
+    More(PathBuf),
     /// An imported recipe's advanced sections, to keep or take out.
     Review(PathBuf),
     /// The DHC OS terminal recommended before the instance's first Play
@@ -44,7 +46,15 @@ impl Launcher {
             return;
         }
         let busy = self.busy();
-        match self.ui.instances.ui(ui, &self.cfg, self.ui.mode, busy) {
+        if self.ui.mode == Mode::Phone {
+            self.phone_game_ui(ui, busy);
+        }
+        let ask = self.ui.instances.ui(ui, &self.cfg, self.ui.mode, busy);
+        self.handle_ask(ask);
+    }
+
+    fn handle_ask(&mut self, ask: Ask) {
+        match ask {
             Ask::Nothing => {}
             Ask::Play(p) => self.start(p, Destination::Play),
             Ask::PlayVr(p) => self.start(p, Destination::PlayVr),
@@ -68,6 +78,7 @@ impl Launcher {
                 }
             }
             Ask::Edit(p) => self.edit_recipe(&p),
+            Ask::More(p) => self.ui.dialog = Some(Dialog::More(p)),
             Ask::Clone(p) => {
                 let name = Recipe::load(&p)
                     .map(|r| format!("{} copy", crate::instances::display_name(&r)))
@@ -224,6 +235,34 @@ impl Launcher {
             return;
         };
         let mut done = false;
+        if let Dialog::More(p) = &d {
+            let item = self.ui.instances.items.iter().find(|i| &i.path == p);
+            let mut ask = Ask::Nothing;
+            let mut close = false;
+            egui::Modal::new(egui::Id::unique("more-dialog")).show(ctx, |ui| {
+                ui.set_width(420.0);
+                match item {
+                    Some(it) => {
+                        ui.label(
+                            RichText::new(crate::instances::display_name(&it.recipe))
+                                .color(theme::sand())
+                                .strong(),
+                        );
+                        crate::instances::more_menu(ui, it, &mut ask);
+                    }
+                    None => close = true,
+                }
+                let cancel =
+                    egui::Button::new("Close").min_size(egui::vec2(ui.available_width(), 48.0));
+                close |= ui.add(cancel).clicked();
+            });
+            if matches!(ask, Ask::Nothing) && !close {
+                self.ui.dialog = Some(d);
+            } else {
+                self.handle_ask(ask);
+            }
+            return;
+        }
         if let Dialog::Review(p) = &d {
             let p = p.clone();
             let mut done = false;
@@ -262,7 +301,9 @@ impl Launcher {
         egui::Modal::new(egui::Id::unique("instance-dialog")).show(ctx, |ui| {
             ui.set_width(420.0);
             match &mut d {
-                Dialog::Review(_) | Dialog::Picture(_) | Dialog::Other(_) => done = true,
+                Dialog::Review(_) | Dialog::Picture(_) | Dialog::Other(_) | Dialog::More(_) => {
+                    done = true
+                }
                 Dialog::DeleteOther(id) => {
                     let name = self
                         .cfg
@@ -382,35 +423,29 @@ impl Launcher {
             | Dialog::Review(_)
             | Dialog::Picture(_)
             | Dialog::Other(_)
+            | Dialog::More(_)
             | Dialog::DeleteOther(_) => {}
         }
     }
 
-    /// Import recipe: a shared recipe copied into the recipes folder (under
-    /// a free name), with its patches and base game hash list.
+    /// Import recipe: asks for a recipe file (answered by `import_recipe_from`).
     fn import_recipe(&mut self) {
-        let Some(from) = rfd::FileDialog::new()
-            .add_filter("Recipe", &["toml"])
-            .pick_file()
-        else {
-            return;
-        };
+        crate::pick::ask(
+            crate::pick::Intent::ImportRecipe,
+            crate::pick::Spec::new(crate::pick::Want::File).filter("Recipe", &["toml"]),
+        );
+    }
+
+    /// A shared recipe copied into the recipes folder (under a free name),
+    /// with its patches and base game hash list.
+    pub(super) fn import_recipe_from(&mut self, from: &Path) {
         let dir = crate::config::recipes_dir();
-        let stem = from
-            .file_stem()
-            .map_or("recipe".into(), |s| s.to_string_lossy().into_owned());
-        let to = (1..)
-            .map(|n| match n {
-                1 => dir.join(format!("{stem}.toml")),
-                n => dir.join(format!("{stem}-{n}.toml")),
-            })
-            .find(|p| !p.exists())
-            .unwrap_or_else(|| dir.join("imported.toml"));
-        self.ui.note = Some(match copy_recipe(&from, &to, CopyMode::New) {
+        let to = free_recipe_name(&dir, from);
+        self.ui.note = Some(match copy_recipe(from, &to, CopyMode::New) {
             Ok(()) => {
                 self.ui.instances.refresh(&self.cfg);
                 // A weapon hands file shared with it: previewed.
-                self.offer_hands(&from, &to);
+                self.offer_hands(from, &to);
                 // Advanced rules in it: shown, to keep or take out.
                 if Recipe::load(&to)
                     .is_ok_and(|r| !c2_mods::classic::advanced_summary(&r).is_empty())
@@ -425,20 +460,36 @@ impl Launcher {
                     theme::text(),
                 )
             }
-            Err(e) => (format!("Not imported: {e}"), theme::red()),
+            Err(e) => (
+                format!("Not imported ({}): {e}", from.display()),
+                theme::red(),
+            ),
         });
     }
 
-    /// Export: the recipe written where the player picks, to share.
+    /// Export: the recipe written where the player picks, to share. The
+    /// phone has no save dialog: it writes into its export folder.
     fn export_recipe(&mut self, from: &Path) {
         let name = from.file_name().map(|n| n.to_string_lossy().into_owned());
-        let mut d = rfd::FileDialog::new().add_filter("Recipe", &["toml"]);
-        if let Some(n) = name {
-            d = d.set_file_name(n);
-        }
-        let Some(to) = d.save_file() else {
-            return;
+        #[cfg(target_os = "android")]
+        let to = {
+            let dir = crate::chooser::files_dir().join("c2rs/export");
+            let _ = std::fs::create_dir_all(&dir);
+            free_recipe_name(&dir, from)
         };
+        #[cfg(not(target_os = "android"))]
+        let to = {
+            let mut d = crate::pick::FileDialog::new().add_filter("Recipe", &["toml"]);
+            if let Some(n) = name {
+                d = d.set_file_name(n);
+            }
+            let Some(to) = d.save_file() else {
+                return;
+            };
+            to
+        };
+        #[cfg(target_os = "android")]
+        let _ = name;
         if to == from {
             return;
         }
@@ -475,3 +526,42 @@ impl Launcher {
 }
 
 use c2_mods::recipe::Recipe;
+
+/// `dir/<stem>.toml`, or `<stem>-2.toml` and on when that is taken.
+pub(super) fn free_recipe_name(dir: &Path, from: &Path) -> PathBuf {
+    let stem = from
+        .file_stem()
+        .map_or("recipe".into(), |s| s.to_string_lossy().into_owned());
+    (1..)
+        .map(|n| match n {
+            1 => dir.join(format!("{stem}.toml")),
+            n => dir.join(format!("{stem}-{n}.toml")),
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| dir.join("imported.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_take_a_free_name() {
+        let d = std::env::temp_dir().join(format!("c2-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let from = Path::new("/somewhere/shared.toml");
+        assert_eq!(free_recipe_name(&d, from), d.join("shared.toml"));
+        std::fs::write(d.join("shared.toml"), "x").unwrap();
+        assert_eq!(free_recipe_name(&d, from), d.join("shared-2.toml"));
+        std::fs::write(d.join("shared-2.toml"), "x").unwrap();
+        assert_eq!(free_recipe_name(&d, from), d.join("shared-3.toml"));
+        // A recipe that isn't one is refused with a reason, and nothing is written.
+        let bad = d.join("bad.toml");
+        std::fs::write(&bad, "this is [not toml").unwrap();
+        let to = d.join("out.toml");
+        assert!(copy_recipe(&bad, &to, CopyMode::New).is_err());
+        assert!(!to.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

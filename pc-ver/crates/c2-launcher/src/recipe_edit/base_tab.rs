@@ -7,6 +7,8 @@
 use super::*;
 use crate::app::{help, panel};
 
+const ID_TIP: &str = "Lower case letters, digits and '-': the built game's folder name.";
+
 /// What the Base game page asks of the launcher.
 pub enum BaseAsk {
     Nothing,
@@ -20,42 +22,49 @@ impl Editor {
         let r = &mut self.recipe;
         panel(ui, |ui| {
             ui.label(RichText::new("Instance").color(theme::section()));
-            // Rows of their own, not a grid: in a grid the fields stayed as
-            // narrow as three letters.
-            let row = |ui: &mut egui::Ui, name: &str, text: &mut String, w: f32| {
-                ui.horizontal(|ui| {
-                    ui.add_sized([64.0, 20.0], egui::Label::new(name));
-                    ui.add(egui::TextEdit::singleline(text).desired_width(w))
-                })
-                .inner
-            };
-            row(ui, "Name", &mut r.recipe.name, 340.0);
-            row(ui, "Id", &mut r.recipe.id, 340.0)
-                .on_hover_text("Lower case letters, digits and '-': the built game's folder name.");
-            row(ui, "Version", &mut r.recipe.version, 120.0);
+            if crate::touch::phone() {
+                // Each box on a line of its own, as wide as the page.
+                for (label, value, tip) in [
+                    ("Name", &mut r.recipe.name, None),
+                    ("Id", &mut r.recipe.id, Some(ID_TIP)),
+                    ("Version", &mut r.recipe.version, None),
+                ] {
+                    ui.label(label);
+                    let w = ui.available_width();
+                    let edit = ui.add_sized([w, 44.0], egui::TextEdit::singleline(value));
+                    if let Some(t) = tip {
+                        edit.on_hover_text(t);
+                    }
+                }
+            } else {
+                // Rows of their own, not a grid: in a grid the fields stayed as
+                // narrow as three letters.
+                let row = |ui: &mut egui::Ui, name: &str, text: &mut String, w: f32| {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([64.0, 20.0], egui::Label::new(name));
+                        ui.add(egui::TextEdit::singleline(text).desired_width(w))
+                    })
+                    .inner
+                };
+                row(ui, "Name", &mut r.recipe.name, 340.0);
+                row(ui, "Id", &mut r.recipe.id, 340.0).on_hover_text(ID_TIP);
+                row(ui, "Version", &mut r.recipe.version, 120.0);
+            }
         });
         ui.add_space(6.0);
         panel(ui, |ui| {
             ui.label(RichText::new("Base game").color(theme::section()));
-            help(
-                ui,
-                "The game this instance is built on: your Carnivores 2 folder (the one with \
-                 HUNTDAT in it), a game built from your Android APK, or a standalone mod (a \
-                 whole game made from Carnivores 2) used as the base game on its own. Drop a \
-                 game folder or an APK on the window, or:",
-            );
+            help(ui, crate::touch::BASE_GAME_HELP.get());
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Choose game folder...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        self.set_game(p);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::BaseFolder,
+                        crate::pick::Spec::new(crate::pick::Want::Folder),
+                    );
                 }
                 if ui
-                    .add_enabled(!busy, egui::Button::new("Build from my APK..."))
-                    .on_hover_text(
-                        "Carnivores: Dinosaur Hunter or Ice Age for Android: the game is built \
-                         from your own APK into the data folder. It all stays on this computer.",
-                    )
+                    .add_enabled(!busy, egui::Button::new(crate::touch::APK_BUTTON.get()))
+                    .on_hover_text(crate::touch::APK_BUTTON_TIP.get())
                     .clicked()
                 {
                     ask = BaseAsk::ChooseApk;

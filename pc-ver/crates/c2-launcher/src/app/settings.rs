@@ -38,8 +38,12 @@ impl Section {
 impl Launcher {
     pub(super) fn settings_tab(&mut self, ui: &mut egui::Ui) {
         heading(ui, "Settings");
-        let full = self.ui.mode == Mode::Full;
-        if self.ui.settings_section == Section::Scripts && !full {
+        let phone = self.ui.mode == Mode::Phone;
+        let plays = self.ui.mode.plays();
+        // A phone has no consoles to build for, and its script mods are its own folder.
+        let hidden =
+            |s: Section| (s == Section::Scripts && !plays) || (s == Section::Consoles && phone);
+        if hidden(self.ui.settings_section) {
             self.ui.settings_section = Section::Appearance;
         }
         ui.horizontal_top(|ui| {
@@ -50,7 +54,7 @@ impl Launcher {
                     ui.set_width(150.0);
                     ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
                     for section in Section::ALL {
-                        if section == Section::Scripts && !full {
+                        if hidden(section) {
                             continue;
                         }
                         let on = self.ui.settings_section == section;
@@ -70,8 +74,10 @@ impl Launcher {
                 Section::Appearance => self.appearance_ui(ui),
                 Section::Folders => {
                     self.search_dirs_ui(ui);
-                    ui.add_space(8.0);
-                    self.tools_ui(ui);
+                    if !phone {
+                        ui.add_space(8.0);
+                        self.tools_ui(ui);
+                    }
                 }
                 Section::Scripts => self.script_mods_ui(ui),
                 Section::Consoles => self.lan_panel(ui),
@@ -133,7 +139,7 @@ impl Launcher {
                     });
                 ui.label(RichText::new(shown).color(theme::path()));
                 if ui.button("Browse...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         self.cfg.tools = Some(p);
                         self.save();
                     }
@@ -239,9 +245,10 @@ impl Launcher {
             }
             ui.horizontal(|ui| {
                 if ui.button("Add folder...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        changed = self.cfg.add_search_dir(p);
-                    }
+                    crate::pick::ask(
+                        crate::pick::Intent::Downloads,
+                        crate::pick::Spec::new(crate::pick::Want::Folder),
+                    );
                 }
                 if !self.cfg.mod_dirs.is_empty() && ui.button("Reset").clicked() {
                     self.cfg.mod_dirs.clear();
@@ -259,12 +266,7 @@ impl Launcher {
         let dir = self.ui.scripts_dir.clone();
         panel(ui, |ui| {
             ui.label(RichText::new("Script mods (Lua)").color(theme::section()));
-            help(
-                ui,
-                "Play runs the script mods in this folder with every instance (Play Vanilla \
-                 does not): one folder each, with its main.lua and mod.json. What they print \
-                 goes to the game's log.",
-            );
+            help(ui, crate::touch::SCRIPT_MODS_HELP.get());
             ui.horizontal(|ui| {
                 ui.label(RichText::new(dir.display().to_string()).color(theme::path()));
                 if ui.small_button("Refresh").clicked() {

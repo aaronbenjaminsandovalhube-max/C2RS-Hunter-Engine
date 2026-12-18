@@ -21,6 +21,7 @@ mod copy;
 mod grid;
 
 pub use copy::{copy_recipe, CopyMode};
+pub(crate) use grid::more_menu;
 
 pub struct Item {
     pub path: PathBuf,
@@ -122,6 +123,7 @@ impl Destination {
             ],
             crate::Mode::ThreeDs => &[(Self::ThreeDs, "3DS")],
             crate::Mode::WiiU => &[(Self::WiiU, "Wii U")],
+            crate::Mode::Phone => &[],
         }
     }
 }
@@ -135,6 +137,8 @@ pub enum Ask {
     WeaponHands(PathBuf),
     Build(PathBuf),
     Edit(PathBuf),
+    /// The phone's More menu for the instance.
+    More(PathBuf),
     Clone(PathBuf),
     /// Choose the picture behind its box.
     Picture(PathBuf),
@@ -217,7 +221,11 @@ impl List {
             self.refresh(cfg);
         }
         let mut ask = Ask::Nothing;
-        ui.horizontal(|ui| {
+        // The clean desktop look has no intro line; the phone has no right click to explain.
+        if crate::touch::phone() {
+            help(ui, crate::touch::INSTANCES_HELP.get());
+        }
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
                     !busy,
@@ -243,7 +251,8 @@ impl List {
                 if ui.button("Refresh").clicked() {
                     self.refresh(cfg);
                 }
-                if ui.button("Open the instances folder").clicked() {
+                // A phone has no file manager to show it in.
+                if !crate::touch::phone() && ui.button("Open the instances folder").clicked() {
                     let _ = std::fs::create_dir_all(&self.dir);
                     ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
                         "file://{}",
@@ -395,6 +404,14 @@ mod tests {
         );
         assert_eq!(Destination::builds(crate::Mode::ThreeDs).len(), 1);
         assert_eq!(Destination::builds(crate::Mode::WiiU).len(), 1);
+    }
+
+    /// The phone plays and builds nothing for other devices.
+    #[test]
+    fn the_phone_plays_and_builds_nothing() {
+        assert!(Destination::builds(crate::Mode::Phone).is_empty());
+        assert!(crate::Mode::Phone.plays());
+        assert!(!crate::Mode::ThreeDs.plays());
     }
 
     #[test]

@@ -408,7 +408,7 @@ impl Page {
             );
             ui.horizontal(|ui| {
                 if ui.button("Add a mod folder...").clicked() {
-                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                         *ask = Ask::AddSearchDir(d);
                     }
                 }
@@ -464,10 +464,10 @@ impl Page {
         help(
             ui,
             &format!(
-                "{} — give each entry its folder: Browse, drop folders on the window, or look in \
-                 a downloads folder. Only the files the recipe lists are taken from each \
-                 folder; nothing else in it is used.",
-                self.path.display()
+                "{} — give each entry its folder: {} Only the files the recipe lists are taken \
+                 from each folder; nothing else in it is used.",
+                self.path.display(),
+                crate::touch::ENTRY_FOLDERS.get()
             ),
         );
         ui.add_space(4.0);
@@ -519,10 +519,7 @@ impl Page {
                 if self.is_apk_base()
                     && ui
                         .add_enabled(!busy, egui::Button::new("Choose the APK..."))
-                        .on_hover_text(
-                            "Your own copy of the Android game: the game is built from it into \
-                             the data folder (or drop the APK on the window).",
-                        )
+                        .on_hover_text(crate::touch::APK_PICK_HELP.get())
                         .clicked()
                 {
                     ask = Ask::ChooseApk;
@@ -533,7 +530,7 @@ impl Page {
             });
         });
         if pick_game {
-            if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                 // The game folder in it (a download's parent picked).
                 self.game = Some(crate::config::game_root(&p));
                 self.check_base(game_dirs.to_vec());
@@ -542,7 +539,7 @@ impl Page {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button("Look in a downloads folder...").clicked() {
-                if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                     self.scan(vec![d]);
                 }
             }
@@ -609,7 +606,7 @@ impl Page {
             });
         }
         if let Some(i) = browse {
-            if let Some(d) = rfd::FileDialog::new().pick_folder() {
+            if let Some(d) = crate::pick::FileDialog::new().pick_folder() {
                 self.check_row(i, d);
             }
         }

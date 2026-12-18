@@ -78,7 +78,7 @@ impl Launcher {
         }
         let dir = crate::config::recipes_dir();
         let _ = std::fs::create_dir_all(&dir);
-        let Some(out) = rfd::FileDialog::new()
+        let Some(out) = crate::pick::FileDialog::new()
             .set_directory(&dir)
             .set_file_name("my-instance.toml")
             .add_filter("Recipe", &["toml"])
@@ -210,7 +210,7 @@ impl Launcher {
         }
         p.searched = searched;
         let mut ask = crate::recipe_page::Ask::Nothing;
-        let play = self.ui.mode == Mode::Full;
+        let play = self.ui.mode.plays();
         panel(ui, |ui| {
             ui.add_enabled_ui(!busy, |ui| ask = p.ui(ui, &dirs, busy, play, &mut self.job));
         });
@@ -240,12 +240,10 @@ impl Launcher {
                 }
             }
             crate::recipe_page::Ask::ChooseApk => {
-                if let Some(apk) = rfd::FileDialog::new()
-                    .add_filter("Android app", &["apk"])
-                    .pick_file()
-                {
-                    self.base_from_apk(apk, true);
-                }
+                crate::pick::ask(
+                    crate::pick::Intent::BaseApk,
+                    crate::pick::Spec::new(crate::pick::Want::File).filter("Android app", &["apk"]),
+                );
             }
         }
         if edit {

@@ -37,6 +37,8 @@ pub(crate) fn steam_game_mode() -> bool {
 pub(super) fn fit_screen(ctx: &egui::Context, scale: Option<f32>) {
     let zoom = match scale {
         Some(z) => z.clamp(0.5, 2.0),
+        // A phone's screen is already in points a finger can hit: no shrinking.
+        None if PHONE => 1.0,
         None => {
             let (rect, native) =
                 ctx.input(|i| (i.viewport_rect(), i.viewport().native_pixels_per_point));
@@ -59,6 +61,30 @@ pub(super) fn fit_screen(ctx: &egui::Context, scale: Option<f32>) {
 fn auto_zoom(pixels: egui::Vec2, native: f32) -> Option<f32> {
     let fit = (pixels.x / (FIT.x * native)).min(pixels.y / (FIT.y * native));
     fit.is_finite().then(|| fit.clamp(0.5, 1.0))
+}
+
+/// Whether this build is for a touch screen only.
+const PHONE: bool = cfg!(target_os = "android");
+
+/// Finger-sized controls: a tap target of about 48 points, roomier gaps and
+/// no tooltip delay, since a long press is how a touch screen asks for one.
+/// Desktop builds are left as they are.
+pub(super) fn touch_style(ctx: &egui::Context) {
+    if !PHONE {
+        return;
+    }
+    ctx.all_styles_mut(|s| {
+        s.spacing.interact_size = egui::vec2(48.0, 48.0);
+        s.spacing.button_padding = egui::vec2(14.0, 10.0);
+        s.spacing.item_spacing = egui::vec2(10.0, 10.0);
+        s.spacing.icon_width = 28.0;
+        s.spacing.icon_width_inner = 16.0;
+        s.spacing.combo_height = 320.0;
+        s.spacing.scroll.bar_width = 18.0;
+        s.interaction.tooltip_delay = 0.0;
+        s.interaction.interact_radius = 12.0;
+        s.interaction.show_tooltips_only_when_still = false;
+    });
 }
 
 /// Scroll bars that are always there and wide enough to drag on a touch
@@ -98,12 +124,7 @@ impl Launcher {
                     }
                 });
         });
-        help(
-            ui,
-            "Auto makes the launcher smaller when the window can't show a whole page (the \
-             Steam Deck, small screens). Under Steam's game mode or Big Picture it starts full \
-             screen (C2_LAUNCHER_FULLSCREEN=1 asks for that anywhere).",
-        );
+        help(ui, crate::touch::SCALE_HELP.get());
         changed
     }
 }

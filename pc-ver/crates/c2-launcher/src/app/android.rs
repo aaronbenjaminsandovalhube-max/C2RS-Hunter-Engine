@@ -24,7 +24,7 @@ impl Launcher {
                     .map_or("not set".to_string(), |p| p.display().to_string());
                 ui.label(RichText::new(shown).color(theme::path()));
                 if ui.button("Browse...").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                         self.cfg.android_out = Some(p);
                         self.save();
                     }
@@ -78,7 +78,7 @@ impl Launcher {
                 }
             });
             if pick {
-                if let Some(apk) = rfd::FileDialog::new()
+                if let Some(apk) = crate::pick::FileDialog::new()
                     .add_filter("Android app", &["apk"])
                     .pick_file()
                 {

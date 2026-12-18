@@ -15,7 +15,7 @@ impl Launcher {
             |p| p.display().to_string(),
         ));
         if ui.button("Choose output folder…").clicked() {
-            if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if let Some(p) = crate::pick::FileDialog::new().pick_folder() {
                 self.cfg.windows_out = Some(p);
                 self.save();
             }

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Android: the launcher on the phone. The app's icon opens a touch launcher (instances, add-ons, Play, Get a
+  game from the PC) and starts the game as a second activity; each release attaches a signed
+  `c2rs-vX.Y.Z-arm64.apk`. No builds for other devices, VR or weapon hands editor on the phone; file pickers
+  are not there yet. Updating needs the same signing key (`docs/RELEASING.md`).
 - Launcher: **+ Other game** keeps any other game on the home screen beside the instances, like Steam's
   "Add a Non-Steam Game": a `.exe` on Windows or an executable file on Linux, with an optional launch prefix
   (`wine`, `umu-run`, a Proton path) for a Windows game on Linux, arguments and the folder it runs in. Play

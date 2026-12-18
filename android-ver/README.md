@@ -33,10 +33,23 @@ major focus so far.
 Status: runs on a Retroid Pocket 5 (Android 13, Adreno 650, Vulkan): menus in the phone layout, and
 hunter registration with the soft keyboard. Hunts are not yet checked on the device.
 
+## The launcher and the game
+
+The app's icon opens the launcher (`c2-launcher`'s screens, in a process of its own: a winit event loop
+runs once per process). It lists instances and starts the game, which is the platform's `NativeActivity`
+running `c2-pc`. To start an instance the launcher writes the `c2-pc` arguments to `files/launch-args.txt`
+and starts the game activity over JNI (`c2-android/src/phone.rs`); the game reads and deletes the file
+(`take_launch_args`), so a start with no file plays the installed `files/game/` as before, or offers
+**Get from PC** when there is none. A second activity needs a class of its own, so the launcher's is an
+empty `NativeActivity` subclass (`java/`), built to a dex by `build-apk.sh` with `javac` and `d8`.
+The one-game apps the desktop launcher builds keep the one-activity manifest
+(`AndroidManifest.instance.xml`). File and folder pickers are not available on the phone yet: the
+launcher works with what is in its data folder.
+
 ## Build
 
-Needs the Android SDK (a platform and build-tools), the NDK, Python 3 and
-`rustup target add aarch64-linux-android`. No Gradle or Java project.
+Needs the Android SDK (a platform and build-tools), the NDK, a JDK (`javac`), Python 3 and
+`rustup target add aarch64-linux-android`. No Gradle project.
 
 ```sh
 cd android-ver
@@ -45,7 +58,8 @@ ANDROID_HOME=~/Android/Sdk ./build-apk.sh      # -> target/c2rs.apk (arm64-v8a)
 
 The script picks the newest NDK, build-tools and platform under `ANDROID_HOME`
 (`ANDROID_NDK_HOME` overrides the NDK) and signs with Android's usual debug key
-(`~/.android/debug.keystore`, made on first use).
+(`~/.android/debug.keystore`, made on first use). Releases are signed with the release key given in
+`C2RS_KEYSTORE`, `C2RS_KEY_ALIAS`, `C2RS_KS_PASS` and optionally `C2RS_KEY_PASS` (`docs/RELEASING.md`).
 
 ## Put a game on the phone
 

@@ -26,6 +26,10 @@ impl Launcher {
             ));
             return;
         }
+        if self.ui.mode == Mode::Phone {
+            self.start_on_phone(Some(self.game_args(classic)));
+            return;
+        }
         let Some(pc) = find_tool("c2-pc", self.cfg.tools.as_deref()) else {
             self.ui.note = Some((
                 "c2-pc not found: set the tools folder in Settings.".into(),
@@ -45,6 +49,20 @@ impl Launcher {
                 instance, secs, result,
             ))))
         }) {
+            self.ui.note = Some((e, theme::red()));
+        }
+    }
+
+    /// Asks the Android app to start the game activity (`phone::PhoneHost`):
+    /// `Some(args)` for an instance, `None` for the installed game or the
+    /// screen that gets one from the PC. The game runs in a process of its
+    /// own, so the time played is not counted here.
+    pub(super) fn start_on_phone(&mut self, args: Option<Vec<String>>) {
+        let result = match crate::phone::host() {
+            Some(h) => (h.start_game)(args),
+            None => Err("The game can only be started from the Android app.".into()),
+        };
+        if let Err(e) = result {
             self.ui.note = Some((e, theme::red()));
         }
     }

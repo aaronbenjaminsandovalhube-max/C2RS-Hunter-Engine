@@ -12,9 +12,12 @@ impl Editor {
     pub fn addons_ui(&mut self, ui: &mut egui::Ui) {
         help(
             ui,
-            "Add-ons load over the base game in order, and later ones win where two change the \
-             same thing. Standalone games are combined beside it, and Pick parts keeps only the \
-             parts you want. Drop folders on the window to add them.",
+            &format!(
+                "Add-ons load over the base game in order, and later ones win where two change the \
+                 same thing. Standalone games are combined beside it, and Pick parts keeps only the \
+                 parts you want. {}",
+                crate::touch::ADDONS_DROP.get()
+            ),
         );
         ui.add_space(6.0);
         if self.draft.game.is_none() {
@@ -138,17 +141,19 @@ impl Editor {
             move_add_on(&mut self.recipe, &id, by);
         }
         if let Some(id) = browse {
-            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                self.draft.folders.insert(id, dir);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::EntryFolder(id),
+                crate::pick::Spec::new(crate::pick::Want::Folder),
+            );
         }
         if choose {
             self.open_reuse(kind);
         }
         if add {
-            if let Some(dirs) = rfd::FileDialog::new().pick_folders() {
-                self.queue_pins(kind, dirs);
-            }
+            crate::pick::ask(
+                crate::pick::Intent::Pins(kind),
+                crate::pick::Spec::new(crate::pick::Want::Folders),
+            );
         }
     }
 }

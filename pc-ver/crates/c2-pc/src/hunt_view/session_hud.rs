@@ -18,6 +18,9 @@ pub(super) struct SessionHud {
     leave: bool,
     /// The evacuation that is counting was already judged.
     evac_judged: bool,
+    /// Whom the dead hunter watches, and that hunter's name.
+    pub(super) spectate: c2_multiplayer::spectate::Spectate,
+    pub(super) watching: Option<String>,
 }
 
 /// Whether a hunter who has left alive waits for the others' results.
@@ -101,6 +104,7 @@ impl HuntView {
         if input.pressed(KeyCode::F4) && self.hunt.death.is_none() && !self.session_waits() {
             self.call_supply();
         }
+        self.spectate_keys(input);
         if self.session_waits() && input.pressed(KeyCode::Enter) {
             self.leave_session();
         }
@@ -127,7 +131,7 @@ impl HuntView {
     }
 
     /// The hunter has left, or the hunt has ended: the results screen is up.
-    fn session_waits(&self) -> bool {
+    pub(super) fn session_waits(&self) -> bool {
         self.mp_hud.results.is_some() || self.left_alive()
     }
 
@@ -224,6 +228,7 @@ impl HuntView {
                 &text,
             ));
         }
+        self.draw_spectating(screen, scale, out);
         if let Some(r) = &hud.results {
             self.draw_results(screen, scale, r, out);
         } else if self.left_alive() {

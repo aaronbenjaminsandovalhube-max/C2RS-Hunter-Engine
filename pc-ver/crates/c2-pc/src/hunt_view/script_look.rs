@@ -223,6 +223,10 @@ impl HuntView {
         if let Some((uid, distance)) = follow {
             self.follow_creature(uid, distance);
         }
+        #[cfg(feature = "multiplayer")]
+        if follow.is_none() {
+            self.spectate_camera();
+        }
     }
 
     /// The camera `distance` units behind creature `uid`, a little above,

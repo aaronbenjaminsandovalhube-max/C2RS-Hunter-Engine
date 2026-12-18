@@ -19,9 +19,9 @@ use hnet_proto::figure::{FigurePose, FIGURE_LENGTHS};
 use hnet_proto::ground::Ground;
 use hnet_proto::interp::WorldView;
 use hnet_proto::msg::{
-    Action, Ammo, Call, Collect, CreatureSound, HunterAction, HunterCorrection, HunterKilled,
-    HunterLife, Impact, ImpactTarget, Kill, LifeCause, Lightning, LoadResult, Shot, ShotSeen,
-    SupplyDrop, Zone,
+    Action, Ammo, Call, Collect, CreatureSound, HuntEnd, HunterAction, HunterCorrection,
+    HunterKilled, HunterLife, Impact, ImpactTarget, Kill, LifeCause, Lightning, LoadResult, Shot,
+    ShotSeen, SupplyDrop, Zone,
 };
 use hnet_proto::snapshot::HunterEntry;
 use hnet_proto::types::{
@@ -29,6 +29,7 @@ use hnet_proto::types::{
     Stance, Time32, WeaponState,
 };
 
+use crate::extraction::exit_step_for;
 use crate::mod_join::{apply_client_caps, ModJoinConfig, ModJoinState};
 use crate::puppets::PuppetBridge;
 use crate::respawn::{respawn_wait_ms, Respawn};
@@ -150,6 +151,32 @@ pub struct HunterStepOutput {
     pub chat: Vec<(u8, Time32, String)>,
     /// Session ended reason and text, if it ended this step.
     pub ended: Option<(Reason, String)>,
+    /// The hunt's end with the final results, if it ended this step.
+    pub hunt_end: Option<HuntEnd>,
+    /// Players who joined or left (`true`: joined) this step.
+    pub roster: Vec<(u8, bool)>,
+}
+
+impl HunterStepOutput {
+    /// What this step's output means for the view, as [`SessionEvent`]s.
+    pub fn session_events(&self) -> Vec<crate::feed::SessionEvent> {
+        use crate::feed::SessionEvent as E;
+        let mut v = Vec::new();
+        v.extend(
+            self.roster
+                .iter()
+                .map(|&(player, joined)| E::Roster { player, joined }),
+        );
+        v.extend(self.kills.iter().map(|(k, _)| E::Kill(*k)));
+        v.extend(self.hunter_killed.iter().map(|k| E::HunterKilled(*k)));
+        v.extend(self.hunter_life.iter().map(|l| E::HunterLife(*l)));
+        v.extend(self.hunter_actions.iter().map(|a| E::Action(*a)));
+        v.extend(self.calls.iter().map(|c| E::Call(*c)));
+        v.extend(self.supply_drops.iter().map(|s| E::SupplyDrop(*s)));
+        v.extend(self.collects.iter().map(|c| E::Collect(*c)));
+        v.extend(self.hunt_end.iter().map(|e| E::HuntEnd(e.clone())));
+        v
+    }
 }
 
 /// Type-erased [`HunterClient`] usable with either real UDP sockets or virtual links.
@@ -321,7 +348,10 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                         self.state = HunterState::Hunting;
                     }
                 }
-                ClientEvent::HuntEnd(_) => {
+                ClientEvent::PlayerJoined { info, .. } => out.roster.push((info.player, true)),
+                ClientEvent::PlayerLeft { player, .. } => out.roster.push((player, false)),
+                ClientEvent::HuntEnd(end) => {
+                    out.hunt_end = Some(end);
                     self.puppets.clear(herd);
                     self.last_render_time = None;
                     self.world = None;
@@ -486,6 +516,16 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
                 if self.respawn.due(hunt.death.map(|d| d.time), wait) {
                     let at = self.respawn.point_or(here);
                     let _ = self.set_life(Life::Arriving, LifeCause::Respawn, at);
+                }
+            }
+            Life::Alive | Life::Evacuating if hunt.death.is_none() => {
+                // The hunter's exit is its extraction: the others see it
+                // evacuating and then gone.
+                for _ in 0..2 {
+                    let Some(next) = exit_step_for(hunt, self.client.life()) else {
+                        break;
+                    };
+                    let _ = self.set_life(next, LifeCause::Survived, here);
                 }
             }
             _ => {}
@@ -822,9 +862,8 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
     if hunt.paused {
         flags.0 |= HunterFlags::AWAY;
     }
-    if hunt.death.is_some() {
-        flags.0 |= HunterFlags::HIDDEN;
-    }
+    // A dead hunter stays drawn (the `die` clip, then `dead`): its body lies
+    // where it fell until it respawns. Only the owner's death camera is hidden.
 
     let weapon = if hunt.weapons.state == C2WeaponState::Hidden {
         Ref::NONE

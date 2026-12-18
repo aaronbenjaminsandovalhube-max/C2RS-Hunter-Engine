@@ -5,6 +5,8 @@
 //! and offline conformance replay reading dumps directly from C2RS's puppets.
 
 pub mod discovery;
+pub mod extraction;
+pub mod feed;
 pub mod host;
 mod host_figures;
 pub mod hunter;

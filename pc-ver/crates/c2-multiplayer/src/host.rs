@@ -46,6 +46,7 @@ use hnet_proto::types::{
     TimeOfDay as NetTimeOfDay,
 };
 
+use crate::extraction::exit_step_for;
 use crate::hunter::{hunter_entry_from_hunt, RemoteHunter};
 use crate::respawn::{respawn_wait_ms, Respawn};
 use crate::Error;
@@ -529,6 +530,49 @@ pub struct HostStepOutput {
     pub hunt_ended: Option<u8>,
     /// Chat lines `(player, time, text)` received this step.
     pub chat: Vec<(u8, Time32, String)>,
+    /// Hunter life changes of remote players this step.
+    pub hunter_life: Vec<(u8, Life, LifeCause)>,
+    /// Remote hunters' actions this step.
+    pub actions: Vec<hnet_proto::msg::HunterAction>,
+    /// Remote hunters' calls this step.
+    pub calls: Vec<hnet_proto::msg::Call>,
+    /// Supply drops called this step.
+    pub supply_drops: Vec<hnet_proto::msg::SupplyDrop>,
+    /// The hunt's end (reason, length, results), if it ended this step.
+    pub hunt_end: Option<hnet_proto::msg::HuntEnd>,
+}
+
+impl HostStepOutput {
+    /// What this step's output means for the view, as [`SessionEvent`]s.
+    pub fn session_events(&self) -> Vec<crate::feed::SessionEvent> {
+        use crate::feed::SessionEvent as E;
+        let mut v = Vec::new();
+        v.extend(self.joined.iter().map(|&(player, _)| E::Roster {
+            player,
+            joined: true,
+        }));
+        v.extend(self.left.iter().map(|&(player, _)| E::Roster {
+            player,
+            joined: false,
+        }));
+        v.extend(self.kills.iter().map(|(k, _)| E::Kill(*k)));
+        v.extend(self.hunter_life.iter().map(|&(player, state, cause)| {
+            E::HunterLife(hnet_proto::msg::HunterLife {
+                hunt: 0,
+                player,
+                state,
+                cause,
+                pos: Pos::from_units(0.0, 0.0, 0.0),
+                heading: Heading::from_degrees(0.0),
+                time: 0,
+            })
+        }));
+        v.extend(self.actions.iter().map(|a| E::Action(*a)));
+        v.extend(self.calls.iter().map(|c| E::Call(*c)));
+        v.extend(self.supply_drops.iter().map(|s| E::SupplyDrop(*s)));
+        v.extend(self.hunt_end.iter().map(|e| E::HuntEnd(e.clone())));
+        v
+    }
 }
 
 /// Type-erased [`HostAdapter`] usable with either real UDP sockets or virtual links.
@@ -778,10 +822,33 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 HostEvent::HuntRunning { .. } => {
                     out.hunt_running = true;
                 }
-                HostEvent::HuntEnded { hunt: id, .. } => {
+                HostEvent::HuntEnded {
+                    hunt: id,
+                    reason,
+                    hunt_time,
+                    results,
+                } => {
                     self.spawned_creatures.clear();
                     out.hunt_ended = Some(id);
+                    out.hunt_end = Some(hnet_proto::msg::HuntEnd {
+                        hunt: id,
+                        reason,
+                        hunt_time,
+                        results,
+                    });
                 }
+                HostEvent::HunterLife {
+                    player,
+                    life,
+                    cause,
+                } => {
+                    if player != HOST_PLAYER_ID {
+                        out.hunter_life.push((player, life, cause));
+                    }
+                }
+                HostEvent::Action(a) => out.actions.push(a),
+                HostEvent::Call(c) => out.calls.push(c),
+                HostEvent::SupplyDrop(s) => out.supply_drops.push(s),
                 HostEvent::Chat { player, time, text } => {
                     out.chat.push((player, time, text));
                 }
@@ -1038,6 +1105,17 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
             Life::Dead if hunt.death.is_some() => {
                 let _ = session.set_local_life(Life::Spectating, LifeCause::None);
             }
+            Life::Alive | Life::Evacuating if hunt.death.is_none() => {
+                for _ in 0..2 {
+                    let now = session
+                        .player(HOST_PLAYER_ID)
+                        .map_or(Life::Alive, |info| info.life);
+                    let Some(next) = exit_step_for(hunt, now) else {
+                        break;
+                    };
+                    let _ = session.set_local_life(next, LifeCause::Survived);
+                }
+            }
             Life::Spectating => {
                 let wait = respawn_wait_ms(session.lobby());
                 if self.respawn.due(hunt.death.map(|d| d.time), wait) {
@@ -1066,7 +1144,10 @@ impl<S: DatagramSocket, C: Clock> HostAdapter<S, C> {
                 _ => Life::Dead,
             }
         } else {
-            Life::Alive
+            match self.local_life() {
+                life @ (Life::Evacuating | Life::Evacuated) => life,
+                _ => Life::Alive,
+            }
         };
         let entry = hunter_entry_from_hunt(hunt, weapon_refs, life);
         self.host
@@ -2291,6 +2372,86 @@ mod tests {
         let now = host.host.session().session_time();
         host.announce_hunter_killed(&base.hunt, 0, 0, now);
         assert_eq!(host.kill_sent.len(), 1, "struck after the shield");
+    }
+
+    /// A client that confirms its exit shows as evacuating on the host, and the
+    /// host's end of the hunt reaches the client with the results.
+    #[test]
+    fn a_clients_exit_evacuates_it_and_the_hunt_end_brings_results() {
+        let clock = SimClock::new();
+        let net = VirtualNet::new();
+        let host_addr: SocketAddr = "127.0.0.1:29215".parse().expect("addr");
+        let bot_addr: SocketAddr = "127.0.0.1:40115".parse().expect("addr");
+        let host_sock = net.bind(host_addr).expect("bind host");
+        let mut base = SyntheticBase::new().expect("synthetic base");
+        let mut base2 = SyntheticBase::new().expect("synthetic base");
+        let ids = test_id_table(&SYNTHETIC_SPECIES, &["c2:area1"], &["c2:rifle"]);
+        let w_ref = Ref((SYNTHETIC_SPECIES.len() + 1) as u16);
+        let cfg = HostAdapterConfig::classic("Exit", "Host", "0.11.0", [4u8; 32], ids);
+        let mut host = HostAdapter::open(cfg, host_sock, clock.clone()).expect("open host");
+        host.set_ground(Box::new(base.terrain.clone()));
+        let mut bot = connect_virtual_hunter(
+            &net,
+            &clock,
+            host_addr,
+            bot_addr,
+            "Bot",
+            Engine::Classic,
+            "c2",
+            [4u8; 32],
+        );
+        let mut herd = c2_core::dino::Herd::default();
+        let species_ids: Vec<&str> = SYNTHETIC_SPECIES.iter().map(|(s, _)| *s).collect();
+        for _ in 0..40 {
+            clock.advance_ms(16);
+            host.step(&mut base.hunt, &base.area, &[], &species_ids, &[w_ref], &[])
+                .expect("host step");
+            bot.step(&mut herd, &base.terrain, &species_ids)
+                .expect("bot step");
+            if *bot.state() == HunterState::Lobby {
+                break;
+            }
+        }
+        let me = bot.player().expect("player");
+        let p = &base2.hunt.player;
+        let s = shared([p.x, p.y, p.z]);
+        host.start_hunt(
+            &[DropPoint {
+                player: me,
+                pos: Pos::from_units(s[0], s[1], s[2]),
+                heading: Heading::from_degrees(0.0),
+            }],
+            &[],
+        )
+        .expect("start hunt");
+        let drop = [p.x, p.y, p.z];
+        let mut seen = Vec::new();
+        let mut client_end = None;
+        for i in 0..160 {
+            clock.advance_ms(16);
+            if i == 50 {
+                bot.arrive(drop).expect("arrive");
+            }
+            if i == 80 {
+                base2.hunt.exit_prompt = true;
+                base2.hunt.confirm_exit();
+            }
+            if i == 130 {
+                host.end_hunt().expect("end hunt");
+            }
+            let out = host
+                .step(&mut base.hunt, &base.area, &[], &species_ids, &[w_ref], &[])
+                .expect("host step");
+            seen.extend(out.hunter_life.iter().map(|&(pl, l, _)| (pl, l)));
+            bot.sync_local_from_hunt(&base2.hunt, &[w_ref]);
+            let out = bot
+                .step(&mut herd, &base.terrain, &species_ids)
+                .expect("bot step");
+            client_end = client_end.or(out.hunt_end);
+        }
+        assert!(seen.contains(&(me, Life::Evacuating)), "seen {seen:?}");
+        let end = client_end.expect("the client got HUNT_END");
+        assert!(end.results.iter().any(|r| r.player == me));
     }
 
     /// The host player's own death goes `Dead -> Spectating` and `Arriving` only

@@ -29,6 +29,7 @@ mod hunt_view;
 mod input;
 mod instance_rules;
 mod keys;
+mod logging;
 mod look;
 mod made_sounds;
 mod menu;
@@ -83,15 +84,6 @@ mod weapons;
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
 pub use from_pc::{finish_download, get_from_pc, set_from_pc_host};
+pub use logging::init_logging;
 pub use notice::show as notice;
 pub use save::recovery::use_places as use_recovery_places;
-
-/// Logs to stderr, `RUST_LOG` or the default filter.
-pub fn init_logging() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,wgpu_core=warn,wgpu_hal=warn,naga=warn".into()),
-        )
-        .init();
-}

@@ -289,7 +289,8 @@ that also happens when the app is put away with a save failing (the system may e
 whenever the app lets go of the SD card with one waiting, so a copy can be left for a hunt that is saved later
 after all. A crash, a forced close, power loss or the 3DS's out-of-memory screen leaves no copy.
 
-The game says where a copy went, or that none could be written: on a PC in the terminal and the log; on Android
+The game says where a copy went, or that none could be written: on a PC in the terminal and the log
+(`logs/c2rs.log` in the game's per-user data folder, next to the packs; the previous run's is `logs/c2rs.prev.log`); on Android
 in `c2rs.log`; on the 3DS on the screen when you quit from the menu, and in `save.log`; on the Wii U on the title
 screen and in the logs. The folders, tried in order:
 

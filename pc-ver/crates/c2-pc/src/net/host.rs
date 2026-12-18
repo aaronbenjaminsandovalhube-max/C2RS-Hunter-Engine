@@ -9,14 +9,14 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use c2_core::area::Area;
-use c2_core::frame::shared;
+use c2_core::frame::{local, shared};
 use c2_core::game::{GameEvent, Hunt};
 use c2_formats::map::Map;
 use c2_multiplayer::hnet::authority::{HitEffect, KillReport, KillerShot};
 use c2_multiplayer::hnet::session::HostPhase;
 use c2_multiplayer::hnet_proto::ground::Terrain;
 use c2_multiplayer::hnet_proto::msg::{DropPoint, IdKind, Kill, LobbySettings};
-use c2_multiplayer::hnet_proto::types::{Pos, Ref, Scale};
+use c2_multiplayer::hnet_proto::types::{Pos, Ref, Scale, Stance};
 use c2_multiplayer::host::{
     bind_udp, BoxedHostAdapter, HostAdapterConfig, HostBaseKind, HostStepOutput, HOST_PLAYER_ID,
 };
@@ -35,6 +35,10 @@ pub struct HostSession {
     has_balance_file: bool,
     /// Drop points of the current hunt, as handed to the host authority.
     drops: Vec<DropPoint>,
+    /// Kill-feed lines for the host's screen: remote hunters' kills of this step.
+    feed: Vec<String>,
+    /// When the remote hunters were last logged (diagnostics).
+    last_diag: Option<std::time::Instant>,
 }
 
 impl HostSession {
@@ -74,6 +78,8 @@ impl HostSession {
             has_mods: false,
             has_balance_file: false,
             drops: Vec::new(),
+            feed: Vec::new(),
+            last_diag: None,
         })
     }
 
@@ -114,8 +120,23 @@ impl HostSession {
             )
             .context("host adapter step failed")?;
 
+        self.feed.clear();
         for (player, seen, hits) in &out.shots {
             let weapon = self.weapon_refs.iter().position(|&r| r == seen.weapon);
+            // The shot is heard by the animals as one of the host's own.
+            if let Some(weapon) = weapon {
+                let rh = self
+                    .adapter
+                    .remote_hunters()
+                    .iter()
+                    .find(|r| r.player == *player);
+                if !rh.is_some_and(|r| r.stance == Stance::Underwater) {
+                    let crouched = rh.is_some_and(|r| r.stance == Stance::Crouch);
+                    let o = seen.origin.to_units();
+                    let (x, z) = local(f64::from(o[0]), f64::from(o[2]));
+                    hunt.remote_shot_noise(weapon, [x, o[1], z], crouched);
+                }
+            }
             for hit in hits {
                 if hit.effect == HitEffect::EffectsOnly {
                     continue;
@@ -129,9 +150,10 @@ impl HostSession {
                 }
                 let Some(weapon) = weapon else { continue };
                 // The shared hit path (wound/flee, trust, kill state). Its
-                // `Killed` events are dropped: the kill is reported below
-                // with the client as the killer, so the host's own event
-                // loop must not report it a second time.
+                // `Killed` events are not given to the host's own event
+                // loop below, which would report the kill a second time: the
+                // kill is reported here with the client as the killer, and
+                // credits the host player nothing.
                 let mut ignored = Vec::new();
                 hunt.apply_remote_hit(
                     area,
@@ -144,10 +166,11 @@ impl HostSession {
                 let Some(ch) = hunt.herd.chars.get(idx) else {
                     continue;
                 };
+                let ch_ctype = ch.ctype;
                 if ch.health == 0 {
                     if let Some(species) = self.species_ref(ch.ctype) {
                         let s = shared(ch.pos);
-                        let _ = self.adapter.report_kill(KillReport {
+                        let report = KillReport {
                             creature: hit.creature,
                             species,
                             scale: Scale::from_f32(ch.scale),
@@ -157,7 +180,29 @@ impl HostSession {
                                 player: *player,
                                 shot: seen.shot,
                             }),
-                        });
+                        };
+                        match self.adapter.report_kill(report) {
+                            Ok(kill) => {
+                                tracing::info!(
+                                    player,
+                                    creature = hit.creature,
+                                    score = kill.score,
+                                    "remote hunter kill confirmed"
+                                );
+                                let who = self.player_name(*player);
+                                let what = hunt
+                                    .herd
+                                    .species
+                                    .get(ch_ctype)
+                                    .map_or("a creature", |s| s.info.name.as_str());
+                                self.feed.push(format!("{who} killed {what}"));
+                            }
+                            Err(e) => tracing::warn!(
+                                player,
+                                creature = hit.creature,
+                                "remote hunter kill refused: {e:#}"
+                            ),
+                        }
                     }
                 }
             }
@@ -211,7 +256,53 @@ impl HostSession {
             tracing::warn!(player, ?reason, "player left multiplayer hunt");
         }
         self.last_output = out;
+        self.log_remote_hunters(hunt);
         Ok(())
+    }
+
+    /// Kill-feed lines of the last step (remote hunters' kills).
+    pub fn feed(&self) -> &[String] {
+        &self.feed
+    }
+
+    /// Every few seconds: each remote hunter's life, position and the
+    /// nearest living creature, so a hunt where animals ignore a hunter can
+    /// be read from the log.
+    fn log_remote_hunters(&mut self, hunt: &Hunt) {
+        const EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+        if self.last_diag.is_some_and(|t| t.elapsed() < EVERY) {
+            return;
+        }
+        let hunters = self.adapter.remote_hunters();
+        if hunters.is_empty() {
+            return;
+        }
+        self.last_diag = Some(std::time::Instant::now());
+        for rh in hunters {
+            let nearest = hunt
+                .herd
+                .chars
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.health > 0 && !c.puppet)
+                .map(|(i, c)| {
+                    let d =
+                        ((c.pos[0] - rh.pos[0]).powi(2) + (c.pos[2] - rh.pos[2]).powi(2)).sqrt();
+                    (i, d / c2_core::CELL, c.state, c.afraid_time)
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            tracing::info!(
+                player = rh.player,
+                life = ?rh.life,
+                stance = ?rh.stance,
+                pos = ?rh.pos,
+                nearest_creature = ?nearest.map(|n| n.0),
+                nearest_cells = nearest.map(|n| n.1),
+                nearest_state = nearest.map(|n| n.2),
+                nearest_afraid_ms = nearest.map(|n| n.3),
+                "remote hunter"
+            );
+        }
     }
 
     fn species_ref(&self, ctype: usize) -> Option<Ref> {

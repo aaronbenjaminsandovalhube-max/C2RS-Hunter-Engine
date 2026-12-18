@@ -205,6 +205,7 @@ impl ObserverSession {
             }
             SessionInner::Hunter(hunter) => {
                 hunter.step(hunt, events)?;
+                let me_id = hunter.client().player();
                 let lines: Vec<ChatLine> = hunter
                     .last_output()
                     .chat
@@ -213,6 +214,18 @@ impl ObserverSession {
                         sender: hunter.player_name(*player),
                         text: text.clone(),
                     })
+                    // The host's confirmation of this hunter's own kills.
+                    .chain(
+                        hunter
+                            .last_output()
+                            .kills
+                            .iter()
+                            .filter(|(k, _)| Some(k.killer) == me_id)
+                            .map(|(k, _)| ChatLine {
+                                sender: "Hunt".to_owned(),
+                                text: format!("Kill confirmed: +{}", k.score),
+                            }),
+                    )
                     .collect();
                 let shots = hunter.last_output().shots_seen.clone();
                 let me = hunter.client().player();
@@ -240,6 +253,10 @@ impl ObserverSession {
                         sender: host.player_name(*player),
                         text: text.clone(),
                     })
+                    .chain(host.feed().iter().map(|line| ChatLine {
+                        sender: "Hunt".to_owned(),
+                        text: line.clone(),
+                    }))
                     .collect();
                 let shots: Vec<ShotSeen> = host
                     .last_output()

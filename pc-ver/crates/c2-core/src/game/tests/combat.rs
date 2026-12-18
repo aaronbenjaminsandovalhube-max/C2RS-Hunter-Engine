@@ -172,6 +172,25 @@ fn a_remote_kill_sets_the_same_state_as_a_local_one() {
 }
 
 #[test]
+fn a_remote_kill_credits_the_local_player_with_nothing() {
+    let (area, mut h, _car) = setup(true);
+    let mut ev = Vec::new();
+    h.apply_remote_hit(&area, 0, 0, true, false, &mut ev);
+    assert!(ev.contains(&GameEvent::Killed {
+        index: 0,
+        trophy: true
+    }));
+    assert_eq!(h.successes, 0);
+    assert_eq!(h.room.score, 0);
+    assert!(h.kills.is_empty());
+    assert!(h.ship.tasks.is_empty());
+    assert!(!ev.iter().any(|e| matches!(
+        e,
+        GameEvent::Scored { .. } | GameEvent::Trophy { .. } | GameEvent::Ship(_)
+    )));
+}
+
+#[test]
 fn a_remote_hit_on_a_puppet_changes_nothing() {
     let (area, mut h, _car) = setup(true);
     h.herd.set_puppet_uid(0, 7).unwrap();

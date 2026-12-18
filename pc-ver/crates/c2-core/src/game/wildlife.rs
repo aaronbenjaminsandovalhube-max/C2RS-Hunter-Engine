@@ -11,8 +11,20 @@ use super::Hunt;
 use crate::area::Area;
 use crate::dino::control::Told;
 use crate::dino::eco::{Deferred, Spawn};
-use crate::dino::{ai, Character};
+use crate::dino::{ai, Character, HunterView};
 use crate::trace::trace_look;
+
+/// What one animal makes of one hunter ([`Hunt::check_afraid_with`]).
+struct Sense {
+    /// The detection values (`None`: out of range, or not looking).
+    noticed: Option<(f32, f32, f32)>,
+    locked: bool,
+    calm: bool,
+    pos: [f32; 3],
+    head_y: f32,
+    /// Distance on the ground plane.
+    dist: f32,
+}
 
 impl Hunt {
     /// `Characters_AddSecondaryOne`: replace a killed ambient animal. With
@@ -90,6 +102,19 @@ impl Hunt {
                 }
             }
         }
+    }
+
+    /// A shot fired by a remote hunter at `pos`: the noise the animals hear,
+    /// as one of the local player's (`crouched`: a stealth hush).
+    pub fn remote_shot_noise(&mut self, weapon: usize, pos: [f32; 3], crouched: bool) {
+        let loud = self.weapons.info.get(weapon).map_or(1.0, |w| w.loud);
+        let hush = if self.opts.stealth && crouched {
+            0.5
+        } else {
+            1.0
+        };
+        let radius = self.opts.view_r as f32 * 200.0 * loud * hush;
+        self.make_noise(pos, radius);
     }
 
     /// `MakeNoise`: startle everything within `range`. Dialect species hear
@@ -211,16 +236,36 @@ impl Hunt {
 
     /// `CheckAfraid`: can each big animal see or smell the hunter? `dt` is
     /// the time since the last check, ms (awareness's timers).
+    #[cfg(test)]
     pub(super) fn check_afraid(&mut self, area: &Area, dt: i32) {
-        if self.health <= 0
-            || self.opts.trophy
-            || self.opts.observer
-            || self.player.underwater
-            || self.invisible
-        {
+        self.check_afraid_with(area, dt, &[]);
+    }
+
+    /// [`Self::check_afraid`] with the remote hunters of a hosted hunt: an
+    /// animal notices whichever hunter it takes in best, not only the local
+    /// player.
+    pub(super) fn check_afraid_with(&mut self, area: &Area, dt: i32, others: &[HunterView]) {
+        if self.opts.trophy {
             return;
         }
-        let hunter = (self.player.x, self.player.z);
+        // Who can be noticed: the local player (unless dead, watching,
+        // diving or invisible) and every remote hunter standing.
+        let mut viewers: Vec<([f32; 3], f32)> = Vec::with_capacity(1 + others.len());
+        if self.health > 0 && !self.opts.observer && !self.player.underwater && !self.invisible {
+            viewers.push((
+                [self.player.x, self.player.y, self.player.z],
+                self.player.head_y,
+            ));
+        }
+        viewers.extend(
+            others
+                .iter()
+                .filter(|h| h.alive && !h.underwater && !h.observer)
+                .map(|h| ([h.x, h.y, h.z], h.head_y)),
+        );
+        if viewers.is_empty() {
+            return;
+        }
         for i in 0..self.herd.chars.len() {
             let c = &self.herd.chars[i];
             // A puppet's senses are its owner's machine's.
@@ -245,34 +290,32 @@ impl Hunt {
             if c.health == 0 {
                 continue;
             }
-            // Bounded fleeing's lockout: a calm animal that has fled ignores a
-            // sight or smell of the hunter until its lockout runs out (a
-            // predator chasing another animal is not held). Without awareness
-            // nothing reads the senses meanwhile, so they are not tested.
-            let locked = self.herd.flee.as_deref().is_some_and(|t| {
-                c.state == 0
-                    && !matches!(c.predation.goal, crate::dino::predation::Goal::Hunt(_))
-                    && c.flight.locked(
-                        t.lockout,
-                        &self.herd.pace,
-                        [c.pos[0], c.pos[2]],
-                        [hunter.0, hunter.1],
-                    )
-            });
-            let skip = skip || (locked && self.herd.awareness.is_none());
-            // The hunter relationship (a setting): a trusted or friendly
-            // animal is not alarmed by the sight or smell of him.
-            let calm = c.tame()
-                || self
-                    .herd
-                    .trust
-                    .as_deref()
-                    .is_some_and(|t| t.calm_toward(i, c, self.player.head_y));
-            let noticed = if skip || calm {
-                None
-            } else {
-                self.notice(area, i, false)
+            // What each hunter looks like to this animal; the one it takes
+            // in best (the smallest detection value) is the one it reacts to.
+            let mut best: Option<Sense> = None;
+            for &(pos, head_y) in &viewers {
+                let s = self.sense_of(area, i, skip, pos, head_y);
+                let better = match (&best, &s.noticed) {
+                    (None, _) => true,
+                    (Some(b), Some(n)) => b.noticed.is_none_or(|bn| n.0 < bn.0),
+                    (Some(b), None) => b.noticed.is_none() && s.dist < b.dist,
+                };
+                if better {
+                    best = Some(s);
+                }
+            }
+            let Some(Sense {
+                noticed,
+                locked,
+                calm,
+                pos,
+                head_y,
+                ..
+            }) = best
+            else {
+                continue;
             };
+            let hunter = (pos[0], pos[2]);
             if let Some((k_res, k_look, k_smell)) = noticed.filter(|n| n.0 < 1.0 && !locked) {
                 let c = &mut self.herd.chars[i];
                 if !mee && matches!(c.predation.goal, crate::dino::predation::Goal::Hunt(_)) {
@@ -307,7 +350,7 @@ impl Hunt {
                 let k = if calm {
                     None
                 } else if c.state != 0 && tracks {
-                    self.notice(area, i, true)
+                    self.notice_from(area, i, true, pos, head_y)
                 } else {
                     noticed
                 };
@@ -318,14 +361,65 @@ impl Hunt {
         }
     }
 
+    /// How animal `i` takes in a hunter at `pos` with his head `head_y` up.
+    fn sense_of(&mut self, area: &Area, i: usize, skip: bool, pos: [f32; 3], head_y: f32) -> Sense {
+        let c = &self.herd.chars[i];
+        let hunter = [pos[0], pos[2]];
+        // Bounded fleeing's lockout: a calm animal that has fled ignores a
+        // sight or smell of the hunter until its lockout runs out (a
+        // predator chasing another animal is not held). Without awareness
+        // nothing reads the senses meanwhile, so they are not tested.
+        let locked = self.herd.flee.as_deref().is_some_and(|t| {
+            c.state == 0
+                && !matches!(c.predation.goal, crate::dino::predation::Goal::Hunt(_))
+                && c.flight
+                    .locked(t.lockout, &self.herd.pace, [c.pos[0], c.pos[2]], hunter)
+        });
+        let skip = skip || (locked && self.herd.awareness.is_none());
+        // The hunter relationship (a setting): a trusted or friendly
+        // animal is not alarmed by the sight or smell of him.
+        let calm = c.tame()
+            || self
+                .herd
+                .trust
+                .as_deref()
+                .is_some_and(|t| t.calm_toward(i, c, head_y));
+        let dist = ((c.pos[0] - pos[0]).powi(2) + (c.pos[2] - pos[2]).powi(2)).sqrt();
+        let noticed = if skip || calm {
+            None
+        } else {
+            self.notice_from(area, i, false, pos, head_y)
+        };
+        Sense {
+            noticed,
+            locked,
+            calm,
+            pos,
+            head_y,
+            dist,
+        }
+    }
+
     /// The original's detection values for character `i`: the result (below
     /// 1: it notices the hunter), and its sight and smell parts. `None`:
     /// the hunter is out of range. `plain` leaves the stealth crouch out,
     /// taking the hunter as standing.
+    #[cfg(test)]
     pub(super) fn notice(&mut self, area: &Area, i: usize, plain: bool) -> Option<(f32, f32, f32)> {
         let p = &self.player;
-        let ppos = [p.x, p.y, p.z];
-        let head_y = p.head_y;
+        let (ppos, head_y) = ([p.x, p.y, p.z], p.head_y);
+        self.notice_from(area, i, plain, ppos, head_y)
+    }
+
+    /// [`Self::notice`] for a hunter at `ppos` with his head `head_y` up.
+    pub(super) fn notice_from(
+        &mut self,
+        area: &Area,
+        i: usize,
+        plain: bool,
+        ppos: [f32; 3],
+        head_y: f32,
+    ) -> Option<(f32, f32, f32)> {
         let wlook = self.wind.nv();
         let kmask = if self.opts.camo { 1.5 } else { 1.0 };
         let kscent = if self.opts.scent { 1.5 } else { 1.0 };

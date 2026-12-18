@@ -320,7 +320,7 @@ impl Hunt {
                 damage = d.max(0.0);
             }
         }
-        self.hurt_animal(area, info, weapon, index, damage, mortal, dart, out);
+        self.hurt_animal(area, info, weapon, index, damage, mortal, dart, true, out);
     }
 
     /// A remote player's hit on animal `index` (a client's accepted shot):
@@ -345,7 +345,7 @@ impl Hunt {
         }
         let damage = (info.power as i32).max(1) as f32;
         let mortal = mortal && !info.mee.as_ref().is_some_and(|m| m.cannot_mortal);
-        self.hurt_animal(area, &info, weapon, index, damage, mortal, dart, out);
+        self.hurt_animal(area, &info, weapon, index, damage, mortal, dart, false, out);
     }
 
     /// The animal's side of a hit (`registerDamage`, kill and wound reaction),
@@ -360,6 +360,7 @@ impl Hunt {
         damage: f32,
         mortal: bool,
         dart: bool,
+        credit: bool,
         out: &mut Vec<GameEvent>,
     ) {
         // The hunter relationship: hitting an animal makes it and its herd
@@ -391,16 +392,19 @@ impl Hunt {
             let ct = c.ctype;
             let trophy = self.counts_as_trophy(&self.herd.chars[index]);
             out.push(GameEvent::Killed { index, trophy });
-            if trophy {
+            // A remote hunter's kill is scored by the session's authority for
+            // him: the local player gets no credit, trophy stand or ship call.
+            if credit && trophy {
                 self.successes += 1;
                 self.add_ship_task(area, index, out);
-            } else if self.is_wild(&self.herd.chars[index]) {
+            } else if credit && !trophy && self.is_wild(&self.herd.chars[index]) {
                 // Ambient wildlife: no trophy or score, but met, so the
                 // Field Guide finds it (P12); not counted as a kill.
                 self.tally.scan(ct);
             }
             // A flyer shot down: credits, when a frontend's rules give any.
             if !trophy
+                && credit
                 && self.rules.flyer_credits != 0
                 && crate::dino::mee::is_flyer(self.herd.chars[index].ai)
             {

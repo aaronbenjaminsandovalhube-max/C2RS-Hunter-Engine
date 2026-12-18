@@ -903,6 +903,19 @@ fn ammo_is_count(kit: bool, s: &crate::settings::PcSettings) -> bool {
     kit && s.ammo_count != 0
 }
 
+/// Widths of the fallback remote-hunter marker. A streak's width is in
+/// screen units (two per frame height), not world units, so these are small
+/// shares of the frame: the marker stays a thin figure at any distance.
+#[cfg(feature = "multiplayer")]
+const HUNTER_BODY_W: f32 = 0.010;
+#[cfg(feature = "multiplayer")]
+const HUNTER_HEAD_W: f32 = 0.016;
+#[cfg(feature = "multiplayer")]
+const HUNTER_AIM_W: f32 = 0.003;
+
+/// A small marker for each remote hunter, for when no hunter model can be
+/// drawn: a thin body with a head dot and a short aim tick, or a short red
+/// bar for a dead one. Nameplates are drawn apart.
 #[cfg(feature = "multiplayer")]
 fn build_remote_hunter_streaks(
     hunters: &[c2_multiplayer::hunter::RemoteHunter],
@@ -914,16 +927,17 @@ fn build_remote_hunter_streaks(
             continue;
         }
         let [x, y, z] = rh.pos;
+        // The hunter's heading on the ground: C2RS looks along (sin a, -cos a).
+        let (sa, ca) = rh.alpha.sin_cos();
+        let fwd = [sa, -ca];
         if rh.life == Life::Dead {
-            let color = [0.65, 0.25, 0.25, 0.9];
-            let dx = rh.alpha.cos() * 70.0;
-            let dz = rh.alpha.sin() * 70.0;
+            let (dx, dz) = (fwd[0] * 40.0, fwd[1] * 40.0);
             out.push(crate::render::Streak {
-                a: [x - dx, y + 14.0, z - dz],
-                wa: 18.0,
-                b: [x + dx, y + 14.0, z + dz],
-                wb: 18.0,
-                colour: color,
+                a: [x - dx, y + 10.0, z - dz],
+                wa: HUNTER_BODY_W,
+                b: [x + dx, y + 10.0, z + dz],
+                wb: HUNTER_BODY_W,
+                colour: [0.65, 0.25, 0.25, 0.8],
             });
             continue;
         }
@@ -932,41 +946,83 @@ fn build_remote_hunter_streaks(
         } else {
             175.0
         };
-        let body_color = [0.35, 0.65, 0.35, 0.95];
-        let head_color = [0.85, 0.72, 0.58, 0.95];
-        // Torso & legs
         out.push(crate::render::Streak {
             a: [x, y, z],
-            wa: 26.0,
-            b: [x, y + height * 0.82, z],
-            wb: 30.0,
-            colour: body_color,
+            wa: HUNTER_BODY_W,
+            b: [x, y + height * 0.85, z],
+            wb: HUNTER_BODY_W,
+            colour: [0.35, 0.65, 0.35, 0.8],
         });
-        // Head
         out.push(crate::render::Streak {
-            a: [x, y + height * 0.82, z],
-            wa: 18.0,
+            a: [x, y + height * 0.85, z],
+            wa: HUNTER_HEAD_W,
             b: [x, y + height, z],
-            wb: 16.0,
-            colour: head_color,
+            wb: HUNTER_HEAD_W,
+            colour: [0.85, 0.72, 0.58, 0.85],
         });
-        // Aim / weapon barrel line
-        let eye_y = y + height * 0.78;
+        // A short tick the way he looks (beta is positive looking down).
+        let eye_y = y + height * 0.92;
         let cp = rh.beta.cos();
-        let dir = [rh.alpha.cos() * cp, rh.beta.sin(), rh.alpha.sin() * cp];
+        let tick = 35.0;
         out.push(crate::render::Streak {
             a: [x, eye_y, z],
-            wa: 6.0,
+            wa: HUNTER_AIM_W,
             b: [
-                x + dir[0] * 110.0,
-                eye_y + dir[1] * 110.0,
-                z + dir[2] * 110.0,
+                x + fwd[0] * cp * tick,
+                eye_y - rh.beta.sin() * tick,
+                z + fwd[1] * cp * tick,
             ],
-            wb: 4.0,
-            colour: [0.9, 0.85, 0.5, 0.9],
+            wb: HUNTER_AIM_W,
+            colour: [0.9, 0.85, 0.5, 0.7],
         });
     }
     out
+}
+
+#[cfg(all(test, feature = "multiplayer"))]
+mod marker_tests {
+    use super::*;
+    use c2_multiplayer::hnet_proto::types::{Gear, Life, Ref, Stance, WeaponState};
+
+    fn hunter(life: Life) -> c2_multiplayer::hunter::RemoteHunter {
+        c2_multiplayer::hunter::RemoteHunter {
+            player: 1,
+            name: "p".into(),
+            pos: [1000.0, 50.0, 2000.0],
+            alpha: 1.0,
+            beta: 0.0,
+            stance: Stance::Stand,
+            life,
+            health: 100,
+            weapon: Ref::NONE,
+            weapon_state: WeaponState::None,
+            gear: Gear::default(),
+            speed: 0,
+            figure: None,
+        }
+    }
+
+    #[test]
+    fn the_marker_is_thin_in_screen_units_and_short_in_the_world() {
+        for life in [Life::Alive, Life::Dead] {
+            let streaks = build_remote_hunter_streaks(&[hunter(life)]);
+            assert!(!streaks.is_empty());
+            for s in streaks {
+                // A width is a share of two frame heights: well under a tenth.
+                assert!(s.wa <= 0.02 && s.wb <= 0.02, "{s:?}");
+                let len: f32 = (0..3)
+                    .map(|i| (s.a[i] - s.b[i]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
+                assert!(len <= 200.0, "{s:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn unspawned_hunters_get_no_marker() {
+        assert!(build_remote_hunter_streaks(&[hunter(Life::Loading)]).is_empty());
+    }
 }
 
 #[cfg(feature = "multiplayer")]

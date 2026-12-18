@@ -316,7 +316,7 @@ impl Hunt {
         }
         let every = self.opts.afraid_every.max(1);
         if self.takt.is_multiple_of(every) {
-            self.check_afraid(area, dt * every as i32);
+            self.check_afraid_with(area, dt * every as i32, others);
         }
         self.prof.mark(5);
         if self.opts.trophy {

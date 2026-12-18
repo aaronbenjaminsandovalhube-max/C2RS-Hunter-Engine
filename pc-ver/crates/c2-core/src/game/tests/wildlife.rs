@@ -391,3 +391,74 @@ fn blue_secret_dots_are_off_by_default_and_other_dots_are_unaffected() {
         Some((RadarKind::Tracked, Some([9, 8, 7])))
     );
 }
+
+/// A hunter view standing `d` units behind animal 0 (the animal faces +z).
+fn remote_hunter_at(hunt: &Hunt, d: f32) -> crate::dino::HunterView {
+    let c = &hunt.herd.chars[0];
+    crate::dino::HunterView {
+        x: c.pos[0],
+        y: c.pos[1],
+        z: c.pos[2] + d,
+        head_y: 220.0,
+        alive: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_animal_notices_a_remote_hunter_far_from_the_local_player() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.wind.speed = 0.0;
+    let c = &mut hunt.herd.chars[0];
+    // The local player is far off; the animal looks at the remote hunter.
+    c.pos = [hunt.player.x, c.pos[1], hunt.player.z - 60_000.0];
+    (c.lookx, c.lookz) = (0.0, 1.0);
+    hunt.check_afraid(&area, 10);
+    assert_eq!(hunt.herd.chars[0].afraid_time, 0, "nobody near");
+    let remote = remote_hunter_at(&hunt, 1500.0);
+    hunt.check_afraid_with(&area, 10, &[remote]);
+    let c = &hunt.herd.chars[0];
+    assert!(c.afraid_time > 0 && c.state == 2 && c.aware_hunter);
+}
+
+#[test]
+fn a_dead_local_player_does_not_blind_animals_to_a_remote_hunter() {
+    let (area, mut hunt, _) = setup(false);
+    hunt.wind.speed = 0.0;
+    hunt.health = 0;
+    let c = &mut hunt.herd.chars[0];
+    (c.lookx, c.lookz) = (0.0, 1.0);
+    let remote = remote_hunter_at(&hunt, 1500.0);
+    hunt.check_afraid_with(&area, 10, &[remote]);
+    assert!(hunt.herd.chars[0].afraid_time > 0);
+}
+
+#[test]
+fn a_dead_or_diving_remote_hunter_is_not_noticed() {
+    for (alive, underwater) in [(false, false), (true, true)] {
+        let (area, mut hunt, _) = setup(false);
+        hunt.wind.speed = 0.0;
+        hunt.health = 0;
+        let c = &mut hunt.herd.chars[0];
+        (c.lookx, c.lookz) = (0.0, 1.0);
+        let remote = crate::dino::HunterView {
+            alive,
+            underwater,
+            ..remote_hunter_at(&hunt, 1500.0)
+        };
+        hunt.check_afraid_with(&area, 10, &[remote]);
+        assert_eq!(hunt.herd.chars[0].afraid_time, 0, "{alive} {underwater}");
+    }
+}
+
+#[test]
+fn a_remote_shot_alarms_animals_in_earshot_only() {
+    let (_, mut hunt, _) = setup(false);
+    let c = hunt.herd.chars[0].pos;
+    let near = [c[0] + 800.0, c[1], c[2]];
+    hunt.remote_shot_noise(0, near, false);
+    assert!(hunt.herd.chars[0].afraid_time > 0, "heard");
+    let (_, mut far, _) = setup(false);
+    far.remote_shot_noise(0, [c[0] + 4.0e6, c[1], c[2]], false);
+    assert_eq!(far.herd.chars[0].afraid_time, 0, "out of earshot");
+}

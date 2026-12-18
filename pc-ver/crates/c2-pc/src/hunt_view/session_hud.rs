@@ -45,6 +45,12 @@ impl HuntView {
         let Some(obs) = self.observer.as_mut() else {
             return;
         };
+        // A supply bag waits where it fell: standing at it takes it.
+        let p = &self.hunt.player;
+        if self.hunt.death.is_none() && obs.pick_up_bag([p.x, p.y, p.z]) {
+            self.hunt.weapons.resupply();
+            self.message = Some(("Supply bag collected: ammunition restocked".to_owned(), 4.0));
+        }
         let events = obs.drain_session_events();
         if events.is_empty() {
             return;
@@ -83,9 +89,32 @@ impl HuntView {
         if input.pressed(KeyCode::F2) {
             self.mp_hud.board = !self.mp_hud.board;
         }
+        if input.pressed(KeyCode::F4) && self.hunt.death.is_none() && !self.session_waits() {
+            self.call_supply();
+        }
         if self.session_waits() && input.pressed(KeyCode::Enter) {
             self.leave_session();
         }
+    }
+
+    /// F4: a supply bag lands a step or two ahead of the hunter.
+    fn call_supply(&mut self) {
+        let p = &self.hunt.player;
+        // The host takes a bag within 512 units of the hunter.
+        let reach = 1.5 * c2_core::CELL;
+        let at = [
+            p.x + p.alpha.sin() * reach,
+            p.y,
+            p.z - p.alpha.cos() * reach,
+        ];
+        let Some(obs) = self.observer.as_mut() else {
+            return;
+        };
+        let text = match obs.request_supply(at) {
+            Ok(()) => "Supply drop called: walk to the bag".to_owned(),
+            Err(e) => format!("No supply drop: {e}"),
+        };
+        self.message = Some((text, 4.0));
     }
 
     /// The hunter has left, or the hunt has ended: the results screen is up.
@@ -171,6 +200,19 @@ impl HuntView {
                 9.0 * scale,
                 c,
                 &line.text,
+            ));
+        }
+        if let Some(bag) = obs.own_bag() {
+            let p = &self.hunt.player;
+            let cells = (bag[0] - p.x).hypot(bag[2] - p.z) / c2_core::CELL;
+            let text = format!("Supply bag: {:.0} cells", cells);
+            let w = self.hud.label_width(9.0 * scale, &text);
+            out.extend(self.hud.label(
+                right - w,
+                44.0 * scale + 7.0 * 13.0 * scale,
+                9.0 * scale,
+                GOLD_TEXT,
+                &text,
             ));
         }
         if let Some(r) = &hud.results {

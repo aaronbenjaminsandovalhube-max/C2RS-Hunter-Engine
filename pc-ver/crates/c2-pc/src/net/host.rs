@@ -333,6 +333,36 @@ impl HostSession {
             .position(|id| id.as_str() == entry.id.as_str())
     }
 
+    /// The host player calls a supply drop at `at` (C2RS local).
+    pub fn local_supply_drop(&mut self, at: [f32; 3]) -> Result<()> {
+        use c2_multiplayer::hnet_proto::msg::{Message, SupplyDrop};
+        let s = shared(at);
+        self.adapter
+            .session_mut()
+            .local_event(Message::SupplyDrop(SupplyDrop {
+                hunt: 0,
+                player: 0,
+                at: Pos::from_units(s[0], s[1], s[2]),
+                time: 0,
+            }))
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// The host player picked up its supply bag.
+    pub fn local_supply_picked_up(&mut self) -> Result<()> {
+        use c2_multiplayer::hnet_proto::msg::{Action, HunterAction, Message};
+        self.adapter
+            .session_mut()
+            .local_event(Message::HunterAction(HunterAction {
+                hunt: 0,
+                player: 0,
+                action: Action::SupplyPickedUp,
+                param: 0,
+                time: 0,
+            }))
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
     /// Starts a hunt on the host with `drops` and `required` refs.
     pub fn start_hunt(&mut self, drops: &[DropPoint], required: &[Ref]) -> Result<u8> {
         let started = self
@@ -401,6 +431,11 @@ impl HostSession {
         self.adapter
             .mute(player, muted)
             .context("failed to update player mute")
+    }
+
+    /// The call index (`call - 10`) a wire species ref stands for.
+    pub fn call_index(&self, call: Ref) -> Option<usize> {
+        self.call_refs.iter().position(|&r| r == call)
     }
 
     /// Display name for `player` in the session roster (or `"NOTICE"` for `0xFE`).

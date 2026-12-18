@@ -63,6 +63,12 @@ impl Hunt {
         });
     }
 
+    /// Whether the hunter is mid-call (a call's 3 s lock is young): what
+    /// others see as the calling figure clip.
+    pub fn calling(&self) -> bool {
+        self.call_lock > 3 * 1024 - 2_500
+    }
+
     /// `MakeCall`, `ChangeCall` and the delayed answer (`AnimateProcesses`).
     pub(super) fn calls(
         &mut self,

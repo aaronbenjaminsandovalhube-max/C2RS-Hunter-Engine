@@ -168,6 +168,11 @@ impl HunterSession {
         self.client.chat(line).context("failed to send chat")
     }
 
+    /// The call index (`call - 10`) a wire species ref stands for.
+    pub fn call_index(&self, call: Ref) -> Option<usize> {
+        self.call_refs.iter().position(|&r| r == call)
+    }
+
     /// Display name for `player` in the session roster (or `"NOTICE"` for `0xFE`).
     pub fn player_name(&self, player: u8) -> String {
         self.client

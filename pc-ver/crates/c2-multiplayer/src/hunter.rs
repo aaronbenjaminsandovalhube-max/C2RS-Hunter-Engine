@@ -912,7 +912,7 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
     {
         gear.0 |= Gear::DARTS;
     }
-    if hunt.call_icon_time > 0 {
+    if hunt.calling() {
         gear.0 |= Gear::CALLING;
     }
 

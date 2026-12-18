@@ -790,6 +790,10 @@ impl Menu {
             match self.mp.session.as_mut() {
                 Some(LobbySession::Host(host)) => {
                     let drops = host_drops.unwrap_or_default();
+                    // Supply drops (F4 in the hunt) are on in every hunt.
+                    let mut lobby = host.adapter().session().lobby().clone();
+                    lobby.flags.0 |= c2_multiplayer::hnet_proto::msg::LobbyFlags::SUPPLIES;
+                    let _ = host.set_lobby(lobby);
                     if let Err(e) = host.start_hunt(&drops, &[]) {
                         self.mp.status = format!("Start hunt failed: {e}");
                     }

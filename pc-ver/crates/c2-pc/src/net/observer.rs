@@ -74,6 +74,8 @@ pub struct ObserverSession {
     session_events: Vec<SessionEvent>,
     /// The map's extraction points and whether the exit is limited to them.
     extraction: ExtractionPoints,
+    /// Where this hunter's own supply bag lies (C2RS local), until picked up.
+    own_bag: Option<[f32; 3]>,
 }
 
 impl ObserverSession {
@@ -119,6 +121,7 @@ impl ObserverSession {
             drop_point: None,
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
+            own_bag: None,
         })
     }
 
@@ -134,6 +137,7 @@ impl ObserverSession {
             drop_point: None,
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
+            own_bag: None,
         }
     }
 
@@ -149,6 +153,7 @@ impl ObserverSession {
             drop_point: None,
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
+            own_bag: None,
         }
     }
 
@@ -250,8 +255,9 @@ impl ObserverSession {
                     // A creature killed this hunter on the host: the death runs here.
                     hunt.killed_by_host(area, c2_core::dino::hunt::KILL, &mut self.pending_events);
                 }
-                self.session_events
-                    .extend(hunter.last_output().session_events());
+                let evs = hunter.last_output().session_events();
+                self.hear_calls(&evs);
+                self.session_events.extend(evs);
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -278,8 +284,9 @@ impl ObserverSession {
                     .iter()
                     .map(|(_, seen, _)| seen.clone())
                     .collect();
-                self.session_events
-                    .extend(host.last_output().session_events());
+                let evs = host.last_output().session_events();
+                self.hear_calls(&evs);
+                self.session_events.extend(evs);
                 self.push_chat(lines);
                 self.pending_shots.extend(shots);
                 Ok(())
@@ -288,6 +295,75 @@ impl ObserverSession {
         hunt.respawn_hold = self.respawn_held();
         self.refresh_state();
         res
+    }
+
+    /// Other hunters' calls are heard where they were made.
+    fn hear_calls(&mut self, events: &[SessionEvent]) {
+        let me = self.local_player();
+        for ev in events {
+            let SessionEvent::Call(c) = ev else { continue };
+            if Some(c.player) == me {
+                continue;
+            }
+            let idx = match &self.inner {
+                SessionInner::Hunter(h) => h.call_index(c.call),
+                SessionInner::Host(h) => h.call_index(c.call),
+                SessionInner::Observer(_) => None,
+            };
+            let Some(idx) = idx else { continue };
+            let u = c.pos.to_units();
+            let (x, z) = c2_core::frame::local(f64::from(u[0]), f64::from(u[2]));
+            self.pending_events.push(GameEvent::Call {
+                call: 10 + idx as i32,
+                variant: usize::from(c.variant),
+                pos: Some([x, u[1], z]),
+            });
+        }
+    }
+
+    /// Calls a supply drop at `at` (C2RS local); the bag is picked up by walking to it.
+    pub fn request_supply(&mut self, at: [f32; 3]) -> Result<()> {
+        if self.own_bag.is_some() {
+            anyhow::bail!("a supply bag is already waiting");
+        }
+        match &mut self.inner {
+            SessionInner::Hunter(h) => h
+                .client_mut()
+                .send_supply_drop(at)
+                .context("supply drop refused")?,
+            SessionInner::Host(h) => h.local_supply_drop(at)?,
+            SessionInner::Observer(_) => anyhow::bail!("observers cannot call supplies"),
+        }
+        self.own_bag = Some(at);
+        Ok(())
+    }
+
+    /// Where this hunter's own supply bag lies.
+    pub fn own_bag(&self) -> Option<[f32; 3]> {
+        self.own_bag
+    }
+
+    /// Takes the bag when the hunter stands at it, telling the others; whether it was taken.
+    pub fn pick_up_bag(&mut self, pos: [f32; 3]) -> bool {
+        let Some(bag) = self.own_bag else {
+            return false;
+        };
+        let d = (bag[0] - pos[0]).hypot(bag[2] - pos[2]);
+        if d > 3.0 * c2_core::CELL {
+            return false;
+        }
+        let sent = match &mut self.inner {
+            SessionInner::Hunter(h) => h
+                .client_mut()
+                .send_action(c2_multiplayer::hnet_proto::msg::Action::SupplyPickedUp, 0)
+                .is_ok(),
+            SessionInner::Host(h) => h.local_supply_picked_up().is_ok(),
+            SessionInner::Observer(_) => false,
+        };
+        if sent {
+            self.own_bag = None;
+        }
+        sent
     }
 
     /// Takes what the others did since the last call (kills, extractions, calls,

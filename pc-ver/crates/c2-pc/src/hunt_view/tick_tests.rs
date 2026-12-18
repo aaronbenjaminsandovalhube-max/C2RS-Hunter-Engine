@@ -719,7 +719,7 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         &base.area.map,
         species_ids.clone(),
         vec![w_ref],
-        Vec::new(),
+        vec![Ref(0)],
     )
     .expect("host session");
     let mut session = ObserverSession::from_host(host_sess);
@@ -777,6 +777,13 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         pos: c2_multiplayer::hnet_proto::types::Pos::from_units(300.0, 0.0, 400.0),
         heading: c2_multiplayer::hnet_proto::types::Heading::from_degrees(90.0),
     };
+    let mut lobby = session.launch_info().settings.expect("lobby");
+    lobby.flags.0 |= c2_multiplayer::hnet_proto::msg::LobbyFlags::SUPPLIES;
+    session
+        .host_mut()
+        .expect("host session")
+        .set_lobby(lobby)
+        .expect("supplies on");
     session
         .host_mut()
         .expect("host session")
@@ -878,6 +885,43 @@ fn run_ticks_host_session_syncs_herd_and_remote_hunter() {
         feed.lines()
     );
     assert_eq!(session.scoreboard().len(), 2);
+
+    // A call another hunter makes is heard where it was made.
+    session.drain_events();
+    client
+        .send_call(Ref(0), 1, [lx, y, lz])
+        .expect("the client calls");
+    for _ in 0..6 {
+        clock.advance_ms(TICK_MS as u64);
+        let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
+        client
+            .step(&mut client_herd, &base.terrain, &species_refs)
+            .expect("client step");
+    }
+    assert!(
+        session.drain_events().iter().any(|e| matches!(
+            e,
+            c2_core::game::GameEvent::Call {
+                call: 10,
+                variant: 1,
+                pos: Some(_)
+            }
+        )),
+        "the call is heard"
+    );
+
+    // Supply drops: the client's call reaches the host's feed; the host's own
+    // bag is collected by standing at it.
+    let (bx, bz) = (base.hunt.player.x, base.hunt.player.z);
+    let bag = [bx, base.hunt.player.y, bz];
+    session.request_supply(bag).expect("host supply drop");
+    assert!(session.request_supply(bag).is_err(), "one bag at a time");
+    assert!(
+        !session.pick_up_bag([bx + 40.0 * 256.0, 0.0, bz]),
+        "too far"
+    );
+    assert!(session.pick_up_bag(bag), "standing at the bag takes it");
+    assert!(session.own_bag().is_none());
     session.end_hunt_for_all().expect("end the hunt");
     let _ = session.step_events_with_area(&mut base.hunt, &base.area, &[]);
     assert!(session

@@ -158,6 +158,9 @@ fn dialect_calls_go_by_menu_slot() {
     assert!(out
         .iter()
         .any(|e| matches!(e, GameEvent::Call { call: 13, .. })));
+    assert!(hunt.calling(), "a call just made shows as calling");
+    hunt.tick(&area, &cars, &HuntInput::default(), 2_600, &mut out);
+    assert!(!hunt.calling(), "the call clip is over after 2.5 s");
     // Slot 5's call: it fears that one.
     hunt.call_lock = 0;
     hunt.target_call = 15;

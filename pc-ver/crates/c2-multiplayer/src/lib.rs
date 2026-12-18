@@ -11,6 +11,7 @@ pub mod feed;
 pub mod host;
 mod host_figures;
 pub mod hunter;
+pub mod landing;
 pub mod mod_join;
 pub mod moderation;
 pub mod observer;

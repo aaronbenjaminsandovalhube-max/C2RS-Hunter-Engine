@@ -505,7 +505,15 @@ fn drop_plan_shuffles_markers_per_seed_without_sharing() {
         ..Default::default()
     };
     let plan = |w: &World, seed: u64| {
-        drop_plan_from_world(w, "area1", &base.terrain, &[0, 1, 2], [0.0; 3], 0.0, seed)
+        drop_plan_from_world(
+            w,
+            "area1",
+            None,
+            &base.terrain,
+            &[0, 1, 2],
+            ([0.0; 3], 0.0),
+            seed,
+        )
     };
     let mut firsts = std::collections::HashSet::new();
     for seed in 0..16 {
@@ -574,10 +582,10 @@ fn world_txt_drop_points_and_extractions_with_fallback() {
     let plan1 = drop_plan_from_world(
         &world,
         "AREA1",
+        None,
         &base.terrain,
         &[0, 1, 2],
-        [0.0, 0.0, 0.0],
-        0.0,
+        ([0.0, 0.0, 0.0], 0.0),
         0,
     );
     assert_eq!(plan1.drops.len(), 3);
@@ -591,10 +599,10 @@ fn world_txt_drop_points_and_extractions_with_fallback() {
     let plan2 = drop_plan_from_world(
         &world,
         "area2",
+        None,
         &base.terrain,
         &[0, 1],
-        [0.0, 0.0, 0.0],
-        90.0,
+        ([0.0, 0.0, 0.0], 90.0),
         0,
     );
     assert_eq!(plan2.drops[0].pos, plan2.drops[1].pos);
@@ -607,10 +615,10 @@ fn world_txt_drop_points_and_extractions_with_fallback() {
     let plan_fb = drop_plan_from_world(
         &world,
         "area_missing",
+        None,
         &base.terrain,
         &[0],
-        [512.0 * 256.0, 0.0, 512.0 * 256.0],
-        45.0,
+        ([512.0 * 256.0, 0.0, 512.0 * 256.0], 45.0),
         0,
     );
     assert_eq!(plan_fb.drops.len(), 1);

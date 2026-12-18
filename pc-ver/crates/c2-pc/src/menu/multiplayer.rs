@@ -904,10 +904,10 @@ impl Menu {
         Some(drop_plan_from_world(
             &world,
             map_stem,
+            Some(&map),
             &terrain,
             players,
-            [128.0, 0.0, 128.0],
-            0.0,
+            ([128.0, 0.0, 128.0], 0.0),
             hunt_seed(),
         ))
     }

@@ -314,15 +314,20 @@ fn cell_to_shared_pos(cell: [f32; 2], ground: &dyn Ground) -> Pos {
 /// Without a `fixed_start`, the map's spawn markers are shuffled by `seed` so
 /// each hunt starts in different places; players take consecutive markers, so
 /// none share one unless there are more players than markers.
+///
+/// With the `map`, a marker in water moves to the nearest dry ground, and a
+/// map with no markers starts hunters on its own landing cells (the original
+/// game's start spots) instead of `fallback_local`.
 pub fn drop_plan_from_world(
     world: &World,
     map_stem: &str,
+    map: Option<&c2_formats::map::Map>,
     ground: &dyn Ground,
     players: &[u8],
-    fallback_local: [f32; 3],
-    fallback_heading_deg: f32,
+    fallback: ([f32; 3], f32),
     seed: u64,
 ) -> MapDropPlan {
+    let (fallback_local, fallback_heading_deg) = fallback;
     let area = world
         .areas
         .iter()
@@ -331,6 +336,7 @@ pub fn drop_plan_from_world(
     let mut drops = Vec::new();
     let heading = Heading::from_degrees(f64::from(fallback_heading_deg));
 
+    let dry = |at: [f32; 2]| map.map_or(at, |m| crate::landing::dry_near(m, at));
     let mut spawn_positions: Vec<Pos> = match area {
         Some(a) => {
             if let Some(fixed_id) = &a.fixed_start {
@@ -339,17 +345,17 @@ pub fn drop_plan_from_world(
                     .iter()
                     .find(|m| m.id.trim().eq_ignore_ascii_case(fixed_id.trim()))
                 {
-                    vec![cell_to_shared_pos(marker.at, ground)]
+                    vec![cell_to_shared_pos(dry(marker.at), ground)]
                 } else {
                     a.spawns
                         .iter()
-                        .map(|m| cell_to_shared_pos(m.at, ground))
+                        .map(|m| cell_to_shared_pos(dry(m.at), ground))
                         .collect()
                 }
             } else {
                 a.spawns
                     .iter()
-                    .map(|m| cell_to_shared_pos(m.at, ground))
+                    .map(|m| cell_to_shared_pos(dry(m.at), ground))
                     .collect()
             }
         }
@@ -357,6 +363,19 @@ pub fn drop_plan_from_world(
     };
     if area.is_some_and(|a| a.fixed_start.is_none()) {
         shuffle(&mut spawn_positions, seed);
+    }
+    if spawn_positions.is_empty() {
+        if let Some(m) = map {
+            let mut landings = crate::landing::dry_landings(m);
+            shuffle(&mut landings, seed);
+            if landings.is_empty() {
+                landings.push(crate::landing::dry_near(m, [512.0, 512.0]));
+            }
+            spawn_positions = landings
+                .into_iter()
+                .map(|c| cell_to_shared_pos(c, ground))
+                .collect();
+        }
     }
 
     let fallback_s = shared(fallback_local);

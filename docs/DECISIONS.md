@@ -11268,3 +11268,7 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   hexagons with names instead of pictures. The DHC OS screens remain the pause, exit and settings menu, as for
   every Android game built from a PC install; its MENU tab gives way to the drawn one.
 - Themes are never shipped or exported with instances; art repainted from the APK is for personal use.
+
+## Multiplayer drop points stay on dry land
+
+A map with no `_WORLD.TXT` spawn markers used to drop every hunter at cell (0, 0), the map corner, which can be open water. Drop points now come from the map's own landing cells (the original game's start spots, `OMap` 254), shuffled by the hunt seed. Marker and landing positions move to the nearest dry cell that has dry neighbours, and fall back to the nearest dry cell to the map centre. Dry means no water flag, no water index, not `NO_WAY`, and inside the walkable cell range.

@@ -312,3 +312,27 @@ fn held_death_does_not_restart_until_released() {
     h.respawn_hold = false;
     assert_eq!(h.outcome(), Some(crate::game::Outcome::Died));
 }
+
+/// A session's respawn keeps the herd, the clock and the score: only the
+/// hunter comes back.
+#[test]
+fn revive_brings_the_hunter_back_into_the_same_hunt() {
+    let (area, mut h, _) = setup(false);
+    let mut out = Vec::new();
+    h.kill_hunter(&area, Some(0), 0, false, &mut out);
+    assert!(h.death_pending());
+    let herd = h.herd.chars.len();
+    let uids: Vec<u32> = h.herd.chars.iter().map(|c| c.uid()).collect();
+    h.revive(Some(([1000.0, 5.0, 2000.0], 1.5)));
+    assert!(h.death.is_none() && !h.death_pending());
+    assert_eq!(h.health, MAX_HEALTH);
+    assert_eq!(
+        (h.player.x, h.player.z, h.player.alpha),
+        (1000.0, 2000.0, 1.5)
+    );
+    assert_eq!(h.herd.chars.len(), herd);
+    assert_eq!(h.herd.demo_index, None);
+    let after: Vec<u32> = h.herd.chars.iter().map(|c| c.uid()).collect();
+    assert_eq!(after, uids);
+    assert_eq!(h.outcome(), None);
+}

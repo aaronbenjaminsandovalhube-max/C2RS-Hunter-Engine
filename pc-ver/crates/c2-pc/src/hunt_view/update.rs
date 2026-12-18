@@ -265,9 +265,24 @@ impl HuntView {
         respawn_at_drop_point(&mut self.hunt, obs.drop_point());
     }
 
+    /// The dead session hunter returns at its drop point under the shield.
+    #[cfg(feature = "multiplayer")]
+    pub(super) fn revive_in_session(&mut self, drop: Option<([f32; 3], f32)>) {
+        self.audio.stop_all();
+        self.picker = None;
+        self.held_pick = None;
+        self.last_jump_tap = None;
+        self.fire_was_down = false;
+        self.empty_reload = None;
+        self.hunt.revive(drop);
+        self.hunt.grant_respawn_shield();
+        self.prev_cam = self.hunt.camera().0;
+        self.reset_view();
+    }
+
     /// What the last hunt left on the view, for the DHC OS screens' Retry and
     /// Try again.
-    fn reset_view(&mut self) {
+    pub(super) fn reset_view(&mut self) {
         self.message = None;
         self.kill = None;
         self.kill_plaque = None;
@@ -884,6 +899,10 @@ impl HuntView {
                 self.flow.bank(&mut self.hunt);
                 return;
             }
+        }
+        #[cfg(feature = "multiplayer")]
+        if self.session_death() {
+            return;
         }
         let (dhc, from_menu) = (self.dhc(), self.setup.from_menu);
         let unfinished = !self.hunt.finished();

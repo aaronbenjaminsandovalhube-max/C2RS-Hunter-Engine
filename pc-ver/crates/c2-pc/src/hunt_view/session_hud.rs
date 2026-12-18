@@ -25,6 +25,26 @@ pub(super) struct SessionHud {
     pub(super) admin: c2_multiplayer::moderation::Moderation,
 }
 
+/// What a session hunter's death comes to this frame.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DeathStep {
+    /// Not a session death (or the results are in): the hunt's own end runs.
+    Flow,
+    /// Dead, the host's respawn still to come.
+    Wait,
+    /// The host has let the hunter back in.
+    Revive,
+}
+
+/// A dead session hunter waits and revives rather than ending the hunt.
+pub(super) fn death_step(death_pending: bool, results_in: bool, held: bool) -> DeathStep {
+    match (death_pending && !results_in, held) {
+        (false, _) => DeathStep::Flow,
+        (true, true) => DeathStep::Wait,
+        (true, false) => DeathStep::Revive,
+    }
+}
+
 /// Whether a hunter who has left alive waits for the others' results.
 pub(super) fn holds_for_results(left_alive: bool, results_in: bool, leave: bool) -> bool {
     left_alive && !results_in && !leave
@@ -155,6 +175,27 @@ impl HuntView {
         if self.hunt.outcome().is_none() && self.hunt.death.is_none() {
             self.hunt.leave_now();
         }
+    }
+
+    /// A session hunter's death does not run through the single-player end of
+    /// a hunt: it waits for the host's respawn and then comes back into the
+    /// same hunt (herd, clock and score kept). Only a confirmed exit or the
+    /// results end it. `true`: the death is the session's, `Flow` stays out.
+    #[cfg(feature = "multiplayer")]
+    pub(super) fn session_death(&mut self) -> bool {
+        let Some(obs) = self.observer.as_ref() else {
+            return false;
+        };
+        let watching = self.hunt.opts.observer;
+        let step = death_step(
+            !watching && self.hunt.death_pending(),
+            self.mp_hud.results.is_some(),
+            obs.respawn_held(),
+        );
+        if step == DeathStep::Revive {
+            self.revive_in_session(obs.drop_point());
+        }
+        step != DeathStep::Flow
     }
 
     /// Whether `check_outcome` holds the end of the hunt back for the results.
@@ -332,7 +373,15 @@ impl HuntView {
 
 #[cfg(test)]
 mod tests {
-    use super::holds_for_results;
+    use super::{death_step, holds_for_results, DeathStep};
+
+    #[test]
+    fn a_session_death_waits_then_revives_and_never_ends_the_hunt() {
+        assert_eq!(death_step(true, false, true), DeathStep::Wait);
+        assert_eq!(death_step(true, false, false), DeathStep::Revive);
+        assert_eq!(death_step(false, false, false), DeathStep::Flow);
+        assert_eq!(death_step(true, true, false), DeathStep::Flow);
+    }
 
     #[test]
     fn a_hunter_who_left_waits_until_the_results_or_its_own_leave() {

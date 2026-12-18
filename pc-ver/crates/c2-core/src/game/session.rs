@@ -22,6 +22,38 @@ impl Hunt {
         self.shield_ms = RESPAWN_SHIELD_MS;
     }
 
+    /// Whether the hunter is dead and has not asked to leave: a session's
+    /// death waits for the host's respawn instead of ending the hunt.
+    pub fn death_pending(&self) -> bool {
+        self.death.is_some() && self.outcome.is_none()
+    }
+
+    /// A session hunter comes back to life where `pos` and `alpha` say: the
+    /// death and the exit are cleared and the weapon is put away, with the
+    /// herd, the clock and the score left as they are. The respawn shield is
+    /// the caller's to grant.
+    pub fn revive(&mut self, pos: Option<([f32; 3], f32)>) {
+        self.death = None;
+        self.herd.demo_index = None;
+        self.health = super::MAX_HEALTH;
+        self.exit_time = 0;
+        self.exit_prompt = false;
+        self.outcome = None;
+        self.bin_mode = false;
+        self.weapons.optic_mode = false;
+        self.weapons.state = super::weapons::WeaponState::Hidden;
+        self.weapons.ftime = 0;
+        self.weapons.ammo_in = 0;
+        self.weapons.flash = 0;
+        self.weapons.muzzle = None;
+        if let Some((pos, alpha)) = pos {
+            self.player.x = pos[0];
+            self.player.y = pos[1];
+            self.player.z = pos[2];
+            self.player.alpha = alpha;
+        }
+    }
+
     /// Whether the respawn shield is up.
     pub fn shielded(&self) -> bool {
         self.shield_ms > 0

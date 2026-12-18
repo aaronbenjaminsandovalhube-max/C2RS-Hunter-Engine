@@ -13,6 +13,12 @@
 - VR: hold real 3D guns in the hunt. The grip draws the gun into your hand, the trigger fires from its muzzle, the off-hand trigger switches guns, and shots buzz the controller. Guns that are only pictures (scopes and similar) are dimmed in the setup with the reason, so mods with both kinds work. The crossbow, which has no hands in its model, is held whole. `c2-vr play --left-handed` swaps the hands.
 - PC: a DHC OS theme API. `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's
   Advanced page edits them beside a live viewer of the main menu and the dinosaur and map carousels.
+- PC: multiplayer, in testing and off by default. It is built only with the `multiplayer` feature of
+  `c2-pc`, and each instance has its own multiplayer toggle (`enable_multiplayer` in a recipe's settings). One
+  player hosts a session; others join as hunters or watch as read-only observers. Joiners find hosts on the local
+  network or type an address, meet in a lobby with a player roster, and can chat. The host is authoritative, and
+  a hunter whose loadout, movement or shots the host rejects is corrected. Network diagnostics are logged
+  without peer addresses. The 3DS and Wii U builds do not take part yet.
 
 ### Changed
 

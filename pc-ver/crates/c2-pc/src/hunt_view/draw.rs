@@ -289,6 +289,13 @@ impl HuntView {
         let shown = gauges::Gauges::shown(hunt, self.gauges_hidden)
             && self.setup.pc.hide_hud == 0
             && first_person;
+        // On the phone's touch layout the rounds sit in the bottom corner:
+        // the compass rises clear of them.
+        let lift = if self.touch.on {
+            gauges::TOUCH_LIFT
+        } else {
+            0.0
+        };
         let mut gauges = self.gauges.as_mut().filter(|_| shown);
         let gauge_looks = crate::look::with(|l| {
             ["wind", "compass"].map(|n| Some(l.hud(n)).filter(|h| *h != Default::default()))
@@ -343,6 +350,7 @@ impl HuntView {
                         view,
                         aspect,
                         (screen, gauge_looks),
+                        lift,
                     );
                 }
                 #[cfg(feature = "multiplayer")]

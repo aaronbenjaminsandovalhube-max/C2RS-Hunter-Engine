@@ -11348,3 +11348,10 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
   weapon draws them; the survival wave box keeps its top left place, measured before the shift.
 - **Not verified on a device yet.** The placement is checked by a unit test of the shift only; the phone check is
   in `todo/testingrequired/pc-windows-android.md`.
+
+## 2026-12-18 - Phone touch hunt: the 3D compass rises clear of the rounds
+
+- **Decision.** On the touch layout the 3D compass (`COMPAS.3DF`, bottom right in the game) is raised by
+  `gauges::TOUCH_LIFT` (0.05 of the height). The rounds now sit in that corner, and the lower edge of the
+  compass overlapped them. The desktop game's position and the wind indicator are unchanged.
+- **Where.** `Gauges::draw` takes the lift; `HuntView::draw_world` passes it when `touch.on`.

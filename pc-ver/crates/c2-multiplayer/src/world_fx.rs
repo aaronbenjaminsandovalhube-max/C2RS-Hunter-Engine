@@ -123,8 +123,10 @@ mod tests {
     use c2_core::dino::Character;
 
     fn herd_with(chars: Vec<Character>) -> Herd {
-        let mut h = Herd::default();
-        h.chars = chars;
+        let mut h = Herd {
+            chars,
+            ..Default::default()
+        };
         h.assign_uids();
         h
     }

@@ -4,6 +4,7 @@
 //! and the canonical synthetic grid), C2RS puppet management on [`c2_core::dino::Herd`],
 //! and offline conformance replay reading dumps directly from C2RS's puppets.
 
+pub mod content_check;
 pub mod discovery;
 pub mod extraction;
 pub mod feed;

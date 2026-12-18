@@ -360,6 +360,7 @@ impl Menu {
             assets.species_ids,
             assets.weapon_refs,
             assets.call_refs,
+            Some(assets.ids),
         )?;
         self.mp.session = Some(LobbySession::Hunter(hunter));
         self.mp.tab = MpTab::Lobby;
@@ -596,6 +597,15 @@ impl Menu {
                     .collect();
                 for (sender, text) in chat {
                     self.mp.push_chat(&sender, &text);
+                }
+                if let Some(why) = hunter.recipe_mismatch() {
+                    hunter
+                        .client_mut()
+                        .client_mut()
+                        .leave(c2_multiplayer::hnet_proto::types::Reason::IdTable, &why);
+                    self.mp.status = why;
+                    self.mp.tab = MpTab::Join;
+                    return;
                 }
                 match hunter.state() {
                     HunterState::Hunting => {

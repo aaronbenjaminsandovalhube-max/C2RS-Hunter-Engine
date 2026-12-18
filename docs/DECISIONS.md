@@ -11187,3 +11187,17 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   existing `HFIG` UV skin map and `figure::bake_*` code are not used by this path.
 - The host derives its remote hunters' clips from their newest states and accepted shots; clients take them from
   the net layer's sample buffer, so a client sees the host's hunter too.
+
+## 2026-12-17 - Multiplayer P2: sounds, spectating, moderation, recipe check
+
+- Species are marked explicit-sound in the session id table, so the host sends each creature sound (at most eight a
+  tick, from its own audio events) and clients derive none from clips. Lightning from the host's scripts is sent as
+  a strike; the client draws the bolt and plays thunder by its own distance from it.
+- A dead session hunter watches the living ones from behind (`,` and `.`, or taps on the screen's sides); the
+  respawn flow is unchanged. With respawn off the hunt stays open until the player confirms the exit.
+- The host's player panel (F6, or PLAYERS in touch mode) mutes, kicks and bans through the hnet host controls;
+  kicks and bans need a second request.
+- Recipes work in sessions when both sides run the same one (content mods are allowed; `--mod` script mods and
+  balance files stay refused). The hunter compares the host's id table with its own after joining and leaves with a
+  clear message when a dinosaur is missing or a weapon sits in another place. No recipe hash exists in the lobby; the
+  check cannot see equal ids with different stats.

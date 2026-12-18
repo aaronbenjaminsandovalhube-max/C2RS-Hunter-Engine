@@ -30,6 +30,10 @@ pub struct HunterSession {
     last_output: HunterStepOutput,
     has_mods: bool,
     has_balance_file: bool,
+    /// This game's own id table, for the recipe check against the host's.
+    local_ids: Option<c2_multiplayer::hnet_proto::msg::IdTable>,
+    /// The recipe check's result, once the host's id table is known.
+    recipe: Option<Option<String>>,
 }
 
 impl HunterSession {
@@ -41,11 +45,13 @@ impl HunterSession {
         species_ids: Vec<String>,
         weapon_refs: Vec<Ref>,
         call_refs: Vec<Ref>,
+        local_ids: Option<c2_multiplayer::hnet_proto::msg::IdTable>,
     ) -> Result<Self> {
         let client = connect_udp(host, config).context("failed to connect hunter UDP socket")?;
         let mut sess = Self::with_client(client, map, species_ids, weapon_refs, call_refs)?;
         sess.has_mods = crate::cli::has_mods();
         sess.has_balance_file = crate::cli::has_balance_file();
+        sess.local_ids = local_ids;
         Ok(sess)
     }
 
@@ -70,6 +76,8 @@ impl HunterSession {
             last_output: HunterStepOutput::default(),
             has_mods: false,
             has_balance_file: false,
+            local_ids: None,
+            recipe: None,
         })
     }
 
@@ -83,6 +91,20 @@ impl HunterSession {
             .context("hunter lobby step failed")?;
         self.last_output = out;
         Ok(())
+    }
+
+    /// Why this game cannot play the host's content (a different recipe), once the host's
+    /// id table is known; checked once.
+    pub fn recipe_mismatch(&mut self) -> Option<String> {
+        if self.recipe.is_none() {
+            let (Some(host), Some(local)) = (self.client.client().ids(), self.local_ids.as_ref())
+            else {
+                return None;
+            };
+            let found = c2_multiplayer::content_check::mismatches(host, local);
+            self.recipe = Some(c2_multiplayer::content_check::explain(&found));
+        }
+        self.recipe.clone().flatten()
     }
 
     /// Steps the hunter client once: validates session rules, syncs local hunter

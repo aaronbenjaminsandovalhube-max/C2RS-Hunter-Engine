@@ -206,6 +206,9 @@ impl Hunt {
                     victim: Some(other),
                     ..
                 } => {
+                    if self.spared(index) {
+                        continue;
+                    }
                     out.push(GameEvent::RemoteHunterKilled {
                         other,
                         killer: index,

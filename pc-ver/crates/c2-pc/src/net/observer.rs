@@ -76,6 +76,9 @@ pub struct ObserverSession {
     extraction: ExtractionPoints,
     /// Where this hunter's own supply bag lies (C2RS local), until picked up.
     own_bag: Option<[f32; 3]>,
+    /// When the last supply drop was asked for (the host allows one per
+    /// `SUPPLY_INTERVAL_MS`; refused here first).
+    last_supply: Option<std::time::Instant>,
 }
 
 impl ObserverSession {
@@ -122,6 +125,7 @@ impl ObserverSession {
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
             own_bag: None,
+            last_supply: None,
         })
     }
 
@@ -138,6 +142,7 @@ impl ObserverSession {
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
             own_bag: None,
+            last_supply: None,
         }
     }
 
@@ -154,6 +159,7 @@ impl ObserverSession {
             session_events: Vec::new(),
             extraction: ExtractionPoints::default(),
             own_bag: None,
+            last_supply: None,
         }
     }
 
@@ -222,7 +228,6 @@ impl ObserverSession {
             }
             SessionInner::Hunter(hunter) => {
                 hunter.step(hunt, events)?;
-                let me_id = hunter.client().player();
                 let lines: Vec<ChatLine> = hunter
                     .last_output()
                     .chat
@@ -231,18 +236,6 @@ impl ObserverSession {
                         sender: hunter.player_name(*player),
                         text: text.clone(),
                     })
-                    // The host's confirmation of this hunter's own kills.
-                    .chain(
-                        hunter
-                            .last_output()
-                            .kills
-                            .iter()
-                            .filter(|(k, _)| Some(k.killer) == me_id)
-                            .map(|(k, _)| ChatLine {
-                                sender: "Hunt".to_owned(),
-                                text: format!("Kill confirmed: +{}", k.score),
-                            }),
-                    )
                     .collect();
                 let shots = hunter.last_output().shots_seen.clone();
                 let me = hunter.client().player();
@@ -274,10 +267,6 @@ impl ObserverSession {
                         sender: host.player_name(*player),
                         text: text.clone(),
                     })
-                    .chain(host.feed().iter().map(|line| ChatLine {
-                        sender: "Hunt".to_owned(),
-                        text: line.clone(),
-                    }))
                     .collect();
                 let shots: Vec<ShotSeen> = host
                     .last_output()
@@ -327,6 +316,10 @@ impl ObserverSession {
         if self.own_bag.is_some() {
             anyhow::bail!("a supply bag is already waiting");
         }
+        let since = self.last_supply.map(|t| t.elapsed().as_millis());
+        if let Some(wait) = supply_wait_ms(since) {
+            anyhow::bail!("the helicopter is not back yet ({} s)", wait.div_ceil(1000));
+        }
         match &mut self.inner {
             SessionInner::Hunter(h) => h
                 .client_mut()
@@ -336,6 +329,7 @@ impl ObserverSession {
             SessionInner::Observer(_) => anyhow::bail!("observers cannot call supplies"),
         }
         self.own_bag = Some(at);
+        self.last_supply = Some(std::time::Instant::now());
         Ok(())
     }
 
@@ -727,5 +721,25 @@ fn map_host_phase(phase: HostPhase) -> ObserverState {
         HostPhase::Closed => {
             ObserverState::Ended(Reason::SessionEnded, "Host session closed".to_owned())
         }
+    }
+}
+
+/// How long a supply drop must still wait (`None`: it may be called), given
+/// the ms since the last call.
+fn supply_wait_ms(since_last_ms: Option<u128>) -> Option<u32> {
+    let interval = u128::from(c2_multiplayer::hnet_proto::limits::SUPPLY_INTERVAL_MS);
+    let left = interval.saturating_sub(since_last_ms?);
+    (left > 0).then_some(left as u32)
+}
+
+#[cfg(test)]
+mod supply_tests {
+    use super::supply_wait_ms;
+
+    #[test]
+    fn supply_drops_wait_out_the_hosts_interval() {
+        assert_eq!(supply_wait_ms(None), None);
+        assert_eq!(supply_wait_ms(Some(1_000)), Some(9_000));
+        assert_eq!(supply_wait_ms(Some(10_000)), None);
     }
 }

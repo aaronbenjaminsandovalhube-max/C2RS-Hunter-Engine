@@ -250,20 +250,22 @@ impl Hunt {
         }
         // Who can be noticed: the local player (unless dead, watching,
         // diving or invisible) and every remote hunter standing.
-        let mut viewers: Vec<([f32; 3], f32)> = Vec::with_capacity(1 + others.len());
-        if self.health > 0 && !self.opts.observer && !self.player.underwater && !self.invisible {
-            viewers.push((
-                [self.player.x, self.player.y, self.player.z],
-                self.player.head_y,
-            ));
-        }
-        viewers.extend(
-            others
-                .iter()
-                .filter(|h| h.alive && !h.underwater && !h.observer)
-                .map(|h| ([h.x, h.y, h.z], h.head_y)),
-        );
-        if viewers.is_empty() {
+        let local =
+            (self.health > 0 && !self.opts.observer && !self.player.underwater && !self.invisible)
+                .then_some((
+                    [self.player.x, self.player.y, self.player.z],
+                    self.player.head_y,
+                ));
+        // A lazy list: no allocation per call (single-player, the 3DS).
+        let viewers = || {
+            local.into_iter().chain(
+                others
+                    .iter()
+                    .filter(|h| h.alive && !h.underwater && !h.observer)
+                    .map(|h| ([h.x, h.y, h.z], h.head_y)),
+            )
+        };
+        if viewers().next().is_none() {
             return;
         }
         for i in 0..self.herd.chars.len() {
@@ -293,7 +295,7 @@ impl Hunt {
             // What each hunter looks like to this animal; the one it takes
             // in best (the smallest detection value) is the one it reacts to.
             let mut best: Option<Sense> = None;
-            for &(pos, head_y) in &viewers {
+            for (pos, head_y) in viewers() {
                 let s = self.sense_of(area, i, skip, pos, head_y);
                 let better = match (&best, &s.noticed) {
                     (None, _) => true,

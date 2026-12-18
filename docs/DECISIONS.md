@@ -11201,3 +11201,16 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   balance files stay refused). The hunter compares the host's id table with its own after joining and leaves with a
   clear message when a dinosaur is missing or a weapon sits in another place. No recipe hash exists in the lobby; the
   check cannot see equal ids with different stats.
+
+## 2026-12-17 - Multiplayer review fixes
+
+- A session hunter's death does not run through the single-player end of a hunt (the end screens, a restart or
+  returning to the menu). The hunt stays open, waits for the host to let the hunter back in, then `Hunt::revive`
+  puts the hunter at its drop point under the respawn shield with the herd, time and score kept. Only a confirmed
+  exit or the results end it.
+- A death the hunt ran itself (a host creature's kill reaching a client) is reported to the host from the life
+  machine, not from the event queue, so the report cannot miss a frame.
+- Wire creature ids are the herd's stable uids; the host maps them with `index_of_uid`, never slot plus one.
+- Supply drops are forced on in every session Start. A client refuses a second call inside the host's interval
+  (`SUPPLY_INTERVAL_MS`, 10 s) before sending it.
+- Kills are shown once, in the kill feed; the chat copies ("Kill confirmed", the host's "killed" line) are dropped.

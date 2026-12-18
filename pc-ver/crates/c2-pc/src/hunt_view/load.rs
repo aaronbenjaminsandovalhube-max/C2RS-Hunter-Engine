@@ -129,7 +129,7 @@ impl HuntView {
         #[cfg(feature = "multiplayer")]
         let mp_figures = session
             .is_some()
-            .then(|| crate::net::hunter_figures::HunterFigures::load(&huntdat))
+            .then(|| crate::net::hunter_figures::HunterFigures::load(&huntdat, &res))
             .flatten();
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);

@@ -11214,3 +11214,11 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
 - Supply drops are forced on in every session Start. A client refuses a second call inside the host's interval
   (`SUPPLY_INTERVAL_MS`, 10 s) before sending it.
 - Kills are shown once, in the kill feed; the chat copies ("Kill confirmed", the host's "killed" line) are dropped.
+
+## 2026-12-17 — Remote hunter model: found through `_RES.TXT`, range follows the view
+
+- Standalone packs (Anachronous and others) ship the hunter as `MODELS\hunter.car`, named by the AI 0 character
+  in `_RES.TXT`, and have no `HUNTER1.CAR`. The multiplayer figure loader now reads that file first and falls
+  back to `HUNTER1.CAR`, the same way the hunt resolves its own hunter.
+- A hunter is drawn as the model out to the view distance (at least 3000 units), so a hunter that is visible
+  with a long view distance is no longer the marker.

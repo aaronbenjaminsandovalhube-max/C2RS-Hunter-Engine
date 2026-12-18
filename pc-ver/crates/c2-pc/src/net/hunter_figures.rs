@@ -18,14 +18,23 @@ use crate::area_view::find_file;
 use crate::gpu::Gpu;
 use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer};
 
-/// Hunters farther than this (ground distance, world units) keep the marker.
-const FIGURE_RANGE: f32 = 3000.0;
+/// Hunters farther than this (ground distance, world units) keep the marker,
+/// unless the view draws farther (see [`figure_range`]).
+const MIN_FIGURE_RANGE: f32 = 3000.0;
+
+/// How far a hunter is drawn as the model: at least [`MIN_FIGURE_RANGE`], and
+/// as far as the view draws (`radius` cells), so a visible hunter is a model.
+pub fn figure_range(view_radius_cells: u32) -> f32 {
+    (view_radius_cells as f32 * c2_core::CELL).max(MIN_FIGURE_RANGE)
+}
 /// Object light, as the characters' (`RenderCharacterPost`).
 const LIGHT: f32 = 210.0 / 255.0;
 
 /// The skinned hunter model and what draws it.
 pub struct HunterFigures {
     rig: HunterRig,
+    /// Ground distance within which a hunter is the model.
+    range: f32,
     prepared: PreparedModel,
     /// Built on the first frame that has hunters to draw.
     gpu: Option<GpuParts>,
@@ -41,12 +50,14 @@ struct GpuParts {
 }
 
 impl HunterFigures {
-    /// Reads `HUNTER1.CAR` from `huntdat`; `None` (with a log line) if it
-    /// cannot be used.
-    pub fn load(huntdat: &Path) -> Option<Self> {
-        let Some(path) = find_file(huntdat, "HUNTER1.CAR") else {
+    /// Reads the hunter model from `huntdat`: the file `_RES.TXT` gives the
+    /// hunter (the AI 0 character; packs name it `MODELS\hunter.car`), else
+    /// `HUNTER1.CAR`. `None` (with a log line) if it cannot be used.
+    pub fn load(huntdat: &Path, res: &c2_formats::res_txt::ResData) -> Option<Self> {
+        let names = hunter_files(res);
+        let Some(path) = names.iter().find_map(|n| find_file(huntdat, n)) else {
             tracing::warn!(
-                "hunter model: HUNTER1.CAR not found under {}, keeping the marker",
+                "hunter model: none of {names:?} found under {}, keeping the marker",
                 huntdat.display()
             );
             return None;
@@ -70,9 +81,15 @@ impl HunterFigures {
         Some(Self::new(rig, prepared))
     }
 
+    /// Follows the view distance (see [`figure_range`]).
+    pub fn set_range(&mut self, range: f32) {
+        self.range = range;
+    }
+
     fn new(rig: HunterRig, prepared: PreparedModel) -> Self {
         Self {
             rig,
+            range: MIN_FIGURE_RANGE,
             prepared,
             gpu: None,
             pose: Vec::new(),
@@ -91,7 +108,7 @@ impl HunterFigures {
         eye: [f32; 3],
         frustum: &Frustum,
     ) -> Vec<u8> {
-        let reach = self.rig.height();
+        let (reach, range) = (self.rig.height(), self.range);
         let mut drawn = Vec::new();
         let mut insts: Vec<(u8, [Instance; 1])> = Vec::new();
         let parts = self.gpu.get_or_insert_with(|| GpuParts {
@@ -113,10 +130,10 @@ impl HunterFigures {
             };
             let [x, y, z] = h.pos;
             let (dx, dz) = (x - eye[0], z - eye[2]);
-            if dx * dx + dz * dz > FIGURE_RANGE * FIGURE_RANGE {
+            if dx * dx + dz * dz > range * range {
                 if self.noted.insert((h.player, "range")) {
                     tracing::info!(
-                        "hunter model: player {} is {:.0} units away, beyond {FIGURE_RANGE}, drawing the marker",
+                        "hunter model: player {} is {:.0} units away, beyond {range}, drawing the marker",
                         h.player,
                         (dx * dx + dz * dz).sqrt()
                     );
@@ -160,6 +177,20 @@ impl HunterFigures {
     }
 }
 
+/// Files that can hold the hunter, best first: the `_RES.TXT` hunter (the
+/// first AI 0 character), then the base game's `HUNTER1.CAR`.
+fn hunter_files(res: &c2_formats::res_txt::ResData) -> Vec<String> {
+    let mut v: Vec<String> = res
+        .characters
+        .iter()
+        .find(|c| c.ai == Some(0))
+        .and_then(|c| c.file.clone())
+        .into_iter()
+        .collect();
+    v.push("HUNTER1.CAR".to_owned());
+    v
+}
+
 /// The renderer's rotation for a heading (`-alpha + pi/2`, in quarter
 /// turns), as the characters'.
 fn quarter_turns(alpha: f32) -> f32 {
@@ -173,7 +204,24 @@ mod tests {
     #[test]
     fn a_missing_install_keeps_the_marker() {
         let dir = std::env::temp_dir().join("c2-hunter-figures-missing");
-        assert!(HunterFigures::load(&dir).is_none());
+        assert!(HunterFigures::load(&dir, &Default::default()).is_none());
+    }
+
+    #[test]
+    fn the_res_hunter_comes_before_hunter1() {
+        let res = c2_formats::res_txt::ResTxt::parse(
+            "characters {\n{\n name = 'Hunter'\n file = 'MODELS\\hunter.car'\n ai = 0\n}\n{\n name = 'Rex'\n file = 'rex.car'\n ai = 3\n}\n}\n",
+        )
+        .unwrap()
+        .to_data();
+        assert_eq!(hunter_files(&res), ["MODELS\\hunter.car", "HUNTER1.CAR"]);
+        assert_eq!(hunter_files(&Default::default()), ["HUNTER1.CAR"]);
+    }
+
+    #[test]
+    fn the_figure_range_follows_the_view() {
+        assert_eq!(figure_range(4), 3000.0);
+        assert_eq!(figure_range(40), 40.0 * c2_core::CELL);
     }
 
     #[test]

@@ -272,6 +272,8 @@ impl HuntView {
             &mut self.effects,
         );
         #[cfg(feature = "multiplayer")]
+        let figure_range = crate::net::hunter_figures::figure_range(self.view.radius);
+        #[cfg(feature = "multiplayer")]
         let (observer, mp_streaks, mp_shots, mp_figures) = (
             self.observer.as_ref(),
             &mut self.mp_streaks,
@@ -332,6 +334,7 @@ impl HuntView {
                 if let Some(obs) = observer {
                     // Hunters drawn as the model keep no marker.
                     let drawn = mp_figures.as_mut().map_or_else(Vec::new, |f| {
+                        f.set_range(figure_range);
                         f.draw(gpu, pass, globals, obs.remote_hunters(), eye, frustum)
                     });
                     let hunter_streaks = if drawn.is_empty() {

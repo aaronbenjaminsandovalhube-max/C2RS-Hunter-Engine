@@ -455,8 +455,11 @@ impl Launcher {
         r.recipe.base = f.title.base_id().into();
         r.settings.species.mark_reviewed();
         let path = dir.join(format!("{id}.toml"));
+        // The base needs its hash list beside the recipe: a phone's
+        // recipes folder starts with none.
         let made = std::fs::create_dir_all(&dir)
-            .and_then(|()| super::new_instance::create(&path, &r.to_toml()));
+            .and_then(|()| sources::bundled::ensure(&dir, f.title))
+            .and_then(|_| super::new_instance::create(&path, &r.to_toml()));
         match made {
             Ok(()) => {
                 self.cfg.remember(&RecipeUse {

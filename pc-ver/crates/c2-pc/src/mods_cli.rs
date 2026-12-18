@@ -229,8 +229,8 @@ pub fn run(args: &[String], bases: Vec<PathBuf>, out: Option<&str>, write: bool)
 
 /// Verifies a recipe; returns the located mods, printing a report.
 /// `accept_base`: the player chose to use a game whose files differ from
-/// the recipe's base (another version of it); a missing or broken hash
-/// list and a game not built from the recipe's APK are never accepted.
+/// the recipe's base (another version of it), or whose hash list is missing
+/// or broken; a game not built from the recipe's APK is never accepted.
 /// `accept_overlays`: the ids of the pinned overlays the player chose to
 /// use although they differ ([`c2_mods::recipe::OverlayCheck`]).
 fn verify(
@@ -255,7 +255,12 @@ fn verify(
     let base_problem = match read_base(recipe_path, r) {
         Err(e) => {
             println!("  base '{name}': {e}");
-            Some(unreadable_base(&r.recipe.id, &e))
+            if accept_base {
+                println!("    used anyway, unchecked (--accept-base)");
+                None
+            } else {
+                Some(unreadable_base(&r.recipe.id, &e))
+            }
         }
         Ok(None) => None,
         Ok(Some(b)) => {

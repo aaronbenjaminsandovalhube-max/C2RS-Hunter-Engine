@@ -93,7 +93,7 @@ pub struct Page {
     pub recipe: Recipe,
     base: Option<Base>,
     /// The recipe names a base whose hash list is missing or broken: the
-    /// game can't be checked, so it is never played (no "anyway").
+    /// game can't be checked, so it is played only after "Use anyway".
     base_error: Option<String>,
     /// The recipe's own game folder; `None`: the Game tab's game with its
     /// overlays.
@@ -497,12 +497,28 @@ impl Page {
             if self.base_error.is_some() {
                 ui.label(
                     RichText::new(
-                        "This instance's base game hash list is missing or broken, so its game \
-                         can't be checked. Restore the list under recipes/bases/, or remove \
-                         `base` from the recipe to allow any game.",
+                        "The hash list is missing or broken, so this game can't be checked \
+                         against the files the recipe expects. It may not match them. Use it \
+                         anyway, or restore the list under recipes/bases/.",
                     )
                     .color(theme::red()),
                 );
+                if self.list_unusable() {
+                    let size = egui::vec2(160.0, crate::touch::TOUCH);
+                    ui.horizontal(|ui| {
+                        if self.accept_base {
+                            ui.label("Using this game unchecked.");
+                            if ui.add(egui::Button::new("Cancel").min_size(size)).clicked() {
+                                self.accept_base = false;
+                            }
+                        } else if ui
+                            .add(egui::Button::new("Use anyway").min_size(size))
+                            .clicked()
+                        {
+                            self.accept_base = true;
+                        }
+                    });
+                }
             }
             if self.base_differs() && !self.is_apk_base() {
                 ui.label(

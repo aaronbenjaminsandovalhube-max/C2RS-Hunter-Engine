@@ -159,7 +159,7 @@ fn a_wrong_base_is_not_played_silently_and_the_game_is_kept() {
 }
 
 /// The player's "anyway" is kept for that game folder only, and a
-/// missing hash list blocks the game with no "anyway" at all.
+/// missing hash list blocks the game until the player says "Use anyway".
 #[test]
 fn an_accepted_game_stays_accepted_and_a_missing_list_blocks() {
     let dir = std::env::temp_dir().join(format!("c2rs-recipe-kept-{}", std::process::id()));
@@ -190,9 +190,11 @@ fn an_accepted_game_stays_accepted_and_a_missing_list_blocks() {
     let (kept_ready, kept_game) = (kept.ready(), kept.base_accepted_game());
     let elsewhere = open(Some(dir.join("elsewhere"))).ready();
     std::fs::remove_file(dir.join("bases/sa.toml")).unwrap_or_else(|e| panic!("{e}"));
-    let mut gone = open(Some(other.clone()));
+    let mut gone = open(None);
+    let (blocked, unusable, problems) = (gone.ready(), gone.list_unusable(), gone.base_problems());
     gone.accept_base = true;
     let (gone_ready, gone_differs) = (gone.ready(), gone.base_differs());
+    let (accepted_problems, accepted_game) = (gone.base_problems(), gone.base_accepted_game());
     let gone_status = gone.base_status.clone();
     std::fs::remove_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
     assert!(
@@ -201,7 +203,15 @@ fn an_accepted_game_stays_accepted_and_a_missing_list_blocks() {
     );
     assert_eq!(kept_game, Some(other));
     assert!(!elsewhere, "another folder is checked afresh");
-    assert!(!gone_ready && !gone_differs, "no hash list: never played");
+    assert!(!blocked && unusable, "no hash list: not played unasked");
+    assert!(matches!(problems.last(), Some(BaseProblem::Unchecked(_))));
+    assert!(gone_ready && !gone_differs, "Use anyway continues");
+    assert!(accepted_problems.is_empty());
+    assert_eq!(
+        accepted_game,
+        Some(dir.join("other")),
+        "kept for that folder"
+    );
     assert!(matches!(gone_status, Status::Bad(_)), "{gone_status:?}");
 }
 

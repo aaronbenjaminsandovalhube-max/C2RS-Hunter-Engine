@@ -30,7 +30,13 @@ impl Page {
     /// The game differs from the recipe's base, and the player said to use
     /// it anyway (never for a game built from an APK: that is another game).
     pub(super) fn base_accepted(&self) -> bool {
-        self.accept_base && !self.is_apk_base() && self.base_differs()
+        self.accept_base && (self.list_unusable() || (!self.is_apk_base() && self.base_differs()))
+    }
+
+    /// The hash list is missing or broken, and a game is there to play:
+    /// the player may use it without the check ("Use anyway").
+    pub fn list_unusable(&self) -> bool {
+        self.base_error.is_some() && matches!(self.base_status, Status::Bad(_))
     }
 
     /// The game was compared with the recipe's base and isn't it (never
@@ -43,6 +49,9 @@ impl Page {
     /// accepted. A game not checked yet is never reported as fine.
     pub fn base_problems(&self) -> Vec<BaseProblem> {
         let no_game = || BaseProblem::NoGame(self.game());
+        if self.base_accepted() {
+            return Vec::new();
+        }
         if let Some(e) = &self.base_error {
             let mut found = Vec::new();
             if self.game().is_none() {
@@ -91,8 +100,12 @@ impl Page {
         let no_game = || Status::NoGame("no game folder: pick one with Edit, Base game".into());
         if let Some(e) = &self.base_error {
             // Launch protection fails closed: a game that can't be checked
-            // is not played.
-            self.base_status = Status::Bad(format!("can't check the game: {e}"));
+            // is played only after the player's "Use anyway".
+            self.base_status = match dirs.first() {
+                None => no_game(),
+                Some(g) if !holds_game(g) => no_data(),
+                Some(_) => Status::Bad(format!("can't check the game: {e}")),
+            };
             return;
         }
         let Some(base) = self.base.clone() else {

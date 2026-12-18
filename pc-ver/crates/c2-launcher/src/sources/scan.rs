@@ -29,9 +29,15 @@ impl Pins {
             Title::ALL
                 .into_iter()
                 .filter_map(|t| {
-                    let text = std::fs::read_to_string(bases.join(format!("{}.toml", t.base_id())))
-                        .ok()?;
-                    Some((t, Base::parse(&text).ok()?))
+                    // A list on disk wins; a missing or broken one falls back
+                    // to the built-in copy (a phone has no `bases/` folder).
+                    let on_disk =
+                        std::fs::read_to_string(bases.join(format!("{}.toml", t.base_id())))
+                            .ok()
+                            .and_then(|text| Base::parse(&text).ok());
+                    let base =
+                        on_disk.or_else(|| Base::parse(super::bundled::text(t.base_id())?).ok())?;
+                    Some((t, base))
                 })
                 .collect(),
         )

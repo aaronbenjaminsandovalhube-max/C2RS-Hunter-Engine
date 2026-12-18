@@ -16,6 +16,7 @@ use crate::config::find_ci;
 use crate::other_games::OtherGame;
 use crate::source_text as text;
 
+pub mod bundled;
 pub mod scan;
 #[cfg(test)]
 mod tests;

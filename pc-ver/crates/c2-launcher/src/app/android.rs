@@ -60,6 +60,8 @@ impl Launcher {
             let mut change = false;
             let needs_ui = p == crate::android::UI_OVERLAY_PROBLEM;
             let mut pick = false;
+            let remembered = self.remembered_android_apk();
+            let mut use_remembered = false;
             panel(ui, |ui| {
                 ui.label(RichText::new(p).color(theme::red()));
                 if needs_ui {
@@ -72,11 +74,24 @@ impl Launcher {
                                  the APK is used.",
                             )
                             .clicked();
+                        if remembered.is_some() {
+                            use_remembered = ui
+                                .add_enabled(
+                                    !self.busy(),
+                                    egui::Button::new(crate::source_text::USE_REMEMBERED_APK),
+                                )
+                                .on_hover_text(crate::source_text::USE_REMEMBERED_APK_HELP)
+                                .clicked();
+                        }
                     });
                 } else {
                     change = ui.button("Change the base game…").clicked();
                 }
             });
+            if let (true, Some(apk)) = (use_remembered, remembered) {
+                self.ui_overlay_from_apk(apk);
+                return;
+            }
             if pick {
                 if let Some(apk) = crate::pick::FileDialog::new()
                     .add_filter("Android app", &["apk"])
@@ -132,6 +147,18 @@ impl Launcher {
                 crate::android::app_package(&self.cfg.android_name)
             ),
         );
+    }
+
+    /// The APK remembered on the first-run screen that goes with this
+    /// instance's PC base game, for this Android build only
+    /// ([`crate::sources::Sources::android_overlay`]).
+    fn remembered_android_apk(&self) -> Option<PathBuf> {
+        let r = self.active_recipe()?;
+        let base = self.recipe_game_with_overlays(r).into_iter().next()?;
+        let title = crate::sources::pc_title(&base)?;
+        self.cfg
+            .sources
+            .android_overlay(crate::sources::Build::Android, title)
     }
 
     /// The confirmation before installing: the last built package goes to

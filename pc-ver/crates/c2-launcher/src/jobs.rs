@@ -54,6 +54,8 @@ pub(crate) enum Completion {
     /// Another game closed: its id, seconds, and any error.
     PlayedOther(Box<(String, u64, Option<String>)>),
     Saved(Box<(c2_mods::recipe::Recipe, crate::config::RecipeUse)>),
+    /// What a look at the first-run paths found (`crate::sources`).
+    Sources(Box<crate::sources::Report>),
     ApkBase {
         out: PathBuf,
         for_recipe: bool,

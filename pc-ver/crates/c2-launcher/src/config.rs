@@ -357,6 +357,8 @@ pub struct Config {
     /// The update notices already shown (`app/update_notice.rs`), by ID:
     /// each is shown once.
     pub notices_seen: std::collections::BTreeSet<String>,
+    /// The base games' remembered paths (`crate::sources`).
+    pub sources: crate::sources::Sources,
 }
 
 /// Platform output choices last used for one saved instance.
@@ -669,7 +671,7 @@ impl Config {
 }
 
 /// `name` in `dir`, any case.
-pub fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()

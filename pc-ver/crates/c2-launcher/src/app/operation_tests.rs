@@ -32,6 +32,7 @@ pub(super) fn launcher() -> Launcher {
             lan: Default::default(),
             multiplayer: Default::default(),
             log_window: false,
+            sources: Default::default(),
             scripts: None,
             // Not the real one, which may hold the tester's script mods, and
             // never made, so no stray folder is read either.

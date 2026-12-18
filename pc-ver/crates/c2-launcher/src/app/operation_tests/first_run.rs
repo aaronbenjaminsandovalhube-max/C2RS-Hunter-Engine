@@ -9,6 +9,7 @@ use crate::publish::tests::Temp;
 
 mod findings;
 mod new_instance;
+mod sources;
 
 /// Set in the child process: its scratch folder.
 const SCRATCH: &str = "C2_FIRST_RUN_SCRATCH";
@@ -89,6 +90,7 @@ impl Window {
     /// empty folder to search for games and downloads.
     fn past_notices(scratch: &Path) -> Self {
         let mut w = Self::start();
+        w.app.ui.sources.stage = None;
         for id in [VARIANTS_080, SAVES_084] {
             w.app.cfg.notices_seen.insert(id.to_string());
         }

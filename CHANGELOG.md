@@ -4,6 +4,7 @@
 
 ### Added
 
+- Launcher: a first-run welcome page asks where your Carnivores 2, Ice Age, Dinosaur Hunter APK and Ice Age APK are (drop, choose a path, or scan one source folder), then lists what it found with a Yes/No switch each before any instance is made. Paths are remembered, an Android build uses your remembered APK for the phone's menus, and a path that goes missing asks to be repaired. People who already use the launcher see a one-time "what's new" pop-up. The same screens are on the phone.
 - Android: the launcher on the phone. The app's icon opens a touch launcher (instances, add-ons, Play, Get a
   game from the PC) and starts the game as a second activity; each release attaches a signed
   `c2rs-vX.Y.Z-arm64.apk`. No builds for other devices, VR or weapon hands editor on the phone; file pickers

@@ -46,6 +46,7 @@ mod recipes;
 mod screen;
 mod settings;
 mod setup;
+mod sources;
 pub(crate) mod standalones;
 mod storage;
 mod survival;
@@ -144,6 +145,8 @@ struct View {
     multiplayer: multiplayer::MultiplayerLaunch,
     /// Whether the bottom job log is popped out into a separate window.
     log_window: bool,
+    /// The first-run screens, the repair prompt and what's new.
+    sources: sources::SourcesUi,
 }
 
 /// The egui style for the chosen look: colours, square or rounded frames,
@@ -351,6 +354,7 @@ impl Launcher {
             scripts_dir: crate::scripts::dir(),
             multiplayer: multiplayer::MultiplayerLaunch::default(),
             log_window: false,
+            sources: sources::SourcesUi::at_start(&mut cfg, new_player),
         };
         Self {
             cfg,
@@ -425,7 +429,9 @@ impl Launcher {
                     let (r, u) = *saved;
                     self.saving_done(r, u);
                 }
+                Ok(crate::jobs::Completion::Sources(report)) => self.sources_report(*report),
                 Err(e) => {
+                    self.sources_job_failed();
                     if let Some(editor) = &mut self.ui.recipe_edit {
                         editor.failed(&e);
                     }
@@ -614,7 +620,12 @@ impl eframe::App for Launcher {
         self.poll_job();
         self.open_chooser();
         self.handle_picks();
-        self.dropped(dropped);
+        if self.ui.sources.stage == Some(sources::Stage::Welcome) {
+            let at = ctx.input(|i| i.pointer.latest_pos());
+            self.dropped_on_welcome(dropped, at);
+        } else {
+            self.dropped(dropped);
+        }
         self.fix_step();
         self.lan_follow_outputs();
         let mut next = None;
@@ -720,6 +731,9 @@ impl eframe::App for Launcher {
                 self.chooser_page(ui);
                 return;
             }
+            if self.sources_page(ui) {
+                return;
+            }
             // The hands editor fills the page and scrolls its own lists.
             if self.ui.tab == Tab::Hands {
                 ui.add_enabled_ui(enabled, |ui| self.page(ui));
@@ -735,6 +749,8 @@ impl eframe::App for Launcher {
         self.dialogs(&ctx);
         self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
+        self.whats_new(&ctx);
+        self.repair_prompt(&ctx);
         if let Some(j) = self.job.current() {
             log_popout_window(&ctx, j, &mut self.ui.log_window, &mut self.ui.note);
         } else {

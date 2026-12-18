@@ -48,6 +48,16 @@ impl Launcher {
                         self.base_from_apk(apk, true);
                     }
                 }
+                Intent::Source(t) => {
+                    if let Some(p) = first {
+                        self.source_picked(Some(t), p);
+                    }
+                }
+                Intent::SourceFolder => {
+                    if let Some(p) = first {
+                        self.source_folder_picked(p);
+                    }
+                }
                 Intent::Downloads => {
                     if let Some(p) = first {
                         if self.cfg.add_search_dir(p) {

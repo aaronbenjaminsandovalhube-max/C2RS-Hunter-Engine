@@ -31,6 +31,8 @@ mod safe_file;
 mod scripts;
 #[cfg(test)]
 mod source_strings;
+mod source_text;
+mod sources;
 mod storage;
 mod touch;
 mod wiiu;

@@ -87,6 +87,9 @@ impl Launcher {
     }
 
     pub(super) fn apk_base_done(&mut self, out: PathBuf, for_recipe: bool) {
+        if self.sources_apk_built(&out) {
+            return;
+        }
         if let Some(e) = self.ui.recipe_edit.as_mut().filter(|_| for_recipe) {
             e.set_game(out);
             self.ui.note = Some((

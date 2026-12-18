@@ -28,6 +28,11 @@ pub enum Intent {
     EntryFolder(String),
     /// A folder of downloads for Settings.
     Downloads,
+    /// The path of a base game's tile on the first-run screen, or its new
+    /// path from the repair prompt.
+    Source(crate::sources::Title),
+    /// The first-run screen's one source folder to scan.
+    SourceFolder,
 }
 
 /// What the picker shows.

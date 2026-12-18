@@ -73,6 +73,8 @@ impl Launcher {
             ui.vertical(|ui| match self.ui.settings_section {
                 Section::Appearance => self.appearance_ui(ui),
                 Section::Folders => {
+                    self.source_folders_button(ui);
+                    ui.add_space(8.0);
                     self.search_dirs_ui(ui);
                     if !phone {
                         ui.add_space(8.0);

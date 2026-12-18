@@ -11222,3 +11222,12 @@ which runs every case on a thread with a time limit, so a hang fails instead of 
   back to `HUNTER1.CAR`, the same way the hunt resolves its own hunter.
 - A hunter is drawn as the model out to the view distance (at least 3000 units), so a hunter that is visible
   with a long view distance is no longer the marker.
+
+## 2026-12-17 — Local hunter's legs in first person (multiplayer builds)
+
+- Looking down on foot shows the local hunter's legs: the leg faces of the remote hunter model (faces whose
+  vertices follow a thigh, shin or foot bone, plus the pelvis below the hip), posed from the local stance and
+  speed through the shared clip table (NETWORK 8.10). They fade in between 0.35 and 0.5 rad of downward pitch
+  and are hidden in binoculars and scope, when following a creature, dead, swimming or underwater.
+- The rig lives in the feature-gated `c2-multiplayer`, so the legs exist only in builds with `multiplayer` and
+  need a session's loaded hunter model. Single player has none until the rig moves into a shared crate.

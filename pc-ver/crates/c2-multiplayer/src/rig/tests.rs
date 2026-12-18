@@ -184,3 +184,23 @@ fn the_aiming_hand_is_above_the_waist_and_the_arm_points_ahead() {
     rig.pose_into(FigureClip::Aim, 0, &mut plain);
     assert_eq!(out, plain);
 }
+
+#[test]
+fn only_the_legs_and_the_low_pelvis_are_leg_vertices() {
+    let rig = HunterRig::from_mesh(&figure(1.0)).unwrap();
+    let legs = rig.leg_vertices();
+    assert_eq!(legs.len(), rig.vertex_count());
+    let (mut leg, mut upper) = (0, 0);
+    for (v, is_leg) in rig.rest.iter().zip(&legs) {
+        // The torso, head and arms start at 50 (the hip is about 52).
+        if v[1] >= 56.0 {
+            assert!(!is_leg, "{v:?} is above the hip");
+            upper += 1;
+        }
+        if v[1] <= 30.0 && v[0].abs() < 12.0 {
+            assert!(is_leg, "{v:?} is in a leg");
+            leg += 1;
+        }
+    }
+    assert!(leg > 8 && upper > 8);
+}

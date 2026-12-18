@@ -16,6 +16,7 @@ use c2_multiplayer::rig::HunterRig;
 use glam::Vec3;
 
 use super::held_weapons::{HeldAt, HeldWeapons};
+use super::local_legs::{dither, legs_model, LegClock, BACK_NUDGE};
 use crate::area_view::find_file;
 use crate::gpu::Gpu;
 use crate::render::{Frustum, Globals, GpuModel, Instance, ModelRenderer};
@@ -43,8 +44,29 @@ pub struct HunterFigures {
     pose: Vec<[f32; 3]>,
     /// The weapon in each drawn hunter's hand, if the weapon models load.
     held: Option<HeldWeapons>,
+    /// The local hunter's own legs, for looking down.
+    legs: Option<LegParts>,
     /// (player, reason) pairs already logged, so each is said once.
     noted: BTreeSet<(u8, &'static str)>,
+}
+
+/// The leg faces of the model, and what draws them.
+struct LegParts {
+    prepared: PreparedModel,
+    clock: LegClock,
+    renderer: Option<ModelRenderer>,
+    model: Option<GpuModel>,
+}
+
+impl LegParts {
+    fn new(rig: &HunterRig, whole: &PreparedModel) -> Option<Self> {
+        Some(Self {
+            prepared: legs_model(whole, &rig.leg_vertices())?,
+            clock: LegClock::default(),
+            renderer: None,
+            model: None,
+        })
+    }
 }
 
 struct GpuParts {
@@ -58,31 +80,10 @@ impl HunterFigures {
     /// hunter (the AI 0 character; packs name it `MODELS\hunter.car`), else
     /// `HUNTER1.CAR`. `None` (with a log line) if it cannot be used.
     pub fn load(huntdat: &Path, res: &c2_formats::res_txt::ResData) -> Option<Self> {
-        let names = hunter_files(res);
-        let Some(path) = names.iter().find_map(|n| find_file(huntdat, n)) else {
-            tracing::warn!(
-                "hunter model: none of {names:?} found under {}, keeping the marker",
-                huntdat.display()
-            );
-            return None;
-        };
-        tracing::info!("hunter model: reading {}", path.display());
-        let car = match std::fs::read(&path)
-            .map_err(anyhow::Error::from)
-            .and_then(|d| Ok(c2_formats::car::parse(&d)?))
-        {
-            Ok(car) => car,
-            Err(e) => {
-                tracing::warn!("hunter model: {}: {e:#}", path.display());
-                return None;
-            }
-        };
-        let Some(rig) = HunterRig::from_mesh(&car.mesh) else {
-            tracing::warn!("hunter model: not shaped like a person, keeping the marker");
-            return None;
-        };
-        let prepared = PreparedModel::from_mesh(&car.mesh);
+        let (rig, prepared) = load_rig(huntdat, res)?;
+        let legs = LegParts::new(&rig, &prepared);
         let mut figures = Self::new(rig, prepared);
+        figures.legs = legs;
         figures.held = HeldWeapons::load(huntdat, &res.weapons);
         Some(figures)
     }
@@ -100,6 +101,7 @@ impl HunterFigures {
             gpu: None,
             pose: Vec::new(),
             held: None,
+            legs: None,
             noted: BTreeSet::new(),
         }
     }
@@ -198,6 +200,89 @@ impl HunterFigures {
         }
         drawn
     }
+}
+
+/// What the local legs need to be drawn.
+pub struct LocalLegs<'a> {
+    pub player: &'a c2_core::player::Player,
+    /// Where the feet are: camera x and z (interpolated) and the ground y.
+    pub feet: [f32; 3],
+    /// The camera pitch, positive looking down.
+    pub beta: f32,
+}
+
+impl HunterFigures {
+    /// Draws the local hunter's legs when the view is tipped down. Nothing
+    /// when the model has no legs to draw.
+    pub fn draw_legs(
+        &mut self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass<'_>,
+        globals: &Globals,
+        legs: LocalLegs<'_>,
+    ) {
+        let Some(fade) = dither(legs.beta) else {
+            return;
+        };
+        let Some(parts) = self.legs.as_mut() else {
+            return;
+        };
+        let stance = c2_multiplayer::hunter::local_stance(legs.player);
+        let pose = parts.clock.pose(legs.player, stance, legs.player.time_ms);
+        self.rig
+            .pose_hand_into(pose.clip, pose.time, &mut self.pose);
+        let (sa, ca) = legs.player.alpha.sin_cos();
+        let [x, y, z] = legs.feet;
+        let model = parts
+            .model
+            .get_or_insert_with(|| GpuModel::new(gpu, &parts.prepared, Vec::new()));
+        model.set_pose(gpu, &self.pose);
+        let renderer = parts.renderer.get_or_insert_with(|| {
+            ModelRenderer::new(gpu, globals, &[parts.prepared.texture_rgba.as_slice()])
+        });
+        let inst = [Instance {
+            dither: fade,
+            // Back along the heading (forward is `(sin a, -cos a)`).
+            offset: [x - sa * BACK_NUDGE, y, z + ca * BACK_NUDGE],
+            turns: quarter_turns(legs.player.alpha),
+            light: LIGHT,
+            layer: 0,
+        }];
+        renderer.draw(gpu, pass, globals, &[(&*model, &inst[..])]);
+    }
+}
+
+/// Reads and skins the hunter model from `huntdat`: the file `_RES.TXT`
+/// gives (the AI 0 character; packs name it `MODELS\hunter.car`), else
+/// `HUNTER1.CAR`.
+fn load_rig(
+    huntdat: &Path,
+    res: &c2_formats::res_txt::ResData,
+) -> Option<(HunterRig, PreparedModel)> {
+    let names = hunter_files(res);
+    let Some(path) = names.iter().find_map(|n| find_file(huntdat, n)) else {
+        tracing::warn!(
+            "hunter model: none of {names:?} found under {}, keeping the marker",
+            huntdat.display()
+        );
+        return None;
+    };
+    tracing::info!("hunter model: reading {}", path.display());
+    let car = match std::fs::read(&path)
+        .map_err(anyhow::Error::from)
+        .and_then(|d| Ok(c2_formats::car::parse(&d)?))
+    {
+        Ok(car) => car,
+        Err(e) => {
+            tracing::warn!("hunter model: {}: {e:#}", path.display());
+            return None;
+        }
+    };
+    let Some(rig) = HunterRig::from_mesh(&car.mesh) else {
+        tracing::warn!("hunter model: not shaped like a person, keeping the marker");
+        return None;
+    };
+    Some((rig, PreparedModel::from_mesh(&car.mesh)))
 }
 
 /// Files that can hold the hunter, best first: the `_RES.TXT` hunter (the

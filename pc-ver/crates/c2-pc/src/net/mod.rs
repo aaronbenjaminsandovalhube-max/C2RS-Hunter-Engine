@@ -6,6 +6,7 @@ pub mod held_weapons;
 pub mod host;
 pub mod hunter;
 pub mod hunter_figures;
+pub mod local_legs;
 pub mod multicast;
 pub mod observer;
 

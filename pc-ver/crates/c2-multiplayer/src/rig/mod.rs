@@ -39,6 +39,9 @@ const MIN_ASPECT: f32 = 1.5;
 /// Distance (in model units, as a share of the height) over which a vertex
 /// between two bones follows both.
 const BLEND: f32 = 0.025;
+/// Pelvis vertices up to this share of the height count as legs (the hip is
+/// at 0.42).
+const LEG_PELVIS_TOP: f32 = 0.44;
 
 /// A bone: where it turns, what it hangs from, and the segment that
 /// vertices are assigned to (`a` to `b`, in the rest pose).
@@ -99,6 +102,31 @@ impl HunterRig {
     /// Number of vertices (the pose has as many).
     pub fn vertex_count(&self) -> usize {
         self.rest.len()
+    }
+
+    /// Which vertices belong to the legs: the thigh, shin and foot bones
+    /// (the bone that leads the vertex's skin), and the low pelvis down to
+    /// the hip, so the legs meet the body without a gap. For a legs-only
+    /// view from the hunter's own eyes.
+    pub fn leg_vertices(&self) -> Vec<bool> {
+        let (min, max) = bounds(&self.rest);
+        let hip_top = min[1] + (max[1] - min[1]) * LEG_PELVIS_TOP;
+        self.rest
+            .iter()
+            .zip(&self.skin)
+            .map(|(v, s)| {
+                let lead = if s.w >= 0.5 { s.bones[0] } else { s.bones[1] } as usize;
+                matches!(
+                    lead,
+                    clips::THIGH_P
+                        | clips::SHIN_P
+                        | clips::FOOT_P
+                        | clips::THIGH_N
+                        | clips::SHIN_N
+                        | clips::FOOT_N
+                ) || (lead == clips::PELVIS && v[1] <= hip_top)
+            })
+            .collect()
     }
 
     /// The model's height in the renderer's units (twice the mesh's).

@@ -913,15 +913,9 @@ impl<S: DatagramSocket, C: Clock> HunterClient<S, C> {
     }
 }
 
-/// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`].
-pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Life) -> HunterEntry {
-    let p = &hunt.player;
-    let s = shared([p.x, p.y, p.z]);
-    let pos = Pos::from_units(s[0], s[1], s[2]);
-    let yaw = Heading::from_degrees(hunter_yaw(p.alpha));
-    let pitch = Pitch::from_degrees(hunter_pitch(p.beta));
-
-    let stance = if p.underwater {
+/// The wire stance of the local player.
+pub fn local_stance(p: &c2_core::player::Player) -> Stance {
+    if p.underwater {
         Stance::Underwater
     } else if p.swim {
         Stance::Swim
@@ -931,7 +925,18 @@ pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Lif
         Stance::Crouch
     } else {
         Stance::Stand
-    };
+    }
+}
+
+/// Converts C2RS [`Hunt`] player/weapon state into a wire [`HunterEntry`].
+pub(crate) fn hunter_entry_from_hunt(hunt: &Hunt, weapon_refs: &[Ref], life: Life) -> HunterEntry {
+    let p = &hunt.player;
+    let s = shared([p.x, p.y, p.z]);
+    let pos = Pos::from_units(s[0], s[1], s[2]);
+    let yaw = Heading::from_degrees(hunter_yaw(p.alpha));
+    let pitch = Pitch::from_degrees(hunter_pitch(p.beta));
+
+    let stance = local_stance(p);
 
     let speed_units_per_sec = p.vspeed.hypot(p.sspeed) * 1000.0;
     let speed = Speed8::from_units_per_second(speed_units_per_sec);

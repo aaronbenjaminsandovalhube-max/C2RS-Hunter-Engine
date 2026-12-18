@@ -296,6 +296,21 @@ impl HuntView {
         let max = self.view.radius as f32 * c2_core::CELL;
         // The original's `SHADOWS3D`, from the hunter's save.
         let shadows = hunt.room.options.shadows != 0;
+        // The player's own legs, looking down on foot (multiplayer only:
+        // the figure's rig lives there).
+        #[cfg(feature = "multiplayer")]
+        let legs_shown = first_person
+            && hunt.death.is_none()
+            && !hunt.bin_mode
+            && hunt.zoom() <= 1.0
+            && !hunt.player.swim
+            && !hunt.player.underwater;
+        #[cfg(feature = "multiplayer")]
+        let feet = {
+            // The interpolated camera, down to the ground.
+            let p = &hunt.player;
+            [eye[0], eye[1] - (p.eye()[1] - p.y), eye[2]]
+        };
         self.view.draw_with(
             gpu,
             pass,
@@ -326,6 +341,21 @@ impl HuntView {
                         aspect,
                         (screen, gauge_looks),
                     );
+                }
+                #[cfg(feature = "multiplayer")]
+                if legs_shown {
+                    if let Some(f) = mp_figures.as_mut() {
+                        f.draw_legs(
+                            gpu,
+                            pass,
+                            globals,
+                            crate::net::hunter_figures::LocalLegs {
+                                player: &hunt.player,
+                                feet,
+                                beta: hunt.camera().2,
+                            },
+                        );
+                    }
                 }
                 if first_person {
                     weapons.draw(gpu, pass, globals, hunt, view, light, aspect);

@@ -9,16 +9,18 @@ pub(super) enum Section {
     Folders,
     Scripts,
     Consoles,
+    Multiplayer,
     Storage,
     Advanced,
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 6] = [
+    pub(super) const ALL: [Section; 7] = [
         Section::Appearance,
         Section::Folders,
         Section::Scripts,
         Section::Consoles,
+        Section::Multiplayer,
         Section::Storage,
         Section::Advanced,
     ];
@@ -29,6 +31,7 @@ impl Section {
             Section::Folders => "Folders",
             Section::Scripts => "Script mods",
             Section::Consoles => "Consoles",
+            Section::Multiplayer => "Multiplayer",
             Section::Storage => "Storage",
             Section::Advanced => "Advanced",
         }
@@ -45,6 +48,7 @@ impl Launcher {
         let hidden = |s: Section| {
             (s == Section::Scripts && !plays)
                 || (s == Section::Consoles && phone)
+                || (s == Section::Multiplayer && !phone)
                 || (s == Section::Advanced && !shows_advanced_tab(mode))
         };
         if hidden(self.ui.settings_section) {
@@ -87,6 +91,7 @@ impl Launcher {
                 }
                 Section::Scripts => self.script_mods_ui(ui),
                 Section::Consoles => self.lan_panel(ui),
+                Section::Multiplayer => self.phone_multiplayer_ui(ui),
                 Section::Storage => self.storage_panel(ui),
                 Section::Advanced => self.advanced_ui(ui),
             });
@@ -220,6 +225,28 @@ impl Launcher {
         }
     }
 
+    /// The Android launcher's switch for the instance editor's Multiplayer
+    /// page (off by default, as the phone has no multiplayer client yet).
+    fn phone_multiplayer_ui(&mut self, ui: &mut egui::Ui) {
+        if panel(ui, |ui| {
+            ui.label(RichText::new("Multiplayer").color(theme::section()));
+            let changed = ui
+                .checkbox(
+                    &mut self.cfg.phone_multiplayer,
+                    "Show multiplayer in the instance editor",
+                )
+                .changed();
+            help(
+                ui,
+                "Off by default on the phone. On, an instance's Base game page offers Enable \
+                 multiplayer, saved in the instance as on the PC.",
+            );
+            changed
+        }) {
+            self.save();
+        }
+    }
+
     /// Where instances' downloads are looked for.
     pub(super) fn search_dirs_ui(&mut self, ui: &mut egui::Ui) {
         let mut changed = false;
@@ -333,6 +360,12 @@ pub(super) fn shows_advanced_tab(mode: Mode) -> bool {
     mode != Mode::Phone
 }
 
+/// Whether the instance editor offers the Multiplayer page in `mode`: the
+/// PC launcher always, the phone only once Settings > Multiplayer is on.
+pub(super) fn shows_multiplayer(mode: Mode, phone_multiplayer: bool) -> bool {
+    mode != Mode::Phone || phone_multiplayer
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,6 +374,25 @@ mod tests {
     fn the_phone_has_no_advanced_tab_to_switch_on() {
         assert!(!shows_advanced_tab(Mode::Phone));
         assert!(shows_advanced_tab(Mode::Full));
+    }
+
+    #[test]
+    fn multiplayer_is_hidden_on_the_phone_until_switched_on() {
+        let off = Config::default();
+        assert!(!off.phone_multiplayer, "off by default");
+        assert!(!shows_multiplayer(Mode::Phone, off.phone_multiplayer));
+        assert!(shows_multiplayer(Mode::Phone, true));
+        assert!(shows_multiplayer(Mode::Full, false), "the PC is unchanged");
+    }
+
+    #[test]
+    fn the_phone_multiplayer_switch_is_stored_and_old_configs_load_it_off() {
+        let on: Config = toml::from_str("phone_multiplayer = true").expect("config");
+        assert!(on.phone_multiplayer);
+        let back: Config = toml::from_str(&toml::to_string(&on).expect("text")).expect("back");
+        assert!(back.phone_multiplayer);
+        let old: Config = toml::from_str("show_advanced = true").expect("old config");
+        assert!(!old.phone_multiplayer);
     }
 
     #[test]

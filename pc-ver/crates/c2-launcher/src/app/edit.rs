@@ -141,7 +141,9 @@ impl Launcher {
                     self.save();
                 }
                 ui.add_space(6.0);
-                if panel(ui, |ui| self.multiplayer_ui(ui)) {
+                if super::settings::shows_multiplayer(self.ui.mode, self.cfg.phone_multiplayer)
+                    && panel(ui, |ui| self.multiplayer_ui(ui))
+                {
                     self.save();
                 }
                 if let BaseAsk::ChooseApk = ask {

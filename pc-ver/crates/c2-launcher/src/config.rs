@@ -269,6 +269,10 @@ pub struct Config {
     /// The instance editor's Advanced tab shown (Settings; off by
     /// default).
     pub show_advanced: bool,
+    /// The Android launcher shows the instance editor's Multiplayer page
+    /// (Settings > Multiplayer; off by default). The PC launcher always
+    /// shows it.
+    pub phone_multiplayer: bool,
     /// Survival offered in the games' menus: the instance in use's choice
     /// (its recipe's `[settings]`; off by default). A game built from the
     /// APK always offers it.

@@ -11333,3 +11333,8 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
   until vendoring is approved.
 - **Animations:** baked into `Car` frames under the cooker's `anim_kb` cap; revisit after the hunter figure
   with vertex counts measured locally.
+
+## 2026-12-18 - Android launcher: multiplayer switch; survival and DHC OS settings already exist
+- **Multiplayer on the phone is a launcher setting, off by default.** `Config::phone_multiplayer` (Settings > Multiplayer, Android only) decides whether the instance editor's Base game page shows the Multiplayer panel; the PC launcher always shows it. The per-instance choice stays `[settings] enable_multiplayer` in the recipe.
+- **No new recipe keys for survival.** Survival on/off is `[settings] offer_survival` and budget or scripted waves is `[settings.rules.survival] waves`, both already on the Base game page (shared with the phone). A game built from an APK always offers survival.
+- **The DHC OS menu is still the game-wide `dhc_terminal` switch**, not a per-instance recipe field. A per-instance choice needs a new `Lock` (c2-formats, c2-mods, c2-core options, c2-pc `instance_rules`) so the game applies it; not done here.

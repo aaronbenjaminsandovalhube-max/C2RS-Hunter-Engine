@@ -909,3 +909,117 @@ fn a_refused_setmetatable_is_reported_at_the_mods_line() {
     );
     assert!(t[0].starts_with("error: main.lua:1: "), "{t:?}");
 }
+
+/// Runs `main` and the steps; the lines printed, with the loops' finalizer
+/// marker `ran` kept visible (a finalizer or `__close` prints it).
+fn guard_lines(name: &str, main: &str) -> Vec<String> {
+    run_quick(name, main, |rt, g| {
+        for _ in 0..5 {
+            rt.frame(g, 0.01);
+        }
+    })
+}
+
+/// No finalizer or `__close` ran, and every attempt was refused.
+fn assert_refused(name: &str, t: &[String]) {
+    assert!(!t.is_empty(), "{name}: nothing printed");
+    for l in t {
+        assert_ne!(l, "ran", "{name}: {t:?}");
+        assert!(
+            l.starts_with("false") && (l.contains("not allowed") || l.contains("cannot get")),
+            "{name}: {t:?}"
+        );
+    }
+}
+
+#[test]
+fn a_gc_or_close_field_is_refused_in_each_variant() {
+    // Each variant tries to get a finalizer or `__close` onto a table, then
+    // drops it and collects: nothing may print `ran`.
+    let end = "\nlocal keep = nil collectgarbage() collectgarbage()";
+    for (name, main) in [
+        // The field is set before the guard is installed.
+        (
+            "before",
+            "local mt = {__gc = function() print('ran') end}
+             print(pcall(setmetatable, {}, mt))",
+        ),
+        (
+            "before-close",
+            "local mt = {__close = function() print('ran') end}
+             print(pcall(setmetatable, {}, mt))",
+        ),
+        // The field is set after the table became a metatable.
+        (
+            "after",
+            "local mt = {}
+             setmetatable({}, mt)
+             print(pcall(function() mt.__gc = function() print('ran') end end))
+             print(pcall(rawset, mt, '__close', function() print('ran') end))",
+        ),
+        // The guarded table's own metatable.
+        (
+            "guarded",
+            "local mt = {}
+             setmetatable({}, mt)
+             print(pcall(setmetatable, mt, {__gc = function() print('ran') end}))",
+        ),
+        // A class: inheritance through setmetatable with the field on the
+        // parent or on the class's own metatable.
+        (
+            "class",
+            "local P = {__gc = function() print('ran') end}
+             local C = {}
+             C.__index = C
+             print(pcall(setmetatable, C, P))",
+        ),
+        (
+            "class-late",
+            "local C = class()
+             print(pcall(function() getmetatable(C).__gc = function() print('ran') end end))
+             print(pcall(setmetatable, C, {__close = function() print('ran') end}))",
+        ),
+    ] {
+        let t = guard_lines(name, &format!("{main}{end}"));
+        assert_refused(name, &t);
+    }
+}
+
+#[test]
+fn a_gc_or_close_field_is_refused_on_event_data() {
+    let s = Scratch::new("event-gc");
+    let m = s.add_mod(
+        "aaa",
+        &[(
+            "main.lua",
+            "on('hit', function(e)
+               print(pcall(setmetatable, e, {__gc = function() print('ran') end}))
+               print(pcall(setmetatable, e.extra or {}, {__close = function() print('ran') end}))
+               print(pcall(function() getmetatable(e).__gc = print end))
+               collectgarbage()
+             end)",
+        )],
+    );
+    let mut rt = quick(&s, vec![m], MEMORY_LIMIT_TEST, 300);
+    let mut game = Fake::hunt();
+    game.creatures.push(CreatureInfo {
+        id: 1,
+        alive: true,
+        ..Default::default()
+    });
+    rt.start(&mut game);
+    rt.new_hunt(&mut game, 1);
+    let mut ev = TickEvent::Hit {
+        creature: 1,
+        weapon: 0,
+        damage: 1.0,
+        mortal: false,
+    };
+    rt.hook(&mut game, &mut ev);
+    let t = texts(&rt.take_lines());
+    assert_eq!(t.len(), 3, "{t:?}");
+    for l in &t {
+        assert_ne!(l, "ran", "{t:?}");
+        assert!(l.starts_with("false"), "{t:?}");
+    }
+}

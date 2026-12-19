@@ -88,7 +88,12 @@ impl HunterRig {
         let zc = body_centre_z(&rest, min[1], height);
         let forward = facing(&rest, min[1], height, zc);
         let bones = build_bones(min[1], height, zc);
-        let skin = rest.iter().map(|v| assign(&bones, *v, height)).collect();
+        let filters = owner_filters(mesh);
+        let skin = rest
+            .iter()
+            .zip(&filters)
+            .map(|(v, f)| assign(&bones, *v, height, *f))
+            .collect();
         let hip = [0.0, min[1] + height * 0.42, zc];
         Some(Self {
             rest,
@@ -318,10 +323,71 @@ fn build_bones(base: f32, h: f32, zc: f32) -> Vec<Bone> {
     bones.into_iter().flatten().collect()
 }
 
+/// Which bones a vertex may follow, from the model's vertex groups.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum BoneFilter {
+    /// Any bone (no usable vertex groups).
+    Any,
+    /// Every bone but the arms.
+    Body,
+    /// The arm and forearm on one side (`+1` or `-1`, as `Bone::side`).
+    Arm(f32),
+}
+
+impl BoneFilter {
+    fn allows(self, bone: usize, side: f32) -> bool {
+        let arm = matches!(
+            bone,
+            clips::ARM_P | clips::FOREARM_P | clips::ARM_N | clips::FOREARM_N
+        );
+        match self {
+            Self::Any => true,
+            Self::Body => !arm,
+            Self::Arm(s) => arm && side == s,
+        }
+    }
+}
+
+/// `.CAR` owner ids of the hunter model's arm-only vertex groups.
+const ARM_OWNERS: std::ops::RangeInclusive<i16> = 5..=28;
+/// Owners 5..=16 are the arm on the `-x` side, 17..=28 the `+x` side.
+const NEG_X_ARM_OWNERS: std::ops::RangeInclusive<i16> = 5..=16;
+/// The owner filter applies only when at least this share of the vertices
+/// are arm vertices; other models keep the plain nearest-bone skin.
+const MIN_ARM_SHARE: f32 = 0.10;
+
+/// A filter per vertex: the owner only decides arm or not, and which side.
+fn owner_filters(mesh: &Mesh) -> Vec<BoneFilter> {
+    let n = mesh.vertices.len();
+    let arms = mesh
+        .vertices
+        .iter()
+        .filter(|v| ARM_OWNERS.contains(&v.owner))
+        .count();
+    if (arms as f32) < MIN_ARM_SHARE * n as f32 {
+        return vec![BoneFilter::Any; n];
+    }
+    mesh.vertices
+        .iter()
+        .map(|v| {
+            if !ARM_OWNERS.contains(&v.owner) {
+                BoneFilter::Body
+            } else if NEG_X_ARM_OWNERS.contains(&v.owner) {
+                BoneFilter::Arm(-1.0)
+            } else {
+                BoneFilter::Arm(1.0)
+            }
+        })
+        .collect()
+}
+
 /// The two bones nearest `v` and how much the first one leads.
-fn assign(bones: &[Bone], v: [f32; 3], height: f32) -> Skin {
+fn assign(bones: &[Bone], v: [f32; 3], height: f32, filter: BoneFilter) -> Skin {
     let mut best = [(f32::INFINITY, 0usize); 2];
     for (i, b) in bones.iter().enumerate() {
+        if !filter.allows(i, b.side) {
+            continue;
+        }
         let d = segment_distance(v, b.seg.0, b.seg.1);
         if d < best[0].0 {
             best[1] = best[0];

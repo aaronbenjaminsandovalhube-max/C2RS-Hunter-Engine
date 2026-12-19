@@ -93,8 +93,6 @@ fn shares(rig: &HunterRig) -> Vec<[f32; 3]> {
 /// the height), and none of its vertices may follow an arm, or a raised
 /// arm drags the jacket's flank out with it.
 #[test]
-#[ignore = "open issue MP-FIGURE-SKIN: nearest-bone skinning gives the jacket's flanks, \
-            the waist and the hips to the arm bones (34 vertices of HUNTER1.CAR)"]
 fn the_body_is_not_skinned_to_the_arms() {
     let Some(mesh) = hunter_mesh("the_body_is_not_skinned_to_the_arms") else {
         return;

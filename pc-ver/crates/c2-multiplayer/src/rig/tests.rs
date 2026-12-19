@@ -204,3 +204,57 @@ fn only_the_legs_and_the_low_pelvis_are_leg_vertices() {
     }
     assert!(leg > 8 && upper > 8);
 }
+
+fn lead(s: &super::Skin) -> usize {
+    (if s.w >= 0.5 { s.bones[0] } else { s.bones[1] }) as usize
+}
+
+#[test]
+fn without_vertex_groups_the_skin_is_the_plain_nearest_bone() {
+    let mesh = figure(1.0);
+    let rig = HunterRig::from_mesh(&mesh).expect("a figure");
+    let (min, max) = super::bounds(&rig.rest);
+    let height = max[1] - min[1];
+    for (v, s) in rig.rest.iter().zip(&rig.skin) {
+        let plain = super::assign(&rig.bones, *v, height, super::BoneFilter::Any);
+        assert_eq!((s.bones, s.w), (plain.bones, plain.w));
+    }
+}
+
+#[test]
+fn too_few_arm_vertices_keep_the_plain_skin() {
+    let mut mesh = figure(1.0);
+    mesh.vertices[0].owner = 5;
+    assert!(super::owner_filters(&mesh)
+        .iter()
+        .all(|f| *f == super::BoneFilter::Any));
+}
+
+#[test]
+fn vertex_groups_keep_arms_and_body_on_their_own_bones() {
+    use super::clips::{ARM_N, ARM_P, FOREARM_N, FOREARM_P};
+    let mut mesh = figure(1.0);
+    for v in &mut mesh.vertices {
+        let arm = v.x.abs() >= 15.0 && v.y >= 50.0;
+        v.owner = match (arm, v.x < 0.0) {
+            (false, _) => 1,
+            (true, true) => 5,
+            (true, false) => 17,
+        };
+    }
+    let rig = HunterRig::from_mesh(&mesh).expect("a figure");
+    let mut arms = 0;
+    for (v, s) in mesh.vertices.iter().zip(&rig.skin) {
+        let on_arm = matches!(lead(s), ARM_P | FOREARM_P | ARM_N | FOREARM_N);
+        for b in s.bones {
+            let is_arm = matches!(b as usize, ARM_P | FOREARM_P | ARM_N | FOREARM_N);
+            assert_eq!(is_arm, v.owner != 1, "owner {} bone {b}", v.owner);
+            if is_arm {
+                let side = rig.bones[b as usize].side;
+                assert_eq!(side < 0.0, v.owner == 5);
+            }
+        }
+        arms += on_arm as usize;
+    }
+    assert!(arms > 0);
+}

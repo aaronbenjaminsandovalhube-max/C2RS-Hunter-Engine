@@ -29,17 +29,18 @@ use crate::render::{Globals, GpuModel, Instance, ModelRenderer};
 /// A view model is drawn close to the camera and large; this brings it to
 /// the hand's size (the rig's units are the renderer's).
 pub const HELD_SCALE: f32 = 0.55;
-/// The weapon's origin sits this far along the arm from the wrist, and this
+/// The wrist is this far along the weapon from the camera end (a view model
+/// runs along `-z`, away from the camera), and the weapon's origin is this
 /// far above it (both in the weapon's own units, before [`HELD_SCALE`]).
-pub const HELD_FORWARD: f32 = 20.0;
-pub const HELD_UP: f32 = 10.0;
+pub const HELD_FORWARD: f32 = 150.0;
+pub const HELD_UP: f32 = -35.0;
 /// Object light, as the characters'.
 const LIGHT: f32 = 210.0 / 255.0;
 
 /// A weapon's ready-pose model.
 struct HeldModel {
     prepared: PreparedModel,
-    /// The ready pose, in the view model's own space (`+z` ahead, `+y` up).
+    /// The ready pose, in the view model's own space (`-z` ahead, `+y` up).
     pose: Vec<[f32; 3]>,
 }
 
@@ -174,7 +175,7 @@ pub fn holds(weapon: Ref, state: WeaponState, refs: &[Ref]) -> Option<usize> {
     }
 }
 
-/// `pose` (a view model: `+z` ahead, `+y` up, `+x` to the side) put at
+/// `pose` (a view model: `-z` ahead, `+y` up, `+x` to the side) put at
 /// `hand` in the figure's model space, scaled by [`HELD_SCALE`] with the
 /// grip at [`HELD_FORWARD`] and [`HELD_UP`], pointing along the arm.
 pub fn place(pose: &[[f32; 3]], hand: &Hand, out: &mut Vec<[f32; 3]>) {
@@ -189,7 +190,7 @@ pub fn place(pose: &[[f32; 3]], hand: &Hand, out: &mut Vec<[f32; 3]>) {
     let base = Vec3::from(hand.pos);
     out.clear();
     out.extend(pose.iter().map(|v| {
-        let local = Vec3::new(v[0], v[1] - HELD_UP, v[2] - HELD_FORWARD) * HELD_SCALE;
+        let local = Vec3::new(v[0], v[1] - HELD_UP, -v[2] - HELD_FORWARD) * HELD_SCALE;
         (base + right * local.x + up * local.y + f * local.z).to_array()
     }));
 }
@@ -214,8 +215,8 @@ mod tests {
         let mut out = Vec::new();
         place(
             &[
-                [0.0, HELD_UP, HELD_FORWARD],
-                [0.0, HELD_UP, HELD_FORWARD + 100.0],
+                [0.0, HELD_UP, -HELD_FORWARD],
+                [0.0, HELD_UP, -HELD_FORWARD - 100.0],
             ],
             &hand(),
             &mut out,

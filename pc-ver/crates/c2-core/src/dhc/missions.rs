@@ -13,7 +13,7 @@ pub mod state;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use c2_formats::mission::{Mission, MissionRules};
+use c2_formats::mission::{Escape, Mission, MissionRules};
 use c2_formats::world::World;
 
 use super::{Catalog, Tab};
@@ -147,6 +147,15 @@ impl Missions {
         self.rules.trophies && self.list.get(i).is_some_and(|e| e.mission.trophies)
     }
 
+    /// What leaving mission `i` early counts as: its own setting, else the
+    /// recipe's.
+    pub fn escape(&self, i: usize) -> Escape {
+        self.list
+            .get(i)
+            .and_then(|e| e.mission.escape)
+            .unwrap_or(self.rules.escape)
+    }
+
     /// What is still to pay to open mission `i`: its price until it is
     /// unlocked, then nothing. The payment is once and permanent; playing
     /// and replaying cost nothing.
@@ -188,6 +197,7 @@ impl Missions {
             entries: e.entries.clone(),
             exits: e.exits.clone(),
             trophies: self.trophies(i),
+            escape_normal: self.escape(i) == Escape::Normal,
         })
     }
 

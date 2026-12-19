@@ -23,6 +23,19 @@
 - **Not verified.** Only the menu logic and drawing run on the host. The Wii U build and the hardware screen are
   untested (`testing-needed`).
 
+## 2026-12-19 — Missions: an escape option, and an honest recap
+
+- **Escape.** A mission can allow the normal way out. `escape = "fail"` (the default, today's behaviour) makes
+  leaving before the mission is done a failed try. `escape = "normal"` lets the hunter leave at any point as in an
+  ordinary hunt: no failed mark, no points spent or refunded, nothing written to the trophy room, the best time
+  unchanged, and the mission can be tried again. Dying and the time limit still fail it. The per-mission key
+  overrides the recipe-wide `[settings.world.mission_rules] escape`, written to `_WORLD.TXT` as
+  `mission_rule escape <value>` and `escape <value>` in the mission. An unknown value is a warning and `fail`.
+  The completion rule (walk into an extraction point within 6 cells once the kills are met) is unchanged. Requested
+  by the owner; the default is unchanged.
+- **Recap.** A mission left alive that keeps nothing (trophies off, or left early) no longer reports its kills as
+  banked: the recap says "NO POINTS BANKED" with the reason. Normal hunts are unchanged.
+
 ## 2026-12-19 — Missions: one-time unlock, spending floor, headless play
 
 - **Corrects** the "Types" bullet of the entry below. A hard mission's price (flat 200 plus its locked gear's

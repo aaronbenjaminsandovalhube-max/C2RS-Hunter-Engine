@@ -9,7 +9,7 @@ use crate::game::{
 };
 use crate::CELL;
 #[cfg(not(feature = "std"))]
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use c2_formats::bits::Bits;
 use c2_formats::mission::Kill;
 
@@ -242,4 +242,147 @@ fn start_cell_lands_on_dry_ground() {
 fn a_regular_hunt_has_no_mission_end() {
     let (_, h, _) = setup(false);
     assert!(h.mission_end().is_none() && !h.exit_forfeits());
+}
+
+fn weapon_name(_: usize) -> String {
+    "Rifle".into()
+}
+
+/// The recap lines of a mission left alive after one kill.
+fn mission_recap(trophies: bool) -> Vec<String> {
+    let mut p = plan(vec![]);
+    p.trophies = trophies;
+    let (area, mut h) = hunt_with(p);
+    h.herd.species[1].info.base_score = 40.0;
+    h.opts.targets = Bits::bit(h.herd.chars[0].ai as usize);
+    h.debug_bag(&area, 0, &mut Vec::new());
+    let end = crate::game::HuntEnd {
+        completed: true,
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon_name,
+        best_score: 0,
+    };
+    let done = h.finish(&end).expect("finished");
+    let r = done.summary.recap();
+    let mut lines = r.totals;
+    lines.extend(r.heading.map(String::from));
+    lines
+}
+
+#[test]
+fn mission_with_trophies_off_does_not_say_banked() {
+    let lines = mission_recap(false).join("\n").to_lowercase();
+    assert!(lines.contains("no points banked (trophies off for this mission)"));
+    assert!(
+        !lines.contains("saved") && !lines.contains("account"),
+        "{lines}"
+    );
+    assert!(
+        !lines.replace("no points banked", "").contains("banked"),
+        "{lines}"
+    );
+}
+
+#[test]
+fn mission_with_trophies_on_says_banked() {
+    let lines = mission_recap(true).join("\n");
+    assert!(
+        lines.contains("PTS") && lines.contains("ACCOUNT"),
+        "{lines}"
+    );
+    assert!(lines.contains("SAVED"), "{lines}");
+}
+
+/// Leaves a mission hunt early by the exit prompt and finishes it: the
+/// outcome, the record's mission line and whether the room is saved.
+fn leave_early(escape_normal: bool) -> (Option<Outcome>, Option<crate::game::MissionEnd>, bool) {
+    let mut p = plan(vec![req("Rex", 1)]);
+    p.escape_normal = escape_normal;
+    p.trophies = true;
+    let (area, mut h) = hunt_with(p);
+    h.exit_prompt = true;
+    h.confirm_exit();
+    ticks(&mut h, &area, 5_000);
+    let outcome = h.outcome();
+    let end = crate::game::HuntEnd {
+        completed: outcome == Some(Outcome::Exited),
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon_name,
+        best_score: 0,
+    };
+    let saved = outcome == Some(Outcome::Exited) && h.saves_room();
+    let done = h.finish(&end).expect("finished");
+    (outcome, done.record.and_then(|r| r.mission), saved)
+}
+
+#[test]
+fn escape_fail_marks_a_failed_try() {
+    let (outcome, end, saved) = leave_early(false);
+    assert_eq!(outcome, Some(Outcome::Died));
+    assert_eq!(end.expect("a mission line").seconds, None);
+    assert!(!saved);
+}
+
+#[test]
+fn escape_normal_leaves_without_failed_mark() {
+    let (outcome, end, saved) = leave_early(true);
+    assert_eq!(outcome, Some(Outcome::Exited));
+    assert!(end.is_none(), "{end:?}");
+    // Nothing reaches the trophy room.
+    assert!(!saved);
+}
+
+#[test]
+fn escape_normal_keeps_best_time() {
+    use crate::record::Record;
+    let mut r = Record::default();
+    r.missions.complete("m", 120);
+    r.missions.unlock("m");
+    let mut p = plan(vec![req("Rex", 1)]);
+    p.escape_normal = true;
+    let (area, mut h) = hunt_with(p);
+    h.exit_prompt = true;
+    h.confirm_exit();
+    ticks(&mut h, &area, 5_000);
+    let end = crate::game::HuntEnd {
+        completed: true,
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon_name,
+        best_score: 0,
+    };
+    h.finish(&end)
+        .expect("finished")
+        .record
+        .unwrap_or_default()
+        .apply(&mut r);
+    let m = r.missions.record("m").unwrap();
+    assert!(m.done && !m.failed && m.unlocked);
+    assert_eq!(m.best, 120);
+}
+
+#[test]
+fn a_mission_left_early_says_no_points_banked() {
+    let mut p = plan(vec![req("Rex", 1)]);
+    p.escape_normal = true;
+    p.trophies = true;
+    let (area, mut h) = hunt_with(p);
+    h.exit_prompt = true;
+    h.confirm_exit();
+    ticks(&mut h, &area, 100);
+    let end = crate::game::HuntEnd {
+        completed: true,
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon_name,
+        best_score: 0,
+    };
+    let r = h.finish(&end).expect("finished").summary.recap();
+    assert!(
+        r.totals.join(" ").contains("LEFT THE MISSION EARLY"),
+        "{:?}",
+        r.totals
+    );
 }

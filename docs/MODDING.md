@@ -1346,9 +1346,11 @@ equipment (none listed: none). Kills count against the `kills` list: a named req
 one counts any of the mission's animals; an animal the mission does not list never counts, and tranquilized animals do
 not. Once the kills are met, walking to one of the mission's exit points completes it (a mission without kills
 completes at the exit; one on an area without extraction points completes when the kills are met). The time limit
-runs with the game and stops while it is paused. Dying, running out of time or leaving early fails the mission;
-trying again is free. The trophy room is saved only when the mission's `trophies` and the recipe-wide trophies
-switch are both on.
+runs with the game and stops while it is paused. Dying, running out of time or leaving early fails the mission
+(`escape = "fail"`, the default); trying again is free. A mission with `escape = "normal"` lets the hunter leave at any
+point by the ordinary exit instead: that is no failed try, no points are spent or refunded, nothing reaches the trophy
+room and the best time is unchanged. Dying and running out of time still fail it. The trophy room is saved only when
+the mission's `trophies` and the recipe-wide trophies switch are both on.
 
 ```toml
 [[settings.world.missions]]
@@ -1364,6 +1366,7 @@ equipment = ["Radar"]            # as the DHC islands name it; none listed: none
 time_limit = 600                 # seconds (30-86400); unset: no limit
 hard = true                      # a hard mission; unset: easy
 trophies = true                  # its kills count as trophies; unset: they do not
+escape = "normal"                # leaving early: "fail" (default) or "normal"; unset: the recipe's mission_rules.escape
 requires = ["first-steps"]       # missions to complete before this is offered
 kills = [
     { name = "Tyrannosaurus Rex", count = 1 },
@@ -1395,6 +1398,7 @@ kills = [
   easy_cost = 0            # flat price of an easy mission, points
   hard_cost = 200          # flat price of a hard mission, before its gear (paid once, to unlock)
   trophies = true          # false: no mission's kills are trophies, whatever its own flag
+  escape = "fail"          # leaving early: "fail" (a failed try) or "normal" (the ordinary exit); a mission's own escape wins
   done_color = "#33cc55"   # the completed bar in the mission list
   failed_color = "#dd3333" # the glow of a mission tried and failed
   ```

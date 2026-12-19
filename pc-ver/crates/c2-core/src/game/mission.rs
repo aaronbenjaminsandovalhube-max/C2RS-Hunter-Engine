@@ -14,8 +14,9 @@
 //!   rules state, and a mission must not depend on the recipe's hardcore
 //!   switch.)
 //! * The limit runs with the game: nothing counts while it is paused.
-//! * Death, the limit running out, or leaving early fails it. Retrying is
-//!   free.
+//! * Death, the limit running out, or leaving early fails it, unless the
+//!   mission allows the normal escape (`escape normal`): then leaving at any
+//!   point is no failed try and keeps and spends nothing. Retrying is free.
 //! * The trophy room is saved only when the mission's trophies are on
 //!   ([`Hunt::saves_room`]).
 
@@ -51,6 +52,8 @@ pub struct MissionPlan {
     pub exits: Vec<[f32; 2]>,
     /// Whether the kills' trophies and points are kept.
     pub trophies: bool,
+    /// Leaving early is the ordinary way out, not a failed try.
+    pub escape_normal: bool,
 }
 
 impl MissionPlan {
@@ -231,26 +234,52 @@ impl Hunt {
         }
     }
 
-    /// Leaving by the exit prompt before the mission is done fails it.
+    /// Leaving by the exit prompt before the mission is done fails it,
+    /// unless the mission allows the normal escape.
     pub(super) fn mission_forfeits(&self) -> bool {
+        self.mission().is_some_and(|m| {
+            !m.plan.escape_normal && !matches!(m.result, Some(MissionResult::Complete(_)))
+        })
+    }
+
+    /// Whether the hunter left the mission by the normal escape, before it
+    /// was done.
+    fn mission_left_early(&self) -> bool {
         self.mission()
-            .is_some_and(|m| !matches!(m.result, Some(MissionResult::Complete(_))))
+            .is_some_and(|m| m.plan.escape_normal && m.result.is_none())
     }
 
     /// Whether the trophy room is saved when the hunt is left alive:
-    /// always, except in a mission whose trophies are off.
+    /// always, except in a mission whose trophies are off or that was left
+    /// early.
     pub fn saves_room(&self) -> bool {
-        self.mission().is_none_or(|m| m.plan.trophies)
+        self.mission_unbanked().is_none()
+    }
+
+    /// Why a mission left alive keeps nothing (none: it keeps its kills, or
+    /// this is no mission).
+    pub(super) fn mission_unbanked(&self) -> Option<super::Unbanked> {
+        let m = self.mission()?;
+        if self.mission_left_early() {
+            Some(super::Unbanked::Left)
+        } else if !m.plan.trophies {
+            Some(super::Unbanked::TrophiesOff)
+        } else {
+            None
+        }
     }
 
     /// Whether a kill's trophy is kept (the ship collects it).
     pub(super) fn keeps_trophies(&self) -> bool {
-        self.saves_room()
+        self.mission().is_none_or(|m| m.plan.trophies)
     }
 
     /// How the mission ended, for the record: none when this is no mission.
     pub fn mission_end(&self) -> Option<MissionEnd> {
         let m = self.mission()?;
+        if self.mission_left_early() {
+            return None;
+        }
         Some(MissionEnd {
             id: m.plan.id.clone(),
             seconds: match m.result {

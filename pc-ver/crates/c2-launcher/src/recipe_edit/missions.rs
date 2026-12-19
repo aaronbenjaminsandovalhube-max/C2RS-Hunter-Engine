@@ -299,6 +299,9 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
                 ui.checkbox(&mut m.trophies, "Kills count as trophies");
             });
             ui.end_row();
+            ui.label("Leaving early");
+            super::mission_rules::escape_menu(ui, ("mission-escape", k), &mut m.escape, true);
+            ui.end_row();
             ui.label("Time limit");
             ui.horizontal(|ui| {
                 let mut on = m.time_limit.is_some();

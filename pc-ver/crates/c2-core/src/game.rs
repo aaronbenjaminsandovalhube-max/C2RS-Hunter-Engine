@@ -60,7 +60,7 @@ pub use scuba::SCUBA_SCORE;
 pub use session::{Outcome, RESPAWN_SHIELD_MS};
 pub use spawn_rules::{index_named, species_named};
 pub use state::{Hunt, Wind, MAX_HEALTH};
-pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill};
+pub use summary::{Death, Ending, Finished, HuntKind, HuntSummary, SummaryKill, Unbanked};
 pub use survival::{
     classic_identity, dangerous, dangerous_ai, is_trex, price_species, roster, survival_area,
     survival_weapon, wave_budget, Arena, Survival, SurvivalKind, SurvivalOptions, WaveList,

@@ -47,6 +47,36 @@ pub struct Kill {
     pub count: u32,
 }
 
+/// What leaving a mission before it is done counts as.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Escape {
+    /// A failed try (the default).
+    #[default]
+    Fail,
+    /// The way out of an ordinary hunt, at any point: not a failed try, and
+    /// nothing is kept or spent.
+    Normal,
+}
+
+impl Escape {
+    /// `fail` or `normal`, in any case.
+    pub fn parse(v: &str) -> Option<Self> {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "fail" => Some(Self::Fail),
+            "normal" => Some(Self::Normal),
+            _ => None,
+        }
+    }
+
+    /// The word the file and the recipe use.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Fail => "fail",
+            Self::Normal => "normal",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mission {
     pub id: String,
@@ -70,6 +100,9 @@ pub struct Mission {
     pub hard: bool,
     /// Kills count as trophies (the `trophies on` line); false: none do.
     pub trophies: bool,
+    /// What leaving early counts as (the `escape` line); none: the
+    /// recipe's [`MissionRules::escape`].
+    pub escape: Option<Escape>,
 }
 
 impl Default for Mission {
@@ -88,6 +121,7 @@ impl Default for Mission {
             requires: Vec::new(),
             hard: false,
             trophies: false,
+            escape: None,
         }
     }
 }
@@ -111,6 +145,8 @@ pub struct MissionRules {
     /// Mission kills may count as trophies; false overrides every
     /// mission's own flag.
     pub trophies: bool,
+    /// What leaving a mission early counts as, unless the mission says.
+    pub escape: Escape,
     /// Completed bar colour, `0xRRGGBB`.
     pub done_color: u32,
     /// Tried-and-failed glow colour, `0xRRGGBB`.
@@ -138,6 +174,7 @@ impl Default for MissionRules {
             easy_cost: EASY_COST,
             hard_cost: HARD_COST,
             trophies: true,
+            escape: Escape::Fail,
             done_color: DONE_COLOR,
             failed_color: FAILED_COLOR,
         }
@@ -174,6 +211,7 @@ impl MissionRules {
             "easy_cost" => self.easy_cost = cost(v).unwrap_or(self.easy_cost),
             "hard_cost" => self.hard_cost = cost(v).unwrap_or(self.hard_cost),
             "trophies" => self.trophies = flag(v).unwrap_or(self.trophies),
+            "escape" => self.escape = Escape::parse(v).unwrap_or(self.escape),
             "done_color" => self.done_color = color(v).unwrap_or(self.done_color),
             "failed_color" => self.failed_color = color(v).unwrap_or(self.failed_color),
             _ => {}
@@ -194,6 +232,9 @@ impl MissionRules {
             if v != dv {
                 s.push_str(&format!("mission_rule {key} {}\n", on(v)));
             }
+        }
+        if self.escape != d.escape {
+            s.push_str(&format!("mission_rule escape {}\n", self.escape.word()));
         }
         for (key, v, dv) in [
             ("easy_cost", self.easy_cost, d.easy_cost),
@@ -262,6 +303,7 @@ impl Mission {
             "requires" => push_id(&mut self.requires, rest),
             "tier" => self.hard = rest.eq_ignore_ascii_case("hard"),
             "trophies" => self.trophies = flag(rest).unwrap_or(false),
+            "escape" => self.escape = Some(Escape::parse(rest).unwrap_or_default()),
             "animal" if !rest.is_empty() => self.animals.push(rest.into()),
             "weapon" if !rest.is_empty() => self.weapons.push(rest.into()),
             "equipment" if !rest.is_empty() => self.equipment.push(rest.into()),
@@ -323,6 +365,9 @@ impl Mission {
         if self.trophies {
             s.push_str("trophies on\n");
         }
+        if let Some(e) = self.escape {
+            s.push_str(&format!("escape {}\n", e.word()));
+        }
     }
 }
 
@@ -356,6 +401,7 @@ mod tests {
             requires: vec!["first".into()],
             hard: true,
             trophies: true,
+            escape: Some(Escape::Normal),
         }
     }
 
@@ -388,6 +434,36 @@ mod tests {
         let r = World::parse(b"mission_rule hard_cost lots\nmission_rule easy_cost 9999999\n");
         assert_eq!(r.mission_rules.hard_cost, HARD_COST);
         assert_eq!(r.mission_rules.easy_cost, COST_MAX);
+    }
+
+    #[test]
+    fn escape_key_round_trips_in_world_txt() {
+        let mut w = World::default();
+        w.area_mut("area1").missions.push(sample());
+        let mut other = Mission::new("other");
+        other.escape = Some(Escape::Fail);
+        w.area_mut("area1").missions.push(other);
+        w.area_mut("area1").missions.push(Mission::new("plain"));
+        assert!(!w.to_text().contains("mission_rule escape"));
+        w.mission_rules.escape = Escape::Normal;
+        let text = w.to_text();
+        assert!(text.contains("mission_rule escape normal\n"));
+        let back = World::parse(text.as_bytes());
+        assert_eq!(back, w);
+        assert_eq!(
+            back.mission("rex-run").unwrap().1.escape,
+            Some(Escape::Normal)
+        );
+        assert_eq!(back.mission("other").unwrap().1.escape, Some(Escape::Fail));
+        assert_eq!(back.mission("plain").unwrap().1.escape, None);
+    }
+
+    #[test]
+    fn an_unknown_escape_value_falls_back_to_fail() {
+        let w = World::parse(b"mission_rule escape sometimes\n");
+        assert_eq!(w.mission_rules.escape, Escape::Fail);
+        let w = World::parse(b"area area1\nmission a\nescape nope\n");
+        assert_eq!(w.areas[0].missions[0].escape, Some(Escape::Fail));
     }
 
     #[test]

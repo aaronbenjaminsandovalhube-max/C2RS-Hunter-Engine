@@ -241,7 +241,8 @@ impl Console {
             weapon: &weapon,
             best_score: 0,
         })?;
-        if completed {
+        // A mission whose trophies are off keeps the room as it was.
+        if completed && hunt.saves_room() {
             self.unsaved.room = Some((Box::new(hunt.room.clone()), survival));
         }
         self.unsaved.record = done.record;

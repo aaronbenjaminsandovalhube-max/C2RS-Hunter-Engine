@@ -11536,3 +11536,26 @@ unchanged.
   and `BACK`; Esc or a click outside closes it. The DHC OS terminal keeps its own Missions entry.
 - **Rule.** Unlike the kit's MORE page (always holds statistics and options), the classic page is offered only when
   the pack has a playable mission, so it never holds `BACK` alone. Later entries (Lua mods) can join the page.
+
+## 2026-12-19 - The 3DS Missions tab
+
+Context: the owner moved missions onto the 3DS for v1.0. The 3DS has no DHC OS terminal screen for them and its
+title page is already six or seven buttons.
+
+Decision: a `MISSIONS` button on the title page, in both looks, shown only when the pack's `_WORLD.TXT` has a mission
+the menu's lists can play (`Missions::retain_playable`, after the cooker's skip). It is a title button, not a sub-list:
+the title layout already breaks into two columns past six buttons. The screen is drawn in the terminal's colours in
+both looks (one draw path); its logic and places are `menu/missions_view.rs`, tested on the host through `c2-cook`.
+Rules, account and records are `c2_core::dhc::missions` and the hunter's record (`trophy0N.rec`), so the unlock, the
+per-hunter "Hide next time" and the completed, failed and best-time lines are the same as on PC. The unlock debits
+`Save::score` and writes the save and the record line together through `save::hunt_end`, so a failed write is kept
+and retried. The rows hold text only (no per-row picture): the focused mission's animal picture is on the top screen,
+greyed once the mission is completed.
+
+A mission starts a hunt with the loadout locked from the catalog (`Missions::loadout`) and the `MissionPlan` on the
+3DS `Setup`; the hunt reads the plan (`Hunt::start_mission`, the entry cell) and its end records the result in the
+hunt's record as on PC. Mission hunts are not charged against the hunt's points, but they set the hunter's accessory
+choice (camouflage, radar, scent) in the save as a normal hunt does. A mission whose trophies are off keeps the trophy
+room as it was on both 3DS hunt endings (`Hunt::saves_room`; the shared console ending now checks it too).
+
+Consequences: the 3DS mission hunt has no progress or time-left HUD yet; the Wii U tab is a separate build.

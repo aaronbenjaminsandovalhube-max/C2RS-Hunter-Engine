@@ -31,6 +31,8 @@ mod dhc_screens;
 mod guide;
 mod guide_draw;
 mod guide_layout;
+mod missions;
+mod missions_view;
 mod item_grid;
 mod listing;
 mod pc_entry;
@@ -233,6 +235,8 @@ enum Step {
     Hunters,
     /// The Field Guide (DHC OS look).
     Guide,
+    /// The Missions tab.
+    Missions,
 }
 
 struct Item {
@@ -438,6 +442,10 @@ pub struct Menu {
     term: terminal::Term,
     /// The Field Guide while it is open (`guide`).
     guide: Option<Box<guide::FieldGuide>>,
+    /// The pack's missions the menu can play (read once).
+    missions: c2_core::dhc::missions::Missions,
+    /// The Missions tab while it is open (`missions`).
+    mission_screen: Option<Box<missions::Screen>>,
 }
 
 pub(crate) fn title(vfs: &Vfs, file: &str, fallback: String) -> String {
@@ -694,12 +702,16 @@ impl Menu {
             message: None,
             term: terminal::Term::placeholder(),
             guide: None,
+            missions: Default::default(),
+            mission_screen: None,
             settings_tab: 0,
         };
         if m.remaining() < 0 {
             m.picked_equip = Bits::NONE;
         }
         m.term = terminal::Term::new(vfs, &m, &names, m.settings.dhc_terminal);
+        let world = vfs.read(c2_formats::world::PATH).ok();
+        m.missions = missions_view::load(world.as_deref(), &m.term.cat);
         Ok(m)
     }
 
@@ -843,6 +855,7 @@ impl Menu {
             half_tranq: false,
             free_observer: false,
             dhc_terminal: self.settings.dhc_terminal,
+            mission: None,
         }
     }
 
@@ -887,6 +900,7 @@ impl Menu {
             half_tranq: self.half_tranq(),
             free_observer: self.settings.free_observer,
             dhc_terminal: self.settings.dhc_terminal,
+            mission: None,
         }
     }
 
@@ -941,6 +955,7 @@ impl Menu {
         title_layout::title_layout(
             !self.survival_modes().is_empty(),
             self.settings.dhc_terminal,
+            self.has_missions(),
         )
     }
 
@@ -1148,6 +1163,10 @@ impl Menu {
             self.guide_sync(vfs);
             return;
         }
+        if self.missions_active() {
+            self.missions_sync(vfs);
+            return;
+        }
         let shown = |m: &Self, step: Step| {
             if m.step == step {
                 m.grid_of(step).cells
@@ -1267,6 +1286,7 @@ impl Menu {
                 Some(TitleButton::Settings) => self.step = Step::Settings,
                 Some(TitleButton::Profile) => self.step = Step::Hunters,
                 Some(TitleButton::FieldGuide) => self.step = Step::Guide,
+                Some(TitleButton::Missions) => self.open_missions(),
                 Some(TitleButton::Quit) => self.quit = true,
                 Some(TitleButton::Trophies) | None => {}
             },
@@ -1282,7 +1302,7 @@ impl Menu {
             }
             Step::Settings => self.settings_tap(x, y),
             // Its own input (`guide_input`).
-            Step::Guide => {}
+            Step::Guide | Step::Missions => {}
             Step::Area => {
                 if let Some(i) = hit(&self.area_cells()) {
                     self.area = i;
@@ -1444,6 +1464,10 @@ impl Menu {
                 self.guide = None;
                 Step::Title
             }
+            Step::Missions => {
+                self.mission_screen = None;
+                Step::Title
+            }
             Step::Animals => Step::Area,
             Step::Gear if self.survival.is_some() => Step::Title,
             Step::Gear => Step::Animals,
@@ -1478,7 +1502,7 @@ impl Menu {
                 self.term_fit();
                 self.step = Step::Area;
             }
-            Step::Settings | Step::Hunters | Step::Guide => self.back(),
+            Step::Settings | Step::Hunters | Step::Guide | Step::Missions => self.back(),
             Step::Area if !self.trophy() => self.step = Step::Animals,
             Step::Animals => self.step = Step::Gear,
             Step::Gear => self.step = Step::Options,
@@ -1577,6 +1601,10 @@ impl Menu {
         }
         if self.guide_active() {
             self.draw_guide(gpu);
+            return;
+        }
+        if self.missions_active() {
+            self.draw_missions(gpu);
             return;
         }
         if self.settings.dhc_terminal && self.step == Step::Settings {
@@ -1701,6 +1729,7 @@ impl Menu {
                             TitleButton::Quit => "QUIT",
                             TitleButton::Profile => "PROFILE",
                             TitleButton::FieldGuide => "FIELD GUIDE",
+                            TitleButton::Missions => "MISSIONS",
                         };
                         (r, label, self.title_enabled(b))
                     })
@@ -1741,8 +1770,8 @@ impl Menu {
                 self.c = c;
                 return;
             }
-            // Drawn by `draw_guide`.
-            Step::Guide => {
+            // Drawn by `draw_guide` and `draw_missions`.
+            Step::Guide | Step::Missions => {
                 self.c = c;
                 return;
             }
@@ -2279,7 +2308,7 @@ impl Menu {
             (Step::Area, _) => ("Pick a place and the time of day".into(), pal.dim),
             (Step::Animals, _) => ("Pick the animals to hunt".into(), pal.dim),
             (Step::Gear, _) => ("Pick weapons and gear".into(), pal.dim),
-            (Step::Title | Step::Settings | Step::Hunters | Step::Guide, _) => {
+            (Step::Title | Step::Settings | Step::Hunters | Step::Guide | Step::Missions, _) => {
                 (String::new(), pal.dim)
             }
         };

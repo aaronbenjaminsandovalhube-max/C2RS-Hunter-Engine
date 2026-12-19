@@ -202,6 +202,7 @@ fn setup(area: &str) -> Setup {
         half_tranq: false,
         free_observer: false,
         dhc_terminal: false,
+        mission: None,
     }
 }
 

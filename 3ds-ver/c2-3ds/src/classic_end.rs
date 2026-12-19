@@ -115,7 +115,7 @@ pub fn keep(hunt: &mut Hunt, end: End, books: &Books) -> Kept {
     });
     Kept {
         end,
-        room: (end == End::Left).then(|| hunt.room.clone()),
+        room: (end == End::Left && hunt.saves_room()).then(|| hunt.room.clone()),
         lines,
         wave,
         kills,

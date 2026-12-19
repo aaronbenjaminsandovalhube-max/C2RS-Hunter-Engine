@@ -62,6 +62,11 @@ mod rules;
 #[path = "../../c2-3ds/src/script.rs"]
 #[allow(dead_code)]
 mod script;
+/// The 3DS Missions tab's logic and places, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/missions_view.rs"]
+#[allow(dead_code)]
+mod missions_view;
 /// The 3DS title page's layout, tested here on the host.
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]

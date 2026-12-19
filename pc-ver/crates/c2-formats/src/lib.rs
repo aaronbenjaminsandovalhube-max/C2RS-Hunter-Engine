@@ -46,6 +46,7 @@ pub mod mobile_values;
 pub mod model;
 pub mod obx;
 pub mod overview;
+pub mod placement;
 pub mod portrait;
 pub mod predation;
 pub mod res_txt;

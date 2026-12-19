@@ -337,30 +337,12 @@ pub fn drop_plan_from_world(
     let heading = Heading::from_degrees(f64::from(fallback_heading_deg));
 
     let dry = |at: [f32; 2]| map.map_or(at, |m| crate::landing::dry_near(m, at));
-    let mut spawn_positions: Vec<Pos> = match area {
-        Some(a) => {
-            if let Some(fixed_id) = &a.fixed_start {
-                if let Some(marker) = a
-                    .spawns
-                    .iter()
-                    .find(|m| m.id.trim().eq_ignore_ascii_case(fixed_id.trim()))
-                {
-                    vec![cell_to_shared_pos(dry(marker.at), ground)]
-                } else {
-                    a.spawns
-                        .iter()
-                        .map(|m| cell_to_shared_pos(dry(m.at), ground))
-                        .collect()
-                }
-            } else {
-                a.spawns
-                    .iter()
-                    .map(|m| cell_to_shared_pos(dry(m.at), ground))
-                    .collect()
-            }
-        }
-        None => Vec::new(),
-    };
+    let mut spawn_positions: Vec<Pos> = area.map_or_else(Vec::new, |a| {
+        a.start_markers()
+            .into_iter()
+            .map(|m| cell_to_shared_pos(dry(m.at), ground))
+            .collect()
+    });
     if area.is_some_and(|a| a.fixed_start.is_none()) {
         shuffle(&mut spawn_positions, seed);
     }

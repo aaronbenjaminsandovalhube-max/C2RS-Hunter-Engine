@@ -290,6 +290,20 @@ pub fn check(w: &World, names: Option<&Names>, warn: &mut dyn FnMut(String, Stri
         );
     }
     crate::world::id_faults(AT, w.missions.iter().map(|m| m.id.as_str()), warn);
+    for (key, c) in [
+        ("done_color", &w.mission_rules.done_color),
+        ("failed_color", &w.mission_rules.failed_color),
+    ] {
+        if c.is_some() && parse_color(c.as_deref()).is_none() {
+            warn(
+                format!("settings.world.mission_rules.{key}"),
+                format!(
+                    "{:?} is not #rrggbb; the default is used",
+                    c.as_deref().unwrap_or("")
+                ),
+            );
+        }
+    }
     let listed = |list: &[String], name: &str| list.iter().any(|n| same(n, name));
     let on = |list: &[Marker], area: &str, id: &str| {
         list.iter()
@@ -518,6 +532,17 @@ mod tests {
             ("Vengar".to_string(), "area1".to_string()),
             ("Ravan".to_string(), "area2".to_string()),
         ]
+    }
+
+    #[test]
+    fn a_bad_mission_colour_is_warned_about() {
+        let mut w = section();
+        w.mission_rules.done_color = Some("green".into());
+        w.mission_rules.failed_color = Some("#ff0000".into());
+        let mut keys = Vec::new();
+        check(&w, None, &mut |k, _| keys.push(k));
+        assert!(keys.iter().any(|k| k.ends_with("mission_rules.done_color")));
+        assert!(!keys.iter().any(|k| k.ends_with("failed_color")));
     }
 
     #[test]

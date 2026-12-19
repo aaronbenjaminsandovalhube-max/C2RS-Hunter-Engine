@@ -291,6 +291,14 @@ fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
                 "none",
             );
             ui.end_row();
+            ui.label("Tier");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut m.hard, false, "Easy");
+                ui.radio_value(&mut m.hard, true, "Hard")
+                    .on_hover_text("A hard mission costs points and may wait for the easy ones.");
+                ui.checkbox(&mut m.trophies, "Kills count as trophies");
+            });
+            ui.end_row();
             ui.label("Time limit");
             ui.horizontal(|ui| {
                 let mut on = m.time_limit.is_some();
@@ -351,9 +359,9 @@ impl Extras {
         );
         ui.label(
             RichText::new(
-                "Editor and data only so far: missions are saved in the recipe and built into \
-                 the game, and the game does not offer them yet. They will be listed by the DHC \
-                 OS terminal only. Play Vanilla leaves them out.",
+                "Missions are saved in the recipe and built into the game. The DHC OS terminal \
+                 lists them in an easy and a hard tab; a 3DS build leaves out any mission its \
+                 memory plan cannot hold, and says which. Play Vanilla leaves them out.",
             )
             .color(theme::gold()),
         );
@@ -364,6 +372,7 @@ impl Extras {
              by one of its exit points. Entry and exit points are the player starts and \
              extraction points drawn in the map editor above.",
         );
+        super::mission_rules::mission_rules_ui(ui, &mut w.mission_rules);
         let terminal_on = crate::game_cfg::flag(crate::game_cfg::DHC_TERMINAL);
         if let Some(text) = terminal_warning(w.missions.len(), terminal_on) {
             ui.label(RichText::new(text).color(theme::red()));

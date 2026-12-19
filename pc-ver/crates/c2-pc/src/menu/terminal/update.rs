@@ -251,6 +251,8 @@ impl Menu {
                 acts.push(match hit {
                     Hit::Row(i) => Action::Pick(i),
                     Hit::Tab(tab) => Action::Tab(tab),
+                    Hit::MissionTab(true) => Action::Right,
+                    Hit::MissionTab(false) => Action::Left,
                     Hit::Time => Action::CycleTime,
                     Hit::Tranq => Action::ToggleTranq,
                     Hit::Observer => Action::ToggleObserver,

@@ -49,7 +49,7 @@ pub use health_bar::{
     HealthBar, HealthBarRects, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK, HEALTH_BAR_FULL,
 };
 pub use hooks::{Harm, Hook, Hooks, HuntTuning};
-pub use hunt_record::{HuntEnd, HuntRecord};
+pub use hunt_record::{HuntEnd, HuntRecord, MissionEnd};
 pub use mee_weapon::{Aqua, MeeWeapon};
 pub use options::{
     validate_session, Aim, HuntInput, HuntOptions, SessionRefusal, MAX_CALL, SESSION_VIEW_R,

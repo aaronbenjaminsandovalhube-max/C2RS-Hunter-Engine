@@ -35,6 +35,7 @@ mod index_bar;
 mod keyboard;
 mod login;
 mod metrics;
+mod missions;
 mod option_rows;
 mod options;
 mod options_input;
@@ -406,6 +407,9 @@ impl Menu {
                     }
                 }
             }
+            // The terminal offers missions only once the hunt can play them
+            // (`Terminal::offer_missions`): nothing offers them here yet.
+            Outcome::Mission { .. } => {}
             Outcome::Options => self.screen = Screen::Options,
             #[cfg(feature = "multiplayer")]
             Outcome::Multiplayer => self.open_multiplayer(),
@@ -481,6 +485,8 @@ impl Menu {
 pub(super) enum Hit {
     Row(usize),
     Tab(Tab),
+    /// The Missions screen's easy (false) or hard tab.
+    MissionTab(bool),
     Time,
     Tranq,
     Observer,

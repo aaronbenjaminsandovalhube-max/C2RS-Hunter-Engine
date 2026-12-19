@@ -40,6 +40,16 @@ pub struct HuntRecord {
     pub wave: u32,
     /// The survival score ([`Hunt::survival_score`]; 0: none).
     pub score: i32,
+    /// A mission's end: its id and how it went.
+    pub mission: Option<MissionEnd>,
+}
+
+/// How a mission hunt ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissionEnd {
+    pub id: String,
+    /// Completed, in this many seconds; none: failed.
+    pub seconds: Option<u32>,
 }
 
 impl HuntRecord {
@@ -52,6 +62,12 @@ impl HuntRecord {
         r.scans.extend(self.scans);
         r.best_wave = r.best_wave.max(self.wave);
         r.best_score = r.best_score.max(self.score);
+        if let Some(m) = self.mission {
+            match m.seconds {
+                Some(t) => r.missions.complete(&m.id, t),
+                None => r.missions.fail(&m.id),
+            }
+        }
     }
 }
 

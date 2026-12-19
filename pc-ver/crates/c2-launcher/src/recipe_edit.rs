@@ -34,6 +34,7 @@ mod hands_view;
 mod hunt;
 mod instance;
 mod mission_map;
+mod mission_rules;
 mod missions;
 mod pick;
 mod predation;

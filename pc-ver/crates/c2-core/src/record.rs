@@ -96,6 +96,8 @@ pub struct Record {
     /// The animals identified through the binoculars, one per species and
     /// skin per hunt.
     pub scans: Vec<Scan>,
+    /// What the hunter has done on each mission.
+    pub missions: crate::dhc::missions::State,
     pub best_wave: u32,
     /// The best survival score (0: none).
     pub best_score: i32,
@@ -150,6 +152,7 @@ impl Record {
                 }),
                 ["best_wave", n] => r.best_wave = n.parse().unwrap_or(0),
                 ["best_score", n] => r.best_score = n.parse().unwrap_or(0).max(0),
+                f if r.missions.line(f) => {}
                 f => {
                     tally::parse(&mut r, f);
                     found::parse(&mut r, f);
@@ -183,6 +186,7 @@ impl Record {
                 clean(&k.skin)
             ));
         }
+        s.push_str(&self.missions.to_text());
         tally::write(self, &mut s);
         found::write(self, &mut s);
         s

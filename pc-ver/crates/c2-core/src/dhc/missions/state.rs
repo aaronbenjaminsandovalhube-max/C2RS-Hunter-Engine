@@ -1,10 +1,11 @@
 //! What a hunter has done on each mission: completed, tried and failed, and
-//! the best time. Plain text, one mission per line, unknown lines and
-//! fields skipped so a newer file still loads and a damaged one reads as
+//! the best time. Plain text, tab separated, one mission per line (the
+//! hunter's record `trophy0N.rec` holds them: [`crate::record::Record`]);
+//! unknown lines skipped so a newer file still loads and a damaged one reads as
 //! less, never as an error:
 //!
 //! ```text
-//! mission rex-run done=1 failed=0 best=412
+//! mission<TAB>rex-run<TAB>1<TAB>0<TAB>412
 //! ```
 //!
 //! Records of missions the pack no longer has are kept and ignored.
@@ -69,22 +70,25 @@ impl State {
         self.entry(id).failed = true;
     }
 
+    /// Reads one record line, already split at its tabs; false: not one.
+    pub fn line(&mut self, f: &[&str]) -> bool {
+        let ["mission", id, done, failed, best] = f else {
+            return false;
+        };
+        if id.trim().is_empty() {
+            return true;
+        }
+        let r = self.entry(id.trim());
+        r.done = *done == "1";
+        r.failed = *failed == "1";
+        r.best = best.trim().parse().unwrap_or(0);
+        true
+    }
+
     pub fn parse(bytes: &[u8]) -> Self {
         let mut s = Self::default();
         for line in String::from_utf8_lossy(bytes).lines() {
-            let mut words = line.split_whitespace();
-            let (Some("mission"), Some(id)) = (words.next(), words.next()) else {
-                continue;
-            };
-            let r = s.entry(id);
-            for w in words {
-                match w.split_once('=') {
-                    Some(("done", v)) => r.done = v == "1",
-                    Some(("failed", v)) => r.failed = v == "1",
-                    Some(("best", v)) => r.best = v.parse().unwrap_or(0),
-                    _ => {}
-                }
-            }
+            s.line(&line.split('\t').collect::<Vec<_>>());
         }
         s
     }
@@ -93,7 +97,7 @@ impl State {
         let mut s = String::new();
         for r in &self.records {
             s.push_str(&format!(
-                "mission {} done={} failed={} best={}\n",
+                "mission\t{}\t{}\t{}\t{}\n",
                 r.id, r.done as u8, r.failed as u8, r.best
             ));
         }

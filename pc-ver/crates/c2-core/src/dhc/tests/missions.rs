@@ -114,7 +114,7 @@ fn state_round_trips_and_damage_reads_as_less() {
     s.complete("e1", 77);
     s.fail("h1");
     assert_eq!(State::parse(s.to_text().as_bytes()), s);
-    let t = State::parse(b"junk\nmission e1 done=1 best=x future=9\nmission\n\xff\xfe");
+    let t = State::parse(b"junk\nmission\te1\t1\t0\tx\nmission\nmission\t\t1\t1\t1\n\xff\xfe");
     assert!(t.record("e1").unwrap().done);
     assert_eq!(t.record("e1").unwrap().best, 0);
 }
@@ -128,4 +128,112 @@ fn a_cycle_never_opens() {
     let m = Missions::from_world(&w);
     assert!(m.lock(0, &State::default()).is_some());
     assert!(m.lock(1, &State::default()).is_some());
+}
+
+#[test]
+fn a_hunt_record_carries_the_mission_into_the_hunters_record() {
+    use crate::game::{HuntRecord, MissionEnd};
+    use crate::record::Record;
+    let mut r = Record::default();
+    let end = |seconds| HuntRecord {
+        mission: Some(MissionEnd {
+            id: "e1".into(),
+            seconds,
+        }),
+        ..HuntRecord::default()
+    };
+    end(None).apply(&mut r);
+    end(Some(300)).apply(&mut r);
+    end(Some(200)).apply(&mut r);
+    let back = Record::parse(&r.write());
+    let m = back.missions.record("e1").unwrap();
+    assert!(m.done && m.failed);
+    assert_eq!(m.best, 200);
+}
+
+mod screen {
+    use super::*;
+    use crate::dhc::terminal::{Action, MainItem, Notice, Outcome, Screen, Terminal};
+    use crate::dhc::Rules;
+
+    fn term(score: i32) -> Terminal {
+        Terminal::new(cat(), Rules::default(), score, false)
+    }
+
+    #[test]
+    fn entry_hidden_without_missions() {
+        let mut t = term(500);
+        assert!(!t.main_items().contains(&MainItem::Missions));
+        t.offer_missions(Missions::default(), State::default());
+        assert!(!t.main_items().contains(&MainItem::Missions));
+        t.offer_missions(Missions::from_world(&world()), State::default());
+        assert!(t.main_items().contains(&MainItem::Missions));
+    }
+
+    fn open(t: &mut Terminal) {
+        let i = t
+            .main_items()
+            .iter()
+            .position(|&m| m == MainItem::Missions)
+            .unwrap();
+        t.act(Action::Pick(i));
+        assert_eq!(t.screen, Screen::Missions);
+    }
+
+    #[test]
+    fn locked_missions_show_requirement_and_refuse() {
+        let mut t = term(500);
+        t.offer_missions(Missions::from_world(&world()), State::default());
+        open(&mut t);
+        let rows = t.mission_rows();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].lock, Some(Lock::Requires("e1".into())));
+        t.act(Action::Pick(1));
+        assert_eq!(t.notice, Some(Notice::MissionLocked));
+        assert!(!t.has_outcome());
+    }
+
+    #[test]
+    fn easy_deploys_free_and_hard_needs_the_points() {
+        let mut done = State::default();
+        done.complete("e1", 60);
+        done.complete("e2", 60);
+        let mut t = term(100);
+        t.offer_missions(Missions::from_world(&world()), done.clone());
+        open(&mut t);
+        t.act(Action::Pick(0));
+        assert_eq!(
+            t.take_outcome(),
+            Some(Outcome::Mission { index: 0, cost: 0 })
+        );
+        t.act(Action::Right);
+        assert!(t.mission_hard());
+        t.act(Action::Confirm);
+        assert_eq!(t.notice, Some(Notice::Funds));
+        let mut rich = term(250);
+        rich.offer_missions(Missions::from_world(&world()), done);
+        open(&mut rich);
+        rich.act(Action::Right);
+        rich.act(Action::Confirm);
+        assert_eq!(
+            rich.take_outcome(),
+            Some(Outcome::Mission {
+                index: 2,
+                cost: 250
+            })
+        );
+    }
+
+    #[test]
+    fn rows_show_done_failed_and_best_time() {
+        let mut s = State::default();
+        s.fail("e1");
+        s.complete("e2", 42);
+        let mut t = term(0);
+        t.offer_missions(Missions::from_world(&world()), s);
+        open(&mut t);
+        let r = t.mission_rows();
+        assert!(r[0].failed && !r[0].done);
+        assert!(r[1].done && !r[1].failed && r[1].best == 42);
+    }
 }

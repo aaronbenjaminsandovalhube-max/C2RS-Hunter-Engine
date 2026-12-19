@@ -35,6 +35,15 @@ impl Menu {
             TScreen::Survival => {
                 out.extend((0..t.survival.len()).map(|i| (g.main_row(i), Hit::Row(i))));
             }
+            TScreen::Missions => {
+                out.extend([
+                    (self.mission_tab(false), Hit::MissionTab(false)),
+                    (self.mission_tab(true), Hit::MissionTab(true)),
+                ]);
+                out.extend(
+                    (0..t.mission_rows().len()).map(|i| (self.mission_row_rect(i), Hit::Row(i))),
+                );
+            }
             TScreen::Setup => {
                 out.extend(
                     Tab::ALL
@@ -131,6 +140,7 @@ impl Menu {
             TScreen::Specimen => self.draw_term_file(out, v),
             TScreen::Deploy => self.draw_term_deploy(out, t),
             TScreen::Survival => self.draw_term_survival(out, t),
+            TScreen::Missions => self.draw_term_missions(out, t),
         }
         let pad = self.pad_used;
         let files = t.specimen_db && t.tab != Tab::Gear;
@@ -143,6 +153,8 @@ impl Menu {
             (TScreen::Main, true) => "[B] LOG OFF   D-PAD MOVE   [A] SELECT",
             (TScreen::Survival, false) => "[ESC] BACK   UP/DOWN  ENTER  1-3",
             (TScreen::Survival, true) => "[B] BACK   D-PAD MOVE   [A] SELECT",
+            (TScreen::Missions, false) => "[ESC] BACK   L/R EASY-HARD   UP/DOWN  ENTER START",
+            (TScreen::Missions, true) => "[B] BACK   L/R TAB   D-PAD MOVE   [A] START",
             (TScreen::Setup, false) if files => {
                 "[ESC] BACK  L/R 1-4 TABS  ENTER PICK  V FILE  T TIME  F DEPLOY"
             }
@@ -372,6 +384,7 @@ impl Menu {
             }
             MainItem::Survival => "Survive the waves of animals.",
             MainItem::Multiplayer => "Host or join a multiplayer hunt.",
+            MainItem::Missions => "Fixed challenges with a set loadout: easy, then hard.",
             MainItem::Manual if t.specimen_db => "The specimen database: every animal's file, with your records.",
             MainItem::Manual => "How permits, budgets and earnings work.",
             MainItem::Trophy => "Visit your trophy room.",

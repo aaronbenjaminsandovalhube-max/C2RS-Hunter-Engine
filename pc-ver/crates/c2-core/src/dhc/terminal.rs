@@ -11,11 +11,14 @@ use alloc::vec::Vec;
 
 use super::filter::Filter;
 use super::guide::Guide;
+use super::missions::{Missions, State};
 use super::{earnings_factor, Catalog, Limits, Loadout, Rules, Tab};
 
 mod filter;
+mod missions;
 mod specimens;
 
+pub use missions::Row as MissionRow;
 pub use specimens::{Link, INDEX_TABS, SKIN_COLS};
 
 /// Seconds between boot log lines, and the pause after the last.
@@ -34,6 +37,8 @@ pub enum Screen {
     Deploy,
     /// The survival modes the platform offers.
     Survival,
+    /// The missions, in an easy and a hard tab ([`Terminal::mission_rows`]).
+    Missions,
     /// The field manual as the database: an index of the areas, the
     /// animals or the weapons ([`Terminal::index_tab`]).
     Specimens,
@@ -54,6 +59,9 @@ pub enum MainItem {
     Survival,
     /// LAN / online multiplayer, when the platform offers it.
     Multiplayer,
+    /// The missions, when the platform offers them
+    /// ([`Terminal::offer_missions`]).
+    Missions,
     Manual,
     Trophy,
     Options,
@@ -71,6 +79,7 @@ impl MainItem {
             MainItem::HardcoreHunt => "HARDCORE HUNT",
             MainItem::Survival => "SURVIVAL",
             MainItem::Multiplayer => "MULTIPLAYER",
+            MainItem::Missions => "MISSIONS",
             MainItem::Manual => "FIELD MANUAL",
             MainItem::Trophy => "TROPHY ROOM",
             MainItem::Options => "SYSTEM OPTIONS",
@@ -130,6 +139,12 @@ pub enum Outcome {
     /// Start survival mode `i` of [`Terminal::survival`].
     Survival(usize),
     Multiplayer,
+    /// Start mission `index` of [`Terminal::missions`], its `cost` points
+    /// paid from the account (the terminal has checked the balance).
+    Mission {
+        index: usize,
+        cost: i32,
+    },
     /// Flip the tranquilizer setting (then set [`Terminal::tranq`]).
     ToggleTranq,
     TrophyRoom,
@@ -150,6 +165,7 @@ pub enum Notice {
     NoTargets,
     NoArms,
     TimeUnavailable,
+    MissionLocked,
 }
 
 impl Notice {
@@ -162,6 +178,7 @@ impl Notice {
             Notice::NoTargets => "SELECT AT LEAST ONE TARGET".into(),
             Notice::NoArms => "SELECT AT LEAST ONE WEAPON".into(),
             Notice::TimeUnavailable => "NO TIME OF DAY AVAILABLE ON THIS ISLAND".into(),
+            Notice::MissionLocked => "MISSION LOCKED".into(),
         }
     }
 }
@@ -209,6 +226,11 @@ pub struct Terminal {
     pub survival: Vec<String>,
     /// Whether the platform offers multiplayer.
     pub multiplayer: bool,
+    /// The pack's missions, when the platform offers them.
+    missions: Option<Missions>,
+    mission_state: State,
+    mission_hard: bool,
+    mission_row: usize,
     /// The limits of a regular hunt, and of a hardcore one (none: the
     /// recipe leaves the hardcore hunt off and the menu has no entry).
     regular_limits: Limits,
@@ -276,6 +298,10 @@ impl Terminal {
             hardcore: false,
             survival: Vec::new(),
             multiplayer: false,
+            missions: None,
+            mission_state: State::default(),
+            mission_hard: false,
+            mission_row: 0,
             hardcore_limits: None,
             survival_row: 0,
             observer: false,
@@ -358,6 +384,9 @@ impl Terminal {
         }
         if self.multiplayer {
             v.push(MainItem::Multiplayer);
+        }
+        if self.missions.is_some() {
+            v.push(MainItem::Missions);
         }
         v.extend([
             MainItem::Manual,
@@ -448,6 +477,7 @@ impl Terminal {
             Screen::Main => self.act_main(a),
             Screen::Setup => self.act_setup(a),
             Screen::Survival => self.act_survival(a),
+            Screen::Missions => self.act_missions(a),
             Screen::Specimens => self.act_specimens(a),
             Screen::Specimen => self.act_specimen(a),
         }
@@ -498,6 +528,7 @@ impl Terminal {
                 self.go(Screen::Survival);
             }
             MainItem::Multiplayer => self.outcome = Some(Outcome::Multiplayer),
+            MainItem::Missions => self.open_missions(),
             MainItem::Manual if self.specimen_db => self.go(Screen::Specimens),
             MainItem::Manual => self.go(Screen::Manual),
             MainItem::Trophy => self.outcome = Some(Outcome::TrophyRoom),

@@ -39,11 +39,15 @@ pub const EXIT_RADIUS: f32 = 6.0 * CELL;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MissionPlan {
     pub id: String,
+    /// The name shown on the mission HUD (empty: the id).
+    pub title: String,
     pub kills: Vec<Kill>,
     /// The mission's animals (an unnamed kill counts these; empty: any).
     pub animals: Vec<String>,
     /// The locked weapons.
     pub weapons: Vec<String>,
+    /// The locked equipment (shown on the HUD).
+    pub equipment: Vec<String>,
     /// Seconds; 0: no limit.
     pub limit_s: u32,
     /// Where the hunter may start, cells.
@@ -134,7 +138,7 @@ impl Hunt {
     }
 
     /// How many kills count toward requirement `k` of the plan.
-    fn kills_toward(&self, k: &Kill, animals: &[String]) -> u32 {
+    pub(super) fn kills_toward(&self, k: &Kill, animals: &[String]) -> u32 {
         self.kills
             .iter()
             .filter(|h| !h.tranq)

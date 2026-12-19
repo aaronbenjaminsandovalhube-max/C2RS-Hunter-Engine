@@ -1352,6 +1352,14 @@ point by the ordinary exit instead: that is no failed try, no points are spent o
 room and the best time is unchanged. Dying and running out of time still fail it. The trophy room is saved only when
 the mission's `trophies` and the recipe-wide trophies switch are both on.
 
+**The mission HUD.** The 3DS and the Wii U show a **Mission** touch button during a mission hunt only (on the 3DS at
+the top right of the bottom screen's map; on the Wii U at the top of the GamePad's map). It swaps the bottom screen
+(3DS) or the GamePad (Wii U) for a status screen: the mission's name; the kills so far against each requirement ("any
+of its animals" for an unnamed one); the time left against the limit, or "no limit"; the number of entries and exits;
+the locked guns and equipment; and whether the exit is open (the kills are met). **Back** returns to the ordinary
+screen. The hunt and the time limit run while the status screen is open (the limit still stops with the pause), and the
+top screen (3DS) and the TV (Wii U) are unchanged. A normal hunt has no button.
+
 ```toml
 [[settings.world.missions]]
 id = "rex-run"                   # letters, digits, - and _

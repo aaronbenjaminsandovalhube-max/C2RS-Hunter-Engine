@@ -190,9 +190,11 @@ impl Missions {
         let m = &e.mission;
         Some(MissionPlan {
             id: m.id.clone(),
+            title: m.label().into(),
             kills: m.kills.clone(),
             animals: m.animals.clone(),
             weapons: m.weapons.clone(),
+            equipment: m.equipment.clone(),
             limit_s: m.time_limit,
             entries: e.entries.clone(),
             exits: e.exits.clone(),

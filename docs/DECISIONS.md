@@ -1,5 +1,22 @@
 # Decisions and deviations
 
+## 2026-12-19 — The mission HUD on the 3DS and the Wii U
+
+- **Shared logic.** `c2_core::game::mission_hud` reads the running hunt (`Hunt::mission_status`: the title, each kill
+  requirement's progress from the hunt's own counter, the time left, the entry and exit counts, the locked guns and
+  equipment, whether the kills are met), turns it into the status lines, and holds the view switch (`HudView`) and
+  when the button shows (`Hunt::mission_hud_shown`: a mission hunt still going, the hunter alive). No new counters.
+  `MissionPlan` gained the mission's title and equipment for the screen. Both consoles draw these lines; they share
+  no drawing code.
+- **Behaviour.** A touch button over the map, in mission hunts only; it swaps the 3DS bottom screen or the GamePad for
+  the status screen, and Back swaps it back. The hunt keeps running, and the limit with it (it pauses with the game).
+  The status screen takes every touch; Back is the only way out, and it also ends when the mission does. The top
+  screen and the TV are unchanged. The 3DS draws it in the terminal look (`ui/mission_hud.rs`); the Wii U draws it
+  into its own texture (`src/mission_hud.rs`, `c2_mission_hud_draw` / `c2_mission_hud_touch`) shown as one quad on the
+  GamePad's hunt screen only.
+- **Not settled by the spec.** The button's place, the line wording, and that "entries and exits" are counts, not
+  names, are this build's choice.
+
 ## 2026-12-19 — Missions on the Wii U
 
 - **Entry.** The Wii U has no DHC OS terminal, so Missions is a title-page entry of its own (`MISSIONS` in the

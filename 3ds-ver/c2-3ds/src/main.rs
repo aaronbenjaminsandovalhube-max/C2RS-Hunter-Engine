@@ -805,6 +805,10 @@ fn hunt(
             Some(Tap::LeaveRoom) => pad.escape = true,
             // Over a dead hunter, as B.
             Some(Tap::MainMenu) => pad.cancel = true,
+            Some(Tap::MissionHud) => {
+                ui.mission_view = ui.mission_view.pressed(game.hunt.mission_hud_shown());
+            }
+            Some(Tap::MissionBack) => ui.mission_view = ui.mission_view.back(),
             Some(Tap::ModeSwitch) => pad.switch_mode = true,
             Some(Tap::AmmoSwitch) => {
                 if let Some(m) = game.hunt.swap_ammo() {

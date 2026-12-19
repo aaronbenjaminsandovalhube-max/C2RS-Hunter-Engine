@@ -1,6 +1,7 @@
 //! The Wii U benchmark's hunts: the console's own `bench_scene.rs` run on
 //! the host over the original game. Each scene must end in the state the
 //! 3DS benchmark records, so results compare across the two consoles.
+#![allow(dead_code)] // included console sources: some items are read only by the console build
 #![allow(clippy::expect_used)]
 
 extern crate alloc;

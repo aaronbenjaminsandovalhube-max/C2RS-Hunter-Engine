@@ -1,5 +1,7 @@
 #![cfg(feature = "portable-load")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)] // included console sources: some items are read only by the console build
+#![allow(clippy::chunks_exact_to_as_chunks)]
 //! The Wii U's hunts of the original game, loaded as the console loads them
 //! (`hunt_setup::load` through an install over C2_ORIGINAL_HUNTDAT's game
 //! folder).

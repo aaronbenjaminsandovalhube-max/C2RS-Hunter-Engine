@@ -3,6 +3,7 @@
 //! picks can need more than the atlas holds; such a hunt is refused instead
 //! of reaching the console's atlas, which stops the app. The console's own
 //! `install.rs` and `hunt_setup.rs` over synthetic games.
+#![allow(dead_code)] // included console sources: some items are read only by the console build
 #![allow(clippy::expect_used)]
 
 extern crate alloc;

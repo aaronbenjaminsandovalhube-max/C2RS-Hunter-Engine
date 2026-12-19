@@ -60,7 +60,7 @@ impl PickMask {
     }
 
     /// Settings-file form: the words, low first, joined by `:`.
-    pub fn to_text(&self) -> String {
+    pub fn to_text(self) -> String {
         let w: Vec<String> = self.0.iter().map(|w| format!("{w}")).collect();
         w.join(":")
     }

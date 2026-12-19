@@ -1,5 +1,7 @@
 #![cfg(feature = "portable-load")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)] // included console sources: some items are read only by the console build
+#![allow(clippy::chunks_exact_to_as_chunks)]
 //! The Wii U menu, drawn on the host. With C2_ORIGINAL_HUNTDAT set it reads
 //! the original menu pictures and texts; with C2_MENU_SHOTS=DIR it also
 //! writes every page as PNGs at the TV's and the GamePad's sizes, with

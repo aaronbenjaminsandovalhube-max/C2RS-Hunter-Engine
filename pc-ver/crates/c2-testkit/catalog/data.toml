@@ -251,3 +251,19 @@ env = { C2RS_APK = "{data:android_apk}", C2RS_OUT = "{run}/renamed.apk" }
 [test.requires]
 tools = ["cargo", "android-sdk"]
 data = ["android_apk"]
+
+[[test]]
+id = "data/multiplayer-hunter-model"
+name = "Multiplayer hunter model of the local game"
+description = "The game's own hunter model is accepted by the multiplayer rig."
+category = "content"
+adapter = "cargo"
+platforms = ["pc-linux", "pc-windows"]
+timeout_seconds = 1800
+[test.run]
+dir = "pc-ver"
+args = ["test", "--locked", "-p", "c2-multiplayer", "--lib", "the_installed_hunter_model_is_accepted", "--", "--ignored"]
+env = { C2_HUNTER_CAR = "{game:c2}/HUNTDAT/HUNTER1.CAR" }
+[test.requires]
+tools = ["cargo"]
+games = ["c2"]

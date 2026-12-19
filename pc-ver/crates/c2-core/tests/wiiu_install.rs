@@ -1,5 +1,7 @@
 #![cfg(feature = "portable-load")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)] // included console sources: some items are read only by the console build
+#![allow(clippy::chunks_exact_to_as_chunks)]
 //! The Wii U's installs (`c2-cook --target wiiu`), opened and hunted on the
 //! host as the console does: with C2_WIIU_INSTALLS set to install folders
 //! (separated by `:`), each one's menu lists, a hunt with every animal and

@@ -1,5 +1,7 @@
 #![cfg(feature = "portable-load")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)] // included console sources: some items are read only by the console build
+#![allow(clippy::chunks_exact_to_as_chunks)]
 //! The Wii U's end of a hunt on the host: the DHC OS screens
 //! (`debrief.rs`), the hunter's files and what stays the same with the look
 //! off. With C2_MENU_SHOTS=DIR each screen is also written as a PNG of the

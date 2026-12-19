@@ -3,6 +3,7 @@
 //! `_RES.TXT` only defines, so a hunt's k-th pick is `_RES.TXT`'s k-th
 //! weapon. The console's own `install.rs` and `hunt_setup.rs`, over
 //! synthetic games: a single folder, and the real combine and add-on merge.
+#![allow(dead_code)] // included console sources: some items are read only by the console build
 #![allow(clippy::expect_used)]
 
 extern crate alloc;

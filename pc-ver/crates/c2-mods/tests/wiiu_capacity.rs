@@ -17,6 +17,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 #[allow(dead_code)]
@@ -114,8 +116,8 @@ fn class(inst: &install::Install, name: &str) -> u64 {
 
 fn load(inst: &install::Install, animals: u64, weapons: u32) -> Result<Loaded, i32> {
     let choice = HuntChoice {
-        animals,
-        weapons,
+        animals: pick_mask::PickMask::from_u64(animals),
+        weapons: pick_mask::PickMask::from_u64(u64::from(weapons)),
         ambient: 1,
         ..Default::default()
     };
@@ -131,8 +133,8 @@ fn slots(l: &Loaded) -> usize {
 
 fn fits(inst: &install::Install, animals: u64, weapons: u32) -> usize {
     let choice = HuntChoice {
-        animals,
-        weapons,
+        animals: pick_mask::PickMask::from_u64(animals),
+        weapons: pick_mask::PickMask::from_u64(u64::from(weapons)),
         ambient: 1,
         ..Default::default()
     };
@@ -145,8 +147,8 @@ fn fits(inst: &install::Install, animals: u64, weapons: u32) -> usize {
 
 fn refused(inst: &install::Install, animals: u64, weapons: u32) {
     let choice = HuntChoice {
-        animals,
-        weapons,
+        animals: pick_mask::PickMask::from_u64(animals),
+        weapons: pick_mask::PickMask::from_u64(u64::from(weapons)),
         ambient: 1,
         ..Default::default()
     };

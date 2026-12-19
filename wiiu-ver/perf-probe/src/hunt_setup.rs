@@ -14,7 +14,8 @@ use c2_core::{
 };
 use c2_formats::{bits::Bits, car::Car, mee::Tables, sav::Save, tga::Picture};
 
-use crate::install::{HuntRules, Install, Role, Roam};
+use crate::install::{HuntRules, Install, Roam, Role};
+use crate::pick_mask::PickMask;
 
 pub const AMBIENT_POPULATION: usize = 18;
 pub const TARGET_POPULATION: usize = 48;
@@ -60,10 +61,10 @@ pub struct HuntChoice {
     pub area: u32,
     /// 0 dawn, 1 day, 2 night.
     pub time: u32,
-    /// Bit n: `Install::animals[n]`.
-    pub animals: u64,
+    /// Bit n: `Install::animals[n]` (up to `pick_mask::PICKS`).
+    pub animals: PickMask,
     /// Bit n: `_RES.TXT` weapon n.
-    pub weapons: u32,
+    pub weapons: PickMask,
     pub radar: u32,
     pub camo: u32,
     pub scent: u32,
@@ -118,35 +119,38 @@ macro_rules! abi_offsets {
         $(const _: () = assert!(core::mem::offset_of!(HuntChoice, $f) == $o);)*
     };
 }
-abi_offsets!(area = 0, time = 4, animals = 8,
-    weapons = 16,
-    radar = 20,
-    camo = 24,
-    scent = 28,
-    double_ammo = 32,
-    tranq = 36,
-    observer = 40,
-    run_pct = 44,
-    blood = 48,
-    death_anim = 52,
-    ambient = 56,
-    units_us = 60,
-    mode = 64,
-    survival = 68,
-    map_mobile = 72,
-    teleport = 76,
-    hints = 80,
-    all_huntable = 84,
-    secret_radar = 88,
-    dynamic_time = 92,
-    night_vision = 96,
-    flashlight = 100,
-    multi_ammo = 104,
-    half_tranq = 108,
-    free_observer = 112,
-    bounded_flee = 116,
+abi_offsets!(
+    area = 0,
+    time = 4,
+    animals = 8,
+    weapons = 72,
+    radar = 136,
+    camo = 140,
+    scent = 144,
+    double_ammo = 148,
+    tranq = 152,
+    observer = 156,
+    run_pct = 160,
+    blood = 164,
+    death_anim = 168,
+    ambient = 172,
+    units_us = 176,
+    mode = 180,
+    survival = 184,
+    map_mobile = 188,
+    teleport = 192,
+    hints = 196,
+    all_huntable = 200,
+    secret_radar = 204,
+    dynamic_time = 208,
+    night_vision = 212,
+    flashlight = 216,
+    multi_ammo = 220,
+    half_tranq = 224,
+    free_observer = 228,
+    bounded_flee = 232,
 );
-const _: () = assert!(core::mem::size_of::<HuntChoice>() == 120);
+const _: () = assert!(core::mem::size_of::<HuntChoice>() == 240);
 const _: () = assert!(core::mem::align_of::<HuntChoice>() == 8);
 pub const MODE_HUNT: u32 = 0;
 pub const MODE_SURVIVAL: u32 = 1;
@@ -160,8 +164,8 @@ impl Default for HuntChoice {
         Self {
             area: 0,
             time: 1,
-            animals: 1,
-            weapons: 1,
+            animals: PickMask::bit(0),
+            weapons: PickMask::bit(0),
             radar: 1,
             camo: 0,
             scent: 0,
@@ -271,9 +275,17 @@ fn picture(install: &Install, path: &str) -> Option<Picture> {
 
 /// The sound effects, in `c2_sound_clip`'s order.
 pub const FX_FILES: [&str; 11] = [
-    "STEPS/HWALK1.WAV", "STEPS/HWALK2.WAV", "STEPS/HWALK3.WAV",
-    "STEPS/FOOTW1.WAV", "STEPS/FOOTW2.WAV", "STEPS/FOOTW3.WAV",
-    "A_UNDERW.WAV", "HUM_DIE1.WAV", "HUM_DIE2.WAV", "HUM_DIE3.WAV", "HUM_DIE4.WAV",
+    "STEPS/HWALK1.WAV",
+    "STEPS/HWALK2.WAV",
+    "STEPS/HWALK3.WAV",
+    "STEPS/FOOTW1.WAV",
+    "STEPS/FOOTW2.WAV",
+    "STEPS/FOOTW3.WAV",
+    "A_UNDERW.WAV",
+    "HUM_DIE1.WAV",
+    "HUM_DIE2.WAV",
+    "HUM_DIE3.WAV",
+    "HUM_DIE4.WAV",
 ];
 
 /// The choice field a lock fixes (`None`: not a choice setting).
@@ -366,7 +378,7 @@ fn effective(install: &Install, choice: &HuntChoice) -> Result<HuntChoice, i32> 
     if choice.mode == MODE_SURVIVAL {
         fixed.area = install.survival_area().ok_or(-2)? as u32;
         let shotgun = install.survival_weapon().ok_or(-13)?;
-        fixed.weapons = 1 << shotgun;
+        fixed.weapons = PickMask::bit(shotgun);
         fixed.time = 1;
         fixed.observer = 0;
         fixed.tranq = 0;
@@ -399,14 +411,28 @@ struct Selection {
 /// `shown`: the characters a trophy room displays.
 fn select(install: &Install, choice: &HuntChoice, area_file: &str, shown: &[usize]) -> Selection {
     let trophy = choice.trophy();
-    let time = if trophy { c2_core::area::TimeOfDay::Day } else { choice.time_of_day() };
-    let (targets, roamers) = if trophy { (Bits::NONE, Vec::new()) } else { install.targets(if choice.mode == MODE_SURVIVAL { u64::MAX } else { choice.animals }) };
+    let time = if trophy {
+        c2_core::area::TimeOfDay::Day
+    } else {
+        choice.time_of_day()
+    };
+    let (targets, roamers) = if trophy {
+        (Bits::NONE, Vec::new())
+    } else {
+        install.targets(if choice.mode == MODE_SURVIVAL {
+            PickMask::ALL
+        } else {
+            choice.animals
+        })
+    };
     let rules = install.rules.hunt_with(area_file, time, targets, &roamers);
     let carried: Vec<usize> = if trophy || choice.observer() {
         Vec::new()
     } else {
         // Offered weapons only, whatever else the choice has set.
-        (0..install.weapons.len().min(rules.res.weapons.len())).filter(|&i| choice.weapons & (1 << i) != 0).collect()
+        (0..install.weapons.len().min(rules.res.weapons.len()))
+            .filter(|&i| choice.weapons.has(i))
+            .collect()
     };
     let keep = rules
         .roles
@@ -421,9 +447,20 @@ fn select(install: &Install, choice: &HuntChoice, area_file: &str, shown: &[usiz
         })
         .collect();
     let wants_muzzle = carried.iter().any(|&i| {
-        rules.res.weapons.get(i).is_some_and(|d| c2_core::game::WeaponInfo::from_def(d).mee.is_some_and(|m| m.muzz_flash))
+        rules.res.weapons.get(i).is_some_and(|d| {
+            c2_core::game::WeaponInfo::from_def(d)
+                .mee
+                .is_some_and(|m| m.muzz_flash)
+        })
     });
-    Selection { targets, roamers, rules, carried, keep, wants_muzzle }
+    Selection {
+        targets,
+        roamers,
+        rules,
+        carried,
+        keep,
+        wants_muzzle,
+    }
 }
 
 /// The actor atlas slots a hunt cannot do without: its weapons and their
@@ -440,7 +477,13 @@ fn slots_needed(install: &Install, s: &Selection) -> usize {
         .filter(|&(i, d)| {
             s.keep[i]
                 && s.rules.roles[i] != Role::Ambient
-                && install.vfs.resolve(&format!("HUNTDAT/{}", c2_core::dino::DinoInfo::from_def(d).file)).is_some()
+                && install
+                    .vfs
+                    .resolve(&format!(
+                        "HUNTDAT/{}",
+                        c2_core::dino::DinoInfo::from_def(d).file
+                    ))
+                    .is_some()
         })
         .count();
     s.carried.len() + usize::from(s.wants_muzzle) + characters
@@ -449,11 +492,15 @@ fn slots_needed(install: &Install, s: &Selection) -> usize {
 /// Whether the picks of `choice` need more models than one hunt holds: the
 /// menu refuses such a hunt before it loads (`load` does too).
 pub fn too_many_models(install: &Install, choice: &HuntChoice) -> bool {
-    let Ok(choice) = effective(install, choice) else { return false };
+    let Ok(choice) = effective(install, choice) else {
+        return false;
+    };
     if choice.trophy() {
         return false;
     }
-    let Some(area) = install.areas.get(choice.area as usize) else { return false };
+    let Some(area) = install.areas.get(choice.area as usize) else {
+        return false;
+    };
     slots_needed(install, &select(install, &choice, &area.file, &[])) > MODEL_SLOTS
 }
 
@@ -461,7 +508,12 @@ pub fn too_many_models(install: &Install, choice: &HuntChoice) -> bool {
 /// Errors: -1 no install, -2 area, -10 nothing to hunt, -11 no landing,
 /// -12 no room for an animal, -13 no weapon, -24 no affordable survival
 /// attacker, [`TOO_MANY_MODELS`].
-pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u32) -> Result<Loaded, i32> {
+pub fn load(
+    install: Option<&Install>,
+    choice: &HuntChoice,
+    room: &Save,
+    seed: u32,
+) -> Result<Loaded, i32> {
     let install = install.ok_or(-1)?;
     let choice = &effective(install, choice)?;
     let trophy = choice.trophy();
@@ -477,14 +529,27 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     let area_file = if trophy {
         String::from("TROPHY")
     } else {
-        install.areas.get(choice.area as usize).ok_or(-2)?.file.clone()
+        install
+            .areas
+            .get(choice.area as usize)
+            .ok_or(-2)?
+            .file
+            .clone()
     };
-    let time = if trophy { c2_core::area::TimeOfDay::Day } else { choice.time_of_day() };
+    let time = if trophy {
+        c2_core::area::TimeOfDay::Day
+    } else {
+        choice.time_of_day()
+    };
     let area = load::area(&install.vfs, &area_file, time).map_err(|_| -2)?;
     // What to load: the hunter, the picked animals, the ambient ones (if
     // on), or the trophies on display; at most the atlas's slots with the
     // weapons, ambient animals giving way first.
-    let shown: Vec<usize> = room.bodies.iter().filter_map(|b| usize::try_from(b.ctype).ok().filter(|&c| c != 0)).collect();
+    let shown: Vec<usize> = room
+        .bodies
+        .iter()
+        .filter_map(|b| usize::try_from(b.ctype).ok().filter(|&c| c != 0))
+        .collect();
     let selection = select(install, choice, &area_file, &shown);
     if selection.carried.is_empty() && !trophy && !choice.observer() {
         return Err(-13);
@@ -493,12 +558,21 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     if slots_needed(install, &selection) > MODEL_SLOTS {
         return Err(TOO_MANY_MODELS);
     }
-    let Selection { targets, roamers, rules, carried, mut keep, wants_muzzle } = selection;
+    let Selection {
+        targets,
+        roamers,
+        rules,
+        carried,
+        mut keep,
+        wants_muzzle,
+    } = selection;
     // Roaming add-ons not picked whose tables put them on this map come
     // too (after the picks, before ambient animals, if there's room).
     let natives: Vec<usize> = match &rules.tables {
         Some(t) if !trophy && choice.mode == MODE_HUNT => (0..rules.roles.len())
-            .filter(|&i| rules.roles[i] == Role::Roamer && t.characters.get(i).is_some_and(|c| c.spawns()))
+            .filter(|&i| {
+                rules.roles[i] == Role::Roamer && t.characters.get(i).is_some_and(|c| c.spawns())
+            })
             .collect(),
         _ => Vec::new(),
     };
@@ -512,9 +586,17 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     // roamers and ambient animals, while model slots last.
     let hunting = !trophy && choice.mode == MODE_HUNT;
     if hunting {
-        let names: Vec<String> = rules.res.characters.iter().map(|d| c2_core::dino::DinoInfo::from_def(d).name).collect();
+        let names: Vec<String> = rules
+            .res
+            .characters
+            .iter()
+            .map(|d| c2_core::dino::DinoInfo::from_def(d).name)
+            .collect();
         for s in install.inst.secrets_on(&area_file) {
-            let Some(i) = c2_core::game::index_named(names.iter().map(String::as_str), &s.name) else { continue };
+            let Some(i) = c2_core::game::index_named(names.iter().map(String::as_str), &s.name)
+            else {
+                continue;
+            };
             if !keep[i] && budget > 0 {
                 keep[i] = true;
                 budget -= 1;
@@ -536,10 +618,18 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
             }
         }
     }
-    if !trophy && !rules.roles.iter().enumerate().any(|(i, r)| keep[i] && matches!(r, Role::Slot(_))) {
+    if !trophy
+        && !rules
+            .roles
+            .iter()
+            .enumerate()
+            .any(|(i, r)| keep[i] && matches!(r, Role::Slot(_)))
+    {
         return Err(-10);
     }
-    let (mut species, cars) = load::species_with(&install.vfs, &rules.res, &|i| keep.get(i).copied().unwrap_or(false));
+    let (mut species, cars) = load::species_with(&install.vfs, &rules.res, &|i| {
+        keep.get(i).copied().unwrap_or(false)
+    });
     if let Some(t) = &rules.tables {
         c2_core::mee::tune(&mut species, t);
     }
@@ -547,7 +637,9 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
     // picks a character left unloaded.
     if let Some(reg) = &registry {
         c2_core::dino::registry::apply(&mut species, reg, c2_formats::mee::area_of(&area_file));
-        c2_core::dino::registry::keep_loaded(&mut species, |i| cars.get(i).is_some_and(Option::is_some));
+        c2_core::dino::registry::keep_loaded(&mut species, |i| {
+            cars.get(i).is_some_and(Option::is_some)
+        });
     }
     c2_core::game::price_species(&mut species, &install.rules.menu);
     let weapons = load::weapons_with(&install.vfs, &rules.res, &|i| carried.contains(&i));
@@ -563,17 +655,38 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
         anims.push(w.anims);
         weapon_cars.push(car);
         weapon_ids.push(i);
-        weapon_icons.push(picture(install, &format!("HUNTDAT/MENU/PICS/WEAPON{}.TGA", i + 1)));
+        weapon_icons.push(picture(
+            install,
+            &format!("HUNTDAT/MENU/PICS/WEAPON{}.TGA", i + 1),
+        ));
         weapon_names.push(install.weapons.get(i).cloned().unwrap_or_default());
     }
     if infos.is_empty() && !carried.is_empty() {
         return Err(-13);
     }
     let muzzle = (wants_muzzle && !weapon_cars.is_empty())
-        .then(|| install.vfs.read("HUNTDAT/MUZZ4.CAR").ok().and_then(|d| c2_formats::car::parse(&d).ok()))
+        .then(|| {
+            install
+                .vfs
+                .read("HUNTDAT/MUZZ4.CAR")
+                .ok()
+                .and_then(|d| c2_formats::car::parse(&d).ok())
+        })
         .flatten()
         .filter(|c| !c.animations.is_empty());
-    let mut hunt = new_hunt(&area, species, infos, anims, choice, rules.tables.as_ref(), targets, &roamers, room, seed, survival_budget(install))?;
+    let mut hunt = new_hunt(
+        &area,
+        species,
+        infos,
+        anims,
+        choice,
+        rules.tables.as_ref(),
+        targets,
+        &roamers,
+        room,
+        seed,
+        survival_budget(install),
+    )?;
     // The flash lasts its model's animation.
     if let Some(a) = muzzle.as_ref().and_then(|c| c.animations.first()) {
         hunt.weapons.muzzle_ms = c2_core::model::car_anim_duration_ms(a).max(1) as i32;
@@ -598,25 +711,49 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
         hunt.effects.snow = Some(c2_core::effects::Snowfall::new(s, SNOW_MAX));
     }
     // Snow by the area's `.c2map` (Ice Age's areas beside C2's).
-    if hunt.effects.snow.is_none() && !trophy && install.info.snow.iter().any(|s| s.eq_ignore_ascii_case(&area_file)) {
-        hunt.effects.snow = Some(c2_core::effects::Snowfall::new(c2_formats::mee::Snow::ICE_AGE, SNOW_MAX));
+    if hunt.effects.snow.is_none()
+        && !trophy
+        && install
+            .info
+            .snow
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(&area_file))
+    {
+        hunt.effects.snow = Some(c2_core::effects::Snowfall::new(
+            c2_formats::mee::Snow::ICE_AGE,
+            SNOW_MAX,
+        ));
     }
     // Calls: the picked menu slots (roamers have none), each with its
     // answers and icon (the animal's menu picture if the call has none).
     let mut calls = Vec::new();
     for (i, r) in rules.roles.iter().enumerate() {
         let Role::Slot(k) = *r else { continue };
-        if !keep[i] || k >= crate::install::ROAM_SLOT0 || calls.iter().any(|c: &Call| c.id == 10 + k as i32) {
+        if !keep[i]
+            || k >= crate::install::ROAM_SLOT0
+            || calls.iter().any(|c: &Call| c.id == 10 + k as i32)
+        {
             continue;
         }
         let n = k + 1;
-        let sounds = ['A', 'B', 'C'].map(|v| pcm(install, &format!("HUNTDAT/SOUNDFX/CALLS/CALL{n}_{v}.WAV")));
+        let sounds = ['A', 'B', 'C']
+            .map(|v| pcm(install, &format!("HUNTDAT/SOUNDFX/CALLS/CALL{n}_{v}.WAV")));
         if sounds.iter().all(Vec::is_empty) {
             continue;
         }
-        let icon = picture(install, &format!("HUNTDAT/MENU/PICS/CALL{n}.TGA")).or_else(|| picture(install, &format!("HUNTDAT/MENU/PICS/DINO{n}.TGA")));
-        let name = hunt.herd.species.get(i).map_or_else(String::new, |s| s.info.name.clone());
-        calls.push(Call { id: 10 + k as i32, sounds, icon, name });
+        let icon = picture(install, &format!("HUNTDAT/MENU/PICS/CALL{n}.TGA"))
+            .or_else(|| picture(install, &format!("HUNTDAT/MENU/PICS/DINO{n}.TGA")));
+        let name = hunt
+            .herd
+            .species
+            .get(i)
+            .map_or_else(String::new, |s| s.info.name.clone());
+        calls.push(Call {
+            id: 10 + k as i32,
+            sounds,
+            icon,
+            name,
+        });
     }
     calls.sort_by_key(|c| c.id);
     // Start on a call that sounds.
@@ -625,15 +762,41 @@ pub fn load(install: Option<&Install>, choice: &HuntChoice, room: &Save, seed: u
             hunt.target_call = c.id;
         }
     }
-    let fx = FX_FILES.iter().map(|f| pcm(install, &format!("HUNTDAT/SOUNDFX/{f}"))).collect();
-    Ok(Loaded { area, hunt, cars, weapon_cars, weapon_ids, weapon_icons, weapon_names, muzzle, calls, fx, tables: rules.tables, targets, roamers })
+    let fx = FX_FILES
+        .iter()
+        .map(|f| pcm(install, &format!("HUNTDAT/SOUNDFX/{f}")))
+        .collect();
+    Ok(Loaded {
+        area,
+        hunt,
+        cars,
+        weapon_cars,
+        weapon_ids,
+        weapon_icons,
+        weapon_names,
+        muzzle,
+        calls,
+        fx,
+        tables: rules.tables,
+        targets,
+        roamers,
+    })
 }
 
 /// A new hunt like `previous` (same animals, weapons and options) with the
 /// trophies of `room` (the saved ones: a hunt that ended in death keeps
 /// none of its own).
 #[allow(clippy::too_many_arguments)]
-pub fn restart(area: &Area, previous: &Hunt, choice: &HuntChoice, tables: Option<&Tables>, targets: Bits, roamers: &[Roam], room: &Save, seed: u32) -> Result<Hunt, i32> {
+pub fn restart(
+    area: &Area,
+    previous: &Hunt,
+    choice: &HuntChoice,
+    tables: Option<&Tables>,
+    targets: Bits,
+    roamers: &[Roam],
+    room: &Save,
+    seed: u32,
+) -> Result<Hunt, i32> {
     let mut hunt = new_hunt(
         area,
         previous.herd.species.clone(),
@@ -645,7 +808,10 @@ pub fn restart(area: &Area, previous: &Hunt, choice: &HuntChoice, tables: Option
         roamers,
         room,
         seed,
-        previous.survival.as_ref().map_or(0, |s| s.opts.starting_budget),
+        previous
+            .survival
+            .as_ref()
+            .map_or(0, |s| s.opts.starting_budget),
     )?;
     hunt.area_no = previous.area_no;
     hunt.target_call = previous.target_call;
@@ -668,10 +834,24 @@ fn new_hunt(
 ) -> Result<Hunt, i32> {
     let trophy = choice.trophy();
     let mut rng = MsRand::new(seed);
-    let player = if trophy { Player::new(area, tables.and_then(|t| t.trophy_start).or(area.trophy_start).unwrap_or(TROPHY_DOOR)) } else { Player::new(area, *area.landings.first().ok_or(-11)?) };
+    let player = if trophy {
+        Player::new(
+            area,
+            tables
+                .and_then(|t| t.trophy_start)
+                .or(area.trophy_start)
+                .unwrap_or(TROPHY_DOOR),
+        )
+    } else {
+        Player::new(area, *area.landings.first().ok_or(-11)?)
+    };
     // Registry skin draws: from the hunt's seed, apart from the main
     // sequence (docs/SPECIES-VARIANTS.md D44).
-    let mut herd = Herd { species, skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)), ..Default::default() };
+    let mut herd = Herd {
+        species,
+        skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)),
+        ..Default::default()
+    };
     if let Some(t) = tables {
         herd.trophy_spots = t.trophies.clone();
     }
@@ -683,10 +863,20 @@ fn new_hunt(
         place(area, &mut herd, &player, targets, &mut rng)?;
     }
     let present = (0..info.len()).fold(Bits::NONE, |bits, i| bits | Bits::bit(i));
-    let weapons = Weapons::new(info, anim_ms, if trophy { Bits::NONE } else { present }, choice.double_ammo != 0);
+    let weapons = Weapons::new(
+        info,
+        anim_ms,
+        if trophy { Bits::NONE } else { present },
+        choice.double_ammo != 0,
+    );
     let observer = choice.observer();
     let opts = if trophy {
-        HuntOptions { trophy: true, view_r: 60, blood: choice.blood != 0, ..Default::default() }
+        HuntOptions {
+            trophy: true,
+            view_r: 60,
+            blood: choice.blood != 0,
+            ..Default::default()
+        }
     } else {
         HuntOptions {
             targets,
@@ -710,11 +900,16 @@ fn new_hunt(
         }
     };
     let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room.clone());
-    hunt.effects.snow = tables.and_then(|t| t.snow).filter(|_| !trophy).map(|s| c2_core::effects::Snowfall::new(s, SNOW_MAX));
+    hunt.effects.snow = tables
+        .and_then(|t| t.snow)
+        .filter(|_| !trophy)
+        .map(|s| c2_core::effects::Snowfall::new(s, SNOW_MAX));
     if let Some(kind) = choice.survival_kind() {
         let mut opts = SurvivalOptions::pick(&hunt, kind, SURVIVAL_MAX);
         opts.starting_budget = survival_budget;
-        if !opts.budget_ready() { return Err(-24); }
+        if !opts.budget_ready() {
+            return Err(-24);
+        }
         hunt.start_survival(area, opts);
     }
     Ok(hunt)
@@ -724,22 +919,41 @@ fn new_hunt(
 /// (the loaded ambient kinds in turn) and 48 of the picked animals, by
 /// bounded rejection sampling over the walkable map with the shared slope,
 /// water and object rules; none close to the hunter.
-fn place(area: &Area, herd: &mut Herd, player: &Player, targets: Bits, rng: &mut MsRand) -> Result<(), i32> {
+fn place(
+    area: &Area,
+    herd: &mut Herd,
+    player: &Player,
+    targets: Bits,
+    rng: &mut MsRand,
+) -> Result<(), i32> {
     let loaded = |s: &Species| !s.ani_time.is_empty() && s.info.ai > 0;
-    let ambient: Vec<usize> = (0..herd.species.len()).filter(|&i| loaded(&herd.species[i]) && herd.species[i].info.ai < 10).collect();
+    let ambient: Vec<usize> = (0..herd.species.len())
+        .filter(|&i| loaded(&herd.species[i]) && herd.species[i].info.ai < 10)
+        .collect();
     let hunted: Vec<usize> = (0..herd.species.len())
-        .filter(|&i| loaded(&herd.species[i]) && herd.species[i].info.ai >= 10 && targets.has(herd.species[i].info.ai as usize))
+        .filter(|&i| {
+            loaded(&herd.species[i])
+                && herd.species[i].info.ai >= 10
+                && targets.has(herd.species[i].info.ai as usize)
+        })
         .collect();
     if hunted.is_empty() {
         return Err(-10);
     }
     let first_target = rng.r_rand(hunted.len() as i32 - 1) as usize;
-    let first_slot = if ambient.is_empty() { AMBIENT_POPULATION } else { 0 };
+    let first_slot = if ambient.is_empty() {
+        AMBIENT_POPULATION
+    } else {
+        0
+    };
     for slot in first_slot..AMBIENT_POPULATION + TARGET_POPULATION {
         let (id, clearance) = if slot < AMBIENT_POPULATION {
             (ambient[slot % ambient.len()], 2048.0)
         } else {
-            (hunted[(slot - AMBIENT_POPULATION + first_target) % hunted.len()], 10240.0)
+            (
+                hunted[(slot - AMBIENT_POPULATION + first_target) % hunted.len()],
+                10240.0,
+            )
         };
         let mut found = None;
         for _ in 0..16384 {
@@ -766,7 +980,14 @@ fn place(area: &Area, herd: &mut Herd, player: &Player, targets: Bits, rng: &mut
         }
         let pos = found.ok_or(-12)?;
         let alpha = rng.rand() as f32 / 32768.0 * core::f32::consts::TAU;
-        let mut ch = Character { ctype: id, pos, alpha, tgx: pos[0], tgz: pos[2], ..Default::default() };
+        let mut ch = Character {
+            ctype: id,
+            pos,
+            alpha,
+            tgx: pos[0],
+            tgz: pos[2],
+            ..Default::default()
+        };
         ch.reset(&herd.species[id], rng, 128);
         if matches!(ch.ai, 3 | 4) {
             ch.pos[1] += 2048.0;

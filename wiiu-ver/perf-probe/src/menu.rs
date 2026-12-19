@@ -7,6 +7,7 @@
 use crate::dhc_look::Theme;
 use crate::hunt_setup::{HuntChoice, MODE_HUNT, MODE_SURVIVAL, MODE_TROPHY};
 use crate::install::{Install, Pick};
+use crate::pick_mask::{PickMask, PICKS};
 use c2_core::record::{Mode, Record};
 use c2_formats::sav::{self, Save};
 use crate::ui::{in_hex, measure, rect, Canvas, Clip, Font, Image, Rect, Rgba, TileCache, HEIGHT, WIDTH};
@@ -499,26 +500,27 @@ impl Menu {
             .map_or("", |a| a.name.as_str())
     }
     /// The animals that come for the hunter (a survival's waves), by bit.
-    fn dangerous(&self) -> u64 {
-        self.install.as_ref().map_or(0, |i| {
-            i.animals.iter().enumerate().filter(|(_, a)| a.dangerous).fold(0, |m, (k, _)| m | 1 << k)
+    fn dangerous(&self) -> PickMask {
+        self.install.as_ref().map_or(PickMask::NONE, |i| {
+            let mut m = PickMask::NONE;
+            i.animals.iter().enumerate().filter(|(_, a)| a.dangerous).for_each(|(k, _)| m.set(k, true));
+            m
         })
     }
 
     /// Keep the picks within the game's lists.
     fn clamp_choice(&mut self) {
         let (areas, animals, weapons) = (self.area_count(), self.animal_count(), self.weapon_count());
-        let mask = |n: usize| if n >= 64 { u64::MAX } else { (1u64 << n) - 1 };
         let c = &mut self.choice;
         if !self.install.as_ref().is_some_and(|n| n.classic_survival) { c.survival = 1; }
         c.area = c.area.min(areas.saturating_sub(1) as u32);
-        c.animals &= mask(animals);
-        c.weapons &= mask(weapons) as u32;
+        c.animals = c.animals.and(PickMask::first(animals));
+        c.weapons = c.weapons.and(PickMask::first(weapons));
         // What the area hides goes; with no weapon left, the first it lists.
         self.drop_hidden_picks();
-        if self.choice.weapons == 0 {
+        if self.choice.weapons.is_empty() {
             if let Some(&w) = self.rows(2).first() {
-                self.choice.weapons = 1 << w;
+                self.choice.weapons = PickMask::bit(w);
             }
         }
         let c = &mut self.choice;
@@ -669,7 +671,7 @@ impl Menu {
         };
         format!(
             "area={}\ntime={}\nanimals={}\nweapons={}\nradar={}\ncamo={}\nscent={}\ndouble_ammo={}\ntranq={}\nobserver={}\nrun_pct={}\nblood={}\ndeath_anim={}\nambient={}\nunits_us={}\nsurvival={}\nmap_mobile={}\nteleport={}\nhints={}\nall_huntable={}\nsecret_radar={}\ndynamic_time={}\nnight_vision={}\nflashlight={}\nmulti_ammo={}\nhalf_tranq={}\nadvanced_observer={}\nbounded_flee={}\ndhc_terminal={}\ndhc_theme={}\nlogging={}\nshadows={}\n",
-            c.area, c.time, c.animals, c.weapons, c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
+            c.area, c.time, c.animals.to_text(), c.weapons.to_text(), c.radar, c.camo, c.scent, c.double_ammo, c.tranq,
             c.observer, c.run_pct, c.blood, c.death_anim, c.ambient, c.units_us, c.survival, c.map_mobile, c.teleport, c.hints, c.all_huntable, c.secret_radar, c.dynamic_time, c.night_vision, c.flashlight, c.multi_ammo, c.half_tranq, c.free_observer, c.bounded_flee, self.dhc_terminal as u32, self.dhc_theme as u32, self.logging as u32, self.shadows as u32
         )
     }
@@ -701,8 +703,14 @@ impl Menu {
                 continue;
             }
             if k.trim() == "animals" {
-                if let Ok(v) = v.trim().parse::<u64>() {
+                if let Some(v) = PickMask::from_text(v) {
                     c.animals = v;
+                }
+                continue;
+            }
+            if k.trim() == "weapons" {
+                if let Some(v) = PickMask::from_text(v) {
+                    c.weapons = v;
                 }
                 continue;
             }
@@ -710,7 +718,6 @@ impl Menu {
             let field = match k.trim() {
                 "area" => &mut c.area,
                 "time" => &mut c.time,
-                "weapons" => &mut c.weapons,
                 "radar" => &mut c.radar,
                 "camo" => &mut c.camo,
                 "scent" => &mut c.scent,
@@ -1146,8 +1153,8 @@ impl Menu {
             Page::Title => Id::Play,
             Page::Area => Id::Area(self.choice.area as usize),
             Page::Animals if self.survival() => Id::SurvivalKind(self.choice.survival as usize),
-            Page::Animals => self.first_row(1, self.choice.animals).map_or(Id::Next, Id::Animal),
-            Page::Gear => self.first_row(2, self.choice.weapons.into()).map_or(Id::Equip(0), Id::Weapon),
+            Page::Animals => self.first_row(1, &self.choice.animals).map_or(Id::Next, Id::Animal),
+            Page::Gear => self.first_row(2, &self.choice.weapons).map_or(Id::Equip(0), Id::Weapon),
             Page::Settings => Id::RunSpeed,
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
@@ -1158,9 +1165,9 @@ impl Menu {
 
     /// The row list `kind` opens on: the first picked (bits of `picked`),
     /// else its first (none: it lists nothing).
-    fn first_row(&self, kind: usize, picked: u64) -> Option<usize> {
+    fn first_row(&self, kind: usize, picked: &PickMask) -> Option<usize> {
         let shown = self.rows(kind);
-        shown.iter().copied().find(|&i| picked & (1 << i) != 0).or_else(|| shown.first().copied())
+        shown.iter().copied().find(|&i| picked.has(i)).or_else(|| shown.first().copied())
     }
 
     fn back(&mut self) {
@@ -1200,18 +1207,18 @@ impl Menu {
         } else if c.dynamic_time != 0 && c.observer == 0 && (c.night_vision * 150 + c.flashlight * 15) as i32 > self.room.score {
             Some("Not enough points for night equipment")
         } else if self.survival() {
-            if self.dangerous() == 0 {
+            if self.dangerous().is_empty() {
                 Some("No dangerous animals available for survival")
-            } else if c.weapons == 0 {
+            } else if c.weapons.is_empty() {
                 Some("Pick a weapon")
             } else {
                 None
             }
-        } else if c.animals == 0 {
+        } else if c.animals.is_empty() {
             Some("Pick at least one animal to hunt")
         } else if self.island_forbids() {
             Some("Not allowed on this island")
-        } else if c.weapons == 0 && c.observer == 0 {
+        } else if c.weapons.is_empty() && c.observer == 0 {
             Some("Pick a weapon, or Observer mode")
         } else {
             None
@@ -1247,8 +1254,8 @@ impl Menu {
     fn picked(&self, id: Id) -> bool {
         let c = &self.choice;
         match id {
-            Id::Animal(i) => i < 64 && c.animals & (1 << i) != 0,
-            Id::Weapon(i) => i < 32 && c.weapons & (1 << i) != 0,
+            Id::Animal(i) => c.animals.has(i),
+            Id::Weapon(i) => c.weapons.has(i),
             Id::Equip(i) => [c.camo, c.radar, c.scent, c.double_ammo, c.night_vision, c.flashlight].get(i).is_some_and(|&v| v != 0),
             _ => false,
         }
@@ -1261,8 +1268,8 @@ impl Menu {
 
     /// The items picked, as `Id`s (the tranquilizer and observer aside).
     fn picked_ids(&self) -> Vec<Id> {
-        let animals = (0..self.animal_count().min(64)).map(Id::Animal);
-        let weapons = (0..self.weapon_count().min(32)).map(Id::Weapon);
+        let animals = (0..self.animal_count().min(PICKS)).map(Id::Animal);
+        let weapons = (0..self.weapon_count().min(PICKS)).map(Id::Weapon);
         animals.chain(weapons).chain((0..EQUIPMENT_NAMES.len()).map(Id::Equip)).filter(|&id| self.picked(id)).collect()
     }
 
@@ -1288,8 +1295,8 @@ impl Menu {
             }
             let c = &mut self.choice;
             match id {
-                Id::Animal(i) => c.animals &= !(1 << i),
-                Id::Weapon(i) => c.weapons &= !(1 << i),
+                Id::Animal(i) => c.animals.set(i, false),
+                Id::Weapon(i) => c.weapons.set(i, false),
                 Id::Equip(i) => {
                     if let Some(v) = [&mut c.camo, &mut c.radar, &mut c.scent, &mut c.double_ammo, &mut c.night_vision, &mut c.flashlight].into_iter().nth(i) {
                         *v = 0;
@@ -1309,7 +1316,7 @@ impl Menu {
         match self.problem() {
             Some(m) => {
                 self.message = Some(m);
-                if self.choice.animals == 0 || self.survival() && self.choice.animals & self.dangerous() == 0 {
+                if self.choice.animals.is_empty() || self.survival() && self.choice.animals.and(self.dangerous()).is_empty() {
                     self.go(Page::Animals);
                 }
             }
@@ -1366,7 +1373,7 @@ impl Menu {
                 match (area, shotgun) {
                     (Some(area), Some(shotgun)) => {
                         c.area = area as u32;
-                        c.weapons = 1 << shotgun;
+                        c.weapons = PickMask::bit(shotgun);
                         c.time = 1;
                         c.observer = 0;
                         c.tranq = 0;
@@ -1389,8 +1396,8 @@ impl Menu {
                 self.prune_island();
             }
             Id::Time(i) => c.time = i as u32,
-            Id::Animal(i) => c.animals ^= 1 << i,
-            Id::Weapon(i) => c.weapons ^= 1 << i,
+            Id::Animal(i) => c.animals.toggle(i),
+            Id::Weapon(i) => c.weapons.toggle(i),
             Id::Equip(0) => c.camo ^= 1,
             Id::Equip(1) => c.radar ^= 1,
             Id::Equip(2) => c.scent ^= 1,
@@ -1414,8 +1421,8 @@ impl Menu {
             Id::Back => self.back(),
             Id::Next => match self.page {
                 Page::Area => self.go(Page::Animals),
-                Page::Animals if c.mode == MODE_SURVIVAL && dangerous == 0 => self.message = Some("No dangerous animals available for survival"),
-                Page::Animals if c.mode != MODE_SURVIVAL && c.animals == 0 => self.message = Some("Pick at least one animal to hunt"),
+                Page::Animals if c.mode == MODE_SURVIVAL && dangerous.is_empty() => self.message = Some("No dangerous animals available for survival"),
+                Page::Animals if c.mode != MODE_SURVIVAL && c.animals.is_empty() => self.message = Some("Pick at least one animal to hunt"),
                 Page::Animals => self.go(Page::Gear),
                 _ => self.try_hunt(),
             },
@@ -1701,11 +1708,11 @@ impl Menu {
             let enabled = self.enabled(id);
             match id {
                 Id::Area(i) if term => self.list_row(c, r, self.area_name(i), Mark::Radio, ch.area == i as u32, focused, true),
-                Id::Animal(i) if term => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals & (1 << i) != 0 && enabled, focused, enabled),
-                Id::Weapon(i) if term => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons & (1 << i) != 0, focused, enabled),
+                Id::Animal(i) if term => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals.has(i) && enabled, focused, enabled),
+                Id::Weapon(i) if term => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons.has(i), focused, enabled),
                 Id::Area(i) => self.hex_item(c, r, self.bases.pic_area + i, self.area_name(i), ch.area == i as u32, focused, true),
-                Id::Animal(i) => self.hex_item(c, r, self.bases.pic_dino + i, self.animal_name(i), ch.animals & (1 << i) != 0 && enabled, focused, enabled),
-                Id::Weapon(i) => self.hex_item(c, r, self.bases.pic_weapon + i, self.weapon_name(i), ch.weapons & (1 << i) != 0, focused, enabled),
+                Id::Animal(i) => self.hex_item(c, r, self.bases.pic_dino + i, self.animal_name(i), ch.animals.has(i) && enabled, focused, enabled),
+                Id::Weapon(i) => self.hex_item(c, r, self.bases.pic_weapon + i, self.weapon_name(i), ch.weapons.has(i), focused, enabled),
                 // Observer mode carries no weapons or gear but the radar.
                 Id::Equip(i) => {
                     let on = [ch.camo, ch.radar, ch.scent, ch.double_ammo, ch.night_vision, ch.flashlight][i] != 0;
@@ -1751,8 +1758,8 @@ impl Menu {
         match self.message {
             Some(m) => c.text_centered(&self.font, mid, size + 2.0, t.red, m),
             None => {
-                let animals = if survival { (ch.animals & self.dangerous()).count_ones() } else { ch.animals.count_ones() };
-                let weapons = if observer { String::from("observer") } else { format!("{} weapon{}", ch.weapons.count_ones(), if ch.weapons.count_ones() == 1 { "" } else { "s" }) };
+                let animals = if survival { ch.animals.and(self.dangerous()).count() } else { ch.animals.count() };
+                let weapons = if observer { String::from("observer") } else { format!("{} weapon{}", ch.weapons.count(), if ch.weapons.count() == 1 { "" } else { "s" }) };
                 let s = if survival {
                     String::from("Mount Ravan ravine - daylight - shotgun only")
                 } else {

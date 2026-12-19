@@ -15,6 +15,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/hunt_setup.rs"]
 mod hunt_setup;
 #[allow(dead_code)]
@@ -178,7 +180,7 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
     m.input(A);
     // Right steps to the next (half a row lower) column; Down lands on the
     // hexagon directly below.
-    assert_eq!(m.choice.animals, 0b100_0011);
+    assert_eq!(m.choice.animals, pick_mask::PickMask::from_u64(0b100_0011));
     shot(&m, "3-animals");
     m.input(R);
     assert_eq!(m.page, Page::Gear);
@@ -190,12 +192,12 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
     m.focus = Id::Observer;
     shot(&m, "5-observer");
     m.choice.observer = 0;
-    m.choice.animals = 0;
+    m.choice.animals = pick_mask::PickMask::from_u64(0);
     m.input(PLUS);
     assert_eq!(m.action, Action::None);
     assert_eq!(m.page, Page::Animals);
     shot(&m, "6-warning");
-    m.choice.animals = 1;
+    m.choice.animals = pick_mask::PickMask::from_u64(1);
     m.input(PLUS);
     assert_eq!(m.action, Action::Hunt);
     assert!(m.loading);
@@ -244,13 +246,13 @@ fn every_page_draws_and_the_setup_reaches_a_hunt() {
         .any(|(id, _)| matches!(id, Id::Animal(_) | Id::Next | Id::Weapon(_))));
     assert!(m.items().iter().any(|(id, _)| *id == Id::SurvivalKind(0)));
     assert!(m.items().iter().any(|(id, _)| *id == Id::SurvivalKind(1)));
-    m.choice.animals = 0;
+    m.choice.animals = pick_mask::PickMask::from_u64(0);
     m.focus = Id::SurvivalKind(1);
     m.input(A);
     assert_eq!(m.choice.survival, 1);
-    assert_eq!(m.choice.weapons.count_ones(), 1);
+    assert_eq!(m.choice.weapons.count(), 1);
     assert_eq!(
-        m.weapon_name(m.choice.weapons.trailing_zeros() as usize),
+        m.weapon_name((0..).find(|&i| m.choice.weapons.has(i)).unwrap()),
         "Shotgun"
     );
     assert_eq!(m.choice.observer, 0);
@@ -306,8 +308,8 @@ fn touches_pick_hexagons_and_settings_survive_a_save() {
     assert_eq!(m.choice.area, 4);
     m.choice = hunt_setup::HuntChoice {
         time: 2,
-        animals: 0x1ff,
-        weapons: 0b110,
+        animals: pick_mask::PickMask::from_u64(0x1ff),
+        weapons: pick_mask::PickMask::from_u64(0b110),
         camo: 1,
         run_pct: 70,
         units_us: 1,
@@ -329,7 +331,7 @@ fn touches_pick_hexagons_and_settings_survive_a_save() {
             n.choice.animals,
             n.choice.camo
         ),
-        (50, 2, 0x1ff, 1)
+        (50, 2, pick_mask::PickMask::from_u64(0x1ff), 1)
     );
 }
 
@@ -498,7 +500,7 @@ fn hunt_overlay_shows_the_kill() {
         let inst = m.install.as_ref().unwrap();
         let choice = hunt_setup::HuntChoice {
             animals: wiiu_common::slots(inst, 0b1000),
-            weapons: 0b10000,
+            weapons: pick_mask::PickMask::from_u64(0b10000),
             tranq,
             radar: 1,
             ..Default::default()
@@ -751,9 +753,9 @@ fn saved_picks_never_reach_a_weapon_the_menu_does_not_list() {
     assert_eq!(m.weapon_name(2), "");
     // Only the unlisted one saved: the first weapon instead.
     m.load_settings("weapons=4\n");
-    assert_eq!(m.choice.weapons, 1);
+    assert_eq!(m.choice.weapons, pick_mask::PickMask::from_u64(1));
     m.load_settings("weapons=7\n");
-    assert_eq!(m.choice.weapons, 3);
+    assert_eq!(m.choice.weapons, pick_mask::PickMask::from_u64(3));
 }
 
 /// Picks that need more models than the actor atlas holds are refused on the
@@ -792,19 +794,20 @@ fn a_pick_too_big_for_a_hunt_is_refused_on_the_menu() {
     };
     let inst = install::Install::open(vfs, info).expect("rules");
     let bit = |name: &str| {
-        1u64 << inst
-            .animals
-            .iter()
-            .position(|a| a.name == name)
-            .expect("class")
+        pick_mask::PickMask::bit(
+            inst.animals
+                .iter()
+                .position(|a| a.name == name)
+                .expect("class"),
+        )
     };
     let (few, many) = (bit("Few"), bit("Many"));
     let mut m = Menu::new(font());
     m.set_install(inst);
     m.input(A);
     assert_eq!(m.page, Page::Area);
-    m.choice.weapons = 1;
-    m.choice.animals = few | many;
+    m.choice.weapons = pick_mask::PickMask::from_u64(1);
+    m.choice.animals = pick_mask::PickMask(core::array::from_fn(|w| few.0[w] | many.0[w]));
     m.input(PLUS);
     assert_eq!(m.action, Action::None);
     assert_eq!(m.page, Page::Animals);
@@ -833,9 +836,14 @@ fn c_hunt_choice_layout() -> (Vec<(String, usize)>, usize) {
             (4, decl.strip_prefix("uint32_t").expect("u32 or u64 field"))
         };
         for name in names.split(',') {
+            // `name[N]` is an array of N elements.
+            let (name, count) = match name.trim().split_once('[') {
+                Some((n, c)) => (n, c.trim_end_matches(']').parse().expect("array length")),
+                None => (name.trim(), 1),
+            };
             off = off.next_multiple_of(size);
-            fields.push((name.trim().to_string(), off));
-            off += size;
+            fields.push((name.to_string(), off));
+            off += size * count;
         }
     }
     (fields, off.next_multiple_of(8))
@@ -901,8 +909,8 @@ fn survival_modes_use_menu_prices_without_an_animal_selection_or_apk() {
         let choice = hunt_setup::HuntChoice {
             mode: hunt_setup::MODE_SURVIVAL,
             survival: kind,
-            animals: 0,
-            weapons: 1,
+            animals: pick_mask::PickMask::from_u64(0),
+            weapons: pick_mask::PickMask::from_u64(1),
             ..Default::default()
         };
         let mut loaded = hunt_setup::load(Some(&inst), &choice, &hunt_setup::new_save(), 9)
@@ -1075,8 +1083,8 @@ fn terminal_lists_scroll_and_pick() {
     m.input(DOWN);
     m.input(A);
     assert_eq!(
-        m.choice.animals ^ start,
-        0b11,
+        pick_mask::PickMask(core::array::from_fn(|w| m.choice.animals.0[w] ^ start.0[w])),
+        pick_mask::PickMask::from_u64(0b11),
         "two rows toggled (focus began on {first:?})"
     );
     for _ in 0..60 {

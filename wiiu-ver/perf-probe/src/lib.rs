@@ -5,6 +5,7 @@ extern crate alloc;
 mod dhc_look;
 mod from_pc;
 mod hunt_setup;
+mod pick_mask;
 mod install;
 mod static_scene;
 mod ui;

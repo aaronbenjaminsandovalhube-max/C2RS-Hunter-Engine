@@ -82,9 +82,17 @@ impl Rules {
             None => MenuData::from_res(&raw),
         };
         Some(if c2_formats::mee::is_dialect(&raw) {
-            Self { raw: Some(raw), vanilla: None, menu }
+            Self {
+                raw: Some(raw),
+                vanilla: None,
+                menu,
+            }
         } else {
-            Self { vanilla: Some(raw.to_data()), raw: None, menu }
+            Self {
+                vanilla: Some(raw.to_data()),
+                raw: None,
+                menu,
+            }
         })
     }
 
@@ -157,7 +165,13 @@ impl Rules {
     /// [`Rules::hunt`] as played: picked animals and roamers come on this
     /// map even if their tables put them on others; each picked roamer
     /// takes its call slot, so it loads and hunts as a menu animal.
-    pub fn hunt_with(&self, area: &str, time: TimeOfDay, targets: Bits, roamers: &[Roam]) -> HuntRules {
+    pub fn hunt_with(
+        &self,
+        area: &str,
+        time: TimeOfDay,
+        targets: Bits,
+        roamers: &[Roam],
+    ) -> HuntRules {
         let (res, tables) = match (&self.raw, &self.vanilla) {
             (Some(raw), _) => {
                 let h = c2_formats::mee::Hunt {
@@ -173,7 +187,10 @@ impl Rules {
                 let mut m = c2_core::mee::read_picked_anywhere(raw, &h, &chars);
                 for r in roamers {
                     if let Some(c) = m.tables.characters.get_mut(r.char) {
-                        c.block.entries.push(c2_formats::res_txt::Entry { key: "callNo".into(), value: r.slot.to_string() });
+                        c.block.entries.push(c2_formats::res_txt::Entry {
+                            key: "callNo".into(),
+                            value: r.slot.to_string(),
+                        });
                     }
                 }
                 (m.res, Some(m.tables))
@@ -185,7 +202,10 @@ impl Rules {
         // Dialect ambients whose tables don't spawn them here.
         let elsewhere = |i: usize| match (&self.raw, &tables) {
             (Some(raw), Some(t)) => {
-                let raw_char = raw.section("characters").and_then(|s| s.blocks.get(i)).is_some_and(c2_formats::mee::has_spawns);
+                let raw_char = raw
+                    .section("characters")
+                    .and_then(|s| s.blocks.get(i))
+                    .is_some_and(c2_formats::mee::has_spawns);
                 raw_char && !t.characters.get(i).is_some_and(|c| c.spawns())
             }
             _ => false,
@@ -230,16 +250,29 @@ pub struct Info {
 
 impl Default for Info {
     fn default() -> Self {
-        Info { name: String::from("Carnivores 2"), areas: Vec::new(), snow: Vec::new(), roam: BTreeMap::new() }
+        Info {
+            name: String::from("Carnivores 2"),
+            areas: Vec::new(),
+            snow: Vec::new(),
+            roam: BTreeMap::new(),
+        }
     }
 }
 
 impl Info {
     pub fn parse(text: &str) -> Self {
-        let list = |v: &str| v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+        let list = |v: &str| {
+            v.split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect()
+        };
         let mut i = Info::default();
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             let k = k.trim();
             match k {
                 "name" if !v.trim().is_empty() => i.name = String::from(v.trim()),
@@ -323,7 +356,11 @@ pub struct Install {
 /// The first non-empty line of `HUNTDAT/MENU/TXT/<file>`.
 pub fn title(vfs: &Vfs, file: &str) -> Option<String> {
     let d = vfs.read(&format!("HUNTDAT/MENU/TXT/{file}")).ok()?;
-    String::from_utf8_lossy(&d).lines().map(str::trim).find(|l| !l.is_empty()).map(String::from)
+    String::from_utf8_lossy(&d)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(String::from)
 }
 
 impl Install {
@@ -343,8 +380,13 @@ impl Install {
             .filter(|a| !a.eq_ignore_ascii_case("TROPHY"))
             .filter_map(|a| {
                 let number: usize = a.get(4..)?.parse().ok()?;
-                let name = title(&vfs, &format!("AREA{number}.TXT")).unwrap_or_else(|| format!("Area {number}"));
-                Some(AreaItem { file: a.clone(), number, name })
+                let name = title(&vfs, &format!("AREA{number}.TXT"))
+                    .unwrap_or_else(|| format!("Area {number}"));
+                Some(AreaItem {
+                    file: a.clone(),
+                    number,
+                    name,
+                })
             })
             .take(MAX_AREAS)
             .collect();
@@ -355,9 +397,18 @@ impl Install {
         let first = areas.first().map_or("AREA1", |a| a.file.as_str());
         let neutral = rules.hunt(first, TimeOfDay::Day, Bits::ALL);
         mark("Install: rules resolved");
-        let classic_survival = neutral.res.characters.iter().filter(|d| {
-            c2_core::game::classic_identity(d.name.as_deref().unwrap_or(""), d.file.as_deref().unwrap_or(""))
-        }).count() >= 6;
+        let classic_survival = neutral
+            .res
+            .characters
+            .iter()
+            .filter(|d| {
+                c2_core::game::classic_identity(
+                    d.name.as_deref().unwrap_or(""),
+                    d.file.as_deref().unwrap_or(""),
+                )
+            })
+            .count()
+            >= 6;
         let char_of = |pick: &Pick| match pick {
             Pick::Roamer(r) => Some(r.char),
             Pick::Slot(k) => neutral.roles.iter().position(|&r| r == Role::Slot(*k)),
@@ -370,38 +421,75 @@ impl Install {
             .huntables
             .iter()
             .map(|d| d.name.clone())
-            .chain(roams.iter().map(|r| neutral.res.characters.get(r.char).map(|d| DinoInfo::from_def(d).name).unwrap_or_default()))
+            .chain(roams.iter().map(|r| {
+                neutral
+                    .res
+                    .characters
+                    .get(r.char)
+                    .map(|d| DinoInfo::from_def(d).name)
+                    .unwrap_or_default()
+            }))
             .collect();
         let mut animals: Vec<Animal> = menu
             .huntables
             .iter()
             .enumerate()
-            .map(|(k, d)| Animal { pick: Pick::Slot(k), name: d.name.clone(), key: key_at(&names, k), price: d.price, dangerous: false, model: None })
+            .map(|(k, d)| Animal {
+                pick: Pick::Slot(k),
+                name: d.name.clone(),
+                key: key_at(&names, k),
+                price: d.price,
+                dangerous: false,
+                model: None,
+            })
             .collect();
         // Roaming add-ons that spawn on one of the areas offered (once
         // picked, they come on any).
         for (n, &r) in roams.iter().enumerate() {
-            let Some(on) = info.roam.get(&r.char) else { continue };
-            let spawns = areas.iter().any(|a| on.iter().any(|n| n.eq_ignore_ascii_case(&a.file)));
+            let Some(on) = info.roam.get(&r.char) else {
+                continue;
+            };
+            let spawns = areas
+                .iter()
+                .any(|a| on.iter().any(|n| n.eq_ignore_ascii_case(&a.file)));
             let info = neutral.res.characters.get(r.char).map(DinoInfo::from_def);
             let name = info.as_ref().map(|d| d.name.clone()).unwrap_or_default();
             if !spawns || animals.iter().any(|a| a.name == name) {
                 continue;
             }
-            let price = r.donor.and_then(|k| menu.huntables.get(k)).map_or(0, |d| d.price);
+            let price = r
+                .donor
+                .and_then(|k| menu.huntables.get(k))
+                .map_or(0, |d| d.price);
             let model = info.map(|d| format!("HUNTDAT/{}", d.file));
             let key = key_at(&names, menu.huntables.len() + n);
-            animals.push(Animal { pick: Pick::Roamer(r), name, key, price, dangerous: false, model });
+            animals.push(Animal {
+                pick: Pick::Roamer(r),
+                name,
+                key,
+                price,
+                dangerous: false,
+                model,
+            });
         }
         mark("Install: roamers");
         for a in &mut animals {
             let char = char_of(&a.pick);
-            let ai = char.and_then(|j| neutral.res.characters.get(j)).map(|d| DinoInfo::from_def(d).ai);
+            let ai = char
+                .and_then(|j| neutral.res.characters.get(j))
+                .map(|d| DinoInfo::from_def(d).ai);
             if a.model.is_none() {
-                a.model = char.and_then(|j| neutral.res.characters.get(j)?.file.clone()).map(|f| format!("HUNTDAT/{f}"));
+                a.model = char
+                    .and_then(|j| neutral.res.characters.get(j)?.file.clone())
+                    .map(|f| format!("HUNTDAT/{f}"));
             }
-            let aggress = char.and_then(|j| neutral.tables.as_ref()?.characters.get(j)).and_then(|c| c.block.get(&["aggress"])).map(c_atoi);
-            a.dangerous = ai.is_some_and(|ai| c2_core::game::dangerous_ai(ai, dialect.then(|| aggress.unwrap_or(0))));
+            let aggress = char
+                .and_then(|j| neutral.tables.as_ref()?.characters.get(j))
+                .and_then(|c| c.block.get(&["aggress"]))
+                .map(c_atoi);
+            a.dangerous = ai.is_some_and(|ai| {
+                c2_core::game::dangerous_ai(ai, dialect.then(|| aggress.unwrap_or(0)))
+            });
         }
         mark("Install: dangerous");
         animals.truncate(MAX_ANIMALS);
@@ -412,13 +500,19 @@ impl Install {
         let hide = |a: &Animal| {
             let place = match &a.pick {
                 Pick::Slot(k) => Some(*k),
-                Pick::Roamer(r) => roams.iter().position(|x| x.char == r.char).map(|n| menu.huntables.len() + n),
+                Pick::Roamer(r) => roams
+                    .iter()
+                    .position(|x| x.char == r.char)
+                    .map(|n| menu.huntables.len() + n),
             };
             place.is_some_and(|i| inst.hides(&names, i))
         };
         animals.sort_by_key(|a| (hide(a), matches!(a.pick, Pick::Roamer(_)), a.price));
         let hidden = animals.iter().filter(|a| hide(a)).count();
-        let menu_animals = animals.iter().filter(|a| matches!(a.pick, Pick::Slot(_)) && !hide(a)).count();
+        let menu_animals = animals
+            .iter()
+            .filter(|a| matches!(a.pick, Pick::Slot(_)) && !hide(a))
+            .count();
         // The menu offers its listed weapons, as on the PC and the 3DS: its
         // k-th is `_RES.TXT`'s k-th, and a definition past its list is not
         // offered (D4). An entry with no definition could not be carried.
@@ -427,19 +521,45 @@ impl Install {
             .iter()
             .zip(&neutral.res.weapons)
             .enumerate()
-            .map(|(i, (m, w))| Some(m.name.clone()).filter(|n| !n.is_empty()).or_else(|| w.name.clone()).unwrap_or_else(|| format!("Weapon {}", i + 1)))
+            .map(|(i, (m, w))| {
+                Some(m.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .or_else(|| w.name.clone())
+                    .unwrap_or_else(|| format!("Weapon {}", i + 1))
+            })
             .take(MAX_WEAPONS)
             .collect();
-        let dhc = vfs.read(c2_formats::dhc::PATH).ok().map(|b| c2_formats::dhc::Dhc::parse(&b));
-        Some(Install { classic_survival, vfs, rules, info, areas, animals, menu_animals, hidden, inst, weapons, trophy_room, dhc })
+        let dhc = vfs
+            .read(c2_formats::dhc::PATH)
+            .ok()
+            .map(|b| c2_formats::dhc::Dhc::parse(&b));
+        Some(Install {
+            classic_survival,
+            vfs,
+            rules,
+            info,
+            areas,
+            animals,
+            menu_animals,
+            hidden,
+            inst,
+            weapons,
+            trophy_room,
+            dhc,
+        })
     }
 
     /// The picked animals (bits by position in `animals`) as hunt targets
     /// (bit 10 + call slot) and the roamers among them.
-    pub fn targets(&self, picked: u64) -> (Bits, Vec<Roam>) {
+    pub fn targets(&self, picked: crate::pick_mask::PickMask) -> (Bits, Vec<Roam>) {
         let mut targets = Bits::NONE;
         let mut roamers = Vec::new();
-        for (_, a) in self.animals.iter().enumerate().filter(|(i, _)| picked & (1 << i) != 0) {
+        for (_, a) in self
+            .animals
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| picked.has(*i))
+        {
             match a.pick {
                 Pick::Slot(k) => targets.set(10 + k),
                 Pick::Roamer(r) => {

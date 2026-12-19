@@ -74,11 +74,18 @@ fn the_second_of_a_name_is_the_menus_second_not_the_second_cheapest() {
         assert_eq!(prices(&m, &by_item), [10, 90], "terminal {terminal}");
         // Issued: the second Raptor, so the first is dimmed.
         on(&mut m, 1, Page::Animals);
-        m.choice.animals = 0;
+        m.choice.animals = crate::pick_mask::PickMask::from_u64(0);
         tap(&mut m, Id::Animal(2));
-        assert_eq!(m.choice.animals, 0, "the first Raptor is not issued");
+        assert_eq!(
+            m.choice.animals,
+            crate::pick_mask::PickMask::from_u64(0),
+            "the first Raptor is not issued"
+        );
         tap(&mut m, Id::Animal(1));
-        assert_eq!(m.choice.animals, 0b010);
+        assert_eq!(
+            m.choice.animals,
+            crate::pick_mask::PickMask::from_u64(0b010)
+        );
     }
 }
 
@@ -99,9 +106,13 @@ fn a_hidden_first_of_a_name_leaves_the_second_its_number() {
         on(&mut m, 0, Page::Animals);
         assert_eq!(prices(&m, &by_item), [10], "terminal {terminal}");
         on(&mut m, 1, Page::Animals);
-        m.choice.animals = 0;
+        m.choice.animals = crate::pick_mask::PickMask::from_u64(0);
         tap(&mut m, Id::Animal(1));
-        assert_eq!(m.choice.animals, 0b010, "issued as Raptor #2");
+        assert_eq!(
+            m.choice.animals,
+            crate::pick_mask::PickMask::from_u64(0b010),
+            "issued as Raptor #2"
+        );
     }
 }
 

@@ -145,9 +145,13 @@ fn the_remaining_rows_close_up_and_pick_their_own_item() {
             .map(|(_, r)| (r.x, r.y))
             .collect();
         assert_eq!(places, want, "terminal {terminal}");
-        m.choice.animals = 0;
+        m.choice.animals = crate::pick_mask::PickMask::from_u64(0);
         tap(&mut m, Id::Animal(2));
-        assert_eq!(m.choice.animals, 0b100, "the rex, not the raptor");
+        assert_eq!(
+            m.choice.animals,
+            crate::pick_mask::PickMask::from_u64(0b100),
+            "the rex, not the raptor"
+        );
     }
 }
 
@@ -160,7 +164,7 @@ fn the_buttons_step_over_hidden_rows() {
     assert_eq!(m.focus, Id::Animal(2));
     m.input(UP);
     assert_eq!(m.focus, Id::Animal(0));
-    m.choice.animals = 0;
+    m.choice.animals = crate::pick_mask::PickMask::from_u64(0);
     m.input(R);
     assert_eq!(m.page, Page::Gear);
     assert_eq!(m.focus, Id::Weapon(0));
@@ -172,11 +176,17 @@ fn the_buttons_step_over_hidden_rows() {
 fn picks_the_new_area_hides_do_not_reach_the_hunt() {
     let mut m = open(small(), true);
     on(&mut m, 1, Page::Animals);
-    m.choice.animals = 0b011;
-    m.choice.weapons = 0b011;
+    m.choice.animals = crate::pick_mask::PickMask::from_u64(0b011);
+    m.choice.weapons = crate::pick_mask::PickMask::from_u64(0b011);
     on(&mut m, 0, Page::Gear);
     // The raptor and the shotgun are gone; the dodo and the pistol stay.
-    assert_eq!((m.choice.animals, m.choice.weapons), (0b001, 0b001));
+    assert_eq!(
+        (m.choice.animals, m.choice.weapons),
+        (
+            crate::pick_mask::PickMask::from_u64(0b001),
+            crate::pick_mask::PickMask::from_u64(0b001)
+        )
+    );
     m.input(PLUS);
     assert_eq!(m.action, Action::Hunt);
 }
@@ -185,7 +195,13 @@ fn picks_the_new_area_hides_do_not_reach_the_hunt() {
 fn saved_picks_the_area_hides_are_dropped_and_the_default_gun_is_listed() {
     let mut m = open(small(), true);
     m.load_settings("area=0\nanimals=7\nweapons=7\n");
-    assert_eq!((m.choice.animals, m.choice.weapons), (0b101, 0b101));
+    assert_eq!(
+        (m.choice.animals, m.choice.weapons),
+        (
+            crate::pick_mask::PickMask::from_u64(0b101),
+            crate::pick_mask::PickMask::from_u64(0b101)
+        )
+    );
     // No weapon saved: the first the area lists, not a hidden first one.
     let inst = game(
         &[("Dodo", 10)],
@@ -193,9 +209,9 @@ fn saved_picks_the_area_hides_are_dropped_and_the_default_gun_is_listed() {
         "island AREA1\nhide weapon Pistol\n",
     );
     let mut m = open(inst, true);
-    assert_eq!(m.choice.weapons, 0b10);
+    assert_eq!(m.choice.weapons, crate::pick_mask::PickMask::from_u64(0b10));
     m.load_settings("weapons=0\n");
-    assert_eq!(m.choice.weapons, 0b10);
+    assert_eq!(m.choice.weapons, crate::pick_mask::PickMask::from_u64(0b10));
 }
 
 /// A survival brings its own weapon, hidden or not; the hunt set up
@@ -211,10 +227,13 @@ fn a_survivals_hidden_weapon_does_not_stay_in_the_hunt_setup() {
     // As a survival leaves the choice: its area and shotgun.
     m.choice.mode = hunt_setup::MODE_SURVIVAL;
     m.choice.area = 1;
-    m.choice.weapons = 0b100;
+    m.choice.weapons = crate::pick_mask::PickMask::from_u64(0b100);
     title(&mut m);
     m.input(A);
-    assert_eq!((m.page, m.choice.weapons), (Page::Area, 0));
+    assert_eq!(
+        (m.page, m.choice.weapons),
+        (Page::Area, crate::pick_mask::PickMask::from_u64(0))
+    );
 }
 
 #[test]
@@ -228,12 +247,12 @@ fn an_area_hiding_every_animal_lists_none() {
         let mut m = open(inst, terminal);
         on(&mut m, 0, Page::Animals);
         assert!(animals(&m).is_empty());
-        assert_eq!(m.choice.animals, 0);
+        assert_eq!(m.choice.animals, crate::pick_mask::PickMask::from_u64(0));
         for b in [DOWN, UP, LEFT, RIGHT] {
             m.input(b);
             shot(&m, "hidden-empty-animals");
         }
-        assert_eq!(m.choice.animals, 0);
+        assert_eq!(m.choice.animals, crate::pick_mask::PickMask::from_u64(0));
         m.input(R);
         assert!(weapons(&m).is_empty());
         m.input(DOWN);
@@ -268,7 +287,7 @@ fn a_long_list_scrolls_over_the_listed_rows() {
         }
     }
     on(&mut m, 0, Page::Animals);
-    m.choice.animals = 0;
+    m.choice.animals = crate::pick_mask::PickMask::from_u64(0);
     m.focus = Id::Animal(shown[0]);
     for want in &shown {
         assert_eq!(m.focus, Id::Animal(*want));

@@ -135,7 +135,7 @@ pub extern "C" fn c2_bench_choice(out: *mut HuntChoice) {
 }
 
 fn choice() -> HuntChoice {
-    HuntChoice { observer: 1, radar: 0, weapons: 0, ..HuntChoice::default() }
+    HuntChoice { observer: 1, radar: 0, weapons: crate::pick_mask::PickMask::NONE, ..HuntChoice::default() }
 }
 
 /// Loads the next scene into `result`: 0, or 1 when none is left. A scene

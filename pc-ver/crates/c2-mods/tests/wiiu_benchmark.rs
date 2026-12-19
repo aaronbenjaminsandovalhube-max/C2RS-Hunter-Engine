@@ -15,6 +15,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 #[allow(dead_code)]

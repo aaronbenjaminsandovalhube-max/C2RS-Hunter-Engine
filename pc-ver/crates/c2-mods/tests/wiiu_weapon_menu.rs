@@ -17,6 +17,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/install.rs"]
 mod install;
 #[allow(dead_code)]
@@ -70,8 +72,8 @@ fn check_mapping(inst: &install::Install, want: &[Offered<'_>], defined: usize) 
     let picks = (0..want.len()).map(|k| 1u32 << k).chain([all, u32::MAX]);
     for weapons in picks {
         let choice = hunt_setup::HuntChoice {
-            weapons,
-            animals: 1 << raptor,
+            weapons: pick_mask::PickMask::from_u64(u64::from(weapons)),
+            animals: pick_mask::PickMask::from_u64(1 << raptor),
             ..Default::default()
         };
         let l = hunt_setup::load(Some(inst), &choice, &hunt_setup::new_save(), 7)

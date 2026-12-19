@@ -14,6 +14,8 @@ extern crate alloc;
     clippy::large_enum_variant,
     clippy::chunks_exact_to_as_chunks
 )]
+#[path = "../../../../wiiu-ver/perf-probe/src/pick_mask.rs"]
+mod pick_mask;
 #[path = "../../../../wiiu-ver/perf-probe/src/hunt_setup.rs"]
 mod hunt_setup;
 #[allow(dead_code)]
@@ -79,7 +81,7 @@ fn wiiu_roster_on_all_five_original_maps() {
             let choice = HuntChoice {
                 area: number - 1,
                 animals: wiiu_common::slots(&inst, selected),
-                weapons: 63,
+                weapons: pick_mask::PickMask::from_u64(63),
                 radar: 1,
                 ..Default::default()
             };
@@ -317,7 +319,7 @@ fn distant_ai_bounds_pending_time_and_resumes_immediately() {
     };
     let choice = HuntChoice {
         animals: wiiu_common::slots(&inst, 1),
-        weapons: 63,
+        weapons: pick_mask::PickMask::from_u64(63),
         ..Default::default()
     };
     let l = load(&inst, &choice, 1);
@@ -355,7 +357,7 @@ fn menu_options_reach_the_hunt_and_survive_a_restart() {
     let choice = HuntChoice {
         time: 2,
         animals: wiiu_common::slots(&inst, 0b11),
-        weapons: 0b101,
+        weapons: pick_mask::PickMask::from_u64(0b101),
         camo: 1,
         scent: 1,
         double_ammo: 1,
@@ -390,13 +392,13 @@ fn menu_options_reach_the_hunt_and_survive_a_restart() {
     // Observer mode needs no weapon and carries none.
     let observe = HuntChoice {
         observer: 1,
-        weapons: 0,
+        weapons: pick_mask::PickMask::from_u64(0),
         ..choice
     };
     let l = load(&inst, &observe, 1);
     assert!(l.hunt.opts.observer && l.hunt.weapons.info.is_empty());
     let none = HuntChoice {
-        weapons: 0,
+        weapons: pick_mask::PickMask::from_u64(0),
         ..choice
     };
     assert!(hunt_setup::load(Some(&inst), &none, &hunt_setup::new_save(), 1).is_err());
@@ -414,7 +416,7 @@ fn trophies_trophy_room_and_survival() {
     let choice = HuntChoice {
         area: 0,
         animals: wiiu_common::slots(&inst, 0b10),
-        weapons: 0b10,
+        weapons: pick_mask::PickMask::from_u64(0b10),
         ..Default::default()
     };
     let l = load(&inst, &choice, 1);
@@ -443,8 +445,8 @@ fn trophies_trophy_room_and_survival() {
     // The trophy room shows it, no weapons, nothing alive.
     let trophy = HuntChoice {
         mode: hunt_setup::MODE_TROPHY,
-        animals: 0,
-        weapons: 0,
+        animals: pick_mask::PickMask::NONE,
+        weapons: pick_mask::PickMask::from_u64(0),
         ..Default::default()
     };
     let r = hunt_setup::load(Some(&inst), &trophy, &hunt.room, 1).unwrap();
@@ -465,7 +467,7 @@ fn trophies_trophy_room_and_survival() {
     let survive = HuntChoice {
         mode: hunt_setup::MODE_SURVIVAL,
         animals: wiiu_common::slots(&inst, 0b1000),
-        weapons: 0b10,
+        weapons: pick_mask::PickMask::from_u64(0b10),
         ..Default::default()
     };
     let sl = load(&inst, &survive, 3);
@@ -498,7 +500,7 @@ fn gun_vertices_fit_the_view_model_depth_range() {
         return;
     };
     let choice = HuntChoice {
-        weapons: 63,
+        weapons: pick_mask::PickMask::from_u64(63),
         ..Default::default()
     };
     let l = load(&inst, &choice, 1);
@@ -537,7 +539,7 @@ fn crouch_and_sprint_stress() {
         area: 4,
         time: 0,
         animals: wiiu_common::slots(&inst, 23),
-        weapons: 63,
+        weapons: pick_mask::PickMask::from_u64(63),
         radar: 1,
         camo: 1,
         scent: 1,

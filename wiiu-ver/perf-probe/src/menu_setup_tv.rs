@@ -100,8 +100,8 @@ impl Menu {
             let (focused, enabled) = (self.focus == id, self.enabled(id));
             match id {
                 Id::Area(i) => self.list_row(c, r, self.area_name(i), Mark::Radio, ch.area == i as u32, focused, true),
-                Id::Animal(i) => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals & (1 << i) != 0 && enabled, focused, enabled),
-                Id::Weapon(i) => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons & (1 << i) != 0, focused, enabled),
+                Id::Animal(i) => self.list_row(c, r, self.animal_name(i), Mark::Check, ch.animals.has(i) && enabled, focused, enabled),
+                Id::Weapon(i) => self.list_row(c, r, self.weapon_name(i), Mark::Check, ch.weapons.has(i), focused, enabled),
                 Id::Time(i) => self.list_row(c, r, TIMES[i], Mark::Radio, ch.time == i as u32, focused, true),
                 Id::Equip(i) => {
                     let on = [ch.camo, ch.radar, ch.scent, ch.double_ammo, ch.night_vision, ch.flashlight][i] != 0;

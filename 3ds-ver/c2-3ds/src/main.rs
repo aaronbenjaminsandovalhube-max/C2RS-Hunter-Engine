@@ -531,6 +531,9 @@ fn menu(
         let pick = if m.terminal_active() || m.terminal_booting() {
             // The DHC OS terminal: lists and pages (`menu::terminal`).
             m.term_input(k, tap)
+        } else if m.missions_active() {
+            // The Missions tab: rows and the unlock question (`menu::missions`).
+            m.missions_input(k, tap)
         } else if m.guide_active() {
             // The Field Guide: lists and files (`menu::guide`).
             m.guide_input(k, tap);

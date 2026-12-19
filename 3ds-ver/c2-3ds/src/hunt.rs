@@ -128,6 +128,9 @@ pub struct Setup {
     /// The DHC OS terminal (setting): the hunt takes its screens
     /// (`debrief`).
     pub dhc_terminal: bool,
+    /// A mission hunt (`menu/missions.rs`): its kills, exits and limit
+    /// (`c2_core::game::MissionPlan`).
+    pub mission: Option<c2_core::game::MissionPlan>,
 }
 
 /// The most snowflakes on the 3DS (an area asks for up to 2000).
@@ -367,11 +370,14 @@ fn new_hunt(
                 .unwrap_or((76, 70)),
         )
     } else {
-        let cell = area
-            .landings
-            .get(seed as usize % area.landings.len().max(1))
-            .copied()
-            .unwrap_or((512, 512));
+        // A mission starts at one of its entries, else anywhere.
+        let own = setup.mission.as_ref().and_then(|m| m.start_cell(area, seed));
+        let cell = own.unwrap_or_else(|| {
+            area.landings
+                .get(seed as usize % area.landings.len().max(1))
+                .copied()
+                .unwrap_or((512, 512))
+        });
         Player::new(area, cell)
     };
     let mut herd = Herd {
@@ -421,6 +427,7 @@ fn new_hunt(
         targets: setup.targets,
         radar: o.radar != 0,
         secret_radar: setup.secret_radar,
+        all_trophies: false,
         opt_agres: o.agres,
         opt_sens: o.sens,
         // ctViewR: the phone's fixed 76 cells; "3DS friendly", the PC's
@@ -471,6 +478,9 @@ fn new_hunt(
     opts.apply_content_locks(&crate::instance_rules::get());
     let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
     hunt.ship_anim_ms = ship_ms;
+    if let Some(plan) = &setup.mission {
+        hunt.start_mission(plan.clone());
+    }
     // The area's snow (Ice Age), thinner than on PC.
     hunt.effects.snow = tables
         .and_then(|t| t.snow)

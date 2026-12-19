@@ -101,6 +101,7 @@ impl Menu {
                 TitleButton::Quit => "> QUIT",
                 TitleButton::Profile => "> PROFILE",
                 TitleButton::FieldGuide => "> FIELD GUIDE",
+                TitleButton::Missions => "> MISSIONS",
             };
             Self::dhc_button(c, gpu, r, label, self.title_enabled(b), false);
         }

@@ -73,6 +73,7 @@ pub(super) fn command(app: &mut Launcher, build: fn(&mut Launcher)) -> String {
     // a line must come from this step.
     app.job = Default::default();
     build(app);
+    app.settle_probe();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while app.job.result().is_none() {
         assert!(

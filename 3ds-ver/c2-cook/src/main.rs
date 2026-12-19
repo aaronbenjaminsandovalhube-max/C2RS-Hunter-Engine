@@ -115,6 +115,9 @@ const USAGE: &str = "usage:
   --areas    only these areas (default: all, plus the trophy room)
   --target   n3ds (New 3DS, default) or o3ds (Old 3DS / 2DS: smaller textures, shorter view)
   --force    write the pack even if it is over the target's memory budget
+  --skip-list FILE  write the missions the 3DS plan leaves out to FILE (one
+             per line: id, title, area, reason, tab-separated; empty if none)
+  --skip-list-only  with --skip-list: stop once it is written, no pack
   --no-sound a pack with no sounds at all (to measure what sound costs in
              memory and speed; the app starts without audio)
 
@@ -333,6 +336,10 @@ struct Args {
     /// switch; always for a game built from the APK).
     offer_survival: bool,
     out: Option<PathBuf>,
+    /// `--skip-list FILE`: where the skipped missions are written.
+    skip_list: Option<PathBuf>,
+    /// `--skip-list-only`: stop after writing it.
+    skip_list_only: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -369,6 +376,8 @@ fn parse_args() -> Result<Args> {
             "--phone-game" => a.phone_game = Some(val()?.into()),
             "--phone-pictures" => a.phone_pictures = Some(val()?),
             "--out" => a.out = Some(val()?.into()),
+            "--skip-list" => a.skip_list = Some(val()?.into()),
+            "--skip-list-only" => a.skip_list_only = true,
             "--force" => a.force = true,
             "--no-sound" => a.no_sound = true,
             "--offer-survival" => a.offer_survival = true,
@@ -1989,6 +1998,13 @@ fn main() -> Result<()> {
             eprint!("{}", mission_skip::warning(&skips));
             c.entries[i].1 = mission_skip::filtered(&world, &skips).to_text().into_bytes();
         }
+        if let Some(f) = &a.skip_list {
+            std::fs::write(f, mission_skip::list_text(&skips))
+                .with_context(|| format!("writing {}", f.display()))?;
+        }
+    }
+    if a.skip_list_only && a.skip_list.is_some() {
+        return Ok(());
     }
     c.entries.push(("C2RS/INFO.TXT".into(), info.into_bytes()));
     let bytes = write_pack_sharing(&c.entries, pack_weapons::shares_data);

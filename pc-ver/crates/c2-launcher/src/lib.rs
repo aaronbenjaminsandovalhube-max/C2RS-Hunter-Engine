@@ -30,6 +30,7 @@ mod recipe_edit;
 mod recipe_page;
 mod safe_file;
 mod scripts;
+mod skip_list;
 #[cfg(test)]
 mod source_strings;
 mod source_text;

@@ -21,6 +21,7 @@ mod dhc_hint;
 mod edit;
 #[cfg(feature = "hands-editor")]
 mod hands_offer;
+mod skip_probe;
 #[cfg(not(feature = "hands-editor"))]
 mod hands_offer {
     //! Without the weapon hands editor a shared recipe's hands file is not offered.
@@ -133,6 +134,8 @@ struct View {
     /// The 3DS or Wii U app is older than its source: the question before
     /// building with it.
     console_stale: Option<(crate::console_stale::Console, PathBuf)>,
+    /// The 3DS build's skipped-missions check, then its question.
+    skip_probe: Option<skip_probe::Probe>,
     /// The instance a phone UI overlay is being extracted for.
     apk_ui_for: Option<PathBuf>,
     /// The phone's file chooser, while it is open (never on desktop).
@@ -376,6 +379,7 @@ impl Launcher {
             adb_confirm: false,
             engine_confirm: None,
             console_stale: None,
+            skip_probe: None,
             apk_ui_for: None,
             chooser: None,
             storage: Default::default(),
@@ -510,7 +514,7 @@ impl Launcher {
     }
 
     fn can_start_operation(&mut self) -> bool {
-        if self.busy() {
+        if self.busy() || self.ui.skip_probe.is_some() {
             self.ui.note = Some((
                 "Wait for the current operation to finish.".into(),
                 theme::red(),
@@ -820,6 +824,7 @@ impl Launcher {
             Tab::WiiU => self.wiiu_tab(ui),
         }
         self.console_stale_confirm(ui.ctx());
+        self.skip_probe_ui(ui.ctx());
     }
 
     /// The title and the tabs of the current screen: Instances and

@@ -1416,7 +1416,9 @@ kills = [
   (its animals and weapons are planned like a hunt on its area, and its kills
   must fit the plan's limits). The cooker names each skipped mission and goes
   on; PC and Android keep every mission. Equipment has no memory figure and
-  never causes a skip.
+  never causes a skip. The launcher shows the same list before the 3DS build
+  starts (each mission, its area and why), with Build without them and Cancel;
+  when nothing is skipped the build starts as usual.
 - `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
   `fixed_exit = true`) records where hunts on a course-style map should begin
   and end. It is saved and built into `_WORLD.TXT`; multiplayer reads it, and

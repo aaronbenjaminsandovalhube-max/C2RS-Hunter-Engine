@@ -11572,3 +11572,18 @@ choice (camouflage, radar, scent) in the save as a normal hunt does. A mission w
 room as it was on both 3DS hunt endings (`Hunt::saves_room`; the shared console ending now checks it too).
 
 Consequences: the 3DS mission hunt has no progress or time-left HUD yet; the Wii U tab is a separate build.
+
+## 2026-12-19 - The launcher lists the 3DS's skipped missions
+
+Context: the 3DS build leaves out the missions its memory plan cannot hold and named them only in the cooker's
+output. The launcher (stable Rust) cannot link `c2-cook` (nightly).
+
+Decision: the cooker writes the list to a plain file (`--skip-list FILE`: `id`, `title`, `area`, `reason`, tab
+separated; empty when none) and `--skip-list-only` stops there, writing no pack. Before a 3DS build the launcher runs
+the cooker that way once per pack it will cook, merges the lists (`skip_list.rs`) and, when any mission is skipped,
+asks: Build without them, or Cancel. An empty list starts the build as before. A check that fails leaves the list
+empty, so the build itself reports the error. Because the check is the cooker's own rule, the list and the real
+build never disagree.
+
+Consequences: the check repeats the cook's work up to the plan (the launcher runs it once per pack), so a build with
+skipped missions asks only after that time.

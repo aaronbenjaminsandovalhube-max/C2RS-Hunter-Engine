@@ -162,6 +162,8 @@ struct Simulation {
     /// The trophies as saved (this port's numbering): a restart after dying
     /// starts from them.
     saved_room: c2_formats::sav::Save,
+    /// The mission this hunt plays (a restart plays it again).
+    mission: Option<c2_core::game::MissionPlan>,
     /// Y at the exit prompt.
     restart: bool,
     /// The view model's last vertex on screen (NDC), where the scope's
@@ -299,7 +301,7 @@ pub extern "C" fn c2_death_active(ptr: *mut core::ffi::c_void) -> u32 {
 #[no_mangle]
 pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32 {
     let sim = unsafe { &mut *ptr.cast::<Simulation>() };
-    let mut hunt = match hunt_setup::restart(&sim.area, &sim.hunt, &sim.choice, sim.tables.as_ref(), sim.targets, &sim.roamers, &sim.saved_room, seed) { Ok(h) => h, Err(e) => return e };
+    let mut hunt = match hunt_setup::restart_mission(&sim.area, &sim.hunt, &sim.choice, sim.tables.as_ref(), sim.targets, &sim.roamers, &sim.saved_room, seed, sim.mission.as_ref()) { Ok(h) => h, Err(e) => return e };
     hunt.clock = sim.hunt.clock;
     sim.hunt = hunt;
     sim.death_ms = 0;
@@ -358,7 +360,10 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
     let m = menu_ref(ui);
     let choice = m.choice;
     let room = m.room.clone();
-    let l = match hunt_setup::load(m.install.as_ref(), &choice, &room, seed) {
+    // A mission's plan goes with this hunt, loaded or not; the player's own
+    // choice comes back.
+    let mission = m.take_mission_plan();
+    let l = match hunt_setup::load_mission(m.install.as_ref(), &choice, &room, seed, mission.as_ref()) {
         Ok(l) => l,
         Err(e) => {
             m.notice = Some(hunt_setup::load_error_text(e));
@@ -366,7 +371,8 @@ pub extern "C" fn c2_hunt_load(ui: *mut core::ffi::c_void, seed: u32, result: *m
         }
     };
     let debrief = debrief::Debrief::for_hunt(m, &l.hunt, &l.weapon_ids);
-    let sim = simulation(m, l, choice, room, debrief);
+    let mut sim = simulation(m, l, choice, room, debrief);
+    sim.mission = mission;
     unsafe {
         *result = Box::into_raw(sim).cast();
     }
@@ -459,6 +465,7 @@ fn simulation(
         overlay: overlay::Overlay::default(),
         ask: None,
         saved_room: room,
+        mission: None,
         restart: false,
         aim: core::cell::Cell::new(None),
         scope_mask: m.install.as_ref().is_some_and(|i| i.vfs.resolve(overlay::SCOPE_FILE).is_some()),
@@ -1502,11 +1509,19 @@ pub extern "C" fn c2_menu_open(ptr: *mut core::ffi::c_void, death: u32, shots: u
 }
 /// Button edges (menu.rs `button`); 1 if the menu changed.
 #[no_mangle]
-pub extern "C" fn c2_menu_input(ptr: *mut core::ffi::c_void, buttons: u32) -> u32 { menu_ref(ptr).input(buttons) as u32 }
+pub extern "C" fn c2_menu_input(ptr: *mut core::ffi::c_void, buttons: u32) -> u32 {
+    let m = menu_ref(ptr);
+    let changed = m.input(buttons) as u32;
+    hunt_end_ffi::write_missions(m);
+    changed
+}
 /// A GamePad touch in its 854x480 pixels; 1 if it hit something.
 #[no_mangle]
 pub extern "C" fn c2_menu_touch(ptr: *mut core::ffi::c_void, x: f32, y: f32) -> u32 {
-    menu_ref(ptr).touch(x * ui::WIDTH / 854.0, y * ui::HEIGHT / 480.0) as u32
+    let m = menu_ref(ptr);
+    let hit = m.touch(x * ui::WIDTH / 854.0, y * ui::HEIGHT / 480.0) as u32;
+    hunt_end_ffi::write_missions(m);
+    hit
 }
 #[no_mangle]
 pub extern "C" fn c2_menu_action(ptr: *mut core::ffi::c_void) -> u32 { menu_ref(ptr).action as u32 }

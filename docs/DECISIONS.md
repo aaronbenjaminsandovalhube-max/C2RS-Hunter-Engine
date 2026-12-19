@@ -1,5 +1,28 @@
 # Decisions and deviations
 
+## 2026-12-19 — Missions on the Wii U
+
+- **Entry.** The Wii U has no DHC OS terminal, so Missions is a title-page entry of its own (`MISSIONS` in the
+  terminal look, `Missions` in the classic look), listed after the trophy room, and only when the game's
+  `HUNTDAT/_WORLD.TXT` has a mission whose map, animals and weapons the menu lists (`menu_missions.rs`). The page is
+  the shared terminal's Missions screen (`c2_core::dhc::terminal`, over `dhc::missions`) driven by the pad (D-pad,
+  A, B, L and R for the tabs, X for "Hide next time") and by GamePad touch (tabs, rows, scroll buttons, the
+  question's buttons). Tiers, locks, prices, the spending floor, the unlock warning and its per-hunter flag are the
+  PC's, not copies; rows draw the guns, gear, the animals' menu pictures (dimmed once completed) and a bar that is
+  empty, green when completed and red when tried and failed, in the recipe's colours.
+- **No 3DS skip.** The memory skip is `c2-cook`'s for the 3DS pack. The Wii U reads the pack's `_WORLD.TXT` whole and
+  leaves out only a mission the game lacks the map, an animal or a weapon for (or one past a pick mask), as PC does.
+- **Saving.** An unlock lowers `Save::score` and adds the record's `unlocked` line and the hide flag through the
+  same hunter files as trophies and kills (`trophy00.sav`, `trophy00.rec`); they are marked waiting and written at
+  once on the SD card, and a failed write is kept and retried like a hunt's. A mission's end goes into the record by
+  `Hunt::take_record`, as a hunt's does.
+- **Playing.** A mission sets the hunt choice to its locked loadout over the player's own settings (which come back
+  after, and which `settings.txt` keeps unchanged), starts at one of its entries and runs `Hunt::start_mission`; a
+  restart plays it again. Nothing on the hunt's screen shows kill progress or time left yet (no platform has the
+  mission HUD); the title says how the mission ended.
+- **Not verified.** Only the menu logic and drawing run on the host. The Wii U build and the hardware screen are
+  untested (`testing-needed`).
+
 ## 2026-12-19 — Missions: one-time unlock, spending floor, headless play
 
 - **Corrects** the "Types" bullet of the entry below. A hard mission's price (flat 200 plus its locked gear's

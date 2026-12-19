@@ -73,6 +73,7 @@ mod overlay;
 mod install;
 mod wiiu_common;
 mod wiiu_menu_hidden;
+mod wiiu_menu_missions;
 use menu::{button::*, Action, Id, Menu, Page, Surface};
 
 fn font() -> ui::Font {

@@ -55,6 +55,13 @@ fn log_saves(m: &mut Menu) {
     }
 }
 
+/// An unlock on the Missions page is written at once (`Menu::write_missions`).
+pub(super) fn write_missions(m: &mut Menu) {
+    if m.write_missions(&mut SdDisk) {
+        log_saves(m);
+    }
+}
+
 /// A frame of `ms` for what couldn't be written; whether the notice changed.
 pub(super) fn retry_saves(m: &mut Menu, ms: u32) -> bool {
     let changed = m.retry_profiles(&mut SdDisk, ms);

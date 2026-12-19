@@ -165,6 +165,7 @@ impl Menu {
         let names: Vec<String> = weapons.iter().map(|&w| String::from(self.weapon_name(w))).collect();
         let weapon = |k: usize| names.get(k).cloned().unwrap_or_default();
         self.diag(format!("keep_hunt left={left} survival={} kills={kills}", hunt.survival.is_some()));
+        let mission = hunt.mission_end();
         let end = HuntEnd { completed: left, map: &map, area: &area, weapon: &weapon, best_score: 0 };
         if let Some(lines) = hunt.take_record(&end) {
             lines.apply(&mut self.record);
@@ -187,10 +188,17 @@ impl Menu {
         } else if left {
             self.notice = Some(format!("Survival ended at wave {wave}, {kills} kill{}", if kills == 1 { "" } else { "s" }));
         }
+        // A mission says how it went, not how many points it made.
+        if let Some(end) = mission {
+            self.notice = Some(match end.seconds {
+                Some(s) => format!("Mission complete in {}", super::missions::clock(s)),
+                None => String::from("Mission failed: try again from the Missions page"),
+            });
+        }
     }
 
     /// The menu holds something new of this file: no copy has it yet.
-    fn changed(&mut self, which: u32) {
+    pub(super) fn changed(&mut self, which: u32) {
         self.diag(format!("{} marked waiting", FILES[which as usize]));
         self.standing.waiting[which as usize] = true;
         self.standing.copy = None;

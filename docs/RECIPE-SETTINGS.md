@@ -51,7 +51,7 @@ Treatments:
 | `[settings.world]` | zones, player starts and extraction points on the maps ([MODDING.md](MODDING.md#map-rules-zones-player-starts-and-extraction-points)) | **Off** (no `_WORLD.TXT`) |
 | `[settings.world.ecosystem]` | which animals appear in which zone, caps and containment ([MODDING.md](MODDING.md#spawn-ecosystem)) | **Off** (no `eco` lines in `_WORLD.TXT`) |
 | `[[settings.world.missions]]` | fixed challenges, easy or hard, on those points ([MODDING.md](MODDING.md#missions)) | **Off** (with `[settings.world]`) |
-| `[settings.world.mission_rules]` | unlock, price, trophy and colour rules on every mission | Hard after easy, hard price 200, easy free, trophies per mission |
+| `[settings.world.mission_rules]` | unlock, price, trophy, escape and colour rules on every mission | Hard after easy, hard price 200, easy free, trophies per mission, leaving early fails |
 | `[[settings.rules.areas]]` | per-area huntable caps | **Off** |
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off**, except `blood` and `death_animation`, which are **Kept** (see below) |

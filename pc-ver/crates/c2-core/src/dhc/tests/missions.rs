@@ -136,6 +136,21 @@ fn a_cycle_never_opens() {
 }
 
 #[test]
+fn per_mission_escape_overrides_recipe_default() {
+    use c2_formats::mission::Escape;
+    let mut w = world();
+    w.mission_rules.escape = Escape::Normal;
+    w.areas[0].missions[1].escape = Some(Escape::Fail);
+    let m = Missions::from_world(&w);
+    assert_eq!(m.escape(0), Escape::Normal);
+    assert_eq!(m.escape(1), Escape::Fail);
+    assert!(m.plan(0).unwrap().escape_normal);
+    assert!(!m.plan(1).unwrap().escape_normal);
+    let m = Missions::from_world(&world());
+    assert!(!m.plan(0).unwrap().escape_normal);
+}
+
+#[test]
 fn a_hunt_record_carries_the_mission_into_the_hunters_record() {
     use crate::game::{HuntRecord, MissionEnd};
     use crate::record::Record;

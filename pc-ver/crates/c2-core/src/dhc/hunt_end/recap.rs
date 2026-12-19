@@ -5,7 +5,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use super::VITALS_OFFLINE;
-use crate::game::{Ending, HuntKind, HuntSummary, SummaryKill, TrophyFate};
+use crate::game::{Ending, HuntKind, HuntSummary, SummaryKill, TrophyFate, Unbanked};
 
 /// A kill's line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -133,7 +133,7 @@ impl HuntSummary {
         let banked = self.banked();
         let trophies = banked && !survival;
         // A mission left alive with its trophies off shows no points.
-        let points = !survival && !self.mission_unbanked;
+        let points = !survival && self.mission_unbanked.is_none();
         let n = self.kills.len();
         let time = format!(
             "{:02}:{:02} in the field",
@@ -169,8 +169,14 @@ impl HuntSummary {
                 self.account,
                 self.account_after()
             ));
-        } else if self.mission_unbanked {
-            totals.push("NO POINTS BANKED (TROPHIES OFF FOR THIS MISSION)".to_string());
+        } else if let Some(why) = self.mission_unbanked {
+            totals.push(
+                match why {
+                    Unbanked::TrophiesOff => "NO POINTS BANKED (TROPHIES OFF FOR THIS MISSION)",
+                    Unbanked::Left => "NO POINTS BANKED (LEFT THE MISSION EARLY)",
+                }
+                .to_string(),
+            );
         } else if self.points() > 0 {
             totals.push(format!("{} PTS AND ITS TROPHIES LOST.", self.points()));
         } else {
@@ -185,7 +191,7 @@ impl HuntSummary {
             death: self.death_line().filter(|_| died),
             area: self.area.clone(),
             stats,
-            heading: (!banked && !survival && !self.mission_unbanked && n > 0)
+            heading: (!banked && !survival && self.mission_unbanked.is_none() && n > 0)
                 .then_some("KILLS THIS HUNT: NOT BANKED"),
             trophies,
             points,

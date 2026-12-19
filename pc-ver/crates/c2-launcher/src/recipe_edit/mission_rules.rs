@@ -34,6 +34,34 @@ fn cost(ui: &mut egui::Ui, value: &mut Option<u32>, default: u32, label: &str) {
     });
 }
 
+/// What leaving early counts as, as the recipe's `escape` word. With
+/// `inherit`, an unset value is shown as "Recipe default".
+pub(super) fn escape_menu(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    value: &mut Option<String>,
+    inherit: bool,
+) {
+    let word = |v: &Option<String>| match v.as_deref().map(str::to_ascii_lowercase).as_deref() {
+        None if inherit => "Recipe default".to_string(),
+        Some("normal") => "Normal exit".to_string(),
+        _ => "Failed try".to_string(),
+    };
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(word(value))
+        .show_ui(ui, |ui| {
+            if inherit {
+                ui.selectable_value(value, None, "Recipe default");
+            }
+            ui.selectable_value(value, Some("fail".into()), "Failed try")
+                .on_hover_text("Leaving early marks the mission as tried and failed.");
+            ui.selectable_value(value, Some("normal".into()), "Normal exit")
+                .on_hover_text(
+                    "Leave at any point as in an ordinary hunt: no failed mark, nothing kept or spent.",
+                );
+        });
+}
+
 /// `#rrggbb` text, kept when it is one.
 fn colour(ui: &mut egui::Ui, value: &mut Option<String>, default: u32, label: &str) {
     let mut text = value.clone().unwrap_or_else(|| format!("#{default:06x}"));
@@ -100,6 +128,10 @@ pub(super) fn mission_rules_ui(ui: &mut egui::Ui, r: &mut Rules) {
                 "Mission kills may be trophies",
                 "Off: no mission's kills are trophies, whatever its own setting.",
             );
+            ui.horizontal(|ui| {
+                ui.label("Leaving a mission early");
+                escape_menu(ui, "mission-rules-escape", &mut r.escape, false);
+            });
             colour(ui, &mut r.done_color, d.done_color, "Completed bar colour");
             colour(
                 ui,

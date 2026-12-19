@@ -16,6 +16,7 @@
 //! area = "Vengar Peninsula"        # as the balance editor names it
 //! hard = true                     # a hard mission (default: easy)
 //! trophies = true                  # its kills count as trophies (default: no)
+//! escape = "normal"                # leaving early: "fail" (default) or "normal"
 //! time = "night"                   # dawn, day (default) or night
 //! entries = ["beach"]              # ids of [[settings.world.spawns]] there
 //! exits = ["pad"]                  # ids of [[settings.world.extractions]]
@@ -82,6 +83,10 @@ pub struct Mission {
     /// Kills count as trophies; unset: they do not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub trophies: bool,
+    /// What leaving early counts as: `fail` or `normal`; unset: the
+    /// recipe's `mission_rules.escape`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub escape: Option<String>,
 }
 
 /// `[settings.world.mission_rules]`: the rules on every mission. Unset
@@ -112,6 +117,11 @@ pub struct Rules {
     /// mission's own flag (default on).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trophies: Option<bool>,
+    /// What leaving a mission early counts as, unless the mission says:
+    /// `fail` (a failed try) or `normal` (the ordinary way out; default
+    /// `fail`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub escape: Option<String>,
     /// Colour of the completed bar, `#rrggbb` (default green).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub done_color: Option<String>,
@@ -136,10 +146,16 @@ impl Rules {
             easy_cost: self.easy_cost.map_or(d.easy_cost, |c| c.min(fmt::COST_MAX)),
             hard_cost: self.hard_cost.map_or(d.hard_cost, |c| c.min(fmt::COST_MAX)),
             trophies: self.trophies.unwrap_or(d.trophies),
+            escape: parse_escape(self.escape.as_deref()).unwrap_or(d.escape),
             done_color: parse_color(self.done_color.as_deref()).unwrap_or(d.done_color),
             failed_color: parse_color(self.failed_color.as_deref()).unwrap_or(d.failed_color),
         }
     }
+}
+
+/// `fail` or `normal`; an unknown word is `fail`, unset is none.
+fn parse_escape(s: Option<&str>) -> Option<fmt::Escape> {
+    s.map(|v| fmt::Escape::parse(v).unwrap_or_default())
 }
 
 /// `#rrggbb` as the file's `0xRRGGBB`.
@@ -237,6 +253,7 @@ pub(crate) fn to_format(
             requires: clean(&m.requires),
             hard: m.hard,
             trophies: m.trophies,
+            escape: parse_escape(m.escape.as_deref()),
         });
     }
     // A requirement on a mission that was left out can never be met.
@@ -304,6 +321,19 @@ pub fn check(w: &World, names: Option<&Names>, warn: &mut dyn FnMut(String, Stri
             );
         }
     }
+    let bad_escape = |at: String, v: &Option<String>, warn: &mut dyn FnMut(String, String)| {
+        if let Some(v) = v.as_deref().filter(|v| fmt::Escape::parse(v).is_none()) {
+            warn(
+                at,
+                format!("{v:?} is not \"fail\" or \"normal\"; \"fail\" is used"),
+            );
+        }
+    };
+    bad_escape(
+        "settings.world.mission_rules.escape".into(),
+        &w.mission_rules.escape,
+        warn,
+    );
     let listed = |list: &[String], name: &str| list.iter().any(|n| same(n, name));
     let on = |list: &[Marker], area: &str, id: &str| {
         list.iter()
@@ -319,6 +349,7 @@ pub fn check(w: &World, names: Option<&Names>, warn: &mut dyn FnMut(String, Stri
                 format!("the game has no area named {:?}; skipped", m.area),
             );
         }
+        bad_escape(format!("{at}.escape"), &m.escape, warn);
         if m.time().is_none() {
             warn(
                 format!("{at}.time"),
@@ -543,6 +574,45 @@ mod tests {
         check(&w, None, &mut |k, _| keys.push(k));
         assert!(keys.iter().any(|k| k.ends_with("mission_rules.done_color")));
         assert!(!keys.iter().any(|k| k.ends_with("failed_color")));
+    }
+
+    #[test]
+    fn escape_value_validated() {
+        let mut w = section();
+        w.mission_rules.escape = Some("sometimes".into());
+        w.missions[0].escape = Some("normal".into());
+        w.missions[1].escape = Some("nope".into());
+        let mut keys = Vec::new();
+        check(&w, None, &mut |k, _| keys.push(k));
+        assert!(keys.iter().any(|k| k.ends_with("mission_rules.escape")));
+        assert!(keys.iter().any(|k| k.ends_with("missions[1].escape")));
+        assert!(!keys.iter().any(|k| k.ends_with("missions[0].escape")));
+        let f = w.to_format(&maps());
+        assert_eq!(f.mission_rules.escape, fmt::Escape::Fail);
+        assert_eq!(
+            f.mission("rex-run").unwrap().1.escape,
+            Some(fmt::Escape::Normal)
+        );
+    }
+
+    #[test]
+    fn per_mission_escape_overrides_recipe_default() {
+        let mut w = section();
+        w.mission_rules.escape = Some("normal".into());
+        w.missions[0].escape = Some("fail".into());
+        let f = w.to_format(&maps());
+        assert_eq!(f.mission_rules.escape, fmt::Escape::Normal);
+        assert_eq!(
+            f.mission("rex-run").unwrap().1.escape,
+            Some(fmt::Escape::Fail)
+        );
+        assert_eq!(f.mission("first").unwrap().1.escape, None);
+        let again = c2_formats::world::World::parse(f.to_text().as_bytes());
+        assert_eq!(again.mission_rules, f.mission_rules);
+        assert_eq!(
+            again.mission("rex-run").unwrap().1.escape,
+            Some(fmt::Escape::Fail)
+        );
     }
 
     #[test]

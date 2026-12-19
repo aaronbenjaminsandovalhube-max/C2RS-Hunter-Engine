@@ -1244,6 +1244,16 @@ end_load:
     overlay_uv = overlay_pos;
     if (!GX2RCreateBuffer(&overlay_pos) || !GX2RCreateBuffer(&overlay_uv)) OSFatal("Overlay: buffer allocation failed");
     uint32_t overlay_quads = 0;
+    /* The mission HUD (src/mission_hud.rs): the GamePad's button and status
+     * screen in a texture of their own, one quad. */
+    GX2Texture mission_tex; menu_texture(&mission_tex, 1024, 1024);
+    memset(mission_tex.surface.image, 0, mission_tex.surface.imageSize);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, mission_tex.surface.image, mission_tex.surface.imageSize);
+    GX2RBuffer mission_pos = {0}, mission_uv = {0};
+    mission_pos.flags = map_pos.flags; mission_pos.elemSize = 4 * sizeof(float); mission_pos.elemCount = 6;
+    mission_uv = mission_pos;
+    if (!GX2RCreateBuffer(&mission_pos) || !GX2RCreateBuffer(&mission_uv)) OSFatal("Mission HUD: buffer allocation failed");
+    uint32_t mission_quads = 0;
     float fog_color[3]; c2_fog_color(sim, fog_color);
     uint32_t daylight_stamp = c2_daylight(sim, world_daylight, &world_flashlight);
     const float no_fog[3] = {0.0f, 0.0f, 0.0f};
@@ -1345,7 +1355,9 @@ end_load:
                 if (down) { screen_x = touch.x; screen_y = touch.y; }
                 if (down && !touch_down && !gamepad_game && screen == SCREEN_NONE) {
                     float tx, tz;
-                    if (zoom_hit(touch.x, touch.y)) { drc_zoom = !drc_zoom; hud_dirty = 1; }
+                    /* The mission HUD's button, and its status screen, which takes every touch. */
+                    if (c2_mission_hud_touch(sim, (float)touch.x, (float)touch.y)) {}
+                    else if (zoom_hit(touch.x, touch.y)) { drc_zoom = !drc_zoom; hud_dirty = 1; }
                     /* The trophy room's opens the frozen menu: + there leaves at once. */
                     else if (screens_on && menu_button_hit(touch.x, touch.y)) flags |= trophy_room ? IN_PAUSE : IN_ESCAPE;
                     else if (tele_pick && confirm_hit(touch.x, touch.y)) { c2_teleport(sim, tele_x, tele_z); tele_pick = 0; }
@@ -1544,6 +1556,16 @@ end_load:
                 GX2RUnlockBufferEx(&overlay_pos, 0); GX2RUnlockBufferEx(&overlay_uv, 0);
                 overlay_quads = r & 255;
                 if (r & 256) GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, overlay_tex.surface.image, overlay_tex.surface.imageSize);
+            }
+            /* The mission HUD, on the GamePad's hunt screen only. */
+            mission_quads = 0;
+            if (gamepad_connected && !gamepad_game && screen == SCREEN_NONE) {
+                float *mp = GX2RLockBufferEx(&mission_pos, 0), *mu = GX2RLockBufferEx(&mission_uv, 0);
+                if (!mp || !mu) OSFatal("Mission HUD: buffer lock failed");
+                uint32_t r = c2_mission_hud_draw(ui, sim, mission_tex.surface.image, mission_tex.surface.pitch, mp, mu);
+                GX2RUnlockBufferEx(&mission_pos, 0); GX2RUnlockBufferEx(&mission_uv, 0);
+                mission_quads = r & 255;
+                if (r & 256) GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, mission_tex.surface.image, mission_tex.surface.imageSize);
             }
             bench.hud = OSGetTime() - hud_start;
             memset(&stream_upload, 0, sizeof(stream_upload));
@@ -1802,6 +1824,12 @@ end_load:
                             GX2RSetAttributeBuffer(&confirm_pos, 0, confirm_pos.elemSize, 0); GX2RSetAttributeBuffer(&confirm_attr, 1, confirm_attr.elemSize, 0);
                             GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
                         }
+                        /* The mission HUD's button, or its status screen over all of it. */
+                        if (mission_quads) {
+                            GX2SetPixelTexture(&mission_tex, world.sampler);
+                            GX2RSetAttributeBuffer(&mission_pos, 0, mission_pos.elemSize, 0); GX2RSetAttributeBuffer(&mission_uv, 1, mission_uv.elemSize, 0);
+                            GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
+                        }
                     }
                     if (display == 0) WHBGfxFinishRenderTV(); else WHBGfxFinishRenderDRC();
                     continue;
@@ -1973,6 +2001,7 @@ end_load:
     GX2RDestroyBufferEx(&perf_pos, 0); GX2RDestroyBufferEx(&perf_attr, 0); free(perf_tex.surface.image);
     GX2RDestroyBufferEx(&hud_pos, 0); GX2RDestroyBufferEx(&hud_attr, 0); free(hud_tex.surface.image);
     GX2RDestroyBufferEx(&overlay_pos, 0); GX2RDestroyBufferEx(&overlay_uv, 0); free(overlay_tex.surface.image);
+    GX2RDestroyBufferEx(&mission_pos, 0); GX2RDestroyBufferEx(&mission_uv, 0); free(mission_tex.surface.image);
     WHBGfxFreeShaderGroup(&overlay_shader);
     GX2RDestroyBufferEx(&panel_ammo_pos, 0); GX2RDestroyBufferEx(&panel_ammo_attr, 0);
     GX2RDestroyBufferEx(&panel_kills_pos, 0); GX2RDestroyBufferEx(&panel_kills_attr, 0);

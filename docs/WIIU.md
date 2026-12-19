@@ -29,6 +29,9 @@ unlocked once for points (A, then A again at the warning; X ticks "Hide next tim
 failing it afterwards is free. The Wii U plays every mission its game lists. See
 [Missions](MODDING.md#missions).
 
+In a mission hunt the GamePad's map has a **MISSION** button (touch) that swaps the GamePad for the mission's status
+(kills, time left, entries and exits, locked gear, whether the exit is open); **BACK** returns. The TV is unchanged.
+
 ## Plan (original research)
 
 The architectural assessment below records the original research, rather than

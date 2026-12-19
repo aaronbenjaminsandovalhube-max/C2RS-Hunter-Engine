@@ -11,6 +11,7 @@ mod static_scene;
 mod ui;
 mod menu;
 mod overlay;
+mod mission_hud;
 mod debrief;
 mod hunt_end_ffi;
 mod sd_disk;
@@ -174,6 +175,8 @@ struct Simulation {
     /// The DHC OS screens (`None`: the look is off, and the hunt has the
     /// exit prompt, the death page and its own ending).
     debrief: Option<debrief::Debrief>,
+    /// The GamePad's mission status screen and button (`mission_hud.rs`).
+    mission_hud: mission_hud::MissionHud,
 }
 
 /// Input bits beyond the movement ones (main.c): the exit prompt (PLUS) and
@@ -306,7 +309,7 @@ pub extern "C" fn c2_restart_hunt(ptr: *mut core::ffi::c_void, seed: u32) -> i32
     sim.hunt = hunt;
     sim.death_ms = 0;
     sim.events.clear(); sim.sprint = false; sim.crouch = false; sim.first_tick_done = false;
-    sim.notice = overlay::Notice::default(); sim.ask = None; sim.restart = false;
+    sim.notice = overlay::Notice::default(); sim.ask = None; sim.restart = false; sim.mission_hud.reset();
     if let Some(screens) = &mut sim.debrief { screens.next_hunt(); }
     0
 }
@@ -469,6 +472,7 @@ fn simulation(
         restart: false,
         aim: core::cell::Cell::new(None),
         scope_mask: m.install.as_ref().is_some_and(|i| i.vfs.resolve(overlay::SCOPE_FILE).is_some()),
+        mission_hud: mission_hud::MissionHud::default(),
     })
 }
 // Compare a scripted path against a host run of this installation's AREA1.
@@ -1561,6 +1565,27 @@ pub extern "C" fn c2_overlay_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ff
         None => sim.overlay.draw(m, &view, canvas, pos, uv),
     };
     quads as u32 | if changed { 256 } else { 0 }
+}
+
+/// The GamePad's mission HUD (`mission_hud.rs`): draws the button or the
+/// status screen into its own 1024x1024 texture and the one quad (6
+/// vertices of 4 floats each) for the GamePad's view. Returns the quad count
+/// (0 or 1), plus 256 if the texture changed.
+#[no_mangle]
+pub extern "C" fn c2_mission_hud_draw(ui: *mut core::ffi::c_void, ptr: *mut core::ffi::c_void, pixels: *mut u8, pitch: u32, pos: *mut f32, uv: *mut f32) -> u32 {
+    let sim = unsafe { &mut *ptr.cast::<Simulation>() };
+    let m: &menu::Menu = menu_ref(ui);
+    let px = unsafe { core::slice::from_raw_parts_mut(pixels, pitch as usize * mission_hud::TEX_H * 4) };
+    let (pos, uv) = unsafe { (core::slice::from_raw_parts_mut(pos, mission_hud::QUAD_FLOATS), core::slice::from_raw_parts_mut(uv, mission_hud::QUAD_FLOATS)) };
+    sim.mission_hud.draw(m, &sim.hunt, &mut mission_hud::canvas(px, pitch as usize), pos, uv)
+}
+
+/// A GamePad touch (854x480) for the mission HUD: 1 if it took it (the
+/// button, or anything on the status screen), 0 otherwise.
+#[no_mangle]
+pub extern "C" fn c2_mission_hud_touch(ptr: *mut core::ffi::c_void, x: f32, y: f32) -> u32 {
+    let sim = unsafe { &mut *ptr.cast::<Simulation>() };
+    sim.mission_hud.touch(&sim.hunt, x, y) as u32
 }
 
 /// A tap on the GamePad map: teleport to world (`x`, `z`) if the option is

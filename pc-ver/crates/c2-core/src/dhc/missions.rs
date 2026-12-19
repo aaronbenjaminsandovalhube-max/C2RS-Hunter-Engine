@@ -17,6 +17,7 @@ use c2_formats::mission::{Mission, MissionRules};
 use c2_formats::world::World;
 
 use super::{Catalog, Tab};
+use crate::game::MissionPlan;
 
 pub use state::{Record, State};
 
@@ -35,6 +36,10 @@ pub struct Entry {
     /// The map's name (`area1`), as `_WORLD.TXT` has it.
     pub area: String,
     pub mission: Mission,
+    /// Where the hunt may start and where the hunter may leave, in map
+    /// cells ([`c2_formats::world::Area::mission_entries`]).
+    pub entries: Vec<[f32; 2]>,
+    pub exits: Vec<[f32; 2]>,
 }
 
 /// Every mission of a built game, in file order, with the rules on them.
@@ -54,6 +59,8 @@ impl Missions {
                 a.missions.iter().map(|m| Entry {
                     area: a.map.clone(),
                     mission: m.clone(),
+                    entries: a.mission_entries(m).iter().map(|k| k.at).collect(),
+                    exits: a.mission_exits(m).iter().map(|k| k.at).collect(),
                 })
             })
             .collect();
@@ -140,8 +147,54 @@ impl Missions {
         self.rules.trophies && self.list.get(i).is_some_and(|e| e.mission.trophies)
     }
 
-    /// Whether the account `score` can pay for mission `i`.
-    pub fn affordable(&self, i: usize, cat: &Catalog, score: i32) -> bool {
-        score >= self.cost(i, cat)
+    /// What is still to pay to open mission `i`: its price until it is
+    /// unlocked, then nothing. The payment is once and permanent; playing
+    /// and replaying cost nothing.
+    pub fn to_pay(&self, i: usize, cat: &Catalog, state: &State) -> i32 {
+        let Some(e) = self.list.get(i) else { return 0 };
+        if state.record(&e.mission.id).is_some_and(|r| r.unlocked) {
+            0
+        } else {
+            self.cost(i, cat)
+        }
+    }
+
+    /// The least an account may be left with by an unlock: the cheapest
+    /// map, dinosaur and gun together (balance prices, so a hunter can
+    /// always afford a hunt). An empty list counts as free.
+    pub fn spending_floor(cat: &Catalog) -> i32 {
+        [Tab::Area, Tab::Targets, Tab::Arms]
+            .into_iter()
+            .map(|t| {
+                cat.list(t)
+                    .iter()
+                    .map(|it| it.price.max(0))
+                    .min()
+                    .unwrap_or(0)
+            })
+            .fold(0, i32::saturating_add)
+    }
+
+    /// What the hunt plays for mission `i`.
+    pub fn plan(&self, i: usize) -> Option<MissionPlan> {
+        let e = self.list.get(i)?;
+        let m = &e.mission;
+        Some(MissionPlan {
+            id: m.id.clone(),
+            kills: m.kills.clone(),
+            animals: m.animals.clone(),
+            weapons: m.weapons.clone(),
+            limit_s: m.time_limit,
+            entries: e.entries.clone(),
+            exits: e.exits.clone(),
+            trophies: self.trophies(i),
+        })
+    }
+
+    /// Whether the account `score` can pay what is left to pay for
+    /// mission `i` and stay at or above [`Missions::spending_floor`].
+    pub fn affordable(&self, i: usize, cat: &Catalog, state: &State, score: i32) -> bool {
+        let due = self.to_pay(i, cat, state);
+        due == 0 || score.saturating_sub(due) >= Self::spending_floor(cat)
     }
 }

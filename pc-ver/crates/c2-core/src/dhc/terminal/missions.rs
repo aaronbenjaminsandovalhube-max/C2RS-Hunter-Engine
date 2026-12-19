@@ -1,10 +1,12 @@
 //! The terminal's Missions screen: two tabs (easy and hard) of rows, each
 //! a mission with its lock, price and the hunter's record. Offered only
 //! when the platform gives the terminal the pack's missions
-//! ([`Terminal::offer_missions`]). Confirming a row that is open and
-//! affordable ends with [`Outcome::Mission`]; the platform pays the price
-//! from the hunter's account and starts the hunt with the mission's locked
-//! loadout.
+//! ([`Terminal::offer_missions`]). A mission with a price is unlocked once,
+//! for good ([`Outcome::MissionUnlock`], after the warning unless the
+//! hunter hid it); an open one ends with [`Outcome::Mission`], and the
+//! platform starts the hunt with the mission's locked loadout
+//! ([`Terminal::mission_loadout`]). Playing, replaying and failing cost
+//! nothing.
 
 use alloc::vec::Vec;
 
@@ -17,6 +19,7 @@ pub struct Row {
     /// Index into [`Missions::list`].
     pub index: usize,
     pub lock: Option<Lock>,
+    /// Points still to pay to unlock it (0: free, or unlocked already).
     pub cost: i32,
     pub done: bool,
     /// Tried and failed (and not yet completed): the glowing row.
@@ -61,7 +64,7 @@ impl Terminal {
                 Row {
                     index,
                     lock: m.lock(index, &self.mission_state),
-                    cost: m.cost(index, &self.cat),
+                    cost: m.to_pay(index, &self.cat, &self.mission_state),
                     done: rec.is_some_and(|r| r.done),
                     failed: rec.is_some_and(|r| r.failed && !r.done),
                     best: rec.map_or(0, |r| r.best),
@@ -82,6 +85,9 @@ impl Terminal {
     }
 
     pub(super) fn act_missions(&mut self, a: Action) {
+        if self.unlock_ask.is_some() {
+            return self.act_unlock_ask(a);
+        }
         let rows = self.mission_rows();
         let n = rows.len();
         match a {
@@ -110,13 +116,10 @@ impl Terminal {
     fn start_mission(&mut self, row: &Row) {
         if row.lock.is_some() {
             self.notice = Some(Notice::MissionLocked);
-        } else if !self.observer && self.score < row.cost {
-            self.notice = Some(Notice::Funds);
+        } else if row.cost > 0 {
+            self.ask_unlock(row);
         } else {
-            self.outcome = Some(Outcome::Mission {
-                index: row.index,
-                cost: row.cost,
-            });
+            self.outcome = Some(Outcome::Mission { index: row.index });
         }
     }
 }

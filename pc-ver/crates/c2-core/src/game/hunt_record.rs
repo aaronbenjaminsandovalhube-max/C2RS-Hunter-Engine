@@ -42,6 +42,16 @@ pub struct HuntRecord {
     pub score: i32,
     /// A mission's end: its id and how it went.
     pub mission: Option<MissionEnd>,
+    /// A mission paid for outside a hunt (the unlock), and whether the
+    /// hunter hid the warning.
+    pub unlock: Option<MissionUnlock>,
+}
+
+/// A mission unlocked from the terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissionUnlock {
+    pub id: String,
+    pub hide_warning: bool,
 }
 
 /// How a mission hunt ended.
@@ -62,6 +72,10 @@ impl HuntRecord {
         r.scans.extend(self.scans);
         r.best_wave = r.best_wave.max(self.wave);
         r.best_score = r.best_score.max(self.score);
+        if let Some(u) = self.unlock {
+            r.missions.unlock(&u.id);
+            r.missions.hide_warning |= u.hide_warning;
+        }
         if let Some(m) = self.mission {
             match m.seconds {
                 Some(t) => r.missions.complete(&m.id, t),

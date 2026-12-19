@@ -50,7 +50,7 @@ pub use health_bar::{
     HealthBar, HealthBarRects, HEALTH_BAR_ALPHA, HEALTH_BAR_BACK, HEALTH_BAR_FULL,
 };
 pub use hooks::{Harm, Hook, Hooks, HuntTuning};
-pub use hunt_record::{HuntEnd, HuntRecord, MissionEnd};
+pub use hunt_record::{HuntEnd, HuntRecord, MissionEnd, MissionUnlock};
 pub use mee_weapon::{Aqua, MeeWeapon};
 pub use mission::{Fail, MissionPlan, MissionPlay, MissionResult};
 pub use options::{

@@ -17,9 +17,11 @@ use super::{earnings_factor, Catalog, Limits, Loadout, Rules, Tab};
 mod filter;
 mod missions;
 mod specimens;
+mod unlock;
 
 pub use missions::Row as MissionRow;
 pub use specimens::{Link, INDEX_TABS, SKIN_COLS};
+pub use unlock::{UnlockAsk, UNLOCK_WARNING};
 
 /// Seconds between boot log lines, and the pause after the last.
 pub const BOOT_LINE_S: f32 = 0.12;
@@ -130,6 +132,8 @@ pub enum Action {
     CycleStatus,
     CycleMap,
     ClearFilters,
+    /// The unlock warning: tick or clear "Hide next time".
+    HideWarning,
 }
 
 /// What the platform must do next.
@@ -139,11 +143,18 @@ pub enum Outcome {
     /// Start survival mode `i` of [`Terminal::survival`].
     Survival(usize),
     Multiplayer,
-    /// Start mission `index` of [`Terminal::missions`], its `cost` points
-    /// paid from the account (the terminal has checked the balance).
+    /// Start mission `index` of [`Terminal::missions`] (open, and paid for
+    /// if it has a price): no cost to play.
     Mission {
         index: usize,
+    },
+    /// Pay `cost` points from the account to unlock mission `index`, for
+    /// good (the terminal has checked the balance and the floor); `hide`:
+    /// the hunter ticked "Hide next time". Then [`Terminal::apply_unlock`].
+    MissionUnlock {
+        index: usize,
         cost: i32,
+        hide: bool,
     },
     /// Flip the tranquilizer setting (then set [`Terminal::tranq`]).
     ToggleTranq,
@@ -166,6 +177,8 @@ pub enum Notice {
     NoArms,
     TimeUnavailable,
     MissionLocked,
+    /// An unlock would leave the account below this many points.
+    MissionFloor(i32),
 }
 
 impl Notice {
@@ -179,6 +192,7 @@ impl Notice {
             Notice::NoArms => "SELECT AT LEAST ONE WEAPON".into(),
             Notice::TimeUnavailable => "NO TIME OF DAY AVAILABLE ON THIS ISLAND".into(),
             Notice::MissionLocked => "MISSION LOCKED".into(),
+            Notice::MissionFloor(n) => format!("KEEP {n} PTS IN RESERVE FOR A HUNT"),
         }
     }
 }
@@ -231,6 +245,7 @@ pub struct Terminal {
     mission_state: State,
     mission_hard: bool,
     mission_row: usize,
+    pub(super) unlock_ask: Option<UnlockAsk>,
     /// The limits of a regular hunt, and of a hardcore one (none: the
     /// recipe leaves the hardcore hunt off and the menu has no entry).
     regular_limits: Limits,
@@ -302,6 +317,7 @@ impl Terminal {
             mission_state: State::default(),
             mission_hard: false,
             mission_row: 0,
+            unlock_ask: None,
             hardcore_limits: None,
             survival_row: 0,
             observer: false,

@@ -37,6 +37,7 @@ use c2_formats::mission as fmt;
 use c2_formats::rules::TIMES;
 use c2_formats::world::{self as world_fmt, valid_id};
 
+use crate::mission_map::Bad;
 use crate::validate::Names;
 use crate::world::{Marker, World};
 
@@ -375,6 +376,31 @@ pub fn check(w: &World, names: Option<&Names>, warn: &mut dyn FnMut(String, Stri
                 );
             }
         }
+        let facts = names.and_then(|n| n.maps.iter().find(|f| same(&f.area, &m.area)));
+        if let Some(t) = facts.and_then(|f| f.terrain.as_ref()) {
+            for (key, ids, points) in [
+                ("entries", &m.entries, &w.spawns),
+                ("exits", &m.exits, &w.extractions),
+            ] {
+                for (j, id) in ids.iter().enumerate() {
+                    let found = points
+                        .iter()
+                        .find(|p| same(&p.area, &m.area) && same(&p.id, id) && p.at.is_some());
+                    let why = match found.and_then(|p| p.at).and_then(|at| t.problem(at)) {
+                        Some(Bad::Water) => "is on water",
+                        Some(Bad::Steep) => "is on ground too steep to stand on",
+                        None => continue,
+                    };
+                    warn(
+                        format!("{at}.{key}[{j}]"),
+                        format!(
+                            "{id:?} {why} on {:?}; the hunter could not use it",
+                            m.area.trim()
+                        ),
+                    );
+                }
+            }
+        }
         for (key, list, game, what) in [
             ("animals", &m.animals, names.map(|n| &n.animals), "animal"),
             ("weapons", &m.weapons, names.map(|n| &n.weapons), "weapon"),
@@ -416,6 +442,16 @@ pub fn check(w: &World, names: Option<&Names>, warn: &mut dyn FnMut(String, Stri
                 warn(
                     format!("{at}.kills[{j}].count"),
                     format!("{} is outside {lo}..={hi}; {hi} is used", k.count),
+                );
+            }
+            if !k.name.trim().is_empty() && facts.is_some_and(|f| !f.spawns(&k.name)) {
+                warn(
+                    format!("{at}.kills[{j}].name"),
+                    format!(
+                        "{:?} is never spawned on {:?}; the kill can't be met",
+                        k.name,
+                        m.area.trim()
+                    ),
                 );
             }
             if !k.name.trim().is_empty() && !m.animals.is_empty() && !listed(&m.animals, &k.name) {
@@ -717,6 +753,72 @@ mod tests {
         assert!(!k.contains(&"settings.world.enabled".to_string()));
         w.enabled = false;
         assert!(keys(&w, None).contains(&"settings.world.enabled".to_string()));
+    }
+
+    fn with_maps(f: crate::mission_map::AreaFacts) -> Names {
+        Names {
+            areas: vec!["Ravan".into(), "Vengar".into()],
+            animals: vec!["Tyrannosaurus Rex".into(), "Velociraptor".into()],
+            weapons: vec!["Shotgun".into(), "Pistol".into()],
+            maps: vec![f],
+            ..Names::default()
+        }
+    }
+
+    #[test]
+    fn an_entry_or_exit_on_water_is_warned_and_dry_ground_is_not() {
+        let mut terrain = crate::mission_map::Terrain::flat(10);
+        terrain.set_wet(300, 400);
+        let n = with_maps(crate::mission_map::AreaFacts {
+            area: "Ravan".into(),
+            terrain: Some(terrain),
+            spawning: None,
+        });
+        let w = section();
+        let k = keys(&w, Some(&n));
+        // "pad" (300, 400) is wet; "beach" (100, 200) is dry.
+        assert!(
+            k.contains(&"settings.world.missions[0].exits[0]".to_string()),
+            "{k:?}"
+        );
+        assert!(
+            !k.contains(&"settings.world.missions[0].entries[0]".to_string()),
+            "{k:?}"
+        );
+        let off = keys(&w, None);
+        assert!(
+            !off.contains(&"settings.world.missions[0].exits[0]".to_string()),
+            "no map: not checked"
+        );
+    }
+
+    #[test]
+    fn a_kill_of_a_species_the_area_never_spawns_is_warned() {
+        let n = with_maps(crate::mission_map::AreaFacts {
+            area: "Ravan".into(),
+            terrain: None,
+            spawning: Some(vec!["velociraptor".into()]),
+        });
+        let mut w = section();
+        w.missions[0].kills = vec![
+            Kill {
+                name: "Tyrannosaurus Rex".into(),
+                count: 1,
+            },
+            Kill {
+                name: "velociraptor".into(),
+                count: 2,
+            },
+        ];
+        let k = keys(&w, Some(&n));
+        assert!(
+            k.contains(&"settings.world.missions[0].kills[0].name".to_string()),
+            "{k:?}"
+        );
+        assert!(
+            !k.contains(&"settings.world.missions[0].kills[1].name".to_string()),
+            "{k:?}"
+        );
     }
 
     #[test]

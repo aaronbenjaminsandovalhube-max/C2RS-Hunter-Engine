@@ -81,6 +81,10 @@ impl Launcher {
         let name = install_name(&t.name);
         let dir = out.join("3ds").join(&name);
         let mut steps: Vec<Step> = rebuild.into_iter().collect();
+        // The same cooks, only listing the missions the 3DS plan leaves out.
+        let mut probe: Vec<Step> = Vec::new();
+        let mut files: Vec<PathBuf> = Vec::new();
+        let skip_dir = crate::config::data_dir().join("skip-lists");
         let title_art = t.ice_age_title.then(|| self.cfg.ice_age.clone()).flatten();
         let extras = self.cook_extras();
         let cook_args = |extra: Vec<String>, pack: &str| -> Vec<String> {
@@ -108,10 +112,14 @@ impl Launcher {
             } else {
                 self.balance_args()
             };
-            steps.push(Step::Run {
-                program: cook.clone(),
-                args: cook_args(extra, "c2rs.c2pk"),
-            });
+            push_cook(
+                &mut steps,
+                &mut probe,
+                &mut files,
+                &skip_dir,
+                &cook,
+                cook_args(extra, "c2rs.c2pk"),
+            );
         }
         if let (Some(r), Some(game)) = (&recipe, &recipe_game) {
             // The recipe's pack in place of the add-ons and standalone ones.
@@ -131,7 +139,10 @@ impl Launcher {
                     }
                 };
                 match input.prepare(find_tool("c2-pc", tools.as_deref())) {
-                    Ok(prepare) => steps.extend(prepare),
+                    Ok(prepare) => {
+                        probe.extend(prepare.iter().filter_map(clone_run));
+                        steps.extend(prepare);
+                    }
                     Err(e) => {
                         self.ui.note = Some((e, theme::red()));
                         return;
@@ -141,10 +152,7 @@ impl Launcher {
                 extra.extend(self.balance_args());
                 let mut a = cook_args(extra, &format!("{id}.c2pk"));
                 a[1] = input.game.display().to_string();
-                steps.push(Step::Run {
-                    program: cook.clone(),
-                    args: a,
-                });
+                push_cook(&mut steps, &mut probe, &mut files, &skip_dir, &cook, a);
             }
         } else if t.addons_pack && modded {
             let mut extra = self.balance_args();
@@ -156,10 +164,14 @@ impl Launcher {
                 extra.push("--mod".into());
                 extra.push(a.display().to_string());
             }
-            steps.push(Step::Run {
-                program: cook.clone(),
-                args: cook_args(extra, "modded.c2pk"),
-            });
+            push_cook(
+                &mut steps,
+                &mut probe,
+                &mut files,
+                &skip_dir,
+                &cook,
+                cook_args(extra, "modded.c2pk"),
+            );
         }
         // A pack per standalone, each its own game (as on PC played alone).
         if t.standalone_packs && recipe.is_none() {
@@ -178,10 +190,7 @@ impl Launcher {
                 if let Some(i) = a.iter().position(|x| x == "--game") {
                     a[i + 1] = root.display().to_string();
                 }
-                steps.push(Step::Run {
-                    program: cook.clone(),
-                    args: a,
-                });
+                push_cook(&mut steps, &mut probe, &mut files, &skip_dir, &cook, a);
             }
         }
         let installed = dir.join(format!("{name}.3dsx"));
@@ -225,7 +234,8 @@ impl Launcher {
                 out: out.join("cia").join(format!("{name}.cia")),
             }));
         }
-        self.start_job(format!("Building the 3DS install '{name}'"), steps);
+        let title = format!("Building the 3DS install '{name}'");
+        self.probe_then_build(title, steps, probe, files);
     }
 
     pub(super) fn build_benchmark(&mut self) {
@@ -513,4 +523,44 @@ impl Launcher {
             Err(e) => self.ui.note = Some((e, theme::red())),
         }
     }
+}
+
+/// A copy of a program step (the only kind a check needs to repeat).
+fn clone_run(s: &Step) -> Option<Step> {
+    match s {
+        Step::Run { program, args } => Some(Step::Run {
+            program: program.clone(),
+            args: args.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// A cook of a pack: the real step, and the check that only lists the
+/// missions the plan leaves out (`--skip-list`, then no pack).
+fn push_cook(
+    steps: &mut Vec<Step>,
+    probe: &mut Vec<Step>,
+    files: &mut Vec<PathBuf>,
+    skip_dir: &Path,
+    cook: &Path,
+    args: Vec<String>,
+) {
+    let file = skip_dir.join(format!("{}-{}.tsv", std::process::id(), files.len()));
+    let mut check = args.clone();
+    check.extend([
+        "--skip-list".into(),
+        file.display().to_string(),
+        "--skip-list-only".into(),
+    ]);
+    probe.push(Step::Dir(skip_dir.to_path_buf()));
+    probe.push(Step::Run {
+        program: cook.to_path_buf(),
+        args: check,
+    });
+    files.push(file);
+    steps.push(Step::Run {
+        program: cook.to_path_buf(),
+        args,
+    });
 }

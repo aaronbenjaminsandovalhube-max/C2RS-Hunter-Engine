@@ -666,7 +666,12 @@ pub fn prepare_build(
     );
     pack.vfs.push("mobile menu layout", Box::new(layout));
     // What looks wrong in the recipe's settings (warnings only).
-    let names = c2_mods::validate::Names::read(&pack.vfs).ok();
+    let mut names = c2_mods::validate::Names::read(&pack.vfs).ok();
+    // The maps of the areas the missions use, for their pre-hunt checks.
+    if let (Some(n), Some(w)) = (names.as_mut(), r.settings.world.as_ref()) {
+        let areas: Vec<String> = w.missions.iter().map(|m| m.area.clone()).collect();
+        n.load_maps(&pack.vfs, &areas);
+    }
     let platform = c2_mods::validate::Platform::Pc;
     for w in c2_mods::validate::validate(&r, names.as_ref(), platform) {
         tracing::warn!("{}: {w}", recipe_path.display());

@@ -22,6 +22,8 @@ use crate::rules::Rules;
 pub struct Skip {
     pub id: String,
     pub title: String,
+    /// The area (map) the mission is on.
+    pub area: String,
     pub reason: String,
 }
 
@@ -78,6 +80,7 @@ pub fn skipped(info: &PackInfo, rules: &Rules, world: &World) -> Vec<Skip> {
                 out.push(Skip {
                     id: m.id.clone(),
                     title: m.label().into(),
+                    area: a.map.clone(),
                     reason: format!("area {} is not in the 3DS pack", a.map),
                 });
             }
@@ -88,6 +91,7 @@ pub fn skipped(info: &PackInfo, rules: &Rules, world: &World) -> Vec<Skip> {
                 out.push(Skip {
                     id: m.id.clone(),
                     title: m.label().into(),
+                    area: a.map.clone(),
                     reason,
                 });
             }
@@ -166,6 +170,24 @@ pub fn filtered(world: &World, skips: &[Skip]) -> World {
         }
     }
     w
+}
+
+/// The list the launcher reads (`--skip-list`): a line per skipped mission,
+/// `id`, `title`, `area`, `reason`, tab-separated. Empty when none is.
+pub fn list_text(skips: &[Skip]) -> String {
+    let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    skips
+        .iter()
+        .map(|k| {
+            format!(
+                "{}\t{}\t{}\t{}\n",
+                clean(&k.id),
+                clean(&k.title),
+                clean(&k.area),
+                clean(&k.reason)
+            )
+        })
+        .collect()
 }
 
 /// The warning the build shows.
@@ -247,6 +269,7 @@ mod tests {
         let skip = Skip {
             id: "BIG".into(),
             title: "Big".into(),
+            area: "area1".into(),
             reason: "x".into(),
         };
         let f = filtered(&w, std::slice::from_ref(&skip));
@@ -257,5 +280,29 @@ mod tests {
         );
         let text = warning(&[skip]);
         assert!(text.contains("Big (BIG): x") && text.contains("The build continues"));
+    }
+
+    #[test]
+    fn the_list_names_the_one_too_large_and_not_the_one_that_fits() {
+        let big = mission(vec![kill("Moa", 9)]);
+        let small = mission(vec![kill("Moa", 2)]);
+        let p = plan_of(true, vec![(1, 5)]);
+        let skips: Vec<Skip> = [("big", &big), ("small", &small)]
+            .iter()
+            .filter_map(|(id, m)| {
+                fit(m, &p, &species()).err().map(|reason| Skip {
+                    id: (*id).into(),
+                    title: id.to_uppercase(),
+                    area: "area1".into(),
+                    reason,
+                })
+            })
+            .collect();
+        let text = list_text(&skips);
+        assert_eq!(text.lines().count(), 1, "{text}");
+        let cols: Vec<&str> = text.trim_end().split('\t').collect();
+        assert_eq!(&cols[..3], ["big", "BIG", "area1"]);
+        assert!(cols[3].contains("carries 5"));
+        assert_eq!(list_text(&[]), "");
     }
 }

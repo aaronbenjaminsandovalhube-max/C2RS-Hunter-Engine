@@ -133,63 +133,74 @@ pub(super) fn locks_ui(ui: &mut egui::Ui, r: &mut Rules) {
          who can edit the instance or the built game, or install another build, can remove \
          it.",
     );
-    egui::Grid::new("rules-locks")
-        .striped(true)
-        .num_columns(3)
-        .spacing([16.0, 4.0])
-        .show(ui, |ui| {
-            for (lock, name, hint, start) in LOCKS {
-                match r.locks.field(lock) {
-                    LockValue::Switch(v) => {
-                        let mut locked = v.is_some();
-                        let changed = ui
-                            .vertical(|ui| {
-                                let c = ui.checkbox(&mut locked, name);
-                                let changed = c.changed();
-                                hover_or_note(ui, c, hint);
-                                changed
-                            })
-                            .inner;
-                        if changed {
-                            *v = locked.then_some(start != 0);
-                        }
-                        if let Some(b) = v {
-                            ui.horizontal(|ui| {
-                                ui.radio_value(b, true, "On");
-                                ui.radio_value(b, false, "Off");
-                            });
-                        } else {
-                            ui.label(RichText::new("player's choice").color(theme::dim()));
-                        }
+    // On the phone a grid column sizes to its wrapped hint note and squeezes
+    // the title; rows there stack at the full width instead.
+    let phone = crate::touch::phone();
+    let rows = |ui: &mut egui::Ui| {
+        for (lock, name, hint, start) in LOCKS {
+            if phone {
+                ui.separator();
+            }
+            match r.locks.field(lock) {
+                LockValue::Switch(v) => {
+                    let mut locked = v.is_some();
+                    let changed = ui
+                        .vertical(|ui| {
+                            let c = ui.checkbox(&mut locked, name);
+                            let changed = c.changed();
+                            hover_or_note(ui, c, hint);
+                            changed
+                        })
+                        .inner;
+                    if changed {
+                        *v = locked.then_some(start != 0);
                     }
-                    LockValue::Number(v) => {
-                        let mut locked = v.is_some();
-                        let changed = ui
-                            .vertical(|ui| {
-                                let c = ui.checkbox(&mut locked, name);
-                                let changed = c.changed();
-                                hover_or_note(ui, c, hint);
-                                changed
-                            })
-                            .inner;
-                        if changed {
-                            *v = locked.then_some(start);
-                        }
-                        if let Some(n) = v {
-                            let max = if lock == Lock::SecretDinos {
-                                255
-                            } else {
-                                1_000_000
-                            };
-                            ui.add(egui::DragValue::new(n).range(0..=max));
-                        } else {
-                            ui.label(RichText::new("player's choice").color(theme::dim()));
-                        }
+                    if let Some(b) = v {
+                        ui.horizontal(|ui| {
+                            ui.radio_value(b, true, "On");
+                            ui.radio_value(b, false, "Off");
+                        });
+                    } else {
+                        ui.label(RichText::new("player's choice").color(theme::dim()));
                     }
                 }
-                ui.end_row();
+                LockValue::Number(v) => {
+                    let mut locked = v.is_some();
+                    let changed = ui
+                        .vertical(|ui| {
+                            let c = ui.checkbox(&mut locked, name);
+                            let changed = c.changed();
+                            hover_or_note(ui, c, hint);
+                            changed
+                        })
+                        .inner;
+                    if changed {
+                        *v = locked.then_some(start);
+                    }
+                    if let Some(n) = v {
+                        let max = if lock == Lock::SecretDinos {
+                            255
+                        } else {
+                            1_000_000
+                        };
+                        ui.add(egui::DragValue::new(n).range(0..=max));
+                    } else {
+                        ui.label(RichText::new("player's choice").color(theme::dim()));
+                    }
+                }
             }
-        });
+            ui.end_row();
+        }
+    };
+    if phone {
+        ui.vertical(rows);
+    } else {
+        egui::Grid::new("rules-locks")
+            .striped(true)
+            .num_columns(3)
+            .spacing([16.0, 4.0])
+            .show(ui, rows);
+    }
 }
 
 /// Extra equipment the gear page offers (not in the original): off, the

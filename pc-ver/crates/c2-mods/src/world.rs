@@ -77,6 +77,9 @@ pub struct World {
     /// Fixed challenges ([`crate::mission`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missions: Vec<crate::mission::Mission>,
+    /// Rules on every mission ([`crate::mission::Rules`]).
+    #[serde(skip_serializing_if = "crate::mission::Rules::is_blank")]
+    pub mission_rules: crate::mission::Rules,
     /// Spawn rules by zone ([`crate::ecosystem`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ecosystem: Option<crate::ecosystem::Ecosystem>,
@@ -213,6 +216,7 @@ impl World {
                 .map(|g| (g as f32).clamp(fmt::GAP_RANGE.0, fmt::GAP_RANGE.1)),
             caps: Default::default(),
             safety: Default::default(),
+            mission_rules: self.mission_rules.to_format(),
             areas: Vec::new(),
         };
         for z in &self.zones {

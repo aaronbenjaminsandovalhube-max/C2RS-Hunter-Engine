@@ -14,6 +14,8 @@
 //! id = "rex-run"                   # letters, digits, - and _
 //! name = "Rex run"
 //! area = "Vengar Peninsula"        # as the balance editor names it
+//! hard = true                     # a hard mission (default: easy)
+//! trophies = true                  # its kills count as trophies (default: no)
 //! time = "night"                   # dawn, day (default) or night
 //! entries = ["beach"]              # ids of [[settings.world.spawns]] there
 //! exits = ["pad"]                  # ids of [[settings.world.extractions]]
@@ -74,6 +76,78 @@ pub struct Mission {
     pub requires: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kills: Vec<Kill>,
+    /// A hard mission; unset: easy.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hard: bool,
+    /// Kills count as trophies; unset: they do not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub trophies: bool,
+}
+
+/// `[settings.world.mission_rules]`: the rules on every mission. Unset
+/// values are the defaults of [`fmt::MissionRules`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    /// Hard missions unlock only after every easy mission is completed
+    /// (default on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hard_after_easy: Option<bool>,
+    /// Hard missions can be played from the start (default off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hard_open: Option<bool>,
+    /// Every mission is free (default off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_all: Option<bool>,
+    /// Every hard mission is free (default off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_hard: Option<bool>,
+    /// Flat price of an easy mission (default 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub easy_cost: Option<u32>,
+    /// Flat price of a hard mission, before its gear (default 200).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hard_cost: Option<u32>,
+    /// Mission kills may count as trophies; false overrides every
+    /// mission's own flag (default on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trophies: Option<bool>,
+    /// Colour of the completed bar, `#rrggbb` (default green).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_color: Option<String>,
+    /// Colour of the tried-and-failed glow, `#rrggbb` (default red).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_color: Option<String>,
+}
+
+impl Rules {
+    pub fn is_blank(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The rules the game reads.
+    pub fn to_format(&self) -> fmt::MissionRules {
+        let d = fmt::MissionRules::default();
+        fmt::MissionRules {
+            hard_after_easy: self.hard_after_easy.unwrap_or(d.hard_after_easy),
+            hard_open: self.hard_open.unwrap_or(d.hard_open),
+            free_all: self.free_all.unwrap_or(d.free_all),
+            free_hard: self.free_hard.unwrap_or(d.free_hard),
+            easy_cost: self.easy_cost.map_or(d.easy_cost, |c| c.min(fmt::COST_MAX)),
+            hard_cost: self.hard_cost.map_or(d.hard_cost, |c| c.min(fmt::COST_MAX)),
+            trophies: self.trophies.unwrap_or(d.trophies),
+            done_color: parse_color(self.done_color.as_deref()).unwrap_or(d.done_color),
+            failed_color: parse_color(self.failed_color.as_deref()).unwrap_or(d.failed_color),
+        }
+    }
+}
+
+/// `#rrggbb` as the file's `0xRRGGBB`.
+fn parse_color(s: Option<&str>) -> Option<u32> {
+    let h = s?.trim().strip_prefix('#')?;
+    (h.len() == 6)
+        .then(|| u32::from_str_radix(h, 16).ok())
+        .flatten()
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -161,6 +235,8 @@ pub(crate) fn to_format(
                 .filter(|s| *s > 0)
                 .map_or(0, |s| s.clamp(fmt::LIMIT_RANGE.0, fmt::LIMIT_RANGE.1)),
             requires: clean(&m.requires),
+            hard: m.hard,
+            trophies: m.trophies,
         });
     }
     // A requirement on a mission that was left out can never be met.
@@ -442,6 +518,28 @@ mod tests {
             ("Vengar".to_string(), "area1".to_string()),
             ("Ravan".to_string(), "area2".to_string()),
         ]
+    }
+
+    #[test]
+    fn rules_and_tiers_reach_the_file() {
+        let mut w = section();
+        w.missions[0].hard = true;
+        w.missions[0].trophies = true;
+        w.mission_rules = toml::from_str(
+            "hard_open = true\nhard_cost = 350\ntrophies = false\ndone_color = \"#00ff80\"\nfailed_color = \"nope\"",
+        )
+        .unwrap();
+        let f = w.to_format(&maps());
+        let m = f.mission("rex-run").unwrap().1;
+        assert!(m.hard && m.trophies);
+        assert!(!f.mission("first").unwrap().1.hard);
+        let r = &f.mission_rules;
+        assert!(r.hard_open && r.hard_after_easy && !r.trophies);
+        assert_eq!((r.hard_cost, r.easy_cost), (350, 0));
+        assert_eq!(r.done_color, 0x00ff80);
+        assert_eq!(r.failed_color, fmt::MissionRules::default().failed_color);
+        let again = c2_formats::world::World::parse(f.to_text().as_bytes());
+        assert_eq!(again.mission_rules, f.mission_rules);
     }
 
     #[test]

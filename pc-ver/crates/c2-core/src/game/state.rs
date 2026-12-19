@@ -132,6 +132,8 @@ pub struct Hunt {
     /// A frontend's script hooks inside the tick ([`super::Hooks`]; `None`:
     /// none, the game as it is).
     pub hooks: Option<super::hooks::BoxedHooks>,
+    /// A mission hunt ([`Hunt::start_mission`]; `None`: a regular hunt).
+    pub mission: Option<alloc::boxed::Box<super::MissionPlay>>,
     /// The rules a frontend may change; the game's by default.
     pub rules: super::HuntTuning,
     /// Script mods' `world.invisible`: no animal notices the hunter (sight,
@@ -238,6 +240,7 @@ impl Hunt {
             time_stopped: false,
             hardcore: None,
             hooks: None,
+            mission: None,
             rules: Default::default(),
             invisible: false,
             frozen: false,

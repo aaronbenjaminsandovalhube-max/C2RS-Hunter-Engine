@@ -117,7 +117,7 @@ impl Hunt {
             return;
         }
         let water = area.land_up_h(c.pos[0], c.pos[2]) - area.land_height(c.pos[0], c.pos[2]);
-        if water < 100.0 && !tranq && allow_trophy {
+        if water < 100.0 && !tranq && allow_trophy && self.keeps_trophies() {
             self.ship.tasks.push_back(index);
             let slot = crate::ship::ship_sound::CALL;
             out.push(GameEvent::Ship(ShipEvent::Sound { slot, at: None }));
@@ -211,7 +211,7 @@ impl Hunt {
             tranq,
             night_bonus,
         });
-        let kept = !tranq && allow_trophy;
+        let kept = !tranq && allow_trophy && self.keeps_trophies();
         let trophy = match t {
             _ if !kept => TrophyFate::Unkept,
             None => TrophyFate::NoStand,

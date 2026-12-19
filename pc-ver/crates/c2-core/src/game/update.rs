@@ -335,6 +335,7 @@ impl Hunt {
         self.survival_step(area, dt, out);
         self.teleport_step(area, dt, out);
         self.hardcore_step(area, dt, out);
+        self.mission_step(dt, out);
         if (self.opts.observer || self.opts.trophy) && self.health > 0 {
             self.health = self.rules.max_health;
         }

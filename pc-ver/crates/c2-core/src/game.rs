@@ -19,6 +19,7 @@ mod health_bar;
 mod hooks;
 mod hunt_record;
 mod mee_weapon;
+pub mod mission;
 mod observer;
 mod options;
 pub mod radar;
@@ -51,6 +52,7 @@ pub use health_bar::{
 pub use hooks::{Harm, Hook, Hooks, HuntTuning};
 pub use hunt_record::{HuntEnd, HuntRecord, MissionEnd};
 pub use mee_weapon::{Aqua, MeeWeapon};
+pub use mission::{Fail, MissionPlan, MissionPlay, MissionResult};
 pub use options::{
     validate_session, Aim, HuntInput, HuntOptions, SessionRefusal, MAX_CALL, SESSION_VIEW_R,
 };

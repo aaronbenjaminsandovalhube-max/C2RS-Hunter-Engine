@@ -156,6 +156,7 @@ impl Hunt {
                 map: map.clone(),
                 date,
             }),
+            mission: self.mission_end(),
             ..HuntRecord::default()
         };
         if deployed {

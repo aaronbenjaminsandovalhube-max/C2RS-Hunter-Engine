@@ -238,9 +238,11 @@ impl Hunt {
     /// Leaving by the exit prompt forfeits the hunt (as a death: trophies
     /// and points discarded) when extraction is the way out.
     pub fn exit_forfeits(&self) -> bool {
-        self.hardcore
+        (self
+            .hardcore
             .as_deref()
             .is_some_and(|h| h.rules.extraction.is_some())
+            || self.mission_forfeits())
             && self.health > 0
     }
 

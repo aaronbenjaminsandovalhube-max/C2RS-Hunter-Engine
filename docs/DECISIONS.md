@@ -11386,3 +11386,16 @@ The PC weapon list (menu choice, `HuntSetup`, last-hunt recall, multiplayer load
 weapon limit is 1024 rather than 128. Characters per hunt stay at 256 (`MEE_MAX_CHARS`) until the setting that raises
 it lands. The 3DS offer count and its 256 cap are unchanged. Save formats, the trophy file and network packets are
 unchanged.
+
+## 2026-12-19 - Lua pattern functions get a step budget
+
+- **Problem.** `string.find`, `match`, `gmatch` and `gsub` run in one C call, which the instruction-count hook cannot
+  interrupt, so a backtracking pattern on a long string hung the game.
+- **Decision.** The four functions in the state's `string` table (which the string methods and every mod's copy use)
+  are wrapped. Before the real call, `c2-script/src/pattern.rs` runs a Rust copy of Lua's matcher over the same search
+  with a 20 million step budget and raises a script error when it is spent. A subject-length cap was rejected: the
+  cost is exponential in the pattern, so no length cap is both safe and generous. A full Rust reimplementation of
+  the four functions was rejected as larger and riskier: the original function still produces every result.
+- **Cost.** A search that fits the budget runs twice (probe, then the original, which takes no more steps than the
+  probe). Plain `find` and patterns without special characters skip the probe. A pattern the probe finds malformed
+  is left to the original function to report. A `gmatch` probes the whole subject when created.

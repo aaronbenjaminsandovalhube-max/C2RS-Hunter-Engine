@@ -1,5 +1,21 @@
 # Decisions and deviations
 
+## 2026-12-19 - The mission editor on the phone
+
+- **Supersedes** the missions part of "Android launcher: Advanced panels, Balance page" (2026-12-18), which kept
+  missions PC-only. The phone's Advanced tab now ends with the Missions panel (`AdvancedPanel::Missions`).
+- **Touch form** (`c2-launcher` `recipe_edit/missions_touch.rs`, used when `touch::phone()`): a searchable list of
+  cards (name, area, time of day and limit, animals, weapons, equipment, a count of validator findings), with
+  Edit, Duplicate and Remove per card (Remove asks for a second tap). One mission opens below a Back button with
+  its fields stacked: id, name, area, time of day, entry and exit points, animals, kills (count by drag or tap,
+  animal or "any of its animals"), time limit, weapons, equipment and "unlocked by". Lists are tick rows in place
+  of pop-up menus; findings are text under the fields.
+- **Same data.** It edits the PC editor's `[[settings.world.missions]]`; validation (`c2_mods::mission::check`)
+  and the add, duplicate and remove helpers are the PC editor's.
+- **Still PC-only.** The map editor: entry and exit points are drawn on the PC, and the phone picks among the
+  points already in the recipe. The per-mission map picture is not shown on the phone.
+- **Hardware check.** Listed in `testing-needed.md`; not checked on a device.
+
 ## 2026-12-18 — The phone launcher opens links itself, picks files with the system picker, and edits weapon hands in full
 
 - **Links.** The Android build leaves eframe's `links` feature out, so egui's links and `open_url` do nothing on

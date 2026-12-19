@@ -40,7 +40,7 @@ pub(super) fn terminal_warning(missions: usize, terminal_on: bool) -> Option<&'s
 }
 
 /// The ids of `list`'s points on `area`.
-fn ids_on(list: &[Marker], area: &str) -> Vec<String> {
+pub(super) fn ids_on(list: &[Marker], area: &str) -> Vec<String> {
     list.iter()
         .filter(|m| same_area(&m.area, area))
         .map(|m| m.id.trim().to_string())
@@ -107,7 +107,7 @@ pub(super) fn remove(w: &mut World, i: usize) {
 }
 
 /// The validator's findings for mission `i`, without their key's prefix.
-fn faults(w: &World, names: &Names, i: usize) -> Vec<String> {
+pub(super) fn faults(w: &World, names: &Names, i: usize) -> Vec<String> {
     let prefix = format!("settings.world.missions[{i}]");
     let mut out = Vec::new();
     c2_mods::mission::check(w, Some(names), &mut |key, message| {
@@ -192,14 +192,14 @@ fn kills_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, animals: &[String]) {
 }
 
 /// What the editor offers a mission's lists from.
-struct Offer<'a> {
-    names: &'a Names,
+pub(super) struct Offer<'a> {
+    pub(super) names: &'a Names,
     /// Every mission's id.
-    ids: &'a [String],
-    spawns: &'a [Marker],
-    extractions: &'a [Marker],
+    pub(super) ids: &'a [String],
+    pub(super) spawns: &'a [Marker],
+    pub(super) extractions: &'a [Marker],
     /// The recipe's Worlds: they decide which animals a map allows.
-    groups: &'a [MapGroup],
+    pub(super) groups: &'a [MapGroup],
 }
 
 fn mission_ui(ui: &mut egui::Ui, k: usize, m: &mut Mission, o: &Offer) {
@@ -409,6 +409,19 @@ impl Extras {
             spawns: &spawns,
             extractions: &extractions,
         };
+        if crate::touch::phone() {
+            // The touch form: cards and stacked fields (`missions_touch`).
+            let area = if names.areas.contains(&self.world.area) {
+                self.world.area.clone()
+            } else {
+                names.areas.first().cloned().unwrap_or_default()
+            };
+            super::missions_touch::phone_ui(ui, &mut w, &names, &offer, &area);
+            if w != before {
+                r.settings.world = (w != World::default()).then_some(w);
+            }
+            return;
+        }
         let (mut gone, mut copy) = (None, None);
         for k in 0..w.missions.len() {
             let found = faults(&w, &names, k);

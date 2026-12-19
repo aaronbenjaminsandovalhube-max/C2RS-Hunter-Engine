@@ -103,6 +103,7 @@ does.
 | A GPU adapter and `C2_ORIGINAL_DIR` | `c2-pc`: `hunt_view/view_tests.rs` | 1 |
 | A GPU adapter; synthetic game (`C2_MENU_SHOTS=DIR` writes screens as PNG) | `c2-pc`: `menu/settings_tests/`, `menu/listing_tests.rs` | 39 |
 | A Vulkan GPU | `c2-vr`: `animals_tests.rs`, `gpu.rs`, `shader_data_tests.rs`, `terrain_draw_tests.rs` | 5 |
+| `C2_HUNTER_CAR` (`hunter_model_tests.rs` also takes `C2_ORIGINAL_DIR`); the hunter rig on the game's model, a skin dump, and a body-to-arm skin check that fails until the skinning is fixed | `c2-multiplayer`: `rig/tests.rs` (1), `rig/hunter_model_tests.rs` (2) | 3 |
 | `C2_ORIGINAL_HUNTDAT`; timings and data dumps | `c2-core`: `wiiu_herbivore_hunt.rs` (2), `wiiu_menu.rs` (2), `wiiu_resident_scenery.rs` (1) | 5 |
 | Android SDK and a built APK (`C2RS_APK`, `C2RS_OUT`) | `c2-launcher`: `android/rename.rs` | 1 |
 | Local games and `C2_SOURCE_DIR`, `C2_PARITY_DIR` | `3ds-ver/c2-cook/tests/real_weapon_models.rs` | 1 |

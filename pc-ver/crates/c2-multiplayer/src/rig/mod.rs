@@ -357,4 +357,6 @@ fn segment_distance(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 #[cfg(test)]
+mod hunter_model_tests;
+#[cfg(test)]
 mod tests;

@@ -1325,11 +1325,22 @@ one of the mission's entry points, makes the kills it asks for and leaves by
 one of its exit points. Missions are part of `[settings.world]` and use its
 player starts and extraction points.
 
-**Status: editor and data only.** Missions are saved in the recipe, checked
-and built into `HUNTDAT/_WORLD.TXT`; no game lists or plays them yet. They
-will be listed by the [DHC OS terminal](#dhc-os-terminal-rules) only: with the
-original menus, and on platforms without the terminal, an instance's missions
-are hidden.
+**Status.** Missions are saved in the recipe, checked and built into
+`HUNTDAT/_WORLD.TXT`. The data model, the unlock, price and trophy rules, the
+hunter's records, the DHC OS terminal's Missions screen (an Easy and a Hard tab
+of rows) and the 3DS memory-plan skip are in place. **No hunt plays a mission
+yet**: single-player start and exit placement and the mission hunt itself are
+still to do, so the terminal does not list missions in a shipped build. The
+original menus never list them.
+
+Missions come in two types. **Easy** missions cost no points and are open. A
+**hard** mission costs a flat price (200 points) plus the balance price of the
+weapons and equipment locked to it, paid from the hunter's points before the
+hunt, and stays locked until every easy mission is completed. Points are the
+same on every platform; completing a mission awards none. A mission can be
+replayed as often as the hunter likes. Per hunter and mission, the record
+keeps completed, tried-and-failed and the best time (in the hunter's record
+file beside the save).
 
 ```toml
 [[settings.world.missions]]
@@ -1343,6 +1354,8 @@ animals = ["Tyrannosaurus Rex", "Velociraptor"]
 weapons = ["Shotgun"]
 equipment = ["Radar"]            # as the DHC islands name it; none listed: none
 time_limit = 600                 # seconds (30-86400); unset: no limit
+hard = true                      # a hard mission; unset: easy
+trophies = true                  # its kills count as trophies; unset: they do not
 requires = ["first-steps"]       # missions to complete before this is offered
 kills = [
     { name = "Tyrannosaurus Rex", count = 1 },
@@ -1361,17 +1374,50 @@ kills = [
   (none offered at the start); with `min_extraction_gap`, no exit far enough
   from an entry; missions with `[settings.world]` off.
 - Play Vanilla leaves the section out.
+- `[settings.world.mission_rules]` sets the rules on every mission; every key
+  is optional:
+
+  ```toml
+  [settings.world.mission_rules]
+  hard_after_easy = true   # hard missions unlock after every easy one is completed (default on)
+  hard_open = false        # hard missions playable from the start (default off; overrides the above)
+  free_all = false         # every mission is free (default off)
+  free_hard = false        # every hard mission is free (default off)
+  easy_cost = 0            # flat price of an easy mission, points
+  hard_cost = 200          # flat price of a hard mission, before its gear
+  trophies = true          # false: no mission's kills are trophies, whatever its own flag
+  done_color = "#33cc55"   # the completed bar in the mission list
+  failed_color = "#dd3333" # the glow of a mission tried and failed
+  ```
+
+  A mission's `requires` chain applies on top of these. A mission's `trophies`
+  defaults to off (missions are fixed challenges, so a kill makes no trophy-room
+  entry unless the mission says so); the recipe-wide `trophies = false`
+  overrides every mission's flag.
+- The mission list (PC and Android) shows rows: the mission's name, the guns
+  and equipment locked to it, its price or lock, and a bar under the row that
+  is empty until completed and then green; a mission tried and failed glows
+  red, a completed one is dimmed. Dinosaur pictures beside the name are not
+  drawn yet.
+- On the 3DS, a mission the memory plan cannot hold is left out of the pack
+  (its animals and weapons are planned like a hunt on its area, and its kills
+  must fit the plan's limits). The cooker names each skipped mission and goes
+  on; PC and Android keep every mission. Equipment has no memory figure and
+  never causes a skip.
 - `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
   `fixed_exit = true`) records where hunts on a course-style map should begin
-  and end. It is saved and built into `_WORLD.TXT`; no hunt reads it yet.
+  and end. It is saved and built into `_WORLD.TXT`; only multiplayer reads it
+  so far.
 
 **The mission editor.** Recipe editor, Advanced page, **Missions**: add a
 mission (it starts on the area the map editor shows, with every start and
 extraction point drawn there), then set its name, area, time, entry and exit
 points, animals, weapons, equipment, time limit, the missions that unlock it
-and its kill requirements. Each mission lists what the validator finds wrong
-with it. The panel warns when the DHC OS terminal is off, because the
-instance's missions would then be hidden.
+and its kill requirements, its tier (easy or hard) and whether its kills count
+as trophies. A collapsible **Rules on every mission** section above the list
+holds the `mission_rules` switches, prices and colours. Each mission lists what
+the validator finds wrong with it. The panel warns when the DHC OS terminal is
+off, because the instance's missions would then be hidden.
 
 ### Weapon restrictions
 

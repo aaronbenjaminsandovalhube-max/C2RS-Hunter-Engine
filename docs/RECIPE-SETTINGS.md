@@ -50,7 +50,8 @@ Treatments:
 | `[settings.dhc]` | DHC OS terminal rules: discovery, licence costs, island allow-lists, map groups (Worlds) and their exclusive animals and weapons ([MODDING.md](MODDING.md#dhc-os-terminal-rules)) | **Off** (no `_DHC.TXT`; the terminal never shows) |
 | `[settings.world]` | zones, player starts and extraction points on the maps ([MODDING.md](MODDING.md#map-rules-zones-player-starts-and-extraction-points)) | **Off** (no `_WORLD.TXT`) |
 | `[settings.world.ecosystem]` | which animals appear in which zone, caps and containment ([MODDING.md](MODDING.md#spawn-ecosystem)) | **Off** (no `eco` lines in `_WORLD.TXT`) |
-| `[[settings.world.missions]]` | fixed challenges that use those points ([MODDING.md](MODDING.md#missions)) | **Off** (with `[settings.world]`) |
+| `[[settings.world.missions]]` | fixed challenges, easy or hard, on those points ([MODDING.md](MODDING.md#missions)) | **Off** (with `[settings.world]`) |
+| `[settings.world.mission_rules]` | unlock, price, trophy and colour rules on every mission | Hard after easy, hard price 200, easy free, trophies per mission |
 | `[[settings.rules.areas]]` | per-area huntable caps | **Off** |
 | `[[settings.rules.secrets]]` | secret animals spawned per area | **Off** |
 | `[settings.rules.locks]` | settings the instance fixes | **Off**, except `blood` and `death_animation`, which are **Kept** (see below) |
@@ -228,7 +229,7 @@ target lacks (`c2_mods::validate`).
 | DHC OS terminal (`_DHC.TXT`) | Yes, with its option on; island rules in the original menu too | Untested (the PC game; no touch layout yet); island rules in the phone pages | Yes, with Settings > DHC on (hunt setup pages); island rules in the hexagon menu too (untested on hardware) | No terminal; island rules in the original menu (untested) | No |
 | Map rules (`_WORLD.TXT`) | Used by the spawn ecosystem; starts and extraction points are data only | As PC | Data only (copied into the pack) | Not shipped | Not used |
 | Spawn ecosystem (`eco` lines in `_WORLD.TXT`) | Yes (not in survival or the trophy room) | Yes (the PC game) | Not yet: validator warns | Not yet: validator warns | Not yet: validator warns |
-| Missions (`mission` entries in `_WORLD.TXT`) | Data only: not listed or played yet (planned in the DHC OS terminal) | Data only | Data only | Hidden: no terminal | Hidden: no terminal |
+| Missions (`mission` entries in `_WORLD.TXT`) | Terminal list in place; no hunt plays them yet | As PC | Data only; the cooker leaves out missions the memory plan cannot hold (no list yet) | Data only (no list yet) | Hidden: no terminal |
 
 Console Play Vanilla is planned as a separate task: a second, classic pack
 built beside the enhanced one with `recipe build --classic`, in the existing

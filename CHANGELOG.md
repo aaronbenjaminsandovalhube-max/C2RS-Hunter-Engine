@@ -37,6 +37,36 @@
   inside the mod still work.
 - Building a pack straight from a zip stops at a total unpacked size of 8 GiB and leaves any earlier pack in place.
 
+## [1.0.0] - unreleased
+
+The first release the project calls stable, covering everything since 0.9.0. Notes: `docs/releases/v1.0.0.md`.
+
+### Added
+
+- Launcher: a first-run page finds the game folders and APKs, with a what's-new pop-up for existing users.
+- Launcher: **+ Other game** beside the instances, with a launch prefix, arguments and folder.
+- Launcher: **Animals per hunt** (256 to 1014, default 256), with a first-launch warning above 256.
+- Launcher: **Send games to consoles**, with **Connect to PC** and **Get from PC** on the consoles and Android (0.10.0).
+- Android: the phone launcher; each release attaches a signed `c2rs-vX.Y.Z-arm64.apk`.
+- PC and Android: Lua script mods following script API 1 (0.11.0).
+- PC: shadows, sun glare, a health bar, kill confirmation and DHC OS colour themes (0.10.0, 0.11.0).
+- PC: Field Guide groups, aquatic selection, and **Allow all dinos to be trophies** (off by default).
+- VR: held 3D guns in the hunt.
+- PC: [TODO for the maintainer: multiplayer wording after fine-tuning; PC only, off by default].
+
+### Changed
+
+- Variant manager: **Not in the hunt menu** and secret animals are set per dinosaur.
+- Wii U: animal and weapon menus hold 512 slots, matching the 3DS animal limit.
+- Launcher: a Clean default look; add-ons as rows.
+
+### Fixed
+
+- Mod folders no longer follow links outside them; packs built from zips stop at 8 GiB unpacked.
+- Modder's Edition: trophy rooms, scope cross-hairs, `HideBinoc`, `dontBend` and AI 28.
+- Survival respawn fills health; kill points are capped at 1,000,000 per kill.
+- Variant manager: drop-down search stays open while typing.
+
 ## 0.11.0 — 2026-12-15
 
 Lua script mods for PC and Android, following The Herbivores Project's shared script API 1, and the groundwork

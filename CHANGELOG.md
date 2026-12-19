@@ -1,43 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Added
-
-- Launcher: a first-run welcome page asks where your Carnivores 2, Ice Age, Dinosaur Hunter APK and Ice Age APK are (drop, choose a path, or scan one source folder), then lists what it found with a Yes/No switch each before any instance is made. Paths are remembered, an Android build uses your remembered APK for the phone's menus, and a path that goes missing asks to be repaired. People who already use the launcher see a one-time "what's new" pop-up. The same screens are on the phone.
-- Android: the launcher on the phone. The app's icon opens a touch launcher (instances, add-ons, Play, Get a
-  game from the PC) and starts the game as a second activity; each release attaches a signed
-  `c2rs-vX.Y.Z-arm64.apk`. No builds for other devices, VR or weapon hands editor on the phone; file pickers
-  are not there yet. Updating needs the same signing key (`docs/RELEASING.md`).
-- Launcher: **+ Other game** keeps any other game on the home screen beside the instances, like Steam's
-  "Add a Non-Steam Game": a `.exe` on Windows or an executable file on Linux, with an optional launch prefix
-  (`wine`, `umu-run`, a Proton path) for a Windows game on Linux, arguments and the folder it runs in. Play
-  starts it in its own folder and counts the time played.
-- Launcher: each instance box shows a darkened picture from its own base game and add-ons, picked automatically or
-  chosen in Options > Picture...
-- VR: hold real 3D guns in the hunt. The grip draws the gun into your hand, the trigger fires from its muzzle, the off-hand trigger switches guns, and shots buzz the controller. Guns that are only pictures (scopes and similar) are dimmed in the setup with the reason, so mods with both kinds work. The crossbow, which has no hands in its model, is held whole. `c2-vr play --left-handed` swaps the hands.
-- PC: a DHC OS theme API. `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's
-  Advanced page edits them beside a live viewer of the main menu and the dinosaur and map carousels.
-- PC: multiplayer, in testing and off by default. It is built only with the `multiplayer` feature of
-  `c2-pc`, and each instance has its own multiplayer toggle (`enable_multiplayer` in a recipe's settings). One
-  player hosts a session; others join as hunters or watch as read-only observers. Joiners find hosts on the local
-  network or type an address, meet in a lobby with a player roster, and can chat. The 3DS and Wii U builds do not
-  take part yet.
-
-### Changed
-
-- Launcher: a cleaner default look (Clean); DHC OS and Legacy stay in Settings > Look.
-- Launcher: add-ons as rows with their load order and an options menu; Settings in sections; the job log is one
-  line until opened.
-
-### Fixed
-
-- Variant manager: typing in a drop-down's search box no longer closes it.
-- Mods: a mod folder no longer follows links that lead outside it. Such links are skipped and reported; links
-  inside the mod still work.
-- Building a pack straight from a zip stops at a total unpacked size of 8 GiB and leaves any earlier pack in place.
-
-## [1.0.0] - unreleased
+## 1.0.0 — unreleased
 
 The first release the project calls stable, covering everything since 0.9.0. Notes: `docs/releases/v1.0.0.md`.
 
@@ -52,6 +15,7 @@ The first release the project calls stable, covering everything since 0.9.0. Not
 - PC: shadows, sun glare, a health bar, kill confirmation and DHC OS colour themes (0.10.0, 0.11.0).
 - PC: Field Guide groups, aquatic selection, and **Allow all dinos to be trophies** (off by default).
 - VR: held 3D guns in the hunt.
+- PC: a DHC OS theme API: `[settings.dhc.theme]` in a recipe sets any of 19 menu colours, and the recipe editor's Advanced page edits them beside a live viewer.
 - PC: [TODO for the maintainer: multiplayer wording after fine-tuning; PC only, off by default].
 
 ### Changed

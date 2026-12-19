@@ -1,6 +1,8 @@
 """The Steam Deck installer leaves SteamOS's read-only root as it found it."""
+import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -67,6 +69,18 @@ class ReadOnlyRootTests(unittest.TestCase):
         self.assertTrue(builds)
         for line in builds:
             self.assertIn('--locked', line)
+
+
+class PublishedChecksumTests(unittest.TestCase):
+    def test_readme_checksum_matches_the_script(self):
+        readme = (SCRIPT.parent / 'README.md').read_text()
+        found = set(re.findall(r'\b([0-9a-f]{64})\s+installscript\.sh', readme))
+        actual = hashlib.sha256(SCRIPT.read_bytes()).hexdigest()
+        self.assertEqual(found, {actual},
+                         'steamdeck/README.md checksum is stale: update it to ' + actual)
+
+    def test_readme_does_not_pipe_to_a_shell(self):
+        self.assertNotRegex((SCRIPT.parent / 'README.md').read_text(), r'\|\s*(ba)?sh\b')
 
 
 if __name__ == '__main__':

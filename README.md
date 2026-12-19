@@ -209,7 +209,7 @@ Mobile conversion and mixed-mod compatibility still need gameplay testing. See t
 
 - This is an unofficial fan project, not affiliated with or endorsed by Action Forms, Tatem Games, or any mod author.
 - The repository contains no game data, mod files or original source code, and never will. You supply your own copy of the game and download mods from their authors.
-- The original Carnivores 2 C++ source, released publicly in 2013 ([mirror](https://github.com/videogamepreservation/carnivores2)), was used **as a reference only** to match behaviour and file formats. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
+- The original Carnivores 2 C++ source ([mirror](https://github.com/videogamepreservation/carnivores2)) was consulted **as a reference only** to match behaviour and file formats. The mirror carries no license, and this project does not claim a public release or a license for that source. This is a rewrite, not a translation. The same goes for the Modder's Edition Engine's public source and manual.
 - The code is under the [MIT License](LICENSE), which covers only the code in this repository. Carnivores 2 and all mods belong to their respective owners and are not included.
 - Third-party crates and libraries keep their own licences; each release bundle includes `THIRD-PARTY-NOTICES.txt`.
 

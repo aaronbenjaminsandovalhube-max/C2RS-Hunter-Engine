@@ -366,7 +366,7 @@ fn options_menu(ui: &mut egui::Ui, it: &Item, mode: crate::Mode, ask: &mut Ask) 
         *ask = Ask::PlayVr(p());
     }
     if cfg!(feature = "hands-editor")
-        && mode == crate::Mode::Full
+        && matches!(mode, crate::Mode::Full | crate::Mode::Phone)
         && ui
             .button("Weapon hands...")
             .on_hover_text(

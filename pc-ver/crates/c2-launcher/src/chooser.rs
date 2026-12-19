@@ -26,11 +26,14 @@ pub fn files_dir() -> PathBuf {
 /// What the chooser answers: the picks, or none when it is cancelled.
 pub enum Done {
     Picked(Intent, Vec<PathBuf>),
+    /// The system file picker, for the same request.
+    Storage(Intent, Spec),
     Cancelled,
 }
 
 pub struct Chooser {
     intent: Intent,
+    spec: Spec,
     title: String,
     browser: Browser,
 }
@@ -52,6 +55,7 @@ impl Chooser {
         let browser = Browser::new(roots, spec.want, spec.exts, spec.start.as_deref());
         Self {
             intent,
+            spec,
             title,
             browser,
         }
@@ -88,6 +92,12 @@ impl Chooser {
                 done = Some(Done::Cancelled);
             }
         });
+        if self.spec.want == Want::File {
+            let btn = egui::Button::new("Pick a file from storage...").min_size(egui::vec2(w, h));
+            if ui.add(btn).clicked() {
+                done = Some(Done::Storage(self.intent.clone(), self.spec.clone()));
+            }
+        }
         if b.want != Want::File {
             let n = b.selected.len();
             let label = match n {

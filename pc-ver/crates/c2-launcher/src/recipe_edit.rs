@@ -691,7 +691,16 @@ pub(crate) enum AdvancedPanel {
 pub(crate) fn advanced_panels(mode: crate::Mode) -> Vec<AdvancedPanel> {
     use AdvancedPanel::*;
     if mode == crate::Mode::Phone {
-        return vec![BaseParts, MobileLayout, Times, Locks, Gear, Weapons];
+        return vec![
+            BaseParts,
+            MobileLayout,
+            Times,
+            Locks,
+            Gear,
+            Weapons,
+            #[cfg(feature = "hands-editor")]
+            Hands,
+        ];
     }
     vec![
         BaseParts,
@@ -721,9 +730,14 @@ mod tests {
     #[test]
     fn the_phone_advanced_page_lists_only_its_panels() {
         use AdvancedPanel::*;
+        let phone = advanced_panels(crate::Mode::Phone);
         assert_eq!(
-            advanced_panels(crate::Mode::Phone),
+            phone[..6],
             [BaseParts, MobileLayout, Times, Locks, Gear, Weapons]
+        );
+        assert_eq!(
+            phone.len(),
+            if cfg!(feature = "hands-editor") { 7 } else { 6 }
         );
     }
 

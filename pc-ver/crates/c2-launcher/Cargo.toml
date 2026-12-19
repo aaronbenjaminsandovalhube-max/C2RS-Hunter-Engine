@@ -53,3 +53,5 @@ rfd.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.38.0", default-features = false, features = ["android-native-activity", "default_fonts", "wgpu"] }
 android-activity = { version = "0.6.1", features = ["native-activity"] }
+# Opens links and the file picker on the phone (`src/phone.rs`, `src/pick.rs`).
+jni = "0.21.1"

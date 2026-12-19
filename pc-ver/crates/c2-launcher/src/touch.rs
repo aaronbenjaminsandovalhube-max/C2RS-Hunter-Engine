@@ -54,6 +54,14 @@ pub(crate) const MOBILE_LAYOUT_NOTE: Text = Text {
     phone: "Keeps full artwork, daylight and equipment options.",
 };
 
+#[cfg(feature = "hands-editor")]
+pub(crate) const HANDS_HELP: Text = Text {
+    desktop: "Click a part to hide or show it. Drag to turn, right-drag to move, wheel to \
+              zoom. Left/Right: gun. 1-0: guns 1-10, Shift+1-0: 11-20. Enter: Save.",
+    phone: "Tap a part to hide or show it. Two fingers turn the gun, or pinch to zoom. \
+            Gun buttons change the gun.",
+};
+
 pub(crate) const DHC_ADVANCED_HELP: Text = Text {
     desktop: "Forces the game's Advanced DHC OS UI on for this instance and fixes its in-game \
               switch (Options > DHC OS). The look only: it turns on no advanced AI, hardcore \
@@ -163,6 +171,8 @@ pub(crate) const LOG_WINDOW: Text = Text {
 const ALL: &[&Text] = &[
     &INSTANCES_HELP,
     &MOBILE_LAYOUT_NOTE,
+    #[cfg(feature = "hands-editor")]
+    &HANDS_HELP,
     &DHC_ADVANCED_HELP,
     &NO_GAME_YET,
     &FOOTER_HINT,

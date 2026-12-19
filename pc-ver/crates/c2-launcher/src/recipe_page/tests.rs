@@ -397,3 +397,35 @@ mod job_tests {
         assert!(p.working());
     }
 }
+
+/// The download pages open one at a time, in the recipe's order, skipping
+/// entries with no web page.
+#[test]
+fn download_pages_open_one_at_a_time_in_order() {
+    let row = |id: &str, url: &str| Row {
+        kind: "mod",
+        entry: RecipeMod {
+            id: id.into(),
+            url: url.into(),
+            ..Default::default()
+        },
+        game: false,
+        folder: None,
+        status: Status::Unset,
+        remembered: false,
+        differs: None,
+        accept: false,
+    };
+    let rows = [
+        row("own", "none: made from the player's APK"),
+        row("b", "https://example.com/b"),
+        row("c", "https://example.com/c"),
+    ];
+    let missing: Vec<&Row> = rows.iter().collect();
+    let mut opened = BTreeSet::new();
+    assert_eq!(next_link(&missing, &opened), Some("https://example.com/b"));
+    opened.insert("https://example.com/b".to_string());
+    assert_eq!(next_link(&missing, &opened), Some("https://example.com/c"));
+    opened.insert("https://example.com/c".to_string());
+    assert_eq!(next_link(&missing, &opened), None);
+}

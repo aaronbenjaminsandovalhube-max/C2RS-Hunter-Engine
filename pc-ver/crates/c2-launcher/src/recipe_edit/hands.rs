@@ -221,12 +221,12 @@ fn hands_panel(
             )
             .clicked()
         {
-            if let Some(p) = crate::pick::FileDialog::new()
-                .add_filter("Weapon hands", &["txt"])
-                .pick_file()
-            {
-                action = Action::Import(Source::File(p));
-            }
+            // Answered through `pick::take` (the system dialog, or the
+            // phone's file picker): `handle_picks` imports it.
+            crate::pick::ask(
+                crate::pick::Intent::HandsFile,
+                crate::pick::Spec::new(crate::pick::Want::File).filter("Weapon hands", &["txt"]),
+            );
         }
         if ui
             .button("From my global file")

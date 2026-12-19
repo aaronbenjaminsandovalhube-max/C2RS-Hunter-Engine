@@ -5,7 +5,7 @@
 //! taken from a folder. Once used, play and the 3DS and Wii U builds go by
 //! the recipe (`config::RecipeUse`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use c2_mods::recipe::{self, Base, Located, Recipe, RecipeMod};
@@ -13,6 +13,7 @@ use eframe::egui::{self, RichText};
 
 use crate::app::{help, panel};
 use crate::config::RecipeUse;
+use crate::link;
 use crate::theme;
 
 mod base;
@@ -125,6 +126,8 @@ pub struct Page {
     /// The folder accepted before for each pinned overlay, by id.
     overlays_accepted_for: BTreeMap<String, PathBuf>,
     requests: Vec<crate::jobs::recipe::Check>,
+    /// Download pages opened from this page, by URL: the list's marks.
+    opened: BTreeSet<String>,
 }
 
 /// Whether a recipe entry's checked folder has every listed file as the
@@ -189,6 +192,7 @@ impl Page {
             accepted_for: None,
             overlays_accepted_for: BTreeMap::new(),
             requests: Vec::new(),
+            opened: BTreeSet::new(),
         };
         for i in 0..p.rows.len() {
             if let Some(d) = p.rows[i].folder.clone() {
@@ -379,11 +383,15 @@ impl Page {
     }
 
     /// The downloads still to get, each with its author and download page.
-    fn missing_ui(&self, ui: &mut egui::Ui, ask: &mut Ask) {
+    /// Pages open one at a time: "Open next page" opens the first one not
+    /// opened yet, and each row has its own "Open". Returns a page to open.
+    fn missing_ui(&self, ui: &mut egui::Ui, ask: &mut Ask) -> Option<String> {
         let missing = self.missing();
         if missing.is_empty() {
-            return;
+            return None;
         }
+        let next = next_link(&missing, &self.opened);
+        let mut open = None;
         panel(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -398,6 +406,13 @@ impl Page {
                     .collect();
                 if !links.is_empty() && ui.button("Copy the links").clicked() {
                     ui.ctx().copy_text(links.join("\n"));
+                }
+                if ui
+                    .add_enabled(next.is_some(), egui::Button::new("Open next page"))
+                    .on_disabled_hover_text("Every download page here is open.")
+                    .clicked()
+                {
+                    open = next.map(str::to_string);
                 }
             });
             help(
@@ -426,7 +441,7 @@ impl Page {
                     );
                 }
             });
-            for r in missing {
+            for r in &missing {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&r.entry.id).color(theme::sand()));
                     if !r.entry.credit.is_empty() {
@@ -436,13 +451,32 @@ impl Page {
                     }
                     if r.entry.url.is_empty() {
                         ui.label(RichText::new("no link in the recipe").color(theme::dim()));
+                    } else if link::is_web(&r.entry.url) {
+                        if ui.button("Open").clicked() {
+                            open = Some(r.entry.url.clone());
+                        }
+                        if self.opened.contains(&r.entry.url) {
+                            ui.label(RichText::new("opened").color(theme::dim()));
+                        }
                     } else {
-                        ui.hyperlink_to(&r.entry.url, &r.entry.url);
+                        ui.label(RichText::new("no web page").color(theme::dim()));
                     }
                 });
             }
         });
         ui.add_space(4.0);
+        open
+    }
+
+    /// Opens a download page. It is marked opened only once the browser has
+    /// it; a failure is shown on the page.
+    fn open_page(&mut self, ctx: &egui::Context, url: &str) {
+        match link::open(ctx, url) {
+            Ok(()) => {
+                self.opened.insert(url.to_string());
+            }
+            Err(e) => self.note = Some(e),
+        }
     }
 
     pub fn ui(
@@ -454,6 +488,8 @@ impl Page {
         handle: &mut crate::jobs::Handle,
     ) -> Ask {
         let mut ask = Ask::Nothing;
+        // A download page a link asked to open this frame.
+        let mut open: Option<String> = None;
         let r = &self.recipe.recipe;
         ui.label(
             RichText::new(format!("Recipe: {} {}", r.name, r.version))
@@ -480,8 +516,8 @@ impl Page {
                     if !b.base.credit.is_empty() {
                         ui.label(RichText::new(&b.base.credit).color(theme::dim()));
                     }
-                    if !b.base.url.is_empty() {
-                        ui.hyperlink_to("download page", &b.base.url);
+                    if link::is_web(&b.base.url) && ui.link("download page").clicked() {
+                        open = Some(b.base.url.clone());
                     }
                 }
             });
@@ -567,7 +603,7 @@ impl Page {
             }
         });
         ui.add_space(4.0);
-        self.missing_ui(ui, &mut ask);
+        open = open.or(self.missing_ui(ui, &mut ask));
         let mut browse: Option<usize> = None;
         let mut clear: Option<usize> = None;
         if self.rows.is_empty() {
@@ -592,9 +628,14 @@ impl Page {
                                     ui.label(&row.entry.id).on_hover_text(credit);
                                     if row.entry.url.is_empty() {
                                         ui.label(RichText::new("no link").color(theme::dim()));
-                                    } else {
-                                        ui.hyperlink_to("download", &row.entry.url)
-                                            .on_hover_text(&row.entry.url);
+                                    } else if !link::is_web(&row.entry.url) {
+                                        ui.label(RichText::new("no web page").color(theme::dim()));
+                                    } else if ui
+                                        .link("download")
+                                        .on_hover_text(&row.entry.url)
+                                        .clicked()
+                                    {
+                                        open = Some(row.entry.url.clone());
                                     }
                                     let folder = row.folder.as_ref().map_or(String::new(), |f| {
                                         f.file_name().map_or_else(
@@ -671,9 +712,20 @@ impl Page {
                 ui.label(RichText::new(format!("{left} to go")).color(theme::dim()));
             }
         });
+        if let Some(url) = open {
+            self.open_page(ui.ctx(), &url);
+        }
         self.dispatch(handle);
         ask
     }
+}
+
+/// The first missing entry whose download page is a web page not opened yet.
+pub(crate) fn next_link<'a>(missing: &[&'a Row], opened: &BTreeSet<String>) -> Option<&'a str> {
+    missing
+        .iter()
+        .map(|r| r.entry.url.as_str())
+        .find(|u| link::is_web(u) && !opened.contains(*u))
 }
 
 #[cfg(test)]

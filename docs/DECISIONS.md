@@ -1,5 +1,23 @@
 # Decisions and deviations
 
+## 2026-12-18 — The phone launcher opens links itself, picks files with the system picker, and edits weapon hands in full
+
+- **Links.** The Android build leaves eframe's `links` feature out, so egui's links and `open_url` do nothing on
+  the phone. `c2-launcher` `link.rs` opens a web page on the phone with a VIEW intent from the launcher's activity
+  (`phone::open_url`), and on the desktop with egui. The recipe page lists each missing download page with an
+  "Open" button, and "Open next page" steps through them one at a time. A page counts as opened once the browser
+  has it. Other egui links outside the recipe page still do nothing on the phone (update page, instance pages).
+- **Picker.** The system file picker (Storage Access Framework) is offered in the in-app chooser for file
+  requests. Java (`SafPicker.java`) copies the picked file into the app's `picked` folder, which is cleared at the
+  next pick, and the copy's path goes back to the launcher. Folder picks stay in the chooser: a copied folder
+  would double the storage of a game or mod folder, so folder access needs a decision on copy size first.
+- **Weapon hands on the phone.** The editor is full on the phone (import, preview, Save, bake), not a reduced
+  view. Touch: a tap hides or shows the part under the finger, two fingers move together to turn the gun, and a
+  pinch zooms. The gun buttons replace the arrow keys. Supersedes the "desktop only" line of the weapon hands
+  editor decision ("The editor itself is desktop only (mouse picking)").
+- **Correction.** The hands-fix investigation of 2026-12-18 reported that `launcher-android` was 99 commits
+  behind main. It is not: `origin/launcher-android` is fully contained in `main`, so there is no branch to merge.
+
 ## 2026-12-15 — DHC OS menu colours are named slots in the recipe
 
 - **Decision.** The terminal's colours are the 19 slots of `c2_formats::dhc_theme`, overridden by

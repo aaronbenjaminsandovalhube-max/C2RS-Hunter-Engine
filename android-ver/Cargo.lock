@@ -655,6 +655,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "if-addrs",
+ "jni 0.21.1",
  "png",
  "rfd",
  "serde",

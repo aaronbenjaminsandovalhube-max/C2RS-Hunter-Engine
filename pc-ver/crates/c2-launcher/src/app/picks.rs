@@ -5,6 +5,7 @@ use eframe::egui;
 
 use super::Launcher;
 use crate::pick::Intent;
+use crate::theme;
 
 impl Launcher {
     /// Opens the chooser for a request waiting (the phone only).
@@ -23,6 +24,13 @@ impl Launcher {
         match c.ui(ui) {
             None => {}
             Some(crate::chooser::Done::Cancelled) => self.ui.chooser = None,
+            Some(crate::chooser::Done::Storage(intent, spec)) => {
+                self.ui.chooser = None;
+                #[cfg(target_os = "android")]
+                crate::pick::system(intent, spec);
+                #[cfg(not(target_os = "android"))]
+                let _ = (intent, spec);
+            }
             Some(crate::chooser::Done::Picked(intent, paths)) => {
                 self.ui.chooser = None;
                 #[cfg(target_os = "android")]
@@ -35,6 +43,9 @@ impl Launcher {
 
     /// Hands each answer to what asked for it.
     pub(super) fn handle_picks(&mut self) {
+        if let Some(e) = crate::pick::take_error() {
+            self.ui.note = Some((e, theme::red()));
+        }
         while let Some((intent, paths)) = crate::pick::take() {
             let first = paths.first().cloned();
             match intent {
@@ -62,6 +73,14 @@ impl Launcher {
                     if let Some(p) = first {
                         if self.cfg.add_search_dir(p) {
                             self.save();
+                        }
+                    }
+                }
+                #[cfg(feature = "hands-editor")]
+                Intent::HandsFile => {
+                    if let (Some(p), Some(e)) = (first, &mut self.ui.recipe_edit) {
+                        if let Err(msg) = e.hands_import_file(p) {
+                            self.ui.note = Some((msg, theme::red()));
                         }
                     }
                 }

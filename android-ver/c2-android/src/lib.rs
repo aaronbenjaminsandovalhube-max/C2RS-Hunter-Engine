@@ -269,6 +269,35 @@ pub fn run(root: PathBuf, private: Option<PathBuf>) -> Result<()> {
     c2_pc::cli::run(args)
 }
 
+/// The system file picker's answer: the copies' paths (none when cancelled),
+/// or why they could not be copied. Called by `LauncherActivity.nativePicked`.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)] // looked up by name by the JVM
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_c2rs_LauncherActivity_nativePicked(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    paths: jni::objects::JObjectArray,
+    error: jni::objects::JString,
+) {
+    let mut out = Vec::new();
+    let n = env.get_array_length(&paths).unwrap_or(0);
+    for i in 0..n {
+        let Ok(obj) = env.get_object_array_element(&paths, i) else {
+            continue;
+        };
+        if let Ok(text) = env.get_string(&jni::objects::JString::from(obj)) {
+            out.push(PathBuf::from(String::from(text)));
+        }
+    }
+    let error = if error.is_null() {
+        None
+    } else {
+        env.get_string(&error).ok().map(String::from)
+    };
+    c2_launcher::phone_picked(out, error);
+}
+
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)] // looked up by name by android-activity
 #[unsafe(no_mangle)]

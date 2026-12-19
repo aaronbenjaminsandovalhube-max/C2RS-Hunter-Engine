@@ -21,6 +21,7 @@ mod hands;
 mod instances;
 mod jobs;
 mod lan;
+mod link;
 mod other_games;
 mod phone;
 mod pick;
@@ -454,6 +455,13 @@ pub fn run(mode: Mode) -> eframe::Result {
             ..Default::default()
         },
     )
+}
+
+/// The system file picker's answer, from the app's native side
+/// (`c2-android`): the files copied into the app, or why they could not be.
+#[cfg(target_os = "android")]
+pub fn phone_picked(paths: Vec<std::path::PathBuf>, error: Option<String>) {
+    pick::picked(paths, error);
 }
 
 /// The Android app's launcher: the whole screen of the activity `app`.

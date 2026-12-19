@@ -1,9 +1,11 @@
 //! The weapon hands editor's window, inside the launcher
 //! (`hands_session` holds its state): the guns, the model in 3D with the
-//! parts gun-only views hide tinted red, and the buttons. A click on a
-//! mesh piece hides or shows it; drag turns the model, the wheel zooms.
-//! The picture is drawn in software (`c2_formats::portrait::render_view`),
-//! which also says which face is under the pointer.
+//! parts gun-only views hide tinted red, and the buttons. A click (on the
+//! phone, a tap) on a mesh piece hides or shows it. A mouse drag turns the
+//! model and the wheel zooms; on the phone two fingers turn it and pinch to
+//! zoom (`camera`). The picture is drawn in software
+//! (`c2_formats::portrait::render_view`), which also says which face is under
+//! the pointer.
 
 use c2_formats::portrait::{render_view, Tint, View, NO_FACE};
 use c2_mods::hands::ModelHands;
@@ -30,6 +32,13 @@ const DIGITS: [Key; 10] = [
 ];
 
 /// What the picture was drawn for; it is drawn again when this changes.
+/// The picture's size in pixels for `rect`, capped at [`MAX_PIXELS`].
+fn picture_size(ctx: &egui::Context, rect: egui::Rect) -> [usize; 2] {
+    let ppp = ctx.pixels_per_point();
+    let px = |v: f32| (v * ppp).clamp(32.0, MAX_PIXELS) as usize;
+    [px(rect.width()), px(rect.height())]
+}
+
 #[derive(Clone, PartialEq)]
 struct Drawn {
     size: [usize; 2],
@@ -68,6 +77,9 @@ pub(super) struct Editor {
     moved: bool,
     /// Where the picture was last drawn.
     area: egui::Rect,
+    /// Two fingers were on the picture since the last press: a tap that
+    /// follows is not a part's.
+    two_fingers: bool,
 }
 
 impl Editor {
@@ -83,6 +95,7 @@ impl Editor {
             confirm: None,
             moved: true,
             area: egui::Rect::NOTHING,
+            two_fingers: false,
         }
     }
 
@@ -136,6 +149,10 @@ impl Editor {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, list: &mut Vec<ModelHands>) -> Outcome {
         let mut out = self.keys(&ui.ctx().clone(), list);
+        if crate::touch::phone() {
+            // Finger-sized rows and buttons everywhere below.
+            ui.spacing_mut().interact_size.y = crate::touch::TOUCH;
+        }
         egui::Panel::left("hands-guns")
             .resizable(false)
             .exact_size(230.0)
@@ -235,6 +252,24 @@ impl Editor {
 
     fn view_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
+            // Gun buttons: the touch screen has no arrow keys.
+            let guns = self.session.guns.len() > 1;
+            if ui
+                .add_enabled(guns, egui::Button::new("< Gun"))
+                .on_hover_text("The previous gun (Left arrow).")
+                .clicked()
+            {
+                self.session.step(-1);
+                self.moved = true;
+            }
+            if ui
+                .add_enabled(guns, egui::Button::new("Gun >"))
+                .on_hover_text("The next gun (Right arrow).")
+                .clicked()
+            {
+                self.session.step(1);
+                self.moved = true;
+            }
             if ui
                 .add_enabled(self.session.can_undo(), egui::Button::new("Undo"))
                 .on_hover_text("Take back the last change to this gun (Ctrl+Z).")
@@ -305,28 +340,46 @@ impl Editor {
         ui.painter().text(
             rect.left_top() + egui::vec2(6.0, 4.0),
             egui::Align2::LEFT_TOP,
-            "Click a part to hide or show it. Drag to turn, right-drag to move, wheel to zoom. \
-             Left/Right: gun. 1-0: guns 1-10, Shift+1-0: 11-20. Enter: Save.",
+            crate::touch::HANDS_HELP.get(),
             egui::FontId::proportional(11.0),
             theme::dim(),
         );
         // Hidden parts are red, the part under the pointer yellow.
-        if resp.clicked() {
-            if let Some(piece) = self.hover {
+        if resp.clicked() && !self.two_fingers {
+            let size = picture_size(ui.ctx(), rect);
+            let piece = resp
+                .interact_pointer_pos()
+                .and_then(|at| self.piece_at(rect, size, at));
+            if let Some(piece) = piece {
                 self.session.toggle(piece);
                 ui.ctx().request_repaint();
             }
         }
     }
 
+    /// The camera. Two fingers turn the model (a drag) and pinch to zoom it;
+    /// one finger only taps (`view_ui`). A mouse drag turns it, a right-drag
+    /// moves it, and the wheel zooms.
     fn camera(&mut self, resp: &egui::Response, ui: &egui::Ui) {
-        let d = resp.drag_delta();
-        if resp.dragged_by(egui::PointerButton::Primary) {
-            self.yaw -= d.x * 0.01;
-            self.pitch = (self.pitch + d.y * 0.01).clamp(-1.4, 1.4);
-        } else if resp.dragged_by(egui::PointerButton::Secondary) {
-            let ppp = ui.ctx().pixels_per_point();
-            self.pan = [self.pan[0] + d.x * ppp, self.pan[1] + d.y * ppp];
+        let (pressed, touching, two) =
+            ui.input(|i| (i.pointer.any_pressed(), i.any_touches(), i.multi_touch()));
+        if pressed {
+            self.two_fingers = false;
+        }
+        if let Some(t) = two {
+            self.two_fingers = true;
+            self.yaw -= t.translation_delta.x * 0.01;
+            self.pitch = (self.pitch + t.translation_delta.y * 0.01).clamp(-1.4, 1.4);
+            self.zoom = (self.zoom * t.zoom_delta).clamp(0.3, 8.0);
+        } else if !touching {
+            let d = resp.drag_delta();
+            if resp.dragged_by(egui::PointerButton::Primary) {
+                self.yaw -= d.x * 0.01;
+                self.pitch = (self.pitch + d.y * 0.01).clamp(-1.4, 1.4);
+            } else if resp.dragged_by(egui::PointerButton::Secondary) {
+                let ppp = ui.ctx().pixels_per_point();
+                self.pan = [self.pan[0] + d.x * ppp, self.pan[1] + d.y * ppp];
+            }
         }
         if resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
@@ -336,12 +389,28 @@ impl Editor {
         }
     }
 
+    /// The part of the model drawn at screen position `at`, from the picture
+    /// last drawn at `size` pixels.
+    fn piece_at(&self, rect: egui::Rect, size: [usize; 2], at: egui::Pos2) -> Option<u32> {
+        if !rect.contains(at) {
+            return None;
+        }
+        let p = self.picture.as_ref().filter(|p| p.key.size == size)?;
+        let x = ((at.x - rect.min.x) / rect.width() * size[0] as f32) as usize;
+        let y = ((at.y - rect.min.y) / rect.height() * size[1] as f32) as usize;
+        if x >= size[0] || y >= size[1] {
+            return None;
+        }
+        let face = *p.face.get(y * size[0] + x)?;
+        let model_at = self.session.guns[self.session.current].model?;
+        let m = &self.session.models[model_at];
+        (face != NO_FACE).then(|| m.piece_of.get(face as usize).copied())?
+    }
+
     /// Draws the model again if anything it shows changed, and finds the
     /// piece under the pointer.
     fn draw(&mut self, ctx: &egui::Context, rect: egui::Rect, resp: &egui::Response) {
-        let ppp = ctx.pixels_per_point();
-        let px = |v: f32| (v * ppp).clamp(32.0, MAX_PIXELS) as usize;
-        let size = [px(rect.width()), px(rect.height())];
+        let size = picture_size(ctx, rect);
         let Some(model_at) = self.session.guns[self.session.current].model else {
             return;
         };
@@ -359,20 +428,10 @@ impl Editor {
             hover,
             gun_only: self.session.gun_only,
         };
-        // The pointer's face, from the picture last drawn.
-        self.hover = self.picture.as_ref().and_then(|p| {
-            let at = resp.hover_pos()?;
-            let (x, y) = (
-                ((at.x - rect.min.x) / rect.width() * size[0] as f32) as usize,
-                ((at.y - rect.min.y) / rect.height() * size[1] as f32) as usize,
-            );
-            let face = *p
-                .face
-                .get(y * p.key.size[0] + x)
-                .filter(|_| p.key.size == size)?;
-            let m = &self.session.models[model_at];
-            (face != NO_FACE).then(|| m.piece_of.get(face as usize).copied())?
-        });
+        // The pointer's part, from the picture last drawn.
+        self.hover = resp
+            .hover_pos()
+            .and_then(|at| self.piece_at(rect, size, at));
         let wanted = key(self.hover);
         if self.picture.as_ref().is_some_and(|p| p.key == wanted) {
             return;

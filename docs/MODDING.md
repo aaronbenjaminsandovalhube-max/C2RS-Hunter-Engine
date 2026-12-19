@@ -1325,22 +1325,31 @@ one of the mission's entry points, makes the kills it asks for and leaves by
 one of its exit points. Missions are part of `[settings.world]` and use its
 player starts and extraction points.
 
-**Status.** Missions are saved in the recipe, checked and built into
-`HUNTDAT/_WORLD.TXT`. The data model, the unlock, price and trophy rules, the
-hunter's records, the DHC OS terminal's Missions screen (an Easy and a Hard tab
-of rows) and the 3DS memory-plan skip are in place. **No hunt plays a mission
-yet**: single-player start and exit placement and the mission hunt itself are
-still to do, so the terminal does not list missions in a shipped build. The
-original menus never list them.
+**Where they play.** PC and Android list missions in the DHC OS terminal (Missions entry, an Easy and a Hard
+tab of rows) and in the original PC menu as `MISSIONS`, next to `SURVIVAL`; each is offered only when the pack has a
+mission this build can play. A row shows the mission's dinosaur pictures (the game's menu pictures; none: the name
+alone), its locked guns and equipment, and a bar: empty until completed, then the recipe's green; a mission tried and
+failed glows red. Completed missions grey their pictures and stay replayable. The 3DS leaves out the missions its memory
+plan cannot hold (the build names them and goes on); the 3DS and Wii U Missions tabs and VR missions are not built yet.
 
-Missions come in two types. **Easy** missions cost no points and are open. A
-**hard** mission costs a flat price (200 points) plus the balance price of the
-weapons and equipment locked to it, paid from the hunter's points before the
-hunt, and stays locked until every easy mission is completed. Points are the
-same on every platform; completing a mission awards none. A mission can be
-replayed as often as the hunter likes. Per hunter and mission, the record
-keeps completed, tried-and-failed and the best time (in the hunter's record
-file beside the save).
+Missions come in two types. **Easy** missions cost no points and are open. A **hard** mission is unlocked once, for a
+flat price (200 points) plus the balance price of the weapons and equipment locked to it, and stays locked until every
+easy mission is completed. The unlock is a permanent spend of the hunter's points: after it, playing, replaying and
+failing the mission cost nothing, and completing one awards no points. An unlock may not take the account below the
+cheapest map, cheapest dinosaur and cheapest gun together (computed from the balance prices), and is confirmed first
+by "Warning, spending points will be a permanent expenditure of funds for the missions", which has a "Hide next
+time" box kept per hunter. DHC OS hunts are unaffected: their points are a per-hunt budget and never go down. Points
+are the same on every platform. Per hunter and mission, the record keeps unlocked, completed, tried-and-failed and the
+best time (in the hunter's record file beside the save).
+
+**How a mission plays.** The hunter starts at one of the mission's entry points, with only the mission's weapons and
+equipment (none listed: none). Kills count against the `kills` list: a named requirement counts that animal, an unnamed
+one counts any of the mission's animals; an animal the mission does not list never counts, and tranquilized animals do
+not. Once the kills are met, walking to one of the mission's exit points completes it (a mission without kills
+completes at the exit; one on an area without extraction points completes when the kills are met). The time limit
+runs with the game and stops while it is paused. Dying, running out of time or leaving early fails the mission;
+trying again is free. The trophy room is saved only when the mission's `trophies` and the recipe-wide trophies
+switch are both on.
 
 ```toml
 [[settings.world.missions]]
@@ -1362,7 +1371,8 @@ kills = [
     { count = 3 },               # no name: any of the mission's animals
 ]
 ```
-- The lists are the mission's whole loadout: the player does not pick.
+- The lists are the mission's whole loadout: the player does not pick. A mission whose area, animals or weapons the
+  built game does not list is not offered.
 - A mission needs at least one usable entry and one usable exit on its own
   area; without them, on an area the game lacks, or with an id that is not one
   word or is used before, it is left out of the build and warned about.
@@ -1384,7 +1394,7 @@ kills = [
   free_all = false         # every mission is free (default off)
   free_hard = false        # every hard mission is free (default off)
   easy_cost = 0            # flat price of an easy mission, points
-  hard_cost = 200          # flat price of a hard mission, before its gear
+  hard_cost = 200          # flat price of a hard mission, before its gear (paid once, to unlock)
   trophies = true          # false: no mission's kills are trophies, whatever its own flag
   done_color = "#33cc55"   # the completed bar in the mission list
   failed_color = "#dd3333" # the glow of a mission tried and failed
@@ -1397,8 +1407,8 @@ kills = [
 - The mission list (PC and Android) shows rows: the mission's name, the guns
   and equipment locked to it, its price or lock, and a bar under the row that
   is empty until completed and then green; a mission tried and failed glows
-  red, a completed one is dimmed. Dinosaur pictures beside the name are not
-  drawn yet.
+  red, a completed one's pictures are greyed; the dinosaur pictures stand left
+  of the name.
 - On the 3DS, a mission the memory plan cannot hold is left out of the pack
   (its animals and weapons are planned like a hunt on its area, and its kills
   must fit the plan's limits). The cooker names each skipped mission and goes
@@ -1406,8 +1416,10 @@ kills = [
   never causes a skip.
 - `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
   `fixed_exit = true`) records where hunts on a course-style map should begin
-  and end. It is saved and built into `_WORLD.TXT`; only multiplayer reads it
-  so far.
+  and end. It is saved and built into `_WORLD.TXT`; multiplayer reads it, and
+  single-player missions use the same resolution (`c2_formats::placement`) for
+  their own entry and exit points. Regular and hardcore single-player hunts do
+  not read it yet.
 
 **The mission editor.** Recipe editor, Advanced page, **Missions**: add a
 mission (it starts on the area the map editor shows, with every start and

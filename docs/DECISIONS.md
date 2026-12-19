@@ -1,14 +1,54 @@
 # Decisions and deviations
 
+## 2026-12-19 — Missions: one-time unlock, spending floor, headless play
+
+- **Corrects** the "Types" bullet of the entry below. A hard mission's price (flat 200 plus its locked gear's
+  balance prices) is paid once, to unlock it, and is permanent. Playing, replaying and failing cost nothing; there
+  is no debit on deploy and none on failure. Easy missions cost nothing to play. The recipe switches still apply
+  (all free, all hard free, hard open, per-tier price; an easy price above 0 is an unlock too). The permanent model
+  is for missions only: DHC OS gear, weapon and permit picks stay a per-hunt budget (a level that kills raise),
+  and the hunt's points never go down.
+- **Spending floor.** An unlock is refused if it would take the account below the cheapest map plus the cheapest
+  dinosaur plus the cheapest gun (`Missions::spending_floor`, from the balance prices in the catalog, never
+  hard-coded; maps have prices and the first may be free, so the map part can be 0). The notice names the floor.
+  Only the unlock path uses it; no DHC OS code path was touched. Saves already below the floor are unchanged and
+  simply cannot unlock.
+- **Warning.** Before an unlock is paid the terminal asks, "Warning, spending points will be a permanent
+  expenditure of funds for the missions", with a "Hide next time" box. The choice is per hunter, kept in the
+  hunter's record (`mission_warning<TAB>hide`, `c2_core::dhc::missions::State`), so it follows the hunter across
+  platforms through the existing save path. The dialog and flag logic are in `c2-core` (`terminal/unlock.rs`); PC
+  and Android draw it. Console terminals show no dialog until their tabs exist.
+- **Unlock record.** The record's `mission` line gains an optional sixth field, `unlocked` (1); older five-field
+  lines read as locked. The unlock and the debited `Save::score` go through the pending queue together.
+- **Completion is a walk-in.** The mission hunt does not use the hardcore ship: that code needs the hardcore
+  ruleset's zone and rules state, and a mission must not depend on the recipe's hardcore switch. The hunter
+  completes a mission by reaching an exit point (6 cells) once the kills are met; an area without extraction
+  points completes when the kills are met.
+- **Failure.** Death, the limit running out and leaving early fail a mission (recorded as tried-and-failed); retry
+  is free. The limit pauses with the game. Tranquilized animals do not count as kills.
+- **Locked loadout.** The hunt starts with only the mission's weapons (a lock naming no carried weapon leaves the
+  hunter armed) and only its equipment (none listed: none). A mission whose map, animals or weapons the built
+  game's lists lack is not offered.
+- **Trophies.** The trophy room is saved only if the mission's `trophies` and the recipe-wide switch are on. With
+  them off the kills' points are not banked either; ship trophy pickups do not run.
+- **Placement.** `fixed_start`/`fixed_exit` resolution moved to `c2_formats::placement` (`Area::start_markers`,
+  `exit_markers`, `mission_entries`, `mission_exits`); multiplayer uses it and missions share it. Single-player
+  scope is missions only; regular and hardcore hunts are unchanged (they pick their own start).
+- **Menus.** `MISSIONS` is in the original PC menu next to `SURVIVAL` (not in the phone kit's menus, which have no
+  such button), opening the terminal's Missions screen; Back returns to the original menu. Offered only when the
+  pack has a playable mission and a hunter is signed in.
+- **Dinosaur pictures** come from the menu pictures the game already loads for its lists (no new asset path).
+- **Not built.** The 3DS and Wii U Missions tabs (the 3DS has no terminal; the console UI is owner-checked) and VR.
+
 ## 2026-12-19 — Missions run on every platform, with easy and hard types
 
 - **Platforms.** Missions are not PC-only. PC and Android list them in the DHC OS terminal; 3DS and Wii U get a
   Missions tab in their menus, reading the same `_WORLD.TXT` data. A mission that the 3DS memory plan cannot hold is
   left out of the 3DS pack; the build warns, names the skipped missions and goes on. Skipped missions do not appear
   in the 3DS list. VR keeps no missions.
-- **Types.** Easy missions cost no points. Hard missions cost points, debited from the hunter's account
-  (`Save::score`) before the hunt, as DHC OS gear is. A hard mission costs a flat 200 plus the balance price of
-  its locked weapons and equipment; completing a mission awards no points.
+- **Types.** Easy missions cost no points. Hard missions cost points from the hunter's account (`Save::score`).
+  A hard mission costs a flat 200 plus the balance price of its locked weapons and equipment; completing a
+  mission awards no points. (Corrected above: the price is paid once, to unlock, not on each deploy.)
 - **Switches** (`[settings.world.mission_rules]`, written to `_WORLD.TXT` as `mission_rule <key> <value>` lines):
   hard missions after every easy one (default on), hard missions open from the start (off), all missions free
   (off), all hard missions free (off), per-tier flat price (0 / 200), recipe-wide trophies (on; off overrides every
@@ -23,7 +63,7 @@
   its weapons carried, its kill count as the animals wanted) and leaves out a mission that does not fit or whose
   named kills exceed a species' plan limit; it warns and the build goes on. Equipment has no memory figure and
   never causes a skip. The Wii U is not part of the rule.
-- **Staged landing.** The terminal's Missions screen, the PC rows and the record are in place; the entry is
+- **Staged landing (done: see above).** The terminal's Missions screen, the PC rows and the record are in place; the entry is
   offered only when the platform calls `Terminal::offer_missions`, which no platform does until the mission hunt
   (start/exit placement and play) lands.
 - **Supersedes** the earlier "no points" design in `todo/ui.md` (Phase 9) and the "terminal only" note in the

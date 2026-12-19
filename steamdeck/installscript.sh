@@ -22,12 +22,12 @@
 #   7. Adds a Desktop Mode application entry and offers to add it to Steam
 #
 # Run it in Desktop Mode (Konsole):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash
-# or download it first and run:  bash installscript.sh
+#   curl -fsSLO <script URL>      then check its SHA-256 against steamdeck/README.md
+#   bash installscript.sh
 #
 # Update an existing install later (pull + rebuild only — the toolchain/deps
 # checks above it stay silent when everything is already present):
-#   curl -fsSL https://raw.githubusercontent.com/isaiahboland-dotcom/C2RS-Hunter-Engine/main/steamdeck/installscript.sh | bash -s -- --update
+#   bash installscript.sh --update   (download and verify the script first, as above)
 #
 # Environment overrides:
 #   INSTALL_ROOT=/some/path   install somewhere else (default ~/Games/c2rs — no spaces!)
@@ -54,7 +54,7 @@ ask() {  # ask <question> [default y|n] -> prints the answer
   local q="$1" d="${2:-n}" a=""
   if [ -t 0 ]; then
     read -r -p "$q [$d] " a || true
-  elif [ -e /dev/tty ]; then      # curl | bash: stdin is the script, ask on the tty
+  elif [ -e /dev/tty ]; then      # stdin is not a terminal (piped): ask on the tty
     printf '%s [%s] ' "$q" "$d" >&2
     read -r a < /dev/tty || true
   fi                              # no tty at all: fall back to the default
@@ -263,7 +263,7 @@ if ! command -v pkg-config >/dev/null 2>&1 && command -v pkgconf >/dev/null 2>&1
 fi
 
 # ---------- 2b. --update: refresh an existing install ----------
-# Same curl trust path as the installer itself — no separate updater script
+# Same script as the installer itself — no separate updater script
 # to keep in sync. Placed BEFORE the clone step on purpose: if nothing is
 # installed yet, --update must not silently half-install (clone + build, but
 # no wrapper/desktop entry). Toolchain/deps checks above run first: silent
@@ -408,7 +408,8 @@ Installed. Next steps:
   Notes:
    - Saves: ~/.local/share/c2rs/ — per instance, survives SteamOS updates
    - Update to the latest commit later (pull + rebuild only):
-       curl -fsSL $SCRIPT_URL | bash -s -- --update
+       curl -fsSLO $SCRIPT_URL   (verify its SHA-256 as in steamdeck/README.md)
+       bash installscript.sh --update
      or just re-run the full installer — every step is idempotent.
    - SteamOS updates wipe pacman-installed packages (gcc, alsa-lib, ...) and
      can leave pacman's database claiming they're still installed, or leave

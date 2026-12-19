@@ -1,5 +1,35 @@
 # Decisions and deviations
 
+## 2026-12-19 — Missions run on every platform, with easy and hard types
+
+- **Platforms.** Missions are not PC-only. PC and Android list them in the DHC OS terminal; 3DS and Wii U get a
+  Missions tab in their menus, reading the same `_WORLD.TXT` data. A mission whose picks or kill counts exceed a
+  console's limits is skipped on that console, and the launcher lists each skipped mission with the reason before the
+  console build. VR keeps no missions.
+- **Types.** Easy missions cost no points. Hard missions cost points, debited from the hunter's account
+  (`Save::score`) before the hunt, as DHC OS gear is. A hard mission costs a flat 200 plus the balance price of
+  its locked weapons and equipment; completing a mission awards no points.
+- **Switches** (`[settings.world.mission_rules]`, written to `_WORLD.TXT` as `mission_rule <key> <value>` lines):
+  hard missions after every easy one (default on), hard missions open from the start (off), all missions free
+  (off), all hard missions free (off), per-tier flat price (0 / 200), recipe-wide trophies (on; off overrides every
+  mission), and the completed-bar and tried-and-failed colours (`#rrggbb`, green and red). The colours live in
+  the mission rules, not in the DHC OS theme slots, so they travel in `_WORLD.TXT` to every platform.
+- **Trophies.** A mission's own `trophies` flag defaults to off: missions are fixed challenges and make no
+  trophy-room entry unless the mission asks for one.
+- **Records.** Per hunter and mission: completed, tried-and-failed and best time, kept as `mission` lines in the
+  hunter's record (`trophy0N.rec`, `c2_core::record`), so they ride the existing pending queue, recovery and the
+  console `Card` path with no new file.
+- **3DS skip.** `c2-cook` plans each mission like a hunt on its area (`c2-3ds` `budget.rs`: its animals picked,
+  its weapons carried, its kill count as the animals wanted) and leaves out a mission that does not fit or whose
+  named kills exceed a species' plan limit; it warns and the build goes on. Equipment has no memory figure and
+  never causes a skip. The Wii U is not part of the rule.
+- **Staged landing.** The terminal's Missions screen, the PC rows and the record are in place; the entry is
+  offered only when the platform calls `Terminal::offer_missions`, which no platform does until the mission hunt
+  (start/exit placement and play) lands.
+- **Supersedes** the earlier "no points" design in `todo/ui.md` (Phase 9) and the "terminal only" note in the
+  MODDING.md Missions section, which will be updated when the feature lands.
+- **Deferred.** The hover-tank mission in `futureplans.md` is not part of this work.
+
 ## 2026-12-18 — The phone launcher opens links itself, picks files with the system picker, and edits weapon hands in full
 
 - **Links.** The Android build leaves eframe's `links` feature out, so egui's links and `open_url` do nothing on

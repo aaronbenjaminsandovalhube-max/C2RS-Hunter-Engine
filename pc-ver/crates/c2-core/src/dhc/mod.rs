@@ -24,6 +24,7 @@ pub mod guide;
 #[cfg(any(feature = "std", feature = "portable-hunt"))]
 pub mod hunt_end;
 mod keys;
+pub mod missions;
 pub mod prep;
 pub mod senses;
 pub mod specimen;

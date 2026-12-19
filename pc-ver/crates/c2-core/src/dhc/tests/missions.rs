@@ -1,0 +1,131 @@
+use alloc::string::ToString;
+use alloc::vec;
+
+use c2_formats::mission::Mission;
+use c2_formats::world::World;
+
+use crate::dhc::missions::{Lock, Missions, State};
+use crate::dhc::{Catalog, Item};
+
+fn mission(id: &str, hard: bool, requires: &[&str]) -> Mission {
+    Mission {
+        id: id.into(),
+        hard,
+        requires: requires.iter().map(|s| s.to_string()).collect(),
+        weapons: vec!["Shotgun".into()],
+        equipment: vec!["Radar".into()],
+        ..Mission::default()
+    }
+}
+
+fn world() -> World {
+    let mut w = World::default();
+    let a = w.area_mut("area1");
+    a.missions.push(mission("e1", false, &[]));
+    a.missions.push(mission("e2", false, &["e1"]));
+    a.missions.push(mission("h1", true, &[]));
+    w
+}
+
+fn cat() -> Catalog {
+    Catalog {
+        weapons: vec![Item::new("Shotgun", 30)],
+        equipment: vec![Item::new("Radar", 20)],
+        ..Catalog::default()
+    }
+}
+
+#[test]
+fn requires_unlocks_in_order() {
+    let m = Missions::from_world(&world());
+    let mut s = State::default();
+    assert_eq!(m.lock(0, &s), None);
+    assert_eq!(m.lock(1, &s), Some(Lock::Requires("e1".into())));
+    s.complete("e1", 90);
+    assert_eq!(m.lock(1, &s), None);
+}
+
+#[test]
+fn hard_waits_for_every_easy_mission() {
+    let m = Missions::from_world(&world());
+    let mut s = State::default();
+    assert_eq!(m.lock(2, &s), Some(Lock::EasyFirst));
+    s.complete("e1", 90);
+    assert_eq!(m.lock(2, &s), Some(Lock::EasyFirst));
+    s.complete("E2", 80);
+    assert_eq!(m.lock(2, &s), None);
+    assert_eq!((m.tier(false), m.tier(true)), (vec![0, 1], vec![2]));
+}
+
+#[test]
+fn switches_open_hard_missions_and_make_them_free() {
+    let mut m = Missions::from_world(&world());
+    let s = State::default();
+    m.rules.hard_open = true;
+    assert_eq!(m.lock(2, &s), None);
+    m.rules.hard_open = false;
+    m.rules.hard_after_easy = false;
+    assert_eq!(m.lock(2, &s), None);
+    assert_eq!(m.cost(2, &cat()), 250);
+    m.rules.free_hard = true;
+    assert_eq!(m.cost(2, &cat()), 0);
+    m.rules.free_hard = false;
+    m.rules.free_all = true;
+    assert_eq!(m.cost(2, &cat()), 0);
+}
+
+#[test]
+fn easy_is_free_and_hard_is_flat_plus_gear() {
+    let mut m = Missions::from_world(&world());
+    assert_eq!(m.cost(0, &cat()), 0);
+    assert_eq!(m.cost(2, &cat()), 200 + 30 + 20);
+    m.rules.easy_cost = 10;
+    m.rules.hard_cost = 100;
+    assert_eq!((m.cost(0, &cat()), m.cost(2, &cat())), (10, 150));
+    assert!(m.affordable(2, &cat(), 150));
+    assert!(!m.affordable(2, &cat(), 149));
+}
+
+#[test]
+fn recipe_wide_trophies_off_overrides_the_mission() {
+    let mut w = world();
+    w.area_mut("area1").missions[0].trophies = true;
+    let mut m = Missions::from_world(&w);
+    assert!(m.trophies(0) && !m.trophies(1));
+    m.rules.trophies = false;
+    assert!(!m.trophies(0));
+}
+
+#[test]
+fn best_time_keeps_lowest_and_failure_is_remembered() {
+    let mut s = State::default();
+    s.fail("e1");
+    s.complete("e1", 120);
+    s.complete("e1", 150);
+    s.complete("e1", 100);
+    let r = s.record("E1").unwrap();
+    assert!(r.done && r.failed);
+    assert_eq!(r.best, 100);
+}
+
+#[test]
+fn state_round_trips_and_damage_reads_as_less() {
+    let mut s = State::default();
+    s.complete("e1", 77);
+    s.fail("h1");
+    assert_eq!(State::parse(s.to_text().as_bytes()), s);
+    let t = State::parse(b"junk\nmission e1 done=1 best=x future=9\nmission\n\xff\xfe");
+    assert!(t.record("e1").unwrap().done);
+    assert_eq!(t.record("e1").unwrap().best, 0);
+}
+
+#[test]
+fn a_cycle_never_opens() {
+    let mut w = World::default();
+    let a = w.area_mut("area1");
+    a.missions.push(mission("a", false, &["b"]));
+    a.missions.push(mission("b", false, &["a"]));
+    let m = Missions::from_world(&w);
+    assert!(m.lock(0, &State::default()).is_some());
+    assert!(m.lock(1, &State::default()).is_some());
+}

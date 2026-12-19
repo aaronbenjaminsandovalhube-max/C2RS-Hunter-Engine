@@ -138,9 +138,14 @@ impl HeldWeapons {
 
 /// Weapon `def`'s model from `dir` (the game's `WEAPONS`) without the
 /// hunter's hands, in its ready pose; none when the file is missing or
-/// broken (logged) or has no ready pose.
+/// broken (logged) or has no ready pose. A scoped weapon (`optic`) has
+/// none: its model is the scope's overlay, with no gun in it, so the
+/// hunter holds nothing (`docs/DECISIONS.md`, the armoury's scoped weapons).
 fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
     let info = WeaponInfo::from_def(def);
+    if info.optic {
+        return None;
+    }
     let car = crate::menu::arm_car(&find_file(dir, &info.file)?, hands)?;
     let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
     // The mask drops faces only: the vertices, and so the pose, are the
@@ -324,6 +329,39 @@ mod tests {
         let rules = format!("model {}\nkeep all\n", c2_mods::recipe::sha256(&bytes));
         let whole = held_model(dir.path(), &def("gun.car"), &Hands::parse(rules.as_bytes()));
         assert_eq!(whole.unwrap().prepared.faces.len(), car.mesh.faces.len());
+    }
+
+    #[test]
+    fn a_scoped_weapon_is_held_by_nothing() {
+        // The same gun file as `a_held_weapon_leaves_out_the_hunters_hands`,
+        // defined as scoped: the sniper's model is only its scope overlay.
+        let mut mesh = Mesh::default();
+        part(&mut mesh, 23, &[40]);
+        let n = mesh.vertices.len();
+        let clip = Animation {
+            name_raw: [0; 32],
+            kps: 10,
+            frames: 1,
+            data: vec![0; n * 3],
+        };
+        let car = Car {
+            name_raw: [0; 32],
+            mesh,
+            animations: vec![clip.clone(), clip],
+            sounds: vec![],
+            anim_sounds: None,
+            trailing: Vec::new(),
+        };
+        let dir = Scratch::new("held-scoped");
+        std::fs::write(dir.path().join("GUN.CAR"), c2_formats::car::write(&car)).unwrap();
+
+        let plain = def("gun.car");
+        assert!(held_model(dir.path(), &plain, &Hands::default()).is_some());
+        let scoped = WeaponDef {
+            optic: Some(1.0),
+            ..def("gun.car")
+        };
+        assert!(held_model(dir.path(), &scoped, &Hands::default()).is_none());
     }
 
     #[test]

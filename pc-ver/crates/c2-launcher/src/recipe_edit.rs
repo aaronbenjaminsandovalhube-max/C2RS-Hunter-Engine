@@ -36,6 +36,7 @@ mod instance;
 mod mission_map;
 mod mission_rules;
 mod missions;
+mod missions_touch;
 mod pick;
 mod predation;
 mod reuse;
@@ -701,6 +702,7 @@ pub(crate) fn advanced_panels(mode: crate::Mode) -> Vec<AdvancedPanel> {
             Weapons,
             #[cfg(feature = "hands-editor")]
             Hands,
+            Missions,
         ];
     }
     vec![
@@ -738,8 +740,9 @@ mod tests {
         );
         assert_eq!(
             phone.len(),
-            if cfg!(feature = "hands-editor") { 7 } else { 6 }
+            if cfg!(feature = "hands-editor") { 8 } else { 7 }
         );
+        assert_eq!(phone.last(), Some(&Missions));
     }
 
     #[test]

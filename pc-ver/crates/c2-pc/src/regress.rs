@@ -107,6 +107,7 @@ pub fn run(a: &Args) -> Result<()> {
         observer: false,
         survival: None,
         survival_budget: 0,
+        mission: None,
         hardcore: false,
         reg: 0,
         from_menu: false,

@@ -90,7 +90,8 @@ impl Flow {
             weapon: &weapon,
             best_score: crate::save::best_score(&self.books.rec),
         })?;
-        let room = completed.then(|| hunt.room.clone());
+        // A mission whose trophies are off keeps the room as it was.
+        let room = (completed && hunt.saves_room()).then(|| hunt.room.clone());
         let files = (self.books.sav.as_path(), self.books.rec.as_path());
         let id = lock(&self.books.queue).push(files, room, done.record, held);
         self.queued.push(id);

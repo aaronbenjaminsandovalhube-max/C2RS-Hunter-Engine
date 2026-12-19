@@ -88,7 +88,12 @@ impl HuntView {
                     .unwrap_or((76, 70)),
             )
         } else {
-            let cell = area.landings[seed as usize % area.landings.len().max(1)];
+            let own = setup
+                .mission
+                .as_ref()
+                .and_then(|m| m.start_cell(area, seed));
+            let cell =
+                own.unwrap_or_else(|| area.landings[seed as usize % area.landings.len().max(1)]);
             Player::new(area, cell)
         };
         if trophy {
@@ -134,6 +139,9 @@ impl HuntView {
         let opts = instance_options(&room.options, setup);
         let own_snow = area.snow;
         let mut hunt = Hunt::new(area, player, herd, weapons, rng, opts, room);
+        if let Some(plan) = &setup.mission {
+            hunt.start_mission(plan.clone());
+        }
         if !trophy && setup.survival.is_none() {
             apply_instance(&mut hunt, area, setup);
         }
@@ -475,6 +483,7 @@ mod radar_lock_tests {
             observer: false,
             survival: None,
             survival_budget: 0,
+            mission: None,
             hardcore: false,
             reg: 0,
             from_menu: false,

@@ -195,6 +195,8 @@ impl Menu {
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .is_some_and(|s| s.trim() == "1"),
             kit,
+            missions_cache: Default::default(),
+            missions_from_classic: false,
             record: Default::default(),
             clear_armed: false,
             tranq_ask: false,

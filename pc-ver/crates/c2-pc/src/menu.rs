@@ -207,6 +207,11 @@ pub struct Menu {
     survival_offered: bool,
     /// Which survival? (more than one offered).
     survival_pick: bool,
+    /// The pack's playable missions, read once ([`Menu::missions`]).
+    missions_cache: std::cell::OnceCell<c2_core::dhc::missions::Missions>,
+    /// The terminal's Missions screen was opened from the original menu,
+    /// which Back returns to.
+    missions_from_classic: bool,
     start_score: i32,
     main: Board,
     stats_board: Board,

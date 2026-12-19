@@ -91,3 +91,28 @@ fn apk_base_main_and_more_pages() {
     let more = Offer { more: true, ..main };
     assert_eq!(actions(more), [Stats, Options, Credits, Quit, Back]);
 }
+
+#[test]
+fn missions_sit_next_to_survival_only_with_a_buildable_mission() {
+    let none = Offer {
+        survival: true,
+        ..Offer::default()
+    };
+    assert!(!actions(none).contains(&Missions));
+    let some = Offer {
+        survival: true,
+        missions: true,
+        ..Offer::default()
+    };
+    let list = actions(some);
+    let at = list.iter().position(|a| *a == Survival).unwrap();
+    assert_eq!(list[at + 1], Missions);
+    assert!(some.offers(&Missions));
+    // The phone's kit menus have none.
+    let kit = Offer {
+        kit: true,
+        missions: true,
+        ..Offer::default()
+    };
+    assert!(!actions(kit).contains(&Missions) && !kit.offers(&Missions));
+}

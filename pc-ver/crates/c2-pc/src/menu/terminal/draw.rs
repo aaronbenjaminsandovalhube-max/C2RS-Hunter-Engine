@@ -27,6 +27,14 @@ impl Menu {
         };
         let t = &v.term;
         let g = self.geom();
+        if t.screen == TScreen::Missions && t.unlock_ask().is_some() {
+            let (_, rects) = self.unlock_rects();
+            return rects
+                .into_iter()
+                .enumerate()
+                .map(|(i, r)| (r, Hit::Row(i)))
+                .collect();
+        }
         let mut out = vec![(self.back_rect(), Hit::Back)];
         match t.screen {
             TScreen::Main => {
@@ -140,7 +148,12 @@ impl Menu {
             TScreen::Specimen => self.draw_term_file(out, v),
             TScreen::Deploy => self.draw_term_deploy(out, t),
             TScreen::Survival => self.draw_term_survival(out, t),
-            TScreen::Missions => self.draw_term_missions(out, t),
+            TScreen::Missions => {
+                self.draw_term_missions(out, v);
+                if let Some(ask) = t.unlock_ask() {
+                    self.draw_unlock_dialog(out, t, ask);
+                }
+            }
         }
         let pad = self.pad_used;
         let files = t.specimen_db && t.tab != Tab::Gear;

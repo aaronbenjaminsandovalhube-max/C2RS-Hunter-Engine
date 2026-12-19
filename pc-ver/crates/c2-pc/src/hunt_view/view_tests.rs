@@ -84,6 +84,7 @@ pub(super) fn load_view(gpu: &Gpu, game: &Path, dhc: i32, from_menu: bool) -> Hu
         observer: false,
         survival: None,
         survival_budget: 0,
+        mission: None,
         hardcore: false,
         reg: 0,
         from_menu,

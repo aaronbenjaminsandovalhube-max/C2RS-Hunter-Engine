@@ -1,13 +1,14 @@
 //! The terminal's Missions screen on PC and Android: an Easy and a Hard
 //! tab, then one row per mission. A row's top line is the mission's name
-//! (the dinosaur pictures go to its left when the build has them), under it
+//! (the dinosaur pictures, from the built game's menu pictures, go to its
+//! left; a mission with none shows the name alone), under it
 //! the guns and equipment locked to it, and a bar: empty until the mission
 //! is completed, then the recipe's green; a mission tried and failed glows
 //! in the recipe's red. A completed mission's text is dimmed; it can be
 //! replayed.
 
 use c2_core::dhc::missions::{Entry, Lock};
-use c2_core::dhc::terminal::{MissionRow, Terminal};
+use c2_core::dhc::terminal::MissionRow;
 use c2_formats::mission::MissionRules;
 
 use super::draw::PX;
@@ -55,7 +56,7 @@ fn status(row: &MissionRow) -> String {
         Some(Lock::EasyFirst) => "LOCKED: CLEAR EVERY EASY MISSION".into(),
         Some(Lock::Requires(id)) => format!("LOCKED: COMPLETE {} FIRST", id.to_uppercase()),
         None if row.done && row.best > 0 => format!("BEST {}:{:02}", row.best / 60, row.best % 60),
-        None if row.cost > 0 => format!("{} PTS", row.cost),
+        None if row.cost > 0 => format!("UNLOCK {} PTS", row.cost),
         None => "FREE".into(),
     }
 }
@@ -83,7 +84,30 @@ impl Menu {
         )
     }
 
-    pub(in crate::menu) fn draw_term_missions(&self, out: &mut Vec<Sprite>, t: &Terminal) {
+    /// The menu picture ids of mission `e`'s animals, at most three.
+    fn mission_pictures(&self, v: &TermView, e: &Entry) -> Vec<usize> {
+        let t = &v.term;
+        let mut ids = Vec::new();
+        for name in e.mission.animals.iter() {
+            let found = t
+                .cat
+                .animals
+                .iter()
+                .position(|a| a.name.trim().eq_ignore_ascii_case(name.trim()));
+            let pic = found
+                .and_then(|k| v.map[1].get(k))
+                .and_then(|&ci| self.columns[1].pics.get(ci).copied().flatten())
+                .filter(|&id| self.hud.image(id).is_some());
+            if let Some(id) = pic {
+                ids.push(id);
+            }
+        }
+        ids.truncate(3);
+        ids
+    }
+
+    pub(in crate::menu) fn draw_term_missions(&self, out: &mut Vec<Sprite>, v: &TermView) {
+        let t = &v.term;
         let Some(m) = t.missions() else { return };
         for (hard, label) in [(false, "EASY"), (true, "HARD")] {
             let r = self.mission_tab(hard);
@@ -114,7 +138,17 @@ impl Menu {
                 MD()
             };
             let name = if focus { HI() } else { dim };
-            self.text(out, r.0 + 10.0, r.1 + 4.0, PX, name, e.mission.label());
+            // The dinosaurs' pictures, greyed once the mission is done.
+            let pics = self.mission_pictures(v, e);
+            for (k, &id) in pics.iter().enumerate() {
+                let at = (r.0 + 8.0 + k as f32 * 54.0, r.1 + 4.0, 50.0, 30.0);
+                self.term_picture(out, Some(id), at);
+                if row.done {
+                    self.fill(out, at, [0.12, 0.12, 0.12, 0.6]);
+                }
+            }
+            let tx = r.0 + 10.0 + pics.len() as f32 * 54.0;
+            self.text(out, tx, r.1 + 4.0, PX, name, e.mission.label());
             let st = status(row);
             self.text(
                 out,
@@ -186,6 +220,6 @@ mod tests {
         assert!(status(&r).contains("FIRST"));
         r.lock = None;
         r.cost = 250;
-        assert_eq!(status(&r), "250 PTS");
+        assert_eq!(status(&r), "UNLOCK 250 PTS");
     }
 }

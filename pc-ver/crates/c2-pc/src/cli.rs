@@ -927,6 +927,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 },
                 // Set from the instance and the menu as the hunt loads.
                 survival_budget: 0,
+                mission: None,
                 // --hardcore: the instance's hardcore hunt ruleset, if it has one.
                 hardcore: o.has("hardcore"),
                 reg: o.num("player", 0i32)?,

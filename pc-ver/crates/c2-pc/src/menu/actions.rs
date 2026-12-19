@@ -11,7 +11,7 @@ use super::*;
 
 /// One thing the main menu (or its MORE page) can do.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // LuaMods, Missions and Custom: reserved, no menu offers them yet.
+#[allow(dead_code)] // LuaMods and Custom: reserved, no menu offers them yet.
 pub(super) enum MainAction {
     Hunt,
     HardcoreHunt,
@@ -62,6 +62,8 @@ pub(super) struct Offer {
     /// under `--classic`, which plays the original menu).
     pub hardcore_entry: bool,
     pub multiplayer: bool,
+    /// The pack has a mission this build can play.
+    pub missions: bool,
 }
 
 /// What clicking region `region` of a main-menu board does; `None` for an
@@ -111,6 +113,7 @@ impl Offer {
                 "HARDCORE HUNT",
             );
             add(self.survival, Survival, "SURVIVAL");
+            add(self.missions, Missions, "MISSIONS");
             add(true, Trophy, "TROPHY");
             add(self.multiplayer, Multiplayer, "MULTIPLAYER");
             add(true, Options, "OPTIONS");
@@ -126,6 +129,7 @@ impl Offer {
         match action {
             MainAction::Survival => self.survival,
             MainAction::Multiplayer => self.multiplayer,
+            MainAction::Missions => self.missions && !self.kit,
             MainAction::More | MainAction::Back => self.kit,
             _ => true,
         }
@@ -139,6 +143,7 @@ impl Menu {
             kit: self.kit.is_some(),
             more: self.more,
             survival: !self.survival_modes().is_empty(),
+            missions: self.has_missions(),
             hardcore_rules: !crate::instance_rules::get().hunt.is_empty(),
             hardcore_entry: self.hardcore_entry(),
             #[cfg(feature = "multiplayer")]

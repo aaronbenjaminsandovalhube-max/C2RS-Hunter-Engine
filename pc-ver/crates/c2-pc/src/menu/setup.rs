@@ -485,6 +485,7 @@ impl Menu {
             observer,
             survival: None,
             survival_budget: 0,
+            mission: None,
             hardcore: false,
             reg,
             from_menu: true,

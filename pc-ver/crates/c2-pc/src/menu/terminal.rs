@@ -35,6 +35,7 @@ mod index_bar;
 mod keyboard;
 mod login;
 mod metrics;
+mod mission_play;
 mod missions;
 mod option_rows;
 mod options;
@@ -53,6 +54,7 @@ mod prompt;
 pub(super) mod relief;
 mod skin_box;
 mod state;
+mod unlock_dialog;
 mod update;
 pub(super) mod viewer;
 pub(super) use options::BIND_CANCEL;
@@ -172,6 +174,7 @@ impl Menu {
             }
             None => self.term = Some(self.build_terminal(boot)),
         }
+        self.refresh_missions();
         self.refresh_guide();
         self.screen = Screen::Terminal;
     }
@@ -407,9 +410,8 @@ impl Menu {
                     }
                 }
             }
-            // The terminal offers missions only once the hunt can play them
-            // (`Terminal::offer_missions`): nothing offers them here yet.
-            Outcome::Mission { .. } => {}
+            Outcome::Mission { index } => self.start_mission(index),
+            Outcome::MissionUnlock { index, cost, hide } => self.unlock_mission(index, cost, hide),
             Outcome::Options => self.screen = Screen::Options,
             #[cfg(feature = "multiplayer")]
             Outcome::Multiplayer => self.open_multiplayer(),

@@ -3,18 +3,26 @@
 use super::actions::{region_action, MainAction};
 use super::*;
 
-#[cfg(feature = "multiplayer")]
-fn mp_button_rect(has_survival: bool) -> Rect {
-    if has_survival {
-        (
-            SURVIVAL_BUTTON.0,
-            SURVIVAL_BUTTON.1 + SURVIVAL_BUTTON.3 + 6.0,
-            SURVIVAL_BUTTON.2,
-            SURVIVAL_BUTTON.3,
-        )
-    } else {
-        SURVIVAL_BUTTON
-    }
+/// The original board's extra buttons, stacked under the first: the one
+/// `action` takes among those the menu offers (survival, missions,
+/// multiplayer), or the first's place when it is not offered.
+fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect {
+    let order = [
+        (MainAction::Survival, offer.survival),
+        (MainAction::Missions, offer.missions),
+        (MainAction::Multiplayer, offer.multiplayer),
+    ];
+    let n = order
+        .iter()
+        .take_while(|(a, _)| a != action)
+        .filter(|(_, on)| *on)
+        .count();
+    (
+        SURVIVAL_BUTTON.0,
+        SURVIVAL_BUTTON.1 + n as f32 * (SURVIVAL_BUTTON.3 + 6.0),
+        SURVIVAL_BUTTON.2,
+        SURVIVAL_BUTTON.3,
+    )
 }
 
 impl Menu {
@@ -56,11 +64,24 @@ impl Menu {
             self.survival_pick = offer.survival;
             return;
         }
+        if !kit
+            && offer.missions
+            && inside(
+                self.cursor,
+                extra_button_rect(&offer, &MainAction::Missions),
+            )
+        {
+            self.open_missions_screen();
+            return;
+        }
         #[cfg(feature = "multiplayer")]
         if !kit
             && offer.multiplayer
             && (action == Some(MainAction::Multiplayer)
-                || inside(self.cursor, mp_button_rect(offer.survival)))
+                || inside(
+                    self.cursor,
+                    extra_button_rect(&offer, &MainAction::Multiplayer),
+                ))
         {
             self.open_multiplayer();
             return;
@@ -136,10 +157,8 @@ impl Menu {
             // The buttons the original board has no region for.
             for e in self.main_entries() {
                 match e.action {
-                    MainAction::Survival => buttons.push((SURVIVAL_BUTTON, e.label)),
-                    #[cfg(feature = "multiplayer")]
-                    MainAction::Multiplayer => {
-                        buttons.push((mp_button_rect(!modes.is_empty()), e.label));
+                    MainAction::Survival | MainAction::Missions | MainAction::Multiplayer => {
+                        buttons.push((extra_button_rect(&self.offer(), &e.action), e.label));
                     }
                     _ => {}
                 }

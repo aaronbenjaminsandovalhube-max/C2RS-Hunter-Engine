@@ -146,6 +146,9 @@ pub struct HuntSetup {
     /// The instance's hardcore hunt ruleset (`hunt` lines of `_RULES.TXT`)
     /// applies. Off: a regular hunt, whatever the rules file holds.
     pub hardcore: bool,
+    /// A mission hunt (`c2_core::game::MissionPlan`): the hunter starts at
+    /// its entry, with the locked weapons, and the hunt plays it.
+    pub mission: Option<c2_core::game::MissionPlan>,
     /// The player (`trophy0N.sav`).
     pub reg: i32,
     /// Return to the menu afterwards (otherwise close the window).

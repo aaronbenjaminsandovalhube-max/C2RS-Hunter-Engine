@@ -361,6 +361,8 @@ pub struct Config {
     /// The warning for "Animals per hunt" above 256 was acknowledged
     /// (`app/animals.rs`): it is shown once.
     pub animals_warned: bool,
+    /// Look for a newer release on launch (Settings; off by default).
+    pub check_updates: bool,
     /// The update notices already shown (`app/update_notice.rs`), by ID:
     /// each is shown once.
     pub notices_seen: std::collections::BTreeSet<String>,

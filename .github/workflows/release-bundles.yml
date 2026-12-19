@@ -132,4 +132,9 @@ jobs:
       RUN_ID: ${{ github.run_id }}
     steps:
       - run: gh run download "$RUN_ID" --pattern 'release-*' --dir bundles
-      - run: gh release upload "$RELEASE_TAG" bundles/release-windows/windows.zip bundles/release-linux/linux.tar bundles/release-android/c2rs-"$RELEASE_TAG"-arm64.apk
+      - name: Checksums
+        run: |
+          cd bundles
+          sha256sum release-windows/windows.zip release-linux/linux.tar release-android/c2rs-"$RELEASE_TAG"-arm64.apk | sed 's# .*/# #' > SHA256SUMS
+          cat SHA256SUMS
+      - run: gh release upload "$RELEASE_TAG" bundles/release-windows/windows.zip bundles/release-linux/linux.tar bundles/release-android/c2rs-"$RELEASE_TAG"-arm64.apk bundles/SHA256SUMS

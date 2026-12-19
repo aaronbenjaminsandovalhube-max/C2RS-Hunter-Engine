@@ -25,7 +25,12 @@ c2-mods.workspace = true
 # Script mods' mod.json and checks, as the game reads them (`src/scripts.rs`).
 c2-script = { path = "../c2-script" }
 serde.workspace = true
+# The release data of the update check (`src/update.rs`).
+serde_json.workspace = true
 toml.workspace = true
+# The update check's HTTPS client (`src/update/http.rs`): pure-Rust rustls with
+# bundled roots (ring provider), no cookies, gzip or native TLS.
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 zip.workspace = true
 # The version stamp in a compressed `.rpx` (`src/console_app.rs`).
 flate2 = "1.1"

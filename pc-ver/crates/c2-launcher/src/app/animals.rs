@@ -26,7 +26,7 @@ impl Launcher {
         panel(ui, |ui| {
             ui.label(RichText::new("Animals per hunt").color(theme::section()));
             help(ui, SETTING_HELP);
-            let id = ui.id().with("animals-per-hunt");
+            let id = ui.scope_id().with("animals-per-hunt");
             let mut n: i32 = ui.data(|d| d.get_temp(id)).unwrap_or_else(animals_per_hunt);
             let r = phone_size(ui, |ui| {
                 ui.add(

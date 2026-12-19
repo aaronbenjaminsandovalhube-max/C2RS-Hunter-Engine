@@ -133,6 +133,8 @@ impl Launcher {
         }) {
             self.save();
         }
+        ui.add_space(8.0);
+        self.updates_ui(ui);
     }
 
     /// Where the game programs and build tools are, and whether each is

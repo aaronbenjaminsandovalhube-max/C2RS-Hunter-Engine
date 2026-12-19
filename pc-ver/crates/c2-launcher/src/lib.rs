@@ -35,6 +35,7 @@ mod source_text;
 mod sources;
 mod storage;
 mod touch;
+mod update;
 mod wiiu;
 mod windows;
 

@@ -53,6 +53,7 @@ mod storage;
 mod survival;
 mod three_ds;
 mod tuning;
+mod update;
 mod update_notice;
 mod vanilla;
 mod wiiu;
@@ -101,6 +102,8 @@ pub struct Launcher {
     cfg: Config,
     ui: View,
     job: crate::jobs::Handle,
+    /// The update check's state (`app/update.rs`).
+    update: update::Stage,
 }
 
 /// Presentation data only; workers and completion receivers belong to jobs.
@@ -383,10 +386,12 @@ impl Launcher {
             log_window: false,
             sources: sources::SourcesUi::at_start(&mut cfg, new_player),
         };
+        let update = update::Stage::at_start(cfg.check_updates);
         Self {
             cfg,
             ui,
             job: Default::default(),
+            update,
         }
     }
 
@@ -789,6 +794,7 @@ impl eframe::App for Launcher {
         self.dialogs(&ctx);
         self.hands_offer_dialog(&ctx);
         self.update_notice(&ctx);
+        self.update_dialog(&ctx);
         self.whats_new(&ctx);
         self.repair_prompt(&ctx);
         if let Some(j) = self.job.current() {

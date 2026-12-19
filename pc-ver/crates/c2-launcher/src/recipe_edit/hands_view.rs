@@ -31,7 +31,6 @@ const DIGITS: [Key; 10] = [
     Key::Num0,
 ];
 
-/// What the picture was drawn for; it is drawn again when this changes.
 /// The picture's size in pixels for `rect`, capped at [`MAX_PIXELS`].
 fn picture_size(ctx: &egui::Context, rect: egui::Rect) -> [usize; 2] {
     let ppp = ctx.pixels_per_point();
@@ -39,6 +38,7 @@ fn picture_size(ctx: &egui::Context, rect: egui::Rect) -> [usize; 2] {
     [px(rect.width()), px(rect.height())]
 }
 
+/// What the picture was drawn for; it is drawn again when this changes.
 #[derive(Clone, PartialEq)]
 struct Drawn {
     size: [usize; 2],
@@ -363,6 +363,8 @@ impl Editor {
     fn camera(&mut self, resp: &egui::Response, ui: &egui::Ui) {
         let (pressed, touching, two) =
             ui.input(|i| (i.pointer.any_pressed(), i.any_touches(), i.multi_touch()));
+        // Two fingers count only on the picture, not on the gun list beside it.
+        let two = two.filter(|t| resp.rect.contains(t.center_pos));
         if pressed {
             self.two_fingers = false;
         }

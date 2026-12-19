@@ -280,22 +280,27 @@ pub extern "system" fn Java_io_github_c2rs_LauncherActivity_nativePicked(
     paths: jni::objects::JObjectArray,
     error: jni::objects::JString,
 ) {
-    let mut out = Vec::new();
-    let n = env.get_array_length(&paths).unwrap_or(0);
-    for i in 0..n {
-        let Ok(obj) = env.get_object_array_element(&paths, i) else {
-            continue;
-        };
-        if let Ok(text) = env.get_string(&jni::objects::JString::from(obj)) {
-            out.push(PathBuf::from(String::from(text)));
+    let n = env.get_array_length(&paths).unwrap_or(0).max(0);
+    // A local frame per call: the references read here are freed at its end.
+    let answer = env.with_local_frame(n * 2 + 16, |env| -> jni::errors::Result<_> {
+        let mut out = Vec::new();
+        for i in 0..n {
+            let obj = env.get_object_array_element(&paths, i)?;
+            let js = jni::objects::JString::from(obj);
+            let text = String::from(env.get_string(&js)?);
+            out.push(PathBuf::from(text));
         }
+        let error = if error.is_null() {
+            None
+        } else {
+            Some(String::from(env.get_string(&error)?))
+        };
+        Ok((out, error))
+    });
+    match answer {
+        Ok((out, error)) => c2_launcher::phone_picked(out, error),
+        Err(e) => c2_launcher::phone_picked(Vec::new(), Some(e.to_string())),
     }
-    let error = if error.is_null() {
-        None
-    } else {
-        env.get_string(&error).ok().map(String::from)
-    };
-    c2_launcher::phone_picked(out, error);
 }
 
 #[cfg(target_os = "android")]

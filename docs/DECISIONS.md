@@ -9,7 +9,8 @@
   has it. Other egui links outside the recipe page still do nothing on the phone (update page, instance pages).
 - **Picker.** The system file picker (Storage Access Framework) is offered in the in-app chooser for file
   requests. Java (`SafPicker.java`) copies the picked file into the app's `picked` folder, which is cleared at the
-  next pick, and the copy's path goes back to the launcher. Folder picks stay in the chooser: a copied folder
+  next pick, and the copy's path goes back to the launcher. A pick waits while
+  a job runs (an APK build reads its copy) and while another pick is pending. Folder picks stay in the chooser: a copied folder
   would double the storage of a game or mod folder, so folder access needs a decision on copy size first.
 - **Weapon hands on the phone.** The editor is full on the phone (import, preview, Save, bake), not a reduced
   view. Touch: a tap hides or shows the part under the finger, two fingers move together to turn the gun, and a

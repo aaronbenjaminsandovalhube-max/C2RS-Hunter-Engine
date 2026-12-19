@@ -59,16 +59,28 @@ final class SafPicker {
             return;
         }
         final List<Uri> uris = uris(data);
+        // Read here, on the activity's thread, so a later start() cannot change
+        // them under the copy.
+        final String folder = dest;
+        final String[] kinds = exts;
+        final ContentResolver resolver = activity.getContentResolver();
         new Thread(new Runnable() {
             @Override
             public void run() {
+                String[] paths = new String[0];
+                String error = null;
                 try {
-                    LauncherActivity.nativePicked(copy(activity.getContentResolver(), uris), null);
+                    paths = copy(folder, kinds, resolver, uris);
                 } catch (IOException e) {
-                    LauncherActivity.nativePicked(new String[0], "The file could not be copied: " + e.getMessage());
+                    error = "The file could not be copied: " + e.getMessage();
                 } catch (SecurityException e) {
-                    LauncherActivity.nativePicked(new String[0], "Android did not let the launcher read that file.");
+                    error = "Android did not let the launcher read that file.";
+                } catch (Throwable e) {
+                    // A provider can throw more than the above; the launcher still
+                    // needs an answer, or the request waits forever.
+                    error = "The file could not be copied.";
                 }
+                LauncherActivity.nativePicked(paths, error);
             }
         }).start();
     }
@@ -87,7 +99,8 @@ final class SafPicker {
     }
 
     /** Copies each picked file into the folder; returns the copies' paths. */
-    private static String[] copy(ContentResolver resolver, List<Uri> uris) throws IOException {
+    private static String[] copy(String dest, String[] exts, ContentResolver resolver, List<Uri> uris)
+            throws IOException {
         File folder = new File(dest);
         if (!folder.isDirectory() && !folder.mkdirs()) {
             throw new IOException("the app's folder is not writable");
@@ -95,8 +108,8 @@ final class SafPicker {
         List<String> paths = new ArrayList<>();
         for (Uri uri : uris) {
             String name = safeName(nameOf(resolver, uri));
-            if (!allowed(name)) {
-                throw new IOException(wanted());
+            if (!allowed(name, exts)) {
+                throw new IOException(wanted(exts));
             }
             File out = unused(folder, name);
             try (InputStream in = resolver.openInputStream(uri);
@@ -135,7 +148,7 @@ final class SafPicker {
         return s.isEmpty() || s.startsWith(".") ? "pick" + s : s;
     }
 
-    private static boolean allowed(String name) {
+    private static boolean allowed(String name, String[] exts) {
         if (exts.length == 0) {
             return true;
         }
@@ -148,7 +161,7 @@ final class SafPicker {
         return false;
     }
 
-    private static String wanted() {
+    private static String wanted(String[] exts) {
         StringBuilder sb = new StringBuilder("Pick a file ending in ");
         for (int i = 0; i < exts.length; i++) {
             sb.append(i == 0 ? "." : " or .").append(exts[i]);

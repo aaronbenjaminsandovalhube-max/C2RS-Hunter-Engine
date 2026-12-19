@@ -26,8 +26,17 @@ impl Launcher {
             Some(crate::chooser::Done::Cancelled) => self.ui.chooser = None,
             Some(crate::chooser::Done::Storage(intent, spec)) => {
                 self.ui.chooser = None;
+                // A running job may be reading the last pick's copy (an APK
+                // build does), so the next pick waits for it.
                 #[cfg(target_os = "android")]
-                crate::pick::system(intent, spec);
+                if self.busy() {
+                    self.ui.note = Some((
+                        "Wait for the running job to finish, then pick the file again.".into(),
+                        theme::red(),
+                    ));
+                } else {
+                    crate::pick::system(intent, spec);
+                }
                 #[cfg(not(target_os = "android"))]
                 let _ = (intent, spec);
             }

@@ -137,6 +137,11 @@ static ERRORS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// its answer has been handed out by the time a new pick is asked for.
 #[cfg(target_os = "android")]
 pub fn system(intent: Intent, spec: Spec) {
+    // One pick at a time: a second would share the folder and the answer.
+    if lock(&SYSTEM).is_some() {
+        lock(&ERRORS).push("Finish the file you are picking first.".into());
+        return;
+    }
     let folder = crate::chooser::files_dir().join("picked");
     let _ = std::fs::remove_dir_all(&folder);
     match saf::open(&folder, spec.exts) {

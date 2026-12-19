@@ -96,6 +96,29 @@ pub(crate) fn system_insets() -> Option<Insets> {
     None
 }
 
+/// Ends a JNI call made by the launcher: a Java exception still pending is
+/// cleared (the next JNI call on this thread would otherwise misbehave), and
+/// its text, or `fallback`, is the error.
+#[cfg(target_os = "android")]
+pub(crate) fn jni_result<T>(
+    env: &mut jni::JNIEnv,
+    r: jni::errors::Result<T>,
+    fallback: &str,
+) -> Result<T, String> {
+    let pending = env.exception_check().unwrap_or(true);
+    match r {
+        Ok(v) if !pending => Ok(v),
+        Err(e) => {
+            let _ = env.exception_clear();
+            Err(e.to_string())
+        }
+        Ok(_) => {
+            let _ = env.exception_clear();
+            Err(fallback.into())
+        }
+    }
+}
+
 /// Opens `url` in the phone's browser: a VIEW intent started from the
 /// launcher's activity.
 #[cfg(target_os = "android")]
@@ -112,38 +135,37 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
         )
     };
     let mut env = vm.attach_current_thread().map_err(e)?;
-    let text = env.new_string(url.trim()).map_err(e)?;
-    let uri = env
-        .call_static_method(
-            "android/net/Uri",
-            "parse",
-            "(Ljava/lang/String;)Landroid/net/Uri;",
-            &[jni::objects::JValue::Object(&text)],
-        )
-        .and_then(|v| v.l())
-        .map_err(e)?;
-    let action = env.new_string("android.intent.action.VIEW").map_err(e)?;
-    let intent = env
-        .new_object(
+    let text = url.trim().to_string();
+    // A local frame: the references made here are freed at its end, since this
+    // thread lives as long as the launcher.
+    let r = env.with_local_frame(16, |env| -> jni::errors::Result<()> {
+        let text = env.new_string(text.as_str())?;
+        let uri = env
+            .call_static_method(
+                "android/net/Uri",
+                "parse",
+                "(Ljava/lang/String;)Landroid/net/Uri;",
+                &[jni::objects::JValue::Object(&text)],
+            )?
+            .l()?;
+        let action = env.new_string("android.intent.action.VIEW")?;
+        let intent = env.new_object(
             "android/content/Intent",
             "(Ljava/lang/String;Landroid/net/Uri;)V",
             &[
                 jni::objects::JValue::Object(&action),
                 jni::objects::JValue::Object(&uri),
             ],
-        )
-        .map_err(e)?;
-    let started = env.call_method(
-        &activity,
-        "startActivity",
-        "(Landroid/content/Intent;)V",
-        &[jni::objects::JValue::Object(&intent)],
-    );
-    if started.is_err() || env.exception_check().unwrap_or(true) {
-        let _ = env.exception_clear();
-        return Err("No app on this phone opens the link.".into());
-    }
-    Ok(())
+        )?;
+        env.call_method(
+            &activity,
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[jni::objects::JValue::Object(&intent)],
+        )?;
+        Ok(())
+    });
+    jni_result(&mut env, r, "No app on this phone opens the link.")
 }
 
 #[cfg(test)]

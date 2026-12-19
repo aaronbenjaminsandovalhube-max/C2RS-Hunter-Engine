@@ -25,43 +25,43 @@ pub fn open(folder: &Path, exts: &[&str]) -> Result<(), String> {
         )
     };
     let mut env = vm.attach_current_thread().map_err(e)?;
-    // The app's own class loader: a thread started by the system does not see
-    // the app's classes through the default one.
-    let loader = env
-        .call_method(
-            &activity,
-            "getClassLoader",
-            "()Ljava/lang/ClassLoader;",
-            &[],
-        )
-        .and_then(|v| v.l())
-        .map_err(e)?;
-    let name = env.new_string(SAF_CLASS).map_err(e)?;
-    let class = env
-        .call_method(
-            &loader,
-            "loadClass",
-            "(Ljava/lang/String;)Ljava/lang/Class;",
-            &[JValue::Object(&name)],
-        )
-        .and_then(|v| v.l())
-        .map_err(e)?;
-    let class = JClass::from(class);
-    let dir = env.new_string(folder.display().to_string()).map_err(e)?;
-    let exts = env.new_string(exts.join(",")).map_err(e)?;
-    let called = env.call_static_method(
-        &class,
-        "start",
-        "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V",
-        &[
-            JValue::Object(&activity),
-            JValue::Object(&dir),
-            JValue::Object(&exts),
-        ],
-    );
-    if called.is_err() || env.exception_check().unwrap_or(true) {
-        let _ = env.exception_clear();
-        return Err("Android would not open its file picker.".into());
-    }
-    Ok(())
+    let dir = folder.display().to_string();
+    let exts = exts.join(",");
+    // A local frame frees the references made here at its end.
+    let r = env.with_local_frame(32, |env| -> jni::errors::Result<()> {
+        // The app's own class loader: a thread started by the system does not
+        // see the app's classes through the default one.
+        let loader = env
+            .call_method(
+                &activity,
+                "getClassLoader",
+                "()Ljava/lang/ClassLoader;",
+                &[],
+            )?
+            .l()?;
+        let name = env.new_string(SAF_CLASS)?;
+        let class = JClass::from(
+            env.call_method(
+                &loader,
+                "loadClass",
+                "(Ljava/lang/String;)Ljava/lang/Class;",
+                &[JValue::Object(&name)],
+            )?
+            .l()?,
+        );
+        let dir = env.new_string(dir.as_str())?;
+        let exts = env.new_string(exts.as_str())?;
+        env.call_static_method(
+            &class,
+            "start",
+            "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V",
+            &[
+                JValue::Object(&activity),
+                JValue::Object(&dir),
+                JValue::Object(&exts),
+            ],
+        )?;
+        Ok(())
+    });
+    crate::phone::jni_result(&mut env, r, "Android would not open its file picker.")
 }

@@ -29,7 +29,7 @@ fn quick(s: &Scratch, mods: Vec<ScriptMod>, memory: usize, watchdog: u64) -> Run
 /// Runs one mod's `main` (and the modules `files`) and `steps` in a fake
 /// hunt, unloads and drops the scripts; the lines printed. The watchdog
 /// stops a call after `watchdog` ms.
-fn run_with(
+pub(super) fn run_with(
     name: &str,
     main: &str,
     files: &[(&'static str, &'static str)],

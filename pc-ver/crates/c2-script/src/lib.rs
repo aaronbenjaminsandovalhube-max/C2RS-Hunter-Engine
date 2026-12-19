@@ -38,6 +38,8 @@ mod keys;
 pub mod manifest;
 mod paths;
 #[cfg(feature = "runtime")]
+mod pattern;
+#[cfg(feature = "runtime")]
 pub mod runtime;
 #[cfg(feature = "runtime")]
 mod sandbox;

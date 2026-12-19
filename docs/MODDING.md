@@ -315,8 +315,10 @@ loads, and Play runs those that do. Without a script mod no Lua runs.
   macOS): the second does not run. A file a mod names, and a link in its folders, must stay inside its
   own folder or its data folder.
 - The 3-second limit counts Lua instructions, so it cannot stop a single long call into Lua's C
-  library: a `string.find`, `match`, `gmatch` or `gsub` pattern that backtracks without end on a
-  long string freezes the game until it is done. Keep patterns simple on long or untrusted text.
+  library. A `string.find`, `match`, `gmatch` or `gsub` call is given a budget of 20 million matcher
+  steps (tens of milliseconds) instead: a pattern that backtracks past it, such as `a*a*a*a*b` on a
+  long run of `a`, stops with an error ("needs too much work") like any other script error. Ordinary
+  patterns on long text are far below it.
 - So that no mod can hang the game or stop the others: an `xpcall` handler does not run once the
   3 seconds are up (the error goes on), a metatable cannot have `__gc` and a file cannot declare a
   `<close>` variable (Lua runs both where the limit cannot stop them; `<const>` is fine),

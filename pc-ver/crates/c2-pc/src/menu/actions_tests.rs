@@ -93,21 +93,17 @@ fn apk_base_main_and_more_pages() {
 }
 
 #[test]
-fn missions_sit_next_to_survival_only_with_a_buildable_mission() {
-    let none = Offer {
-        survival: true,
-        ..Offer::default()
-    };
-    assert!(!actions(none).contains(&Missions));
-    let some = Offer {
+fn missions_are_listed_under_more_on_the_classic_board() {
+    let main = Offer {
         survival: true,
         missions: true,
         ..Offer::default()
     };
-    let list = actions(some);
-    let at = list.iter().position(|a| *a == Survival).unwrap();
-    assert_eq!(list[at + 1], Missions);
-    assert!(some.offers(&Missions));
+    assert_eq!(*actions(main).last().unwrap(), More);
+    assert!(main.offers(&More));
+    let page = Offer { more: true, ..main };
+    assert_eq!(actions(page), [Missions, Back]);
+    assert!(page.offers(&Missions) && page.offers(&Back));
     // The phone's kit menus have none.
     let kit = Offer {
         kit: true,
@@ -115,4 +111,54 @@ fn missions_sit_next_to_survival_only_with_a_buildable_mission() {
         ..Offer::default()
     };
     assert!(!actions(kit).contains(&Missions) && !kit.offers(&Missions));
+}
+
+#[test]
+fn missions_not_listed_next_to_survival() {
+    let o = Offer {
+        survival: true,
+        missions: true,
+        ..Offer::default()
+    };
+    assert!(!actions(o).contains(&Missions));
+}
+
+#[test]
+fn more_page_back_returns_to_classic_board() {
+    assert_eq!(region_action(false, 9), None);
+    let page = Offer {
+        more: true,
+        missions: true,
+        ..Offer::default()
+    };
+    assert!(page.offers(&Back));
+    // Closing the page lists the board again, with MORE.
+    let board = Offer {
+        more: false,
+        ..page
+    };
+    assert!(actions(board).contains(&More) && !actions(board).contains(&Back));
+}
+
+#[test]
+fn more_hidden_without_missions_or_hides_empty_page() {
+    // The classic page would hold only BACK, so MORE is not offered.
+    let o = Offer {
+        survival: true,
+        ..Offer::default()
+    };
+    assert!(!actions(o).contains(&More) && !o.offers(&More));
+    // The kit's MORE page always holds statistics and options.
+    let kit = Offer {
+        kit: true,
+        ..Offer::default()
+    };
+    assert!(actions(kit).contains(&More));
+}
+
+#[test]
+fn dhc_os_missions_entry_unchanged() {
+    // The terminal's Missions entry is its own, not behind MORE.
+    let src = include_str!("../../../c2-core/src/dhc/terminal.rs");
+    assert!(src.contains("MainItem::Missions"));
 }

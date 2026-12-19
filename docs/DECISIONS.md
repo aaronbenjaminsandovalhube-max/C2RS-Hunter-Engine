@@ -11504,3 +11504,12 @@ unchanged.
 - **Cost.** A search that fits the budget runs twice (probe, then the original, which takes no more steps than the
   probe). Plain `find` and patterns without special characters skip the probe. A pattern the probe finds malformed
   is left to the original function to report. A `gmatch` probes the whole subject when created.
+
+## 2026-12-19 - Missions move into the classic board's MORE page
+
+- **Decision.** The classic (original-art) PC board's `MISSIONS` button leaves the stack next to `SURVIVAL`. A `MORE`
+  button takes the last place of the same overlay stack (the art has no free region: ids 1 to 6 are used, 7 and 8 are
+  survival and multiplayer, and the kit's MORE art belongs to the phone board). It opens an overlay page of `MISSIONS`
+  and `BACK`; Esc or a click outside closes it. The DHC OS terminal keeps its own Missions entry.
+- **Rule.** Unlike the kit's MORE page (always holds statistics and options), the classic page is offered only when
+  the pack has a playable mission, so it never holds `BACK` alone. Later entries (Lua mods) can join the page.

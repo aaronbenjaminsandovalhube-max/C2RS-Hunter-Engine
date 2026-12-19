@@ -52,7 +52,7 @@ impl MenuEntry {
 pub(super) struct Offer {
     /// The phone's kit boards are in use (an APK-built game or `--mobile-menu`).
     pub kit: bool,
-    /// The kit's MORE page is open.
+    /// The MORE page is open (the kit's, or the classic board's).
     pub more: bool,
     /// `survival_modes()` is not empty.
     pub survival: bool,
@@ -105,6 +105,11 @@ impl Offer {
             add(self.survival, Survival, "SURVIVE");
             add(true, Trophy, "TROPHY");
             add(true, More, "MORE");
+        } else if self.more {
+            // The classic board's MORE page: what the original art has no
+            // slot for and that is not a mode of its own.
+            add(self.missions, Missions, "MISSIONS");
+            add(true, Back, "BACK");
         } else {
             add(true, Hunt, "HUNT");
             add(
@@ -113,13 +118,14 @@ impl Offer {
                 "HARDCORE HUNT",
             );
             add(self.survival, Survival, "SURVIVAL");
-            add(self.missions, Missions, "MISSIONS");
             add(true, Trophy, "TROPHY");
             add(self.multiplayer, Multiplayer, "MULTIPLAYER");
             add(true, Options, "OPTIONS");
             add(true, Stats, "STATISTICS");
             add(true, Credits, "CREDITS");
             add(true, Quit, "QUIT");
+            // Hidden while the page would hold only BACK.
+            add(self.missions, More, "MORE");
         }
         v
     }
@@ -130,7 +136,8 @@ impl Offer {
             MainAction::Survival => self.survival,
             MainAction::Multiplayer => self.multiplayer,
             MainAction::Missions => self.missions && !self.kit,
-            MainAction::More | MainAction::Back => self.kit,
+            MainAction::More => self.kit || self.missions,
+            MainAction::Back => self.kit || self.more,
             _ => true,
         }
     }
@@ -161,6 +168,19 @@ impl Menu {
             ..self.offer()
         }
         .entries()
+    }
+
+    /// The classic board's MORE page entries (empty with the kit).
+    pub(super) fn more_page_entries(&self) -> Vec<MenuEntry> {
+        let o = Offer {
+            more: true,
+            ..self.offer()
+        };
+        if o.kit {
+            Vec::new()
+        } else {
+            o.entries()
+        }
     }
 
     /// The phone's MORE page entries (empty without the kit).

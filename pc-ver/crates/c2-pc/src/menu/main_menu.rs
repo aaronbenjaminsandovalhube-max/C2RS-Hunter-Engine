@@ -4,13 +4,13 @@ use super::actions::{region_action, MainAction};
 use super::*;
 
 /// The original board's extra buttons, stacked under the first: the one
-/// `action` takes among those the menu offers (survival, missions,
-/// multiplayer), or the first's place when it is not offered.
+/// `action` takes among those the menu offers (survival,
+/// multiplayer, more), or the first's place when it is not offered.
 fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect {
     let order = [
         (MainAction::Survival, offer.survival),
-        (MainAction::Missions, offer.missions),
         (MainAction::Multiplayer, offer.multiplayer),
+        (MainAction::More, offer.missions),
     ];
     let n = order
         .iter()
@@ -64,14 +64,25 @@ impl Menu {
             self.survival_pick = offer.survival;
             return;
         }
+        if !kit && self.more {
+            // The classic MORE page: a button each; elsewhere closes it.
+            let entries = self.more_page_entries();
+            let hit = (0..entries.len())
+                .find(|&i| inside(self.cursor, Self::pick_rect(i, entries.len())));
+            match hit.map(|i| &entries[i].action) {
+                Some(MainAction::Missions) => {
+                    self.more = false;
+                    self.open_missions_screen();
+                }
+                _ => self.more = false,
+            }
+            return;
+        }
         if !kit
             && offer.missions
-            && inside(
-                self.cursor,
-                extra_button_rect(&offer, &MainAction::Missions),
-            )
+            && inside(self.cursor, extra_button_rect(&offer, &MainAction::More))
         {
-            self.open_missions_screen();
+            self.more = true;
             return;
         }
         #[cfg(feature = "multiplayer")]
@@ -120,7 +131,7 @@ impl Menu {
     pub(super) fn main_board(&self) -> &Board {
         if self.stats {
             &self.stats_board
-        } else if self.more {
+        } else if self.more && self.kit.is_some() {
             &self.more_board
         } else {
             &self.main
@@ -153,11 +164,17 @@ impl Menu {
                 };
                 buttons.push((Self::pick_rect(i, modes.len()), label));
             }
+        } else if !kit && self.more {
+            self.fill(out, (0.0, 0.0, 1024.0, 768.0), [0.0, 0.0, 0.0, 0.5]);
+            let entries = self.more_page_entries();
+            for (i, e) in entries.iter().enumerate() {
+                buttons.push((Self::pick_rect(i, entries.len()), e.label));
+            }
         } else if !kit {
             // The buttons the original board has no region for.
             for e in self.main_entries() {
                 match e.action {
-                    MainAction::Survival | MainAction::Missions | MainAction::Multiplayer => {
+                    MainAction::Survival | MainAction::More | MainAction::Multiplayer => {
                         buttons.push((extra_button_rect(&self.offer(), &e.action), e.label));
                     }
                     _ => {}

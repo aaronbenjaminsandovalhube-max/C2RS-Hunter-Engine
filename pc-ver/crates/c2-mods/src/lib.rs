@@ -26,6 +26,7 @@ pub mod manifest;
 pub mod map_group;
 mod menu_merge;
 pub mod mission;
+pub mod mission_map;
 pub mod mobile;
 mod mobile_anims;
 pub mod mobile_base;

@@ -64,6 +64,10 @@ pub(super) struct Offer {
     pub multiplayer: bool,
     /// The pack has a mission this build can play.
     pub missions: bool,
+    /// The classic board's OPTIONS button is MORE (`patch.rs`): MORE is
+    /// always offered there, and Settings (the options screen) moves to
+    /// its page, with Survival.
+    pub options_is_more: bool,
 }
 
 /// What clicking region `region` of a main-menu board does; `None` for an
@@ -107,8 +111,11 @@ impl Offer {
             add(true, More, "MORE");
         } else if self.more {
             // The classic board's MORE page: what the original art has no
-            // slot for and that is not a mode of its own.
+            // slot for. One list, top to bottom; unused slots are not
+            // listed. A later "next page" button would take a slice of it.
             add(self.missions, Missions, "MISSIONS");
+            add(self.options_is_more && self.survival, Survival, "SURVIVAL");
+            add(self.options_is_more, Options, "SETTINGS");
             add(true, Back, "BACK");
         } else {
             add(true, Hunt, "HUNT");
@@ -120,12 +127,14 @@ impl Offer {
             add(self.survival, Survival, "SURVIVAL");
             add(true, Trophy, "TROPHY");
             add(self.multiplayer, Multiplayer, "MULTIPLAYER");
-            add(true, Options, "OPTIONS");
+            // The patched art says MORE where it said OPTIONS (same region).
+            add(!self.options_is_more, Options, "OPTIONS");
+            add(self.options_is_more, More, "MORE");
             add(true, Stats, "STATISTICS");
             add(true, Credits, "CREDITS");
             add(true, Quit, "QUIT");
             // Hidden while the page would hold only BACK.
-            add(self.missions, More, "MORE");
+            add(self.missions && !self.options_is_more, More, "MORE");
         }
         v
     }
@@ -136,7 +145,7 @@ impl Offer {
             MainAction::Survival => self.survival,
             MainAction::Multiplayer => self.multiplayer,
             MainAction::Missions => self.missions && !self.kit,
-            MainAction::More => self.kit || self.missions,
+            MainAction::More => self.kit || self.missions || self.options_is_more,
             MainAction::Back => self.kit || self.more,
             _ => true,
         }
@@ -151,6 +160,7 @@ impl Menu {
             more: self.more,
             survival: !self.survival_modes().is_empty(),
             missions: self.has_missions(),
+            options_is_more: self.options_is_more && self.kit.is_none(),
             hardcore_rules: !crate::instance_rules::get().hunt.is_empty(),
             hardcore_entry: self.hardcore_entry(),
             #[cfg(feature = "multiplayer")]

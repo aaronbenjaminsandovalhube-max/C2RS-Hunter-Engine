@@ -46,6 +46,7 @@ mod multiplayer;
 mod option_scroll;
 mod options;
 mod parity;
+mod patch;
 #[cfg(test)]
 mod phone_ui_tests;
 mod register;
@@ -247,6 +248,11 @@ pub struct Menu {
     /// hunter, options, credits, quit.
     more: bool,
     more_board: Board,
+    /// The classic board's OPTIONS button is MORE (`patch.rs`): the MORE
+    /// page then holds Settings. Never with the kit or `--classic`.
+    options_is_more: bool,
+    /// Where a drawn MORE badge stands when the art could not be patched.
+    more_badge: Option<Rect>,
     /// Registration: typed name and highlighted list entry.
     name: String,
     picked: Option<usize>,
@@ -368,7 +374,7 @@ impl Menu {
         self.screen = match screen {
             "main" => Screen::Main,
             "more" => {
-                self.more = self.kit.is_some();
+                self.more = self.kit.is_some() || self.options_is_more;
                 Screen::Main
             }
             "stats" => {

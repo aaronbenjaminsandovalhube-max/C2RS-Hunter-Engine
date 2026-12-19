@@ -42,6 +42,8 @@ bytemuck.workspace = true
 pollster.workspace = true
 kira.workspace = true
 font8x8.workspace = true
+# The classic menu's MORE lettering (`menu/patch.rs`), from the vendored Cinzel.
+ab_glyph = { version = "0.2", default-features = false, features = ["libm", "variable-fonts"] }
 
 # Android (android-ver/): the game's own loop on the activity (app_android.rs);
 # winit still needs an activity backend to build there, and gives the key types.

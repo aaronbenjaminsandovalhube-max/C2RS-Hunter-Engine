@@ -1,0 +1,447 @@
+//! The classic main board's OPTIONS button, turned into MORE in memory.
+//!
+//! The board is baked art (`MENUM`, `MENUM_ON`, `MENUS`, 800x600) with a hit
+//! map (`MAIN_MAP.RAW`, region 2 = options), so the lettering cannot be
+//! changed by drawing a label. The wording is erased by vertical
+//! margin-strip mirror-tiling (a clean strip beside the text is mirrored
+//! across it, so bevels, shading and grain continue; no blur, which would
+//! smear the bright letters into a cloud) and "MORE" is stamped in the
+//! button's own idle and hover colours with a vendored display face (Cinzel,
+//! SIL OFL 1.1: `assets/fonts/Cinzel-OFL.txt`). Nothing is written to the
+//! game folder. When the art does not look like a button this can read (see
+//! [`plan`]), the art stays and a drawn badge stands in ([`Prepared::Badge`]).
+
+use super::*;
+use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont, VariableFont};
+
+pub(super) const W: usize = 800;
+pub(super) const H: usize = 600;
+/// The hit map's options region.
+const REGION: u8 = 2;
+/// Weight of the lettering (the face ranges 400 to 900).
+const WEIGHT: f32 = 800.0;
+const FONT: &[u8] = include_bytes!("../../assets/fonts/Cinzel.ttf");
+/// Summed channel difference (idle vs hover) of a pixel that belongs to the text.
+const LIT: i32 = 60;
+/// Fewest text pixels a plate must show to be trusted as having wording.
+const MIN_LIT: usize = 40;
+/// Gap between two columns of text pixels that still belong to one word.
+const WORD_GAP: usize = 8;
+/// Margin kept around the text, and the width of the soft seam.
+const PAD: usize = 4;
+const FEATHER: usize = 3;
+/// Narrowest clean strip worth mirroring.
+const MIN_STRIP: usize = 6;
+const MAX_STRIP: usize = 64;
+/// Smallest fill of its bounding box that a button may have.
+const MIN_FILL: f32 = 0.85;
+
+/// The three 800x600 RGBA8 pictures of the board that show the button.
+pub(super) struct Art {
+    pub idle: Vec<u8>,
+    pub hover: Vec<u8>,
+    pub stats: Vec<u8>,
+}
+
+/// What loading the board's art for the MORE button came to.
+pub(super) enum Prepared {
+    /// The art, with MORE where OPTIONS was.
+    Patched(Art),
+    /// The art could not be read as a lettered button: it stays as it is
+    /// and a drawn MORE badge covers the button's rectangle.
+    Badge(Rect),
+}
+
+/// An inclusive pixel box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Bx {
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+}
+
+impl Bx {
+    fn w(&self) -> usize {
+        self.x1 - self.x0 + 1
+    }
+    fn h(&self) -> usize {
+        self.y1 - self.y0 + 1
+    }
+    fn rect(&self) -> Rect {
+        (
+            self.x0 as f32,
+            self.y0 as f32,
+            self.w() as f32,
+            self.h() as f32,
+        )
+    }
+}
+
+/// Where the clean strip that is mirrored over the text lies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Strip {
+    /// Right of the erased box: `x0`.., `w` wide.
+    Right(usize, usize),
+    /// Left of it, ending just before the box: `w` wide.
+    Left(usize, usize),
+    /// None beside it: blend the rows above and below.
+    Vertical,
+}
+
+/// Everything the erase and the stamp need, measured from the art.
+#[derive(Debug)]
+struct Plan {
+    button: Bx,
+    erase: Bx,
+    text: Bx,
+    strip: Strip,
+    /// The button has a medallion left of its wording, which stays left-aligned.
+    medallion: bool,
+    idle_fg: [u8; 3],
+    hover_fg: [u8; 3],
+}
+
+/// Reads the board's art from `dir` and applies the MORE patch; `None`
+/// when the board is missing or not the 800x600 one (left untouched).
+pub(super) fn prepare(dir: &Path) -> Option<Prepared> {
+    let rgba = |name: &str| {
+        let t = board::read_tga(dir, name).filter(|t| t.width == W && t.height == H)?;
+        Some(c2_core::color::image_to_rgba8(&t.pixels, false))
+    };
+    let hit = std::fs::read(find_file(dir, "MAIN_MAP.RAW")?)
+        .ok()
+        .filter(|h| h.len() == W / 2 * (H / 2))?;
+    let mut art = Art {
+        idle: rgba("MENUM.TGA")?,
+        hover: rgba("MENUM_ON.TGA")?,
+        stats: rgba("MENUS.TGA")?,
+    };
+    match replace_options(&mut art, &hit) {
+        Some(()) => Some(Prepared::Patched(art)),
+        None => Some(Prepared::Badge(button_box(&hit)?.0.rect())),
+    }
+}
+
+/// Replaces the OPTIONS wording on all three pictures with MORE. `None`
+/// (the art untouched) when the button cannot be read with confidence.
+pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
+    let full = W * H * 4;
+    if art.idle.len() != full || art.hover.len() != full || art.stats.len() != full {
+        return None;
+    }
+    let plan = plan(&art.idle, &art.hover, hit)?;
+    let mut font = FontRef::try_from_slice(FONT).ok()?;
+    // The buttons' lettering is heavy; the face is variable (400..900).
+    font.set_variation(b"wght", WEIGHT);
+    let cov = lettering(&font, &plan)?;
+    let (mut idle, mut hover, mut stats) = (art.idle.clone(), art.hover.clone(), art.stats.clone());
+    for img in [&mut idle, &mut hover, &mut stats] {
+        erase(img, plan.erase, plan.strip);
+    }
+    stamp(&mut idle, &cov, plan.idle_fg, false);
+    stamp(&mut stats, &cov, plan.idle_fg, false);
+    stamp(&mut hover, &cov, plan.hover_fg, true);
+    (art.idle, art.hover, art.stats) = (idle, hover, stats);
+    Some(())
+}
+
+/// The options region's pixel box and how much of it the region fills.
+fn button_box(hit: &[u8]) -> Option<(Bx, f32)> {
+    if hit.len() != W / 2 * (H / 2) {
+        return None;
+    }
+    let (mut x0, mut y0, mut x1, mut y1, mut n) = (usize::MAX, usize::MAX, 0, 0, 0usize);
+    for (i, _) in hit.iter().enumerate().filter(|(_, &r)| r == REGION) {
+        let (x, y) = (i % (W / 2), i / (W / 2));
+        (x0, y0, x1, y1, n) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y), n + 1);
+    }
+    if n == 0 {
+        return None;
+    }
+    let b = Bx {
+        x0: x0 * 2,
+        y0: y0 * 2,
+        x1: x1 * 2 + 1,
+        y1: y1 * 2 + 1,
+    };
+    Some((b, (n * 4) as f32 / (b.w() * b.h()) as f32))
+}
+
+fn px(img: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let i = (y * W + x) * 4;
+    [img[i], img[i + 1], img[i + 2], img[i + 3]]
+}
+
+fn set(img: &mut [u8], x: usize, y: usize, c: [u8; 3]) {
+    let i = (y * W + x) * 4;
+    img[i..i + 3].copy_from_slice(&c);
+}
+
+/// The colour of the lettering in `img`: the mean of the quarter of the
+/// text-box pixels that differ most from the plate (the mean of the box's
+/// pixels that are not wording, which the glow does not reach).
+fn ink(img: &[u8], wording: &[&(usize, usize, i32)], text: Bx) -> [u8; 3] {
+    let mut on = vec![false; W * H];
+    for l in wording {
+        on[l.1 * W + l.0] = true;
+    }
+    let (mut plate, mut n) = ([0usize; 3], 0usize);
+    for y in text.y0..=text.y1 {
+        for x in text.x0..=text.x1 {
+            if !on[y * W + x] {
+                let p = px(img, x, y);
+                (0..3).for_each(|c| plate[c] += usize::from(p[c]));
+                n += 1;
+            }
+        }
+    }
+    let plate = [0, 1, 2].map(|c| (plate[c] / n.max(1)) as i32);
+    let far = |l: &(usize, usize, i32)| {
+        let p = px(img, l.0, l.1);
+        (0..3)
+            .map(|c| (i32::from(p[c]) - plate[c]).abs())
+            .sum::<i32>()
+    };
+    let mut v: Vec<_> = wording
+        .iter()
+        .map(|l| (far(l), px(img, l.0, l.1)))
+        .collect();
+    v.sort_by_key(|e| std::cmp::Reverse(e.0));
+    v.truncate((v.len() / 4).max(1));
+    [0, 1, 2].map(|c| (v.iter().map(|e| usize::from(e.1[c])).sum::<usize>() / v.len()) as u8)
+}
+
+/// Measures the button; `None` when it is not a lettered, rectangular plate
+/// with a clean strip (or clean rows) to mirror.
+fn plan(idle: &[u8], hover: &[u8], hit: &[u8]) -> Option<Plan> {
+    let (button, fill) = button_box(hit)?;
+    if fill < MIN_FILL {
+        return None;
+    }
+    // The pixels the hover changes: the wording (and its glow).
+    let mut lit = Vec::new();
+    for y in button.y0..=button.y1 {
+        for x in button.x0..=button.x1 {
+            if hit[(y / 2) * (W / 2) + x / 2] != REGION {
+                continue;
+            }
+            let (a, b) = (px(idle, x, y), px(hover, x, y));
+            let d: i32 = (0..3)
+                .map(|c| (i32::from(a[c]) - i32::from(b[c])).abs())
+                .sum();
+            if d >= LIT {
+                lit.push((x, y, d));
+            }
+        }
+    }
+    if lit.len() < MIN_LIT {
+        return None;
+    }
+    // Word runs by column; a first run well apart from the rest, within the
+    // button's height of its left edge, is a medallion (not wording).
+    let mut cols = vec![false; W];
+    for &(x, _, _) in &lit {
+        cols[x] = true;
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (x, _) in cols
+        .iter()
+        .enumerate()
+        .take(button.x1 + 1)
+        .skip(button.x0)
+        .filter(|c| *c.1)
+    {
+        match runs.last_mut() {
+            Some(r) if x - r.1 <= WORD_GAP => r.1 = x,
+            _ => runs.push((x, x)),
+        }
+    }
+    let medallion = runs.len() >= 2 && runs[0].1 - button.x0 <= button.h() * 6 / 5;
+    let text_x0 = if medallion { runs[1].0 } else { runs[0].0 };
+    let wording: Vec<_> = lit.iter().filter(|l| l.0 >= text_x0).collect();
+    if wording.len() < MIN_LIT {
+        return None;
+    }
+    let text = Bx {
+        x0: text_x0,
+        y0: wording.iter().map(|l| l.1).min()?,
+        x1: wording.iter().map(|l| l.0).max()?,
+        y1: wording.iter().map(|l| l.1).max()?,
+    };
+    // The wording's colour in each state.
+    let (idle_fg, hover_fg) = (ink(idle, &wording, text), ink(hover, &wording, text));
+
+    // The box to erase and the clean room around it, inside the plate border.
+    let inset = (button.h() / 8).max(4);
+    let lo = if medallion {
+        runs[0].1 + 3
+    } else {
+        button.x0 + inset
+    };
+    let hi = button.x1.saturating_sub(inset);
+    let erase = Bx {
+        x0: text.x0.saturating_sub(PAD).max(lo),
+        y0: text.y0.saturating_sub(PAD).max(button.y0 + 1),
+        x1: (text.x1 + PAD).min(hi),
+        y1: (text.y1 + PAD).min(button.y1 - 1),
+    };
+    let right = hi.saturating_sub(erase.x1);
+    let left = erase.x0.saturating_sub(lo);
+    let strip = if right >= MIN_STRIP {
+        Strip::Right(erase.x1 + 1, right.min(MAX_STRIP))
+    } else if left >= MIN_STRIP {
+        Strip::Left(erase.x0 - left.min(MAX_STRIP), left.min(MAX_STRIP))
+    } else if erase.y0 >= button.y0 + 3 && erase.y1 + 3 <= button.y1 {
+        Strip::Vertical
+    } else {
+        return None;
+    };
+    Some(Plan {
+        button,
+        erase,
+        text,
+        strip,
+        medallion,
+        idle_fg,
+        hover_fg,
+    })
+}
+
+/// Index `j` bounced back and forth over `0..n`: 0 1 2 2 1 0 0 1 ...
+fn pingpong(j: usize, n: usize) -> usize {
+    let m = j % (2 * n);
+    if m < n {
+        m
+    } else {
+        2 * n - 1 - m
+    }
+}
+
+/// Paints the clean strip, mirrored and tiled, over box `e`; the box's edges
+/// blend into what was there over [`FEATHER`] pixels.
+fn erase(img: &mut [u8], e: Bx, strip: Strip) {
+    let src = img.to_vec();
+    for y in e.y0..=e.y1 {
+        for x in e.x0..=e.x1 {
+            let tiled = match strip {
+                Strip::Right(x0, w) => px(&src, x0 + pingpong(e.x1 - x, w), y),
+                Strip::Left(x0, w) => px(&src, x0 + w - 1 - pingpong(x - e.x0, w), y),
+                Strip::Vertical => {
+                    let (a, b) = (px(&src, x, e.y0 - 1), px(&src, x, e.y1 + 1));
+                    let t = (y - e.y0 + 1) as f32 / (e.y1 - e.y0 + 2) as f32;
+                    [0, 1, 2, 3]
+                        .map(|c| (f32::from(a[c]) * (1.0 - t) + f32::from(b[c]) * t).round() as u8)
+                }
+            };
+            let edge = (x - e.x0).min(e.x1 - x).min(y - e.y0).min(e.y1 - y);
+            let a = ((edge + 1) as f32 / (FEATHER + 1) as f32).min(1.0);
+            let old = px(&src, x, y);
+            set(
+                img,
+                x,
+                y,
+                [0, 1, 2].map(|c| {
+                    (f32::from(tiled[c]) * a + f32::from(old[c]) * (1.0 - a)).round() as u8
+                }),
+            );
+        }
+    }
+}
+
+/// Coverage (0..1) of the lettering over the button's pixel box.
+struct Coverage {
+    bx: Bx,
+    data: Vec<f32>,
+}
+
+/// "MORE" in the face, as tall as the old wording's capitals, aligned as
+/// they were (left beside a medallion, else centred).
+fn lettering(font: &FontRef, plan: &Plan) -> Option<Coverage> {
+    let cap = |size: f32| {
+        let g = font
+            .glyph_id('M')
+            .with_scale_and_position(size, point(0.0, 0.0));
+        font.outline_glyph(g).map(|o| o.px_bounds().height())
+    };
+    let mut size = plan.text.h() as f32 * 100.0 / cap(100.0)?.max(1.0);
+    // Within the button's room (inside the border), shrinking when wider.
+    let room = (plan.button.w() - 2 * (plan.button.h() / 8).max(4)) as f32;
+    let width = |size: f32| {
+        let sf = font.as_scaled(PxScale::from(size));
+        let adv: f32 = "MORE".chars().map(|c| sf.h_advance(font.glyph_id(c))).sum();
+        adv + size * 0.08 * 3.0
+    };
+    if width(size) > room {
+        size *= room / width(size);
+    }
+    let scale = PxScale::from(size);
+    let sf = font.as_scaled(scale);
+    let w = width(size);
+    let x0 = if plan.medallion {
+        plan.text.x0 as f32
+    } else {
+        (plan.text.x0 + plan.text.x1) as f32 / 2.0 - w / 2.0
+    };
+    let baseline = (plan.text.y0 + plan.text.y1) as f32 / 2.0 + cap(size)? / 2.0;
+    let bx = plan.button;
+    let mut data = vec![0.0f32; bx.w() * bx.h()];
+    let mut pen = x0;
+    for c in "MORE".chars() {
+        let id = font.glyph_id(c);
+        if let Some(o) = font.outline_glyph(id.with_scale_and_position(scale, point(pen, baseline)))
+        {
+            let b = o.px_bounds();
+            o.draw(|gx, gy, v| {
+                let (x, y) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
+                if x >= bx.x0 as i32 && y >= bx.y0 as i32 {
+                    let (x, y) = (x as usize - bx.x0, y as usize - bx.y0);
+                    if x < bx.w() && y < bx.h() {
+                        data[y * bx.w() + x] = data[y * bx.w() + x].max(v.clamp(0.0, 1.0));
+                    }
+                }
+            });
+        }
+        pen += sf.h_advance(id) + size * 0.08;
+    }
+    Some(Coverage { bx, data })
+}
+
+/// Composites the lettering in `fg`; with `bloom`, under a soft halo.
+fn stamp(img: &mut [u8], cov: &Coverage, fg: [u8; 3], bloom: bool) {
+    let (w, h) = (cov.bx.w(), cov.bx.h());
+    let halo = |x: usize, y: usize| -> f32 {
+        let mut s = 0.0;
+        for dy in -2i32..=2 {
+            for dx in -2i32..=2 {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if (0..w as i32).contains(&nx) && (0..h as i32).contains(&ny) {
+                    s += cov.data[ny as usize * w + nx as usize];
+                }
+            }
+        }
+        (s / 25.0 * 1.6).min(1.0) * 0.55
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let t = cov.data[y * w + x];
+            let a = if bloom { t.max(halo(x, y)) } else { t };
+            if a <= 0.0 {
+                continue;
+            }
+            let (px_, py_) = (cov.bx.x0 + x, cov.bx.y0 + y);
+            let old = px(img, px_, py_);
+            set(
+                img,
+                px_,
+                py_,
+                [0, 1, 2]
+                    .map(|c| (f32::from(fg[c]) * a + f32::from(old[c]) * (1.0 - a)).round() as u8),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "patch_tests.rs"]
+mod tests;

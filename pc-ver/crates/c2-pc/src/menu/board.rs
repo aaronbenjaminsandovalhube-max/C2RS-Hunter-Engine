@@ -72,12 +72,18 @@ impl Board {
         base: &str,
         on: &str,
         map: &str,
+        over: Option<(&[u8], &[u8])>,
     ) -> Self {
+        // `over`: the base and lit pictures (800x600 RGBA8) to use in place
+        // of the files `base` and `on` (the patched classic board).
         let mut b = Board {
-            base: read_tga(dir, base).map(|t| {
-                let rgba = c2_core::color::image_to_rgba8(&t.pixels, false);
-                hud.add_image_filtered(gpu, t.width as u32, t.height as u32, &rgba, true)
-            }),
+            base: match over {
+                Some((base, _)) => Some(hud.add_image_filtered(gpu, 800, 600, base, true)),
+                None => read_tga(dir, base).map(|t| {
+                    let rgba = c2_core::color::image_to_rgba8(&t.pixels, false);
+                    hud.add_image_filtered(gpu, t.width as u32, t.height as u32, &rgba, true)
+                }),
+            },
             lit: Vec::new(),
             labels: Vec::new(),
             back: None,
@@ -87,13 +93,16 @@ impl Board {
                 .filter(|h| h.len() == 400 * 300)
                 .unwrap_or_default(),
         };
-        let Some(on) = read_tga(dir, on).filter(|t| t.width == 800 && t.height == 600) else {
-            return b;
+        let rgba = match over {
+            Some((_, on)) => on.to_vec(),
+            None => match read_tga(dir, on).filter(|t| t.width == 800 && t.height == 600) {
+                Some(on) => c2_core::color::image_to_rgba8(&on.pixels, false),
+                None => return b,
+            },
         };
         if b.hit.is_empty() {
             return b;
         }
-        let rgba = c2_core::color::image_to_rgba8(&on.pixels, false);
         // Bounding box of each region, in hit-map pixels.
         let mut bb = vec![(usize::MAX, usize::MAX, 0, 0); 256];
         for (i, &r) in b.hit.iter().enumerate() {

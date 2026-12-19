@@ -10,7 +10,7 @@ fn extra_button_rect(offer: &super::actions::Offer, action: &MainAction) -> Rect
     let order = [
         (MainAction::Survival, offer.survival),
         (MainAction::Multiplayer, offer.multiplayer),
-        (MainAction::More, offer.missions),
+        (MainAction::More, offer.missions && !offer.options_is_more),
     ];
     let n = order
         .iter()
@@ -54,10 +54,17 @@ impl Menu {
         let offer = self.offer();
         let kit = offer.kit;
         let action = region_action(kit, region).filter(|a| offer.offers(a));
+        // The patched board's OPTIONS region is MORE (Settings is on its page).
+        let action = match action {
+            Some(MainAction::Options) if offer.options_is_more => Some(MainAction::More),
+            a => a,
+        };
         let survive = if kit {
             action == Some(MainAction::Survival)
         } else {
-            offer.survival
+            // Not under the MORE page, whose own buttons take the click.
+            !self.more
+                && offer.survival
                 && (action == Some(MainAction::Survival) || inside(self.cursor, SURVIVAL_BUTTON))
         };
         if survive {
@@ -74,12 +81,21 @@ impl Menu {
                     self.more = false;
                     self.open_missions_screen();
                 }
+                Some(MainAction::Options) => {
+                    self.more = false;
+                    self.screen = Screen::Options;
+                }
+                Some(MainAction::Survival) => {
+                    self.more = false;
+                    self.survival_pick = offer.survival;
+                }
                 _ => self.more = false,
             }
             return;
         }
         if !kit
             && offer.missions
+            && !offer.options_is_more
             && inside(self.cursor, extra_button_rect(&offer, &MainAction::More))
         {
             self.more = true;
@@ -174,6 +190,13 @@ impl Menu {
             // The buttons the original board has no region for.
             for e in self.main_entries() {
                 match e.action {
+                    // The patched art's MORE is in the picture; a badge stands
+                    // in for it only where the art could not be patched.
+                    MainAction::More if self.options_is_more => {
+                        if let Some(r) = self.more_badge {
+                            buttons.push((r, e.label));
+                        }
+                    }
                     MainAction::Survival | MainAction::More | MainAction::Multiplayer => {
                         buttons.push((extra_button_rect(&self.offer(), &e.action), e.label));
                     }

@@ -162,3 +162,65 @@ fn dhc_os_missions_entry_unchanged() {
     let src = include_str!("../../../c2-core/src/dhc/terminal.rs");
     assert!(src.contains("MainItem::Missions"));
 }
+
+#[test]
+fn patched_board_has_more_where_options_was() {
+    let o = Offer {
+        survival: true,
+        options_is_more: true,
+        ..Offer::default()
+    };
+    // MORE takes OPTIONS's place in the list; Settings is on its page.
+    assert_eq!(
+        actions(o),
+        [Hunt, Survival, Trophy, More, Stats, Credits, Quit]
+    );
+    assert!(o.offers(&More));
+    // Offered even with no mission (the page still holds Settings).
+    assert!(Offer {
+        options_is_more: true,
+        ..Offer::default()
+    }
+    .offers(&More));
+}
+
+#[test]
+fn more_page_lists_missions_survival_settings_back() {
+    let page = Offer {
+        more: true,
+        survival: true,
+        missions: true,
+        options_is_more: true,
+        ..Offer::default()
+    };
+    let labels: Vec<_> = page.entries().iter().map(|e| e.label).collect();
+    assert_eq!(labels, ["MISSIONS", "SURVIVAL", "SETTINGS", "BACK"]);
+    assert_eq!(actions(page), [Missions, Survival, Options, Back]);
+    // Unused slots are not listed, not drawn blank.
+    let few = Offer {
+        survival: false,
+        missions: false,
+        ..page
+    };
+    assert_eq!(actions(few), [Options, Back]);
+    // Without the patch the page is the old one: Missions and Back only.
+    let plain = Offer {
+        options_is_more: false,
+        ..page
+    };
+    assert_eq!(actions(plain), [Missions, Back]);
+}
+
+#[test]
+fn kit_and_unpatched_boards_keep_options() {
+    // The phone's MORE page and the unpatched (`--classic`) board are unchanged.
+    let kit = Offer {
+        kit: true,
+        options_is_more: false,
+        ..Offer::default()
+    };
+    assert_eq!(actions(kit), [Hunt, Trophy, More]);
+    assert_eq!(region_action(false, 2), Some(Options));
+    assert!(actions(Offer::default()).contains(&Options));
+    assert!(!actions(Offer::default()).contains(&More));
+}

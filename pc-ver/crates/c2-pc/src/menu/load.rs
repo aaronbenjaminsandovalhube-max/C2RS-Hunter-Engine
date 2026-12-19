@@ -84,17 +84,33 @@ impl Menu {
             .and_then(|h| find_file(&h, "MENU"))
             .filter(|m| find_file(m, "MENUM.TGA").is_some())
             .unwrap_or_else(|| dir.clone());
-        let mut board =
-            |base: &str, on: &str, map: &str| Board::load(&mut hud, gpu, &art, base, on, map);
-        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW");
-        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW");
-        let quit_board = board("MENUQ.TGA", "MENUQ_ON.TGA", "MQ_MAP.RAW");
-        let reg = board("MENUR.TGA", "MENUR_ON.TGA", "MR_MAP.RAW");
-        let waiver = board("MENUL.TGA", "MENUL_ON.TGA", "ML_MAP.RAW");
-        let delete = board("MENUD.TGA", "MENUD_ON.TGA", "MD_MAP.RAW");
-        let setup = board("MENU2.TGA", "MENU2_ON.TGA", "M2_MAP.RAW");
-        let options = board("OPT_OFF.TGA", "OPT_ON.TGA", "OPT_MAP.RAW");
-        let credits = board("CREDITS.TGA", "", "");
+        // The classic board has MORE where OPTIONS is, in memory only: not
+        // for `--classic` (the original menu), the phone's menus or the
+        // options-only screen.
+        let patched = (!settings_only
+            && !crate::classic::on()
+            && !(art == dir && wants_phone_menus(&dir, phone_menus)))
+        .then(|| super::patch::prepare(&art))
+        .flatten();
+        let mut board = |base: &str, on: &str, map: &str, over: Option<(&[u8], &[u8])>| {
+            Board::load(&mut hud, gpu, &art, base, on, map, over)
+        };
+        let (main_art, stats_art) = match &patched {
+            Some(patch::Prepared::Patched(a)) => (
+                Some((&a.idle[..], &a.hover[..])),
+                Some((&a.stats[..], &a.hover[..])),
+            ),
+            _ => (None, None),
+        };
+        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", main_art);
+        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", stats_art);
+        let quit_board = board("MENUQ.TGA", "MENUQ_ON.TGA", "MQ_MAP.RAW", None);
+        let reg = board("MENUR.TGA", "MENUR_ON.TGA", "MR_MAP.RAW", None);
+        let waiver = board("MENUL.TGA", "MENUL_ON.TGA", "ML_MAP.RAW", None);
+        let delete = board("MENUD.TGA", "MENUD_ON.TGA", "MD_MAP.RAW", None);
+        let setup = board("MENU2.TGA", "MENU2_ON.TGA", "M2_MAP.RAW", None);
+        let options = board("OPT_OFF.TGA", "OPT_ON.TGA", "OPT_MAP.RAW", None);
+        let credits = board("CREDITS.TGA", "", "", None);
         // A game built from the player's APK keeps the phone's interface
         // art and has no PC frames: its menus are drawn as the phone's,
         // also when `--menu-art` names a folder without frames (the APK's
@@ -106,6 +122,7 @@ impl Menu {
         let kit = (art == dir && wants_phone_menus(&dir, phone_menus))
             .then(|| kit::Kit::load(&huntdat, &mut hud, gpu))
             .flatten();
+        let kit_none = kit.is_none();
         // The options offer rifle sway only to a game with the phone's kit.
         crate::instance_rules::set_phone_kit(kit.is_some());
         let mut kit_loading = None;
@@ -248,6 +265,11 @@ impl Menu {
             stats: false,
             more: false,
             more_board,
+            options_is_more: kit_none && patched.is_some(),
+            more_badge: match patched {
+                Some(patch::Prepared::Badge(r)) if kit_none => Some(r),
+                _ => None,
+            },
             classic_survival: lists.classic_survival,
             survival_offered,
             survival_pick: false,

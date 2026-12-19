@@ -11623,3 +11623,26 @@ Missing maps: the checks run only when `Names::maps` holds the area; a game or a
 checked, with no warning. The recipe editor's names (from the balance lists) carry no maps, so the editor does not
 show these warnings; `c2-pc` shows them when it builds a recipe.
 
+
+## 2026-12-19 - Classic menu: OPTIONS becomes MORE, by mirror-tiling
+
+The classic main board's OPTIONS button (region 2 of `MAIN_MAP.RAW`) is replaced with MORE so the baked
+four-to-five-button art can reach more entries. `menu/patch.rs` does it at load time, in memory only (nothing is written
+to the game folder), on `MENUM`, `MENUM_ON` and `MENUS` alike (Statistics swaps the base picture, so an unpatched
+`MENUS` would bring OPTIONS back).
+
+- **Erase by vertical margin-strip mirror-tiling, not blur.** The wording is found from the idle/hover difference
+  inside region 2 (a left medallion is split off by its gap). A clean strip right of the text (else left, else the rows
+  above and below) is mirrored and tiled across it with a 3 px seam. Blur would smear the bright lettering into a halo
+  and ghost the hover glow; mirroring keeps the bevels, shading and grain.
+- **MORE** is stamped with Cinzel (SIL OFL 1.1, vendored under `c2-pc/assets/fonts/` with its licence, listed in the
+  release's third-party notices), rasterised with `ab_glyph` at weight 800 (variable font), as tall as the old
+  capitals, in the idle and hover colours sampled from the old wording, aligned as it was. The weight is a match for
+  the heavy original; it is flat where the original lettering is bevelled.
+- **Confidence checks:** no region 2, fill under 0.85, too few differing pixels or no clean strip leave the art as it is
+  and draw a MORE badge over the region instead.
+- **MORE page** (classic board): MISSIONS (when the pack has one), SURVIVAL (when offered), SETTINGS (the existing
+  options screen, relabelled), BACK; unused slots are not listed. Entries are one list (`Offer::entries`) so a later
+  "next page" is a slice of it. Dim fills, as the Missions page had.
+- **Not patched:** `--classic` (Play Vanilla, the original menu), the phone's kit menus and the options-only screen.
+  The baked MEE regions 7 and 8 (survival, multiplayer) are untouched.

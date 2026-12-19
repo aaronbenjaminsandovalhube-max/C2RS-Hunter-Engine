@@ -9,7 +9,7 @@ use crate::game::{
 };
 use crate::CELL;
 #[cfg(not(feature = "std"))]
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use c2_formats::bits::Bits;
 use c2_formats::mission::Kill;
 
@@ -242,4 +242,54 @@ fn start_cell_lands_on_dry_ground() {
 fn a_regular_hunt_has_no_mission_end() {
     let (_, h, _) = setup(false);
     assert!(h.mission_end().is_none() && !h.exit_forfeits());
+}
+
+fn weapon_name(_: usize) -> String {
+    "Rifle".into()
+}
+
+/// The recap lines of a mission left alive after one kill.
+fn mission_recap(trophies: bool) -> Vec<String> {
+    let mut p = plan(vec![]);
+    p.trophies = trophies;
+    let (area, mut h) = hunt_with(p);
+    h.herd.species[1].info.base_score = 40.0;
+    h.opts.targets = Bits::bit(h.herd.chars[0].ai as usize);
+    h.debug_bag(&area, 0, &mut Vec::new());
+    let end = crate::game::HuntEnd {
+        completed: true,
+        map: "AREA1",
+        area: "Delta",
+        weapon: &weapon_name,
+        best_score: 0,
+    };
+    let done = h.finish(&end).expect("finished");
+    let r = done.summary.recap();
+    let mut lines = r.totals;
+    lines.extend(r.heading.map(String::from));
+    lines
+}
+
+#[test]
+fn mission_with_trophies_off_does_not_say_banked() {
+    let lines = mission_recap(false).join("\n").to_lowercase();
+    assert!(lines.contains("no points banked (trophies off for this mission)"));
+    assert!(
+        !lines.contains("saved") && !lines.contains("account"),
+        "{lines}"
+    );
+    assert!(
+        !lines.replace("no points banked", "").contains("banked"),
+        "{lines}"
+    );
+}
+
+#[test]
+fn mission_with_trophies_on_says_banked() {
+    let lines = mission_recap(true).join("\n");
+    assert!(
+        lines.contains("PTS") && lines.contains("ACCOUNT"),
+        "{lines}"
+    );
+    assert!(lines.contains("SAVED"), "{lines}");
 }

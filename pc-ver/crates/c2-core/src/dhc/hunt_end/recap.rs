@@ -132,7 +132,8 @@ impl HuntSummary {
         let died = self.ending == Ending::Died;
         let banked = self.banked();
         let trophies = banked && !survival;
-        let points = !survival;
+        // A mission left alive with its trophies off shows no points.
+        let points = !survival && !self.mission_unbanked;
         let n = self.kills.len();
         let time = format!(
             "{:02}:{:02} in the field",
@@ -168,6 +169,8 @@ impl HuntSummary {
                 self.account,
                 self.account_after()
             ));
+        } else if self.mission_unbanked {
+            totals.push("NO POINTS BANKED (TROPHIES OFF FOR THIS MISSION)".to_string());
         } else if self.points() > 0 {
             totals.push(format!("{} PTS AND ITS TROPHIES LOST.", self.points()));
         } else {
@@ -182,7 +185,8 @@ impl HuntSummary {
             death: self.death_line().filter(|_| died),
             area: self.area.clone(),
             stats,
-            heading: (!banked && !survival && n > 0).then_some("KILLS THIS HUNT: NOT BANKED"),
+            heading: (!banked && !survival && !self.mission_unbanked && n > 0)
+                .then_some("KILLS THIS HUNT: NOT BANKED"),
             trophies,
             points,
             rows: self

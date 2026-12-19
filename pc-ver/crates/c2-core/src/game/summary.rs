@@ -80,6 +80,9 @@ pub struct HuntSummary {
     pub account: i32,
     /// Distances are shown in feet.
     pub imperial: bool,
+    /// A mission left alive with its trophies off: the hunt ends well, but
+    /// its kills' points and trophies are not kept.
+    pub mission_unbanked: bool,
 }
 
 impl HuntSummary {
@@ -93,7 +96,7 @@ impl HuntSummary {
 
     /// Whether the trophies and points are kept.
     pub fn banked(&self) -> bool {
-        self.ending == Ending::Escaped
+        self.ending == Ending::Escaped && !self.mission_unbanked
     }
 
     /// The hunter's points after this hunt.
@@ -202,6 +205,7 @@ impl Hunt {
             death,
             account: self.room.score.saturating_sub(points),
             imperial: self.room.options.sys != 0,
+            mission_unbanked: ending == Ending::Escaped && !self.saves_room(),
         }
     }
 

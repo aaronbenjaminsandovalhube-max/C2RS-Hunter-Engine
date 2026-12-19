@@ -112,6 +112,11 @@ pub mod profile;
 #[path = "menu_pc.rs"]
 mod pc;
 
+/// The Missions page (easy and hard tabs, the unlock question) and the
+/// hunts it starts.
+#[path = "menu_missions.rs"]
+pub mod missions;
+
 /// What the menu asks C to do.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,11 +149,15 @@ pub enum Page {
     Record,
     /// The Field Guide (DHC OS look): lists on the GamePad, files on the TV.
     Guide,
+    /// The missions: easy and hard tabs of rows (`menu_missions.rs`).
+    Missions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Id {
     Play,
+    /// The Missions page, when the game has a mission to play.
+    Missions,
     Survival,
     Trophies,
     Record,
@@ -251,6 +260,11 @@ pub struct Menu {
     boot: Option<(Vec<String>, u32)>,
     /// The Field Guide while it is open.
     guide: Option<alloc::boxed::Box<guide::FieldGuide>>,
+    /// The game's playable missions (`None`: none, or no game yet).
+    mission_list: Option<alloc::boxed::Box<c2_core::dhc::missions::Missions>>,
+    /// The Missions page while it is open, and what a mission start keeps.
+    missions: Option<alloc::boxed::Box<missions::Board>>,
+    mission_start: missions::Start,
 }
 
 // What decides which parts of the screen an input changed.
@@ -408,6 +422,9 @@ impl Menu {
             scroll: [0; 3],
             boot: None,
             guide: None,
+            mission_list: None,
+            missions: None,
+            mission_start: missions::Start::default(),
         }
     }
 
@@ -463,6 +480,7 @@ impl Menu {
         self.pics = pics;
         self.texts = texts;
         self.bases = b;
+        self.mission_list = missions::offered(&install);
         self.install = Some(install);
         self.clamp_choice();
         self.full = true;
@@ -544,6 +562,7 @@ impl Menu {
         self.action = Action::None;
         self.loading = false;
         self.message = None;
+        self.reset_missions();
         // The terminal boots once a run, before the first title.
         if self.dhc_terminal && self.install.is_some() && !BOOTED.swap(true, Ordering::Relaxed) {
             self.boot = Some((self.boot_lines(), 0));
@@ -664,7 +683,7 @@ impl Menu {
     // ---- Settings file ------------------------------------------------
 
     pub fn settings_text(&self) -> String {
-        let shown = self.choice;
+        let shown = self.mission_start.prev.unwrap_or(self.choice);
         let c = &match &self.install {
             Some(i) => crate::hunt_setup::unlock(&shown, &self.own, &i.inst),
             None => shown,
@@ -769,13 +788,21 @@ impl Menu {
                 // DHC OS: the 3DS terminal's order, the hunter's profile last.
                 // The Field Guide follows the trophy room (DHC OS only).
                 let ids: &[Id] = if self.dhc_terminal {
-                    &[Id::Play, Id::Survival, Id::Trophies, Id::FieldGuide, Id::Settings, Id::Exit, Id::Record]
+                    &[Id::Play, Id::Survival, Id::Trophies, Id::Missions, Id::FieldGuide, Id::Settings, Id::Exit, Id::Record]
                 } else {
-                    &[Id::Play, Id::Survival, Id::Trophies, Id::Record, Id::Settings, Id::Exit]
+                    &[Id::Play, Id::Survival, Id::Trophies, Id::Missions, Id::Record, Id::Settings, Id::Exit]
                 };
-                let ids: Vec<Id> = ids.iter().copied().filter(|&id| offered || id != Id::Survival).collect();
-                // Seven buttons close up to stay above the footer (630).
-                let pitch = if ids.len() > 6 { 54.0 } else { 64.0 };
+                let ids: Vec<Id> = ids
+                    .iter()
+                    .copied()
+                    .filter(|&id| (offered || id != Id::Survival) && (self.mission_list.is_some() || id != Id::Missions))
+                    .collect();
+                // Seven or eight buttons close up to stay above the footer (630).
+                let pitch = match ids.len() {
+                    0..=6 => 64.0,
+                    7 => 54.0,
+                    _ => 46.0,
+                };
                 for (i, id) in ids.into_iter().enumerate() {
                     v.push((id, rect(72.0, 258.0 + i as f32 * pitch, 420.0, pitch - 10.0)));
                 }
@@ -853,7 +880,7 @@ impl Menu {
                 v.push((Id::MainMenu, rect(430.0, 500.0, 420.0, 64.0)));
             }
             // Its own places (`guide::FieldGuide::hit`).
-            Page::Record | Page::Guide => {}
+            Page::Record | Page::Guide | Page::Missions => {}
         }
         if SETUP.contains(&self.page) || matches!(self.page, Page::Settings | Page::Record) {
             v.push((Id::Back, BACK));
@@ -1056,6 +1083,9 @@ impl Menu {
         if self.page == Page::Guide {
             return self.guide_input(buttons);
         }
+        if self.page == Page::Missions {
+            return self.mission_input(buttons);
+        }
         if self.pc_input(buttons) {
             return true;
         }
@@ -1096,6 +1126,9 @@ impl Menu {
         }
         if self.page == Page::Guide {
             return self.guide_touch(x, y);
+        }
+        if self.page == Page::Missions {
+            return self.mission_touch(x, y);
         }
         if self.scroll_tap(x, y) {
             return true;
@@ -1159,6 +1192,7 @@ impl Menu {
             Page::Death => Id::Restart,
             Page::Record => Id::Back,
             Page::Guide => Id::FieldGuide,
+            Page::Missions => Id::Back,
         };
         self.reveal();
     }
@@ -1194,6 +1228,7 @@ impl Menu {
             Page::Animals => self.go(Page::Area),
             Page::Gear => self.go(Page::Animals),
             Page::Guide => self.close_guide(),
+            Page::Missions => self.close_missions(),
             // As on the other consoles, B leaves a dead hunt for the main menu.
             Page::Death => self.action = Action::MainMenu,
             Page::Title => {}
@@ -1366,6 +1401,7 @@ impl Menu {
             }
             Id::Record => self.go(Page::Record),
             Id::FieldGuide => self.open_guide(),
+            Id::Missions => self.open_missions(),
             Id::SurvivalKind(i) => {
                 c.survival = i as u32;
                 let area = self.install.as_ref().and_then(Install::survival_area);
@@ -1505,6 +1541,7 @@ impl Menu {
             Page::Death => self.draw_death(c),
             Page::Record => self.draw_record(c),
             Page::Guide => self.draw_guide(c, surface),
+            Page::Missions => self.draw_missions(c),
             _ => self.draw_setup(c, surface),
         }
         if self.loading {
@@ -1581,6 +1618,7 @@ impl Menu {
                     Id::Settings => "> SETTINGS",
                     Id::Record => "> PROFILE",
                     Id::FieldGuide => "> FIELD GUIDE",
+                    Id::Missions => "> MISSIONS",
                     _ => "> QUIT",
                 };
                 self.terminal_button(c, r, label, self.focus == id);
@@ -1591,6 +1629,7 @@ impl Menu {
                 Id::Survival => "Survival",
                 Id::Trophies => "Trophy room",
                 Id::Record => "Hunter record",
+                Id::Missions => "Missions",
                 Id::Settings => "Settings",
                 _ => "Exit",
             };

@@ -20,6 +20,15 @@ Both go back to their defaults at the next hunt started from the menu. What the 
 shows, and the hunts where D-pad Left does something else:
 [Debug overlay and v-sync](../wiiu-ver/perf-probe/README.md#debug-overlay-and-v-sync).
 
+## Missions
+
+A game whose map rules (`HUNTDAT/_WORLD.TXT`) have missions shows **Missions** on the title page. It has an Easy
+and a Hard tab (D-pad Left and Right, L and R, or tap), rows with the mission's animals, guns and gear, and a bar
+that stays empty until the mission is completed, then fills green (red after a failed try). A hard mission is
+unlocked once for points (A, then A again at the warning; X ticks "Hide next time", kept for the hunter); playing and
+failing it afterwards is free. The Wii U plays every mission its game lists. See
+[Missions](MODDING.md#missions).
+
 ## Plan (original research)
 
 The architectural assessment below records the original research, rather than

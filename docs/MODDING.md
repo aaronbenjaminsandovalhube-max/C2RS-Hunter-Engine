@@ -1328,11 +1328,11 @@ one of its exit points. Missions are part of `[settings.world]` and use its
 player starts and extraction points.
 
 **Where they play.** PC and Android list missions in the DHC OS terminal (Missions entry, an Easy and a Hard
-tab of rows) and in the original PC menu under `MORE` (a button below the others, then a page with `MISSIONS` and `BACK`); each is offered only when the pack has a
-mission this build can play. A row shows the mission's dinosaur pictures (the game's menu pictures; none: the name
+tab of rows) and in the original PC menu under `MORE` (a button below the others, then a page with `MISSIONS` and `BACK`); the Wii U has a Missions entry of its own on its title page, in both looks, with the same tabs and rows (D-pad or GamePad touch); each is offered only when the pack has a mission this build can play. A row shows the mission's dinosaur pictures (the game's menu pictures; none: the name
 alone), its locked guns and equipment, and a bar: empty until completed, then the recipe's green; a mission tried and
 failed glows red. Completed missions grey their pictures and stay replayable. The 3DS leaves out the missions its memory
-plan cannot hold (the build names them and goes on); the 3DS and Wii U Missions tabs and VR missions are not built yet.
+plan cannot hold (the build names them and goes on); the Wii U keeps every mission its game lists and has no such
+skip. The 3DS Missions tab and VR missions are not built yet.
 
 Missions come in two types. **Easy** missions cost no points and are open. A **hard** mission is unlocked once, for a
 flat price (200 points) plus the balance price of the weapons and equipment locked to it, and stays locked until every

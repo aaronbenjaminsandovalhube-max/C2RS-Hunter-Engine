@@ -7,7 +7,7 @@ use alloc::{format, string::String, vec::Vec};
 use c2_core::{
     area::Area,
     dino::{self, Character, Herd, Species},
-    game::{Hunt, HuntOptions, SurvivalKind, SurvivalOptions, WeaponInfo, Weapons},
+    game::{Hunt, HuntOptions, MissionPlan, SurvivalKind, SurvivalOptions, WeaponInfo, Weapons},
     load,
     player::Player,
     rng::MsRand,
@@ -514,6 +514,18 @@ pub fn load(
     room: &Save,
     seed: u32,
 ) -> Result<Loaded, i32> {
+    load_mission(install, choice, room, seed, None)
+}
+
+/// [`load`], playing the mission `plan` if there is one: the hunter starts
+/// at one of its entries and the hunt runs it (`Hunt::start_mission`).
+pub fn load_mission(
+    install: Option<&Install>,
+    choice: &HuntChoice,
+    room: &Save,
+    seed: u32,
+    plan: Option<&MissionPlan>,
+) -> Result<Loaded, i32> {
     let install = install.ok_or(-1)?;
     let choice = &effective(install, choice)?;
     let trophy = choice.trophy();
@@ -686,6 +698,7 @@ pub fn load(
         room,
         seed,
         survival_budget(install),
+        plan,
     )?;
     // The flash lasts its model's animation.
     if let Some(a) = muzzle.as_ref().and_then(|c| c.animations.first()) {
@@ -797,6 +810,22 @@ pub fn restart(
     room: &Save,
     seed: u32,
 ) -> Result<Hunt, i32> {
+    restart_mission(area, previous, choice, tables, targets, roamers, room, seed, None)
+}
+
+/// [`restart`] of a mission hunt: the same plan again.
+#[allow(clippy::too_many_arguments)]
+pub fn restart_mission(
+    area: &Area,
+    previous: &Hunt,
+    choice: &HuntChoice,
+    tables: Option<&Tables>,
+    targets: Bits,
+    roamers: &[Roam],
+    room: &Save,
+    seed: u32,
+    plan: Option<&MissionPlan>,
+) -> Result<Hunt, i32> {
     let mut hunt = new_hunt(
         area,
         previous.herd.species.clone(),
@@ -812,6 +841,7 @@ pub fn restart(
             .survival
             .as_ref()
             .map_or(0, |s| s.opts.starting_budget),
+        plan,
     )?;
     hunt.area_no = previous.area_no;
     hunt.target_call = previous.target_call;
@@ -831,6 +861,7 @@ fn new_hunt(
     room: &Save,
     seed: u32,
     survival_budget: u32,
+    mission: Option<&MissionPlan>,
 ) -> Result<Hunt, i32> {
     let trophy = choice.trophy();
     let mut rng = MsRand::new(seed);
@@ -843,7 +874,9 @@ fn new_hunt(
                 .unwrap_or(TROPHY_DOOR),
         )
     } else {
-        Player::new(area, *area.landings.first().ok_or(-11)?)
+        // A mission starts at one of its entries, else where a hunt does.
+        let own = mission.and_then(|m| m.start_cell(area, seed));
+        Player::new(area, own.unwrap_or(*area.landings.first().ok_or(-11)?))
     };
     // Registry skin draws: from the hunt's seed, apart from the main
     // sequence (docs/SPECIES-VARIANTS.md D44).
@@ -911,6 +944,9 @@ fn new_hunt(
             return Err(-24);
         }
         hunt.start_survival(area, opts);
+    }
+    if let Some(plan) = mission.filter(|_| !trophy) {
+        hunt.start_mission(plan.clone());
     }
     Ok(hunt)
 }

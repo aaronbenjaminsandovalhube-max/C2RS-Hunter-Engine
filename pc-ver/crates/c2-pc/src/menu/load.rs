@@ -305,10 +305,29 @@ impl Menu {
         }
         let all = self.pc.all_huntable != 0;
         let first = self.menu_animals;
+        let rules = crate::instance_rules::get();
+        use c2_formats::species_reg::GuideClass;
+        let classed = |classes: &[GuideClass]| match self.columns.get(1) {
+            Some(c) => super::roster::class_names(&self.huntdat, &c.names, first, classes),
+            None => Vec::new(),
+        };
+        let blocked = if all {
+            Vec::new()
+        } else {
+            classed(&[GuideClass::WaterAmbient])
+        };
+        let never = classed(&[GuideClass::Ambient, GuideClass::Other]);
         if let Some(c) = self.columns.get_mut(1) {
-            c.order = animal_order(&c.names, first, all);
+            let names = c.names.clone();
+            c.order = animal_order(
+                &c.names,
+                first,
+                all,
+                |i| rules.offers(&names, i),
+                &blocked,
+                &never,
+            );
             // Animals the instance keeps off the menu (`hide`).
-            let rules = crate::instance_rules::get();
             c.order.retain(|&i| !rules.hides(&c.names, i));
             c.order
                 .sort_by_key(|&i| c.prices.get(i).copied().unwrap_or(0));
@@ -326,7 +345,11 @@ impl Menu {
             self.choice.focus = None;
         }
         if !all {
-            for i in first..Bits::LEN {
+            let listed: Vec<usize> = self
+                .columns
+                .get(1)
+                .map_or_else(Vec::new, |c| c.order.clone());
+            for i in (first..Bits::LEN).filter(|i| !listed.contains(i)) {
                 self.choice.dinos.clear(i);
             }
         }

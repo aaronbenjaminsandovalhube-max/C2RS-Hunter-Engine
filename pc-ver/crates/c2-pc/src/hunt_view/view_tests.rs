@@ -75,7 +75,7 @@ pub(super) fn load_view(gpu: &Gpu, game: &Path, dhc: i32, from_menu: bool) -> Hu
         time: TimeOfDay::Day,
         seed: Some(1),
         targets: c2_formats::bits::Bits::from(0x3fc00u128),
-        weapons: 1,
+        weapons: c2_formats::bits::Bits::bit(0),
         double_ammo: false,
         night_vision: false,
         flashlight: false,

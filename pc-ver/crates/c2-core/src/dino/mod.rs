@@ -89,7 +89,7 @@ pub(crate) use collide::{
 pub use herbivore::HerbivoreParams;
 pub use herd::{Herd, Pack};
 pub(crate) use place::Habitat;
-pub use place::PlaceOptions;
+pub use place::{clamp_mee_chars, PlaceOptions, MEE_CHARS_DEFAULT, MEE_CHARS_MAX};
 pub use small::SmallParams;
 pub use species::{anim, index_named, stock_ai, DinoInfo, KillCamera, Species, Tuning};
 pub use uid::{is_puppet_uid, Uid, PUPPET_UID};

@@ -83,6 +83,9 @@ pub struct Herd {
     /// draws of registry groups, apart from the main sequence so placement
     /// is the same with or without them. Set from the hunt's seed.
     pub skin_rng: Option<crate::rng::MsRand>,
+    /// Characters a dialect hunt may hold (0: `MEE_CHARS_DEFAULT`);
+    /// read through `clamp_mee_chars`.
+    pub max_chars: usize,
     /// The last [`Character::uid`] issued ([`Herd::new_uid`]).
     pub next_uid: super::uid::Uid,
 }

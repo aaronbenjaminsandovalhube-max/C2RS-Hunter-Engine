@@ -8,6 +8,7 @@ pub(super) enum Section {
     Appearance,
     Folders,
     Scripts,
+    Hunts,
     Consoles,
     Multiplayer,
     Storage,
@@ -15,10 +16,11 @@ pub(super) enum Section {
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 7] = [
+    pub(super) const ALL: [Section; 8] = [
         Section::Appearance,
         Section::Folders,
         Section::Scripts,
+        Section::Hunts,
         Section::Consoles,
         Section::Multiplayer,
         Section::Storage,
@@ -30,6 +32,7 @@ impl Section {
             Section::Appearance => "Appearance",
             Section::Folders => "Folders",
             Section::Scripts => "Script mods",
+            Section::Hunts => "Hunts",
             Section::Consoles => "Consoles",
             Section::Multiplayer => "Multiplayer",
             Section::Storage => "Storage",
@@ -47,6 +50,7 @@ impl Launcher {
         // A phone has no consoles to build for, and its script mods are its own folder.
         let hidden = |s: Section| {
             (s == Section::Scripts && !plays)
+                || (s == Section::Hunts && !plays)
                 || (s == Section::Consoles && phone)
                 || (s == Section::Multiplayer && !phone)
                 || (s == Section::Advanced && !has_advanced_switch(mode))
@@ -90,6 +94,7 @@ impl Launcher {
                     }
                 }
                 Section::Scripts => self.script_mods_ui(ui),
+                Section::Hunts => self.animals_ui(ui),
                 Section::Consoles => self.lan_panel(ui),
                 Section::Multiplayer => self.phone_multiplayer_ui(ui),
                 Section::Storage => self.storage_panel(ui),

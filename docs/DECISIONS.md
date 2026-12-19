@@ -11369,3 +11369,20 @@ The product is **C2RS Hunter Engine**, shortened to **C2RS** where space is shor
 - **Secret animals and "not in the hunt menu" moved to the Variant manager.** Both are set per dinosaur there, and
   the `[settings.rules]` data is unchanged.
 - **Hints on the phone.** Locked settings and scuba gear show their hint as text under the control, not on hover.
+
+## 2026-12-18 - Wii U menu picks widened to the 3DS limit
+
+- **Limit.** The 3DS offers up to `Bits::LEN` (512) animals and any number of weapons, and plans up to 256 picked
+  characters per hunt. The Wii U menu held 64 animals and 32 weapons in `u64`/`u32` masks. `HuntChoice` now carries
+  `PickMask` (512 bits, `uint64_t[8]`) for both; the C header, ABI offset tables and size check (240 bytes) follow.
+- **Local.** The Wii U keeps its own mask (`pick_mask.rs`) and does not depend on the shared `Bits` width. The 3DS
+  limits are unchanged. Settings files write the mask as `:`-joined words and still read an old single number.
+
+
+## Menu animal bitset is 1024 bits (1014 slots)
+
+`c2_formats::bits::Bits` holds 1024 bits. Menu animals use call ids 10..1023 (1014 slots), and `MAX_CALL` is 1024.
+The PC weapon list (menu choice, `HuntSetup`, last-hunt recall, multiplayer loadout) uses the same `Bits`, so the
+weapon limit is 1024 rather than 128. Characters per hunt stay at 256 (`MEE_MAX_CHARS`) until the setting that raises
+it lands. The 3DS offer count and its 256 cap are unchanged. Save formats, the trophy file and network packets are
+unchanged.

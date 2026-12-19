@@ -79,7 +79,7 @@ impl Menu {
                 if let Some(trophy) =
                     find_file(&self.huntdat, "AREAS").and_then(|a| find_file(&a, "TROPHY.MAP"))
                 {
-                    self.start(trophy, TimeOfDay::Day, Bits::NONE, 0, false, false);
+                    self.start(trophy, TimeOfDay::Day, Bits::NONE, Bits::NONE, false, false);
                 }
             }
             Some(MainAction::Credits) => self.screen = Screen::Credits,

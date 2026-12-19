@@ -82,6 +82,11 @@ impl HuntView {
         if let Some(kind) = setup.survival {
             survival_setup(&mut setup, kind)?;
         }
+        // A multiplayer session keeps the original's 256 animals a hunt.
+        #[cfg(feature = "multiplayer")]
+        {
+            setup.pc.animals_per_hunt = setup.pc.hunt_chars(session.is_some()) as i32;
+        }
         // The hardcore hunt ruleset may leave night vision out.
         if setup.survival.is_none() && setup.hardcore {
             let huntdat = setup.map.parent().and_then(|p| p.parent());
@@ -134,7 +139,7 @@ impl HuntView {
         let menu = crate::menu::menu_data(&huntdat)?;
         c2_core::game::price_species(&mut species, &menu);
         if setup.survival.is_some() {
-            setup.weapons = 1u128 << shotgun(&res, &menu)?;
+            setup.weapons = c2_formats::bits::Bits::bit(shotgun(&res, &menu)?);
         }
         setup.survival_budget =
             crate::survival_setup::budget(&crate::instance_rules::get(), menu.survival_budget);

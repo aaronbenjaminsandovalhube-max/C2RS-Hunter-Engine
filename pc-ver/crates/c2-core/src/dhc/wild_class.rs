@@ -29,6 +29,10 @@ pub struct Classed {
 /// The guide's kind for a class.
 pub fn kind(class: GuideClass) -> Find {
     match class {
+        // The guide has no kind of its own for these: a huntable is found
+        // like a secret dinosaur, an Other entry is listed like ambients.
+        GuideClass::Huntable => Find::Secret,
+        GuideClass::Other => Find::Ambient,
         GuideClass::Aquatic => Find::Aquatic,
         GuideClass::WaterAmbient => Find::AquaticAmbient,
         GuideClass::Ambient => Find::Ambient,

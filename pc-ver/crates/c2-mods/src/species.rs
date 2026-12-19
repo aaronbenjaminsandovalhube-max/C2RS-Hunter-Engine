@@ -12,6 +12,7 @@
 //! names, rigs, models or spawn slots across sources never group anything.
 
 pub mod addon;
+pub mod category;
 pub mod cautions;
 pub mod confirm;
 pub mod convert;

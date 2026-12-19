@@ -56,6 +56,7 @@ fn is_hunt_row(name: &str) -> bool {
         "Aggressiveness"
             | "Density"
             | "All dinos huntable"
+            | "Allow all dinos to be trophies"
             | "Total number of secret dinos on map"
             | "Dynamic time"
             | "Pitch black night"

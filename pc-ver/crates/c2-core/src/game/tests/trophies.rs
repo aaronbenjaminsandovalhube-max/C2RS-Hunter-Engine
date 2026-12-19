@@ -559,6 +559,25 @@ fn dialect_wildlife_without_a_score_or_a_spot_is_no_trophy() {
     assert_eq!(kill(ai::STEGO, 0.0, false), (1, true, true));
 }
 
+#[test]
+fn a_land_ambient_with_a_spot_is_a_trophy_only_with_the_setting() {
+    let kill = |setting: bool, spot: bool| {
+        let (area, mut h, _) = setup(false);
+        h.opts.all_trophies = setting;
+        h.herd.species[1].tuning.trophy_spot = spot;
+        h.herd.chars[0].ai = 5;
+        let mut ev = Vec::new();
+        h.debug_bag(&area, 0, &mut ev);
+        (
+            h.successes,
+            ev.iter().any(|e| matches!(e, GameEvent::Trophy { .. })),
+        )
+    };
+    assert_eq!(kill(false, true), (0, false));
+    assert_eq!(kill(true, false), (0, false));
+    assert_eq!(kill(true, true), (1, true));
+}
+
 /// A hunt whose first 23 stands are taken, with stand `locked` (and any
 /// after it in the list) locked; the stand the next kill takes.
 fn full_room_kill(locked: &[usize], free_last: bool) -> (Hunt, Option<usize>) {

@@ -205,3 +205,65 @@ fn removing_is_an_assignment_not_a_deletion() {
         .iter()
         .any(|p| p.id == "genesis:igu_m" && p.status == Status::NeedsReview));
 }
+
+/// One species of each group, single-skin, in one source.
+fn mixed() -> Review {
+    use c2_mods::species::category::Category as C;
+    let sp = |id: &str, c: C| SpeciesReview {
+        category: c,
+        wild: (c != C::Huntable).then_some(c2_mods::species::Wild::Ambient),
+        ..species(id, id, None, &[(&format!("{id}:skin"), id)])
+    };
+    Review {
+        sources: vec![SourceReview {
+            id: "mix".into(),
+            species: vec![
+                sp("mix:menu:raptor", C::Huntable),
+                sp("mix:ambient:brachi", C::Ambient),
+                sp("mix:aquatic:mosa", C::Aquatic),
+                sp("mix:aquatic:fish", C::AquaticAmbient),
+                sp("mix:ambient:poacher", C::Other),
+            ],
+            lost: Vec::new(),
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn every_dinosaur_is_in_exactly_one_group_single_skin_included() {
+    use c2_mods::species::category::Category as C;
+    let t = build(&mixed(), &SpeciesSettings::default(), &[], &[]);
+    let groups = t[0].grouped(Filter::All, "");
+    let heads: Vec<C> = groups.iter().map(|g| g.0).collect();
+    assert_eq!(
+        heads,
+        [
+            C::Huntable,
+            C::Aquatic,
+            C::AquaticAmbient,
+            C::Ambient,
+            C::Other
+        ]
+    );
+    let listed: usize = groups.iter().map(|g| g.1.len()).sum();
+    assert_eq!(listed, t[0].dinos.len());
+    assert_eq!(listed, 5);
+    assert!(groups
+        .iter()
+        .all(|g| g.1.iter().all(|d| d.skin_count() == 1)));
+}
+
+#[test]
+fn a_field_guide_class_moves_a_dinosaur_between_groups() {
+    use c2_mods::species::category::Category as C;
+    use c2_mods::species::guide_class::GuideClass;
+    let mut s = SpeciesSettings::default();
+    s.set_class("mix:ambient:brachi", Some(GuideClass::WaterAmbient));
+    s.set_class("mix:menu:raptor", Some(GuideClass::Aquatic));
+    let t = build(&mixed(), &s, &[], &[]);
+    let cat = |n: &str| t[0].dinos.iter().find(|d| d.name == n).map(|d| d.category);
+    assert_eq!(cat("mix:ambient:brachi"), Some(C::AquaticAmbient));
+    assert_eq!(cat("mix:menu:raptor"), Some(C::Aquatic));
+    assert_eq!(cat("mix:ambient:poacher"), Some(C::Other));
+}

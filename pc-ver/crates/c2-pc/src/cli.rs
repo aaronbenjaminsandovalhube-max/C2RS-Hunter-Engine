@@ -910,7 +910,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 },
                 targets,
                 // Without the menu, carry every weapon.
-                weapons: u128::MAX,
+                weapons: c2_formats::bits::Bits::ALL,
                 double_ammo: false,
                 night_vision: false,
                 flashlight: false,

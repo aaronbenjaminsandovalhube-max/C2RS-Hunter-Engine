@@ -11,6 +11,11 @@ impl Launcher {
                 return;
             }
         }
+        // More animals per hunt than the default: warned once.
+        if !self.busy() && self.animals_warning_due() {
+            self.ui.dialog = Some(home::Dialog::Animals);
+            return;
+        }
         self.launch_game(false);
     }
 

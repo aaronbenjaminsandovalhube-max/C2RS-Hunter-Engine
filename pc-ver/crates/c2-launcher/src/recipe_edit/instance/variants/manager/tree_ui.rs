@@ -6,6 +6,7 @@
 //! Advanced section.
 
 use c2_mods::rules::Rules;
+use c2_mods::species::category::Category;
 use c2_mods::species::review::Review;
 use eframe::egui::{self, RichText};
 
@@ -101,23 +102,53 @@ pub(super) fn sources_ui(
             .id_salt(("variant-source", &src.id))
             .default_open(open)
             .show(ui, |ui| {
-                for d in shown {
-                    dino_ui(
-                        ui,
-                        v,
-                        src,
-                        d,
-                        (ctx, review),
-                        (&mut *rules, areas),
-                        open && !needle.is_empty(),
-                        acts,
+                for (cat, dinos) in src.grouped(v.filter, &needle) {
+                    ui.label(
+                        RichText::new(format!("{} ({})", cat.heading(), dinos.len()))
+                            .strong()
+                            .color(theme::dim()),
                     );
+                    for d in dinos {
+                        dino_ui(
+                            ui,
+                            v,
+                            src,
+                            d,
+                            (ctx, review),
+                            (&mut *rules, areas),
+                            open && !needle.is_empty(),
+                            acts,
+                        );
+                    }
                 }
             });
     }
     if !any {
         ui.label(RichText::new("Nothing matches.").color(theme::dim()));
     }
+}
+
+/// A small group picker for a species the Field Guide class picker skips
+/// (a huntable): the same `[[settings.species.class]]` answer.
+fn group_ui(ui: &mut egui::Ui, d: &Dino, id: &str, acts: &mut Vec<Act>) {
+    use c2_mods::species::guide_class::GuideClass;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Group").color(theme::text()));
+        egui::ComboBox::from_id_salt(("group", id))
+            .width(180.0)
+            .selected_text(d.category.name())
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(false, "From the game").clicked() {
+                    acts.push(Act::GuideClass(id.to_string(), None));
+                }
+                for c in GuideClass::ALL {
+                    let name = Category::Huntable.with_class(Some(c)).name();
+                    if ui.selectable_label(false, name).clicked() {
+                        acts.push(Act::GuideClass(id.to_string(), Some(c)));
+                    }
+                }
+            });
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -131,7 +162,12 @@ fn dino_ui(
     searching: bool,
     acts: &mut Vec<Act>,
 ) {
-    let mut head = format!("{} — {} skins", d.name, d.skin_count());
+    let mut head = format!(
+        "{} — {} skins · {}",
+        d.name,
+        d.skin_count(),
+        d.category.name()
+    );
     if let Some(k) = d.menu_slot {
         head.push_str(&format!(" · slot {k}"));
     }
@@ -193,9 +229,13 @@ fn dino_ui(
                     names.push(sp.name.clone());
                 }
             }
-            spawn::ui(ui, rules, &names, areas);
+            let aquatic = matches!(d.category, Category::Aquatic | Category::AquaticAmbient);
+            spawn::ui(ui, rules, &names, areas, aquatic);
             for sp in d.species.iter().filter_map(species) {
                 review::guide_class_ui(ui, ctx, sp, d.species.len() > 1, acts);
+                if sp.wild.is_none() && ctx.s.class_of(&sp.id).is_none() {
+                    group_ui(ui, d, &sp.id, acts);
+                }
             }
             egui::CollapsingHeader::new(
                 RichText::new("Advanced: score, rarity, menu identity, secrets")

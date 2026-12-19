@@ -97,7 +97,7 @@ struct Choice {
     area: usize,
     /// Bit per dinosaur (AI 10 + i) / weapon / accessory.
     dinos: Bits,
-    weapons: u128,
+    weapons: Bits,
     equip: u32,
     /// 0 dawn, 1 day, 2 night.
     time: usize,
@@ -377,7 +377,7 @@ impl Menu {
             "hunt" => {
                 // Something picked, to show the lists and account.
                 self.choice.dinos = Bits::bit(0);
-                self.choice.weapons = 1;
+                self.choice.weapons = Bits::bit(0);
                 self.choice.focus = Some((1, 0));
                 self.drop_hidden();
                 Screen::Setup

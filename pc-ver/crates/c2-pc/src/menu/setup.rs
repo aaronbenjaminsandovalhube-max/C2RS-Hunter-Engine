@@ -8,7 +8,7 @@ impl Menu {
         match col {
             0 => Bits::bit(c.area),
             1 => c.dinos,
-            2 => Bits::from(c.weapons),
+            2 => c.weapons,
             _ => Bits::from(u128::from(c.equip)),
         }
     }
@@ -44,7 +44,7 @@ impl Menu {
         self.choice.area < self.areas.len()
             && (self.choice.observer
                 || (!self.choice.dinos.is_empty() || self.choice.survival.is_some())
-                    && self.choice.weapons != 0)
+                    && !self.choice.weapons.is_empty())
             && self.remaining() >= 0
             && self.within_picks()
             && !self.island_forbids()
@@ -127,13 +127,12 @@ impl Menu {
             }
         }
         for col in [2, 3] {
-            for i in 0..self.columns[col].names.len().min(128) {
+            for i in 0..self.columns[col].names.len().min(Bits::LEN) {
                 if !self.island_allows(col, i) {
-                    let bit = 1u128 << i;
                     if col == 2 {
-                        self.choice.weapons &= !bit;
-                    } else {
-                        self.choice.equip &= !(bit as u32);
+                        self.choice.weapons.clear(i);
+                    } else if i < 32 {
+                        self.choice.equip &= !(1u32 << i);
                     }
                 }
             }
@@ -150,8 +149,7 @@ impl Menu {
     pub(super) fn within_picks(&self) -> bool {
         let c = &self.choice;
         MAX_PICKS.get().is_none_or(|&cap| {
-            c.survival.is_some()
-                || (c.dinos.count() <= cap && c.weapons.count_ones() as usize <= cap)
+            c.survival.is_some() || (c.dinos.count() <= cap && c.weapons.count() <= cap)
         })
     }
 
@@ -243,7 +241,7 @@ impl Menu {
         self.choice.observer = !self.choice.observer;
         if !self.choice.observer && self.remaining() < 0 {
             self.choice.dinos = Bits::NONE;
-            self.choice.weapons = 0;
+            self.choice.weapons = Bits::NONE;
             self.choice.equip = 0;
         }
     }
@@ -255,7 +253,7 @@ impl Menu {
         let max = match col {
             0 => self.areas.len(),
             1 => Bits::LEN - 10,
-            2 => 128,
+            2 => Bits::LEN,
             _ => 32,
         };
         if r >= max
@@ -266,7 +264,7 @@ impl Menu {
         {
             return;
         }
-        let bit = 1u128.checked_shl(r as u32).unwrap_or(0);
+        let bit = 1u32.checked_shl(r as u32).unwrap_or(0);
         self.choice.full = None;
         self.choice.barred = false;
         // The area's island rules (`_DHC.TXT`): a barred item can't be
@@ -279,12 +277,12 @@ impl Menu {
         // A full list takes no more (dropping a pick is always allowed).
         let adding = match col {
             1 => !self.choice.dinos.has(r),
-            2 => self.choice.weapons & bit == 0,
+            2 => !self.choice.weapons.has(r),
             _ => false,
         };
         let count = match col {
             1 => self.choice.dinos.count(),
-            _ => self.choice.weapons.count_ones() as usize,
+            _ => self.choice.weapons.count(),
         };
         // The hardcore hunt ruleset: gear it leaves out, and its firearm cap.
         let hc = crate::instance_rules::get().hunt;
@@ -294,7 +292,7 @@ impl Menu {
                 (2, hc.no_cover_scent),
                 (4, hc.no_night_vision),
             ];
-            if col == 3 && barred.contains(&(r, true)) && self.choice.equip & bit as u32 == 0 {
+            if col == 3 && barred.contains(&(r, true)) && self.choice.equip & bit == 0 {
                 return;
             }
             if col == 2 && adding && hc.max_firearms.is_some_and(|n| count >= n as usize) {
@@ -319,8 +317,8 @@ impl Menu {
                     self.choice.dinos.set(r);
                 }
             }
-            2 => self.choice.weapons ^= bit,
-            _ => self.choice.equip ^= bit as u32,
+            2 => self.choice.weapons.toggle(r),
+            _ => self.choice.equip ^= bit,
         }
         // What the new area hides goes with it, so it is not paid for.
         if col == 0 {
@@ -381,7 +379,7 @@ impl Menu {
         // An observer's picked animals are placed and shown on the radar;
         // with none picked, the original's random mix.
         let targets = c.dinos.up(10);
-        let weapons = if c.observer { 0 } else { c.weapons };
+        let weapons = if c.observer { Bits::NONE } else { c.weapons };
         let map = self.areas[c.area].clone();
         let double = !c.observer && c.equip & 8 != 0;
         self.start(map, time, targets, weapons, double, c.observer);
@@ -445,7 +443,7 @@ impl Menu {
             .iter()
             .map(|n| (n.as_str(), ""))
             .collect();
-        self.choice.weapons = c2_core::game::survival_weapon(&named).map_or(0, |i| 1u128 << i);
+        self.choice.weapons = c2_core::game::survival_weapon(&named).map_or(Bits::NONE, Bits::bit);
         self.choice.equip = 0;
         self.launch_hunt();
     }
@@ -467,7 +465,7 @@ impl Menu {
         map: PathBuf,
         time: TimeOfDay,
         targets: Bits,
-        weapons: u128,
+        weapons: Bits,
         double_ammo: bool,
         observer: bool,
     ) {

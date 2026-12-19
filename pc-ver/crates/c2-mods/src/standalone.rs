@@ -604,8 +604,11 @@ pub fn build(bases: &[PathBuf], games: &[PathBuf], out: &Path, o: &Options) -> R
             "\n**Warning:** more than {max} huntables; the menu can pick only the first {max}.\n"
         ));
     }
-    if n_weapons > 128 {
-        report.push_str("\n**Warning:** more than 128 weapons; only the first 128 can be taken.\n");
+    let max_weapons = c2_formats::bits::Bits::LEN;
+    if n_weapons > max_weapons {
+        report.push_str(&format!(
+            "\n**Warning:** more than {max_weapons} weapons; only the first {max_weapons} can be taken.\n"
+        ));
     }
 
     // Write: the base, the games' files, the generated files.

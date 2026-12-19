@@ -98,7 +98,7 @@ pub fn run(a: &Args) -> Result<()> {
         time: TimeOfDay::Day,
         seed: Some(s.seed),
         targets: c2_formats::bits::Bits::NONE,
-        weapons: u128::MAX,
+        weapons: c2_formats::bits::Bits::ALL,
         double_ammo: false,
         night_vision: false,
         flashlight: false,

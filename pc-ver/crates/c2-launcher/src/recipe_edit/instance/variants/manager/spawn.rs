@@ -1,6 +1,7 @@
 //! A dinosaur's spawn rules in the Variant manager: a secret animal (it
 //! roams the map but the player never picked it) and kept off the hunt
-//! menu. They are the recipe's `[settings.rules]` `secrets` and `hidden`,
+//! menu, and for an aquatic one, listed in it (`offered`). They are the
+//! recipe's `[settings.rules]` `secrets`, `hidden` and `offered`,
 //! by the record names of the dinosaur's species.
 
 use c2_mods::rules::{Rules, SecretRule};
@@ -20,6 +21,18 @@ fn is_secret(r: &Rules, names: &[String]) -> bool {
 
 fn is_hidden(r: &Rules, names: &[String]) -> bool {
     r.hidden.iter().any(|h| named(names, h))
+}
+
+fn is_offered(r: &Rules, names: &[String]) -> bool {
+    r.offered.iter().any(|h| named(names, h))
+}
+
+/// Lists every name in the hunt menu (aquatics), or none.
+fn set_offered(r: &mut Rules, names: &[String], on: bool) {
+    r.offered.retain(|h| !named(names, h));
+    if on {
+        r.offered.extend(names.iter().cloned());
+    }
 }
 
 /// Makes every name a secret animal (one at a time, anywhere) or none.
@@ -49,7 +62,13 @@ fn set_hidden(r: &mut Rules, names: &[String], on: bool) {
 
 /// The two switches for the dinosaur called `names`, and its secret
 /// rules (how many, on which areas) while it is secret.
-pub(super) fn ui(ui: &mut egui::Ui, r: &mut Rules, names: &[String], areas: &[String]) {
+pub(super) fn ui(
+    ui: &mut egui::Ui,
+    r: &mut Rules,
+    names: &[String],
+    areas: &[String],
+    aquatic: bool,
+) {
     if names.is_empty() {
         return;
     }
@@ -73,6 +92,19 @@ pub(super) fn ui(ui: &mut egui::Ui, r: &mut Rules, names: &[String], areas: &[St
             .changed()
         {
             set_hidden(r, names, off);
+        }
+        if aquatic {
+            let mut on = is_offered(r, names);
+            if ui
+                .checkbox(&mut on, "Allow selectable in hunt menu")
+                .on_hover_text(
+                    "Lists this aquatic in the hunt menu. It needs a score or a trophy spot; \
+                     unscored aquatics are never offered. On a map without water it won't spawn.",
+                )
+                .changed()
+            {
+                set_offered(r, names, on);
+            }
         }
     });
     if !secret {
@@ -172,5 +204,17 @@ mod tests {
         set_hidden(&mut r, &n, false);
         assert_eq!(r.hidden, ["Spino"]);
         assert!(!is_hidden(&r, &n));
+    }
+
+    #[test]
+    fn offered_toggles_without_doubling() {
+        let mut r = Rules::default();
+        let n = names(&["Moschops"]);
+        set_offered(&mut r, &n, true);
+        set_offered(&mut r, &n, true);
+        assert_eq!(r.offered, ["Moschops"]);
+        assert!(is_offered(&r, &names(&["moschops"])));
+        set_offered(&mut r, &n, false);
+        assert!(r.offered.is_empty());
     }
 }

@@ -1000,11 +1000,13 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_hash_list_is_refused_even_when_accepted() {
+    fn a_missing_hash_list_is_refused_unless_accepted() {
         let (dir, recipe, game) = fixture("nolist", false);
-        let refused = problem(&recipe, &game, true);
+        let refused = problem(&recipe, &game, false);
+        let accepted = problem(&recipe, &game, true);
         std::fs::remove_dir_all(&dir).expect("clean");
         assert!(refused.is_some_and(|e| e.contains("not found")));
+        assert_eq!(accepted, None);
     }
 
     /// An overlay folder beside the fixture's game, its `X.CAR` holding `data`.

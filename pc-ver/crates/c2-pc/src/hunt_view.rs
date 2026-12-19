@@ -126,7 +126,7 @@ pub struct HuntSetup {
     /// `TargetDino`: bit per AI.
     pub targets: c2_formats::bits::Bits,
     /// `WeaponPres`: bit per `_RES.TXT` weapon.
-    pub weapons: u128,
+    pub weapons: c2_formats::bits::Bits,
     pub double_ammo: bool,
     pub night_vision: bool,
     pub flashlight: bool,

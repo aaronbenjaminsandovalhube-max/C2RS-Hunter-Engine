@@ -14,6 +14,7 @@ use crate::{find_tool, Mode};
 use job_log::{log_panel, log_popout_window};
 
 mod android;
+mod animals;
 mod builds;
 mod console_stale;
 mod dhc_hint;

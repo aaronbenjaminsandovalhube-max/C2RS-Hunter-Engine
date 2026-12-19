@@ -48,10 +48,11 @@ impl Hunt {
     /// original's `AI >= 10`. The dialect numbers its water animals, waders
     /// and wary flyer from 30 on, and its engine counts one of those only
     /// with a score or a trophy spot (`registerDamage`): without either it
-    /// is wildlife.
+    /// is wildlife. A land ambient (`AI < 10`) counts only with "allow all
+    /// dinos to be trophies" and a trophy spot.
     pub(super) fn counts_as_trophy(&self, c: &crate::dino::Character) -> bool {
         if c.ai < 10 {
-            return false;
+            return self.opts.all_trophies && self.has_trophy_spot(c);
         }
         let Some(own) = self.herd.species.get(c.ctype) else {
             return true;
@@ -59,14 +60,23 @@ impl Hunt {
         if own.mee.as_ref().is_none_or(|m| m.ai < mee_ai::BRACH) {
             return true;
         }
-        // A recipe card member goes by its menu animal's rules and spot.
-        let identity = own.variant.as_ref().map_or(c.ctype, |v| v.owner);
         scoring_species(&self.herd.species, c.ctype).is_some_and(|s| s.info.base_score != 0.0)
-            || self
-                .herd
-                .species
-                .get(identity)
-                .is_some_and(|s| s.tuning.trophy_spot)
+            || self.has_trophy_spot(c)
+    }
+
+    /// Whether `c`'s species has a trophy spot. A recipe card member goes by
+    /// its menu animal's.
+    fn has_trophy_spot(&self, c: &crate::dino::Character) -> bool {
+        let identity = self
+            .herd
+            .species
+            .get(c.ctype)
+            .and_then(|o| o.variant.as_ref())
+            .map_or(c.ctype, |v| v.owner);
+        self.herd
+            .species
+            .get(identity)
+            .is_some_and(|s| s.tuning.trophy_spot)
     }
 
     /// Hides the plaque a kill put up before its time runs out. The trophy

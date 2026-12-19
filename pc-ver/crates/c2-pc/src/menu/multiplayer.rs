@@ -455,8 +455,8 @@ impl Menu {
         } else {
             self.choice.dinos
         };
-        let mut weapons = if self.choice.weapons == 0 {
-            1
+        let mut weapons = if self.choice.weapons.is_empty() {
+            Bits::bit(0)
         } else {
             self.choice.weapons
         };
@@ -513,15 +513,8 @@ impl Menu {
             } else {
                 &info.player_weapons
             };
-            let mut mask = 0u128;
-            for r in loadout {
-                if let Some(idx) = weapon_refs.iter().position(|&i| i == r.0) {
-                    if idx < 128 {
-                        mask |= 1u128 << idx;
-                    }
-                }
-            }
-            if mask != 0 {
+            let mask = loadout_mask(&weapon_refs, loadout.iter().map(|r| r.0));
+            if !mask.is_empty() {
                 weapons = mask;
             }
         }
@@ -1500,4 +1493,24 @@ fn hunt_seed() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64)
+}
+
+/// The weapons-list bits of the loadout's references (`weapon_refs`: the
+/// id table's weapon entries, in list order).
+fn loadout_mask(weapon_refs: &[u16], loadout: impl Iterator<Item = u16>) -> Bits {
+    loadout
+        .filter_map(|r| weapon_refs.iter().position(|&i| i == r))
+        .collect()
+}
+
+#[cfg(test)]
+mod loadout_tests {
+    use super::*;
+
+    #[test]
+    fn the_loadout_mask_holds_weapons_past_127() {
+        let refs: Vec<u16> = (0..700).map(|i| i + 5).collect();
+        let m = loadout_mask(&refs, [5, 205, 605, 9999].into_iter());
+        assert_eq!(m.iter().collect::<Vec<_>>(), [0, 200, 600]);
+    }
 }

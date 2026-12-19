@@ -21,6 +21,9 @@ pub(super) enum Dialog {
     /// The DHC OS terminal recommended before the instance's first Play
     /// (`dhc_hint.rs`); the game starts after the answer.
     Dhc(PathBuf),
+    /// The one-time warning for a high "Animals per hunt" before Play
+    /// (`animals.rs`); the game starts after OK.
+    Animals,
     /// The picture behind its box (`picture.rs`).
     Picture(PathBuf),
     /// Adding or editing another game (`other_games.rs`).
@@ -341,6 +344,7 @@ impl Launcher {
                         done = true;
                     }
                 }
+                Dialog::Animals => done = Self::animals_warning_ui(ui),
                 Dialog::New(name) | Dialog::Clone(_, name) => {
                     ui.label(RichText::new("Instance name").color(theme::sand()).strong());
                     let r = ui.text_edit_singleline(name);
@@ -417,7 +421,8 @@ impl Launcher {
             Dialog::New(name) => self.new_instance(&name),
             Dialog::Clone(from, name) => self.clone_recipe(&from, &name),
             Dialog::Delete(p) if !p.as_os_str().is_empty() => self.delete_instance(&p),
-            Dialog::Dhc(_) => self.launch_game(false),
+            Dialog::Dhc(_) => self.play(),
+            Dialog::Animals => self.animals_warning_ok(),
             Dialog::DeleteOther(id) if !id.is_empty() => self.delete_other(&id),
             Dialog::Delete(_)
             | Dialog::Review(_)

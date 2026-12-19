@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! version 1
-//! class   <aquatic|water_ambient|ambient> <species ID>
+//! class   <huntable|aquatic|water_ambient|ambient|other> <species ID>
 //! ```
 
 #[cfg(not(feature = "std"))]
@@ -27,27 +27,35 @@ pub const VERSION: u32 = 1;
 /// It changes the guide's heading, filter, unlock and map count only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuideClass {
+    /// A huntable dinosaur: listed in the hunt menu.
+    Huntable,
     /// An aquatic dinosaur: unlocked by a find, counted on its map.
     Aquatic,
     /// Listed from the start, under the aquatic filter.
     WaterAmbient,
     /// Land ambient wildlife, listed from the start.
     Ambient,
+    /// The poacher and hunter entries: never listed in the hunt menu.
+    Other,
 }
 
 impl GuideClass {
-    pub const ALL: [GuideClass; 3] = [
+    pub const ALL: [GuideClass; 5] = [
+        GuideClass::Huntable,
         GuideClass::Aquatic,
         GuideClass::WaterAmbient,
         GuideClass::Ambient,
+        GuideClass::Other,
     ];
 
     /// Its word in a recipe, `_GUIDE.TXT` and `_SPECIES.TXT`.
     pub fn word(self) -> &'static str {
         match self {
+            GuideClass::Huntable => "huntable",
             GuideClass::Aquatic => "aquatic",
             GuideClass::WaterAmbient => "water_ambient",
             GuideClass::Ambient => "ambient",
+            GuideClass::Other => "other",
         }
     }
 
@@ -109,6 +117,8 @@ mod tests {
             "base:aquatic:models/old fish.car",
             "a:ambient:b.car",
             "a:ambient:c.car",
+            "a:huntable:d.car",
+            "a:other:e.car",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -118,6 +128,26 @@ mod tests {
         assert_eq!(parse(&text), Ok(classes.clone()));
         assert_eq!(parse(&text.replace('\n', "\r\n")), Ok(classes));
         assert_eq!(parse(&to_text(&[])), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_file_with_only_the_original_classes_still_reads() {
+        let text = "version\t1\nclass\taquatic\ta\nclass\twater_ambient\tb\nclass\tambient\tc\n";
+        let got = parse(text).unwrap();
+        let classes: Vec<GuideClass> = got.into_iter().map(|(_, c)| c).collect();
+        assert_eq!(
+            classes,
+            [
+                GuideClass::Aquatic,
+                GuideClass::WaterAmbient,
+                GuideClass::Ambient
+            ]
+        );
+        assert_eq!(
+            GuideClass::from_word("huntable"),
+            Some(GuideClass::Huntable)
+        );
+        assert_eq!(GuideClass::from_word("other"), Some(GuideClass::Other));
     }
 
     #[test]

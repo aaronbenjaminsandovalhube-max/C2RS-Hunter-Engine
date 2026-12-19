@@ -508,6 +508,66 @@ fn mee_placement_follows_groups_and_packs() {
 }
 
 #[test]
+fn a_picked_swimmer_with_no_water_does_not_stop_the_land_targets() {
+    use c2_formats::mee::{Character as MeeChar, Region, SpawnGroup, SpawnLink, Tables};
+    let link = SpawnLink {
+        group: 0,
+        ratio: 1.0,
+    };
+    // One shared group: the swimmer is queued first, then the land animal.
+    let t = Tables {
+        spawn_groups: vec![SpawnGroup {
+            min: 6,
+            max: 6,
+            regions: vec![Region {
+                xmin: 300,
+                xmax: 900,
+                ymin: 300,
+                ymax: 900,
+            }],
+            ..Default::default()
+        }],
+        pack_groups: Vec::new(),
+        characters: vec![
+            MeeChar::default(),
+            MeeChar {
+                spawn: vec![link],
+                ..Default::default()
+            },
+            MeeChar {
+                spawn: vec![link],
+                ..Default::default()
+            },
+        ],
+        trophies: Vec::new(),
+        snow: None,
+        survival: None,
+        trophy_start: None,
+    };
+    let mut herd = Herd {
+        species: vec![
+            species(ai::HUNTER, 2),
+            species(ai::PARA, 8),
+            species(ai::PARA, 8),
+        ],
+        chars: vec![],
+        demo_index: None,
+        ..Default::default()
+    };
+    herd.species[1].tuning.mee_ai = Some(32);
+    // A flat map has no water: the swimmer finds no spot.
+    herd.place_mee(
+        &Area::flat(10),
+        (50.0 * 256.0, 50.0 * 256.0),
+        &mut MsRand::new(7),
+        &t,
+        128,
+    );
+    let count = |ct: usize| herd.chars.iter().filter(|c| c.ctype == ct).count();
+    assert_eq!((count(1), count(2)), (0, 3));
+}
+
+#[test]
 fn species_caps_stop_spawns_and_no_caps_change_nothing() {
     let area = Area::flat(10);
     let t = mee_tables();
@@ -996,4 +1056,40 @@ fn place_with_others_avoids_all_hunters() {
             c.pos
         );
     }
+}
+
+#[test]
+fn mee_char_cap_clamps_and_stops_placement_exactly() {
+    assert_eq!(clamp_mee_chars(0), 256);
+    assert_eq!(clamp_mee_chars(100), 256);
+    assert_eq!(clamp_mee_chars(500), 500);
+    assert_eq!(clamp_mee_chars(5000), 1014);
+    let res = c2_formats::res_txt::ResTxt::parse("spawntable {\nspawngroup {\n spawnmin = 200\n spawnmax = 200\n }\nspawngroup {\n spawnmin = 200\n spawnmax = 200\n }\nspawngroup {\n spawnmin = 200\n spawnmax = 200\n }\nspawngroup {\n spawnmin = 200\n spawnmax = 200\n }\nspawngroup {\n spawnmin = 200\n spawnmax = 200\n }\n}\ncharacters {\n{\n name = 'Hunter'\n ai = 0\n}\n{\n name = 'Herd'\n ai = 10\nspawninfo {\n spawngroup = 0\n spawnratio = 1\n }\nspawninfo {\n spawngroup = 1\n spawnratio = 1\n }\nspawninfo {\n spawngroup = 2\n spawnratio = 1\n }\nspawninfo {\n spawngroup = 3\n spawnratio = 1\n }\nspawninfo {\n spawngroup = 4\n spawnratio = 1\n }\n}\n}\n").expect("res");
+    let tables = c2_formats::mee::Tables::read(
+        &res,
+        &c2_formats::mee::Hunt {
+            area: Some(1),
+            time: 1,
+            picked: c2_formats::bits::Bits::ALL,
+        },
+    );
+    let placed = |max_chars: usize| {
+        let mut herd = Herd {
+            species: vec![species(0, 1), species(ai::PARA, 8)],
+            max_chars,
+            ..Default::default()
+        };
+        herd.place_mee(
+            &Area::flat(10),
+            (50.0 * 256.0, 50.0 * 256.0),
+            &mut MsRand::new(7),
+            &tables,
+            128,
+        );
+        herd.chars.len()
+    };
+    assert_eq!(placed(0), 256, "unset keeps the original's cap");
+    assert_eq!(placed(600), 600);
+    assert_eq!(placed(9999), 1000, "the herd, under the 1014 ceiling");
+    assert_eq!(placed(700), 700);
 }

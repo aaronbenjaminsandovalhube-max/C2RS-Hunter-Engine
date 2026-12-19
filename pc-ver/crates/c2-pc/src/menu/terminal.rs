@@ -273,7 +273,7 @@ impl Menu {
         let keep = Loadout {
             area: back(0, c.area).unwrap_or(0),
             animals: picked(1, &|i| c.dinos.has(i)),
-            weapons: picked(2, &|i| c.weapons >> i & 1 != 0),
+            weapons: picked(2, &|i| c.weapons.has(i)),
             equipment: (0..32)
                 .filter(|&b| c.equip & (1 << b) != 0)
                 .filter_map(|b| back(3, b))
@@ -380,7 +380,7 @@ impl Menu {
                 if let Some(trophy) =
                     find_file(&self.huntdat, "AREAS").and_then(|a| find_file(&a, "TROPHY.MAP"))
                 {
-                    self.start(trophy, TimeOfDay::Day, Bits::NONE, 0, false, false);
+                    self.start(trophy, TimeOfDay::Day, Bits::NONE, Bits::NONE, false, false);
                 }
             }
             Outcome::ToggleTranq => {
@@ -457,7 +457,7 @@ impl Menu {
             c.dinos.set(i);
         }
         for i in l.weapons.iter().filter_map(|&i| col(2, i)) {
-            c.weapons |= 1u128.checked_shl(i as u32).unwrap_or(0);
+            c.weapons.set(i);
         }
         for i in l.equipment.iter().filter_map(|&i| col(3, i)) {
             c.equip |= 1u32.checked_shl(i as u32).unwrap_or(0);

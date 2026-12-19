@@ -10,6 +10,14 @@ use std::sync::Mutex;
 /// The DHC OS terminal as the main menu and hunt setup (`dhc_terminal`).
 pub const DHC_TERMINAL: &str = "dhc_terminal";
 
+/// Characters placed in one hunt of a Modder's Edition game
+/// (`animals_per_hunt`); the game clamps it to `ANIMALS_MIN..=ANIMALS_MAX`.
+pub const ANIMALS_PER_HUNT: &str = "animals_per_hunt";
+/// The original's limit and the setting's default.
+pub const ANIMALS_MIN: i32 = 256;
+/// The menu's usable animal slots.
+pub const ANIMALS_MAX: i32 = 1014;
+
 fn path() -> PathBuf {
     crate::config::data_dir().join("c2rs.cfg")
 }
@@ -60,6 +68,12 @@ pub fn flag(key: &str) -> bool {
 /// and can't be read is left as it is: writing the one key over it would
 /// lose every other setting.
 pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
+    set_key(key, i32::from(on))?;
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(on);
+    Ok(())
+}
+
+fn set_key(key: &str, v: i32) -> Result<(), String> {
     let p = path();
     let text = match std::fs::read_to_string(&p) {
         Ok(text) => text,
@@ -67,7 +81,7 @@ pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
         Err(e) => {
             return Err(format!(
                 "{} can't be read ({e}), so it was left as it is. Correct it or move it away, \
-                 then set the switch again.",
+                 then set it again.",
                 p.display()
             ))
         }
@@ -75,10 +89,23 @@ pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&p, with_value(&text, key, i32::from(on)))
-        .map_err(|e| format!("{}: {e}", p.display()))?;
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(on);
+    std::fs::write(&p, with_value(&text, key, v)).map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(())
+}
+
+/// The animals per hunt now in the file (missing: the default, 256).
+pub fn animals_per_hunt() -> i32 {
+    std::fs::read_to_string(path())
+        .ok()
+        .and_then(|t| value(&t, ANIMALS_PER_HUNT))
+        .unwrap_or(ANIMALS_MIN)
+        .clamp(ANIMALS_MIN, ANIMALS_MAX)
+}
+
+/// Sets the animals per hunt in the game's settings file (see [`set_flag`]
+/// for how an unreadable file is handled).
+pub fn set_animals_per_hunt(n: i32) -> Result<(), String> {
+    set_key(ANIMALS_PER_HUNT, n.clamp(ANIMALS_MIN, ANIMALS_MAX))
 }
 
 /// Forgets the cached value (the game may have changed the file).
@@ -100,6 +127,17 @@ mod tests {
             "render_distance = 40\nfog = 1\ndhc_terminal = 1\nblood = 1\n"
         );
         assert_eq!(value(&on, "render_distance"), Some(40));
+    }
+
+    #[test]
+    fn animals_per_hunt_is_a_number_key() {
+        let text = "fog = 1\nanimals_per_hunt = 600\n";
+        assert_eq!(value(text, ANIMALS_PER_HUNT), Some(600));
+        assert_eq!(
+            with_value(text, ANIMALS_PER_HUNT, 300),
+            "fog = 1\nanimals_per_hunt = 300\n"
+        );
+        assert_eq!(value("fog = 1\n", ANIMALS_PER_HUNT), None);
     }
 
     #[test]

@@ -128,7 +128,7 @@ impl HuntView {
         let carried = if trophy {
             c2_formats::bits::Bits::NONE
         } else {
-            c2_formats::bits::Bits::from(setup.weapons)
+            setup.weapons
         };
         let weapons = Weapons::new(infos.to_vec(), anims.to_vec(), carried, setup.double_ammo);
         let opts = instance_options(&room.options, setup);
@@ -184,6 +184,7 @@ fn place_herd(
         // Registry skin draws: from the hunt's seed, apart from the main
         // sequence (docs/SPECIES-VARIANTS.md D44).
         skin_rng: Some(rng.fork(c2_core::dino::variants::SKIN_STREAM)),
+        max_chars: setup.pc.hunt_chars(false),
         ..Default::default()
     };
     // Dialect games: the trophy room's spots (where trophies stand, and
@@ -290,6 +291,7 @@ fn hunt_options(o: &c2_formats::sav::Options, setup: &HuntSetup) -> HuntOptions 
         free_observer: setup.observer && setup.pc.advanced_observer != 0,
         observer: setup.observer,
         trophy,
+        all_trophies: setup.pc.all_trophies != 0,
         score_factor: 1.0,
         dino_run_k: 1.0,
         blood: setup.pc.blood != 0,
@@ -464,7 +466,7 @@ mod radar_lock_tests {
             time: c2_core::area::TimeOfDay::Day,
             seed: Some(1),
             targets: c2_formats::bits::Bits::NONE,
-            weapons: 0,
+            weapons: c2_formats::bits::Bits::NONE,
             double_ammo: false,
             night_vision: false,
             flashlight: false,

@@ -51,8 +51,16 @@ pub(crate) enum Habitat {
 /// not use up the tries of the animals after it.
 const ECO_TRIES: u32 = 512;
 
-/// Characters a Modder's Edition hunt may hold (`kCharacterCapacity`).
-const MEE_MAX_CHARS: usize = 256;
+/// Characters a Modder's Edition hunt holds by default
+/// (`kCharacterCapacity`); the 3DS and multiplayer keep it.
+pub const MEE_CHARS_DEFAULT: usize = 256;
+/// The most the "Animals per hunt" setting allows: the menu's usable slots.
+pub const MEE_CHARS_MAX: usize = 1014;
+
+/// `n` held to [`MEE_CHARS_DEFAULT`]..=[`MEE_CHARS_MAX`] (0 reads as the default).
+pub fn clamp_mee_chars(n: usize) -> usize {
+    n.clamp(MEE_CHARS_DEFAULT, MEE_CHARS_MAX)
+}
 
 /// Where a dialect game's trophy stands.
 #[derive(Debug, Clone, Copy)]
@@ -395,6 +403,7 @@ impl Herd {
     ) {
         self.chars.clear();
         self.packs.clear();
+        let cap = clamp_mee_chars(self.max_chars);
         self.groups = t.spawn_groups.clone();
         struct PackType {
             members: Vec<(usize, f32)>,
@@ -485,7 +494,7 @@ impl Herd {
             let mut posi = 0usize;
             for _ in 0..n {
                 // `kCharacterCapacity`: the engine halts beyond it; stop.
-                if self.chars.len() >= MEE_MAX_CHARS {
+                if self.chars.len() >= cap {
                     return;
                 }
                 let pick = if total <= 0.0 {
@@ -520,10 +529,23 @@ impl Herd {
                 };
                 let pack = &packs[pick];
                 let leader = pack.members[0].0;
-                let Some(pos) = self.mee_spot(area, hunter, rng, &mut tr, group, leader, None)
-                else {
+                // A swimmer or wader on a map with no water (or none in this
+                // group's regions) is skipped: its failed search must not
+                // use up the budget the group's land animals share.
+                let aquatic = self
+                    .species
+                    .get(leader)
+                    .and_then(|s| s.tuning.mee_ai)
+                    .is_some_and(|a| (30..=34).contains(&a));
+                let mut tried = tr;
+                let spot = self.mee_spot(area, hunter, rng, &mut tried, group, leader, None);
+                let Some(pos) = spot else {
+                    if aquatic {
+                        continue;
+                    }
                     break;
                 };
+                tr = tried;
                 let Some(li) = self.spawn_in(area, leader, pos, rng, sg, pack.density) else {
                     continue;
                 };
@@ -547,7 +569,7 @@ impl Herd {
                         self.chars[li].pack = Some(pid);
                     }
                     for _ in 1..k {
-                        if self.chars.len() >= MEE_MAX_CHARS {
+                        if self.chars.len() >= cap {
                             return;
                         }
                         let mut sel = rng.r_rand(30000) as f32 / 30000.0 * total_m;
@@ -646,7 +668,7 @@ impl Herd {
         let g = sg
             .and_then(|g| self.groups.get(g))
             .filter(|g| g.move_forward)?;
-        if self.chars.len() > 250 {
+        if self.chars.len() + 6 > clamp_mee_chars(self.max_chars) {
             return None;
         }
         if !self.eco_room(ctype) {

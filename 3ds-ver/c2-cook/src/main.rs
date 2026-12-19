@@ -51,6 +51,7 @@ mod pack_budget;
 #[allow(dead_code)]
 mod pack_info;
 mod pack_weapons;
+mod mission_skip;
 mod plan_report;
 /// The 3DS's reading of the pack's rules (`--check` hunts by them).
 #[path = "../../c2-3ds/src/rules.rs"]
@@ -1967,6 +1968,21 @@ fn main() -> Result<()> {
         info += "roam_map = 1\n";
         for (i, list) in roam_areas(raw, &areas) {
             info += &format!("roam.{i} = {}\n", list.join(","));
+        }
+    }
+    // Missions the memory plan cannot hold stay off the 3DS (warned, never
+    // an error: the build goes on without them).
+    if let Some(i) = c
+        .entries
+        .iter()
+        .position(|(p, _)| p.eq_ignore_ascii_case(c2_formats::world::PATH))
+    {
+        let world = c2_formats::world::World::parse(&c.entries[i].1);
+        let plan_rules = crate::rules::Rules::load(&vfs)?;
+        let skips = mission_skip::skipped(&pack_info::PackInfo::parse(&info), &plan_rules, &world);
+        if !skips.is_empty() {
+            eprint!("{}", mission_skip::warning(&skips));
+            c.entries[i].1 = mission_skip::filtered(&world, &skips).to_text().into_bytes();
         }
     }
     c.entries.push(("C2RS/INFO.TXT".into(), info.into_bytes()));

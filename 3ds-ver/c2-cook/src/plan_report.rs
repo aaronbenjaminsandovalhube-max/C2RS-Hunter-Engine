@@ -15,9 +15,9 @@ use crate::rules::{HuntRules, Role, Rules};
 
 /// The 3DS's settings as it ships: `AMBIENT_CAP`, 10 secret animals, the
 /// default density (`c2-3ds`'s `settings.rs`).
-const AMBIENT_MAX: usize = 5;
-const SECRET_MAX: usize = 10;
-const DENSITY: usize = 128;
+pub const AMBIENT_MAX: usize = 5;
+pub const SECRET_MAX: usize = 10;
+pub const DENSITY: usize = 128;
 
 fn mib(kb: usize) -> f32 {
     kb as f32 / 1024.0

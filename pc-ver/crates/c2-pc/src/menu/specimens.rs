@@ -483,8 +483,8 @@ impl Specimens {
 }
 
 /// The weapon model at `path` without the hunter's hands (see
-/// [`Specimens::arm_model`]).
-pub(super) fn arm_car(
+/// [`Specimens::arm_model`]; also the weapon a remote hunter holds).
+pub(crate) fn arm_car(
     path: &Path,
     hands: &c2_formats::hands::Hands,
 ) -> Option<c2_formats::car::Car> {
@@ -594,7 +594,7 @@ fn wants_menu_art(huntdat: &Path, file: Option<&str>, hands: &c2_formats::hands:
 
 /// The game's weapon hand overrides (`_HANDS.TXT`; none: empty) under the
 /// player's own (`c2-pc hands`).
-fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
+pub(crate) fn read_hands(huntdat: &Path) -> c2_formats::hands::Hands {
     hands_under(huntdat, &crate::hands_edit::read_user())
 }
 

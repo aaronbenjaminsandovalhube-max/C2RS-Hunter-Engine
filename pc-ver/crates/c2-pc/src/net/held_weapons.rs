@@ -3,8 +3,11 @@
 //! The weapon models are the first-person view models the game already
 //! loads (`HUNTDAT/WEAPONS/*.CAR`, or the files the recipe's `_RES.TXT`
 //! names), read from the player's install when the hunt loads and never
-//! copied. Each is posed once in its ready pose and placed at the figure's
-//! right hand by [`place`]. A view model is built for a camera, so its size
+//! copied. The hunter's own arms and gloves in each model are left out, as
+//! the armoury's and VR's (`c2_core::hands`: the original hand rig, or the
+//! game's `_HANDS.TXT` under the player's rules), so the figure's arms hold
+//! the gun alone. Each is posed once in its ready pose and placed at the
+//! figure's right hand by [`place`]. A view model is built for a camera, so its size
 //! and the grip point do not fit a hand: the constants below are the
 //! approximation, and need an eyes-on check against real models.
 
@@ -13,6 +16,7 @@ use std::path::Path;
 
 use c2_core::game::{weapon_anim, WeaponInfo};
 use c2_core::model::{pose_car, PreparedModel};
+use c2_formats::hands::Hands;
 use c2_formats::res_txt::WeaponDef;
 use c2_multiplayer::hnet_proto::types::{Ref, WeaponState};
 use c2_multiplayer::rig::Hand;
@@ -49,28 +53,13 @@ pub struct HeldWeapons {
 }
 
 impl HeldWeapons {
-    /// Reads every weapon model `defs` names from `huntdat`; `None` when
-    /// none loads.
+    /// Reads every weapon model `defs` names from `huntdat`, without the
+    /// hunter's hands; `None` when none loads.
     pub fn load(huntdat: &Path, defs: &[WeaponDef]) -> Option<Self> {
         let dir = find_file(huntdat, "WEAPONS").unwrap_or_else(|| huntdat.join("WEAPONS"));
-        let models: Vec<Option<HeldModel>> = defs
-            .iter()
-            .map(|d| {
-                let info = WeaponInfo::from_def(d);
-                let path = find_file(&dir, &info.file)?;
-                let car = std::fs::read(&path)
-                    .map_err(anyhow::Error::from)
-                    .and_then(|b| Ok(c2_formats::car::parse(&b)?))
-                    .map_err(|e| tracing::warn!("held weapon {}: {e:#}", path.display()))
-                    .ok()?;
-                let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
-                let pose = pose_car(car.animations.get(slot)?, car.mesh.vertices.len(), 0)?;
-                Some(HeldModel {
-                    prepared: PreparedModel::from_mesh(&car.mesh),
-                    pose,
-                })
-            })
-            .collect();
+        let hands = crate::menu::read_hands(huntdat);
+        let models: Vec<Option<HeldModel>> =
+            defs.iter().map(|d| held_model(&dir, d, &hands)).collect();
         models.iter().any(Option::is_some).then(|| Self {
             models,
             gpu: None,
@@ -146,6 +135,22 @@ impl HeldWeapons {
     }
 }
 
+/// Weapon `def`'s model from `dir` (the game's `WEAPONS`) without the
+/// hunter's hands, in its ready pose; none when the file is missing or
+/// broken (logged) or has no ready pose.
+fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
+    let info = WeaponInfo::from_def(def);
+    let car = crate::menu::arm_car(&find_file(dir, &info.file)?, hands)?;
+    let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
+    // The mask drops faces only: the vertices, and so the pose, are the
+    // model's.
+    let pose = pose_car(car.animations.get(slot)?, car.mesh.vertices.len(), 0)?;
+    Some(HeldModel {
+        prepared: PreparedModel::from_mesh(&car.mesh),
+        pose,
+    })
+}
+
 /// One drawn hunter's weapon, with where its figure stands.
 pub struct HeldAt {
     pub player: u8,
@@ -192,6 +197,10 @@ pub fn place(pose: &[[f32; 3]], hand: &Hand, out: &mut Vec<[f32; 3]>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{original_game, Scratch};
+    use c2_core::hands::VANILLA_RIG;
+    use c2_formats::car::{Animation, Car};
+    use c2_formats::model::{Face, Mesh, Vertex};
 
     fn hand() -> Hand {
         Hand {
@@ -239,5 +248,109 @@ mod tests {
         assert_eq!(holds(Ref(9), WeaponState::Holstering, &refs), None);
         assert_eq!(holds(Ref(7), WeaponState::Ready, &refs), None);
         assert_eq!(holds(Ref::NONE, WeaponState::Ready, &refs), None);
+    }
+
+    fn def(file: &str) -> WeaponDef {
+        WeaponDef {
+            file: Some(file.into()),
+            ..Default::default()
+        }
+    }
+
+    /// Bones `first..` with `counts` vertices, joined by one strip of faces.
+    fn part(m: &mut Mesh, first: i16, counts: &[usize]) {
+        let start = m.vertices.len();
+        for (k, &n) in counts.iter().enumerate() {
+            for _ in 0..n {
+                let i = m.vertices.len() as f32;
+                m.vertices.push(Vertex {
+                    x: i % 2.0,
+                    y: i,
+                    z: i % 5.0,
+                    owner: first + k as i16,
+                    hide: 0,
+                });
+            }
+        }
+        for i in start as i32..m.vertices.len() as i32 - 2 {
+            m.faces.push(Face {
+                v: [i, i + 1, i + 2],
+                tu: [0; 3],
+                tv: [0; 3],
+                flags: 0,
+                dmask: 0,
+                distant: 0,
+                next: 0,
+                group: 0,
+                reserved: [0; 12],
+            });
+        }
+    }
+
+    #[test]
+    fn a_held_weapon_leaves_out_the_hunters_hands() {
+        // The original hand rig (bones 0-22) and a gun (bone 23), with the
+        // draw and fire clips the ready pose is read from.
+        let mut mesh = Mesh::default();
+        part(&mut mesh, 0, &VANILLA_RIG);
+        let rig_faces = mesh.faces.len();
+        part(&mut mesh, 23, &[40]);
+        let gun_faces = mesh.faces.len() - rig_faces;
+        let n = mesh.vertices.len();
+        let clip = Animation {
+            name_raw: [0; 32],
+            kps: 10,
+            frames: 1,
+            data: vec![0; n * 3],
+        };
+        let car = Car {
+            name_raw: [0; 32],
+            mesh,
+            animations: vec![clip.clone(), clip],
+            sounds: vec![],
+            anim_sounds: None,
+            trailing: Vec::new(),
+        };
+        let dir = Scratch::new("held-weapon");
+        std::fs::write(dir.path().join("GUN.CAR"), c2_formats::car::write(&car)).unwrap();
+
+        let held = held_model(dir.path(), &def("gun.car"), &Hands::default()).unwrap();
+        assert_eq!(held.prepared.faces.len(), gun_faces, "the gun alone");
+        assert_eq!(held.pose.len(), n, "every vertex posed, as the model's");
+
+        // A `keep all` rule for the file keeps the hands.
+        let bytes = std::fs::read(dir.path().join("GUN.CAR")).unwrap();
+        let rules = format!("model {}\nkeep all\n", c2_mods::recipe::sha256(&bytes));
+        let whole = held_model(dir.path(), &def("gun.car"), &Hands::parse(rules.as_bytes()));
+        assert_eq!(whole.unwrap().prepared.faces.len(), car.mesh.faces.len());
+    }
+
+    #[test]
+    fn the_original_weapons_are_held_without_hands() {
+        let Some(game) = original_game("the_original_weapons_are_held_without_hands") else {
+            return;
+        };
+        let dir = find_file(&game, "HUNTDAT")
+            .and_then(|h| find_file(&h, "WEAPONS"))
+            .expect("the game's HUNTDAT/WEAPONS");
+        for file in ["pistol.car", "shotgun.car", "dbsgun.car", "rifle.car"] {
+            let path = find_file(&dir, file).expect(file);
+            let whole = c2_formats::car::parse(&std::fs::read(&path).unwrap()).unwrap();
+            let whole = PreparedModel::from_mesh(&whole.mesh).faces.len();
+            let held = held_model(&dir, &def(file), &Hands::default()).expect(file);
+            assert!(
+                held.prepared.faces.len() < whole,
+                "{file}: {} of {whole} faces drawn",
+                held.prepared.faces.len()
+            );
+        }
+        // The crossbow has no arms: it is held whole.
+        let path = find_file(&dir, "x_bow.car").expect("x_bow.car");
+        let whole = c2_formats::car::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let held = held_model(&dir, &def("x_bow.car"), &Hands::default()).unwrap();
+        assert_eq!(
+            held.prepared.faces.len(),
+            PreparedModel::from_mesh(&whole.mesh).faces.len()
+        );
     }
 }

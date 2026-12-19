@@ -11641,8 +11641,27 @@ to the game folder), on `MENUM`, `MENUM_ON` and `MENUS` alike (Statistics swaps 
   the heavy original; it is flat where the original lettering is bevelled.
 - **Confidence checks:** no region 2, fill under 0.85, too few differing pixels or no clean strip leave the art as it is
   and draw a MORE badge over the region instead.
-- **MORE page** (classic board): MISSIONS (when the pack has one), SURVIVAL (when offered), SETTINGS (the existing
-  options screen, relabelled), BACK; unused slots are not listed. Entries are one list (`Offer::entries`) so a later
-  "next page" is a slice of it. Dim fills, as the Missions page had.
+- **MORE page** (classic board): superseded below by the relettered-board page.
 - **Not patched:** `--classic` (Play Vanilla, the original menu), the phone's kit menus and the options-only screen.
   The baked MEE regions 7 and 8 (survival, multiplayer) are untouched.
+
+## 2026-12-19 - Classic MORE page: the main board, relettered
+
+The MORE page is no longer a dim overlay. It is the main board's own art with its five buttons relettered by the same
+erase-and-stamp as OPTIONS to MORE (`patch.rs`, in memory only), so it looks like the main menu. Slot = the main board's
+button position (regions 1 to 5): OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS, GO BACK. GO BACK (and Escape) returns to the
+main board.
+
+- **Dynamic by offer.** Survival, Hardcore Hunt (`hardcore_entry && hardcore_rules`) and Missions each fill their slot
+  when offered; otherwise the slot is blank (erased art, no label, no hit area, no hover light). With all three off there
+  is no MORE: the main board uses the untouched vanilla art and shows OPTIONS in region 2.
+- **Options stays on the page** even when only Survival is offered, with GO BACK: the main board's button is MORE then, and
+  without it Settings would be unreachable.
+- **Wording as sprites.** The page art has every wording erased; each label is a transparent sprite (idle and hover
+  colours sampled from that button's old lettering) drawn over it for the slots offered, so one set of art serves every
+  combination. Long wording (HARDCORE HUNT) is scaled down to fit inside the plate with a margin; same Cinzel face, no new
+  font. A button whose art cannot be read keeps its wording and gets a drawn badge.
+- **No fallback overlay.** Where the art cannot be patched (not `--classic`), Missions is a plain button under the
+  board that opens the missions screen directly.
+- **Hardcore Hunt on the classic board** needs the terminal look's entry, which replaces this board once signed in; the
+  slot is wired (it opens the hunt setup with the ruleset on) and follows the offer. The kit's MORE page is unchanged.

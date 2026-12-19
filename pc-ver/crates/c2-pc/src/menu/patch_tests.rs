@@ -98,7 +98,7 @@ impl Spec {
 
 fn plan_of(spec: &Spec) -> Option<Plan> {
     let (art, hit) = spec.art();
-    plan(&art.idle, &art.hover, &hit)
+    plan(&art.idle, &art.hover, &hit, REGION)
 }
 
 fn changed(a: &[u8], b: &[u8], x: usize, y: usize) -> bool {
@@ -123,7 +123,7 @@ fn outside_untouched(before: &Art, after: &Art, spec: &Spec) {
 fn erase_leaves_no_old_text_and_copies_the_margin() {
     let spec = Spec::new();
     let (art, hit) = spec.art();
-    let p = plan(&art.idle, &art.hover, &hit).expect("plan");
+    let p = plan(&art.idle, &art.hover, &hit, REGION).expect("plan");
     // The right margin is clean and wide: it is the one mirrored.
     let Strip::Right(sx, sw) = p.strip else {
         panic!("expected the right margin, got {:?}", p.strip);
@@ -292,8 +292,8 @@ fn low_confidence_leaves_the_art_alone() {
     assert!(replace_options(&mut art, &hit).is_none());
     assert_eq!(before, art.idle);
     // No options region at all, or a hit map of the wrong size.
-    assert!(button_box(&vec![0u8; W / 2 * (H / 2)]).is_none());
-    assert!(button_box(&[1, 2, 3]).is_none());
+    assert!(button_box(&vec![0u8; W / 2 * (H / 2)], REGION).is_none());
+    assert!(button_box(&[1, 2, 3], REGION).is_none());
 }
 
 #[test]
@@ -320,9 +320,15 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
         eprintln!("skipped: no local game art");
         return;
     };
-    let Some(Prepared::Patched(art)) = prepare(&menu) else {
+    let Some(Patch {
+        main: Prepared::Patched(art),
+        page,
+    }) = prepare(&menu)
+    else {
         panic!("the original board should be patched");
     };
+    assert_eq!(page.labels.len() + page.badges.len(), 5);
+    assert!(page.badges.is_empty(), "{:?}", page.badges);
     assert_eq!(art.idle.len(), W * H * 4);
     if let Some(dir) = std::env::var_os("C2_MORE_DUMP") {
         let dir = PathBuf::from(dir);
@@ -338,9 +344,122 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
             ("idle", &art.idle),
             ("hover", &art.hover),
             ("stats", &art.stats),
+            ("page_idle", &page.idle),
+            ("page_hover", &page.hover),
         ] {
             let png = crate::png::encode_rgba(W as u32, H as u32, img);
             let _ = std::fs::write(dir.join(format!("more_{name}.png")), png);
         }
     }
+}
+
+/// A synthetic board with five stacked buttons (regions 1 to 5), each its own
+/// `Spec` plate: regions share idle, hover and hit pictures.
+fn board_of(specs: &[Spec; 5]) -> (Art, Vec<u8>) {
+    let mut art = specs[0].art().0;
+    let mut hit = vec![0u8; W / 2 * (H / 2)];
+    let (mut idle, mut hover) = (art.idle.clone(), art.hover.clone());
+    idle.fill(5);
+    hover.fill(5);
+    for (i, spec) in specs.iter().enumerate() {
+        let (one, h) = spec.art();
+        // Move the plate (at Y0) down by i * 80 rows.
+        let dy = i * 80;
+        for y in Y0..Y0 + spec.h {
+            for x in X0..X0 + spec.w {
+                let (s, d) = ((y * W + x) * 4, ((y + dy - 200) * W + x) * 4);
+                idle[d..d + 4].copy_from_slice(&one.idle[s..s + 4]);
+                hover[d..d + 4].copy_from_slice(&one.hover[s..s + 4]);
+                if h[(y / 2) * (W / 2) + x / 2] == REGION {
+                    hit[((y + dy - 200) / 2) * (W / 2) + x / 2] = i as u8 + 1;
+                }
+            }
+        }
+    }
+    art.idle = idle;
+    art.hover = hover;
+    (art, hit)
+}
+
+#[test]
+fn page_relabels_every_button_not_only_region_2() {
+    let specs = [(); 5].map(|_| Spec::new());
+    let (art, hit) = board_of(&specs);
+    let page = build_page(&art.idle, &art.hover, &hit).expect("page");
+    assert!(page.badges.is_empty());
+    assert_eq!(page.labels.len(), 5);
+    for (i, l) in page.labels.iter().enumerate() {
+        assert_eq!(l.region as usize, i + 1);
+        assert_eq!(l.idle.len(), l.rect.2 as usize * l.rect.3 as usize * 4);
+        // The sprite has lettering in the idle colour, a brighter hover one.
+        let lit = |v: &[u8]| v.chunks(4).filter(|p| p[3] > 128).count();
+        assert!(lit(&l.idle) > 30 && lit(&l.hover) > 30);
+        let c = l.idle.chunks(4).find(|p| p[3] > 128).unwrap();
+        assert!(c[0].abs_diff(180) < 40, "{c:?}");
+    }
+    // The old wording is gone from the page art of regions 1, 3 and 5.
+    for r in [0usize, 2, 4] {
+        let y0 = Y0 + r * 80 - 200;
+        for y in y0 + 5..y0 + 55 {
+            for x in X0 + 5..X0 + 235 {
+                assert!(px(&page.idle, x, y)[0] < 120, "ink left at {x},{y}");
+                assert!(px(&page.hover, x, y)[0] < 120, "hover ink at {x},{y}");
+            }
+        }
+    }
+    // Outside the plates nothing moved.
+    assert_eq!(px(&page.idle, 10, 10), px(&art.idle, 10, 10));
+}
+
+#[test]
+fn long_wording_is_scaled_to_fit_the_plate() {
+    let spec = Spec::new();
+    let (art, hit) = spec.art();
+    let p = plan(&art.idle, &art.hover, &hit, REGION).expect("plan");
+    let font = font().expect("font");
+    let short = lettering(&font, &p, "MORE").expect("short");
+    let long = lettering(&font, &p, "HARDCORE HUNT").expect("long");
+    let extent = |c: &Coverage| {
+        let w = c.bx.w();
+        let xs: Vec<usize> = (0..c.data.len())
+            .filter(|&i| c.data[i] > 0.2)
+            .map(|i| i % w + c.bx.x0)
+            .collect();
+        (*xs.iter().min().unwrap(), *xs.iter().max().unwrap())
+    };
+    let (lo, hi) = extent(&long);
+    assert!(
+        lo >= p.lo && hi + FIT_MARGIN <= p.hi + 1,
+        "{lo}..{hi} vs {}..{}",
+        p.lo,
+        p.hi
+    );
+    // Condensed, not just clipped: the capitals are shorter than MORE's.
+    let rows = |c: &Coverage| {
+        let w = c.bx.w();
+        let ys: Vec<usize> = (0..c.data.len())
+            .filter(|&i| c.data[i] > 0.2)
+            .map(|i| i / w)
+            .collect();
+        ys.iter().max().unwrap() - ys.iter().min().unwrap()
+    };
+    assert!(rows(&long) < rows(&short));
+}
+
+#[test]
+fn unreadable_button_gets_a_badge_and_keeps_its_art() {
+    let mut specs = [(); 5].map(|_| Spec::new());
+    specs[3].text = None;
+    let (art, hit) = board_of(&specs);
+    let page = build_page(&art.idle, &art.hover, &hit).expect("page");
+    assert_eq!(page.badges.len(), 1);
+    assert_eq!(page.badges[0].0, 4);
+    assert_eq!(page.labels.len(), 4);
+    let y = Y0 + 3 * 80 - 200 + 30;
+    assert_eq!(px(&page.idle, X0 + 100, y), px(&art.idle, X0 + 100, y));
+}
+
+#[test]
+fn page_rejects_wrongly_sized_art() {
+    assert!(build_page(&[0; 16], &[0; 16], &[0; 4]).is_none());
 }

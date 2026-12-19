@@ -144,3 +144,14 @@ impl Board {
         self.hit[(y as usize / 2) * 400 + x as usize / 2]
     }
 }
+
+/// The classic MORE page (`patch.rs`): the main board's art with every
+/// button's wording erased, and the wording of each as sprites drawn over it.
+#[derive(Default)]
+pub(super) struct MorePage {
+    pub(super) board: Board,
+    /// Region, canvas box, idle and hover sprite of each button's wording.
+    pub(super) labels: Vec<(u8, Rect, usize, usize)>,
+    /// Buttons whose art could not be read: region and box, to be badged.
+    pub(super) badges: Vec<(u8, Rect)>,
+}

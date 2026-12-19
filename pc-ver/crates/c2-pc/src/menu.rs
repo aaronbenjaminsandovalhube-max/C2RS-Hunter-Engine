@@ -248,11 +248,17 @@ pub struct Menu {
     /// hunter, options, credits, quit.
     more: bool,
     more_board: Board,
-    /// The classic board's OPTIONS button is MORE (`patch.rs`): the MORE
-    /// page then holds Settings. Never with the kit or `--classic`.
-    options_is_more: bool,
+    /// The classic board's art could be patched (`patch.rs`): its OPTIONS
+    /// is MORE while the pack offers something behind it. Never with the
+    /// kit or `--classic`.
+    more_patched: bool,
+    /// The patched main and statistics boards (MORE for OPTIONS).
+    main_more: Board,
+    stats_more: Board,
     /// Where a drawn MORE badge stands when the art could not be patched.
     more_badge: Option<Rect>,
+    /// The classic MORE page: the main board with its buttons relettered.
+    more_page: MorePage,
     /// Registration: typed name and highlighted list entry.
     name: String,
     picked: Option<usize>,
@@ -333,6 +339,13 @@ pub struct Menu {
 /// and texts stay the game's.
 pub static MENU_ART: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// Missions and the Hardcore Hunt entry offered by force (`--demo-missions`,
+/// `--demo-hardcore`): for screenshots of the classic MORE page.
+pub static DEMO_OFFERS: [std::sync::atomic::AtomicBool; 2] = [
+    std::sync::atomic::AtomicBool::new(false),
+    std::sync::atomic::AtomicBool::new(false),
+];
+
 /// Survival offered in the menus (`--offer-survival`: the launcher's
 /// switch). The instance's `survival` rule and a game built from the
 /// mobile APK offer it too; otherwise the menus never show it.
@@ -374,7 +387,7 @@ impl Menu {
         self.screen = match screen {
             "main" => Screen::Main,
             "more" => {
-                self.more = self.kit.is_some() || self.options_is_more;
+                self.more = self.kit.is_some() || self.offer().options_is_more;
                 Screen::Main
             }
             "stats" => {

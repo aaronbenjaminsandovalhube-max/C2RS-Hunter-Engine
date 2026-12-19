@@ -90,20 +90,45 @@ impl Menu {
         let patched = (!settings_only
             && !crate::classic::on()
             && !(art == dir && wants_phone_menus(&dir, phone_menus)))
-        .then(|| super::patch::prepare(&art))
+        .then(|| patch::prepare(&art))
         .flatten();
         let mut board = |base: &str, on: &str, map: &str, over: Option<(&[u8], &[u8])>| {
             Board::load(&mut hud, gpu, &art, base, on, map, over)
         };
-        let (main_art, stats_art) = match &patched {
-            Some(patch::Prepared::Patched(a)) => (
-                Some((&a.idle[..], &a.hover[..])),
-                Some((&a.stats[..], &a.hover[..])),
-            ),
-            _ => (None, None),
-        };
-        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", main_art);
-        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", stats_art);
+        // The vanilla board always; the patched one (MORE for OPTIONS) and
+        // the MORE page beside it, chosen by what the pack offers.
+        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let (mut main_more, mut stats_more) = (Board::default(), Board::default());
+        let mut more_badge = None;
+        let mut more_page = MorePage::default();
+        if let Some(p) = &patched {
+            match &p.main {
+                patch::Prepared::Patched(a) => {
+                    main_more = board(
+                        "MENUM.TGA",
+                        "MENUM_ON.TGA",
+                        "MAIN_MAP.RAW",
+                        Some((&a.idle, &a.hover)),
+                    );
+                    stats_more = board(
+                        "MENUS.TGA",
+                        "MENUM_ON.TGA",
+                        "MAIN_MAP.RAW",
+                        Some((&a.stats, &a.hover)),
+                    );
+                }
+                patch::Prepared::Badge(r) => more_badge = Some(*r),
+            }
+            let pg = &p.page;
+            more_page.board = board(
+                "MENUM.TGA",
+                "MENUM_ON.TGA",
+                "MAIN_MAP.RAW",
+                Some((&pg.idle, &pg.hover)),
+            );
+            more_page.badges = pg.badges.clone();
+        }
         let quit_board = board("MENUQ.TGA", "MENUQ_ON.TGA", "MQ_MAP.RAW", None);
         let reg = board("MENUR.TGA", "MENUR_ON.TGA", "MR_MAP.RAW", None);
         let waiver = board("MENUL.TGA", "MENUL_ON.TGA", "ML_MAP.RAW", None);
@@ -111,6 +136,15 @@ impl Menu {
         let setup = board("MENU2.TGA", "MENU2_ON.TGA", "M2_MAP.RAW", None);
         let options = board("OPT_OFF.TGA", "OPT_ON.TGA", "OPT_MAP.RAW", None);
         let credits = board("CREDITS.TGA", "", "", None);
+        if let Some(p) = &patched {
+            for l in &p.page.labels {
+                let mut add = |rgba: &[u8]| {
+                    hud.add_image_filtered(gpu, l.rect.2 as u32, l.rect.3 as u32, rgba, true)
+                };
+                let (idle, hover) = (add(&l.idle), add(&l.hover));
+                more_page.labels.push((l.region, l.rect, idle, hover));
+            }
+        }
         // A game built from the player's APK keeps the phone's interface
         // art and has no PC frames: its menus are drawn as the phone's,
         // also when `--menu-art` names a folder without frames (the APK's
@@ -265,11 +299,11 @@ impl Menu {
             stats: false,
             more: false,
             more_board,
-            options_is_more: kit_none && patched.is_some(),
-            more_badge: match patched {
-                Some(patch::Prepared::Badge(r)) if kit_none => Some(r),
-                _ => None,
-            },
+            more_patched: kit_none && patched.is_some(),
+            main_more,
+            stats_more,
+            more_badge,
+            more_page,
             classic_survival: lists.classic_survival,
             survival_offered,
             survival_pick: false,

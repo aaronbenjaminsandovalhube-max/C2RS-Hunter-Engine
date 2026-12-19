@@ -73,6 +73,8 @@ play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus 
        mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
        (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
        --offer-survival shows survival in the menus (always shown for a game built from an APK);
+       --demo-missions and --demo-hardcore make the menus offer Missions or the Hardcore Hunt entry
+       (screenshots of the classic MORE page);
        --survival-waves FILE the instance's waves file, for scripted Modded and Hardcore survival;
        --accept-overlay ID uses the folder given as --mods ID=FOLDER for the recipe's pinned overlay
        ID although its files differ (also recipe verify, build and preview);
@@ -1027,6 +1029,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             // --offer-survival: survival in the menus (the launcher's switch).
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
+            }
+            // --demo-missions / --demo-hardcore: screenshots of the MORE page
+            // as a pack with missions or the hardcore entry would show it.
+            for (flag, which) in [("demo-missions", 0), ("demo-hardcore", 1)] {
+                if o.has(flag) {
+                    menu::DEMO_OFFERS[which].store(true, std::sync::atomic::Ordering::Relaxed);
+                }
             }
             // --offer-multiplayer / --no-multiplayer: multiplayer on the main menu.
             if o.has("no-multiplayer") {

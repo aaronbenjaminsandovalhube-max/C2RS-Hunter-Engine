@@ -1,15 +1,20 @@
-//! The classic main board's OPTIONS button, turned into MORE in memory.
+//! The classic main board's button lettering, changed in memory: OPTIONS
+//! becomes MORE on the main board, and the MORE page is the same board with
+//! its five buttons relettered (OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS,
+//! GO BACK; [`PAGE_TEXT`]).
 //!
 //! The board is baked art (`MENUM`, `MENUM_ON`, `MENUS`, 800x600) with a hit
-//! map (`MAIN_MAP.RAW`, region 2 = options), so the lettering cannot be
-//! changed by drawing a label. The wording is erased by vertical
+//! map (`MAIN_MAP.RAW`, regions 1 to 5 = hunt, options, trophy, credits,
+//! quit), so the lettering cannot be changed by drawing a label. The wording is erased by vertical
 //! margin-strip mirror-tiling (a clean strip beside the text is mirrored
 //! across it, so bevels, shading and grain continue; no blur, which would
 //! smear the bright letters into a cloud) and "MORE" is stamped in the
 //! button's own idle and hover colours with a vendored display face (Cinzel,
 //! SIL OFL 1.1: `assets/fonts/Cinzel-OFL.txt`). Nothing is written to the
 //! game folder. When the art does not look like a button this can read (see
-//! [`plan`]), the art stays and a drawn badge stands in ([`Prepared::Badge`]).
+//! [`plan`]), the art stays and a drawn badge stands in ([`Prepared::Badge`],
+//! [`Page::badges`]). The page's wording is returned as transparent sprites
+//! over the erased art, so a slot the pack does not offer simply stays blank.
 
 use super::*;
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont, VariableFont};
@@ -35,12 +40,50 @@ const MIN_STRIP: usize = 6;
 const MAX_STRIP: usize = 64;
 /// Smallest fill of its bounding box that a button may have.
 const MIN_FILL: f32 = 0.85;
+/// Space kept between new wording and the plate's right border.
+const FIT_MARGIN: usize = 14;
 
 /// The three 800x600 RGBA8 pictures of the board that show the button.
 pub(super) struct Art {
     pub idle: Vec<u8>,
     pub hover: Vec<u8>,
     pub stats: Vec<u8>,
+}
+
+/// The MORE page's wording, top to bottom: the main board's regions 1 to 5.
+pub(super) const PAGE_TEXT: [&str; 5] = [
+    "OPTIONS",
+    "SURVIVAL",
+    "HARDCORE HUNT",
+    "MISSIONS",
+    "GO BACK",
+];
+
+/// Everything [`prepare`] makes from the board's art.
+pub(super) struct Patch {
+    /// The main board: OPTIONS lettered MORE.
+    pub main: Prepared,
+    pub page: Page,
+}
+
+/// One MORE page button's lettering: RGBA sprites (straight alpha) the size
+/// of the region's box, in the idle and the hover colour.
+pub(super) struct PageLabel {
+    pub region: u8,
+    pub rect: Rect,
+    pub idle: Vec<u8>,
+    pub hover: Vec<u8>,
+}
+
+/// The MORE page: the board with every button's wording erased, and the
+/// wording of each as a sprite. A button whose art cannot be read keeps its
+/// wording and is listed in `badges` (region and box) to be covered by a
+/// drawn badge.
+pub(super) struct Page {
+    pub idle: Vec<u8>,
+    pub hover: Vec<u8>,
+    pub labels: Vec<PageLabel>,
+    pub badges: Vec<(u8, Rect)>,
 }
 
 /// What loading the board's art for the MORE button came to.
@@ -98,13 +141,16 @@ struct Plan {
     strip: Strip,
     /// The button has a medallion left of its wording, which stays left-aligned.
     medallion: bool,
+    /// The room inside the plate border, left and right.
+    lo: usize,
+    hi: usize,
     idle_fg: [u8; 3],
     hover_fg: [u8; 3],
 }
 
-/// Reads the board's art from `dir` and applies the MORE patch; `None`
-/// when the board is missing or not the 800x600 one (left untouched).
-pub(super) fn prepare(dir: &Path) -> Option<Prepared> {
+/// Reads the board's art from `dir` and makes the MORE button and page;
+/// `None` when the board is missing or not the 800x600 one (left untouched).
+pub(super) fn prepare(dir: &Path) -> Option<Patch> {
     let rgba = |name: &str| {
         let t = board::read_tga(dir, name).filter(|t| t.width == W && t.height == H)?;
         Some(c2_core::color::image_to_rgba8(&t.pixels, false))
@@ -117,10 +163,12 @@ pub(super) fn prepare(dir: &Path) -> Option<Prepared> {
         hover: rgba("MENUM_ON.TGA")?,
         stats: rgba("MENUS.TGA")?,
     };
-    match replace_options(&mut art, &hit) {
-        Some(()) => Some(Prepared::Patched(art)),
-        None => Some(Prepared::Badge(button_box(&hit)?.0.rect())),
-    }
+    let page = build_page(&art.idle, &art.hover, &hit)?;
+    let main = match replace_options(&mut art, &hit) {
+        Some(()) => Prepared::Patched(art),
+        None => Prepared::Badge(button_box(&hit, REGION)?.0.rect()),
+    };
+    Some(Patch { main, page })
 }
 
 /// Replaces the OPTIONS wording on all three pictures with MORE. `None`
@@ -130,11 +178,9 @@ pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
     if art.idle.len() != full || art.hover.len() != full || art.stats.len() != full {
         return None;
     }
-    let plan = plan(&art.idle, &art.hover, hit)?;
-    let mut font = FontRef::try_from_slice(FONT).ok()?;
-    // The buttons' lettering is heavy; the face is variable (400..900).
-    font.set_variation(b"wght", WEIGHT);
-    let cov = lettering(&font, &plan)?;
+    let plan = plan(&art.idle, &art.hover, hit, REGION)?;
+    let font = font()?;
+    let cov = lettering(&font, &plan, "MORE")?;
     let (mut idle, mut hover, mut stats) = (art.idle.clone(), art.hover.clone(), art.stats.clone());
     for img in [&mut idle, &mut hover, &mut stats] {
         erase(img, plan.erase, plan.strip);
@@ -146,13 +192,57 @@ pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
     Some(())
 }
 
-/// The options region's pixel box and how much of it the region fills.
-fn button_box(hit: &[u8]) -> Option<(Bx, f32)> {
+/// The buttons' lettering face: heavy (the face is variable, 400..900).
+fn font() -> Option<FontRef<'static>> {
+    let mut font = FontRef::try_from_slice(FONT).ok()?;
+    font.set_variation(b"wght", WEIGHT);
+    Some(font)
+}
+
+/// The MORE page from the main board's idle and hover art: every button
+/// (regions 1 to 5) erased and its [`PAGE_TEXT`] made as sprites. `None`
+/// only for art of the wrong size.
+fn build_page(idle: &[u8], hover: &[u8], hit: &[u8]) -> Option<Page> {
+    if idle.len() != W * H * 4 || hover.len() != W * H * 4 {
+        return None;
+    }
+    let font = font()?;
+    let mut page = Page {
+        idle: idle.to_vec(),
+        hover: hover.to_vec(),
+        labels: Vec::new(),
+        badges: Vec::new(),
+    };
+    for (i, text) in PAGE_TEXT.iter().enumerate() {
+        let region = i as u8 + 1;
+        // Measured on the original art; the buttons do not overlap.
+        let read =
+            plan(idle, hover, hit, region).and_then(|p| Some((lettering(&font, &p, text)?, p)));
+        let Some((cov, p)) = read else {
+            if let Some((b, _)) = button_box(hit, region) {
+                page.badges.push((region, b.rect()));
+            }
+            continue;
+        };
+        erase(&mut page.idle, p.erase, p.strip);
+        erase(&mut page.hover, p.erase, p.strip);
+        page.labels.push(PageLabel {
+            region,
+            rect: cov.bx.rect(),
+            idle: sprite(&cov, p.idle_fg, false),
+            hover: sprite(&cov, p.hover_fg, true),
+        });
+    }
+    Some(page)
+}
+
+/// Region `region`'s pixel box and how much of it the region fills.
+fn button_box(hit: &[u8], region: u8) -> Option<(Bx, f32)> {
     if hit.len() != W / 2 * (H / 2) {
         return None;
     }
     let (mut x0, mut y0, mut x1, mut y1, mut n) = (usize::MAX, usize::MAX, 0, 0, 0usize);
-    for (i, _) in hit.iter().enumerate().filter(|(_, &r)| r == REGION) {
+    for (i, _) in hit.iter().enumerate().filter(|(_, &r)| r == region) {
         let (x, y) = (i % (W / 2), i / (W / 2));
         (x0, y0, x1, y1, n) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y), n + 1);
     }
@@ -214,8 +304,8 @@ fn ink(img: &[u8], wording: &[&(usize, usize, i32)], text: Bx) -> [u8; 3] {
 
 /// Measures the button; `None` when it is not a lettered, rectangular plate
 /// with a clean strip (or clean rows) to mirror.
-fn plan(idle: &[u8], hover: &[u8], hit: &[u8]) -> Option<Plan> {
-    let (button, fill) = button_box(hit)?;
+fn plan(idle: &[u8], hover: &[u8], hit: &[u8], region: u8) -> Option<Plan> {
+    let (button, fill) = button_box(hit, region)?;
     if fill < MIN_FILL {
         return None;
     }
@@ -223,7 +313,7 @@ fn plan(idle: &[u8], hover: &[u8], hit: &[u8]) -> Option<Plan> {
     let mut lit = Vec::new();
     for y in button.y0..=button.y1 {
         for x in button.x0..=button.x1 {
-            if hit[(y / 2) * (W / 2) + x / 2] != REGION {
+            if hit[(y / 2) * (W / 2) + x / 2] != region {
                 continue;
             }
             let (a, b) = (px(idle, x, y), px(hover, x, y));
@@ -303,6 +393,8 @@ fn plan(idle: &[u8], hover: &[u8], hit: &[u8]) -> Option<Plan> {
         text,
         strip,
         medallion,
+        lo,
+        hi,
         idle_fg,
         hover_fg,
     })
@@ -355,9 +447,10 @@ struct Coverage {
     data: Vec<f32>,
 }
 
-/// "MORE" in the face, as tall as the old wording's capitals, aligned as
-/// they were (left beside a medallion, else centred).
-fn lettering(font: &FontRef, plan: &Plan) -> Option<Coverage> {
+/// `text` in the face, as tall as the old wording's capitals, aligned as
+/// they were (left beside a medallion, else centred), and condensed in size
+/// to fit the room inside the plate border when it is longer.
+fn lettering(font: &FontRef, plan: &Plan, text: &str) -> Option<Coverage> {
     let cap = |size: f32| {
         let g = font
             .glyph_id('M')
@@ -365,12 +458,18 @@ fn lettering(font: &FontRef, plan: &Plan) -> Option<Coverage> {
         font.outline_glyph(g).map(|o| o.px_bounds().height())
     };
     let mut size = plan.text.h() as f32 * 100.0 / cap(100.0)?.max(1.0);
-    // Within the button's room (inside the border), shrinking when wider.
-    let room = (plan.button.w() - 2 * (plan.button.h() / 8).max(4)) as f32;
+    let left = if plan.medallion {
+        plan.text.x0
+    } else {
+        plan.lo
+    };
+    let hi = plan.hi.saturating_sub(FIT_MARGIN).max(left + 1);
+    let room = (hi - left) as f32;
+    let n = text.chars().count().saturating_sub(1) as f32;
     let width = |size: f32| {
         let sf = font.as_scaled(PxScale::from(size));
-        let adv: f32 = "MORE".chars().map(|c| sf.h_advance(font.glyph_id(c))).sum();
-        adv + size * 0.08 * 3.0
+        let adv: f32 = text.chars().map(|c| sf.h_advance(font.glyph_id(c))).sum();
+        adv + size * 0.08 * n
     };
     if width(size) > room {
         size *= room / width(size);
@@ -381,13 +480,14 @@ fn lettering(font: &FontRef, plan: &Plan) -> Option<Coverage> {
     let x0 = if plan.medallion {
         plan.text.x0 as f32
     } else {
-        (plan.text.x0 + plan.text.x1) as f32 / 2.0 - w / 2.0
+        let c = (plan.text.x0 + plan.text.x1) as f32 / 2.0 - w / 2.0;
+        c.clamp(plan.lo as f32, (hi as f32 - w).max(plan.lo as f32))
     };
     let baseline = (plan.text.y0 + plan.text.y1) as f32 / 2.0 + cap(size)? / 2.0;
     let bx = plan.button;
     let mut data = vec![0.0f32; bx.w() * bx.h()];
     let mut pen = x0;
-    for c in "MORE".chars() {
+    for c in text.chars() {
         let id = font.glyph_id(c);
         if let Some(o) = font.outline_glyph(id.with_scale_and_position(scale, point(pen, baseline)))
         {
@@ -407,25 +507,47 @@ fn lettering(font: &FontRef, plan: &Plan) -> Option<Coverage> {
     Some(Coverage { bx, data })
 }
 
+/// The lettering's alpha at (`x`, `y`) of its box; with `bloom`, under a
+/// soft halo.
+fn alpha(cov: &Coverage, x: usize, y: usize, bloom: bool) -> f32 {
+    let (w, h) = (cov.bx.w(), cov.bx.h());
+    let t = cov.data[y * w + x];
+    if !bloom {
+        return t;
+    }
+    let mut s = 0.0;
+    for dy in -2i32..=2 {
+        for dx in -2i32..=2 {
+            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+            if (0..w as i32).contains(&nx) && (0..h as i32).contains(&ny) {
+                s += cov.data[ny as usize * w + nx as usize];
+            }
+        }
+    }
+    t.max((s / 25.0 * 1.6).min(1.0) * 0.55)
+}
+
+/// The lettering as straight-alpha RGBA the size of its box.
+fn sprite(cov: &Coverage, fg: [u8; 3], bloom: bool) -> Vec<u8> {
+    let (w, h) = (cov.bx.w(), cov.bx.h());
+    let mut out = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let a = alpha(cov, x, y, bloom);
+            let o = (y * w + x) * 4;
+            out[o..o + 3].copy_from_slice(&fg);
+            out[o + 3] = (a * 255.0).round() as u8;
+        }
+    }
+    out
+}
+
 /// Composites the lettering in `fg`; with `bloom`, under a soft halo.
 fn stamp(img: &mut [u8], cov: &Coverage, fg: [u8; 3], bloom: bool) {
     let (w, h) = (cov.bx.w(), cov.bx.h());
-    let halo = |x: usize, y: usize| -> f32 {
-        let mut s = 0.0;
-        for dy in -2i32..=2 {
-            for dx in -2i32..=2 {
-                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                if (0..w as i32).contains(&nx) && (0..h as i32).contains(&ny) {
-                    s += cov.data[ny as usize * w + nx as usize];
-                }
-            }
-        }
-        (s / 25.0 * 1.6).min(1.0) * 0.55
-    };
     for y in 0..h {
         for x in 0..w {
-            let t = cov.data[y * w + x];
-            let a = if bloom { t.max(halo(x, y)) } else { t };
+            let a = alpha(cov, x, y, bloom);
             if a <= 0.0 {
                 continue;
             }

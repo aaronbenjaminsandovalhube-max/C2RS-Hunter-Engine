@@ -11587,3 +11587,22 @@ build never disagree.
 
 Consequences: the check repeats the cook's work up to the plan (the launcher runs it once per pack), so a build with
 skipped missions asks only after that time.
+
+## 2026-12-19 - Map-based pre-hunt mission checks
+
+Decision: the mission validator reads the built game's maps (`c2_mods::mission_map`, loaded by
+`Names::load_maps` for the areas missions use) and warns when an entry or exit is on water (the map file's `WATER`
+cell flag, as the overview reads it) or on ground too steep to stand on, and when a kill names an animal the area's
+spawn tables never place. Steep is a height step of 4 or more (`STEEP_STEP`) to a neighbouring cell: 4 steps of
+`H_SCALE` 64 equal one 256-unit cell, 45 degrees, where the player's slide starts. Spawn tables exist only in the
+dialect `_RES.TXT`; the original's animals are placed by the pick, so that check is skipped there, and an animal with
+no tables of its own counts as placed. Tables are read for every time of day with every menu slot picked, so a
+condition on the pick never causes a false warning.
+
+Left out: ammunition against the kill count. The game's data states no ammunition total per weapon (a weapon has a
+magazine size only), so any figure would be a guess.
+
+Missing maps: the checks run only when `Names::maps` holds the area; a game or area without a readable map is not
+checked, with no warning. The recipe editor's names (from the balance lists) carry no maps, so the editor does not
+show these warnings; `c2-pc` shows them when it builds a recipe.
+

@@ -1419,6 +1419,13 @@ kills = [
   never causes a skip. The launcher shows the same list before the 3DS build
   starts (each mission, its area and why), with Build without them and Cancel;
   when nothing is skipped the build starts as usual.
+- Pre-hunt checks (warnings when the recipe is validated against a built
+  game): an entry or exit point on water, or on ground steeper than a
+  character can stand on (a height step of 4 or more to a neighbouring cell),
+  and a kill of an animal the area's spawn tables never place (games with the
+  spawn-table dialect only). They name the mission and the point or kill, and
+  are not made when the game's map data is not at hand. Ammunition against the
+  kill count is not checked: the data has no ammunition total.
 - `[[settings.world.areas]]` (`area`, `fixed_start = "<start id>"`,
   `fixed_exit = true`) records where hunts on a course-style map should begin
   and end. It is saved and built into `_WORLD.TXT`; multiplayer reads it, and

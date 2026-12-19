@@ -177,6 +177,7 @@ pub fn warning(skips: &[Skip]) -> String {
     for k in skips {
         s += &format!("  - {} ({}): {}\n", k.title, k.id, k.reason);
     }
+    s += "The build continues without them; they do not appear in the 3DS Missions list.\n";
     s
 }
 
@@ -223,8 +224,8 @@ mod tests {
     #[test]
     fn a_kill_count_above_the_plans_limit_skips() {
         let m = mission(vec![kill("moa", 6)]);
-        let e = fit(&m, &plan_of(true, vec![(0, 9), (1, 5)]), &species()).unwrap_err();
-        assert!(e.contains("carries 5"), "{e}");
+        let e = fit(&m, &plan_of(true, vec![(0, 9), (1, 5)]), &species());
+        assert!(e.as_ref().is_err_and(|e| e.contains("carries 5")), "{e:?}");
     }
 
     #[test]
@@ -248,9 +249,13 @@ mod tests {
             title: "Big".into(),
             reason: "x".into(),
         };
-        let f = filtered(&w, &[skip.clone()]);
+        let f = filtered(&w, std::slice::from_ref(&skip));
         assert!(f.mission("big").is_none());
-        assert_eq!(f.mission("next").unwrap().1.requires, vec!["other"]);
-        assert!(warning(&[skip]).contains("Big (BIG): x"));
+        assert_eq!(
+            f.mission("next").map(|m| m.1.requires.clone()),
+            Some(vec!["other".to_string()])
+        );
+        let text = warning(&[skip]);
+        assert!(text.contains("Big (BIG): x") && text.contains("The build continues"));
     }
 }

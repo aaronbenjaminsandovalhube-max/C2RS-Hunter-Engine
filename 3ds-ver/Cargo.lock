@@ -92,7 +92,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "c2-3ds"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "c2-cook"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "c2-core",
@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "c2-core"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "c2-formats",
  "c2-net",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "c2-formats"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "libm",
  "thiserror",
@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "c2-mods"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "c2-formats",
  "c2-net",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "c2-net"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "curve25519-dalek",
  "sha2 0.11.3",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "c2-vfs"
-version = "0.11.0"
+version = "1.0.0"
 dependencies = [
  "c2-formats",
  "thiserror",

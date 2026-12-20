@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build (never a branch)
-        required: true
+        description: Existing release tag to build. Empty builds this branch as a dry run (attach must then be false)
+        required: false
         type: string
+        default: ''
       attach:
-        description: Attach to the existing release after reviewing validation
+        description: Attach to the tag's release after reviewing validation (requires a tag)
         type: boolean
         default: false
 permissions:
@@ -20,7 +21,19 @@ env:
   # watches newer stable Rust.
   RELEASE_RUST: "1.100.1"
 jobs:
+  check-inputs:
+    # Fails before the approval gate below when an attach run has no tag.
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+      ATTACH: ${{ inputs.attach }}
+    steps:
+      - name: Attach needs a tag
+        run: '[[ "$ATTACH" != "true" || -n "$TAG" ]] || { echo "::error::attach needs an existing release tag"; exit 1; }'
   bundle:
+    needs: check-inputs
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: ${{ env.RELEASE_RUST }}
@@ -60,11 +73,12 @@ jobs:
     # The Android app (the launcher and the game, no game data), signed with the
     # release key from repository secrets. Updates install over an older app
     # only when signed by the same key (docs/RELEASING.md, "Android app").
+    needs: check-inputs
     runs-on: ubuntu-22.04
-    # Only this workflow (release published, or a manual run for an existing
-    # tag) can reach the signing secrets: it has no pull_request trigger. Keep
-    # the secrets in a GitHub Environment named android-release with required
-    # reviewers, so a manual run from another branch needs approval too.
+    # Only this workflow (release published, or a manual run) can reach the
+    # signing secrets: it has no pull_request trigger. Keep the secrets in a
+    # GitHub Environment named android-release with required reviewers, so a
+    # manual run from another branch, including a dry run, needs approval too.
     environment: android-release
     permissions:
       contents: read
@@ -73,16 +87,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: ${{ env.RELEASE_RUST }}
           targets: aarch64-linux-android
       - name: Version
+        env:
+          # A release or an attach run must match its tag. A dry run has no
+          # tag, so it only records the version.
+          STRICT: ${{ github.event_name == 'release' || inputs.attach }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' android-ver/Cargo.toml | head -1)
-          [[ "$RELEASE_TAG" == "v$version" ]] || { echo "::error::tag $RELEASE_TAG is not v$version"; exit 1; }
+          if [[ "$STRICT" == "true" ]]; then
+            [[ "$RELEASE_TAG" == "v$version" ]] || { echo "::error::tag $RELEASE_TAG is not v$version"; exit 1; }
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build and sign the APK
         env:

@@ -136,6 +136,8 @@ pub struct AreaView {
     /// The platform and backend allow RT MODE (`crate::rt::backend_ok`),
     /// whether or not the setting is on.
     pub rt_ok: bool,
+    /// RT MODE's shadow maps, made on first use (`draw_shadow_maps`).
+    rt_shadows: Option<crate::render::shadow_map::ShadowMap>,
     /// Water reflections (`settings::PcSettings::modern_reflections`).
     pub modern_reflections: bool,
     /// Sun through fog (`settings::PcSettings::modern_fog_glow`).
@@ -439,6 +441,7 @@ impl AreaView {
             modern_sky_glow: false,
             rt_sky: false,
             rt_ok: false,
+            rt_shadows: None,
             modern_reflections: false,
             modern_fog_glow: false,
             original_underwater_fog: false,
@@ -632,6 +635,7 @@ impl Scene for AreaView {
 
     fn prepare(&mut self, gpu: &Gpu, screen: (u32, u32)) {
         self.draw_reflection(gpu, screen, &mut |_, _, _, _, _| {});
+        self.draw_shadow_maps(gpu, &mut |_, _, _, _, _| {});
     }
 
     fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {

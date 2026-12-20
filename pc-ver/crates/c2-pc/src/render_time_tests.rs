@@ -220,7 +220,7 @@ fn flashlight_and_manual_night_vision_change_actual_pixels() -> anyhow::Result<(
                 ..Default::default()
             });
             pass.set_pipeline(&pipe);
-            pass.set_bind_group(0, &globals.group, &[]);
+            pass.set_bind_group(0, globals.group(), &[]);
             pass.draw(0..6, 0..1);
         }
         gpu.queue.submit([encoder.finish()]);

@@ -441,6 +441,7 @@ impl Scene for HuntView {
         if !self.settings_open() {
             self.look_view(gpu);
             self.draw_mirror(gpu, screen);
+            self.draw_shadows(gpu);
         }
     }
 

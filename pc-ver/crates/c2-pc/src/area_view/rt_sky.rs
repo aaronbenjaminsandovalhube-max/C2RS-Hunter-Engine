@@ -3,6 +3,7 @@
 
 use super::AreaView;
 use crate::camera::projection;
+use crate::render::shadow_map::Light;
 use crate::render::RtFrame;
 use glam::{Vec3, Vec4};
 
@@ -17,7 +18,34 @@ const EDGE_FADE: f32 = 0.5;
 /// at or below the horizon, so none at night (docs/DECISIONS.md, RT MODE 4).
 const RISE: f32 = 0.12;
 
+/// How dark a full shadow is under the sun, and under the moon (faint).
+const SUN_SHADOW: f32 = 0.5;
+const MOON_SHADOW: f32 = 0.16;
+
+/// A body's shadows come in over its height (`dir.y`) from here to there;
+/// low light would stretch them across the map.
+const SHADOW_RISE: (f32, f32) = (0.03, 0.25);
+
 impl AreaView {
+    /// What lights the shadow maps: the sun by day, the moon (faintly) by
+    /// night, whichever is higher; none below the horizon, or under water
+    /// (docs/DECISIONS.md, RT MODE 2 and 4).
+    pub(crate) fn rt_light(&self) -> Option<Light> {
+        let c = self.rt_arc().filter(|_| self.underwater_fog.is_none())?;
+        let (sun, moon) = (c.sun_dir(), c.moon_dir());
+        let (dir, top) = if sun[1] >= moon[1] {
+            (sun, SUN_SHADOW)
+        } else {
+            (moon, MOON_SHADOW)
+        };
+        let rise = ((dir[1] - SHADOW_RISE.0) / (SHADOW_RISE.1 - SHADOW_RISE.0)).clamp(0.0, 1.0);
+        let strength = top * rise * rise * (3.0 - 2.0 * rise);
+        (strength > 0.004).then(|| Light {
+            to_light: Vec3::from(dir).normalize_or_zero(),
+            strength,
+        })
+    }
+
     /// What the composite needs this frame: `None` without RT MODE's sky.
     pub(crate) fn rt_frame(&self, aspect: f32) -> Option<RtFrame> {
         let cycle = self.rt_arc()?;

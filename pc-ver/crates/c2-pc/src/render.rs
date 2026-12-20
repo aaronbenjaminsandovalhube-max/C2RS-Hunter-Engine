@@ -142,8 +142,16 @@ pub struct Globals {
     buf: wgpu::Buffer,
     /// `FogZones` in `fog_zones.wgsl`.
     zones: wgpu::Buffer,
+    /// The fog zone map's view, kept to rebuild the groups.
+    cells: wgpu::TextureView,
     pub layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
+    /// Bound for the frame, with no shadow maps (`shadow_map::Off`).
+    group: wgpu::BindGroup,
+    /// With RT MODE's shadow maps (`Globals::attach_shadow`).
+    live: Option<wgpu::BindGroup>,
+    /// A shadow pass is being drawn: it binds `group`, as the maps it
+    /// fills cannot be sampled at the same time.
+    casting: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl Globals {
@@ -183,11 +191,44 @@ impl Globals {
                     uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                     data_entry(1, DataKind::Uint, wgpu::ShaderStages::VERTEX_FRAGMENT),
                     uniform_entry(2, wgpu::ShaderStages::VERTEX_FRAGMENT),
+                    uniform_entry(3, wgpu::ShaderStages::FRAGMENT),
+                    shadow_map::map_entry(4),
+                    shadow_map::sampler_entry(5),
                 ],
             });
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let off = shadow_map::Off::new(gpu);
+        let group = Self::make_group(
+            gpu,
+            &layout,
+            [&buf, &zones],
+            &cells,
+            [&off.params],
+            &off.view,
+            &off.sampler,
+        );
+        Self {
+            buf,
+            zones,
+            cells,
+            layout,
+            group,
+            live: None,
+            casting: Default::default(),
+        }
+    }
+
+    fn make_group(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        [buf, zones]: [&wgpu::Buffer; 2],
+        cells: &wgpu::TextureView,
+        [shadow]: [&wgpu::Buffer; 1],
+        map: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+    ) -> wgpu::BindGroup {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globals"),
-            layout: &layout,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -195,19 +236,34 @@ impl Globals {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&cells),
+                    resource: wgpu::BindingResource::TextureView(cells),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: zones.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: shadow.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(map),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
             ],
-        });
-        Self {
-            buf,
-            zones,
-            layout,
-            group,
+        })
+    }
+
+    /// The group a pass binds at 0: the frame's, with RT MODE's shadow maps
+    /// once attached, but not while they are being drawn.
+    pub fn group(&self) -> &wgpu::BindGroup {
+        match &self.live {
+            Some(live) if !self.casting.get() => live,
+            _ => &self.group,
         }
     }
 
@@ -1008,7 +1064,7 @@ impl ModelRenderer {
             at += bytes.len();
         }
         drop(dst);
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.textures, &[]);
         pass.set_vertex_buffer(1, self.instances.slice(..));
         if let (Some(o), false) = (&self.outline, outlined.is_empty()) {
@@ -1052,6 +1108,10 @@ mod time_tests;
 mod rt_tests;
 
 #[cfg(test)]
+#[path = "render_shadow_map_tests.rs"]
+mod shadow_map_tests;
+
+#[cfg(test)]
 #[path = "render_depth_probe_tests.rs"]
 mod depth_probe_tests;
 
@@ -1079,6 +1139,7 @@ mod streaks;
 pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
 pub mod rt_composite;
+pub mod shadow_map;
 pub use rt_composite::RtFrame;
 
 // ---------------------------------------------------------------- particles
@@ -1158,7 +1219,7 @@ impl DiscRenderer {
         gpu.queue
             .write_buffer(&self.buf, 0, bytemuck::cast_slice(discs));
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_vertex_buffer(0, self.buf.slice(..));
         pass.draw(0..6, 0..discs.len() as u32);
     }

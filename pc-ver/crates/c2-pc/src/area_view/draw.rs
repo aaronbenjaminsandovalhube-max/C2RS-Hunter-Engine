@@ -35,6 +35,8 @@ struct Shot {
     mirror: Option<(f32, (u32, u32))>,
     /// Draw the water (not into its own mirror).
     water: bool,
+    /// A shadow map's pass: no sky, no water.
+    caster: bool,
 }
 
 impl AreaView {
@@ -90,6 +92,7 @@ impl AreaView {
             eye: self.cam.pos,
             mirror: self.mirror.take(),
             water: true,
+            caster: false,
         };
         self.draw_shot(gpu, pass, &shot, extra);
     }
@@ -136,6 +139,7 @@ impl AreaView {
             eye: reflection::mirrored_eye(self.cam.pos, level),
             mirror: None,
             water: false,
+            caster: false,
         };
         let (color, depth) = self.terrain.reflection.target(gpu, screen);
         let [r, g, b] = self.clear_color();
@@ -169,6 +173,40 @@ impl AreaView {
         }
         gpu.queue.submit([enc.finish()]);
         self.mirror = Some((level, screen));
+    }
+
+    /// RT MODE's shadow maps (`render::shadow_map`): before the frame's
+    /// pass, the area drawn from the sun's or the moon's side into each
+    /// cascade; `extra` draws what else casts. They are turned off for the
+    /// frame when no body is high enough to cast.
+    pub fn draw_shadow_maps(&mut self, gpu: &Gpu, extra: &mut ExtraDraw<'_>) {
+        if self.rt_arc().is_none() || self.capture.is_some_and(|(_, sky_only)| sky_only) {
+            return;
+        }
+        let light = self.rt_light();
+        let map = match self.rt_shadows.take() {
+            Some(m) => m,
+            None => crate::render::shadow_map::ShadowMap::new(gpu, &mut self.globals),
+        };
+        match light {
+            Some(light) => {
+                let eye = self.cam.pos;
+                let camera = (eye, self.cam.forward(), self.radius as f32 * CELL);
+                map.light(gpu, light, camera, &mut |gpu, pass, view, proj| {
+                    let shot = Shot {
+                        view,
+                        proj,
+                        eye,
+                        mirror: None,
+                        water: false,
+                        caster: true,
+                    };
+                    self.draw_shot(gpu, pass, &shot, extra);
+                });
+            }
+            None => map.off(gpu),
+        }
+        self.rt_shadows = Some(map);
     }
 
     /// The day cycle, when RT MODE's sky is on and the sun and moon follow
@@ -309,8 +347,10 @@ impl AreaView {
                 underwater_reach: self.underwater_reach(),
             },
         );
-        self.sky
-            .draw(gpu, pass, &self.globals, view, self.sky_bodies());
+        if !shot.caster {
+            self.sky
+                .draw(gpu, pass, &self.globals, view, self.sky_bodies());
+        }
 
         if self.capture.is_some_and(|(_, sky_only)| sky_only) {
             return;

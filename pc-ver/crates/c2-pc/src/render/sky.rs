@@ -113,7 +113,7 @@ impl SkyRenderer {
         view: Mat4,
         bodies: super::SkyBodies,
     ) {
-        pass.set_bind_group(0, &globals.group, &[]);
+        pass.set_bind_group(0, globals.group(), &[]);
         pass.set_bind_group(1, &self.group, &[]);
         pass.set_pipeline(&self.sky);
         pass.draw(0..6, 0..1);

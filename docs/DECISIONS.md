@@ -11685,3 +11685,28 @@ change to that path is the depth texture's extra sampling usage.
   (`render_rt_tests.rs`).
 - `c2-pc area ... --rt-sky` runs an area through the same path (dynamic time at its time of day) for `--shot`
   and `--bench`; `c2-regress` still uses default settings, so it covers the off path only.
+
+## 2026-12-20 - RT MODE phase 6: cascaded shadow maps
+
+With RT MODE's sky on (`AreaView::rt_sky`, dynamic time), `AreaView::draw_shadow_maps` draws the area from the light's
+side into three orthographic depth maps before the frame (`render/shadow_map.rs`, `common.wgsl` `shadow_light`).
+
+- Light: the sun's actual direction (decision 2) or, when the moon is the higher body, the moon's. Strength comes in
+  with the body's height (none at or below the horizon and under water; 0.5 sun, 0.16 moon, decision 4).
+- Blend, not replace: `surface_light` multiplies the baked light (ground, object and cloud light) by `1 - strength *
+  (1 - lit)`. Ground already dark from the baked maps darkens a little more; the flashlight's beam still lights
+  shadows. With the maps off the factor is exactly 1, so the off path's output is byte-identical (c2-regress, 30 of
+  30 screenshots against the commit the branch started from).
+- Cascades: three squares around the camera (6, 22 and 60 percent of the view distance, at least 1024 units),
+  2048 texels each, their middles snapped to texels so shadows do not shimmer. The shader takes the first cascade
+  that holds the point; the last fades out toward its edge. PCF: four taps, each a 2x2 hardware comparison.
+- Casters are what the area already draws: the ground, objects and sprites, and the animals (`HuntView::draw_shadows`).
+  Not the hunter's own body, weapon or effects. Cascades reuse the frame's pipelines, so a pass also writes a colour
+  target that is never read; depth-only pipelines are a later saving if the passes cost too much.
+- The globals bind a map-less group (one-texel map, strength 0) until the maps exist, and while a cascade is drawn
+  (a map cannot be sampled and written in one pass). `Globals::group()` picks the group; `group` is no longer a
+  public field.
+- Hidden rows: "3D shadows" joins the rows RT MODE hides (decision 3), in `shown_in`. The setting is kept. The
+  original's blob shadows (`ShadowRenderer`) are unchanged.
+- Not in this phase: PCSS, contact shadows, light shafts, volumetric fog (phase 7).
+- The plan item "menu-lock" was not found in `todo/rt-mode.md` or this file and was not built.

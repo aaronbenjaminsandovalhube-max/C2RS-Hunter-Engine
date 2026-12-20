@@ -268,6 +268,28 @@ impl HuntView {
             });
     }
 
+    /// RT MODE's shadow maps: the area and the animals drawn from the light
+    /// (`AreaView::draw_shadow_maps`).
+    pub(super) fn draw_shadows(&mut self, gpu: &Gpu) {
+        if self.blacked_out() {
+            return;
+        }
+        let (dinos, hunt, tints) = (&mut self.dinos, &self.hunt, &self.look.tints);
+        let eye = self.view.cam.pos.to_array();
+        let max = self.view.radius as f32 * c2_core::CELL;
+        self.view
+            .draw_shadow_maps(gpu, &mut |gpu, pass, globals, frustum, _| {
+                let seen = crate::dinos::Seen {
+                    eye,
+                    max,
+                    frustum,
+                    outline: &|_| None,
+                    tints,
+                };
+                dinos.draw(gpu, pass, globals, &hunt.herd, &hunt.ship, seen, None);
+            });
+    }
+
     /// The area with the animals, effects, rounds in flight, the gauges and
     /// the weapon in hand.
     fn draw_world(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, aspect: f32) {

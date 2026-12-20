@@ -3,8 +3,9 @@
 
     python3 -I tools/check_android_apk.py c2rs-vX.Y.Z-arm64.apk
 
-The app is a manifest, its resource table, one dex (the launcher activity's
-class), the engine library and the signature. Anything else, or a library
+The app is a manifest, its resource table, one dex (the launcher's Java
+classes: its activity, the file picker and the update installer and provider),
+the engine library and the signature. Anything else, or a library
 that is not stored (Android maps it straight from the APK), fails.
 """
 import sys

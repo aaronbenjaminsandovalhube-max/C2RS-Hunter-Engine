@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- The launcher's update: hands a downloaded, checked release APK to the
+         system installer, which asks the player to confirm. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="c2rs"
         android:extractNativeLibs="false"
@@ -44,5 +47,14 @@
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <meta-data android:name="android.app.lib_name" android:value="c2_android" />
         </activity>
+        <!-- The update APK for the system installer, read only: one file in
+             files/update-apk/ (internal storage), reachable only with the
+             read grant the launcher gives the installer (java/UpdateProvider). -->
+        <provider
+            android:name="io.github.c2rs.UpdateProvider"
+            android:authorities="io.github.c2rs.update"
+            android:exported="false"
+            android:grantUriPermissions="true"
+            android:process=":launcher" />
     </application>
 </manifest>

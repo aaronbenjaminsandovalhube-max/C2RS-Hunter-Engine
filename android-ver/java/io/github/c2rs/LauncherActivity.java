@@ -7,7 +7,8 @@ import android.content.Intent;
  * its own: two components cannot share one class name, and the launcher runs
  * in a process of its own (AndroidManifest.xml). Everything it does is in
  * libc2_android.so (c2-android/src/lib.rs); the system file picker's copies
- * are made by {@link SafPicker}.
+ * are made by {@link SafPicker}, and an update is handed to the system
+ * installer by {@link UpdateInstaller}.
  */
 public class LauncherActivity extends android.app.NativeActivity {
 

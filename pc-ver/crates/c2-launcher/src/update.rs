@@ -3,7 +3,9 @@
 //! is this platform's bundle downloaded, verified against the release's
 //! `SHA256SUMS`, and its launcher binary swapped in. The request carries no
 //! identifiers beyond the User-Agent. Recipes, saves, instances and games are
-//! never touched. The Android app checks only on a tap and only downloads the APK (`app/update.rs`).
+//! never touched. The Android app checks only on a tap; a Yes downloads the APK into its internal
+//! storage, checks its package, version code and signer against the installed app (`apk_check.rs`)
+//! and hands it to the system installer, which asks the player to confirm (`apk_install.rs`).
 
 use std::io::Read;
 #[cfg(any(not(target_os = "android"), test))]
@@ -396,6 +398,10 @@ pub fn install(
     result
 }
 
+#[cfg(any(target_os = "android", test))]
+pub mod apk_check;
+#[cfg(target_os = "android")]
+pub mod apk_install;
 mod http;
 pub use http::Https;
 

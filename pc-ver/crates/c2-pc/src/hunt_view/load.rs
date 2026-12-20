@@ -329,6 +329,7 @@ impl HuntView {
             perf_net_ms: 0.0,
             perf_draw_ms: 0.0,
             perf_ticks: 0,
+            drive: None,
         };
         #[cfg(feature = "lua")]
         if !loaded.setup.trophy() && !loaded.hunt.opts.session {

@@ -11,6 +11,7 @@ mod area_layers;
 mod area_view;
 mod audio;
 mod bench;
+mod benchmark;
 mod camera;
 mod classic;
 #[cfg(test)]
@@ -52,7 +53,6 @@ mod save;
 mod save_notice;
 mod scene;
 mod scene_review;
-#[cfg(not(target_os = "android"))]
 mod screenshot_key;
 #[cfg(feature = "lua")]
 pub mod scripts;

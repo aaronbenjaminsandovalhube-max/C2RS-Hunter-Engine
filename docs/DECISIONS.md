@@ -11852,3 +11852,30 @@ so `plan` merged the ring and the wording into one lit run, read no medallion, a
 reads the runs at a 4 px gap, and a first run that starts near the plate's left edge, is at least half the plate's height
 wide and ends within 1.2 plate heights is split off as the medallion; the erase then starts at the ring's edge plus 3 px,
 as for HUNT, MORE and TROPHY. Regression test: `patch_tests.rs` (`medallion_close_to_its_wording_is_not_erased`).
+
+## 2026-12-20 - Benchmark: scripted walk, fixed seed, generic labels
+
+The benchmark (`c2-pc/src/benchmark/`, `c2-pc benchmark GAME_DIR`) measures the player's current video settings and
+prints them in its report; it does not apply a preset.
+
+- **Passes.** "1 minute fast pass": one map (the first of the list), day, dawn and night, 20 s measured each, one 5 s
+  warm-up at the start (65 s of play; 60 s of figures). "5 minute full pass": three maps by three times of day, a 5 s
+  warm-up and 20 s measured each (225 s of play, plus nine loads). Dawn is the game's `Dusk`; dynamic time is off, so the
+  clock never moves in a segment.
+- **Maps.** Areas 1, 3 and 5 when the install has all three, else the first three `AREAn.MAP` present; the result records
+  the areas used and whether the fallback applied. Mod maps are never used.
+- **Fixed seed, live AI.** Every segment loads with one seed; the animals run their normal AI. The simulation steps a
+  fixed 1/60 s on the offscreen runner, so two runs walk the same path with the same animals (checked: identical walk
+  distance, cast and recasts across runs and times of day).
+- **The walk.** An out-and-back route from the landing along the longest run of ground that passes the placement test
+  (`check_place_collision_p`: dry, level, clear of big objects) with a cell's margin either side. The hunter's own
+  movement does the walking; a waypoint is skipped only when a walk that was asked for got nowhere.
+- **The cast.** Seven animals (the two heaviest herbivores, then smaller ones), placed 15-55 cells ahead in a +-32 degree
+  cone after the hunt's own herd is removed. Those out of the view cone are put back ahead of the hunter every 8 s:
+  kept, because a walking hunter leaves still or fleeing animals behind in a few seconds. Predators are left out
+  unless the game has fewer than two other kinds, so the hunter is not killed mid-run.
+- **No machine names in results.** `result.json` and `summary.txt` carry the backend, a generic GPU class ("discrete
+  GPU"), the resolution, the OS family and the settings; never the adapter name. The summary can be shared as it is.
+- **RT MODE.** Not in this branch; the result has `system.rt_mode: null` and the settings list says "not in this build".
+  When RT MODE lands the field is to carry its state.
+- **Frame time** is wall time between updates: present to present in the window, draw plus wait offscreen.

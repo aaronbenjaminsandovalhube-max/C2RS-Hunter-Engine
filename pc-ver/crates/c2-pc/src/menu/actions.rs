@@ -7,6 +7,7 @@
 //! single place that tells them apart; [`Offer::entries`] lists what a menu
 //! shows from the game state, so dispatch, drawing and tests share it.
 
+use super::wording as w;
 use super::*;
 
 /// One thing the main menu (or its MORE page) can do.
@@ -100,37 +101,41 @@ impl Offer {
             }
         };
         if self.kit && self.more {
-            add(true, Stats, "STATISTICS");
-            add(true, Options, "OPTIONS");
-            add(true, Credits, "CREDITS");
-            add(true, Quit, "QUIT");
-            add(true, Back, "BACK");
+            add(true, Stats, w::STATISTICS);
+            add(true, Options, w::OPTIONS);
+            add(true, Credits, w::CREDITS);
+            add(true, Quit, w::QUIT);
+            add(true, Back, w::BACK);
         } else if self.kit {
-            add(true, Hunt, "HUNT");
-            add(self.survival, Survival, "SURVIVE");
-            add(true, Trophy, "TROPHY");
-            add(true, More, "MORE");
+            add(true, Hunt, w::HUNT);
+            add(self.survival, Survival, w::SURVIVE);
+            add(true, Trophy, w::TROPHY);
+            add(true, More, w::MORE);
         } else if self.more {
             // The classic board's MORE page: the entries of its slots.
             v.extend(self.more_slots().into_iter().flatten());
         } else {
-            add(true, Hunt, "HUNT");
+            add(true, Hunt, w::HUNT);
             add(
                 self.hardcore_entry && self.hardcore_rules,
                 HardcoreHunt,
-                "HARDCORE HUNT",
+                w::HARDCORE_HUNT,
             );
-            add(self.survival, Survival, "SURVIVAL");
-            add(true, Trophy, "TROPHY");
-            add(self.multiplayer, Multiplayer, "MULTIPLAYER");
+            add(self.survival, Survival, w::SURVIVAL);
+            add(true, Trophy, w::TROPHY);
+            add(self.multiplayer, Multiplayer, w::MULTIPLAYER);
             // The patched art says MORE where it said OPTIONS (same region).
-            add(!self.options_is_more, Options, "OPTIONS");
-            add(self.options_is_more, More, "MORE");
-            add(true, Stats, "STATISTICS");
-            add(true, Credits, "CREDITS");
-            add(true, Quit, "QUIT");
+            add(!self.options_is_more, Options, w::OPTIONS);
+            add(self.options_is_more, More, w::MORE);
+            add(true, Stats, w::STATISTICS);
+            add(true, Credits, w::CREDITS);
+            add(true, Quit, w::QUIT);
             // Where the art has no MORE, Missions is a button of its own.
-            add(self.missions && !self.options_is_more, Missions, "MISSIONS");
+            add(
+                self.missions && !self.options_is_more,
+                Missions,
+                w::MISSIONS,
+            );
         }
         v
     }
@@ -143,15 +148,15 @@ impl Offer {
         use MainAction::*;
         let slot = |on: bool, a, label| on.then(|| MenuEntry::new(a, label));
         [
-            slot(true, Options, "OPTIONS"),
-            slot(self.survival, Survival, "SURVIVAL"),
+            slot(true, Options, w::OPTIONS),
+            slot(self.survival, Survival, w::SURVIVAL),
             slot(
                 self.hardcore_entry && self.hardcore_rules,
                 HardcoreHunt,
-                "HARDCORE HUNT",
+                w::HARDCORE_HUNT,
             ),
-            slot(self.missions, Missions, "MISSIONS"),
-            slot(true, Back, "GO BACK"),
+            slot(self.missions, Missions, w::MISSIONS),
+            slot(true, Back, w::GO_BACK),
         ]
     }
 

@@ -8,6 +8,7 @@
 //! Where the phone puts things lives in its code: these layouts are by eye,
 //! on the PC boards' button places (the menus' texts are drawn there).
 
+use super::wording as w;
 use super::*;
 use c2_formats::mobile_ui::Sprite as KitSprite;
 use std::collections::BTreeMap;
@@ -386,7 +387,7 @@ impl Kit {
             Art("menu_main_logo", (10.0, 44.0, 588.0, 156.0)),
             Art("menu_main_pro", (590.0, 168.0, 92.0, 50.0)),
         ];
-        let buttons = [(1, "HUNT"), (7, "SURVIVE"), (3, "TROPHY"), (8, "MORE")];
+        let buttons = [(1, w::HUNT), (7, w::SURVIVE), (3, w::TROPHY), (8, w::MORE)];
         for (i, &(id, w)) in buttons.iter().filter(|b| survive || b.0 != 7).enumerate() {
             let y = 254.0 + i as f32 * 73.0;
             main_parts.push(Button(id, (205.0, y, 234.0, 58.0), "button_med_01", w));
@@ -398,16 +399,16 @@ impl Kit {
             let mut p: Vec<Part<'static>> = vec![
                 Back("menu_more_background"),
                 Panel((8.0, 6.0, 300.0, 34.0)),
-                Words(16.0, 13.0, "NAME", false),
+                Words(16.0, 13.0, w::NAME, false),
                 Panel((380.0, 6.0, 200.0, 34.0)),
-                Words(388.0, 13.0, "POINTS", false),
+                Words(388.0, 13.0, w::POINTS, false),
             ];
             for (i, (id, w)) in [
-                (6, "STATISTICS"),
-                (2, "OPTIONS"),
-                (4, "CREDITS"),
-                (5, "QUIT"),
-                (9, "BACK"),
+                (6, w::STATISTICS),
+                (2, w::OPTIONS),
+                (4, w::CREDITS),
+                (5, w::QUIT),
+                (9, w::BACK),
             ]
             .into_iter()
             .enumerate()
@@ -424,8 +425,8 @@ impl Kit {
             gpu,
             &more_parts(&mut vec![
                 Panel((532.0, 50.0, 260.0, 268.0)),
-                Words(548.0, 54.0, "LAST HUNT", true),
-                Words(548.0, 184.0, "OVERALL", true),
+                Words(548.0, 54.0, w::LAST_HUNT, true),
+                Words(548.0, 184.0, w::OVERALL, true),
             ]),
         );
         let mut quit_parts = main_parts;
@@ -444,11 +445,11 @@ impl Kit {
                 Back("menu_more_background"),
                 Art("menu_main_logo_small", (230.0, 40.0, 340.0, 102.0)),
                 Art("base_popup_background", (270.0, 240.0, 260.0, 304.0)),
-                Words(296.0, 262.0, "PLEASE REGISTER", true),
+                Words(296.0, 262.0, w::PLEASE_REGISTER, true),
                 Panel((300.0, 316.0, 200.0, 26.0)),
                 Panel((300.0, 362.0, 200.0, 126.0)),
                 Button(1, (290.0, 496.0, 108.0, 36.0), "button_small_01", "OK"),
-                Button(2, (402.0, 496.0, 108.0, 36.0), "button_small_01", "DELETE"),
+                Button(2, (402.0, 496.0, 108.0, 36.0), "button_small_01", w::DELETE),
             ];
             p.append(extra);
             p
@@ -461,8 +462,8 @@ impl Kit {
                 Panel(FULL),
                 Art("base_popup_background", (262.0, 384.0, 278.0, 104.0)),
                 Words(300.0, 400.0, "DELETE THIS HUNTER?", false),
-                Button(1, (270.0, 444.0, 130.0, 36.0), "button_small_01", "DELETE"),
-                Button(2, (402.0, 444.0, 130.0, 36.0), "button_small_01", "CANCEL"),
+                Button(1, (270.0, 444.0, 130.0, 36.0), "button_small_01", w::DELETE),
+                Button(2, (402.0, 444.0, 130.0, 36.0), "button_small_01", w::CANCEL),
             ]),
         );
         let waiver = self.board(
@@ -471,7 +472,7 @@ impl Kit {
             &reg_parts(&mut vec![
                 Panel(FULL),
                 Art("base_popup_background", (180.0, 330.0, 440.0, 210.0)),
-                Words(350.0, 344.0, "WAIVER", true),
+                Words(350.0, 344.0, w::WAIVER, true),
                 Words(
                     204.0,
                     388.0,
@@ -484,8 +485,13 @@ impl Kit {
                     "risk, and I accept the reserve's rules.",
                     false,
                 ),
-                Button(1, (192.0, 494.0, 206.0, 38.0), "button_small_01", "ACCEPT"),
-                Button(2, (402.0, 494.0, 206.0, 38.0), "button_small_01", "DECLINE"),
+                Button(1, (192.0, 494.0, 206.0, 38.0), "button_small_01", w::ACCEPT),
+                Button(
+                    2,
+                    (402.0, 494.0, 206.0, 38.0),
+                    "button_small_01",
+                    w::DECLINE,
+                ),
             ]),
         );
         // Options: the phone's options picture; its list is drawn over it

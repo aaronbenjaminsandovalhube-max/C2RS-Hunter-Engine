@@ -11779,3 +11779,14 @@ main board.
   wording looked thin beside the baked letters; at the smaller size 800 matches.
 - Vanilla and Apocalypse art are not stamped, so they are unchanged. Device appearance is not yet checked.
 
+
+## 2026-12-19 - Menu wording gathered in one module
+
+- **Where.** `menu/wording.rs` holds the classic and phone-kit menus' button and heading wording as named `&str`
+  constants (HUNT, OPTIONS, GO BACK, INCOMPATIBLE, the survival picker, the kit's statistics and registration pages).
+  `actions.rs`, `patch.rs` (`PAGE_TEXT`, the MORE and INCOMPATIBLE lettering), `main_menu.rs` and `kit.rs` refer to it. A
+  test pins every string, so a wording change is deliberate. No behaviour change.
+- **Translating later** is a change to that one table plus a font check: the bundled Cinzel face covers Latin only, so
+  other scripts need another face. Language selection is not implemented.
+- **Not moved.** The multiplayer screen (`multiplayer.rs`), the phone UI's own pages (`mobile.rs`) and the DHC OS terminal
+  keep their literals for now.

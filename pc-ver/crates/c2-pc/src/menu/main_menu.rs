@@ -2,6 +2,7 @@
 //! and the classic board's (the main board relettered, `patch.rs`).
 
 use super::actions::{region_action, MainAction, MenuEntry};
+use super::wording as w;
 use super::*;
 
 /// The original board's extra buttons, stacked under the first: the one
@@ -244,9 +245,9 @@ impl Menu {
             self.fill(out, (0.0, 0.0, 1024.0, 768.0), [0.0, 0.0, 0.0, 0.5]);
             for (i, k) in modes.iter().enumerate() {
                 let label = match k {
-                    SurvivalKind::Classic => "CLASSIC",
-                    SurvivalKind::Modded => "MODDED",
-                    SurvivalKind::Hardcore => "HARDCORE",
+                    SurvivalKind::Classic => w::CLASSIC,
+                    SurvivalKind::Modded => w::MODDED,
+                    SurvivalKind::Hardcore => w::HARDCORE,
                 };
                 buttons.push((Self::pick_rect(i, modes.len()), label));
             }

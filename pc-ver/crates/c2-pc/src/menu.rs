@@ -59,6 +59,7 @@ mod specimens;
 mod stats_panel;
 mod terminal;
 mod tranq_ask;
+mod wording;
 pub(crate) use options::{CONTROLS_LIST, DHC_THEME, KILL_CARD, THEME_NAMES};
 pub(crate) use parity::run as run_parity;
 #[cfg(feature = "multiplayer")]

@@ -16,6 +16,7 @@
 //! [`Page::badges`]). The page's wording is returned as transparent sprites
 //! over the erased art, so a slot the pack does not offer simply stays blank.
 
+use super::wording as w;
 use super::*;
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont, VariableFont};
 
@@ -63,17 +64,17 @@ pub(super) struct Art {
 
 /// The MORE page's wording, top to bottom: the main board's regions 1 to 5.
 pub(super) const PAGE_TEXT: [&str; 5] = [
-    "OPTIONS",
-    "SURVIVAL",
-    "HARDCORE HUNT",
-    "MISSIONS",
-    "GO BACK",
+    w::OPTIONS,
+    w::SURVIVAL,
+    w::HARDCORE_HUNT,
+    w::MISSIONS,
+    w::GO_BACK,
 ];
 
 /// The main board's region 4 wording where the Fallen Kings Dinopedia art
 /// stands: the Android build cannot run the Dinopedia, so its button says so.
 pub(super) const INCOMPATIBLE_REGION: u8 = 4;
-pub(super) const INCOMPATIBLE_TEXT: &str = "INCOMPATIBLE";
+pub(super) const INCOMPATIBLE_TEXT: &str = w::INCOMPATIBLE;
 
 /// Everything [`prepare`] makes from the board's art.
 pub(super) struct Patch {
@@ -211,7 +212,7 @@ pub(super) fn prepare(dir: &Path, incompatible: bool) -> Option<Patch> {
 /// Replaces the OPTIONS wording on all three pictures with MORE. `None`
 /// (the art untouched) when the button cannot be read with confidence.
 pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
-    stamp_wording(art, hit, REGION, "MORE")
+    stamp_wording(art, hit, REGION, w::MORE)
 }
 
 /// Replaces region `region`'s wording on all three pictures with `text`.

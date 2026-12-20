@@ -11646,8 +11646,9 @@ kit still decides first (`--mobile-menu`); only a game with neither keeps `--dhc
 check accepts a base with the PC menu pictures, so such an instance no longer needs the APK overlay.
 
 - Touch: the menus already read a touch as the mouse. A touch that misses a button lands on the nearest region within
-  14 canvas pixels (`Board::snap`), because the PC buttons are small for a finger. The board keeps its letterbox in
-  the existing landscape layout; there is no portrait layout.
+  14 canvas pixels (`Board::snap`), because the PC buttons are small for a finger. The game activity is locked to
+  landscape (`screenOrientation="landscape"` in both manifests, one direction; the launcher activity is unchanged), and
+  the board keeps its letterbox; there is no portrait layout.
 - Controller: the Android loop feeds the same pad pointer as the PC (`pad_cursor`: stick moves the arrow, A clicks, B is
   Escape, + is Enter, D-pad scrolls and moves the focus). No new input path.
 - Advisory: the first start of the PC menu shows a notice (`--pc-menu-advisory FILE`) that the PC menu can be awkward

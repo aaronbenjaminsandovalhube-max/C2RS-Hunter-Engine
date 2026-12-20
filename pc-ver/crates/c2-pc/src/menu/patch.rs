@@ -38,6 +38,8 @@ const LIT: i32 = 60;
 const MIN_LIT: usize = 40;
 /// Gap between two columns of text pixels that still belong to one word.
 const WORD_GAP: usize = 8;
+/// The narrower gap that separates a medallion from wording set close to it.
+const RING_GAP: usize = 4;
 /// Margin kept around the text, and the width of the soft seam.
 const PAD: usize = 4;
 const FEATHER: usize = 3;
@@ -434,17 +436,26 @@ fn plan(idle: &[u8], hover: &[u8], hit: &[u8], region: u8) -> Option<Plan> {
     for &(x, _, _) in &lit {
         cols[x] = true;
     }
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    for (x, _) in cols
-        .iter()
-        .enumerate()
-        .take(button.x1 + 1)
-        .skip(button.x0)
-        .filter(|c| *c.1)
-    {
-        match runs.last_mut() {
-            Some(r) if x - r.1 <= WORD_GAP => r.1 = x,
-            _ => runs.push((x, x)),
+    let runs_with = |from: usize, gap: usize| {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for x in (from..=button.x1).filter(|&x| cols[x]) {
+            match runs.last_mut() {
+                Some(r) if x - r.1 <= gap => r.1 = x,
+                _ => runs.push((x, x)),
+            }
+        }
+        runs
+    };
+    let mut runs = runs_with(button.x0, WORD_GAP);
+    // A ring set close to its wording (CREDITS, QUIT) merges with it under
+    // the word gap: split off a ring-sized first run at a narrower gap.
+    let reach = button.x0 + button.h() * 6 / 5;
+    if let Some(&ring) = runs_with(button.x0, RING_GAP).first() {
+        let near = ring.0 <= button.x0 + button.h() / 4 && ring.1 <= reach;
+        if runs[0].1 > ring.1 && near && ring.1 - ring.0 >= button.h() / 2 {
+            let mut split = vec![ring];
+            split.extend(runs_with(ring.1 + 1, WORD_GAP));
+            runs = split;
         }
     }
     let medallion = runs.len() >= 2 && runs[0].1 - button.x0 <= button.h() * 6 / 5;

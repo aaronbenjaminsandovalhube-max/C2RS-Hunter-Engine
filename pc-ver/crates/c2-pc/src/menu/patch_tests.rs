@@ -279,6 +279,31 @@ fn medallion_button_keeps_its_medallion_and_text_is_left_aligned() {
     assert_ne!(art.idle, art.hover);
 }
 
+/// A medallion set close to its wording (CREDITS, QUIT on the Apocalypse
+/// board) is a medallion all the same: the erase stops short of the ring and
+/// every ring pixel survives the lettering.
+#[test]
+fn medallion_close_to_its_wording_is_not_erased() {
+    let spec = Spec {
+        medallion: true,
+        text: Some((257, 90)),
+        ..Spec::new()
+    };
+    let ring_right = X0 + 8 + spec.h - 16 - 1;
+    let p = plan_of(&spec).expect("plan");
+    assert!(p.medallion, "{p:?}");
+    assert!(p.erase.x0 > ring_right, "{:?} reaches the ring", p.erase);
+    let (mut art, hit) = spec.art();
+    let before = art.clone();
+    assert!(replace_options(&mut art, &hit).is_some());
+    for y in Y0 + 8..Y0 + spec.h - 8 {
+        for x in X0 + 8..=ring_right {
+            assert!(!changed(&before.idle, &art.idle, x, y), "idle {x},{y}");
+            assert!(!changed(&before.hover, &art.hover, x, y), "hover {x},{y}");
+        }
+    }
+}
+
 #[test]
 fn centred_button_without_medallion_is_centred() {
     let spec = Spec {

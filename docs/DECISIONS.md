@@ -11843,3 +11843,12 @@ original plate has no such lines. `trim_border` now drops far-end strip columns 
 from the strip's median brightness by more than 14, so the strip ends inside the frame. The earlier note that the
 seams were the plate's periodic texture was wrong for these lines. Regression test: `patch_tests.rs`
 (`strip_stops_short_of_the_plate_border`).
+
+## 2026-12-20 - Classic menu: a medallion set close to its wording is still a medallion
+
+On the Apocalypse board the CREDITS and QUIT wording starts 6-7 px right of the medallion ring, inside the 8 px word gap,
+so `plan` merged the ring and the wording into one lit run, read no medallion, and erased from the plate's left inset
+(x 30) across the ring. The bug was latent: only OPTIONS was erased until all five labels were restyled. `plan` now also
+reads the runs at a 4 px gap, and a first run that starts near the plate's left edge, is at least half the plate's height
+wide and ends within 1.2 plate heights is split off as the medallion; the erase then starts at the ring's edge plus 3 px,
+as for HUNT, MORE and TROPHY. Regression test: `patch_tests.rs` (`medallion_close_to_its_wording_is_not_erased`).

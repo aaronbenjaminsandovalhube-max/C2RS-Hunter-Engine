@@ -330,3 +330,12 @@ fn the_apk_is_downloaded_only_when_it_matches_its_hash() {
     assert!(download_apk(&f, &release(&["SHA256SUMS"]), &d.join("apk")).is_err());
     std::fs::remove_dir_all(d).expect("clean");
 }
+
+#[test]
+fn an_apk_name_with_a_path_in_it_is_not_taken() {
+    for name in ["c2rs-/../../x.apk", "c2rs-..apk", "c2rs-a b.apk"] {
+        assert!(apk_name(&release(&[name])).is_err(), "{name}");
+    }
+    let r = release(&["c2rs-v9.0.0-arm64.apk"]);
+    assert_eq!(apk_name(&r), Ok("c2rs-v9.0.0-arm64.apk"));
+}

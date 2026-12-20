@@ -337,7 +337,14 @@ pub fn apk_name(release: &Release) -> Result<&str, String> {
         .assets
         .iter()
         .map(|a| a.name.as_str())
-        .find(|n| n.starts_with("c2rs-") && n.ends_with(".apk"))
+        .find(|n| {
+            // A plain file name: it is joined to the download folder.
+            n.starts_with("c2rs-")
+                && n.ends_with(".apk")
+                && !n.contains("..")
+                && n.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
         .ok_or_else(|| "the release has no APK".to_string())
 }
 

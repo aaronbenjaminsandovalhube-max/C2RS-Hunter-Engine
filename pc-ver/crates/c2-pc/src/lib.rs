@@ -48,6 +48,7 @@ mod preview_cli;
 mod regress;
 mod render;
 mod rt;
+mod rt_weather;
 mod save;
 mod save_notice;
 mod scene;

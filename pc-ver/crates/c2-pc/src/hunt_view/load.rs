@@ -240,6 +240,7 @@ impl HuntView {
         let prev_cam = hunt.camera().0;
         let books = books(&setup, &hunt, &weapon_infos);
         let effects = EffectsView::new(gpu, view.globals(), &huntdat);
+        let weather = super::rt_weather::Weather::new(&setup.map, view.rt_sky);
         #[cfg_attr(not(feature = "lua"), allow(unused_mut))]
         let mut loaded = Self {
             view,
@@ -250,6 +251,7 @@ impl HuntView {
             weapon_anims,
             hud,
             late: Vec::new(),
+            weather,
             exit_img,
             map_img,
             map_at,

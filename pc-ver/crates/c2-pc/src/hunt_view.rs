@@ -63,6 +63,7 @@ mod new_hunt;
 mod picker;
 mod prompts;
 mod regress;
+mod rt_weather;
 mod screens;
 mod script_look;
 #[cfg(feature = "multiplayer")]
@@ -176,6 +177,8 @@ pub struct HuntView {
     hud: Hud,
     /// The HUD's sprites, held for `draw_late` while RT MODE composites.
     late: Vec<Sprite>,
+    /// RT MODE's weather zones (`rt_weather`).
+    weather: rt_weather::Weather,
     exit_img: Option<usize>,
     map_img: Option<usize>,
     /// Where the area sits in the map picture (`MAPFRAME.TGA`'s 11, 23).
@@ -428,6 +431,7 @@ impl Scene for HuntView {
             );
         }
         self.look_update(false);
+        self.update_rt_weather(dt);
     }
 
     fn clear_color(&self) -> [f64; 3] {

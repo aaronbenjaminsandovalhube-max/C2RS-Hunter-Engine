@@ -11730,3 +11730,23 @@ is unchanged and byte-identical (c2-regress, 30 of 30). Phases 2 and 3 share the
 - Values reach the composite through `AreaView::rt_weather` as `(fog, rain, dust)`; phase 4 sets them.
 - Checked by an ignored GPU test (`render_rt_look_tests.rs`): all 0 is deterministic, fog lifts the ground toward
   the fog colour, dust warms it, rain changes the frame.
+
+## 2026-12-20 - RT MODE phase 4: dynamic weather zones
+
+Weather zones are `_WORLD.TXT` zones with a `weather` line (`c2_formats::weather_zone`): `weather <fog|rain|dust>
+<chance> <cooldown s> <min s> <max s> [strength]`. The logic is `c2-pc`'s `rt_weather` (`zones::Director`, pure, dice
+passed in); `hunt_view/rt_weather.rs` runs it against the hunter's place each frame, with RT MODE's sky on only.
+
+- Roll: once when the hunter walks into a zone, when its cooldown is over and no event runs there. A roll, won or
+  lost, starts the cooldown (decision 6), so walking in and out does not re-roll.
+- Duration: drawn uniformly within the rule's range (decision 7). Decision 7 can be read as the player choosing the
+  duration; no setting exists for that, so the range is the author's and the draw is random. Review.
+- An event fades in and out over 6 s and keeps running if the hunter leaves the zone. Per channel the strongest event
+  wins; an event moves a channel from the map's value toward its strength.
+- Priority per channel (decision 5), `rt_weather::resolve`: a script's weather (its sky on: it owns every channel and
+  RT MODE draws none of its own), then an event, then the map's own (`Layer::map`: the fog drift, no rain or dust).
+  A script setting only some channels is supported by the resolver; the script sky today claims all of them.
+- Dice: a separate xorshift seeded from the clock, never the game's generator, so weather does not touch the
+  simulation or its hashes.
+- Painting (decision 8) is not built: recipes' `[settings.world]` zones have no weather fields yet, so the launcher's
+  zone editor needs a recipe schema change first (`todo/awaiting.md`).

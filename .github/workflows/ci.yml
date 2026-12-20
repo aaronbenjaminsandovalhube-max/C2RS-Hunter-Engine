@@ -32,6 +32,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: pc-ver
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       # Every tools/test_*.py: discovery picks up new files.
       - name: Tool tests
         run: |
@@ -101,6 +109,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: "1.95"
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: pc-ver
@@ -132,6 +148,14 @@ jobs:
         with:
           toolchain: ${{ env.RELEASE_RUST }}
           components: clippy
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - run: cargo +${{ env.RELEASE_RUST }} clippy --locked -p c2-cook --all-targets -- -D warnings
       - run: cargo +${{ env.RELEASE_RUST }} test --locked -p c2-cook
       - run: cargo +${{ env.RELEASE_RUST }} build --locked --release -p c2-cook
@@ -149,6 +173,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: ${{ env.RELEASE_RUST }}
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: android-ver
@@ -165,6 +197,14 @@ jobs:
           toolchain: ${{ env.RELEASE_RUST }}
           components: clippy
           targets: aarch64-linux-android
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |

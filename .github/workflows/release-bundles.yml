@@ -57,6 +57,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable action; toolchain set below
         with:
           toolchain: ${{ env.RELEASE_RUST }}
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: python -m unittest discover -s tools -p test_release_bundle.py
@@ -93,6 +101,14 @@ jobs:
         with:
           toolchain: ${{ env.RELEASE_RUST }}
           targets: aarch64-linux-android
+      - name: Configure git auth for the multiplayer library
+        shell: bash
+        env:
+          HERBIVORES_NET_TOKEN: ${{ secrets.HERBIVORES_NET_TOKEN }}
+        run: |
+          # Scoped to this one URL, so the token is never sent to another repository.
+          [[ -n "$HERBIVORES_NET_TOKEN" ]] || { echo "::error::the HERBIVORES_NET_TOKEN secret is not set"; exit 1; }
+          git config --global url."https://x-access-token:${HERBIVORES_NET_TOKEN}@github.com/The-Herbivores-Project/Herbivores-Net".insteadOf "https://github.com/The-Herbivores-Project/Herbivores-Net"
       - name: Version
         env:
           # A release or an attach run must match its tag. A dry run has no

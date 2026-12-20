@@ -146,6 +146,58 @@ fn erase_leaves_no_old_text_and_copies_the_margin() {
     );
 }
 
+/// A camouflage-like strip (bright blobs on dark, column spread well over
+/// [`TEXTURED`]) is repeated, not mirrored: no paired blobs, no fold.
+#[test]
+fn textured_strip_is_repeated_not_mirrored() {
+    let e = Bx {
+        x0: 100,
+        y0: 100,
+        x1: 219,
+        y1: 130,
+    };
+    // Strip right of the box: columns 220..=283, brightness a one-way ramp
+    // 20, 24, ... 272 that never repeats a value (so a mirror would).
+    let strip = Strip::Right(220, 64);
+    let mut img = vec![0u8; W * H * 4];
+    for y in 90..140 {
+        for x in 220..284 {
+            let v = (20 + (x - 220) * 4) as u8;
+            set(&mut img, x, y, [v, v, v]);
+        }
+    }
+    assert!(texture(&img, e, strip) >= TEXTURED);
+    let src = img.clone();
+    erase(&mut img, e, strip);
+    let y = 115;
+    let at = |d: usize| px(&img, e.x1 - d, y)[0];
+    let want = |j: usize| px(&src, 220 + j, y)[0];
+    let period = 64 - CROSSFADE;
+    // The first repeat reads the strip outward, as a mirror would...
+    assert_eq!(at(10), want(10));
+    // ...and the second does not fold back: it reads outward again.
+    assert_eq!(at(period + CROSSFADE + 5), want(CROSSFADE + 5));
+    assert_ne!(
+        at(period + CROSSFADE + 5),
+        want(pingpong(period + CROSSFADE + 5, 64))
+    );
+    // The repeat seam fades: a step smaller than the strip's own full drop.
+    let seam = (at(period - 1) as i32 - at(period) as i32).abs();
+    assert!(seam < 64, "hard seam of {seam}");
+}
+
+#[test]
+fn flat_plates_keep_the_mirror_and_the_strip_measure_is_low() {
+    let (art, _) = Spec::new().art();
+    let e = Bx {
+        x0: 250,
+        y0: 310,
+        x1: 340,
+        y1: 340,
+    };
+    assert!(texture(&art.idle, e, Strip::Right(341, 30)) < TEXTURED);
+}
+
 #[test]
 fn medallion_button_keeps_its_medallion_and_text_is_left_aligned() {
     let spec = Spec {

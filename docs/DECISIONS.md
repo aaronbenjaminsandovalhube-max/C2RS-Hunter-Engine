@@ -11730,6 +11730,20 @@ main board.
 - **Hardcore Hunt on the classic board** needs the terminal look's entry, which replaces this board once signed in; the
   slot is wired (it opens the hunt setup with the ruleset on) and follows the offer. The kit's MORE page is unchanged.
 
+## 2026-12-19 - Classic menu: camouflage plates are repeated, not mirrored
+
+- **Cause.** Mirror-tiling a clean margin strip (see "OPTIONS becomes MORE") is invisible on flat or fine-grained plates
+  but, on Fallen Kings' camouflage plates, reflects each large blob into a symmetric pair and leaves a dark fold line at
+  every reflection. The page's wide erased boxes (regions 1 to 5) repeat that several times; the Dinopedia button, whose
+  wording leaves no side strip, fell back to blending the rows above and below, which streaked the blobs vertically.
+- **Fix** (`patch.rs`, `erase`). The strip's brightness spread across its columns (`texture`) classes a plate as
+  textured at 10 or more. Measured: vanilla, Apocalypse, Anachronous and Mandibles read 0.9 to 8.9, Fallen Kings 10.2 to
+  23.7. A textured plate's strip is repeated by translation with an 8 px crossfade at each repeat (`repeat_at`), so no
+  blob is mirrored and the repeat seam is soft. The row-blend fallback averages the (wording-free) margin rows over
+  +-10 px first. Flat plates take the old path unchanged; the vanilla and Apocalypse boards are byte-identical.
+- **Limit.** A short strip (33 to 44 px on regions 2 and 3) still repeats visibly; no blur or synthesis is used, as
+  before.
+
 ## 2026-12-19 - The statistics panel already ships; its wording is split out and tested
 
 - **Finding.** The panel of the statistics mock (LAST HUNT and OVERALL under the NAME, ACCOUNT and STATISTICS

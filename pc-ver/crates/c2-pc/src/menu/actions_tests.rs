@@ -267,9 +267,9 @@ fn more_button_follows_what_the_pack_offers() {
             let slots = page(Offer { more: true, ..o });
             assert_eq!(slots[0], "OPTIONS");
             assert_eq!(slots[4], "GO BACK");
-            assert_eq!(slots[1] != "", s);
-            assert_eq!(slots[2] != "", h);
-            assert_eq!(slots[3] != "", m);
+            assert_eq!(!slots[1].is_empty(), s);
+            assert_eq!(!slots[2].is_empty(), h);
+            assert_eq!(!slots[3].is_empty(), m);
         } else {
             // Nothing behind it: plain OPTIONS, vanilla art, no MORE.
             assert!(board.contains(&Options) && !board.contains(&More));

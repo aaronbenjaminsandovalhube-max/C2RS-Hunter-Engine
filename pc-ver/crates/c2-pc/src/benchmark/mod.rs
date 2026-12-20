@@ -13,6 +13,7 @@ use c2_core::area::TimeOfDay;
 mod cast;
 pub mod cli;
 mod report;
+pub mod results;
 mod route;
 pub mod scene;
 

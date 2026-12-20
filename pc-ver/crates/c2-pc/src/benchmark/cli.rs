@@ -25,6 +25,9 @@ pub struct Args {
     pub shots_only: bool,
     pub out: Option<PathBuf>,
     pub size: (u32, u32),
+    /// Run in a window, as the settings row does, ending on the results
+    /// screen.
+    pub window: bool,
 }
 
 /// Parses `--maps 1,3,5`.
@@ -63,8 +66,13 @@ pub fn run(a: Args) -> Result<()> {
             .seconds
             .unwrap_or(if a.shots_only { 4.0 } else { MEASURE_S }),
         shots_only: a.shots_only,
-        out_dir,
+        out_dir: out_dir.clone(),
     };
+    if a.window {
+        return crate::app::run(Box::new(move |gpu| {
+            Ok(Box::new(BenchScene::new(gpu, cfg, None, false)) as Box<dyn Scene>)
+        }));
+    }
     let (gpu, target) = Gpu::offscreen(a.size)?;
     let Target::Offscreen { texture } = &target else {
         bail!("offscreen target expected")
@@ -91,6 +99,13 @@ pub fn run(a: Args) -> Result<()> {
     }
     if let Some(t) = &scene.text {
         println!("{t}");
+        // The results screen as the window would show it, beside the files.
+        let mut screen = super::results::ResultsScene::new(&gpu, t, PathBuf::new(), 0, None);
+        screen.update(&gpu, 0.0, &input);
+        render(&gpu, &mut screen, &view, &frame);
+        let rgba = gpu.read_rgba(texture)?;
+        let png = crate::png::encode_rgba(a.size.0, a.size.1, &rgba);
+        std::fs::write(out_dir.join("results-screen.png"), png)?;
     }
     Ok(())
 }

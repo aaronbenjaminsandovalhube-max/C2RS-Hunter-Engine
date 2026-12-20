@@ -19,7 +19,7 @@ use crate::gpu::{Frame, Gpu};
 use crate::hud::Hud;
 use crate::hunt_view::{HuntSetup, HuntView};
 use crate::input::Input;
-use crate::scene::Scene;
+use crate::scene::{MakeScene, Scene};
 use crate::settings::PcSettings;
 
 /// What to run and where to put it.
@@ -83,7 +83,8 @@ pub struct BenchScene {
     /// The finished run's text (also in the folder, unless `shots_only`).
     pub text: Option<String>,
     pub error: Option<String>,
-    aborted: bool,
+    /// Stopped with Escape or by the app leaving: no results.
+    cancelled: bool,
     started_unix: u64,
     backend: String,
     gpu_class: String,
@@ -121,7 +122,7 @@ impl BenchScene {
             run: None,
             text: None,
             error: None,
-            aborted: false,
+            cancelled: false,
             started_unix: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
@@ -134,7 +135,7 @@ impl BenchScene {
     }
 
     pub fn finished(&self) -> bool {
-        self.run.is_some() || self.error.is_some()
+        self.run.is_some() || self.error.is_some() || self.cancelled
     }
 
     /// 0..1 of the whole run done.
@@ -256,7 +257,7 @@ impl BenchScene {
             settings: self.settings.clone(),
             seed: SEED,
             started_unix: self.started_unix,
-            aborted: self.aborted,
+            aborted: false,
         };
         let dir = self.cfg.out_dir.display().to_string();
         let text = report::summary(&run, &self.results, Some(&dir));
@@ -331,9 +332,8 @@ impl Scene for BenchScene {
             return;
         }
         if input.pressed(KeyCode::Escape) {
-            self.aborted = true;
+            self.cancelled = true;
             self.live = None;
-            self.finalize();
             return;
         }
         if self.live.is_none() {
@@ -418,6 +418,33 @@ impl Scene for BenchScene {
         self.hud.draw(gpu, pass, screen, &sprites);
     }
 
+    fn uncapped(&self) -> bool {
+        !self.vsync && !self.finished()
+    }
+
+    fn next(&mut self) -> Option<MakeScene> {
+        if !self.finished() {
+            return None;
+        }
+        let (dir, reg) = (self.cfg.game_dir.clone(), self.cfg.reg);
+        if self.cancelled {
+            // Back to the menus, nothing kept (the folder is this run's own).
+            let _ = std::fs::remove_dir_all(&self.cfg.out_dir);
+            return Some(Box::new(move |gpu| {
+                Ok(Box::new(crate::menu::Menu::new(gpu, &dir, Some(reg))?) as Box<dyn Scene>)
+            }));
+        }
+        let (text, folder) = match (&self.error, self.text.take()) {
+            (Some(e), _) => (format!("The benchmark could not run:\n{e}"), None),
+            (None, t) => (t.unwrap_or_default(), Some(self.cfg.out_dir.clone())),
+        };
+        Some(Box::new(move |gpu| {
+            Ok(Box::new(super::results::ResultsScene::new(
+                gpu, &text, dir, reg, folder,
+            )) as Box<dyn Scene>)
+        }))
+    }
+
     fn handles_escape(&self) -> bool {
         true
     }
@@ -429,9 +456,8 @@ impl Scene for BenchScene {
     fn suspend(&mut self) {
         // The app is going away: what ran so far is what there is.
         if !self.finished() && self.live.is_some() {
-            self.aborted = true;
+            self.cancelled = true;
             self.live = None;
-            self.finalize();
         }
     }
 }

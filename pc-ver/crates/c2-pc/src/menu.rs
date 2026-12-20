@@ -335,6 +335,10 @@ pub struct Menu {
     /// `settings_done` instead of going to the main menu.
     settings_only: bool,
     open_from_pc: bool,
+    /// A benchmark row pressed once (the second press starts it), and the
+    /// pass to start when the menu is left.
+    bench_armed: Option<crate::benchmark::Pass>,
+    start_bench: Option<crate::benchmark::Pass>,
     settings_done: bool,
     /// Script mods' sounds in the menus: an output made when the first
     /// comes (the menus play nothing else).

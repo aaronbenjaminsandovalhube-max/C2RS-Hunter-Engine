@@ -304,7 +304,9 @@ impl Menu {
                 self.term_option_activate(target);
                 focus
             }
-            Target::Row(Opt::ClearTrophies | Opt::GetFromPc | Opt::Header(_)) => focus,
+            Target::Row(
+                Opt::ClearTrophies | Opt::GetFromPc | Opt::Benchmark(_) | Opt::Header(_),
+            ) => focus,
         }
     }
 
@@ -334,6 +336,7 @@ impl Menu {
                 self.pc.store();
                 self.open_from_pc = true;
             }
+            Target::Row(Opt::Benchmark(pass)) => self.benchmark_press(pass),
             Target::Row(Opt::Slider(..) | Opt::PcSlider(..) | Opt::Header(_)) => {}
         }
     }

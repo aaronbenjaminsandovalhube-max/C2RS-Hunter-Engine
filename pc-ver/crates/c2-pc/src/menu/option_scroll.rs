@@ -60,8 +60,10 @@ pub(super) fn hidden_in_hunt(o: &Opt) -> bool {
                 | DHC_TERMINAL
                 | ADVANCED_DHC_UI
         ),
-        Opt::ClearTrophies | Opt::GetFromPc => true,
-        Opt::Toggle(..) | Opt::Header(_) => false,
+        // The benchmark is a run of its own, never started over a hunt.
+        Opt::ClearTrophies | Opt::GetFromPc | Opt::Benchmark(_) => true,
+        Opt::Header(n) => *n == super::options::BENCHMARK,
+        Opt::Toggle(..) => false,
     }
 }
 
@@ -234,6 +236,7 @@ impl Menu {
         if old != scroll.first {
             self.drag = None;
             self.clear_armed = false;
+            self.bench_armed = None;
         }
         *self.scroll_mut(which) = scroll;
     }
@@ -316,12 +319,36 @@ mod tests {
         assert_eq!(bottom.len(), VIDEO_OPTS.len() - max);
         assert!(bottom
             .iter()
-            .any(|(o, _)| matches!(o, Opt::PcToggle("Animated waves", _))));
+            .any(|(o, _)| matches!(o, Opt::Benchmark(crate::benchmark::Pass::Full))));
+        assert!(
+            (0..=max).any(|first| visible_rows(&VIDEO_OPTS, VIDEO_PANEL, first)
+                .iter()
+                .any(|(o, _)| matches!(o, Opt::PcToggle("Animated waves", _))))
+        );
         for first in 0..=max {
             for (_, r) in visible_rows(&VIDEO_OPTS, VIDEO_PANEL, first) {
                 assert!(r.1 >= VIDEO_PANEL.1 && r.1 + r.3 <= VIDEO_PANEL.1 + VIDEO_PANEL.3);
             }
         }
+    }
+
+    #[test]
+    fn the_benchmark_rows_end_the_video_panel_and_never_show_over_a_hunt() {
+        use crate::benchmark::Pass;
+        let pc = PcSettings::default();
+        let main = shown(&VIDEO_OPTS, &pc, false);
+        let n = main.len();
+        assert!(matches!(main[n - 1], Opt::Benchmark(Pass::Full)));
+        assert!(matches!(main[n - 2], Opt::Benchmark(Pass::Fast)));
+        assert!(matches!(
+            main[n - 3],
+            Opt::Header(super::super::options::BENCHMARK)
+        ));
+        let in_hunt = shown(&VIDEO_OPTS, &pc, true);
+        assert!(!in_hunt.iter().any(|o| matches!(
+            o,
+            Opt::Benchmark(_) | Opt::Header(super::super::options::BENCHMARK)
+        )));
     }
 
     // A heading is never the last row shown with its options scrolled off.
@@ -384,6 +411,9 @@ mod tests {
             "clear trophies",
             "Remember last hunt",
             "Classic texture filter",
+            "Benchmark",
+            "benchmark fast",
+            "benchmark full",
         ];
         let (game, video) = (names(&GAME_OPTS, true), names(&VIDEO_OPTS, true));
         let (all_game, all_video) = (names(&GAME_OPTS, false), names(&VIDEO_OPTS, false));
@@ -439,6 +469,8 @@ mod tests {
             | Opt::Header(n) => n,
             Opt::ClearTrophies => "clear trophies",
             Opt::GetFromPc => "get from pc",
+            Opt::Benchmark(crate::benchmark::Pass::Fast) => "benchmark fast",
+            Opt::Benchmark(crate::benchmark::Pass::Full) => "benchmark full",
         }
     }
 }

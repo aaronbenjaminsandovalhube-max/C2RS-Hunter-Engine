@@ -8,8 +8,11 @@ use serde_json::{json, Value};
 
 use super::{Pass, Segment};
 
-/// Frames longer than this many times the median count as stutters.
+/// A stutter: a frame longer than this many times the median ...
 pub const STUTTER_FACTOR: f64 = 2.0;
+/// ... and longer than the median by this many ms (at a thousand frames a
+/// second a frame twice as slow is still a small step).
+pub const STUTTER_MIN_MS: f64 = 4.0;
 
 /// The samples of one segment, a value per measured frame.
 #[derive(Default)]
@@ -74,7 +77,7 @@ pub fn aggregate(seg: &Segment, s: &Samples) -> Option<SegmentResult> {
     let stutters = s
         .frame_ms
         .iter()
-        .filter(|&&t| t > frame.median * STUTTER_FACTOR)
+        .filter(|&&t| t > frame.median * STUTTER_FACTOR && t - frame.median > STUTTER_MIN_MS)
         .count();
     Some(SegmentResult {
         name: seg.name(),
@@ -337,6 +340,22 @@ mod tests {
         assert!((r.low_01 - 20.0).abs() < 1e-9);
         assert_eq!(r.stutters, 10);
         assert_eq!(r.worst_ms, 50.0);
+    }
+
+    #[test]
+    fn fast_frames_twice_the_median_are_not_stutters() {
+        let ms: Vec<f64> = (0..100)
+            .map(|i| if i % 2 == 0 { 0.6 } else { 1.4 })
+            .collect();
+        let r = aggregate(
+            &seg(),
+            &Samples {
+                frame_ms: ms,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(r.stutters, 0);
     }
 
     #[test]

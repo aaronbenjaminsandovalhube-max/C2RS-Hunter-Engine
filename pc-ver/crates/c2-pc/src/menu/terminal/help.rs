@@ -99,6 +99,18 @@ pub(super) fn clear_help(unlocked: usize) -> String {
     }
 }
 
+/// The help for a benchmark row.
+pub(super) fn benchmark_help(pass: crate::benchmark::Pass) -> &'static str {
+    match pass {
+        crate::benchmark::Pass::Fast => {
+            "One map at day, dawn and night, about a minute. Press twice to start."
+        }
+        crate::benchmark::Pass::Full => {
+            "Three maps at day, dawn and night, about five minutes. Press twice to start."
+        }
+    }
+}
+
 /// The help for a key binding row.
 pub(super) fn key_help(action: &str, pad: bool) -> String {
     if pad {
@@ -124,7 +136,9 @@ mod tests {
                 | Opt::Toggle(n, _, _)
                 | Opt::PcSlider(n, _)
                 | Opt::PcToggle(n, _) => n,
-                Opt::Header(_) | Opt::ClearTrophies | Opt::GetFromPc => continue,
+                Opt::Header(_) | Opt::ClearTrophies | Opt::GetFromPc | Opt::Benchmark(_) => {
+                    continue
+                }
             };
             assert!(!option_help(name).is_empty(), "{name}");
         }

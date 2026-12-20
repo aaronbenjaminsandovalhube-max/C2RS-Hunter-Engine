@@ -29,7 +29,7 @@ const USAGE: &str = "usage:
   c2-pc script-test <TEST_DIR> <GAME_DIR | --synthetic> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
                                         (a script API conformance test, headless; exit code 1 when it fails;
                                         --synthetic: on a small game it writes itself, no game files needed)
-  c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--out DIR] [--size WxH]
+  c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]
                                         (the scripted benchmark offscreen: result.json, summary.txt and a screenshot a segment)
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
   c2-pc balance <GAME_DIR> [--overlay DIR]... [--mod MOD_DIR]...   (prints prices and scores as a balance file)
@@ -696,7 +696,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
         let game = o
             .positional
             .first()
-            .context("c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--out DIR] [--size WxH]")?;
+            .context("c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]")?;
         return crate::benchmark::cli::run(crate::benchmark::cli::Args {
             game_dir: PathBuf::from(game),
             pass: match o.value("pass").unwrap_or("full") {
@@ -716,6 +716,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             shots_only: o.has("shots-only"),
             out: o.value("out").map(PathBuf::from),
             size: crate::regress::size(o.value("size").unwrap_or("1280x720"))?,
+            window: o.has("window"),
         });
     }
     if cmd == "script-test" {

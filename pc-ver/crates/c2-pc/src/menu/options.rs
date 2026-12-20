@@ -18,6 +18,8 @@ pub(super) enum Opt {
     ClearTrophies,
     /// Android only: opens the "Get from PC" download screen.
     GetFromPc,
+    /// Runs a benchmark pass (PC and Android; asks twice, not over a hunt).
+    Benchmark(crate::benchmark::Pass),
     /// A group's heading over the rows after it; not a setting.
     Header(&'static str),
 }
@@ -130,6 +132,8 @@ pub(super) const HIGH_END_VIEW: &str = if cfg!(target_os = "android") {
 /// The heading of the looks taken from the modernized Modder's Edition,
 /// each its own switch, all off by default.
 pub(super) const MODERN_GRAPHICS: &str = "Modern graphics";
+/// The heading over the benchmark rows.
+pub(super) const BENCHMARK: &str = "Benchmark";
 
 /// The original's "3D shadows": animals' and the hunter's body's, kept in
 /// the hunter's save.
@@ -139,7 +143,7 @@ const SHADOWS: &str = "3D shadows";
 pub const RESOLUTION: &str = "Resolution";
 
 #[cfg(not(target_os = "android"))]
-pub(super) const VIDEO_OPTS: [Opt; 22] = [
+pub(super) const VIDEO_OPTS: [Opt; 25] = [
     Opt::Slider("View range", |s| &mut s.options.view_r),
     Opt::PcSlider("Render distance", |p| &mut p.render),
     Opt::Slider("Brightness", |s| &mut s.options.brightness),
@@ -164,10 +168,13 @@ pub(super) const VIDEO_OPTS: [Opt; 22] = [
     Opt::PcToggle("Sun through fog", |p| &mut p.modern_fog_glow),
     Opt::PcToggle("Desaturated night", |p| &mut p.desaturated_night),
     Opt::PcToggle("Underwater effects", |p| &mut p.modern_underwater),
+    Opt::Header(BENCHMARK),
+    Opt::Benchmark(crate::benchmark::Pass::Fast),
+    Opt::Benchmark(crate::benchmark::Pass::Full),
 ];
 
 #[cfg(target_os = "android")]
-pub(super) const VIDEO_OPTS: [Opt; 23] = [
+pub(super) const VIDEO_OPTS: [Opt; 26] = [
     Opt::Slider("View range", |s| &mut s.options.view_r),
     Opt::PcSlider("Render distance", |p| &mut p.render),
     Opt::Slider("Brightness", |s| &mut s.options.brightness),
@@ -193,6 +200,9 @@ pub(super) const VIDEO_OPTS: [Opt; 23] = [
     Opt::PcToggle("Sun through fog", |p| &mut p.modern_fog_glow),
     Opt::PcToggle("Desaturated night", |p| &mut p.desaturated_night),
     Opt::PcToggle("Underwater effects", |p| &mut p.modern_underwater),
+    Opt::Header(BENCHMARK),
+    Opt::Benchmark(crate::benchmark::Pass::Fast),
+    Opt::Benchmark(crate::benchmark::Pass::Full),
 ];
 
 pub(super) const MOUSE_OPTS: [Opt; 3] = [
@@ -564,6 +574,7 @@ impl Menu {
                 return;
             }
             self.clear_armed = false;
+            self.bench_armed = None;
             for (i, r) in self.key_rows() {
                 if inside(self.cursor, r) {
                     self.binding = Some(i);
@@ -592,6 +603,7 @@ impl Menu {
                         self.pc.store();
                         self.open_from_pc = true;
                     }
+                    Opt::Benchmark(pass) => self.benchmark_press(*pass),
                     Opt::ClearTrophies | Opt::Header(_) => {}
                 }
             }
@@ -705,6 +717,10 @@ impl Menu {
                     self.toggle_row(out, r, color, value_c, name, v);
                 }
                 Opt::GetFromPc => self.text(out, r.0, r.1 + 4.0, 12.0, color, "Get game from PC"),
+                Opt::Benchmark(pass) => {
+                    let (t, c) = self.benchmark_row(pass, color);
+                    self.text(out, r.0, r.1 + 4.0, 12.0, c, &t);
+                }
                 Opt::ClearTrophies => {
                     let n = copy
                         .bodies
@@ -743,6 +759,61 @@ impl Menu {
                 value_c
             };
             self.text(out, r.0 + value_dx, y + 4.0, 12.0, kc, &key);
+        }
+    }
+}
+
+impl Menu {
+    /// A benchmark row pressed: the first press asks, the second starts it
+    /// (the settings are kept first, the run replaces the menu).
+    pub(super) fn benchmark_press(&mut self, pass: crate::benchmark::Pass) {
+        if self.bench_armed == Some(pass) {
+            self.bench_armed = None;
+            self.store_me();
+            self.pc.store();
+            self.start_bench = Some(pass);
+        } else {
+            self.bench_armed = Some(pass);
+        }
+    }
+
+    /// The run of `pass` on this game, as the scene that replaces the menu.
+    pub(super) fn benchmark_scene(&self, pass: crate::benchmark::Pass) -> crate::scene::MakeScene {
+        let game_dir = self.game_dir.clone();
+        let reg = self.me().map_or(0, |s| s.reg_number);
+        Box::new(move |gpu| {
+            let (areas, fallback_areas) =
+                crate::benchmark::pick_areas(&game_dir.join("HUNTDAT").join("AREAS"));
+            anyhow::ensure!(!areas.is_empty(), "the game has no areas to run");
+            let out =
+                crate::benchmark::scene::new_run_dir(&crate::save::data_dir().join("benchmarks"))?;
+            let cfg = crate::benchmark::scene::Config {
+                game_dir,
+                reg,
+                pass,
+                areas,
+                fallback_areas,
+                measure_s: crate::benchmark::MEASURE_S,
+                shots_only: false,
+                out_dir: out,
+            };
+            let capped = cfg!(target_os = "android");
+            Ok(Box::new(crate::benchmark::scene::BenchScene::new(
+                gpu, cfg, None, capped,
+            )) as Box<dyn crate::scene::Scene>)
+        })
+    }
+
+    /// A benchmark row's words and colour.
+    pub(super) fn benchmark_row(
+        &self,
+        pass: crate::benchmark::Pass,
+        color: [f32; 4],
+    ) -> (String, [f32; 4]) {
+        if self.bench_armed == Some(pass) {
+            (format!("Click again to start: {}", pass.label()), PICKED)
+        } else {
+            (pass.label().to_string(), color)
         }
     }
 }

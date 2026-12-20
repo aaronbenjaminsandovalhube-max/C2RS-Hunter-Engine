@@ -42,6 +42,12 @@ pub trait Scene {
     fn wants_exit(&self) -> bool {
         false
     }
+    /// Present without waiting for the display (the benchmark's run, on the
+    /// desktop); the frame rate is then the machine's, not the display's.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    fn uncapped(&self) -> bool {
+        false
+    }
     /// Switch to another scene (checked after each frame is shown).
     fn next(&mut self) -> Option<MakeScene> {
         None

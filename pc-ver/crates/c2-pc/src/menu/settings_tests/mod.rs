@@ -373,6 +373,8 @@ impl Rig {
                 }
                 Opt::ClearTrophies if name == "clear" => Some(r),
                 Opt::GetFromPc if name == "get from pc" => Some(r),
+                Opt::Benchmark(crate::benchmark::Pass::Fast) if name == "benchmark fast" => Some(r),
+                Opt::Benchmark(crate::benchmark::Pass::Full) if name == "benchmark full" => Some(r),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no row {name:?} shown"))

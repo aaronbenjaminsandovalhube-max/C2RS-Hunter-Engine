@@ -116,6 +116,7 @@ struct SunIn {
     @location(1) uv: vec2<f32>,
     @location(2) layer: f32,
     @location(3) alpha: f32,
+    @location(4) soft: f32,
 };
 
 struct SunOut {
@@ -123,6 +124,7 @@ struct SunOut {
     @location(0) uv: vec2<f32>,
     @location(1) @interpolate(flat) layer: u32,
     @location(2) alpha: f32,
+    @location(3) @interpolate(flat) soft: f32,
 };
 
 @vertex
@@ -133,12 +135,19 @@ fn vs_sun(v: SunIn) -> SunOut {
     o.uv = v.uv;
     o.layer = u32(v.layer);
     o.alpha = v.alpha;
+    o.soft = v.soft;
     return o;
 }
 
 @fragment
 fn fs_sun(i: SunOut) -> @location(0) vec4<f32> {
-    let c = textureSample(sky_tex, samp, i.uv, i.layer);
+    var c = textureSample(sky_tex, samp, i.uv, i.layer);
+    if (i.soft > 0.5) {
+        // RT MODE: the halo's outer rings are a few texture steps (the
+        // faintest 16 of 255 against nothing), which a dim sky shows as a
+        // hard-edged disc. A toe fades them out; the bright core is kept.
+        c = vec4<f32>(c.rgb * smoothstep(vec3<f32>(0.0), vec3<f32>(0.6), c.rgb), c.a);
+    }
     // Alpha 200 (SkyTraceK = 1: nothing in front of the sun yet).
     if (look_on()) {
         // Behind a script's clouds over the whole sky.

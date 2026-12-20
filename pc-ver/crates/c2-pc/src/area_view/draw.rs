@@ -253,6 +253,7 @@ impl AreaView {
                 up(c.sun_dir()[1]),
                 up(c.moon_dir()[1]) * (0.25 + 0.75 * night),
             ),
+            soft: true,
         }
     }
 

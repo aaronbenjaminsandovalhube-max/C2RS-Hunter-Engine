@@ -10,10 +10,12 @@ struct SunVertex {
     uv: [f32; 2],
     layer: f32,
     alpha: f32,
+    soft: f32,
 }
 
-const SUN_ATTRS: [wgpu::VertexAttribute; 4] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Float32, 3 => Float32];
+const SUN_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+    0 => Float32x3, 1 => Float32x2, 2 => Float32, 3 => Float32, 4 => Float32
+];
 
 /// Cloud plane plus sun/moon billboard.
 pub struct SkyRenderer {
@@ -84,6 +86,7 @@ impl SkyRenderer {
                             uv: f.uv[k],
                             layer: (3 + i) as f32,
                             alpha: 1.0,
+                            soft: 0.0,
                         })
                     })
                 })
@@ -139,6 +142,7 @@ impl SkyRenderer {
                     } else {
                         bodies.alphas.0
                     },
+                    soft: f32::from(bodies.soft),
                     ..*v
                 }
             })

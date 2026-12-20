@@ -124,6 +124,9 @@ pub struct SkyBodies {
     pub moon: [f32; 3],
     /// How visible `(sun, moon)` are, 0..1.
     pub alphas: (f32, f32),
+    /// RT MODE: fade the halo's faintest rings out (`fs_sun`), so the
+    /// billboard's texture steps do not show as a hard edge on a dim sky.
+    pub soft: bool,
 }
 
 impl SkyBodies {
@@ -134,6 +137,7 @@ impl SkyBodies {
             sun,
             moon: c2_core::area::TimeOfDay::Night.sun_pos(),
             alphas: (1.0 - night, night),
+            soft: false,
         }
     }
 }

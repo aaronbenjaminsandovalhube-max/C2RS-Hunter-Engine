@@ -11655,7 +11655,8 @@ check accepts a base with the PC menu pictures, so such an instance no longer ne
   on a touch screen, with OK and "Don't show again". The second writes `pc-menu-advisory-hidden` in the app's files
   folder. It closes with a tap or A / B.
 - Art: the player's own PC menu pictures are copied into the app's game folder or sent with Get from PC. They are
-  not in the APK or the repository.
+  not in the repository or the released APK. An APK the player builds from a PC base with its own menu pictures
+  carries them, which is accepted: the files are supplied by the player and nothing is redistributed.
 
 Status: host unit tests only (launch selection, advisory input, snap, launcher check) and a compile check for
 `aarch64-linux-android`. Not run on a phone.

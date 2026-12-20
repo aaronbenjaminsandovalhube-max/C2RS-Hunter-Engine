@@ -309,3 +309,22 @@ fn kit_and_unpatched_boards_keep_options() {
     assert!(actions(Offer::default()).contains(&Options));
     assert!(!actions(Offer::default()).contains(&More));
 }
+
+#[test]
+fn nothing_behind_more_keeps_the_vanilla_classic_board() {
+    // Patched art, but no survival, hardcore entry or mission (the ruleset
+    // alone, or hardcore without its entry, does not count): the board is
+    // the vanilla one, OPTIONS in region 2, no MORE and no page.
+    for (rules, entry) in [(false, false), (true, false), (false, true)] {
+        let o = Offer {
+            hardcore_rules: rules,
+            hardcore_entry: entry,
+            ..Offer::default()
+        };
+        assert!(!o.wants_more(true), "{rules} {entry}");
+        assert_eq!(actions(o), actions(Offer::default()));
+        assert!(actions(o).contains(&Options) && !actions(o).contains(&More));
+        assert!(!o.offers(&More) && !o.offers(&Back));
+        assert_eq!(region_action(false, 2), Some(Options));
+    }
+}

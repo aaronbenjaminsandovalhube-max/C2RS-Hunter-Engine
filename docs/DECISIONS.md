@@ -11812,3 +11812,13 @@ main board.
     the import read. Another release of a file is reported as not pinned (`C2-REAL-PARTIAL`), not as a change.
 - **Not pinned.** glTF output (`gltf::car_from_glb`): HDTEX is meant to change it. The GPU upload itself (texture
   arrays in `c2-pc` and `c2-vr`) has no byte check; it is covered by the prepared texture it uploads.
+
+## 2026-12-20 - Classic menu: the board stays vanilla when MORE has nothing to offer
+
+MORE replaces OPTIONS on the classic board only when `Offer::wants_more` holds: the art is patched, no phone kit, and at
+least one of Survival, Hardcore Hunt (entry and ruleset) or Missions is offered, the same data `more_slots` uses for the
+page. Otherwise the main board and its statistics variant are the untouched vanilla art, region 2 is OPTIONS and opens
+Settings, there is no MORE page and Missions stays a plain button. Settings alone never justifies a MORE page, and the
+ruleset without the entry does not count. The only altered plain board is the Fallen Kings Dinopedia plate on Android
+(INCOMPATIBLE), which is separate from MORE. Regression tests: `actions_tests.rs`
+(`nothing_behind_more_keeps_the_vanilla_classic_board`) and the real-art check in `patch_tests.rs`.

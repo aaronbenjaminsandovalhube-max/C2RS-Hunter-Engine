@@ -375,11 +375,17 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
     let Some(Patch {
         main: Prepared::Patched(art),
         page,
-        ..
+        plain,
     }) = prepare(&menu, false)
     else {
         panic!("the original board should be patched");
     };
+    // Nothing to offer behind MORE: the menu draws the vanilla art, so the
+    // plain board is only ever made for the INCOMPATIBLE wording.
+    assert!(
+        plain.is_none(),
+        "no relabelled plain board without a reason"
+    );
     assert_eq!(page.labels.len() + page.badges.len(), 5);
     assert!(page.badges.is_empty(), "{:?}", page.badges);
     assert_eq!(art.idle.len(), W * H * 4);

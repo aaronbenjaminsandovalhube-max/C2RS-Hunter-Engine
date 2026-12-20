@@ -11790,3 +11790,25 @@ main board.
   other scripts need another face. Language selection is not implemented.
 - **Not moved.** The multiplayer screen (`multiplayer.rs`), the phone UI's own pages (`mobile.rs`) and the DHC OS terminal
   keep their literals for now.
+
+## 2026-12-19 - HD model textures (HDTEX): scope, and the 256x256 output pinned first
+
+- **Scope (HDTEX-0).** Taken from the plan's recommended default: model skins only (glTF, HD packs, and a `.CAR`'s
+  higher-resolution replacement texture if the spec defines one), native size up to 1024x1024, on PC, Android and
+  VR. Terrain tiles and object skins keep their current sizes. The consoles keep their profile sizes
+  (n3ds 128, o3ds 64), and the cooker downscales from any input size. This replaces the "proposed, not confirmed"
+  note of 2026-12-18 above.
+- **Rule.** Existing input produces exactly the bytes it produces today: every `.CAR`, `.3DF` and `.RSC` model, the
+  phone import (`mobile::car_from`, `mobile_area::rsc_from`), `PreparedModel::from_mesh`, the Android mip chain and
+  the cooked console textures. A change to any of them needs its own entry here.
+- **Regression test before the work.** Golden hashes, no game data in the repository
+  ([TEST-INVENTORY.md](TEST-INVENTORY.md#model-texture-goldens)):
+  - synthetic, run by CI: `c2-core/tests/texture_golden.rs` (prepared models and sprites; phone imports from 128 to
+    1024 wide, non-square, 24-bit CRT and TGA; the nearest-neighbour resample and the 256 defaults stated directly),
+    `c2-pc` `mips::tests::mip_chain_of_a_256_texture_is_unchanged`, and `c2-cook`
+    `tests::model_textures_cook_unchanged_from_256`;
+  - real data, local only: `c2-mods/tests/real_model_textures.rs` against `real_model_textures.txt`, one line per
+    model of Carnivores 2, Ice Age and the phone games' APKs found under `source/`, keyed by the hash of the bytes
+    the import read. Another release of a file is reported as not pinned (`C2-REAL-PARTIAL`), not as a change.
+- **Not pinned.** glTF output (`gltf::car_from_glb`): HDTEX is meant to change it. The GPU upload itself (texture
+  arrays in `c2-pc` and `c2-vr`) has no byte check; it is covered by the prepared texture it uploads.

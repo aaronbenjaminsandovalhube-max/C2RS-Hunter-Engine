@@ -43,6 +43,12 @@ mod guide_layout;
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/item_grid.rs"]
 mod item_grid;
+mod mission_skip;
+/// The 3DS Missions tab's logic and places, tested here on the host.
+#[cfg(test)]
+#[path = "../../c2-3ds/src/menu/missions_view.rs"]
+#[allow(dead_code)]
+mod missions_view;
 mod overlay_check;
 mod pack_budget;
 /// The 3DS's reading of INFO.TXT, for `--plan` and the tests of what is
@@ -51,7 +57,6 @@ mod pack_budget;
 #[allow(dead_code)]
 mod pack_info;
 mod pack_weapons;
-mod mission_skip;
 mod plan_report;
 /// The 3DS's reading of the pack's rules (`--check` hunts by them).
 #[path = "../../c2-3ds/src/rules.rs"]
@@ -62,11 +67,6 @@ mod rules;
 #[path = "../../c2-3ds/src/script.rs"]
 #[allow(dead_code)]
 mod script;
-/// The 3DS Missions tab's logic and places, tested here on the host.
-#[cfg(test)]
-#[path = "../../c2-3ds/src/menu/missions_view.rs"]
-#[allow(dead_code)]
-mod missions_view;
 /// The 3DS title page's layout, tested here on the host.
 #[cfg(test)]
 #[path = "../../c2-3ds/src/menu/title_layout.rs"]
@@ -1996,7 +1996,9 @@ fn main() -> Result<()> {
         let skips = mission_skip::skipped(&pack_info::PackInfo::parse(&info), &plan_rules, &world);
         if !skips.is_empty() {
             eprint!("{}", mission_skip::warning(&skips));
-            c.entries[i].1 = mission_skip::filtered(&world, &skips).to_text().into_bytes();
+            c.entries[i].1 = mission_skip::filtered(&world, &skips)
+                .to_text()
+                .into_bytes();
         }
         if let Some(f) = &a.skip_list {
             std::fs::write(f, mission_skip::list_text(&skips))
@@ -2198,6 +2200,42 @@ mod tests {
         assert_eq!(downscale(&px, 2, 2, 1, 1), vec![255, 0, 0, 255]);
         let clear = [0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 255, 0, 0, 0, 0];
         assert_eq!(downscale(&clear, 2, 2, 1, 1)[3], 0);
+    }
+
+    /// Model texture goldens (docs/TEST-INVENTORY.md): a 256x256 model
+    /// texture cooks to the same bytes at each profile's size, so HDTEX-2
+    /// (any input size) leaves existing packs byte-identical.
+    #[test]
+    fn model_textures_cook_unchanged_from_256() {
+        assert_eq!((N3DS.model_tex, O3DS.model_tex), (128, 64));
+        let fnv = |b: &[u8]| {
+            b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+                (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        let mut seed = 0x5eed_c00cu32;
+        let texels: Vec<u16> = (0..256 * 256)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                if i % 19 == 0 {
+                    0
+                } else {
+                    seed as u16 & 0x7fff
+                }
+            })
+            .collect();
+        let rgba = c2_core::color::image_to_rgba8(&texels, true);
+        let got: Vec<String> = [N3DS.model_tex, O3DS.model_tex]
+            .iter()
+            .map(|&side| format!("{:016x}", fnv(&downscale(&rgba, 256, 256, side, side))))
+            .collect();
+        assert_eq!(
+            got,
+            ["3d07b33df08a778c", "ebe94851662133ac"],
+            "cooked model textures changed"
+        );
     }
 
     #[test]

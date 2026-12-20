@@ -255,6 +255,9 @@ pub struct Menu {
     /// is MORE while the pack offers something behind it. Never with the
     /// kit or `--classic`.
     more_patched: bool,
+    /// The Android build's Fallen Kings Dinopedia button reads INCOMPATIBLE
+    /// and does nothing (`patch.rs`, `INCOMPATIBLE_TEXT`).
+    dinopedia_incompatible: bool,
     /// The patched main and statistics boards (MORE for OPTIONS).
     main_more: Board,
     stats_more: Board,

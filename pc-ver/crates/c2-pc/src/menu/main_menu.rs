@@ -175,7 +175,10 @@ impl Menu {
                     self.start(trophy, TimeOfDay::Day, Bits::NONE, Bits::NONE, false, false);
                 }
             }
-            Some(MainAction::Credits) => self.screen = Screen::Credits,
+            // Region 4 is the Dinopedia button where the mod's art has it.
+            Some(MainAction::Credits) if !self.dinopedia_incompatible => {
+                self.screen = Screen::Credits
+            }
             Some(MainAction::Quit) => self.screen = Screen::Quit,
             Some(MainAction::More) => (self.more, self.stats) = (true, false),
             Some(MainAction::Back) => (self.more, self.stats) = (false, false),

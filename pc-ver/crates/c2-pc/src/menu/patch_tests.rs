@@ -323,7 +323,8 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
     let Some(Patch {
         main: Prepared::Patched(art),
         page,
-    }) = prepare(&menu)
+        ..
+    }) = prepare(&menu, false)
     else {
         panic!("the original board should be patched");
     };
@@ -349,6 +350,52 @@ fn real_board_is_patched_in_memory_when_the_game_is_here() {
         ] {
             let png = crate::png::encode_rgba(W as u32, H as u32, img);
             let _ = std::fs::write(dir.join(format!("more_{name}.png")), png);
+        }
+    }
+}
+
+/// Fallen Kings' art (`C2_FK_HUNTDAT`, a local copy): on the plain board
+/// region 4 reads INCOMPATIBLE and nothing outside its box changes. Skipped
+/// without the art.
+#[test]
+fn fallen_kings_dinopedia_reads_incompatible_on_the_plain_board() {
+    let Some(menu) = std::env::var_os("C2_FK_HUNTDAT")
+        .map(PathBuf::from)
+        .and_then(|h| find_file(&h, "MENU"))
+    else {
+        eprintln!("skipped: no local Fallen Kings art");
+        return;
+    };
+    let hit = std::fs::read(find_file(&menu, "MAIN_MAP.RAW").expect("map")).expect("map");
+    let Some(plain) = prepare(&menu, true).and_then(|p| p.plain) else {
+        panic!("INCOMPATIBLE should be lettered on the Dinopedia plate");
+    };
+    let orig = |n: &str| {
+        let t = board::read_tga(&menu, n).expect("tga");
+        c2_core::color::image_to_rgba8(&t.pixels, false)
+    };
+    let (idle, hover, stats) = (orig("MENUM.TGA"), orig("MENUM_ON.TGA"), orig("MENUS.TGA"));
+    if let Some(dir) = std::env::var_os("C2_INCOMPATIBLE_DUMP") {
+        let dir = PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let png = crate::png::encode_rgba(W as u32, H as u32, &plain.idle);
+        let _ = std::fs::write(dir.join("incompatible_idle.png"), png);
+        let png = crate::png::encode_rgba(W as u32, H as u32, &plain.hover);
+        let _ = std::fs::write(dir.join("incompatible_hover.png"), png);
+    }
+    let (b, _) = button_box(&hit, INCOMPATIBLE_REGION).expect("region 4");
+    for (after, before) in [
+        (&plain.idle, &idle),
+        (&plain.hover, &hover),
+        (&plain.stats, &stats),
+    ] {
+        let changed = (0..W * H).filter(|i| after[i * 4..i * 4 + 4] != before[i * 4..i * 4 + 4]);
+        for i in changed {
+            let (x, y) = (i % W, i / W);
+            assert!(
+                (b.x0..=b.x1).contains(&x) && (b.y0..=b.y1).contains(&y),
+                "pixel ({x}, {y}) outside region 4 changed"
+            );
         }
     }
 }

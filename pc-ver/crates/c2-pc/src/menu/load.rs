@@ -15,6 +15,16 @@ fn wants_phone_menus(dir: &Path, asked: bool) -> bool {
     asked || find_file(dir, "MENUM.TGA").is_none()
 }
 
+/// The Fallen Kings Dinopedia's folder (`-The_Dinopedia`), beside the game
+/// folder or inside it.
+fn has_dinopedia(game_dir: &Path) -> bool {
+    const FOLDER: &str = "-The_Dinopedia";
+    find_file(game_dir, FOLDER).is_some()
+        || game_dir
+            .parent()
+            .is_some_and(|p| find_file(p, FOLDER).is_some())
+}
+
 /// Whether the phone's kit makes Survival an offered mode. A game built
 /// from the APK offers it (the phone has its own Survive mode). The UI-only
 /// overlay (`HUNTDAT/MOBILE/phone-ui.txt`) over another game does not:
@@ -87,22 +97,39 @@ impl Menu {
         // The classic board has MORE where OPTIONS is, in memory only: not
         // for `--classic` (the original menu), the phone's menus or the
         // options-only screen.
+        // The Dinopedia's button cannot run on Android: it reads INCOMPATIBLE
+        // there and does nothing (PC keeps the mod's wording for now).
+        let incompatible = cfg!(target_os = "android") && has_dinopedia(&game_dir);
         let patched = (!settings_only
             && !crate::classic::on()
             && !(art == dir && wants_phone_menus(&dir, phone_menus)))
-        .then(|| patch::prepare(&art))
+        .then(|| patch::prepare(&art, incompatible))
         .flatten();
         let mut board = |base: &str, on: &str, map: &str, over: Option<(&[u8], &[u8])>| {
             Board::load(&mut hud, gpu, &art, base, on, map, over)
         };
         // The vanilla board always; the patched one (MORE for OPTIONS) and
         // the MORE page beside it, chosen by what the pack offers.
-        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
-        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let mut main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let mut stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
         let (mut main_more, mut stats_more) = (Board::default(), Board::default());
         let mut more_badge = None;
         let mut more_page = MorePage::default();
         if let Some(p) = &patched {
+            if let Some(a) = &p.plain {
+                main = board(
+                    "MENUM.TGA",
+                    "MENUM_ON.TGA",
+                    "MAIN_MAP.RAW",
+                    Some((&a.idle, &a.hover)),
+                );
+                stats_board = board(
+                    "MENUS.TGA",
+                    "MENUM_ON.TGA",
+                    "MAIN_MAP.RAW",
+                    Some((&a.stats, &a.hover)),
+                );
+            }
             match &p.main {
                 patch::Prepared::Patched(a) => {
                     main_more = board(
@@ -300,6 +327,7 @@ impl Menu {
             more: false,
             more_board,
             more_patched: kit_none && patched.is_some(),
+            dinopedia_incompatible: incompatible && kit_none && patched.is_some(),
             main_more,
             stats_more,
             more_badge,

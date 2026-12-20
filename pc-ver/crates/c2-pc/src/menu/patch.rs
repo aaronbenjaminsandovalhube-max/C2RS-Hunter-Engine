@@ -44,6 +44,7 @@ const MIN_FILL: f32 = 0.85;
 const FIT_MARGIN: usize = 14;
 
 /// The three 800x600 RGBA8 pictures of the board that show the button.
+#[derive(Clone)]
 pub(super) struct Art {
     pub idle: Vec<u8>,
     pub hover: Vec<u8>,
@@ -59,11 +60,19 @@ pub(super) const PAGE_TEXT: [&str; 5] = [
     "GO BACK",
 ];
 
+/// The main board's region 4 wording where the Fallen Kings Dinopedia art
+/// stands: the Android build cannot run the Dinopedia, so its button says so.
+pub(super) const INCOMPATIBLE_REGION: u8 = 4;
+pub(super) const INCOMPATIBLE_TEXT: &str = "INCOMPATIBLE";
+
 /// Everything [`prepare`] makes from the board's art.
 pub(super) struct Patch {
     /// The main board: OPTIONS lettered MORE.
     pub main: Prepared,
     pub page: Page,
+    /// The main board without MORE, for a board whose OPTIONS stays: the
+    /// art with [`INCOMPATIBLE_TEXT`] on region 4 when that was asked for.
+    pub plain: Option<Art>,
 }
 
 /// One MORE page button's lettering: RGBA sprites (straight alpha) the size
@@ -150,7 +159,9 @@ struct Plan {
 
 /// Reads the board's art from `dir` and makes the MORE button and page;
 /// `None` when the board is missing or not the 800x600 one (left untouched).
-pub(super) fn prepare(dir: &Path) -> Option<Patch> {
+/// `incompatible` also letters region 4 [`INCOMPATIBLE_TEXT`] (see
+/// [`Patch::plain`]).
+pub(super) fn prepare(dir: &Path, incompatible: bool) -> Option<Patch> {
     let rgba = |name: &str| {
         let t = board::read_tga(dir, name).filter(|t| t.width == W && t.height == H)?;
         Some(c2_core::color::image_to_rgba8(&t.pixels, false))
@@ -164,23 +175,46 @@ pub(super) fn prepare(dir: &Path) -> Option<Patch> {
         stats: rgba("MENUS.TGA")?,
     };
     let page = build_page(&art.idle, &art.hover, &hit)?;
+    let mut plain = None;
+    if incompatible {
+        // Relabelled first, so the MORE board is made from the same art.
+        let mut relabelled = art.clone();
+        if stamp_wording(
+            &mut relabelled,
+            &hit,
+            INCOMPATIBLE_REGION,
+            INCOMPATIBLE_TEXT,
+        )
+        .is_some()
+        {
+            art = relabelled.clone();
+            plain = Some(relabelled);
+        }
+    }
     let main = match replace_options(&mut art, &hit) {
         Some(()) => Prepared::Patched(art),
         None => Prepared::Badge(button_box(&hit, REGION)?.0.rect()),
     };
-    Some(Patch { main, page })
+    Some(Patch { main, page, plain })
 }
 
 /// Replaces the OPTIONS wording on all three pictures with MORE. `None`
 /// (the art untouched) when the button cannot be read with confidence.
 pub(super) fn replace_options(art: &mut Art, hit: &[u8]) -> Option<()> {
+    stamp_wording(art, hit, REGION, "MORE")
+}
+
+/// Replaces region `region`'s wording on all three pictures with `text`.
+/// `None` (the art untouched) when the button cannot be read with confidence
+/// or the wording does not fit its plate.
+fn stamp_wording(art: &mut Art, hit: &[u8], region: u8, text: &str) -> Option<()> {
     let full = W * H * 4;
     if art.idle.len() != full || art.hover.len() != full || art.stats.len() != full {
         return None;
     }
-    let plan = plan(&art.idle, &art.hover, hit, REGION)?;
+    let plan = plan(&art.idle, &art.hover, hit, region)?;
     let font = font()?;
-    let cov = lettering(&font, &plan, "MORE")?;
+    let cov = lettering(&font, &plan, text)?;
     let (mut idle, mut hover, mut stats) = (art.idle.clone(), art.hover.clone(), art.stats.clone());
     for img in [&mut idle, &mut hover, &mut stats] {
         erase(img, plan.erase, plan.strip);

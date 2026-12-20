@@ -11741,3 +11741,15 @@ main board.
 - **Change.** The wording (units, clock, rank) moved from `draw_main` into `menu/stats_panel.rs` with tests. The
   classic MORE page has five slots only, so region 6 is not a touch target there; a test pins that `Board::snap`
   does not reach for it.
+
+## 2026-12-19 - Fallen Kings' Dinopedia button reads INCOMPATIBLE on Android
+
+- **Finding.** The Fallen Kings main board paints its fourth button DINOPEDIA, while region 4 routes to CREDITS.
+  The Dinopedia is a separate Windows GameMaker program shipped in the addon's `-The_Dinopedia` folder. Its pages
+  are GameMaker scripts, so an in-game viewer is a large job (tracked locally in `todo/fk-dinopedia.md`).
+- **Decision.** On Android, where the Dinopedia cannot run, the classic board letters that button INCOMPATIBLE in
+  memory (the same erase and stamp as MORE) and a click does nothing. The folder's presence (beside or inside the
+  game folder) selects it, and only the Android build applies it. PC keeps the mod's wording and routing until the
+  viewer exists.
+- **Known limit.** Credits are not reachable on that Android board, since the Fallen Kings base has no other credits
+  entry.

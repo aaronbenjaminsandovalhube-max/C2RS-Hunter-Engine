@@ -17,9 +17,9 @@ use crate::gpu::Gpu;
 /// Bytes of model textures, mip levels included, past which the largest
 /// skins are drawn smaller. Android's GPUs share the phone's memory.
 const BUDGET_BYTES: usize = if cfg!(target_os = "android") {
-    128 << 20
+    256 << 20
 } else {
-    512 << 20
+    1 << 30
 };
 
 /// The layer of an instance, minus a script tint's bits (`tinted_layer`).

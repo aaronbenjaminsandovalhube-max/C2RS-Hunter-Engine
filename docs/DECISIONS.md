@@ -12235,8 +12235,8 @@ Nightly std from 2026-12-19 does not build for `armv6k-nintendo-3ds` (`exit_code
   bucket. No shader change; with only 256 textures the renderer is the single-array one it was. HD buckets always
   have mips; the 256 array keeps the platform default. A device that cannot take a size is handled by
   `plan_texture_sides`: past `max_texture_dimension_2d` a texture drops to the largest bucket that fits, a bucket
-  past `max_texture_array_layers` sends later textures down one, and past the memory budget (512 MiB, 128 MiB on
-  Android, mips counted) the last of the largest drop first; one warning per renderer.
+  past `max_texture_array_layers` sends later textures down one, and past the memory budget (1 GiB, 256 MiB on
+  Android, mips counted; the budget leaves headroom for the rest of the frame) the last of the largest drop first; one warning per renderer.
 - **Outlines** over models of different sizes bind each outlined model's own bucket.
 - **Menu relief** stays 256: it makes its own texture.
 - **VR (not native yet).** `c2-vr` has one 256 array. An HD skin is reduced to 256 there so it draws instead of

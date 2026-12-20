@@ -181,7 +181,7 @@ pub fn to_json(run: &Run, results: &[SegmentResult]) -> Value {
                 "update_ms": stats_ms(&r.update_ms),
                 "record_ms": stats_ms(&r.record_ms),
                 "gpu_ms": r.gpu_ms.as_ref().map_or_else(
-                    || c2_regress::metrics::unavailable("the adapter has no timestamp queries"),
+                    || c2_regress::metrics::unavailable("no GPU timestamps from the adapter"),
                     Stats::json_ms,
                 ),
                 "animals_in_view_avg": r.animals_avg,
@@ -253,17 +253,29 @@ pub fn summary(run: &Run, results: &[SegmentResult], saved_in: Option<&str>) -> 
             o.drift * 100.0
         );
     }
+    let gpu = results.iter().any(|r| r.gpu_ms.is_some());
     let _ = writeln!(
         s,
-        "\n{:<14}{:>8}{:>9}{:>9}{:>9}{:>9}",
-        "segment", "avg", "median", "1% low", "0.1% low", "stutter"
+        "\n{:<14}{:>8}{:>9}{:>9}{:>9}{:>9}{}",
+        "segment",
+        "avg",
+        "median",
+        "1% low",
+        "0.1% low",
+        "stutter",
+        if gpu { "    gpu ms" } else { "" }
     );
     for r in results {
-        let _ = writeln!(
+        let _ = write!(
             s,
             "{:<14}{:>8.1}{:>9.1}{:>9.1}{:>9.1}{:>9}",
             r.name, r.fps_avg, r.fps_median, r.low_1, r.low_01, r.stutters
         );
+        let _ = match (&r.gpu_ms, gpu) {
+            (Some(g), _) => writeln!(s, "{:>10.2}", g.median),
+            (None, true) => writeln!(s, "{:>10}", "-"),
+            (None, false) => writeln!(s),
+        };
     }
     let _ = writeln!(s, "\nVideo settings measured:");
     for (k, v) in &run.settings {

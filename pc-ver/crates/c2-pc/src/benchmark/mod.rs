@@ -12,10 +12,33 @@ use c2_core::area::TimeOfDay;
 
 mod cast;
 pub mod cli;
+pub mod gpu_time;
 mod report;
 pub mod results;
 mod route;
 pub mod scene;
+
+/// Shares a text with another app (Android's share sheet), installed by the
+/// host app. The text is the run's summary: no machine names in it.
+pub type ShareHook = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+static SHARE: std::sync::OnceLock<ShareHook> = std::sync::OnceLock::new();
+
+/// Installs the way to share a result (the Android app does, once).
+pub fn set_share_hook(hook: ShareHook) {
+    let _ = SHARE.set(hook);
+}
+
+/// Whether the results screen can offer Share.
+pub(crate) fn can_share() -> bool {
+    SHARE.get().is_some()
+}
+
+pub(crate) fn share(text: &str) {
+    if let Some(Err(e)) = SHARE.get().map(|h| h(text)) {
+        tracing::warn!("benchmark: sharing the result: {e}");
+    }
+}
 
 /// Seconds a segment is measured.
 pub const MEASURE_S: f32 = 20.0;

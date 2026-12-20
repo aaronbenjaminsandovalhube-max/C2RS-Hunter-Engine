@@ -11879,3 +11879,21 @@ prints them in its report; it does not apply a preset.
 - **RT MODE.** Not in this branch; the result has `system.rt_mode: null` and the settings list says "not in this build".
   When RT MODE lands the field is to carry its state.
 - **Frame time** is wall time between updates: present to present in the window, draw plus wait offscreen.
+
+## 2026-12-20 - Benchmark: where the rows are, cancelling, sharing, GPU time
+
+- **Rows.** The Video list ends with a *Benchmark* heading and two rows, "1 minute fast pass" and "5 minute full pass";
+  a first press asks ("Click again to start" / "Press again"), a second starts. They are hidden over a hunt. The
+  DHC OS terminal's Video tab is full (the panel does not scroll), so the terminal lists them on its DHC OS tab.
+- **Cancelling.** Escape (Back on Android) and leaving the app end a run and keep nothing: the run's own folder is
+  removed and the menus return. A run that completes is kept.
+- **Android.** The screen is held on (`FLAG_KEEP_SCREEN_ON`) while a run lasts; frames are capped by the display and
+  the report says so. Share sends the summary text through the share sheet (`ACTION_SEND`, `text/plain`), not a
+  file, so no file provider is needed; the host app installs it with `c2_pc::set_share_hook`, which keeps `c2-pc`
+  free of JNI.
+- **GPU time** is the main render pass's, from timestamp queries where the adapter has them (the water mirror's
+  passes before it are not in it); it is read back a frame or two later without waiting. The device asks for the
+  feature only if the adapter offers it, and the timer is armed only during a run. Without it the result says so.
+- **Stutters** are frames over twice the median and more than 4 ms over it: at a thousand frames a second a frame
+  twice as slow is still a small step.
+- **Drift** compares the last segment with the first on the same map (not the first of the run: maps differ in cost).

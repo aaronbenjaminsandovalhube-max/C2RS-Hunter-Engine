@@ -85,6 +85,7 @@ mod weapons;
 
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
+pub use benchmark::set_share_hook;
 pub use from_pc::{finish_download, get_from_pc, set_from_pc_host};
 pub use logging::init_logging;
 pub use notice::show as notice;

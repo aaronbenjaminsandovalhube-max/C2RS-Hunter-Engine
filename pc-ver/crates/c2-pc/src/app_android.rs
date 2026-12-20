@@ -79,6 +79,8 @@ struct State {
     /// The activity was paused: the scene saves what it holds.
     suspend: bool,
     keyboard: bool,
+    /// The screen is held on for the scene (a benchmark run).
+    awake: bool,
     /// Analog triggers past half way, as ZL / ZR (some pads send only axes).
     triggers: [bool; 2],
     /// The hat (D-pad as axes): x, y.
@@ -287,6 +289,16 @@ fn frame(
         } else {
             app.hide_soft_input(false);
         }
+    }
+    if r.scene.keep_awake() != st.awake {
+        use android_activity::WindowManagerFlags as Flags;
+        st.awake = r.scene.keep_awake();
+        let (add, remove) = if st.awake {
+            (Flags::KEEP_SCREEN_ON, Flags::empty())
+        } else {
+            (Flags::empty(), Flags::KEEP_SCREEN_ON)
+        };
+        app.set_window_flags(add, remove);
     }
     st.input.end_frame();
     r.pad_cursor.after_frame(&mut st.input);

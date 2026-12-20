@@ -90,6 +90,7 @@ pub struct BenchScene {
     gpu_class: String,
     vsync: bool,
     settings: Vec<(String, String)>,
+    timer: Option<super::gpu_time::GpuTimer>,
 }
 
 fn gpu_class(t: wgpu::DeviceType) -> &'static str {
@@ -130,6 +131,7 @@ impl BenchScene {
             gpu_class: gpu_class(info.device_type).to_string(),
             vsync,
             settings: Vec::new(),
+            timer: super::gpu_time::GpuTimer::new(gpu),
             cfg,
         }
     }
@@ -346,8 +348,9 @@ impl Scene for BenchScene {
         let seg = self.segs[self.idx];
         let screen = self.screen;
         let record_s = std::mem::take(&mut self.record_s);
-        let Some(l) = &mut self.live else { return };
         let now = Instant::now();
+        let gpu_ms = self.timer.as_ref().and_then(|t| t.take(gpu));
+        let Some(l) = &mut self.live else { return };
         let frame_ms = l.last.map(|t| (now - t).as_secs_f64() * 1000.0);
         let began = Instant::now();
         l.hv.update(gpu, dt, &Input::default());
@@ -359,6 +362,7 @@ impl Scene for BenchScene {
             l.samples.update_ms.push(update_ms);
             l.samples.record_ms.push(record_s * 1000.0);
             l.samples.in_view.push(l.cast.in_view(&l.hv));
+            l.samples.gpu_ms.extend(gpu_ms);
         }
         l.last = Some(Instant::now());
         let halfway = seg.warmup_s + seg.measure_s / 2.0;
@@ -416,6 +420,14 @@ impl Scene for BenchScene {
             .hud
             .label(6.0 * scale, 4.0 * scale, px, [0.95, 0.9, 0.75, 1.0], &text);
         self.hud.draw(gpu, pass, screen, &sprites);
+    }
+
+    fn keep_awake(&self) -> bool {
+        !self.finished()
+    }
+
+    fn gpu_timer(&self) -> Option<super::gpu_time::GpuTimer> {
+        self.timer.clone()
     }
 
     fn uncapped(&self) -> bool {

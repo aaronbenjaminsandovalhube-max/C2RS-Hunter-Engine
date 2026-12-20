@@ -42,6 +42,16 @@ pub trait Scene {
     fn wants_exit(&self) -> bool {
         false
     }
+    /// Keep the screen on while this scene shows (Android: a run that must
+    /// not be dimmed away).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn keep_awake(&self) -> bool {
+        false
+    }
+    /// A GPU timer to write the frame's pass times to (the benchmark's).
+    fn gpu_timer(&self) -> Option<crate::benchmark::gpu_time::GpuTimer> {
+        None
+    }
     /// Present without waiting for the display (the benchmark's run, on the
     /// desktop); the frame rate is then the machine's, not the display's.
     #[cfg_attr(target_os = "android", allow(dead_code))]
@@ -76,6 +86,9 @@ pub fn render_with(
     overlay: &mut Overlay<'_>,
 ) {
     scene.prepare(gpu, frame.size);
+    let timer = scene.gpu_timer();
+    let writes = timer.as_ref().and_then(|t| t.writes());
+    let timed = writes.is_some();
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     {
         let [r, g, b] = scene.clear_color();
@@ -101,10 +114,17 @@ pub fn render_with(
                     store: wgpu::StoreOp::Discard,
                 }),
             }),
+            timestamp_writes: writes,
             ..Default::default()
         });
         scene.draw(gpu, &mut pass, frame.size);
         overlay(gpu, &mut pass, frame.size);
     }
+    if let (true, Some(t)) = (timed, &timer) {
+        t.resolve(&mut enc);
+    }
     gpu.queue.submit([enc.finish()]);
+    if let (true, Some(t)) = (timed, &timer) {
+        t.submitted();
+    }
 }

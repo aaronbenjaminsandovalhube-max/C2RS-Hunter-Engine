@@ -102,6 +102,8 @@ fn device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)> {
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("c2rs"),
             required_limits,
+            // The benchmark's GPU times, where the adapter has them.
+            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             ..Default::default()
         }))
     };

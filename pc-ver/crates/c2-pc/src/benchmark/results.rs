@@ -21,9 +21,15 @@ pub struct ResultsScene {
     game_dir: PathBuf,
     reg: i32,
     folder: Option<PathBuf>,
+    /// The whole summary, what Share sends.
+    text: String,
     age: f32,
     done: bool,
+    /// Where Share and Done were drawn (taps), when the app can share.
+    buttons: Option<[Rect; 2]>,
 }
+
+type Rect = (f32, f32, f32, f32);
 
 /// The lines of the summary the screen shows: through the table, not the
 /// settings (they are in the saved files).
@@ -53,6 +59,8 @@ impl ResultsScene {
         ResultsScene {
             hud: Hud::new(gpu),
             lines: screen_lines(text),
+            text: text.to_string(),
+            buttons: None,
             game_dir,
             reg,
             folder,
@@ -99,8 +107,27 @@ impl Scene for ResultsScene {
         ]
         .into_iter()
         .any(|k| input.pressed(k));
-        if key || input.clicked || input.pad.any_held() {
-            self.done = true;
+        match (self.buttons, input.cursor) {
+            // With Share offered, only a button ends the screen (a stray
+            // touch does not).
+            (Some([share, done]), cursor) => {
+                let inside = |r: Rect| {
+                    cursor.is_some_and(|(x, y)| {
+                        x >= r.0 && x < r.0 + r.2 && y >= r.1 && y < r.1 + r.3
+                    })
+                };
+                if input.clicked && inside(share) {
+                    super::share(&self.text);
+                }
+                if key || input.pad.any_held() || (input.clicked && inside(done)) {
+                    self.done = true;
+                }
+            }
+            (None, _) => {
+                if key || input.clicked || input.pad.any_held() {
+                    self.done = true;
+                }
+            }
         }
     }
 
@@ -135,6 +162,27 @@ impl Scene for ResultsScene {
             y += gap;
         }
         y += gap;
+        if super::can_share() {
+            // Two big touch buttons under the text.
+            let (w, h) = (px * 10.0, px * 3.0);
+            let y = y + gap;
+            let share = (x, y, w, h);
+            let done = (x + w + px * 2.0, y, w, h);
+            for (r, name) in [(share, "Share"), (done, "Done")] {
+                sprites.extend(self.hud.rect(r.0, r.1, r.2, r.3, [0.25, 0.3, 0.22, 1.0]));
+                let tw = self.hud.label_width(px, name);
+                sprites.extend(self.hud.label(
+                    r.0 + (r.2 - tw) / 2.0,
+                    r.1 + (r.3 - px) / 2.0,
+                    px,
+                    [0.95, 0.9, 0.75, 1.0],
+                    name,
+                ));
+            }
+            self.buttons = Some([share, done]);
+            self.hud.draw(gpu, pass, screen, &sprites);
+            return;
+        }
         let foot = if cfg!(target_os = "android") {
             "Tap to go back. The results are saved in the app's folder."
         } else if self.folder.is_some() {

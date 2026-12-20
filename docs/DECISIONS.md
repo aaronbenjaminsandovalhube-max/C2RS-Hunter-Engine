@@ -11623,3 +11623,17 @@ Missing maps: the checks run only when `Names::maps` holds the area; a game or a
 checked, with no warning. The recipe editor's names (from the balance lists) carry no maps, so the editor does not
 show these warnings; `c2-pc` shows them when it builds a recipe.
 
+
+## 2026-12-19 - Multiplayer: a scoped weapon is held as the rifle
+
+Decision: a remote hunter holding a scoped weapon (`optic` in `_RES.TXT`, the sniper) holds the game's rifle model
+(`rifle.car`, `SCOPED_STAND_IN` in `net/held_weapons.rs`) in place of the weapon's own file. The sniper's file,
+`SNIPER.CAR`, is the flat scope overlay with no gun in it, so drawing it in the hand showed a floating plane. The
+rifle is the only stand-in for now: every scoped weapon is held as it, and the hands come off the rifle's model the
+same way as any other gun (the shared mask, the ready pose).
+
+Left out: a per-weapon stand-in (each scoped weapon with its own gun model). A recipe whose game data has no
+`rifle.car` leaves its scoped weapons held by nothing, as before.
+
+Status: checked by tests only (`held_weapons::tests`, including the original game's sniper against its rifle). A
+live check on a remote sniper holder, aiming and firing, is still open.

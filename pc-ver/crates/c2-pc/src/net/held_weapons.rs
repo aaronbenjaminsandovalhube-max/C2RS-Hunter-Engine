@@ -36,6 +36,10 @@ pub const HELD_FORWARD: f32 = 150.0;
 pub const HELD_UP: f32 = -35.0;
 /// Object light, as the characters'.
 const LIGHT: f32 = 210.0 / 255.0;
+/// The gun a scoped weapon's hunter holds instead: the game's rifle, a
+/// plain gun file. Used for every scoped weapon until a per-weapon stand-in
+/// is needed.
+const SCOPED_STAND_IN: &str = "rifle.car";
 
 /// A weapon's ready-pose model.
 struct HeldModel {
@@ -138,13 +142,16 @@ impl HeldWeapons {
 
 /// Weapon `def`'s model from `dir` (the game's `WEAPONS`) without the
 /// hunter's hands, in its ready pose; none when the file is missing or
-/// broken (logged) or has no ready pose. A scoped weapon (`optic`) has
-/// none: its model is the scope's overlay, with no gun in it, so the
-/// hunter holds nothing (`docs/DECISIONS.md`, the armoury's scoped weapons).
+/// broken (logged) or has no ready pose. A scoped weapon (`optic`) is held
+/// as [`SCOPED_STAND_IN`]: its own file is the scope's overlay, with no gun
+/// in it (`docs/DECISIONS.md`, multiplayer held weapons).
 fn held_model(dir: &Path, def: &WeaponDef, hands: &Hands) -> Option<HeldModel> {
-    let info = WeaponInfo::from_def(def);
+    let mut info = WeaponInfo::from_def(def);
     if info.optic {
-        return None;
+        info = WeaponInfo::from_def(&WeaponDef {
+            file: Some(SCOPED_STAND_IN.into()),
+            ..Default::default()
+        });
     }
     let car = crate::menu::arm_car(&find_file(dir, &info.file)?, hands)?;
     let slot = info.anim_of(weapon_anim::FIRE).unwrap_or(weapon_anim::FIRE);
@@ -331,12 +338,9 @@ mod tests {
         assert_eq!(whole.unwrap().prepared.faces.len(), car.mesh.faces.len());
     }
 
-    #[test]
-    fn a_scoped_weapon_is_held_by_nothing() {
-        // The same gun file as `a_held_weapon_leaves_out_the_hunters_hands`,
-        // defined as scoped: the sniper's model is only its scope overlay.
-        let mut mesh = Mesh::default();
-        part(&mut mesh, 23, &[40]);
+    /// Writes `mesh` as the car file `name` in `dir`, with a draw and a fire
+    /// clip over every vertex.
+    fn write_car(dir: &Path, name: &str, mesh: Mesh) {
         let n = mesh.vertices.len();
         let clip = Animation {
             name_raw: [0; 32],
@@ -352,16 +356,31 @@ mod tests {
             anim_sounds: None,
             trailing: Vec::new(),
         };
-        let dir = Scratch::new("held-scoped");
-        std::fs::write(dir.path().join("GUN.CAR"), c2_formats::car::write(&car)).unwrap();
+        std::fs::write(dir.join(name), c2_formats::car::write(&car)).unwrap();
+    }
 
-        let plain = def("gun.car");
-        assert!(held_model(dir.path(), &plain, &Hands::default()).is_some());
-        let scoped = WeaponDef {
+    #[test]
+    fn a_scoped_weapon_is_held_as_the_rifle() {
+        // The rifle is a hand rig with a gun (bone 23). The sniper's file is
+        // a flat scope overlay (one quad on the same bone), which must not be
+        // drawn in the hand.
+        let dir = Scratch::new("held-scoped");
+        let mut rifle = Mesh::default();
+        part(&mut rifle, 0, &VANILLA_RIG);
+        part(&mut rifle, 23, &[40]);
+        write_car(dir.path(), "RIFLE.CAR", rifle);
+        let mut overlay = Mesh::default();
+        part(&mut overlay, 23, &[4]);
+        write_car(dir.path(), "SNIPER.CAR", overlay);
+
+        let rifle = held_model(dir.path(), &def("rifle.car"), &Hands::default()).unwrap();
+        let sniper = WeaponDef {
             optic: Some(1.0),
-            ..def("gun.car")
+            ..def("sniper.car")
         };
-        assert!(held_model(dir.path(), &scoped, &Hands::default()).is_none());
+        let held = held_model(dir.path(), &sniper, &Hands::default()).unwrap();
+        assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
+        assert_eq!(held.pose.len(), rifle.pose.len());
     }
 
     #[test]
@@ -391,5 +410,13 @@ mod tests {
             held.prepared.faces.len(),
             PreparedModel::from_mesh(&whole.mesh).faces.len()
         );
+        // The sniper's file is its scope overlay: it is held as the rifle.
+        let sniper = WeaponDef {
+            optic: Some(1.0),
+            ..def("sniper.car")
+        };
+        let rifle = held_model(&dir, &def("rifle.car"), &Hands::default()).unwrap();
+        let held = held_model(&dir, &sniper, &Hands::default()).unwrap();
+        assert_eq!(held.prepared.faces.len(), rifle.prepared.faces.len());
     }
 }

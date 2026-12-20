@@ -174,6 +174,8 @@ pub struct HuntView {
     weapon_infos: Vec<WeaponInfo>,
     weapon_anims: Vec<c2_core::game::WeaponAnims>,
     hud: Hud,
+    /// The HUD's sprites, held for `draw_late` while RT MODE composites.
+    late: Vec<Sprite>,
     exit_img: Option<usize>,
     map_img: Option<usize>,
     /// Where the area sits in the map picture (`MAPFRAME.TGA`'s 11, 23).
@@ -328,6 +330,11 @@ impl HuntView {
 }
 
 impl Scene for HuntView {
+    fn draw_late(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
+        let sprites = std::mem::take(&mut self.late);
+        self.hud.draw(gpu, pass, screen, &sprites);
+    }
+
     fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {
         if self.settings.is_some() {
             return None;

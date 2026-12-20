@@ -18,6 +18,9 @@ pub trait Scene {
     fn rt_frame(&self, _screen: (u32, u32)) -> Option<crate::render::RtFrame> {
         None
     }
+    /// With RT MODE's frame (`rt_frame` is `Some`): what draws on the
+    /// screen after the composite, so god rays never touch it (the HUD).
+    fn draw_late(&mut self, _gpu: &Gpu, _pass: &mut wgpu::RenderPass<'_>, _screen: (u32, u32)) {}
     /// Capture and hide the cursor for mouse-look.
     fn grab_cursor(&self) -> bool {
         false
@@ -111,10 +114,39 @@ pub fn render_with(
             ..Default::default()
         });
         scene.draw(gpu, &mut pass, frame.size);
-        overlay(gpu, &mut pass, frame.size);
+        if rt.is_none() {
+            overlay(gpu, &mut pass, frame.size);
+        }
     }
     if let (Some(c), Some(rt)) = (rt_pass, rt) {
         c.composite(gpu, &mut enc, out, rt);
+        // The HUD and overlays go on the screen after the composite.
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("frame late"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: out,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &frame.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Discard,
+                }),
+            }),
+            ..Default::default()
+        });
+        scene.draw_late(gpu, &mut pass, frame.size);
+        overlay(gpu, &mut pass, frame.size);
     }
     gpu.queue.submit([enc.finish()]);
 }

@@ -11676,7 +11676,8 @@ change to that path is the depth texture's extra sampling usage.
 
 - God rays are screen-space: 48 samples marched from each pixel toward the sun's screen position, gathering light
   from sky pixels only (depth at its far clear value; the sky pass writes no depth), so terrain, objects and
-  animals block them. The overlay and HUD are drawn into the offscreen frame too, so the rays tint them slightly.
+  animals block them. The HUD (`Scene::draw_late`) and overlays draw to the screen in a second pass after the
+  composite, so the rays never touch them.
 - Strength follows the sun: it fades out as the sun leaves the screen, scales with the sun's height over 0.12 of
   its elevation (none at or below the horizon, so none at night, decision 4), and is zero underwater and while the
   settings menu is open. The moon never casts rays.

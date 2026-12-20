@@ -78,7 +78,12 @@ impl HuntView {
         }
         self.perf_draw_ms = draw_start.elapsed().as_secs_f32() * 1000.0;
         self.draw_debug_hud(screen, scale, &mut sprites);
-        self.hud.draw(gpu, pass, screen, &sprites);
+        if self.view.rt_frame(aspect).is_some() {
+            // RT MODE composites the world first; the HUD goes on after.
+            self.late = sprites;
+        } else {
+            self.hud.draw(gpu, pass, screen, &sprites);
+        }
     }
 
     /// The HUD's layers in order, later over earlier.

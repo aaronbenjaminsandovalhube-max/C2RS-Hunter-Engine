@@ -249,6 +249,7 @@ impl HuntView {
             weapon_infos,
             weapon_anims,
             hud,
+            late: Vec::new(),
             exit_img,
             map_img,
             map_at,

@@ -5,7 +5,9 @@
 //! identifiers beyond the User-Agent. Recipes, saves, instances and games are
 //! never touched. The Android app checks only on a tap and only downloads the APK (`app/update.rs`).
 
-use std::io::{Read, Seek};
+use std::io::Read;
+#[cfg(any(not(target_os = "android"), test))]
+use std::io::Seek;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 
@@ -149,6 +151,7 @@ pub fn spawn_check(enabled: bool) -> Option<Receiver<Option<Release>>> {
     Some(rx)
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// The bundle name on a release.
 pub fn bundle_name(windows: bool) -> &'static str {
     if windows {
@@ -158,6 +161,7 @@ pub fn bundle_name(windows: bool) -> &'static str {
     }
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 fn binary_name(windows: bool) -> &'static str {
     if windows {
         "c2-launcher.exe"
@@ -209,6 +213,7 @@ pub fn verify_file(path: &Path, sums: &str, name: &str) -> Result<(), String> {
     check_hash(&hex(&hasher.finalize()), sums, name)
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// The bytes of member `name` of a zip bundle.
 fn zip_member<R: Read + Seek>(bundle: R, name: &str) -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipArchive::new(bundle).map_err(|e| e.to_string())?;
@@ -220,6 +225,7 @@ fn zip_member<R: Read + Seek>(bundle: R, name: &str) -> Result<Vec<u8>, String> 
     Ok(out)
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// The bytes of member `name` of a tar bundle, read as a stream (plain
 /// headers; pax extension records are skipped).
 fn tar_member<R: Read>(mut bundle: R, name: &str) -> Result<Vec<u8>, String> {
@@ -252,6 +258,7 @@ fn tar_member<R: Read>(mut bundle: R, name: &str) -> Result<Vec<u8>, String> {
     Err(format!("{name} is not in the bundle"))
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// Stages `new` beside `current`, then swaps it in. Windows renames the
 /// running exe aside (`c2-launcher.old.exe`, removed on the next start);
 /// elsewhere the rename over the old file is atomic. On a failure the old
@@ -291,10 +298,12 @@ pub fn replace_binary(new: &[u8], current: &Path, rename_aside: bool) -> Result<
     }
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 fn old_copy(current: &Path) -> PathBuf {
     current.with_extension("old.exe")
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// Deletes the previous launcher left aside by a Windows update.
 pub fn remove_old_copy(current: &Path) {
     let _ = std::fs::remove_file(old_copy(current));
@@ -344,6 +353,7 @@ pub fn download_apk(fetch: &dyn Fetch, release: &Release, dir: &Path) -> Result<
     Ok(path)
 }
 
+#[cfg(any(not(target_os = "android"), test))]
 /// Downloads and verifies this platform's bundle, extracts only the launcher
 /// into `scratch` (the launcher's own data folder, emptied first) and swaps it
 /// in for `current`.

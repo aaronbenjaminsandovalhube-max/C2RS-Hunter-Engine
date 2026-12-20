@@ -20,7 +20,7 @@ const EDGE_FADE: f32 = 0.5;
 const RISE: f32 = 0.12;
 
 /// How dark a full shadow is under the sun, and under the moon (faint).
-const SUN_SHADOW: f32 = 0.5;
+const SUN_SHADOW: f32 = 0.35;
 const MOON_SHADOW: f32 = 0.16;
 
 /// A body's shadows come in over its height (`dir.y`) from here to there;

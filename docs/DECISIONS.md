@@ -11765,3 +11765,9 @@ Four problems from the first on-screen check of RT MODE, fixed one at a time.
   = 0.08 + 0.14 * 0.82 = 0.19 of the night render. Now `STARLIGHT` 0.30 and `MOONLIGHT` 0.40, so 0.63 with the moon
   high and 0.30 on starlight alone (the original's pitch black keeps 0.12). Mean luma of the same night hunt view
   (seed 1, 1280x720): RT off 3.1, RT on before 4.3, RT on after 13.7 (the night render with no darkening at all: 21.8).
+- Day darkness: the shadow term does not darken lit ground. Rendering AREA2 ground views with RT on, with RT on and
+  `SUN_SHADOW` 0, and with RT off, the sunlit pixels (those the shadows leave unchanged) match the shadow-free RT frame
+  exactly and sit 2 to 6 percent above RT off (mean of six views). The darker day frame is the canopy's own shadows,
+  which took the ground in them to 0.53 to 0.71 of its lit value. `SUN_SHADOW` 0.5 -> 0.35 (full shade keeps 0.65 of
+  the sun). Whole-frame luma, RT on over RT off, over six ground views: 0.62 to 1.03 before, 0.74 to 1.03 after; the
+  hunt day view (seed 1): off 52.8, RT on before 44.0, after 47.4. Lit ground, RT on over off: 1.02 to 1.06.

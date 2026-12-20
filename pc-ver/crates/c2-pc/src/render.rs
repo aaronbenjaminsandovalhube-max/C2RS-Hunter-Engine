@@ -1108,6 +1108,10 @@ mod time_tests;
 mod rt_tests;
 
 #[cfg(test)]
+#[path = "render_rt_look_tests.rs"]
+mod rt_look_tests;
+
+#[cfg(test)]
 #[path = "render_shadow_map_tests.rs"]
 mod shadow_map_tests;
 
@@ -1139,8 +1143,10 @@ mod streaks;
 pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
 pub mod rt_composite;
+pub mod rt_look;
 pub mod shadow_map;
 pub use rt_composite::RtFrame;
+pub use rt_look::RtLook;
 
 // ---------------------------------------------------------------- particles
 

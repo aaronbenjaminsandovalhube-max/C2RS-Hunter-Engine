@@ -4,7 +4,8 @@
 use super::AreaView;
 use crate::camera::projection;
 use crate::render::shadow_map::Light;
-use crate::render::RtFrame;
+use crate::render::{RtFrame, RtLook};
+use crate::scene::Scene;
 use glam::{Vec3, Vec4};
 
 /// God ray strength with the sun high, in front of the camera, on screen.
@@ -69,9 +70,25 @@ impl AreaView {
         } else {
             1.0
         };
+        // Under water the tint is the fog: none of the weather's.
+        let weather = if self.underwater_fog.is_some() {
+            (0.0, 0.0, 0.0)
+        } else {
+            self.rt_weather
+        };
+        let far = self.radius as f32 * crate::area_view::CELL;
+        let proj = projection(aspect, far * 1.5, self.zoom);
         Some(RtFrame {
             sun_uv,
             strength: RAY_STRENGTH * strength * height * dry,
+            look: RtLook::new(
+                weather,
+                self.render_time().as_secs_f32(),
+                self.cam.pos,
+                far,
+                self.clear_color().map(|c| c as f32),
+                proj * view,
+            ),
         })
     }
 }

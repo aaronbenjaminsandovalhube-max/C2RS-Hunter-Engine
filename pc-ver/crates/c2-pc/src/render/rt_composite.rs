@@ -6,12 +6,14 @@
 use crate::gpu::Gpu;
 
 /// What the composite needs of the scene this frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RtFrame {
     /// The sun's place on the screen, 0..1, y down.
     pub sun_uv: [f32; 2],
     /// God ray strength; 0 copies the frame unchanged.
     pub strength: f32,
+    /// The weather look: fog, dust and rain (`render::rt_look`).
+    pub look: super::rt_look::RtLook,
 }
 
 /// The offscreen colour target, and the pass that composites it.
@@ -50,7 +52,7 @@ impl RtComposite {
         });
         let params = dev.create_buffer(&wgpu::BufferDescriptor {
             label: Some("rt params"),
-            size: 16,
+            size: 128,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -158,7 +160,14 @@ impl RtComposite {
         out: &wgpu::TextureView,
         rt: RtFrame,
     ) {
-        let data = [rt.sun_uv[0], rt.sun_uv[1], rt.strength.max(0.0), 0.0];
+        let mut data = [0.0f32; 32];
+        data[..4].copy_from_slice(&[
+            rt.sun_uv[0],
+            rt.sun_uv[1],
+            rt.strength.max(0.0),
+            rt.look.time,
+        ]);
+        data[4..].copy_from_slice(&rt.look.words());
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::cast_slice(&data));
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -11713,3 +11713,20 @@ side into three orthographic depth maps before the frame (`render/shadow_map.rs`
 - Deferred: the hunter's own body and weapon cast no shadow for now; to be revisited (`todo/rt-mode.md`).
 - Not in this phase: PCSS, contact shadows, light shafts, volumetric fog (phase 7).
 - The plan item "menu-lock" was not found in `todo/rt-mode.md` or this file and was not built.
+
+## 2026-12-20 - RT MODE phases 2 and 3: animated fog, rain and dust
+
+The weather look is part of the composite pass (`shaders/rt_composite.wgsl`, `render/rt_look.rs`), so it exists only
+with RT MODE's sky on. The decisions do not say whether it is default-on; it is opt-in with RT MODE, so the off path
+is unchanged and byte-identical (c2-regress, 30 of 30). Phases 2 and 3 share the pass and its uniform and are one commit.
+
+- Fog: each pixel's world position is rebuilt from the depth buffer; the fog thickens with distance (length scale a
+  third of the view distance) and with a two-octave noise field drifting with a wind, mixing toward the sky colour.
+  The sky is not fogged. With RT MODE on and nothing else setting it, a light drift (`MAP_FOG`, 0.3) runs.
+- Dust: the same placement, a warm tint scaled by the light (the sky colour's luma), faster wind, its own noise.
+- Rain: slanted streaks falling in screen space in two layers, over a slightly darker, greyer frame. Not drawn on
+  the HUD (it draws after the composite).
+- Underwater, none of it draws (the water's tint is the fog). Fog, dust and rain at 0 run none of the code.
+- Values reach the composite through `AreaView::rt_weather` as `(fog, rain, dust)`; phase 4 sets them.
+- Checked by an ignored GPU test (`render_rt_look_tests.rs`): all 0 is deterministic, fog lifts the ground toward
+  the fog colour, dust warms it, rain changes the frame.

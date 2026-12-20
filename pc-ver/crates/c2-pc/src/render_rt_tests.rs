@@ -47,6 +47,7 @@ fn rt_composite_with_zero_strength_matches_the_normal_frame() -> anyhow::Result<
         Flat(Some(RtFrame {
             sun_uv: [0.5, 0.5],
             strength,
+            ..Default::default()
         }))
     };
     let off = pixels(&gpu, &texture, &mut at(0.0))?;
@@ -99,6 +100,7 @@ fn rt_god_rays_leave_the_hud_alone() -> anyhow::Result<()> {
             rt: RtFrame {
                 sun_uv: [0.5, 0.5],
                 strength,
+                ..Default::default()
             },
             hud,
         };

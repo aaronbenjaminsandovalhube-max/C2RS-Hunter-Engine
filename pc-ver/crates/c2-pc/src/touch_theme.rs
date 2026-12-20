@@ -106,7 +106,7 @@ thread_local! {
 
 /// Test seam: play the touch hunt without the phone's art off Android (for
 /// the calling test's thread alone).
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub fn force_kitless(on: bool) {
     KITLESS.with(|k| k.set(on));
 }
@@ -260,7 +260,7 @@ impl TouchTheme {
     }
 
     /// Test seam: forgets a control's picture (as an APK without it).
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn drop_art(&mut self, ctl: Ctl) {
         self.normal[ctl.index()] = None;
     }

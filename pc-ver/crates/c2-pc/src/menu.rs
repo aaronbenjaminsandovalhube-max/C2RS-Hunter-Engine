@@ -46,6 +46,7 @@ mod multiplayer;
 mod option_scroll;
 mod options;
 mod parity;
+mod patch;
 #[cfg(test)]
 mod phone_ui_tests;
 mod register;
@@ -55,8 +56,10 @@ mod scene;
 mod settings_tests;
 mod setup;
 mod specimens;
+mod stats_panel;
 mod terminal;
 mod tranq_ask;
+mod wording;
 pub(crate) use options::{CONTROLS_LIST, DHC_THEME, KILL_CARD, THEME_NAMES};
 pub(crate) use parity::run as run_parity;
 #[cfg(feature = "multiplayer")]
@@ -249,6 +252,20 @@ pub struct Menu {
     /// hunter, options, credits, quit.
     more: bool,
     more_board: Board,
+    /// The classic board's art could be patched (`patch.rs`): its OPTIONS
+    /// is MORE while the pack offers something behind it. Never with the
+    /// kit or `--classic`.
+    more_patched: bool,
+    /// The Android build's Fallen Kings Dinopedia button reads INCOMPATIBLE
+    /// and does nothing (`patch.rs`, `INCOMPATIBLE_TEXT`).
+    dinopedia_incompatible: bool,
+    /// The patched main and statistics boards (MORE for OPTIONS).
+    main_more: Board,
+    stats_more: Board,
+    /// Where a drawn MORE badge stands when the art could not be patched.
+    more_badge: Option<Rect>,
+    /// The classic MORE page: the main board with its buttons relettered.
+    more_page: MorePage,
     /// Registration: typed name and highlighted list entry.
     name: String,
     picked: Option<usize>,
@@ -318,6 +335,10 @@ pub struct Menu {
     /// `settings_done` instead of going to the main menu.
     settings_only: bool,
     open_from_pc: bool,
+    /// A benchmark row pressed once (the second press starts it), and the
+    /// pass to start when the menu is left.
+    bench_armed: Option<crate::benchmark::Pass>,
+    start_bench: Option<crate::benchmark::Pass>,
     settings_done: bool,
     /// Script mods' sounds in the menus: an output made when the first
     /// comes (the menus play nothing else).
@@ -328,6 +349,13 @@ pub struct Menu {
 /// and slider are used (the original's, a mod's, Ice Age's); the pictures
 /// and texts stay the game's.
 pub static MENU_ART: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Missions and the Hardcore Hunt entry offered by force (`--demo-missions`,
+/// `--demo-hardcore`): for screenshots of the classic MORE page.
+pub static DEMO_OFFERS: [std::sync::atomic::AtomicBool; 2] = [
+    std::sync::atomic::AtomicBool::new(false),
+    std::sync::atomic::AtomicBool::new(false),
+];
 
 /// Survival offered in the menus (`--offer-survival`: the launcher's
 /// switch). The instance's `survival` rule and a game built from the
@@ -370,7 +398,7 @@ impl Menu {
         self.screen = match screen {
             "main" => Screen::Main,
             "more" => {
-                self.more = self.kit.is_some();
+                self.more = self.kit.is_some() || self.offer().options_is_more;
                 Screen::Main
             }
             "stats" => {

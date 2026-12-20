@@ -36,6 +36,7 @@ use crate::weapons::{load_weapons, WeaponAssets};
 use c2_core::ship::ship_sound;
 use c2_core::sound::SoundCmd;
 
+pub(crate) mod bench_hooks;
 mod breath;
 mod debug;
 mod dhc_cards;
@@ -323,6 +324,8 @@ pub struct HuntView {
     perf_draw_ms: f32,
     /// Fixed simulation ticks executed in the most recent frame.
     perf_ticks: u32,
+    /// The benchmark's scripted walk: rewrites each frame's controls.
+    drive: Option<bench_hooks::Drive>,
 }
 
 impl HuntView {

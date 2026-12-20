@@ -1,6 +1,6 @@
 //! The `c2-pc` command line: `play` and the viewers and mod tools.
 
-use crate::{app, area_view, menu, mods_cli, save, scene};
+use crate::{advisory, app, area_view, menu, mods_cli, save, scene};
 use crate::{hands_edit, hunt_view, model_view, settings};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -29,6 +29,8 @@ const USAGE: &str = "usage:
   c2-pc script-test <TEST_DIR> <GAME_DIR | --synthetic> [--hunt] [--timeout SECONDS] [--seed N] [play's game options]
                                         (a script API conformance test, headless; exit code 1 when it fails;
                                         --synthetic: on a small game it writes itself, no game files needed)
+  c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]
+                                        (the scripted benchmark offscreen: result.json, summary.txt and a screenshot a segment)
   c2-pc menu-parity <GAME_DIR> --data DIR [--out FILE.json]   (the DHC OS terminal and the original hunt setup start the same hunts)
   c2-pc balance <GAME_DIR> [--overlay DIR]... [--mod MOD_DIR]...   (prints prices and scores as a balance file)
   c2-pc mobile <APK> --base <GAME_DIR> [--overlay DIR]... --out <DIR>   (the mobile game's animals as add-ons)
@@ -69,10 +71,13 @@ area:  WASD/QE move, drag to look, wheel = speed, Shift = fast, +/- view distanc
 play:  the menus; a hunt returns to them. --mod (repeatable) plays vanilla plus those add-on mods,
        combined into the data dir (see MERGE_REPORT.md there); --balance applies a balance file's
        prices and scores (see `c2-pc balance`); --menu-art GAME_DIR takes the menu frames from another
-       game (the original's, a mod's, Ice Age's); --mobile-menu the experimental
+       game (the original's, a mod's, Ice Age's); --pc-menu-advisory FILE a one-time touch advisory before the menus (hidden for good once FILE exists);
+       --mobile-menu the experimental
        mobile layout of the hunt setup; --dhc-only locks the menus to the DHC OS terminal
        (Advanced DHC OS UI, no switch to turn it off); --max-picks N at most N animals and N weapons per hunt;
        --offer-survival shows survival in the menus (always shown for a game built from an APK);
+       --demo-missions and --demo-hardcore make the menus offer Missions or the Hardcore Hunt entry
+       (screenshots of the classic MORE page);
        --survival-waves FILE the instance's waves file, for scripted Modded and Hardcore survival;
        --accept-overlay ID uses the folder given as --mods ID=FOLDER for the recipe's pinned overlay
        ID although its files differ (also recipe verify, build and preview);
@@ -93,6 +98,9 @@ const VALUE_FLAGS: &[&str] = &[
     "yaw",
     "shot",
     "bench",
+    "pass",
+    "maps",
+    "seconds",
     "cam",
     "view",
     "foliage",
@@ -128,6 +136,7 @@ const VALUE_FLAGS: &[&str] = &[
     "survival",
     "survival-waves",
     "max-picks",
+    "pc-menu-advisory",
     // c2-pc mod species --combined BUILT_GAME_DIR.
     "combined",
     // c2-pc regress (started by c2-regress run).
@@ -683,6 +692,33 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             o.has("keep-models"),
         );
     }
+    if cmd == "benchmark" {
+        let game = o
+            .positional
+            .first()
+            .context("c2-pc benchmark <GAME_DIR> [--pass fast|full] [--maps 1,3,5] [--seconds N] [--shots-only] [--window] [--out DIR] [--size WxH]")?;
+        return crate::benchmark::cli::run(crate::benchmark::cli::Args {
+            game_dir: PathBuf::from(game),
+            pass: match o.value("pass").unwrap_or("full") {
+                "fast" => crate::benchmark::Pass::Fast,
+                "full" => crate::benchmark::Pass::Full,
+                v => bail!("--pass fast|full, not {v:?}"),
+            },
+            areas: o
+                .value("maps")
+                .map(crate::benchmark::cli::parse_maps)
+                .transpose()?,
+            seconds: o
+                .value("seconds")
+                .map(str::parse)
+                .transpose()
+                .context("--seconds N")?,
+            shots_only: o.has("shots-only"),
+            out: o.value("out").map(PathBuf::from),
+            size: crate::regress::size(o.value("size").unwrap_or("1280x720"))?,
+            window: o.has("window"),
+        });
+    }
     if cmd == "script-test" {
         return script_test(&o);
     }
@@ -1028,6 +1064,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             if o.has("offer-survival") {
                 let _ = menu::OFFER_SURVIVAL.set(true);
             }
+            // --demo-missions / --demo-hardcore: screenshots of the MORE page
+            // as a pack with missions or the hardcore entry would show it.
+            for (flag, which) in [("demo-missions", 0), ("demo-hardcore", 1)] {
+                if o.has(flag) {
+                    menu::DEMO_OFFERS[which].store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             // --offer-multiplayer / --no-multiplayer: multiplayer on the main menu.
             if o.has("no-multiplayer") {
                 let _ = menu::OFFER_MULTIPLAYER.set(false);
@@ -1076,7 +1119,7 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             }
             let path = game_dir(&o, path)?;
             script_mods(&o, &path)?;
-            Box::new(move |g| {
+            let make_menu: scene::MakeScene = Box::new(move |g| {
                 let mut m = menu::Menu::new(g, &path, None)?;
                 if let Some(s) = &screen {
                     m.show(s)?;
@@ -1089,7 +1132,13 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                     m.script(g, s)?;
                 }
                 Ok(Box::new(m) as Box<dyn scene::Scene>)
-            })
+            });
+            // --pc-menu-advisory FILE: a one-time notice first (Android's
+            // PC menus), until "Don't show again" writes FILE.
+            match o.value("pc-menu-advisory") {
+                Some(f) => advisory::before(PathBuf::from(f), make_menu),
+                None => make_menu,
+            }
         }
         "area" => {
             let time = time_of_day(&o);

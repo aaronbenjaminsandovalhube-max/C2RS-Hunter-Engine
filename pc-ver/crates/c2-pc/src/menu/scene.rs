@@ -101,6 +101,20 @@ impl Scene for Menu {
         } else {
             self.ui.gesture = Default::default();
         }
+        // A finger covers more than the board's small buttons: it lands on
+        // the nearest one within reach.
+        if input.touch_mode {
+            if let (Some(p), Some(b)) = (self.cursor, self.pointed_board()) {
+                let slots = self.more_page_buttons();
+                let live = |r: u8| {
+                    slots.as_ref().is_none_or(|s| {
+                        s.get(usize::from(r).wrapping_sub(1))
+                            .is_some_and(Option::is_some)
+                    })
+                };
+                self.cursor = Some(b.snap(p, TOUCH_REACH, live));
+            }
+        }
         let p = self.cursor;
         match self.screen {
             Screen::Register | Screen::Waiver | Screen::Delete if self.terminal_style() => {
@@ -220,6 +234,9 @@ impl Scene for Menu {
             self.open_from_pc = false;
             return Some(crate::from_pc::menu_scene());
         }
+        if let Some(pass) = self.start_bench.take() {
+            return Some(self.benchmark_scene(pass));
+        }
         if !self.shown_loading {
             return None;
         }
@@ -283,5 +300,34 @@ impl Menu {
             self.draw_tranq_ask(&mut out);
         }
         out
+    }
+}
+
+impl Menu {
+    /// The board a pointer works on in the shown screen, when it is a
+    /// picture's (not the terminal's look, not the phone's setup).
+    fn pointed_board(&self) -> Option<&Board> {
+        if self.terminal_style() {
+            return None;
+        }
+        match self.screen {
+            Screen::Register => Some(&self.reg),
+            Screen::Waiver => Some(&self.waiver),
+            Screen::Delete => Some(&self.delete),
+            Screen::Main => Some(self.main_board()),
+            Screen::Quit => Some(&self.quit_board),
+            Screen::Setup if self.mobile.is_none() => Some(&self.setup),
+            Screen::Options => Some(&self.options),
+            _ => None,
+        }
+    }
+
+    /// The classic MORE page's buttons by slot (region 1 to 5) while it is
+    /// shown; `None` on any other board, whose every region is a button.
+    /// The page has the main board's hit map, but only the slots it fills
+    /// are buttons: a blank slot (and region 6) has no hit area.
+    fn more_page_buttons(&self) -> Option<[Option<super::actions::MenuEntry>; 5]> {
+        (self.screen == Screen::Main && self.more && self.kit.is_none())
+            .then(|| self.more_page_slots())
     }
 }

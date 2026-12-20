@@ -4,6 +4,9 @@
 //! The original writes `HUNT0001.BMP` beside the game, counting from one
 //! each run. Ours writes PNG to `screenshots` in the data folder (never the
 //! game's own), takes the first free number, and says so on screen.
+//!
+//! The key is the desktop's; Android uses only [`capture`] (the benchmark).
+#![cfg_attr(target_os = "android", allow(dead_code))]
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -101,7 +104,7 @@ impl Screenshots {
 
 /// `scene` drawn into a texture of the window's size and format, read back
 /// as opaque RGBA8.
-fn capture(gpu: &Gpu, scene: &mut dyn Scene, frame: &Frame) -> Result<Vec<u8>> {
+pub(crate) fn capture(gpu: &Gpu, scene: &mut dyn Scene, frame: &Frame) -> Result<Vec<u8>> {
     let (width, height) = frame.size;
     anyhow::ensure!(width > 0 && height > 0, "the window has no size");
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {

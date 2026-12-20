@@ -6,13 +6,17 @@ Vulkan or GLES), audio (kira over AAudio) and menus, in the phone layout.
 **No game files are in the APK.** It plays a game you built from **your own
 mobile APK** (Carnivores: Dinosaur Hunter or Carnivores: Ice Age), or from your
 own **PC Carnivores 2** install, copied to the phone. A mobile APK base keeps the
-phone's menu art and touch buttons. A PC base has no phone art of its own: give it
-your Android APK as a **UI-only overlay** (below) and it plays with the phone's menus
-and touch screen, with its own animals, weapons and maps. The launcher does not
-build an Android package for a PC base without the overlay (the app needs the APK's touch
-controls, and custom touch controls are not built yet). If the app is given a game with no
-phone kit anyway, it locks into the DHC OS menu (the terminal with the Advanced DHC OS UI,
-which takes touch). With the phone's kit the DHC OS terminal stays a choice in the options.
+phone's menu art and touch buttons. A PC base with its own menu pictures
+(`HUNTDAT/MENU/MENUM.TGA`, from your PC install) starts on the PC's classic menu board, with
+touch reading the board's buttons (a touch that misses a small button lands on the nearest
+one) and a one-time notice that the PC menu can be awkward on a touch screen. Controllers
+work as they do on the PC. For the phone's own menus, give the PC base your Android APK as a
+**UI-only overlay** (below). The launcher does not build an Android package for a base with
+neither the PC's menu pictures nor the overlay: the app needs a menu, and custom touch
+controls are not built yet. If the app is given a game with no menu pictures and no phone
+kit anyway, it locks into the DHC OS menu (the terminal with the Advanced DHC OS UI,
+which takes touch). With the phone's kit or the PC menu pictures the DHC OS terminal stays a
+choice in the options.
 A standalone game can be combined beside either base on the PC (below).
 
 ### The phone's menus over a PC game (UI-only overlay)

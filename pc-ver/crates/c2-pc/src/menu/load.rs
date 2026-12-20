@@ -15,6 +15,16 @@ fn wants_phone_menus(dir: &Path, asked: bool) -> bool {
     asked || find_file(dir, "MENUM.TGA").is_none()
 }
 
+/// The Fallen Kings Dinopedia's folder (`-The_Dinopedia`), beside the game
+/// folder or inside it.
+fn has_dinopedia(game_dir: &Path) -> bool {
+    const FOLDER: &str = "-The_Dinopedia";
+    find_file(game_dir, FOLDER).is_some()
+        || game_dir
+            .parent()
+            .is_some_and(|p| find_file(p, FOLDER).is_some())
+}
+
 /// Whether the phone's kit makes Survival an offered mode. A game built
 /// from the APK offers it (the phone has its own Survive mode). The UI-only
 /// overlay (`HUNTDAT/MOBILE/phone-ui.txt`) over another game does not:
@@ -84,17 +94,84 @@ impl Menu {
             .and_then(|h| find_file(&h, "MENU"))
             .filter(|m| find_file(m, "MENUM.TGA").is_some())
             .unwrap_or_else(|| dir.clone());
-        let mut board =
-            |base: &str, on: &str, map: &str| Board::load(&mut hud, gpu, &art, base, on, map);
-        let main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW");
-        let stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW");
-        let quit_board = board("MENUQ.TGA", "MENUQ_ON.TGA", "MQ_MAP.RAW");
-        let reg = board("MENUR.TGA", "MENUR_ON.TGA", "MR_MAP.RAW");
-        let waiver = board("MENUL.TGA", "MENUL_ON.TGA", "ML_MAP.RAW");
-        let delete = board("MENUD.TGA", "MENUD_ON.TGA", "MD_MAP.RAW");
-        let setup = board("MENU2.TGA", "MENU2_ON.TGA", "M2_MAP.RAW");
-        let options = board("OPT_OFF.TGA", "OPT_ON.TGA", "OPT_MAP.RAW");
-        let credits = board("CREDITS.TGA", "", "");
+        // The classic board has MORE where OPTIONS is, in memory only: not
+        // for `--classic` (the original menu), the phone's menus or the
+        // options-only screen.
+        // The Dinopedia's button cannot run on Android: it reads INCOMPATIBLE
+        // there and does nothing (PC keeps the mod's wording for now).
+        let incompatible = cfg!(target_os = "android") && has_dinopedia(&game_dir);
+        let patched = (!settings_only
+            && !crate::classic::on()
+            && !(art == dir && wants_phone_menus(&dir, phone_menus)))
+        .then(|| patch::prepare(&art, incompatible))
+        .flatten();
+        let mut board = |base: &str, on: &str, map: &str, over: Option<(&[u8], &[u8])>| {
+            Board::load(&mut hud, gpu, &art, base, on, map, over)
+        };
+        // The vanilla board always; the patched one (MORE for OPTIONS) and
+        // the MORE page beside it, chosen by what the pack offers.
+        let mut main = board("MENUM.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let mut stats_board = board("MENUS.TGA", "MENUM_ON.TGA", "MAIN_MAP.RAW", None);
+        let (mut main_more, mut stats_more) = (Board::default(), Board::default());
+        let mut more_badge = None;
+        let mut more_page = MorePage::default();
+        if let Some(p) = &patched {
+            if let Some(a) = &p.plain {
+                main = board(
+                    "MENUM.TGA",
+                    "MENUM_ON.TGA",
+                    "MAIN_MAP.RAW",
+                    Some((&a.idle, &a.hover)),
+                );
+                stats_board = board(
+                    "MENUS.TGA",
+                    "MENUM_ON.TGA",
+                    "MAIN_MAP.RAW",
+                    Some((&a.stats, &a.hover)),
+                );
+            }
+            match &p.main {
+                patch::Prepared::Patched(a) => {
+                    main_more = board(
+                        "MENUM.TGA",
+                        "MENUM_ON.TGA",
+                        "MAIN_MAP.RAW",
+                        Some((&a.idle, &a.hover)),
+                    );
+                    stats_more = board(
+                        "MENUS.TGA",
+                        "MENUM_ON.TGA",
+                        "MAIN_MAP.RAW",
+                        Some((&a.stats, &a.hover)),
+                    );
+                }
+                patch::Prepared::Badge(r) => more_badge = Some(*r),
+            }
+            let pg = &p.page;
+            more_page.board = board(
+                "MENUM.TGA",
+                "MENUM_ON.TGA",
+                "MAIN_MAP.RAW",
+                Some((&pg.idle, &pg.hover)),
+            );
+            more_page.badges = pg.badges.clone();
+        }
+        let quit_board = board("MENUQ.TGA", "MENUQ_ON.TGA", "MQ_MAP.RAW", None);
+        let reg = board("MENUR.TGA", "MENUR_ON.TGA", "MR_MAP.RAW", None);
+        let waiver = board("MENUL.TGA", "MENUL_ON.TGA", "ML_MAP.RAW", None);
+        let delete = board("MENUD.TGA", "MENUD_ON.TGA", "MD_MAP.RAW", None);
+        let setup = board("MENU2.TGA", "MENU2_ON.TGA", "M2_MAP.RAW", None);
+        let options = board("OPT_OFF.TGA", "OPT_ON.TGA", "OPT_MAP.RAW", None);
+        let credits = board("CREDITS.TGA", "", "", None);
+        if let Some(p) = &patched {
+            for l in &p.page.labels {
+                let mut add = |rgba: &[u8]| {
+                    hud.add_image_filtered(gpu, l.rect.2 as u32, l.rect.3 as u32, rgba, true)
+                };
+                let (idle, hover) = (add(&l.idle), add(&l.hover));
+                more_page.labels.push((l.region, l.rect, idle, hover));
+            }
+        }
         // A game built from the player's APK keeps the phone's interface
         // art and has no PC frames: its menus are drawn as the phone's,
         // also when `--menu-art` names a folder without frames (the APK's
@@ -106,6 +183,7 @@ impl Menu {
         let kit = (art == dir && wants_phone_menus(&dir, phone_menus))
             .then(|| kit::Kit::load(&huntdat, &mut hud, gpu))
             .flatten();
+        let kit_none = kit.is_none();
         // The options offer rifle sway only to a game with the phone's kit.
         crate::instance_rules::set_phone_kit(kit.is_some());
         let mut kit_loading = None;
@@ -210,6 +288,8 @@ impl Menu {
             crt_frame: Default::default(),
             settings_only: false,
             open_from_pc: false,
+            bench_armed: None,
+            start_bench: None,
             #[cfg(feature = "multiplayer")]
             mp: super::multiplayer::MpState::default(),
             settings_done: false,
@@ -248,6 +328,12 @@ impl Menu {
             stats: false,
             more: false,
             more_board,
+            more_patched: kit_none && patched.is_some(),
+            dinopedia_incompatible: incompatible && kit_none && patched.is_some(),
+            main_more,
+            stats_more,
+            more_badge,
+            more_page,
             classic_survival: lists.classic_survival,
             survival_offered,
             survival_pick: false,

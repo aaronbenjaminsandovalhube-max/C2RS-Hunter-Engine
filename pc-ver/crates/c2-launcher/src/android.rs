@@ -127,13 +127,24 @@ pub fn has_phone_kit(dir: &Path) -> bool {
         .is_some_and(|m| m.is_dir())
 }
 
+/// Whether the game folder `dir` has the PC's main menu picture
+/// (`HUNTDAT/MENU/MENUM.TGA`), which the app draws as the PC menu.
+pub fn has_pc_menu(dir: &Path) -> bool {
+    crate::config::find_ci(dir, "HUNTDAT")
+        .and_then(|h| crate::config::find_ci(&h, "MENU"))
+        .and_then(|m| crate::config::find_ci(&m, "MENUM.TGA"))
+        .is_some_and(|f| f.is_file())
+}
+
 /// Why an instance made of `layers` (its base game, then overlays in
-/// order) would reach the app without the phone's menus, if it would: no
-/// layer has the kit, which the app takes for the cue to offer the DHC OS
-/// terminal only. A UI-only overlay (`c2-pc mobile-ui`) is the remedy, and the
-/// only one: the launcher does not build a DHC-OS-only package.
+/// order) would reach the app with no menu to show, if it would: no layer
+/// has the phone's kit (the base built from an APK, or a UI-only overlay,
+/// `c2-pc mobile-ui`) and none has the PC's menu pictures. A game with the
+/// PC pictures is played with the PC menu (the app asks first, once, and
+/// the player can switch to the DHC OS terminal). The launcher does not
+/// build a DHC-OS-only package.
 pub fn phone_kit_problem(layers: &[PathBuf]) -> Option<&'static str> {
-    (!layers.iter().any(|l| has_phone_kit(l))).then_some(UI_OVERLAY_PROBLEM)
+    (!layers.iter().any(|l| has_phone_kit(l) || has_pc_menu(l))).then_some(UI_OVERLAY_PROBLEM)
 }
 
 /// Writes `out`: `c2rs.apk` and `files/` (`game/` from the merged `game`,
@@ -422,6 +433,20 @@ mod tests {
     /// A PC game with the UI-only overlay merged over it: the package keeps
     /// the kit (the app takes `HUNTDAT/MOBILE` for the cue to use the
     /// phone's menus) and never claims the game was built from an APK.
+    /// A PC game with its menu pictures needs no overlay: the app plays it
+    /// with the PC menu.
+    #[test]
+    fn a_pc_game_with_its_menu_pictures_needs_no_overlay() {
+        let t = crate::publish::tests::Temp::new();
+        let pc = t.0.join("pc");
+        fs::create_dir_all(pc.join("HUNTDAT/MENU")).unwrap();
+        assert!(!has_pc_menu(&pc));
+        assert!(phone_kit_problem(std::slice::from_ref(&pc)).is_some());
+        fs::write(pc.join("HUNTDAT/MENU/MENUM.TGA"), "").unwrap();
+        assert!(has_pc_menu(&pc));
+        assert!(phone_kit_problem(std::slice::from_ref(&pc)).is_none());
+    }
+
     #[test]
     fn a_pc_game_with_the_ui_overlay_keeps_its_kit_and_gains_no_apk_marker() {
         let t = crate::publish::tests::Temp::new();

@@ -10,6 +10,8 @@ fn rows(r: &mut Rig, terminal: bool) -> Vec<&'static str> {
         Opt::Slider(n, _) | Opt::Toggle(n, _, _) | Opt::PcSlider(n, _) | Opt::PcToggle(n, _) => n,
         Opt::ClearTrophies => "clear",
         Opt::GetFromPc => "get from pc",
+        Opt::Benchmark(crate::benchmark::Pass::Fast) => "benchmark fast",
+        Opt::Benchmark(crate::benchmark::Pass::Full) => "benchmark full",
         Opt::Header(n) => n,
     };
     let mut out = Vec::new();

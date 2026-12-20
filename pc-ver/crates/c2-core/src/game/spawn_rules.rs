@@ -99,4 +99,42 @@ impl Hunt {
         }
         placed
     }
+
+    /// Puts one animal of `ctype` at the chosen spot `p` (x, z used; the
+    /// height is taken from the ground) if its kind can stand there.
+    /// Returns its index in `herd.chars`. The benchmark's cast: no hunter
+    /// distance or ecosystem rule applies, the spot is chosen by the caller.
+    pub fn cast_at(&mut self, area: &Area, ctype: usize, p: [f32; 2]) -> Option<usize> {
+        let mut p = [p[0], area.land_height(p[0], p[1]), p[1]];
+        if self.herd.spot_blocked(area, ctype, &mut p) {
+            return None;
+        }
+        self.herd.swim_height(area, ctype, &mut p);
+        let opt_agres = self.opts.opt_agres;
+        let before = self.herd.chars.len();
+        if !self.herd.spawn(ctype, p, &mut self.rng, opt_agres) || self.herd.chars.len() == before {
+            return None;
+        }
+        Some(self.herd.chars.len() - 1)
+    }
+
+    /// Moves the animal at `index` to the chosen spot `p` (x, z) if its
+    /// kind can stand there. The benchmark keeps its cast in view with it.
+    pub fn recast_to(&mut self, area: &Area, index: usize, p: [f32; 2]) -> bool {
+        let Some(ctype) = self.herd.chars.get(index).map(|c| c.ctype) else {
+            return false;
+        };
+        let mut q = [p[0], area.land_height(p[0], p[1]), p[1]];
+        if self.herd.spot_blocked(area, ctype, &mut q) {
+            return false;
+        }
+        self.herd.swim_height(area, ctype, &mut q);
+        if let Some(c) = self.herd.chars.get_mut(index) {
+            c.pos = q;
+            if matches!(c.ai, ai::DIMET | ai::PTERA) {
+                c.pos[1] += 2048.0;
+            }
+        }
+        true
+    }
 }

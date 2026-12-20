@@ -11777,3 +11777,263 @@ Four problems from the first on-screen check of RT MODE, fixed one at a time.
   moderate bloom around the sun (AREA2, yaw 0.4, pitch 0.85). Unchanged: the height ramp (none at or below the
   horizon, so none at night), none underwater or with the settings menu open, and the HUD drawing after the
   composite (the HUD identity test passes).
+
+## Android plays a PC game on the classic board
+
+Decision: the Android app starts a game that has the PC's menu pictures (`HUNTDAT/MENU/MENUM.TGA`) and no phone kit
+(`HUNTDAT/MOBILE`) on the PC's classic board, as the PC does, instead of locking it into the DHC OS terminal. The
+kit still decides first (`--mobile-menu`); only a game with neither keeps `--dhc-only`. The launcher's Android build
+check accepts a base with the PC menu pictures, so such an instance no longer needs the APK overlay.
+
+- Touch: the menus already read a touch as the mouse. A touch that misses a button lands on the nearest region within
+  20 canvas pixels (`Board::snap`, `TOUCH_REACH`): the PC's smallest buttons are 34 canvas px tall, and at 1.8x letterbox on a 1080p phone that is about 4 mm, so the reach brings a finger's target to about 9 mm. The figure assumes a 6-inch 1080p screen and is untested on one. The game activity is locked to
+  landscape (`screenOrientation="landscape"` in both manifests, one direction; the launcher activity is unchanged), and
+  the board keeps its letterbox; there is no portrait layout.
+- Controller: the Android loop feeds the same pad pointer as the PC (`pad_cursor`: stick moves the arrow, A clicks, B is
+  Escape, + is Enter, D-pad scrolls and moves the focus). No new input path.
+- Advisory: the first start of the PC menu shows a notice (`--pc-menu-advisory FILE`) that the PC menu can be awkward
+  on a touch screen, with OK and "Don't show again". The second writes `pc-menu-advisory-hidden` in the app's files
+  folder. It closes with a tap or A / B.
+- Art: the player's own PC menu pictures are copied into the app's game folder or sent with Get from PC. They are
+  not in the repository or the released APK. An APK the player builds from a PC base with its own menu pictures
+  carries them, which is accepted: the files are supplied by the player and nothing is redistributed.
+
+Status: host unit tests only (launch selection, advisory input, snap, launcher check) and a compile check for
+`aarch64-linux-android`. Not run on a phone.
+
+## 2026-12-19 - Per-weapon grip for held guns
+
+Decision: where a held gun sits in a hand is a per-model `grip <forward> <up> <scale>` rule of `_HANDS.TXT`
+(`c2_formats::hands::Grip`, a `Rule`), keyed by the `.CAR`'s SHA-256 like every hand rule. `forward` and `up` are
+whole model units (along the barrel from the view model's camera end; above the model's origin), `scale` is a whole
+percent of the view model's size; the last line wins; offsets beyond 2000 or a scale outside 5-400 skip the line.
+Whole numbers keep `Rule` comparable and the file exact on a round trip. The recipe carries it as
+`grip = { forward, up, scale }` in `[[settings.hands]]` (`c2_mods::hands::GripEntry`; a missing key is the default's
+value, the whole key left out keeps the game's). Precedence is the hands rules' own: the mods', the player's
+`hands.txt`, the recipe's. `net/held_weapons.rs` takes the rule for the model, else the original gun's built-in grip
+(`c2_core::hands::vanilla_grip`, by file name), else `Grip::DEFAULT` (150, -35, 55%: the constants it began with). A
+scoped weapon, held as the rifle, takes the rifle's grip.
+
+Built-in values: the pistol is 200, -60, 55%, measured from its ready pose (the hand bones sit at z -195 to -210,
+y -54 to -69 in view-model space). The rifle, shotgun and dbsgun are 150, -35, 45% and the crossbow 95, -25, 55%:
+ESTIMATES. The long guns' recognised hand is the fore-hand and the trigger hand is not marked in the model, and the
+crossbow has no arms; the 45% size follows the report that the long guns were about the hunter's height at 55%. All
+need an eyes-on check in a live session.
+
+Preview surface: the held-in-hand preview with sliders belongs in the launcher's recipe hands screen
+(`recipe_edit/hands_*`), not in the `c2-pc` hands editor. The grip is a property the recipe author fixes for
+everyone who builds the recipe (as the hand rules are), and the launcher's screen is what writes
+`[[settings.hands]]`; `c2-pc`'s editor writes the player's own `hands.txt`, which the same rule already honours.
+Because the rule, the file and the recipe field are the same wherever it is edited, the preview can be added later
+without changing the format; editing a model's other rules keeps its `grip` rule in both editors.
+
+Left out: the preview UI itself.
+## 2026-12-19 - Classic menu: OPTIONS becomes MORE, by mirror-tiling
+
+The classic main board's OPTIONS button (region 2 of `MAIN_MAP.RAW`) is replaced with MORE so the baked
+four-to-five-button art can reach more entries. `menu/patch.rs` does it at load time, in memory only (nothing is written
+to the game folder), on `MENUM`, `MENUM_ON` and `MENUS` alike (Statistics swaps the base picture, so an unpatched
+`MENUS` would bring OPTIONS back).
+
+- **Erase by vertical margin-strip mirror-tiling, not blur.** The wording is found from the idle/hover difference
+  inside region 2 (a left medallion is split off by its gap). A clean strip right of the text (else left, else the rows
+  above and below) is mirrored and tiled across it with a 3 px seam. Blur would smear the bright lettering into a halo
+  and ghost the hover glow; mirroring keeps the bevels, shading and grain.
+- **MORE** is stamped with Cinzel (SIL OFL 1.1, vendored under `c2-pc/assets/fonts/` with its licence, listed in the
+  release's third-party notices), rasterised with `ab_glyph` at weight 800 (variable font), as tall as the old
+  capitals, in the idle and hover colours sampled from the old wording, aligned as it was. The weight is a match for
+  the heavy original; it is flat where the original lettering is bevelled.
+- **Confidence checks:** no region 2, fill under 0.85, too few differing pixels or no clean strip leave the art as it is
+  and draw a MORE badge over the region instead.
+- **MORE page** (classic board): superseded below by the relettered-board page.
+- **Not patched:** `--classic` (Play Vanilla, the original menu), the phone's kit menus and the options-only screen.
+  The baked MEE regions 7 and 8 (survival, multiplayer) are untouched.
+
+## 2026-12-19 - Classic MORE page: the main board, relettered
+
+The MORE page is no longer a dim overlay. It is the main board's own art with its five buttons relettered by the same
+erase-and-stamp as OPTIONS to MORE (`patch.rs`, in memory only), so it looks like the main menu. Slot = the main board's
+button position (regions 1 to 5): OPTIONS, SURVIVAL, HARDCORE HUNT, MISSIONS, GO BACK. GO BACK (and Escape) returns to the
+main board.
+
+- **Dynamic by offer.** Survival, Hardcore Hunt (`hardcore_entry && hardcore_rules`) and Missions each fill their slot
+  when offered; otherwise the slot is blank (erased art, no label, no hit area, no hover light). With all three off there
+  is no MORE: the main board uses the untouched vanilla art and shows OPTIONS in region 2.
+- **Options stays on the page** even when only Survival is offered, with GO BACK: the main board's button is MORE then, and
+  without it Settings would be unreachable.
+- **Wording as sprites.** The page art has every wording erased; each label is a transparent sprite (idle and hover
+  colours sampled from that button's old lettering) drawn over it for the slots offered, so one set of art serves every
+  combination. Long wording (HARDCORE HUNT) is scaled down to fit inside the plate with a margin; same Cinzel face, no new
+  font. A button whose art cannot be read keeps its wording and gets a drawn badge.
+- **No fallback overlay.** Where the art cannot be patched (not `--classic`), Missions is a plain button under the
+  board that opens the missions screen directly.
+- **Hardcore Hunt on the classic board** needs the terminal look's entry, which replaces this board once signed in; the
+  slot is wired (it opens the hunt setup with the ruleset on) and follows the offer. The kit's MORE page is unchanged.
+
+## 2026-12-19 - Classic menu: camouflage plates are repeated, not mirrored
+
+- **Cause.** Mirror-tiling a clean margin strip (see "OPTIONS becomes MORE") is invisible on flat or fine-grained plates
+  but, on Fallen Kings' camouflage plates, reflects each large blob into a symmetric pair and leaves a dark fold line at
+  every reflection. The page's wide erased boxes (regions 1 to 5) repeat that several times; the Dinopedia button, whose
+  wording leaves no side strip, fell back to blending the rows above and below, which streaked the blobs vertically.
+- **Fix** (`patch.rs`, `erase`). The strip's brightness spread across its columns (`texture`) classes a plate as
+  textured at 10 or more. Measured: vanilla, Apocalypse, Anachronous and Mandibles read 0.9 to 8.9, Fallen Kings 10.2 to
+  23.7. A textured plate's strip is repeated by translation with an 8 px crossfade at each repeat (`repeat_at`), so no
+  blob is mirrored and the repeat seam is soft. The row-blend fallback averages the (wording-free) margin rows over
+  +-10 px first. Flat plates take the old path unchanged; the vanilla and Apocalypse boards are byte-identical.
+- **Limit.** A short strip (33 to 44 px on regions 2 and 3) still repeats visibly; no blur or synthesis is used, as
+  before.
+
+## 2026-12-19 - The statistics panel already ships; its wording is split out and tested
+
+- **Finding.** The panel of the statistics mock (LAST HUNT and OVERALL under the NAME, ACCOUNT and STATISTICS
+  headers) is the original `MENUS` picture with the figures drawn over it. It already works: region 6 toggles it on
+  the classic board (including the relettered MORE board, via `stats_more`), and the phone kit shows it on its MORE
+  page, where the kit's main board has no statistics button. No new art, region or button was added.
+- **Data.** The hunter's save already holds both blocks (`TStats`: path, time, shots, success, for the last hunt
+  and overall) and the rank; the records beside them come from `trophy0N.rec`. A new hunter's empty save shows zeros.
+- **Change.** The wording (units, clock, rank) moved from `draw_main` into `menu/stats_panel.rs` with tests. The
+  classic MORE page has five slots only, so region 6 is not a touch target there; a test pins that `Board::snap`
+  does not reach for it.
+
+## 2026-12-19 - Fallen Kings' Dinopedia button reads INCOMPATIBLE on Android
+
+- **Finding.** The Fallen Kings main board paints its fourth button DINOPEDIA, while region 4 routes to CREDITS.
+  The Dinopedia is a separate Windows GameMaker program shipped in the addon's `-The_Dinopedia` folder. Its pages
+  are GameMaker scripts, so an in-game viewer is a large job (tracked locally in `todo/fk-dinopedia.md`).
+- **Decision.** On Android, where the Dinopedia cannot run, the classic board letters that button INCOMPATIBLE in
+  memory (the same erase and stamp as MORE) and a click does nothing. The folder's presence (beside or inside the
+  game folder) selects it, and only the Android build applies it. PC keeps the mod's wording and routing until the
+  viewer exists.
+- **Known limit.** Credits are not reachable on that Android board, since the Fallen Kings base has no other credits
+  entry.
+
+## 2026-12-19 - Classic menu: stamped wording sized to the vanilla capitals
+
+- **Cause.** The stamped wording was sized to the whole measured box of the old lettering, which includes the bevel and
+  the overshoot of round letters, so it read about 20% too tall and heavy beside the baked wording.
+- **Measured** (vanilla main board, lit pixels, red minus blue): capitals 23 to 24 px high (HUNT, TROPHY 23, OPTIONS 24
+  with the round O), stems 5 to 6 px wide. Stamped MORE before: 28 px, stems 7 px. After: 23 px, stems 6 px.
+- **Fix** (`patch.rs`, `lettering`): one scale, `CAP_SCALE = 0.84`, applied to the measured height before fitting; the
+  fit for long wording (HARDCORE HUNT, INCOMPATIBLE) is unchanged. Weight stays 800: at 700 the stems were 5 px but the
+  wording looked thin beside the baked letters; at the smaller size 800 matches.
+- Vanilla and Apocalypse art are not stamped, so they are unchanged. Device appearance is not yet checked.
+
+
+## 2026-12-19 - Menu wording gathered in one module
+
+- **Where.** `menu/wording.rs` holds the classic and phone-kit menus' button and heading wording as named `&str`
+  constants (HUNT, OPTIONS, GO BACK, INCOMPATIBLE, the survival picker, the kit's statistics and registration pages).
+  `actions.rs`, `patch.rs` (`PAGE_TEXT`, the MORE and INCOMPATIBLE lettering), `main_menu.rs` and `kit.rs` refer to it. A
+  test pins every string, so a wording change is deliberate. No behaviour change.
+- **Translating later** is a change to that one table plus a font check: the bundled Cinzel face covers Latin only, so
+  other scripts need another face. Language selection is not implemented.
+- **Not moved.** The multiplayer screen (`multiplayer.rs`), the phone UI's own pages (`mobile.rs`) and the DHC OS terminal
+  keep their literals for now.
+
+## 2026-12-19 - HD model textures (HDTEX): scope, and the 256x256 output pinned first
+
+- **Scope (HDTEX-0).** Taken from the plan's recommended default: model skins only (glTF, HD packs, and a `.CAR`'s
+  higher-resolution replacement texture if the spec defines one), native size up to 1024x1024, on PC, Android and
+  VR. Terrain tiles and object skins keep their current sizes. The consoles keep their profile sizes
+  (n3ds 128, o3ds 64), and the cooker downscales from any input size. This replaces the "proposed, not confirmed"
+  note of 2026-12-18 above.
+- **Rule.** Existing input produces exactly the bytes it produces today: every `.CAR`, `.3DF` and `.RSC` model, the
+  phone import (`mobile::car_from`, `mobile_area::rsc_from`), `PreparedModel::from_mesh`, the Android mip chain and
+  the cooked console textures. A change to any of them needs its own entry here.
+- **Regression test before the work.** Golden hashes, no game data in the repository
+  ([TEST-INVENTORY.md](TEST-INVENTORY.md#model-texture-goldens)):
+  - synthetic, run by CI: `c2-core/tests/texture_golden.rs` (prepared models and sprites; phone imports from 128 to
+    1024 wide, non-square, 24-bit CRT and TGA; the nearest-neighbour resample and the 256 defaults stated directly),
+    `c2-pc` `mips::tests::mip_chain_of_a_256_texture_is_unchanged`, and `c2-cook`
+    `tests::model_textures_cook_unchanged_from_256`;
+  - real data, local only: `c2-mods/tests/real_model_textures.rs` against `real_model_textures.txt`, one line per
+    model of Carnivores 2, Ice Age and the phone games' APKs found under `source/`, keyed by the hash of the bytes
+    the import read. Another release of a file is reported as not pinned (`C2-REAL-PARTIAL`), not as a change.
+- **Not pinned.** glTF output (`gltf::car_from_glb`): HDTEX is meant to change it. The GPU upload itself (texture
+  arrays in `c2-pc` and `c2-vr`) has no byte check; it is covered by the prepared texture it uploads.
+
+## 2026-12-20 - Classic menu: the board stays vanilla when MORE has nothing to offer
+
+MORE replaces OPTIONS on the classic board only when `Offer::wants_more` holds: the art is patched, no phone kit, and at
+least one of Survival, Hardcore Hunt (entry and ruleset) or Missions is offered, the same data `more_slots` uses for the
+page. Otherwise the main board and its statistics variant are the untouched vanilla art, region 2 is OPTIONS and opens
+Settings, there is no MORE page and Missions stays a plain button. Settings alone never justifies a MORE page, and the
+ruleset without the entry does not count. When MORE does appear, its page keeps the baked plates of the entries that are
+not offered, and they stay empty rather than collapsing. The only altered plain board is the Fallen Kings Dinopedia plate on Android
+(INCOMPATIBLE), which is separate from MORE. Regression tests: `actions_tests.rs`
+(`nothing_behind_more_keeps_the_vanilla_classic_board`) and the real-art check in `patch_tests.rs`.
+
+## 2026-12-20 - Classic menu: one face for the main board when MORE shows
+
+When MORE replaces OPTIONS, the main board letters HUNT, TROPHY, the fourth button (CREDITS, or INCOMPATIBLE on the Fallen
+Kings Dinopedia plate) and QUIT in the same face as MORE, so the five align. They take OPTIONS' size and its offset from the
+plate's centre, condensed to the smallest size that fits every label, so the longest wording sets one size for all five.
+Sizing each label from its own vanilla ink made QUIT's tail enlarge it. Without MORE the main board stays untouched vanilla.
+If any of the five fails to letter, the board falls back to MORE alone, then to the badge. Regression test:
+`patch_tests.rs` (`main_board_letters_all_five_buttons_in_one_face`, and the real-art check), with the local Apocalypse art and the
+Fallen Kings art.
+
+## 2026-12-20 - Classic menu: erase strips stop short of the plate border
+
+The vertical lines on the restyled and blank classic plates (Apocalypse art) came from the erase source, not from the
+lettering or the plate's own texture. The strip repeated over the erased box reached the plate's bright inner frame line
+(a 2 px column about 35 brighter than the plate), and each repeat copied it into the box as a full-height line; the
+original plate has no such lines. `trim_border` now drops far-end strip columns while one of the last three departs
+from the strip's median brightness by more than 14, so the strip ends inside the frame. The earlier note that the
+seams were the plate's periodic texture was wrong for these lines. Regression test: `patch_tests.rs`
+(`strip_stops_short_of_the_plate_border`).
+
+## 2026-12-20 - Classic menu: a medallion set close to its wording is still a medallion
+
+On the Apocalypse board the CREDITS and QUIT wording starts 6-7 px right of the medallion ring, inside the 8 px word gap,
+so `plan` merged the ring and the wording into one lit run, read no medallion, and erased from the plate's left inset
+(x 30) across the ring. The bug was latent: only OPTIONS was erased until all five labels were restyled. `plan` now also
+reads the runs at a 4 px gap, and a first run that starts near the plate's left edge, is at least half the plate's height
+wide and ends within 1.2 plate heights is split off as the medallion; the erase then starts at the ring's edge plus 3 px,
+as for HUNT, MORE and TROPHY. Regression test: `patch_tests.rs` (`medallion_close_to_its_wording_is_not_erased`).
+
+## 2026-12-20 - Benchmark: scripted walk, fixed seed, generic labels
+
+The benchmark (`c2-pc/src/benchmark/`, `c2-pc benchmark GAME_DIR`) measures the player's current video settings and
+prints them in its report; it does not apply a preset.
+
+- **Passes.** "1 minute fast pass": one map (the first of the list), day, dawn and night, 20 s measured each, one 5 s
+  warm-up at the start (65 s of play; 60 s of figures). "5 minute full pass": three maps by three times of day, a 5 s
+  warm-up and 20 s measured each (225 s of play, plus nine loads). Dawn is the game's `Dusk`; dynamic time is off, so the
+  clock never moves in a segment.
+- **Maps.** Areas 1, 3 and 5 when the install has all three, else the first three `AREAn.MAP` present; the result records
+  the areas used and whether the fallback applied. Mod maps are never used.
+- **Fixed seed, live AI.** Every segment loads with one seed; the animals run their normal AI. The simulation steps a
+  fixed 1/60 s on the offscreen runner, so two runs walk the same path with the same animals (checked: identical walk
+  distance, cast and recasts across runs and times of day).
+- **The walk.** An out-and-back route from the landing along the longest run of ground that passes the placement test
+  (`check_place_collision_p`: dry, level, clear of big objects) with a cell's margin either side. The hunter's own
+  movement does the walking; a waypoint is skipped only when a walk that was asked for got nowhere.
+- **The cast.** Seven animals (the two heaviest herbivores, then smaller ones), placed 15-55 cells ahead in a +-32 degree
+  cone after the hunt's own herd is removed. Those out of the view cone are put back ahead of the hunter every 8 s:
+  kept, because a walking hunter leaves still or fleeing animals behind in a few seconds. Predators are left out
+  unless the game has fewer than two other kinds, so the hunter is not killed mid-run.
+- **No machine names in results.** `result.json` and `summary.txt` carry the backend, a generic GPU class ("discrete
+  GPU"), the resolution, the OS family and the settings; never the adapter name. The summary can be shared as it is.
+- **RT MODE.** Not in this branch; the result has `system.rt_mode: null` and the settings list says "not in this build".
+  When RT MODE lands the field is to carry its state.
+- **Frame time** is wall time between updates: present to present in the window, draw plus wait offscreen.
+
+## 2026-12-20 - Benchmark: where the rows are, cancelling, sharing, GPU time
+
+- **Rows.** The Video list ends with a *Benchmark* heading and two rows, "1 minute fast pass" and "5 minute full pass";
+  a first press asks ("Click again to start" / "Press again"), a second starts. They are hidden over a hunt. The
+  DHC OS terminal's Video tab is full (the panel does not scroll), so the terminal lists them on its DHC OS tab.
+- **Cancelling.** Escape (Back on Android) and leaving the app end a run and keep nothing: the run's own folder is
+  removed and the menus return. A run that completes is kept.
+- **Android.** The screen is held on (`FLAG_KEEP_SCREEN_ON`) while a run lasts; frames are capped by the display and
+  the report says so. Share sends the summary text through the share sheet (`ACTION_SEND`, `text/plain`), not a
+  file, so no file provider is needed; the host app installs it with `c2_pc::set_share_hook`, which keeps `c2-pc`
+  free of JNI.
+- **GPU time** is the main render pass's, from timestamp queries where the adapter has them (the water mirror's
+  passes before it are not in it); it is read back a frame or two later without waiting. The device asks for the
+  feature only if the adapter offers it, and the timer is armed only during a run. Without it the result says so.
+- **Stutters** are frames over twice the median and more than 4 ms over it: at a thousand frames a second a frame
+  twice as slow is still a small step.
+- **Drift** compares the last segment with the first on the same map (not the first of the run: maps differ in cost).

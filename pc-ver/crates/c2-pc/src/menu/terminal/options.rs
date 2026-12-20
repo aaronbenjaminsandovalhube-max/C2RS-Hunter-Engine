@@ -251,6 +251,12 @@ impl Menu {
             }
             Opt::ClearTrophies => label(out, "Remove unlocked trophies"),
             Opt::GetFromPc => label(out, "Get game from PC"),
+            Opt::Benchmark(pass) => {
+                label(out, pass.label());
+                if self.bench_armed == Some(pass) {
+                    value(out, "Press again");
+                }
+            }
         }
     }
 
@@ -263,6 +269,7 @@ impl Menu {
             Target::Row(Opt::GetFromPc) => {
                 "Download a game from the PC launcher on your network.".into()
             }
+            Target::Row(Opt::Benchmark(pass)) => help::benchmark_help(pass).into(),
             Target::Row(o) => option_rows::label_of(&o)
                 .map(help::option_help)
                 .unwrap_or_default()

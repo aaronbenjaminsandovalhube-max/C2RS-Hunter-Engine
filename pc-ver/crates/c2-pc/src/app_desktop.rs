@@ -51,6 +51,21 @@ fn grab(window: &Window, on: bool) -> bool {
     ok
 }
 
+/// Presents without vsync while `uncapped` (the benchmark), else with it.
+fn set_present_mode(gpu: &Gpu, target: &mut Option<Target>, uncapped: bool) {
+    let want = if uncapped {
+        wgpu::PresentMode::AutoNoVsync
+    } else {
+        wgpu::PresentMode::AutoVsync
+    };
+    if let Some(Target::Window { surface, config }) = target {
+        if config.present_mode != want {
+            config.present_mode = want;
+            surface.configure(&gpu.device, config);
+        }
+    }
+}
+
 /// Whether a left click captures the pointer: the scene wants it captured
 /// and isn't showing something to click.
 fn captures_click(grabbed: bool, wants: bool, frees: bool) -> bool {
@@ -290,6 +305,7 @@ impl ApplicationHandler for App {
                     r.input.grabbed = grab(&r.window, r.scene.grab_cursor());
                 }
                 r.pad_cursor.after_frame(&mut r.input);
+                set_present_mode(&r.gpu, &mut r.target, r.scene.uncapped());
                 r.save_notice.tick(dt);
                 r.screenshots.tick(dt);
                 let Some(Target::Window { surface, config }) = &r.target else {

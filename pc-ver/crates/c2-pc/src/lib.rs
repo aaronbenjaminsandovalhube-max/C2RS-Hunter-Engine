@@ -1,6 +1,7 @@
 //! c2rs PC frontend: the game (`play`) plus model, area and hunt viewers.
 //! A library so the Android build (`android-ver/`) can host the same game.
 
+mod advisory;
 mod app;
 #[cfg(target_os = "android")]
 mod app_android;
@@ -10,6 +11,7 @@ mod area_layers;
 mod area_view;
 mod audio;
 mod bench;
+mod benchmark;
 mod camera;
 mod classic;
 #[cfg(test)]
@@ -53,7 +55,6 @@ mod save;
 mod save_notice;
 mod scene;
 mod scene_review;
-#[cfg(not(target_os = "android"))]
 mod screenshot_key;
 #[cfg(feature = "lua")]
 pub mod scripts;
@@ -86,6 +87,7 @@ mod weapons;
 
 #[cfg(target_os = "android")]
 pub use app::set_android_app;
+pub use benchmark::set_share_hook;
 pub use from_pc::{finish_download, get_from_pc, set_from_pc_host};
 pub use logging::init_logging;
 pub use notice::show as notice;

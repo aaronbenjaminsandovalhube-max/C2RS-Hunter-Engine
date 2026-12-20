@@ -13,6 +13,11 @@ pub trait Scene {
     fn prepare(&mut self, _gpu: &Gpu, _screen: (u32, u32)) {}
     /// Records the frame. Called once per frame.
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32));
+    /// RT MODE: the frame is drawn offscreen and composited with god rays
+    /// (`render::rt_composite`). `None`: drawn straight to the screen.
+    fn rt_frame(&self, _screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        None
+    }
     /// Capture and hide the cursor for mouse-look.
     fn grab_cursor(&self) -> bool {
         false
@@ -65,11 +70,19 @@ pub type Overlay<'a> = dyn FnMut(&Gpu, &mut wgpu::RenderPass<'_>, (u32, u32)) + 
 pub fn render_with(
     gpu: &Gpu,
     scene: &mut dyn Scene,
-    view: &wgpu::TextureView,
+    out: &wgpu::TextureView,
     frame: &crate::gpu::Frame,
     overlay: &mut Overlay<'_>,
 ) {
     scene.prepare(gpu, frame.size);
+    let rt = scene.rt_frame(frame.size);
+    let (rt_pass, view) = match rt {
+        Some(_) => {
+            let c = frame.rt(gpu);
+            (Some(c), c.target())
+        }
+        None => (None, out),
+    };
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     {
         let [r, g, b] = scene.clear_color();
@@ -99,6 +112,9 @@ pub fn render_with(
         });
         scene.draw(gpu, &mut pass, frame.size);
         overlay(gpu, &mut pass, frame.size);
+    }
+    if let (Some(c), Some(rt)) = (rt_pass, rt) {
+        c.composite(gpu, &mut enc, out, rt);
     }
     gpu.queue.submit([enc.finish()]);
 }

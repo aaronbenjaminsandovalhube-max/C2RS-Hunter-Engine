@@ -11666,3 +11666,21 @@ effects), not hardware ray tracing: hardware ray tracing is out of scope. The ta
 
 Consequences: the work is phased (`todo/rt-mode.md`, local). Phase 1 (sky and time) adds the setting, the sun and
 moon arc, a moon and starlight floor and stars, behind the setting and only with dynamic time on.
+
+## 2026-12-20 - RT MODE phase 5: offscreen frame, composite and god rays
+
+With RT MODE's sky on (`AreaView::rt_sky`), the frame draws into an offscreen colour target of the screen's
+format, and a composite pass copies it to the screen (`render/rt_composite.rs`, `shaders/rt_composite.wgsl`). It
+is built on the first RT frame; with RT MODE off the scene draws straight to the screen as before, and the only
+change to that path is the depth texture's extra sampling usage.
+
+- God rays are screen-space: 48 samples marched from each pixel toward the sun's screen position, gathering light
+  from sky pixels only (depth at its far clear value; the sky pass writes no depth), so terrain, objects and
+  animals block them. The overlay and HUD are drawn into the offscreen frame too, so the rays tint them slightly.
+- Strength follows the sun: it fades out as the sun leaves the screen, scales with the sun's height over 0.12 of
+  its elevation (none at or below the horizon, so none at night, decision 4), and is zero underwater and while the
+  settings menu is open. The moon never casts rays.
+- Strength 0 skips the ray loop and copies the frame exactly; an ignored GPU test checks this
+  (`render_rt_tests.rs`).
+- `c2-pc area ... --rt-sky` runs an area through the same path (dynamic time at its time of day) for `--shot`
+  and `--bench`; `c2-regress` still uses default settings, so it covers the off path only.

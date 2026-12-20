@@ -173,7 +173,7 @@ impl AreaView {
 
     /// The day cycle, when RT MODE's sky is on and the sun and moon follow
     /// their arc.
-    fn rt_arc(&self) -> Option<c2_core::day_cycle::DayCycle> {
+    pub(super) fn rt_arc(&self) -> Option<c2_core::day_cycle::DayCycle> {
         self.area.cycle.filter(|_| self.rt_sky)
     }
 

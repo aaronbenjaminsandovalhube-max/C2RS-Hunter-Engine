@@ -63,29 +63,42 @@ pub enum Target {
 pub struct Frame {
     pub size: (u32, u32),
     pub depth: wgpu::TextureView,
+    depth_texture: wgpu::Texture,
+    /// RT MODE's offscreen frame and composite, made on first use.
+    rt: std::cell::OnceCell<crate::render::rt_composite::RtComposite>,
 }
 
 impl Frame {
     pub fn new(gpu: &Gpu, size: (u32, u32)) -> Self {
-        let depth = gpu
-            .device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("depth"),
-                size: wgpu::Extent3d {
-                    width: size.0.max(1),
-                    height: size.1.max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: DEPTH_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            })
-            .create_view(&Default::default());
-        Self { size, depth }
+        let depth_texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("depth"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth = depth_texture.create_view(&Default::default());
+        Self {
+            size,
+            depth,
+            depth_texture,
+            rt: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// RT MODE's offscreen target and composite for this frame size.
+    pub fn rt(&self, gpu: &Gpu) -> &crate::render::rt_composite::RtComposite {
+        self.rt.get_or_init(|| {
+            crate::render::rt_composite::RtComposite::new(gpu, self.size, &self.depth_texture)
+        })
     }
 }
 

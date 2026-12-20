@@ -328,6 +328,14 @@ impl HuntView {
 }
 
 impl Scene for HuntView {
+    fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        if self.settings.is_some() {
+            return None;
+        }
+        self.view
+            .rt_frame(screen.0.max(1) as f32 / screen.1.max(1) as f32)
+    }
+
     fn title(&self) -> String {
         let h = &self.hunt;
         let p = &h.player;

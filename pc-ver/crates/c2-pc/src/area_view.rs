@@ -634,6 +634,10 @@ impl Scene for AreaView {
         self.draw_reflection(gpu, screen, &mut |_, _, _, _, _| {});
     }
 
+    fn rt_frame(&self, screen: (u32, u32)) -> Option<crate::render::RtFrame> {
+        self.rt_frame(screen.0.max(1) as f32 / screen.1.max(1) as f32)
+    }
+
     fn draw(&mut self, gpu: &Gpu, pass: &mut wgpu::RenderPass<'_>, screen: (u32, u32)) {
         let aspect = screen.0.max(1) as f32 / screen.1.max(1) as f32;
         self.draw_with(gpu, pass, aspect, &mut |_, _, _, _, _| {});
@@ -641,3 +645,4 @@ impl Scene for AreaView {
 }
 
 mod draw;
+mod rt_sky;

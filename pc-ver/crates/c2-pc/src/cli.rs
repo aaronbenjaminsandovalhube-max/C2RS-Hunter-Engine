@@ -57,7 +57,7 @@ const USAGE: &str = "usage:
   c2-pc model <file.car|file.3df|dir> [--anim N] [--time MS] [--yaw RAD] [--shot out.png]
   c2-pc hands <GAME_DIR|HUNTDAT|dir|file.car> [play's game options] [--click 'X,Y;X,Y'] [--shot out.png]
                                         (weapon hands editor: the player's hands.txt)
-  c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--shot out.png]
+  c2-pc area  <AREA.MAP> [--dusk|--night] [--cam X,Y,Z,YAW,PITCH] [--view CELLS] [--models] [--foliage CELLS] [--high-end] [--waves] [--sky-glow] [--reflections] [--fog-glow] [--rt-sky] [--shot out.png]
               [--bench FRAMES [--size WxH]]   (GPU time per frame offscreen, ground drawn and skipped)
   c2-pc hunt  <AREA.MAP|TROPHY.MAP> [--dusk|--night] [--sim MS,AI,DIST,AFTER] [--target AI,..|all]
               [--weapon N] [--bino] [--advanced-binoculars] [--scuba] [--pause] [--exit] [--dhc-terminal] [--message TEXT] [--kill] [--plaque] [--tranq] [--pick] [--call] [--fill] [--die AI,MS[,NAME]] [--dive MS] [--modern] [--original-underwater] [--hide-hud] [--crosshair-dot] [--lefty] [--fire-mode 0|1|2] [--observer] [--player N] [--survival classic|modded] [--seed N]\n              [--touch] [--shot out.png] [--script-mod MOD_DIR]...   (--touch: an APK game's phone buttons, as after a touch)
@@ -1119,6 +1119,9 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
             let sky_glow = o.has("sky-glow");
             let reflections = o.has("reflections");
             let fog_glow = o.has("fog-glow");
+            // --rt-sky: RT MODE's sun and moon arc, and its composite pass
+            // with god rays, for the area at its time of day.
+            let rt_sky = o.has("rt-sky");
             Box::new(move |g| {
                 let mut a = area_view::AreaView::load(g, &path, time)?;
                 if models {
@@ -1131,6 +1134,10 @@ pub fn run(arguments: Vec<String>) -> Result<()> {
                 a.modern_sky_glow = sky_glow;
                 a.modern_reflections = reflections;
                 a.modern_fog_glow = fog_glow;
+                if rt_sky {
+                    a.area.cycle = Some(c2_core::day_cycle::DayCycle::new(time));
+                    a.rt_sky = true;
+                }
                 if let Some(c) = cam {
                     a.cam.pos = glam::Vec3::new(c[0], c[1], c[2]);
                     a.cam.yaw = c[3];

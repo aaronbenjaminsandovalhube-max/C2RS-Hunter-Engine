@@ -1048,6 +1048,10 @@ pub use terrain::TerrainRenderer;
 mod time_tests;
 
 #[cfg(test)]
+#[path = "render_rt_tests.rs"]
+mod rt_tests;
+
+#[cfg(test)]
 #[path = "render_depth_probe_tests.rs"]
 mod depth_probe_tests;
 
@@ -1074,6 +1078,8 @@ pub use droplets::{DropletRenderer, Wet, DROPLETS_ENABLED};
 mod streaks;
 pub use streaks::{Streak, StreakRenderer};
 pub mod reflection;
+pub mod rt_composite;
+pub use rt_composite::RtFrame;
 
 // ---------------------------------------------------------------- particles
 

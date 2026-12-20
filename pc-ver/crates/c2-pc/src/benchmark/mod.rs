@@ -12,6 +12,7 @@ use c2_core::area::TimeOfDay;
 
 mod cast;
 pub mod cli;
+mod clock;
 pub mod gpu_time;
 mod report;
 pub mod results;

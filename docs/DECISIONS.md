@@ -12077,3 +12077,20 @@ settings beside `rt_mode`; no in-game rows, decision 1). Default: Standard. Low 
   the baseline, simulation state identical.
 - Open: the shadowed volumetric fog (needs the cascades bound in the composite); the water-edge contour in the fog (the
   fog follows the lake bed under the water, as in phase 2); costs on an 8 GB-class GPU and GL; tuning by eye in a hunt.
+
+## 2026-12-20 - Benchmark: frozen day-cycle clock for RT MODE runs
+
+- Cause: RT MODE's sky, sun and moon arc, shadows and fog read the hunt's day cycle (`AreaView::rt_sky` needs
+  `area.cycle`). The benchmark forced dynamic time off, so there was no cycle and an RT MODE run measured the plain frame.
+- Rule: when RT MODE is engaged in the hunt (setting on, backend allowed), each segment gets a day cycle held at its
+  time of day: day at noon, dawn (the game's `Dusk`) at the dawn stop with the sun on the horizon, night at midnight.
+  The cycle never advances, so the sun and moon, starlight and moonlight floor, cascaded shadows and fog are the same
+  on every run at a given segment. `DayCycle::frozen` is the held cycle (the same mechanism as hardcore's endless night).
+- RT MODE off, or refused on the backend: unchanged. No cycle is given, the segment's time of day is drawn as before.
+  The RT-off regression baseline is identical (30 of 30 screenshots, same simulation state).
+- Report: each segment records its clock (`static`, or `frozen at day|dawn|night`) in the summary and in `result.json`
+  (`segments[].clock`); the RT MODE line reads `off`, `on, <tier> (clock frozen per segment)`, or `on, but not run on
+  this backend`. No adapter name is recorded.
+- A frozen RT MODE segment also takes the cycle's side effects (animals use the segment's eco time as before; the
+  hunt's dynamic-night flag is set at night). The HUD and flashlight stay as before. RT lighting constants are untouched.
+

@@ -12,6 +12,7 @@ use c2_formats::bits::Bits;
 use winit::keyboard::KeyCode;
 
 use super::cast::{self, Cast};
+use super::clock::Clock;
 use super::report::{self, Run, Samples, SegmentResult};
 use super::route::{self, Pose, Walker};
 use super::{Pass, Segment, SEED};
@@ -66,6 +67,7 @@ struct Live {
     t: f32,
     shot: Option<String>,
     last: Option<Instant>,
+    clock: Clock,
 }
 
 pub struct BenchScene {
@@ -181,9 +183,16 @@ impl BenchScene {
             pc,
         };
         let mut hv = HuntView::load(gpu, setup)?;
+        // RT MODE's lighting reads a day cycle; the run gives it one held at
+        // the segment's time. Without RT MODE the plain static day is kept.
+        let rt_tier = hv.bench_rt_tier();
+        let clock = Clock::for_segment(rt_tier.is_some(), seg.time);
+        if let Some(cycle) = clock.cycle() {
+            hv.bench_set_clock(cycle);
+        }
         if self.settings.is_empty() {
             let (o, p) = hv.bench_options();
-            self.settings = settings_lines(o, p);
+            self.settings = settings_lines(o, p, rt_tier);
         }
         let (hx, hz, _) = hv.bench_hunter();
         let area = hv.bench_area();
@@ -223,6 +232,7 @@ impl BenchScene {
             t: 0.0,
             shot: None,
             last: None,
+            clock,
         });
         Ok(())
     }
@@ -237,6 +247,7 @@ impl BenchScene {
             r.walked = l.walker.borrow().walked;
             r.hunter_died = l.hv.bench_dead();
             r.shot = l.shot;
+            r.clock = l.clock.label();
             self.results.push(r);
         }
         self.idx += 1;
@@ -299,19 +310,23 @@ impl BenchScene {
     }
 }
 
-/// The RT MODE line of a run's settings: the lighting needs dynamic time,
-/// which the benchmark holds still, so a run with it set measures the plain
-/// frame.
-fn rt_line(p: &PcSettings) -> String {
-    if p.rt_mode == 0 {
-        return "off".into();
+/// The RT MODE line of a run's settings: off, on with its tier, or on but
+/// not run (`tier` is `None` when the hunt did not engage it: a backend that
+/// does not allow it).
+fn rt_line(p: &PcSettings, tier: Option<crate::rt::Tier>) -> String {
+    match (p.rt_mode, tier) {
+        (0, _) => "off".into(),
+        (_, Some(t)) => format!("on, {} (clock frozen per segment)", t.name()),
+        (_, None) => "on, but not run on this backend".into(),
     }
-    let tier = crate::rt::Tier::from_setting(p.rt_tier).name();
-    format!("on, {tier} (the run holds the clock still, so RT MODE's lighting does not run)")
 }
 
 /// The video settings a run measures, as lines for the report.
-fn settings_lines(o: &c2_formats::sav::Options, p: &PcSettings) -> Vec<(String, String)> {
+fn settings_lines(
+    o: &c2_formats::sav::Options,
+    p: &PcSettings,
+    rt_tier: Option<crate::rt::Tier>,
+) -> Vec<(String, String)> {
     let on = |v: i32| if v != 0 { "on" } else { "off" }.to_string();
     let n = |v: i32| v.to_string();
     vec![
@@ -331,7 +346,7 @@ fn settings_lines(o: &c2_formats::sav::Options, p: &PcSettings) -> Vec<(String, 
         ("Sun through fog".into(), on(p.modern_fog_glow)),
         ("Desaturated night".into(), on(p.desaturated_night)),
         ("Underwater effects".into(), on(p.modern_underwater)),
-        ("RT MODE".into(), rt_line(p)),
+        ("RT MODE".into(), rt_line(p, rt_tier)),
     ]
 }
 

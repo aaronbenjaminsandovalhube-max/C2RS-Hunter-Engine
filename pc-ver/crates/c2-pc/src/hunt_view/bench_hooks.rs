@@ -91,4 +91,17 @@ impl HuntView {
     ) -> (&c2_formats::sav::Options, &crate::settings::PcSettings) {
         (&self.hunt.room.options, &self.setup.pc)
     }
+
+    /// RT MODE's tier when this hunt runs its lighting (the setting on, on a
+    /// backend that allows it).
+    pub(crate) fn bench_rt_tier(&self) -> Option<crate::rt::Tier> {
+        self.view.rt_sky.then_some(self.view.rt_tier)
+    }
+
+    /// Gives the hunt the clock RT MODE's sky reads, as a dynamic-time hunt
+    /// has it (`load`), but held where it was set.
+    pub(crate) fn bench_set_clock(&mut self, clock: c2_core::day_cycle::DayCycle) {
+        self.view.area.cycle = Some(clock);
+        self.view.night_vision = Some(false);
+    }
 }

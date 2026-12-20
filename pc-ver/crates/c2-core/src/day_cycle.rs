@@ -57,6 +57,15 @@ impl DayCycle {
         }
     }
 
+    /// The cycle stopped at `at`'s stop: the same sun, moon and light every
+    /// time, however long it is played (the benchmark's RT MODE clock).
+    pub fn frozen(at: TimeOfDay) -> Self {
+        Self {
+            held: true,
+            ..Self::new(at)
+        }
+    }
+
     /// Midnight that never ends (hardcore survival): full night, held.
     pub fn endless_night() -> Self {
         Self {
@@ -140,6 +149,17 @@ impl DayCycle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_frozen_cycle_starts_at_its_stop_and_stays() {
+        for start in [TimeOfDay::Day, TimeOfDay::Dusk, TimeOfDay::Night] {
+            let mut c = DayCycle::frozen(start);
+            assert_eq!(c.weights(), weights(start));
+            let sun = c.sun_dir();
+            c.advance(HALF_CYCLE_MS / 3);
+            assert_eq!(c.weights(), weights(start));
+            assert_eq!(c.sun_dir(), sun);
+        }
+    }
     #[test]
     fn starts_at_selection_and_completes_hour() {
         for start in [TimeOfDay::Day, TimeOfDay::Dusk, TimeOfDay::Night] {

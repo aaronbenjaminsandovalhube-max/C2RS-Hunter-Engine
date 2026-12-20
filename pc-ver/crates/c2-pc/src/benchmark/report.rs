@@ -53,6 +53,8 @@ pub struct SegmentResult {
     pub walked: f32,
     pub hunter_died: bool,
     pub shot: Option<String>,
+    /// How the day was kept: "static", or "frozen at dawn" (RT MODE).
+    pub clock: String,
 }
 
 /// Mean of the slowest `frac` of `sorted` (ascending), at least one frame.
@@ -105,6 +107,7 @@ pub fn aggregate(seg: &Segment, s: &Samples) -> Option<SegmentResult> {
         walked: 0.0,
         hunter_died: false,
         shot: None,
+        clock: "static".into(),
     })
 }
 
@@ -170,6 +173,7 @@ pub fn to_json(run: &Run, results: &[SegmentResult]) -> Value {
                 "name": r.name,
                 "area": r.area,
                 "time": r.time,
+                "clock": r.clock,
                 "frames": r.frames,
                 "fps_avg": r.fps_avg,
                 "fps_median": r.fps_median,
@@ -276,6 +280,10 @@ pub fn summary(run: &Run, results: &[SegmentResult], saved_in: Option<&str>) -> 
             (None, true) => writeln!(s, "{:>10}", "-"),
             (None, false) => writeln!(s),
         };
+    }
+    let _ = writeln!(s, "\nClock:");
+    for r in results {
+        let _ = writeln!(s, "  {}: {}", r.name, r.clock);
     }
     let _ = writeln!(s, "\nVideo settings measured:");
     for (k, v) in &run.settings {
@@ -436,5 +444,23 @@ mod tests {
         assert!(t.contains("render distance: 180"));
         assert!(t.contains("uncapped"));
         assert!(t.contains("benchmarks/bench-1"));
+    }
+
+    #[test]
+    fn the_clock_is_in_the_summary_and_the_saved_result() {
+        let mut r = aggregate(
+            &seg(),
+            &Samples {
+                frame_ms: vec![10.0; 10],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(r.clock, "static");
+        r.clock = "frozen at night".into();
+        let t = summary(&run(), std::slice::from_ref(&r), None);
+        assert!(t.contains("area3-night: frozen at night"));
+        let j = to_json(&run(), &[r]);
+        assert_eq!(j["segments"][0]["clock"], "frozen at night");
     }
 }

@@ -164,8 +164,11 @@ impl Board {
     }
 }
 
-/// How far, in canvas pixels, a touch reaches for a button it missed.
-pub(super) const TOUCH_REACH: f32 = 14.0;
+/// How far, in canvas pixels, a touch reaches for a button it missed. The
+/// PC's smallest buttons are 34 canvas px tall (MD_MAP, MR_MAP); with this
+/// reach a finger's target is about 74 px, roughly 9 mm on a 6-inch
+/// 1080p screen letterboxed at 1.8x (about 0.12 mm per canvas px).
+pub(super) const TOUCH_REACH: f32 = 20.0;
 
 #[cfg(test)]
 mod snap_tests {
@@ -188,11 +191,12 @@ mod snap_tests {
     #[test]
     fn a_touch_just_outside_a_button_lands_on_it() {
         let b = board_with_button();
-        // Canvas (200, 190) is on the button; 10 canvas pixels left is not.
-        assert_eq!(b.region(Some((190.0, 210.0))), 0);
-        let at = b.snap((190.0, 210.0), TOUCH_REACH);
+        // Canvas (200, 210) is on the button's left edge (x = 200); 18 canvas
+        // pixels left of it is inside the reach, 30 is not.
+        assert_eq!(b.region(Some((182.0, 210.0))), 0);
+        let at = b.snap((182.0, 210.0), TOUCH_REACH);
         assert_eq!(b.region(Some(at)), 3);
-        assert_eq!(b.snap((300.0, 210.0), TOUCH_REACH), (300.0, 210.0));
+        assert_eq!(b.snap((170.0, 210.0), TOUCH_REACH), (170.0, 210.0));
         // On the button already: unchanged.
         assert_eq!(b.snap((210.0, 210.0), TOUCH_REACH), (210.0, 210.0));
     }

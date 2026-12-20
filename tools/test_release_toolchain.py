@@ -7,7 +7,7 @@ WORKFLOWS = Path(__file__).resolve().parent.parent / '.github' / 'workflows'
 # The workflows that validate or build what is released.
 PINNED = ('ci.yml', 'windows.yml', 'release-bundles.yml')
 # Jobs that deliberately use another Rust.
-OTHERS = ('nightly', '"1.95"')
+OTHERS = ('nightly', 'nightly-2026-12-18', '"1.95"')
 
 
 def read(name):

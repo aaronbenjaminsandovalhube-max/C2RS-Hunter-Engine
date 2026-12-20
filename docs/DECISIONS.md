@@ -11710,5 +11710,6 @@ side into three orthographic depth maps before the frame (`render/shadow_map.rs`
 - Blob shadows: with RT MODE's sky on, the original's blob shadows (`ShadowRenderer`, drawn by `dinos.rs`) are not
   drawn; the cascaded maps replace them rather than sit alongside (`dinos::blob_shadows`). With RT MODE off they are
   unchanged and the off path stays byte-identical.
+- Deferred: the hunter's own body and weapon cast no shadow for now; to be revisited (`todo/rt-mode.md`).
 - Not in this phase: PCSS, contact shadows, light shafts, volumetric fog (phase 7).
 - The plan item "menu-lock" was not found in `todo/rt-mode.md` or this file and was not built.

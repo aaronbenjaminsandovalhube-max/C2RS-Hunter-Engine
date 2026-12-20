@@ -2,6 +2,7 @@
 
 use crate::game::mission_hud::{clock, HudView, MissionStatus};
 use crate::game::MissionPlan;
+use alloc::{string::String, vec, vec::Vec};
 use c2_formats::mission::Kill;
 
 fn status() -> MissionStatus {

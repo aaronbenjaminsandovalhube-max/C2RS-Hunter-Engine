@@ -8,6 +8,7 @@ use super::image::decode_png;
 use super::parse::parse_glb;
 use crate::car::{Car, ANIFX_SLOTS};
 use crate::error::FormatError;
+use crate::hd_skin::{bucket_side, resample_square, HdSkin};
 use crate::limits::{MAX_GLTF_FACES, MAX_GLTF_VERTICES};
 use crate::mobile::car_texture;
 use crate::model::{Face, Mesh, Vertex, TEXTURE_WIDTH};
@@ -203,8 +204,17 @@ fn primitive_image(doc: &Value, bin: &[u8], prim: &Value) -> Result<usize, Forma
     Ok(src)
 }
 
-/// Converts a `.glb` into a [`Car`] with no animations.
+/// Converts a `.glb` into a [`Car`] with no animations. The texture is the
+/// `.CAR`'s 256 columns, whatever the PNG's size.
 pub fn car_from_glb(data: &[u8], opts: &Options) -> Result<Car, FormatError> {
+    car_from_glb_hd(data, opts).map(|(car, _)| car)
+}
+
+/// [`car_from_glb`], and the PNG kept at its own size (reduced to 1024 at
+/// most) as an [`HdSkin`] when it is larger than 256 either way. The car is
+/// the same as [`car_from_glb`]'s, byte for byte; the skin is what the PC,
+/// Android and VR renderers draw instead of its 256-wide texture.
+pub fn car_from_glb_hd(data: &[u8], opts: &Options) -> Result<(Car, Option<HdSkin>), FormatError> {
     let glb = parse_glb(data)?;
     let (doc, bin) = (&glb.json, glb.bin);
     if let Some(req) = doc.get("extensionsRequired").and_then(Value::as_array) {
@@ -330,16 +340,33 @@ pub fn car_from_glb(data: &[u8], opts: &Options) -> Result<Car, FormatError> {
     for (d, s) in name_raw.iter_mut().zip(b"glTF model") {
         *d = *s;
     }
-    Ok(Car {
-        name_raw,
-        mesh: Mesh {
-            vertices,
-            faces,
-            texture,
+    let skin = (rgba.width.max(rgba.height) > TEXTURE_WIDTH).then(|| {
+        let side = bucket_side(rgba.width, rgba.height);
+        let mut pixels = resample_square(&rgba.pixels, rgba.width, rgba.height, side);
+        // The faces are not cut out, so the picture's alpha is not read.
+        for px in pixels.as_chunks_mut::<4>().0 {
+            px[3] = 255;
+        }
+        let uv = |i: usize| uvs[i].map(|c| c.clamp(0.0, 1.0));
+        HdSkin {
+            side,
+            rgba: pixels,
+            uvs: tris.iter().map(|t| t.map(uv)).collect(),
+        }
+    });
+    Ok((
+        Car {
+            name_raw,
+            mesh: Mesh {
+                vertices,
+                faces,
+                texture,
+            },
+            animations: Vec::new(),
+            sounds: Vec::new(),
+            anim_sounds: Some([-1; ANIFX_SLOTS]),
+            trailing: Vec::new(),
         },
-        animations: Vec::new(),
-        sounds: Vec::new(),
-        anim_sounds: Some([-1; ANIFX_SLOTS]),
-        trailing: Vec::new(),
-    })
+        skin,
+    ))
 }

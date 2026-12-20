@@ -38,6 +38,11 @@ fn png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
 
 /// One triangle at (0,0,0), (1,0,0), (0,1,2) with a 2x2 red texture.
 fn sample(edit: impl FnOnce(&mut Value, &mut Vec<u8>)) -> Vec<u8> {
+    sample_with(png(2, 2, [255, 0, 0, 255]), edit)
+}
+
+/// [`sample`] with `img`, an encoded PNG, as its texture.
+fn sample_with(img: Vec<u8>, edit: impl FnOnce(&mut Value, &mut Vec<u8>)) -> Vec<u8> {
     let mut bin = Vec::new();
     for f in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0] {
         bin.extend_from_slice(&f.to_le_bytes());
@@ -48,7 +53,6 @@ fn sample(edit: impl FnOnce(&mut Value, &mut Vec<u8>)) -> Vec<u8> {
     for i in [0u16, 1, 2, 0] {
         bin.extend_from_slice(&i.to_le_bytes());
     }
-    let img = png(2, 2, [255, 0, 0, 255]);
     let (img_at, img_len) = (bin.len(), img.len());
     bin.extend_from_slice(&img);
     let mut doc = json!({
@@ -199,4 +203,71 @@ fn bad_accessors_and_indices_are_refused() {
     assert!(refused(sample(|d, _| {
         d["nodes"][0]["children"] = json!([0]);
     })));
+}
+
+#[test]
+fn a_texture_of_256_or_less_has_no_hd_skin() {
+    for side in [2, 256] {
+        let data = sample_with(png(side, side, [0, 255, 0, 255]), |_, _| {});
+        let (_, skin) = car_from_glb_hd(&data, &Options::default()).unwrap();
+        assert!(skin.is_none(), "{side}x{side}");
+    }
+}
+
+#[test]
+fn a_large_texture_is_kept_at_its_bucket_and_the_car_is_unchanged() {
+    let small = convert(&sample_with(png(1024, 1024, [0, 0, 255, 255]), |_, _| {})).unwrap();
+    let (car, skin) = car_from_glb_hd(
+        &sample_with(png(1024, 1024, [0, 0, 255, 255]), |_, _| {}),
+        &Options::default(),
+    )
+    .unwrap();
+    // The 256-wide car is what `car_from_glb` makes.
+    assert_eq!(car, small);
+    let skin = skin.expect("a 1024 texture has a skin");
+    assert_eq!(skin.side, 1024);
+    assert!(skin.fits(car.mesh.faces.len()));
+    assert!(skin
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|p| *p == [0, 0, 255, 255]));
+}
+
+#[test]
+fn skin_buckets_round_up_and_larger_pictures_are_reduced() {
+    for (w, h, side) in [
+        (300, 300, 512),
+        (512, 100, 512),
+        (600, 100, 1024),
+        (2048, 2048, 1024),
+    ] {
+        let data = sample_with(png(w, h, [9, 9, 9, 255]), |_, _| {});
+        let (_, skin) = car_from_glb_hd(&data, &Options::default()).unwrap();
+        assert_eq!(skin.unwrap().side, side, "{w}x{h}");
+    }
+}
+
+#[test]
+fn skin_uvs_are_the_files_uvs_in_the_cars_face_order() {
+    let data = sample_with(png(512, 512, [1, 2, 3, 255]), |_, _| {});
+    let (car, skin) = car_from_glb_hd(&data, &Options::default()).unwrap();
+    // Corners swap as the faces do: (0,0), (0,0.5), (1,0).
+    assert_eq!(
+        skin.unwrap().uvs,
+        vec![[[0.0, 0.0], [0.0, 0.5], [1.0, 0.0]]]
+    );
+    assert_eq!(car.mesh.faces[0].tv, [0, 128, 0]);
+}
+
+#[test]
+fn skin_uvs_outside_the_picture_clamp_to_its_edge() {
+    let data = sample_with(png(512, 512, [1, 2, 3, 255]), |_, bin| {
+        // TEXCOORD_0 of the first vertex: (-3, 7).
+        bin[36..40].copy_from_slice(&(-3.0f32).to_le_bytes());
+        bin[40..44].copy_from_slice(&7.0f32.to_le_bytes());
+    });
+    let (_, skin) = car_from_glb_hd(&data, &Options::default()).unwrap();
+    assert_eq!(skin.unwrap().uvs[0][0], [0.0, 1.0]);
 }

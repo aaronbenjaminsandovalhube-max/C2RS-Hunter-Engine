@@ -12,13 +12,15 @@ use c2_formats::rsc::ObjectAnimation;
 
 use crate::color::image_to_rgba8;
 
+mod hd;
 mod indexed;
+pub use hd::{plan_texture_sides, square_side, TextureLimits};
 pub use indexed::{Corner, IndexedFaces};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PreparedFace {
     pub v: [u32; 3],
-    /// Normalised UVs into the 256x256 texture.
+    /// Normalised UVs (0..1 of the whole texture, whatever its size).
     pub uv: [[f32; 2]; 3],
     pub flags: u16,
 }
@@ -53,8 +55,11 @@ pub struct PreparedModel {
     pub positions: Vec<[f32; 3]>,
     /// Faces that reference out-of-range vertices are dropped.
     pub faces: Vec<PreparedFace>,
-    /// Always 256x256 RGBA8; short textures are padded with transparent rows,
-    /// as the hardware renderers allocate 256 rows (`TextureHeight = 256`).
+    /// 256x256 RGBA8 for every model of the games and every import; short
+    /// textures are padded with transparent rows, as the hardware renderers
+    /// allocate 256 rows (`TextureHeight = 256`). Only a model made with
+    /// [`PreparedModel::from_mesh_hd`] carries a square 512 or 1024 skin
+    /// ([`PreparedModel::texture_side`]).
     pub texture_rgba: Vec<u8>,
 }
 

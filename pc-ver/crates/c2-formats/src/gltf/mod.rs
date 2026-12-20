@@ -25,7 +25,7 @@ mod parse;
 #[cfg(test)]
 mod tests;
 
-pub use convert::{car_from_glb, Options};
+pub use convert::{car_from_glb, car_from_glb_hd, Options};
 
 use crate::error::{FormatError, FormatErrorKind};
 

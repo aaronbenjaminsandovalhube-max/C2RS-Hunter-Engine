@@ -82,8 +82,13 @@ fn sky_pixels_blend_at_midpoint_and_return_to_day() -> anyhow::Result<()> {
                     mirror: None,
                 },
             );
-            self.sky
-                .draw(gpu, pass, &self.globals, view, [0.0; 3], self.weights[2]);
+            self.sky.draw(
+                gpu,
+                pass,
+                &self.globals,
+                view,
+                crate::render::SkyBodies::original([0.0; 3], self.weights[2]),
+            );
         }
     }
     let (gpu, target) = Gpu::offscreen((8, 8))?;
@@ -307,8 +312,13 @@ fn dynamic_stars_fade_and_stay_fixed_when_walking() -> anyhow::Result<()> {
                     mirror: None,
                 },
             );
-            self.sky
-                .draw(gpu, pass, &self.globals, view, [0.; 3], self.night);
+            self.sky.draw(
+                gpu,
+                pass,
+                &self.globals,
+                view,
+                crate::render::SkyBodies::original([0.; 3], self.night),
+            );
         }
     }
     let (gpu, target) = Gpu::offscreen((256, 256))?;
@@ -420,8 +430,13 @@ fn sky_glow_lights_the_sky_around_the_sun_and_moon() -> anyhow::Result<()> {
                     mirror: None,
                 },
             );
-            self.sky
-                .draw(gpu, pass, &self.globals, view, [0.0; 3], self.night);
+            self.sky.draw(
+                gpu,
+                pass,
+                &self.globals,
+                view,
+                crate::render::SkyBodies::original([0.0; 3], self.night),
+            );
         }
     }
     const SIZE: u32 = 16;

@@ -115,6 +115,29 @@ pub struct SkyLight {
     pub glow: bool,
 }
 
+/// What the sky draws for the sun and the moon.
+#[derive(Clone, Copy)]
+pub struct SkyBodies {
+    /// `Sun3dPos`: the sun's offset from the camera, world axes.
+    pub sun: [f32; 3],
+    /// The moon's.
+    pub moon: [f32; 3],
+    /// How visible `(sun, moon)` are, 0..1.
+    pub alphas: (f32, f32),
+}
+
+impl SkyBodies {
+    /// The original's: the moon in its night place, the sun and the moon
+    /// faded by how much it is `night` (0..1).
+    pub fn original(sun: [f32; 3], night: f32) -> Self {
+        Self {
+            sun,
+            moon: c2_core::area::TimeOfDay::Night.sun_pos(),
+            alphas: (1.0 - night, night),
+        }
+    }
+}
+
 pub struct Globals {
     buf: wgpu::Buffer,
     /// `FogZones` in `fog_zones.wgsl`.

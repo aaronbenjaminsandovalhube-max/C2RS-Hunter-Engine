@@ -65,6 +65,12 @@ pub(super) fn hidden_in_hunt(o: &Opt) -> bool {
     }
 }
 
+/// The rows RT MODE covers (`crate::rt`): hidden, not greyed out, while it is
+/// on. Their saved values are never written by RT MODE.
+fn is_rt_covered_row(name: &str) -> bool {
+    matches!(name, "Sun and moon glow" | "Sun through fog")
+}
+
 /// [`shown`] for a Play Vanilla session (`classic`) or not.
 pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bool) -> Vec<Opt> {
     opts.iter()
@@ -76,6 +82,7 @@ pub(super) fn shown_in(opts: &[Opt], pc: &PcSettings, classic: bool, in_hunt: bo
                     && !(classic && crate::classic::hides(n))
                     && !(classic && is_dhc_row(n))
                     && !(*n == ADVANCED_DHC_UI && pc.dhc_terminal == 0)
+                    && !(is_rt_covered_row(n) && crate::rt::hides_covered_rows(pc))
             }
             Opt::GetFromPc => cfg!(target_os = "android"),
             _ => true,
@@ -270,6 +277,37 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(rows: &[Opt]) -> Vec<&'static str> {
+        rows.iter()
+            .filter_map(|o| match o {
+                Opt::PcToggle(n, _) | Opt::PcSlider(n, _) => Some(*n),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rt_mode_hides_the_rows_it_covers_and_only_while_on() {
+        let covered = ["Sun and moon glow", "Sun through fog"];
+        let off = PcSettings::default();
+        let on = PcSettings {
+            rt_mode: 1,
+            modern_sky_glow: 1,
+            ..off
+        };
+        let shown = names(&shown_in(&VIDEO_OPTS, &off, false, false));
+        assert!(covered.iter().all(|c| shown.contains(c)), "off: {shown:?}");
+        let shown = names(&shown_in(&VIDEO_OPTS, &on, false, false));
+        let android = cfg!(target_os = "android");
+        assert_eq!(covered.iter().any(|c| shown.contains(c)), android);
+        // The rest of the modern graphics stays, and RT MODE has no row.
+        assert!(shown.contains(&"Animated waves"));
+        assert!(!shown.iter().any(|n| n.contains("RT")));
+        // The hidden row's value is untouched in the settings.
+        assert_eq!(on.modern_sky_glow, 1);
+    }
+
     #[test]
     fn modifier_rows_stay_inside_panel_and_bottom_options_are_reachable() {
         let top = visible_rows(&GAME_OPTS, GAME_PANEL, 0);

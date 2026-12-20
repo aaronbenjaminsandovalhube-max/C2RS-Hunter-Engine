@@ -47,6 +47,7 @@ pub mod portable;
 mod preview_cli;
 mod regress;
 mod render;
+mod rt;
 mod save;
 mod save_notice;
 mod scene;

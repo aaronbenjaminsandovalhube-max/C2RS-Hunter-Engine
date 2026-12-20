@@ -49,19 +49,26 @@ pub fn with_value(text: &str, key: &str, v: i32) -> String {
     out.join("\n") + "\n"
 }
 
-/// Read once, then kept until the launcher changes it or the game closes
-/// (the game's own options may have changed it).
-static CACHE: Mutex<Option<bool>> = Mutex::new(None);
+/// RT MODE (`rt_mode`): the opt-in lighting preset, set only here (the game's
+/// own menus do not offer it).
+pub const RT_MODE: &str = "rt_mode";
+
+/// Each switch read once, then kept until the launcher changes it or the game
+/// closes (the game's own options may have changed it).
+type Cache = std::collections::HashMap<String, bool>;
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 /// Whether the switch `key` is on (missing file or key: off).
 pub fn flag(key: &str) -> bool {
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    *c.get_or_insert_with(|| {
-        std::fs::read_to_string(path())
-            .ok()
-            .and_then(|t| value(&t, key))
-            .is_some_and(|v| v != 0)
-    })
+    *c.get_or_insert_with(Cache::new)
+        .entry(key.to_string())
+        .or_insert_with(|| {
+            std::fs::read_to_string(path())
+                .ok()
+                .and_then(|t| value(&t, key))
+                .is_some_and(|v| v != 0)
+        })
 }
 
 /// Sets the switch `key` in the game's settings file. A file that is there
@@ -69,7 +76,11 @@ pub fn flag(key: &str) -> bool {
 /// lose every other setting.
 pub fn set_flag(key: &str, on: bool) -> Result<(), String> {
     set_key(key, i32::from(on))?;
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(on);
+    CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(Cache::new)
+        .insert(key.to_string(), on);
     Ok(())
 }
 
@@ -127,6 +138,16 @@ mod tests {
             "render_distance = 40\nfog = 1\ndhc_terminal = 1\nblood = 1\n"
         );
         assert_eq!(value(&on, "render_distance"), Some(40));
+    }
+
+    #[test]
+    fn rt_mode_is_its_own_key() {
+        let text = "fog = 1\ndhc_terminal = 1\n";
+        assert_eq!(value(text, RT_MODE), None);
+        let on = with_value(text, RT_MODE, 1);
+        assert_eq!(on, "fog = 1\ndhc_terminal = 1\nrt_mode = 1\n");
+        assert_eq!(value(&on, DHC_TERMINAL), Some(1));
+        assert_eq!(value(&with_value(&on, RT_MODE, 0), RT_MODE), Some(0));
     }
 
     #[test]

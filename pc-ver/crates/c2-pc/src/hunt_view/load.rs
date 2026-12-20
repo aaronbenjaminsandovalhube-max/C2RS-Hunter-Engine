@@ -96,6 +96,7 @@ impl HuntView {
         }
         crate::gpu::set_classic_filter(setup.pc.classic_filter != 0);
         let mut view = AreaView::load(gpu, &setup.map, setup.time)?;
+        view.rt_ok = setup.pc.rt_mode == 0 || crate::rt::backend_ok(gpu.adapter_info().backend);
         view.narrow_flashlight = setup.pc.narrow_flashlight != 0;
         view.fly = false;
         if let Some(c) = Self::day_cycle(&setup) {
@@ -571,9 +572,13 @@ pub(super) fn fit_view(view: &mut AreaView, hunt: &Hunt, setup: &HuntSetup) {
     view.radius = drawn.max(hunt.opts.view_r) as u32;
     view.high_end = setup.pc.high_end_view != 0;
     view.modern_waves = setup.pc.modern_waves != 0;
-    view.modern_sky_glow = setup.pc.modern_sky_glow != 0;
+    // RT MODE covers the sun and moon glow and the sun through fog: on, they
+    // are on whatever their (hidden, kept) settings say.
+    let rt = crate::rt::active(&setup.pc, view.rt_ok);
+    view.rt_sky = rt;
+    view.modern_sky_glow = rt || setup.pc.modern_sky_glow != 0;
     view.modern_reflections = setup.pc.modern_reflections != 0;
-    view.modern_fog_glow = setup.pc.modern_fog_glow != 0;
+    view.modern_fog_glow = rt || setup.pc.modern_fog_glow != 0;
     view.desaturated_night = setup.pc.desaturated_night != 0;
     view.pitch_black_night = setup.pc.pitch_black_night != 0;
     view.original_underwater_fog = setup.pc.original_underwater_fog != 0;

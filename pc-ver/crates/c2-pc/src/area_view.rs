@@ -130,6 +130,12 @@ pub struct AreaView {
     pub modern_waves: bool,
     /// Sun and moon glow (`settings::PcSettings::modern_sky_glow`).
     pub modern_sky_glow: bool,
+    /// RT MODE's sky (`crate::rt`): with the dynamic day cycle, the sun and
+    /// moon follow their arc and the night keeps starlight and moonlight.
+    pub rt_sky: bool,
+    /// The platform and backend allow RT MODE (`crate::rt::backend_ok`),
+    /// whether or not the setting is on.
+    pub rt_ok: bool,
     /// Water reflections (`settings::PcSettings::modern_reflections`).
     pub modern_reflections: bool,
     /// Sun through fog (`settings::PcSettings::modern_fog_glow`).
@@ -431,6 +437,8 @@ impl AreaView {
             high_end: false,
             modern_waves: false,
             modern_sky_glow: false,
+            rt_sky: false,
+            rt_ok: false,
             modern_reflections: false,
             modern_fog_glow: false,
             original_underwater_fog: false,

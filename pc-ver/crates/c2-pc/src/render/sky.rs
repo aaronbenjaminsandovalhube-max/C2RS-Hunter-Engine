@@ -104,15 +104,14 @@ impl SkyRenderer {
         }
     }
 
-    /// `sun_pos`: `Sun3dPos` (offset from the camera, world axes).
+    /// `bodies.sun`: `Sun3dPos` (offset from the camera, world axes).
     pub fn draw(
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass<'_>,
         globals: &Globals,
         view: Mat4,
-        sun_pos: [f32; 3],
-        night: f32,
+        bodies: super::SkyBodies,
     ) {
         pass.set_bind_group(0, &globals.group, &[]);
         pass.set_bind_group(1, &self.group, &[]);
@@ -124,11 +123,7 @@ impl SkyRenderer {
             .iter()
             .map(|v| {
                 let moon = v.layer == 4.0;
-                let pos = if moon {
-                    c2_core::area::TimeOfDay::Night.sun_pos()
-                } else {
-                    sun_pos
-                };
+                let pos = if moon { bodies.moon } else { bodies.sun };
                 let nv = view.transform_vector3(Vec3::from(pos));
                 let d = if moon {
                     1.5
@@ -140,9 +135,9 @@ impl SkyRenderer {
                     alpha: if nv.z >= -2024.0 {
                         0.0
                     } else if moon {
-                        night
+                        bodies.alphas.1
                     } else {
-                        1.0 - night
+                        bodies.alphas.0
                     },
                     ..*v
                 }
